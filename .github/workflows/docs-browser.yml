@@ -1,0 +1,60 @@
+name: Documentation browser tests
+
+on:
+  push:
+    branches: [main, v2]
+    paths:
+      - 'docs/**'
+      - 'workshop/**'
+      - 'bootui-spring-sample-app/e2e/tests-docs/**'
+      - 'bootui-spring-sample-app/e2e/playwright.docs.config.js'
+      - 'bootui-spring-sample-app/e2e/package*.json'
+      - 'bootui-spring-sample-app/e2e/scripts/**'
+      - 'package*.json'
+      - 'examples/ci/**'
+      - '.github/scripts/ci-examples.py'
+      - '.github/scripts/install-playwright-chromium.sh'
+      - '.github/workflows/docs-browser.yml'
+  pull_request:
+    branches: [main, v2]
+    paths:
+      - 'docs/**'
+      - 'workshop/**'
+      - 'bootui-spring-sample-app/e2e/tests-docs/**'
+      - 'bootui-spring-sample-app/e2e/playwright.docs.config.js'
+      - 'bootui-spring-sample-app/e2e/package*.json'
+      - 'bootui-spring-sample-app/e2e/scripts/**'
+      - 'package*.json'
+      - 'examples/ci/**'
+      - '.github/scripts/ci-examples.py'
+      - '.github/scripts/install-playwright-chromium.sh'
+      - '.github/workflows/docs-browser.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Documentation browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bootui-spring-sample-app/e2e/package-lock.json
+      - name: Install documentation dependencies
+        run: npm ci --ignore-scripts
+      - name: Install browser test dependencies
+        working-directory: bootui-spring-sample-app/e2e
+        run: npm ci --ignore-scripts
+      - name: Install Chromium
+        working-directory: bootui-spring-sample-app/e2e
+        timeout-minutes: 20
+        run: bash ../../.github/scripts/install-playwright-chromium.sh
+      - name: Test documentation navigation
+        working-directory: bootui-spring-sample-app/e2e
+        run: npm test -- --config=playwright.docs.config.js

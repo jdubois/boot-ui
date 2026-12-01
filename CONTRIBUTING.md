@@ -803,7 +803,8 @@ npm test -- --config=playwright.docs.config.js
 
 Heading links navigate only when explicitly followed. Keep the theme's `activeHeaderLinks` plugin disabled:
 its passive hash updates trigger VuePress scroll restoration and can cause heading-to-heading scrolling loops.
-The browser checks cover stable reading positions, closely spaced headings, explicit links, and history navigation.
+The sidebar marks the section in view without changing the URL. The browser checks run in CI and cover stable
+reading positions, closely spaced headings, section highlighting, explicit links, and history navigation.
 
 ## Publishing
 
