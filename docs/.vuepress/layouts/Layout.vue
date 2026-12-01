@@ -1,5 +1,5 @@
 <script setup>
-import ParentLayout from '@vuepress/theme-default/layouts/Layout.vue'
+import ParentLayout from '@vuepress/theme-classic/layouts/Layout.vue'
 import SiteCopyright from '../components/SiteCopyright.vue'
 </script>
 
