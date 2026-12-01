@@ -120,7 +120,7 @@ function isCurrentSidebarLink(link) {
     return false
   }
 
-  return !url.hash || url.hash === window.location.hash
+  return !url.hash || link.classList.contains('bootui-sidebar-current')
 }
 
 function getToggleChildren(link) {
@@ -175,6 +175,7 @@ function setupSidebarScrollSync() {
     }
 
     const target = findCurrentSidebarLink()
+    updateCurrentSidebarHeading(sidebar, target)
     if (!target) {
       return
     }
@@ -211,6 +212,20 @@ function setupSidebarScrollSync() {
   return {schedule, cleanup, resume}
 }
 
+function updateCurrentSidebarHeading(sidebar, target) {
+  sidebar.querySelectorAll('.vp-sidebar-item.auto-link[href*="#"]').forEach((link) => {
+    const current = link === target
+    // VuePress derives its active class from the last clicked hash, which can be stale.
+    link.classList.remove('active')
+    link.classList.toggle('bootui-sidebar-current', current)
+    if (current) {
+      link.setAttribute('aria-current', 'location')
+    } else {
+      link.removeAttribute('aria-current')
+    }
+  })
+}
+
 function findCurrentSidebarLink() {
   const links = Array.from(document.querySelectorAll('.vp-sidebar .vp-sidebar-item.auto-link[href]')).filter(
     isElementVisible
@@ -241,6 +256,11 @@ function findCurrentSidebarLink() {
 }
 
 function findActiveHeading(headingTargets) {
+  const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+  if (maxScroll > 0 && window.scrollY >= maxScroll - 1) {
+    return headingTargets.at(-1) ?? null
+  }
+
   const topOffset = getScrollTopOffset()
   let activeHeading = null
 

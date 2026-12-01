@@ -350,12 +350,13 @@ body {
   font-weight: 500;
 }
 
-.vp-sidebar a.vp-sidebar-item[href*='#']:not(.active):hover {
+.vp-sidebar a.vp-sidebar-item[href*='#']:not(.bootui-sidebar-current):hover {
   color: var(--bootui-nav-hover-color);
 }
 
 /* The active item keeps its gradient on hover, so its label must stay the on-gradient colour. */
-.vp-sidebar a.vp-sidebar-item:not(.vp-sidebar-heading).active:hover {
+.vp-sidebar a.vp-sidebar-item:not(.vp-sidebar-heading).active:hover,
+.vp-sidebar a.vp-sidebar-item:not(.vp-sidebar-heading).bootui-sidebar-current:hover {
   color: var(--bootui-nav-active-color);
   background: var(--bootui-nav-active-bg);
 }
@@ -435,6 +436,7 @@ body {
 }
 
 .vp-sidebar .vp-sidebar-item.active,
+.vp-sidebar .vp-sidebar-item.bootui-sidebar-current,
 .vp-sidebar .vp-sidebar-item:hover,
 .vp-navbar .auto-link:hover {
   color: var(--bootui-green-dark);
@@ -453,10 +455,12 @@ body {
   transform: translateX(3px);
 }
 
-.vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading).active {
+.vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading).active,
+.vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading).bootui-sidebar-current {
   background: var(--bootui-nav-active-bg);
   box-shadow: 0 0.8rem 1.4rem rgba(25, 135, 84, 0.2);
   color: var(--bootui-nav-active-color);
+  font-weight: 600;
 }
 
 /* A top-level entry that is a link renders as an anchor, so the theme's active treatment for page
