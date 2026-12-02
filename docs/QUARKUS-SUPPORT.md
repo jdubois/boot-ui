@@ -904,7 +904,9 @@ The Quarkus 4 security snapshot also ignores removed `quarkus.oidc[.<tenant>].tl
 `quarkus.oidc-client[.<client>].tls.verification` declarations. They cannot establish disabled verification or an
 insecure endpoint. Current TLS-registry settings and plain-HTTP OIDC endpoints remain assessed. CORS reads
 `quarkus.http.cors.enabled`; the removed `quarkus.http.cors` root neither enables CORS nor overrides the current key.
-Quarkus 3's legacy behavior is unchanged; see [Quarkus security checks](QUARKUS-CHECKS.md).
+Quarkus 3's legacy behavior is unchanged; see [Quarkus security checks](QUARKUS-CHECKS.md). The shared `SEC-WS-001`
+WebSocket origin review behaves as on Quarkus 3: present WebSockets Next endpoints limit coverage without a finding,
+and absent endpoints are not applicable.
 
 Hibernate applicability follows the actual ORM and unit metadata. On ORM 8, HIB-MAP-027's old
 `@GenericGenerator` deprecation advice is not applicable, not a conclusive pass; its ID stays reserved.
