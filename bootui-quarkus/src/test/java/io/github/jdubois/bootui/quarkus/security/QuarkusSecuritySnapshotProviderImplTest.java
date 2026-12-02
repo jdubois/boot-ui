@@ -969,6 +969,45 @@ class QuarkusSecuritySnapshotProviderImplTest {
     }
 
     @Test
+    void devServicesProvisionedValuesAreNotDeclarationsAndOnlyIdentityProvisioningLimitsAuthenticationRules() {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var overrides = new io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource();
+        try {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(
+                    Map.of("quarkus.datasource.password", "quarkus"));
+            io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.setConfig(
+                    Map.of("kafka.bootstrap.servers", "localhost:9092"));
+            var provisioned = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(flags(), devServices, overrides)
+                            .build())
+                    .snapshot();
+            assertThat(provisioned.evidence().incomplete())
+                    .doesNotContain(
+                            "custom configuration source inventory", "Dev Services identity provider provisioning");
+            assertThat(provisioned.evidence().unknownRules())
+                    .doesNotContain("QS-DEV-002", "QS-DEV-003", "QS-AUTH-001", "QS-AUTHZ-001", "QS-GRPC-001");
+            assertThat(provisioned.suspectedSecretKeys()).isEmpty();
+
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of(
+                    "quarkus.oidc.auth-server-url", "http://localhost:8180/realms/quarkus",
+                    "quarkus.oidc.credentials.secret", "secret"));
+            var identity = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(flags(), devServices, overrides)
+                            .build())
+                    .snapshot();
+            assertThat(identity.evidence().incomplete()).contains("Dev Services identity provider provisioning");
+            assertThat(identity.evidence().unknownRules())
+                    .contains("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004")
+                    .doesNotContain("QS-DEV-002", "QS-DEV-003");
+            assertThat(identity.insecureIdentityProviderUrl()).isFalse();
+            assertThat(identity.suspectedSecretKeys()).isEmpty();
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+            io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.setConfig(Map.of());
+        }
+    }
+
+    @Test
     void explicitJaxrsScopeIsKnownAndUnsupportedScopeIsIncomplete() {
         var known = snapshot(Map.of(
                 "quarkus.http.auth.permission.rest.policy",

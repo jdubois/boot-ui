@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require genuine, successful MySQL test execution, not a Docker-unavailable skip."""
+"""Require genuine, successful live-database (MySQL, PostgreSQL, Oracle) test execution, not a Docker skip."""
 
 import argparse
 from pathlib import Path
@@ -53,7 +53,7 @@ def main() -> int:
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
-    print(f"MySQL live evidence: {len(arguments.suites)} required suites passed without skips.")
+    print(f"Live database evidence: {len(arguments.suites)} required suites passed without skips.")
     return 0
 
 

@@ -496,6 +496,9 @@ readonly expected_exclusions=(
   bootui-quarkus-4-flyway-integration-tests
   bootui-quarkus-4-health-integration-tests
   bootui-quarkus-4-hibernate-integration-tests
+  bootui-quarkus-4-hibernate-cache-integration-tests
+  bootui-quarkus-4-hibernate-kotlin-integration-tests
+  bootui-quarkus-4-hibernate-live-integration-tests
   bootui-quarkus-4-liquibase-integration-tests
   bootui-quarkus-4-micrometer-integration-tests
   bootui-quarkus-4-native-console-integration-tests
@@ -505,6 +508,7 @@ readonly expected_exclusions=(
   bootui-quarkus-4-rest-client-integration-tests
   bootui-quarkus-4-scheduler-integration-tests
   bootui-quarkus-4-security-integration-tests
+  bootui-quarkus-4-security-exposure-integration-tests
   bootui-quarkus-4-websockets-integration-tests
   bootui-conformance
   bootui-agent-bridge

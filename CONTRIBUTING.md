@@ -627,6 +627,27 @@ skipped is not MySQL validation. Complete all four browser suites and `npm insta
 the integrated change; capture the feature screenshot only after the final runtime/fixture contract agrees.
 See the [MySQL feature contract](docs/features/database.md#mysql).
 
+### Live PostgreSQL and Oracle Hibernate advisor validation
+
+HIB-MAP-024 (`@Lob` on PostgreSQL) and HIB-CONFIG-020 (Oracle JDBC fetch size) depend on the real `SessionFactory`
+dialect, so H2 is not a substitute. The Quarkus 4 `hibernate-live` fixture runs Docker-free on H2 by default; its opt-in
+profiles rerun the same model against disposable `postgres:18-alpine` and `gvenzl/oracle-free:23-slim-faststart`
+containers. Docker is mandatory, and an unavailable daemon fails rather than skips. Use Java 21 or newer, install
+`bootui-quarkus-4` into the same local repository first, then run:
+
+```bash
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" \
+  -pl bootui-quarkus-4-integration-tests/hibernate-live \
+  -Ppostgresql-live test -Dtest=BootUiQuarkusPostgreSqlLiveTest
+
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" \
+  -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test \
+  -Dtest='BootUiQuarkusOracleLiveTest,BootUiQuarkusOracleFetchSizeLiveTest,BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest'
+```
+
+`-Dbootui.postgresql.image` and `-Dbootui.oracle.image` select another image. CI gates both runs with
+`.github/scripts/check-mysql-live-tests.py`; keep its required suite lists aligned with these classes.
+
 ### Panel metadata workflow
 
 Backend panel metadata (`id`, manifest title/order, action capability, and guarded

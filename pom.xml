@@ -442,6 +442,9 @@
                             <excludeArtifact>bootui-quarkus-4-flyway-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-health-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-hibernate-integration-tests</excludeArtifact>
+                            <excludeArtifact>bootui-quarkus-4-hibernate-cache-integration-tests</excludeArtifact>
+                            <excludeArtifact>bootui-quarkus-4-hibernate-kotlin-integration-tests</excludeArtifact>
+                            <excludeArtifact>bootui-quarkus-4-hibernate-live-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-liquibase-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-micrometer-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-native-console-integration-tests</excludeArtifact>
@@ -451,6 +454,7 @@
                             <excludeArtifact>bootui-quarkus-4-rest-client-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-scheduler-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-security-integration-tests</excludeArtifact>
+                            <excludeArtifact>bootui-quarkus-4-security-exposure-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-websockets-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-conformance</excludeArtifact>
                             <excludeArtifact>bootui-agent-bridge</excludeArtifact>

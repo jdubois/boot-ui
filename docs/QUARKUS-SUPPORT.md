@@ -918,16 +918,25 @@ fetch size satisfies it.
 
 A semantic audit of all 149 active application, security, and Hibernate rules on both 4.0.1/ORM 8.0.0.CR2 and the
 4.0.0/ORM 8.0.0.CR1 minimum classified 79 as unchanged, 34 as version-dependent, 11 as corrected, and 15 as
-inapplicable. No defect remains confirmed. Ten rules lack direct evidence for their exact Quarkus 4 combination and
-are not claimed as verified; no contradiction was found:
+inapplicable. No defect remains confirmed. Ten rules first lacked direct evidence for their exact Quarkus 4
+combination; each now has a real-boot fixture under `bootui-quarkus-4-integration-tests`, and no contradiction was
+found:
 
-| Rules | Missing evidence |
-| --- | --- |
-| QS-DEV-002, QS-DEV-003 (Swagger/GraphQL and SmallRye Health UI always included) | Not every UI capability and configuration combination was booted. |
-| QS-MSG-001 (messaging credentials without an encrypted protocol) | No managed Kafka connector or live broker matrix. |
-| HIB-MAP-024 (`@Lob` on PostgreSQL), HIB-CONFIG-020 (Oracle JDBC fetch size) | No live PostgreSQL or Oracle database; H2 is not a substitute. |
-| HIB-ENTITY-011 (Kotlin data-class entities) | Kotlin compiler and plugin combinations were not run. |
-| HIB-CACHE-001 to HIB-CACHE-004 (second-level cache coverage and strategies) | No entity-cache mutation or concurrency workload. |
+| Rules | Verifying fixture | Remaining limits |
+| --- | --- | --- |
+| QS-DEV-002, QS-DEV-003 (Swagger/GraphQL and SmallRye Health UI always included) | `security-exposure` boots the real Swagger, GraphQL and Health UIs: unprofiled and `%prod` `always-include` declarations are reported, `%dev` and `%prod`-disabled ones are not. | Test mode serves every UI regardless of `always-include`, so the rules read declarations, not served pages. |
+| QS-MSG-001 (messaging credentials without an encrypted protocol) | `security-exposure` declares a real `smallrye-kafka` channel with SASL credentials over `SASL_PLAINTEXT`, over the default protocol, and over `SASL_SSL`; the password never reaches the scan JSON. | No broker is contacted; managed Kafka connectors are not covered. |
+| HIB-MAP-024 (`@Lob` on PostgreSQL), HIB-CONFIG-020 (Oracle JDBC fetch size) | `hibernate-live` scans one model on H2 (no finding), then in CI on PostgreSQL 18 and Oracle Database Free 23 containers, with the fetch size unset, above the driver default, and at the default of 10. | Other database versions are not exercised. |
+| HIB-ENTITY-011 (Kotlin data-class entities) | `hibernate-kotlin` compiles its entities with the real Kotlin compiler and the JPA no-arg and all-open plugins. | JVM only, with the root POM's single `kotlin.version`. |
+| HIB-CACHE-001 to HIB-CACHE-004 (second-level cache coverage and strategies) | `hibernate-cache` scans positive and control mappings, compares the setting with the real `SessionFactory`, runs entity, natural-id and concurrent mutation workloads, and proves the rules are skipped with the cache disabled. | One node with the local JCache provider on H2: no clustered or Infinispan cache and no `TRANSACTIONAL` strategy. |
+
+The `security-exposure` fixture found one defect, which also affected Quarkus 3. Every Dev Services-capable extension
+(JDBC, Kafka, Redis, Keycloak, and so on) registers Dev Services configuration sources, usually empty. The security
+snapshot treated them as uninventoried custom sources and left eleven rules, including QS-DEV-002, QS-DEV-003 and
+QS-AUTH-001, unknown. Both adapters now ignore the values those sources provision for the dev/test runtime, since they
+are never application declarations. A Dev Services identity provider (any provisioned `quarkus.oidc*` value) still
+keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown, because the snapshot cannot tell whether production declares
+one; it is not taken as a declared tenant.
 
 ### JVM evidence
 
@@ -935,10 +944,11 @@ This is an implementation snapshot, not a release certificate:
 
 | Executed scope | Evidence |
 | --- | --- |
-| Full runtime tests | 979 passed |
+| Full runtime tests | 981 passed |
 | Full deployment tests | 124 passed, including actual agent reload |
 | Base HTTP/contract fixture | 385 discovered, no failures; 10 availability skips |
 | Sixteen optional fixture modules | 106 passed, zero skips; separate positive MySQL execution |
+| Four rule-evidence fixture modules | 29 passed, zero skips; separate positive PostgreSQL and three Oracle executions |
 | Latest focused Hibernate selection | 475 engine, 46 Quarkus 4 runtime, 2 deployment tests passed, zero skips; six real metadata/default/override cases |
 | Real Hibernate browser class plus scoring regressions | 12/12 passed across repeated runs |
 | Removed OIDC TLS / CORS source correction | Three regressions failed before the fix; 59 provider tests plus one unchanged declaration-control test passed on each of 4.0.1 and 4.0.0, zero skips |

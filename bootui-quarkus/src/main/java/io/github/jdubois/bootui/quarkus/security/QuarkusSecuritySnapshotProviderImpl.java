@@ -989,6 +989,16 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         return root.equals(effectiveNonApplicationRoot);
     }
 
+    private static boolean provisionsIdentityProvider(ConfigSource source) {
+        int names = 0;
+        for (String name : source.getPropertyNames()) {
+            if (++names > LIMIT || name.startsWith("quarkus.oidc")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean has(String key) {
         return nonBlank(str(key, null));
     }
@@ -1084,6 +1094,21 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                     boolean bootstrap = type.equals("io.quarkus.runtime.ValueRegistryConfigSource")
                             || type.equals(
                                     "io.quarkus.test.common.http.TestHTTPConfigSourceProvider$TestURLConfigSource");
+                    if (type.equals("io.quarkus.devservice.runtime.config.DevServicesConfigSource")
+                            || type.equals("io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource")) {
+                        // Every Dev Services-capable extension registers these sources, usually empty. They hold values
+                        // provisioned for this dev/test runtime, not application declarations, so only a provisioned
+                        // identity provider bears on the authentication inventory; it is not taken as a declaration.
+                        if (provisionsIdentityProvider(source)) {
+                            unknown(
+                                    "Dev Services identity provider provisioning",
+                                    "QS-AUTH-001",
+                                    "QS-AUTHZ-001",
+                                    "QS-AUTHZ-004");
+                            credentialMetadataComplete = false;
+                        }
+                        continue;
+                    }
                     if (!bootstrap
                             && ((supported && !isExternalRuntimeSource(source.getName()))
                                     || (!type.startsWith("io.smallrye.config.")

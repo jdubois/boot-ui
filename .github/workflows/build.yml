@@ -365,6 +365,29 @@ jobs:
           bootui-quarkus-4-integration-tests/datasource/target/surefire-reports
           BootUiQuarkusMySqlLiveTest
 
+      - name: Run the Quarkus 4 PostgreSQL Hibernate advisor contract
+        run: >
+          ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live
+          -Ppostgresql-live test -Dtest=BootUiQuarkusPostgreSqlLiveTest
+
+      - name: Require the executed Quarkus 4 PostgreSQL contract
+        run: >
+          python3 .github/scripts/check-mysql-live-tests.py
+          bootui-quarkus-4-integration-tests/hibernate-live/target/surefire-reports
+          BootUiQuarkusPostgreSqlLiveTest
+
+      - name: Run the Quarkus 4 Oracle Hibernate advisor contracts
+        run: >
+          ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test
+          -Dtest='BootUiQuarkusOracleLiveTest,BootUiQuarkusOracleFetchSizeLiveTest,BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest'
+
+      - name: Require the executed Quarkus 4 Oracle contracts
+        run: >
+          python3 .github/scripts/check-mysql-live-tests.py
+          bootui-quarkus-4-integration-tests/hibernate-live/target/surefire-reports
+          BootUiQuarkusOracleLiveTest BootUiQuarkusOracleFetchSizeLiveTest
+          BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest
+
       - name: Exercise Quarkus 4 Action startup and discovery
         run: >
           python3 -B .github/scripts/ci-consumer-acceptance.py
