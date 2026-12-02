@@ -114,7 +114,7 @@ def candidate_artifacts(version, repository, quarkus_generation="3", stacks=("mv
         if not {"mvc", "webflux"}.intersection(stacks):
             break
         jar = ROOT / module / "target" / f"{module}-{version}.jar"
-        flattened_pom = ROOT / module / ".flattened-pom.xml"
+        flattened_pom = jar.parent / ".flattened-pom.xml"
         installed = repository / "com/julien-dubois/bootui" / module / version
         installed_jar = installed / jar.name
         installed_pom = installed / f"{module}-{version}.pom"
@@ -129,7 +129,7 @@ def candidate_artifacts(version, repository, quarkus_generation="3", stacks=("mv
     deployment_module = runtime_module + "-deployment"
     for module in ("bootui-engine", "bootui-ui", runtime_module, deployment_module):
         jar = ROOT / module / "target" / f"{module}-{version}.jar"
-        flattened_pom = ROOT / module / ".flattened-pom.xml"
+        flattened_pom = jar.parent / ".flattened-pom.xml"
         installed = repository / "com/julien-dubois/bootui" / module / version
         installed_jar = installed / jar.name
         installed_pom = installed / f"{module}-{version}.pom"

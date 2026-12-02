@@ -18,7 +18,7 @@ nb-configuration.xml
 
 # Java / Maven
 target/
-# Consumer POMs written by flatten-maven-plugin beside each published module's pom.xml.
+# Legacy consumer POMs left beside pom.xml by builds before Flatten 1.10.
 .flattened-pom.xml
 # Per-worktree local Maven repository used by the GitHub Copilot app scripts.
 .m2/

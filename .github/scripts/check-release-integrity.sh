@@ -553,8 +553,7 @@ report_pom_error() {
 }
 
 # Flattened consumer POMs: no parent, resolved versions, and the root's Central metadata unchanged. The
-# flattened file must stay beside pom.xml (no <outputDirectory>): Quarkus 3.33 takes the directory of a
-# module's POM file as its base directory.
+# flattened file uses the plugin's build-directory default, as checked by ci-consumer-acceptance.py.
 flatten_plugin="$(sed -n '/<artifactId>flatten-maven-plugin<\/artifactId>/,/<\/plugin>/p' "$ROOT_POM")"
 for literal in '<flattenMode>ossrh</flattenMode>' '<flattenDependencyMode>direct</flattenDependencyMode>' \
   '<goal>flatten</goal>' '<phase>process-resources</phase>'; do
@@ -563,7 +562,7 @@ for literal in '<flattenMode>ossrh</flattenMode>' '<flattenDependencyMode>direct
   fi
 done
 if grep -Fq '<outputDirectory>' <<<"$flatten_plugin"; then
-  report_pom_error "$ROOT_POM" 'the flattened POM must stay beside pom.xml; Quarkus 3.33 in-reactor builds break otherwise'
+  report_pom_error "$ROOT_POM" 'the flattened POM must use the default output at target/.flattened-pom.xml'
 fi
 for literal in 'child.project.url.inherit.append.path="false"' 'child.scm.connection.inherit.append.path="false"' \
   'child.scm.developerConnection.inherit.append.path="false"' 'child.scm.url.inherit.append.path="false"'; do
