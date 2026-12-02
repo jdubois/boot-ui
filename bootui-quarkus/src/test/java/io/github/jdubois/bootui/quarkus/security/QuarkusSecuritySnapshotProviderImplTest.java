@@ -1,6 +1,9 @@
 package io.github.jdubois.bootui.quarkus.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.engine.quarkussecurity.QuarkusSecurityScanner;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshot;
@@ -970,41 +973,59 @@ class QuarkusSecuritySnapshotProviderImplTest {
 
     @Test
     void devServicesProvisionedValuesAreNotDeclarationsAndOnlyIdentityProvisioningLimitsAuthenticationRules() {
-        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
-        var overrides = new io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource();
-        try {
-            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(
-                    Map.of("quarkus.datasource.password", "quarkus"));
-            io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.setConfig(
-                    Map.of("kafka.bootstrap.servers", "localhost:9092"));
-            var provisioned = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
-                            .withSources(flags(), devServices, overrides)
-                            .build())
-                    .snapshot();
-            assertThat(provisioned.evidence().incomplete())
-                    .doesNotContain(
-                            "custom configuration source inventory", "Dev Services identity provider provisioning");
-            assertThat(provisioned.evidence().unknownRules())
-                    .doesNotContain("QS-DEV-002", "QS-DEV-003", "QS-AUTH-001", "QS-AUTHZ-001", "QS-GRPC-001");
-            assertThat(provisioned.suspectedSecretKeys()).isEmpty();
+        var provisioned = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                        .withSources(
+                                flags(),
+                                devServicesSource(
+                                        io.quarkus.devservice.runtime.config.DevServicesConfigSource.class,
+                                        Map.of("quarkus.datasource.password", "quarkus")),
+                                devServicesSource(
+                                        io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.class,
+                                        Map.of("kafka.bootstrap.servers", "localhost:9092")))
+                        .build())
+                .snapshot();
+        assertThat(provisioned.evidence().incomplete())
+                .doesNotContain("custom configuration source inventory", "Dev Services identity provider provisioning");
+        assertThat(provisioned.evidence().unknownRules())
+                .doesNotContain("QS-DEV-002", "QS-DEV-003", "QS-AUTH-001", "QS-AUTHZ-001", "QS-GRPC-001");
+        assertThat(provisioned.suspectedSecretKeys()).isEmpty();
 
-            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of(
-                    "quarkus.oidc.auth-server-url", "http://localhost:8180/realms/quarkus",
-                    "quarkus.oidc.credentials.secret", "secret"));
-            var identity = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
-                            .withSources(flags(), devServices, overrides)
-                            .build())
-                    .snapshot();
-            assertThat(identity.evidence().incomplete()).contains("Dev Services identity provider provisioning");
-            assertThat(identity.evidence().unknownRules())
-                    .contains("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004")
-                    .doesNotContain("QS-DEV-002", "QS-DEV-003");
-            assertThat(identity.insecureIdentityProviderUrl()).isFalse();
-            assertThat(identity.suspectedSecretKeys()).isEmpty();
-        } finally {
-            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
-            io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.setConfig(Map.of());
-        }
+        var identity = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                        .withSources(
+                                flags(),
+                                devServicesSource(
+                                        io.quarkus.devservice.runtime.config.DevServicesConfigSource.class,
+                                        Map.of(
+                                                "quarkus.oidc.auth-server-url",
+                                                "http://localhost:8180/realms/quarkus",
+                                                "quarkus.oidc.credentials.secret",
+                                                "secret")),
+                                devServicesSource(
+                                        io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.class,
+                                        Map.of("kafka.bootstrap.servers", "localhost:9092")))
+                        .build())
+                .snapshot();
+        assertThat(identity.evidence().incomplete()).contains("Dev Services identity provider provisioning");
+        assertThat(identity.evidence().unknownRules())
+                .contains("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004")
+                .doesNotContain("QS-DEV-002", "QS-DEV-003");
+        assertThat(identity.insecureIdentityProviderUrl()).isFalse();
+        assertThat(identity.suspectedSecretKeys()).isEmpty();
+    }
+
+    // The Dev Services sources' constructors and value plumbing differ across the supported Quarkus 3 range (3.33 LTS
+    // takes a LaunchMode and reads a running-service registry; later releases expose a static setConfig). An inline
+    // mock
+    // keeps the exact runtime class that the provider recognizes, without depending on either.
+    private static ConfigSource devServicesSource(Class<? extends ConfigSource> type, Map<String, String> values) {
+        ConfigSource source = mock(type);
+        assertThat(source.getClass()).isEqualTo(type);
+        when(source.getName()).thenReturn(type.getSimpleName());
+        when(source.getOrdinal()).thenReturn(ConfigSource.DEFAULT_ORDINAL);
+        when(source.getPropertyNames()).thenReturn(values.keySet());
+        when(source.getProperties()).thenReturn(values);
+        when(source.getValue(anyString())).thenAnswer(invocation -> values.get(invocation.<String>getArgument(0)));
+        return source;
     }
 
     @Test
