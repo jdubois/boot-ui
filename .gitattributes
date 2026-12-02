@@ -1,10 +1,11 @@
 # Keep the POSIX Maven wrapper and shell scripts LF so they run correctly under
-# Git Bash on Windows (a CRLF shebang breaks ./mvnw). Git stores text files
-# normalized as LF; Windows wrapper/batch scripts are checked out as CRLF.
+# Git Bash on Windows (a CRLF shebang breaks ./mvnw). Most text files are
+# normalized to LF. Maven regenerates mvnw.cmd with CRLF, including in
+# Dependabot updates, so preserve its bytes to avoid recurring full-file diffs.
 mvnw text eol=lf
 *.sh text eol=lf
-mvnw.cmd text eol=crlf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+mvnw.cmd -text !eol
 
 .github/workflows/*.lock.yml linguist-generated=true
