@@ -37,6 +37,7 @@ public final class SpringWebSocketOriginCollector {
             WS + "server.support.OriginHandshakeInterceptor",
             WS + "sockjs.support.SockJsHttpRequestHandler",
             WS + "sockjs.support.AbstractSockJsService",
+            WS + "sockjs.transport.TransportHandlingSockJsService",
             CORS,
             CORS + "$OriginPattern",
             "org.springframework.web.util.pattern.PathPattern",
@@ -152,22 +153,43 @@ public final class SpringWebSocketOriginCollector {
                 }
                 inspect(mapping, seen, remaining, builder);
             }
-        } else if (isType(object, WS + "server.support.WebSocketHandlerMapping")) {
-            if (!exact(object, WS + "server.support.WebSocketHandlerMapping")) {
+        } else if (isType(object, MVC + "handler.AbstractUrlHandlerMapping")) {
+            boolean webSocketMapping = isType(object, WS + "server.support.WebSocketHandlerMapping");
+            boolean unsupported = !exact(object, WS + "server.support.WebSocketHandlerMapping")
+                    && !exact(object, MVC + "handler.SimpleUrlHandlerMapping")
+                    && !exact(object, MVC + "handler.BeanNameUrlHandlerMapping");
+            if (webSocketMapping && unsupported) {
                 builder.incomplete();
             }
-            mappings(field(object, MVC + "handler.AbstractUrlHandlerMapping", "handlerMap"), false, remaining, builder);
+            mappings(
+                    field(object, MVC + "handler.AbstractUrlHandlerMapping", "handlerMap"),
+                    false,
+                    !webSocketMapping,
+                    unsupported,
+                    remaining,
+                    builder);
             for (String special : List.of("rootHandler", "wildcardHandler")) {
                 Object handler = field(object, MVC + "handler.AbstractUrlHandlerMapping", special);
                 if (handler != null && consume(remaining, builder)) {
-                    endpoint("rootHandler".equals(special) ? "/" : "/*", handler, builder);
+                    servletEndpoint(
+                            "rootHandler".equals(special) ? "/" : "/*",
+                            handler,
+                            !webSocketMapping,
+                            unsupported,
+                            builder);
                 }
             }
         } else if (isType(object, FLUX + "handler.SimpleUrlHandlerMapping")) {
             if (!exact(object, FLUX + "handler.SimpleUrlHandlerMapping")) {
                 builder.incomplete();
             }
-            mappings(field(object, FLUX + "handler.AbstractUrlHandlerMapping", "handlerMap"), true, remaining, builder);
+            mappings(
+                    field(object, FLUX + "handler.AbstractUrlHandlerMapping", "handlerMap"),
+                    true,
+                    false,
+                    false,
+                    remaining,
+                    builder);
         }
     }
 
@@ -180,7 +202,12 @@ public final class SpringWebSocketOriginCollector {
     }
 
     private static void mappings(
-            Object value, boolean reactive, int[] remaining, WebSocketOriginObservation.Builder builder)
+            Object value,
+            boolean reactive,
+            boolean webSocketOnly,
+            boolean unsupported,
+            int[] remaining,
+            WebSocketOriginObservation.Builder builder)
             throws ReflectiveOperationException {
         if (!(value instanceof Map<?, ?> map)
                 || !(value.getClass() == java.util.LinkedHashMap.class
@@ -209,7 +236,7 @@ public final class SpringWebSocketOriginCollector {
                         builder.incomplete();
                     }
                 } else {
-                    endpoint(path, handler, builder);
+                    servletEndpoint(path, handler, webSocketOnly, unsupported, builder);
                 }
             } catch (UnsupportedMetadata ex) {
                 builder.incomplete();
@@ -220,39 +247,41 @@ public final class SpringWebSocketOriginCollector {
         }
     }
 
+    private static void servletEndpoint(
+            String path,
+            Object handler,
+            boolean webSocketOnly,
+            boolean unsupported,
+            WebSocketOriginObservation.Builder builder)
+            throws ReflectiveOperationException {
+        if (webSocketOnly) {
+            if (handler instanceof String) {
+                builder.incomplete();
+                return;
+            }
+            if (!isType(handler, WS + "server.support.WebSocketHttpRequestHandler")
+                    && !isType(handler, WS + "sockjs.support.SockJsHttpRequestHandler")) {
+                return;
+            }
+            if (unsupported) {
+                builder.incomplete();
+            }
+        }
+        endpoint(path, handler, builder);
+    }
+
     private static void endpoint(String path, Object handler, WebSocketOriginObservation.Builder builder)
             throws ReflectiveOperationException {
         List<String> origins = new ArrayList<>();
         boolean known = false;
         boolean readable = true;
         if (exact(handler, WS + "server.support.WebSocketHttpRequestHandler")) {
-            int count = 0;
-            for (Object interceptor :
-                    nativeList(field(handler, WS + "server.support.WebSocketHttpRequestHandler", "interceptors"))) {
-                if (++count > WebSocketOriginObservation.MAX_ORIGINS) {
-                    builder.incomplete();
-                    readable = false;
-                    break;
-                }
-                if (exact(interceptor, WS + "server.support.OriginHandshakeInterceptor")) {
-                    known = true;
-                    try {
-                        readable &= readOrigins(
-                                field(
-                                        interceptor,
-                                        WS + "server.support.OriginHandshakeInterceptor",
-                                        "corsConfiguration"),
-                                origins,
-                                builder);
-                    } catch (UnsupportedMetadata ex) {
-                        builder.incomplete();
-                        readable = false;
-                    } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
-                        builder.failed();
-                        readable = false;
-                    }
-                }
-            }
+            var interceptors = readInterceptors(
+                    field(handler, WS + "server.support.WebSocketHttpRequestHandler", "interceptors"),
+                    origins,
+                    builder);
+            known = interceptors.known();
+            readable = interceptors.readable();
         } else if (exact(handler, WS + "sockjs.support.SockJsHttpRequestHandler")) {
             Object service = field(handler, WS + "sockjs.support.SockJsHttpRequestHandler", "sockJsService");
             if (exact(service, WS + "sockjs.transport.handler.DefaultSockJsService")
@@ -270,9 +299,60 @@ public final class SpringWebSocketOriginCollector {
                     builder.failed();
                     readable = false;
                 }
+                try {
+                    readable &= readInterceptors(
+                                    field(
+                                            service,
+                                            WS + "sockjs.transport.TransportHandlingSockJsService",
+                                            "interceptors"),
+                                    origins,
+                                    builder)
+                            .readable();
+                } catch (UnsupportedMetadata ex) {
+                    builder.incomplete();
+                    readable = false;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+                    builder.failed();
+                    readable = false;
+                }
             }
         }
         builder.endpoint(path, origins, known && readable);
+    }
+
+    private record InterceptorOrigins(boolean known, boolean readable) {}
+
+    private static InterceptorOrigins readInterceptors(
+            Object value, List<String> origins, WebSocketOriginObservation.Builder builder) {
+        boolean known = false;
+        boolean readable = true;
+        int count = 0;
+        for (Object interceptor : nativeList(value)) {
+            if (++count > WebSocketOriginObservation.MAX_ORIGINS) {
+                builder.incomplete();
+                readable = false;
+                break;
+            }
+            if (exact(interceptor, WS + "server.support.OriginHandshakeInterceptor")) {
+                known = true;
+                try {
+                    readable &= readOrigins(
+                            field(interceptor, WS + "server.support.OriginHandshakeInterceptor", "corsConfiguration"),
+                            origins,
+                            builder);
+                } catch (UnsupportedMetadata ex) {
+                    builder.incomplete();
+                    readable = false;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+                    builder.failed();
+                    readable = false;
+                }
+            } else if (isType(interceptor, WS + "server.support.OriginHandshakeInterceptor")) {
+                builder.incomplete();
+                readable = false;
+            }
+        }
+        return new InterceptorOrigins(known, readable);
     }
 
     private static boolean readOrigins(Object config, List<String> origins, WebSocketOriginObservation.Builder builder)

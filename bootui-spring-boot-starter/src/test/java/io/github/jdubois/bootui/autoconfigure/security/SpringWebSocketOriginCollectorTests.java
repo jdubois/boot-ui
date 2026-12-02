@@ -18,6 +18,8 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping;
+import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
@@ -57,6 +59,114 @@ class SpringWebSocketOriginCollectorTests {
             assertThat(observation.endpoints())
                     .extracting(WebSocketOriginObservation.Endpoint::path)
                     .contains("/native", "/stomp", "/sockjs/**");
+        }
+    }
+
+    @Test
+    void sockJsServiceInterceptorsAndCorsBothContributeDeclarations() {
+        try (var context = new GenericApplicationContext()) {
+            var service = new DefaultSockJsService(mock(TaskScheduler.class));
+            service.setAllowedOrigins(List.of("https://example.com"));
+            service.setHandshakeInterceptors(List.of(new OriginHandshakeInterceptor(List.of("*"))));
+            var mapping = new WebSocketHandlerMapping();
+            mapping.setUrlMap(Map.of("/sockjs/**", new SockJsHttpRequestHandler(service, new TextWebSocketHandler())));
+            context.registerBean("mapping", WebSocketHandlerMapping.class, () -> mapping);
+            context.refresh();
+
+            var observation = new SpringWebSocketOriginCollector(context, new BootUiProperties()).collect();
+            assertThat(observation.failed()).isFalse();
+            assertThat(observation.complete()).isTrue();
+            assertThat(observation.endpoints()).singleElement().satisfies(endpoint -> {
+                assertThat(endpoint.path()).isEqualTo("/sockjs/**");
+                assertThat(endpoint.policyKnown()).isTrue();
+                assertThat(endpoint.wildcard()).isTrue();
+                assertThat(endpoint.unrestricted()).isTrue();
+            });
+        }
+    }
+
+    @Test
+    void ordinaryServletMappingsReadWebSocketsButIgnoreHttpHandlers() {
+        try (var context = new GenericApplicationContext()) {
+            var service = new DefaultSockJsService(mock(TaskScheduler.class));
+            service.setAllowedOriginPatterns(List.of("https://*.example.com"));
+            var simple = new SimpleUrlHandlerMapping();
+            simple.setUrlMap(Map.of(
+                    "/",
+                    request(new TextWebSocketHandler(), "*"),
+                    "/*",
+                    request(new TextWebSocketHandler(), "*"),
+                    "/sockjs/**",
+                    new SockJsHttpRequestHandler(service, new TextWebSocketHandler()),
+                    "/ordinary",
+                    new Object()));
+            context.registerBean("simple", SimpleUrlHandlerMapping.class, () -> simple);
+            context.registerBean("beanNames", BeanNameUrlHandlerMapping.class);
+            context.registerBean(
+                    "/named", WebSocketHttpRequestHandler.class, () -> request(new TextWebSocketHandler(), "*"));
+            context.refresh();
+
+            var observation = new SpringWebSocketOriginCollector(context, new BootUiProperties()).collect();
+            assertThat(observation.failed()).isFalse();
+            assertThat(observation.complete()).isTrue();
+            assertThat(observation.endpoints())
+                    .extracting(WebSocketOriginObservation.Endpoint::path)
+                    .containsExactlyInAnyOrder("/", "/*", "/sockjs/**", "/named");
+            assertThat(observation.endpoints()).allMatch(WebSocketOriginObservation.Endpoint::wildcard);
+        }
+    }
+
+    @Test
+    void unresolvedServletMappingDoesNotInitializeLazyHandlerOrClaimCompleteCoverage() {
+        AtomicInteger callbacks = new AtomicInteger();
+        try (var context = new GenericApplicationContext()) {
+            var mapping = new SimpleUrlHandlerMapping();
+            mapping.setLazyInitHandlers(true);
+            mapping.setUrlMap(Map.of("/lazy", "lazyHandler"));
+            context.registerBean("mapping", SimpleUrlHandlerMapping.class, () -> mapping);
+            context.registerBean(
+                    "lazyHandler",
+                    WebSocketHttpRequestHandler.class,
+                    () -> {
+                        callbacks.incrementAndGet();
+                        return request(new TextWebSocketHandler(), "*");
+                    },
+                    definition -> definition.setLazyInit(true));
+            context.refresh();
+
+            var observation = new SpringWebSocketOriginCollector(context, new BootUiProperties()).collect();
+            assertThat(callbacks).hasValue(0);
+            assertThat(observation.complete()).isFalse();
+            assertThat(observation.endpoints()).isEmpty();
+        }
+    }
+
+    @Test
+    void sockJsUnknownInterceptorRetainsKnownCorsFindingWithoutCallingIt() {
+        AtomicInteger callbacks = new AtomicInteger();
+        try (var context = new GenericApplicationContext()) {
+            var service = new DefaultSockJsService(mock(TaskScheduler.class));
+            service.setAllowedOrigins(List.of("*"));
+            service.setHandshakeInterceptors(List.of(new OriginHandshakeInterceptor(List.of("*")) {
+                @Override
+                public List<String> getAllowedOrigins() {
+                    callbacks.incrementAndGet();
+                    throw new AssertionError("Not passive");
+                }
+            }));
+            var mapping = new SimpleUrlHandlerMapping();
+            mapping.setUrlMap(Map.of("/sockjs/**", new SockJsHttpRequestHandler(service, new TextWebSocketHandler())));
+            context.registerBean("mapping", SimpleUrlHandlerMapping.class, () -> mapping);
+            context.refresh();
+
+            var observation = new SpringWebSocketOriginCollector(context, new BootUiProperties()).collect();
+            assertThat(callbacks).hasValue(0);
+            assertThat(observation.failed()).isFalse();
+            assertThat(observation.complete()).isFalse();
+            assertThat(observation.endpoints()).singleElement().satisfies(endpoint -> {
+                assertThat(endpoint.policyKnown()).isFalse();
+                assertThat(endpoint.wildcard()).isTrue();
+            });
         }
     }
 

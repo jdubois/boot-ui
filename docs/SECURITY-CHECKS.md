@@ -63,8 +63,10 @@ vulnerability**. Custom interceptors, authentication and actual handshake accept
 opens a handshake or treats HTTP CORS configuration as WebSocket protection.
 
 - **Spring MVC:** the narrow reader inspects already-held native handler/STOMP and SockJS registration fields,
-  including declared origin patterns. It never initializes lazy beans, asks a `FactoryBean` for a product/type, calls
-  application getters/handlers/interceptors, or invokes the WebSockets topology report.
+  including service-owned handshake interceptors and declared origin patterns, in WebSocket, simple URL, and
+  bean-name URL mappings. Ordinary HTTP handlers are ignored; unresolved handler names limit coverage without being
+  initialized. It never asks a `FactoryBean` for a product/type, calls application getters/handlers/interceptors,
+  or invokes the WebSockets topology report.
 - **Spring WebFlux and Quarkus:** registered endpoints are observable, but their declared handshake origin policy is
   currently unavailable. Empty topology `allowedOrigins` lists are **not** restrictive-policy evidence.
 - Missing/unexposed policies, disabled WebSockets visibility, unsupported implementations, lazy registrations and
