@@ -771,8 +771,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
             (
                 "pom.xml",
                 "<flattenMode>ossrh</flattenMode>",
-                "<flattenMode>ossrh</flattenMode><outputDirectory>target</outputDirectory>",
-                "must stay beside pom.xml",
+                "<flattenMode>ossrh</flattenMode><outputDirectory>${project.basedir}</outputDirectory>",
+                "must use the default output at target/.flattened-pom.xml",
             ),
             (
                 "pom.xml",
