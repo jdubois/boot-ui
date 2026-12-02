@@ -119,7 +119,11 @@ public final class SpringWebSocketOriginCollector {
             return true;
         }
         String className = nativeDefinition.getBeanClassName();
-        if (Set.of(WS + "server.support.WebSocketHandlerMapping", FLUX + "handler.SimpleUrlHandlerMapping")
+        if (Set.of(
+                        WS + "server.support.WebSocketHandlerMapping",
+                        MVC + "handler.SimpleUrlHandlerMapping",
+                        MVC + "handler.BeanNameUrlHandlerMapping",
+                        FLUX + "handler.SimpleUrlHandlerMapping")
                 .contains(className == null ? "" : className)) {
             return true;
         }

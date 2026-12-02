@@ -305,6 +305,26 @@ class SpringWebSocketOriginCollectorTests {
     }
 
     @Test
+    void unresolvedServletMappingDefinitionsLimitCoverageWithoutLoadingBeans() {
+        for (String className : List.of(
+                "org.springframework.web.servlet.handler.SimpleUrlHandlerMapping",
+                "org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping")) {
+            try (var context = new GenericApplicationContext()) {
+                context.refresh();
+                var definition = new org.springframework.beans.factory.support.GenericBeanDefinition();
+                definition.setBeanClassName(className);
+                definition.setLazyInit(true);
+                context.registerBeanDefinition("lazyMapping", definition);
+
+                var observation = new SpringWebSocketOriginCollector(context, new BootUiProperties()).collect();
+                assertThat(observation.complete()).as(className).isFalse();
+                assertThat(context.getBeanFactory().containsSingleton("lazyMapping"))
+                        .isFalse();
+            }
+        }
+    }
+
+    @Test
     void customGettersLazyBeansAndFactoryCallbacksAreNeverInvoked() {
         AtomicInteger callbacks = new AtomicInteger();
         try (var context = new GenericApplicationContext()) {
