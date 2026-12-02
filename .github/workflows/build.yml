@@ -331,11 +331,22 @@ jobs:
       - name: Check Quarkus 4 formatting
         run: ./mvnw -B -ntp spotless:check
 
+      # bootui-agent's own forked-JVM tests belong to agent-integration-tests and the JDK compatibility workflow's
+      # agent step (Java 21, 25, and 27), not to this concurrent reactor: -Dbootui.skipAgentModuleIts leaves them out
+      # while bootui-quarkus-4-deployment's agent integration test, which runs nowhere else, still runs.
       - name: Install and test Quarkus 4 with critical coverage
         run: >
           ./mvnw -T 1C -B -ntp -Pcoverage
           -pl bootui-quarkus-4-deployment,bootui-quarkus-4-integration-tests/base,bootui-cli
-          -am -Dbootui.skipQuarkus4ExtensionIts clean install
+          -am -Dbootui.skipQuarkus4ExtensionIts -Dbootui.skipAgentModuleIts clean install
+
+      # A skip property leaking in would leave the Quarkus 4 agent coverage green without running a test.
+      - name: Require the executed Quarkus 4 agent integration test
+        run: |
+          if ! ls bootui-quarkus-4-deployment/target/failsafe-reports/TEST-*.xml > /dev/null 2>&1; then
+            echo "::error::bootui-quarkus-4-deployment ran no agent integration test"
+            exit 1
+          fi
 
       - name: Test all Quarkus 4 optional integration fixtures
         run: >

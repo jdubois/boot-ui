@@ -23,8 +23,9 @@ applyTo: ".github/workflows/**,.github/scripts/**,.github/dependabot.yml,Dockerf
   parallel `quarkus-extension-its` job (the main build passes `-Dbootui.skipQuarkusExtensionIts`; the `base` module
   stays in the main build because it feeds the coverage aggregate), the integration tests that run the BootUI agent in
   forked JVMs (`bootui-agent`, the Spring sample, and the Quarkus deployment module) run in a parallel
-  `agent-integration-tests` job (the main build passes `-Dbootui.skipAgentIts`, which defaults to `-DskipTests`), and
-  each Spring and Quarkus Playwright suite,
+  `agent-integration-tests` job (the main build passes `-Dbootui.skipAgentIts`, which defaults to `-DskipTests`; the
+  Java 21+ `quarkus-4` job passes `-Dbootui.skipAgentModuleIts`, skipping only `bootui-agent`'s own and keeping the
+  Quarkus 4 deployment module's, which runs nowhere else), and each Spring and Quarkus Playwright suite,
   including the agent-attached ones and the companion legs that attach the OpenTelemetry Java agent (both orders) or
   JaCoCo's agent beside BootUI's, is its own matrix leg. Companion agent jars come from Maven Central through the
   sample's build (`target/agent-companions`), never from a download in a workflow step. The `agent-overhead` job records the BootUI agent's

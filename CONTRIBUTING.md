@@ -87,8 +87,10 @@ validate it. Sample/ORM augmentation remains JDK-gated; a skipped augmentation i
 `-DskipTests` skips both unit tests and Failsafe integration tests. The Failsafe executions bind their
 supported `skipITs` parameter to that property, preserving the same switch across the build. Two narrower properties
 default to it, so each can skip one group on its own: `-Dbootui.skipAgentIts` skips the integration tests that run the
-BootUI agent in forked JVMs (in `bootui-agent`, `bootui-spring-sample-app`, and `bootui-quarkus-deployment`), and
-`-Dbootui.skipFrontendTests` skips the Vitest run in `bootui-ui`.
+BootUI agent in forked JVMs (in `bootui-agent`, `bootui-spring-sample-app`, `bootui-quarkus-deployment`, and
+`bootui-quarkus-4-deployment`), and `-Dbootui.skipFrontendTests` skips the Vitest run in `bootui-ui`.
+`-Dbootui.skipAgentModuleIts` defaults to `bootui.skipAgentIts` and skips only `bootui-agent`'s own; the Quarkus 4 CI
+job uses it because those tests run in the agent jobs.
 
 For a faster local build, add `-T 1C` (one reactor thread per CPU core) to build modules in parallel:
 
