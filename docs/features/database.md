@@ -406,7 +406,8 @@ carries no data, so masking and exposure rules still apply through the regular e
 ::: tip Spring Boot native SQL tracing
 The Spring Boot adapter registers the tracing proxies as native-image proxy metadata, so SQL Trace works in its native executable. If a
 proxy cannot be created, the `DataSource` is left untraced rather than breaking startup.
-This is not Quarkus native evidence; [Quarkus 4 native acceptance remains open](../QUARKUS-SUPPORT.md#quarkus-4).
+This is not Quarkus native evidence. Quarkus 4's opt-in local native console has its own
+[SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
 :::
 
 ::: details On Quarkus: JDBC executions and ORM preparations

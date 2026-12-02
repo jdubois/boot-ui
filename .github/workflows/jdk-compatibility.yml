@@ -1,12 +1,11 @@
 name: JDK compatibility (21/25/27)
 
-# Keeps Java 17 as the shared/Spring/Quarkus 3 baseline (build.yml); release staging
-# now uses Java 25 to include Quarkus 4 while its legacy consumers still run on 17.
-# while adding focused compatibility checks on newer supported JDKs for every push to main and
-# to the long-lived v2 branch (PLAN-v2 M5-12: the BootUI agent's acceptance matrix covers Java 21
-# and 25 there too, with the Spring MVC browser suite attached to the agent), every pull request into main,
-# agent-related pull requests into v2, and a nightly scheduled run. Agent tests run only for agent-related changes
-# on pushes and pull requests, or with the `agent` label.
+# Keeps Java 17 as the shared/Spring/Quarkus 3 baseline (build.yml); release staging now uses Java 25 to include
+# Quarkus 4 while its legacy consumers still run on 17, while adding focused compatibility checks (including Quarkus
+# 4's base contracts) on newer supported JDKs for every push to main and to the long-lived v2 branch (PLAN-v2 M5-12:
+# the BootUI agent's acceptance matrix covers Java 21 and 25 there too, with the Spring MVC browser suite attached
+# to the agent), every pull request into main, agent-related pull requests into v2, and a nightly scheduled run.
+# Agent tests run only for agent-related changes on pushes and pull requests, or with the `agent` label.
 on:
   push:
     branches: [ main, v2 ]
@@ -79,8 +78,8 @@ jobs:
     needs: changes
     if: github.event_name != 'pull_request' || github.base_ref == 'main' || needs.changes.outputs.agent == 'true'
     # The agent integration tests start the Spring sample three times on top of the focused build.
-    timeout-minutes: 45
-    # Spring Boot 4.2 supports Java 27, but Quarkus 3.33 LTS still officially covers 17/21/25,
+    timeout-minutes: 60
+    # Spring Boot 4.2 supports Java 27, but Quarkus 3.33 LTS and Quarkus 4.0 do not document it yet,
     # so Java 27 remains an informational early-warning lane rather than a gate.
     continue-on-error: ${{ matrix.java == '27' }}
     strategy:
@@ -107,13 +106,13 @@ jobs:
           cache: maven
 
       - name: Build and test shared engine + adapters
-        # Focused coverage for Java 21/25/27: run the servlet, reactive and Quarkus
-        # conformance suites while avoiding browser and optional-extension suites.
-        # Select the Quarkus base module directly because selecting its aggregator
+        # Focused coverage for Java 21/25/27: run the servlet, reactive, Quarkus 3 and
+        # Quarkus 4 conformance suites while avoiding browser and optional-extension suites.
+        # Select each Quarkus base module directly because selecting its aggregator
         # does not include child modules in a Maven -pl build.
         run: >
           ./mvnw -T 1C -B -ntp
-          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base
+          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-4-integration-tests/base
           -am test
 
       - name: Agent forked-JVM tests
@@ -147,11 +146,13 @@ jobs:
           -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Exercise Quarkus sample app augmentation
-        # Ensures Quarkus build-time augmentation runs on JDK 17 to 27 and catches
-        # ByteBuddy/build-plugin regressions without running browser tests. On JDK 28+
-        # the module's own skip profile unbinds augmentation, so this only proves plain
-        # compile + jar there.
-        run: ./mvnw -T 1C -B -ntp -pl bootui-quarkus-sample-app -am -DskipTests install
+        # Ensures Quarkus 3 (JDK 17 to 27) and Quarkus 4 (JDK 21 to 27) build-time augmentation
+        # runs and catches ByteBuddy/build-plugin regressions without running browser tests.
+        # On JDK 28+ each module's own skip profile unbinds augmentation, so this only proves
+        # plain compile + jar there.
+        run: >
+          ./mvnw -T 1C -B -ntp -pl bootui-quarkus-sample-app,bootui-quarkus-4-sample-app
+          -am -DskipTests install
 
   # The whole Spring MVC browser suite with the BootUI agent attached (PLAN-v2 §5.13, M5-12) on the newer supported JDKs
   # the agent's class-file and JDK hooks must hold on; Java 17 runs it in build.yml, with the companion-agent legs. One

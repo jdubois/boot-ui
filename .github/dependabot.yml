@@ -16,6 +16,11 @@ updates:
         patterns:
           - 'org.apache.maven.plugins:*'
           - 'com.github.eirslett:frontend-maven-plugin'
+    ignore:
+      # quarkus.platform.version (Quarkus 3) and quarkus4.platform.version (Quarkus 4) share these coordinates.
+      # A new Quarkus major is a new adapter generation, never a version bump of an existing one.
+      - dependency-name: 'io.quarkus*'
+        update-types: [ 'version-update:semver-major' ]
 
   - package-ecosystem: npm
     directory: /bootui-ui/src/main/frontend

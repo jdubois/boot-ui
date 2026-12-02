@@ -15,6 +15,7 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.NamedEntityGraph;
 import jakarta.persistence.OneToMany;
@@ -27,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.hibernate.Version;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.boot.Metadata;
@@ -190,6 +192,42 @@ class QuarkusHibernateFetchDefaultsTest {
                 StandardServiceRegistryBuilder.destroy(registry);
             }
         }
+    }
+
+    @Test
+    void graphFreeJakartaFetchBatchSizeStillRaisesTheMissingBatchFetchFinding() {
+        var registry = new StandardServiceRegistryBuilder()
+                .applySetting("hibernate.dialect", "org.hibernate.dialect.H2Dialect")
+                .applySetting("hibernate.boot.allow_jdbc_metadata_access", false)
+                .build();
+        try {
+            Metadata metadata = new MetadataSources(registry)
+                    .addAnnotatedClass(BatchHintNode.class)
+                    .buildMetadata();
+            // ORM 8.0.0.CR2 applies Fetch.batchSize only to named-graph contributions, never to default loading.
+            assertThat(metadata.getCollectionBinding(BatchHintNode.class.getName() + ".jakartaBatchHint")
+                            .getBatchSize())
+                    .isLessThan(1);
+            assertThat(metadata.getCollectionBinding(BatchHintNode.class.getName() + ".hibernateBatchSize")
+                            .getBatchSize())
+                    .isEqualTo(16);
+        } finally {
+            StandardServiceRegistryBuilder.destroy(registry);
+        }
+
+        var report = scan(List.of(unit("batch", Map.of(), BatchHintNode.class)));
+        assertThat(report.results())
+                .filteredOn(result -> result.id().equals("HIB-FETCH-002"))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.violationCount()).isEqualTo(1);
+                    assertThat(result.sampleViolations())
+                            .singleElement()
+                            .asString()
+                            .contains("#jakartaBatchHint");
+                });
+        assertThat(report.diagnostics())
+                .noneMatch(diagnostic -> diagnostic.source().equals("HIB-FETCH-002"));
     }
 
     @Test
@@ -373,5 +411,21 @@ class QuarkusHibernateFetchDefaultsTest {
         @OneToMany(mappedBy = "overriddenLazy")
         @jakarta.persistence.Fetch
         List<FetchOptionsNode> eagerCollection;
+    }
+
+    @Entity(name = "BatchHintNode")
+    static class BatchHintNode {
+        @Id
+        Long id;
+
+        @OneToMany
+        @JoinTable(name = "jakarta_batch_hint")
+        @jakarta.persistence.Fetch(type = FetchType.LAZY, batchSize = 16)
+        List<BatchHintNode> jakartaBatchHint;
+
+        @OneToMany
+        @JoinTable(name = "hibernate_batch_size")
+        @BatchSize(size = 16)
+        List<BatchHintNode> hibernateBatchSize;
     }
 }

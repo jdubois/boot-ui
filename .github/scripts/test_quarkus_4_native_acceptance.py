@@ -167,6 +167,18 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertEqual("1", environment["BOOTUI_NO_UPDATE_CHECK"])
         self.assertTrue(Path(environment["TMPDIR"]).is_relative_to(self.workspace))
 
+    def test_maven_builds_keep_only_the_workflow_resolver_hardening(self):
+        retry = "-Daether.transport.http.retryHandler.count=5"
+        jboss = "-Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false"
+        ambient = (f"{retry}\n  {jboss} -Dbootui.enabled=ON -Dquarkus.profile=local -javaagent:unrelated.jar "
+                   "-Dmaven.repo.local=/elsewhere -Daether.syncContext.named.factory= -Dother.aether.x=1")
+        options = HARNESS.maven_options(self.workspace / "m2", self.workspace / "home", ambient).split()
+        self.assertEqual([f"-Dmaven.repo.local={self.workspace / 'm2'}", f"-Duser.home={self.workspace / 'home'}",
+                          f"-Djava.io.tmpdir={self.workspace / 'home' / 'scratch'}", retry, jboss,
+                          "-Daether.syncContext.named.factory="], options)
+        with patch.dict(os.environ, {"MAVEN_OPTS": jboss}, clear=True):
+            self.assertTrue(HARNESS.maven_options(self.workspace / "m2", self.workspace / "home").endswith(jboss))
+
     def test_optional_orm_profile_is_built_without_weakening_native_compilation(self):
         commands = Mock(journal=HARNESS.Journal(self.workspace, "linux-arm64", self.workspace / "m2"))
         with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "exactly one binary"):

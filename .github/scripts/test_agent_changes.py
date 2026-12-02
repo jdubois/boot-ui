@@ -48,6 +48,7 @@ AGENT_EVIDENCE = [
     "bootui-quarkus-4/src/main/java/io/github/jdubois/bootui/quarkus4/BootUiEngineProducer.java",
     "bootui-spring-webflux-sample-app/pom.xml",
     "bootui-quarkus-sample-app/e2e/tests-agent/work-after-response.spec.js",
+    "bootui-quarkus-sample-app/e2e/package.json",
     ".github/workflows/build.yml",
     ".github/workflows/jdk-compatibility.yml",
     ".github/scripts/agent-changes.sh",

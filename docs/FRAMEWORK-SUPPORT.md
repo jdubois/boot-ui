@@ -139,8 +139,9 @@ or execution id, without requiring tracing, and then through an unambiguous Open
 Serving-thread and time-window request-profile joins are deliberately unavailable there.
 
 The released Quarkus 3 JVM adapter includes the Java Agent panel, advisor and scoring surface, and MCP server.
-The additive Quarkus 4 JVM adapter follows that capability contract; its full browser/agent acceptance and
-native acceptance remain separate from individual passing fixtures.
+The additive Quarkus 4 JVM adapter follows that capability contract. Its opt-in
+[local native console](QUARKUS-SUPPORT.md#local-native-console) serves only panels with executed native contracts;
+the rest report unavailable there.
 
 Quarkus Dev UI and its experimental Dev MCP remain separate services, not alternative spellings of BootUI's
 contract. The clean 4.0.1 telemetry/BootUI four-cell Chromium matrix passed without CSP bypass or server-policy

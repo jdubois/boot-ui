@@ -19,8 +19,8 @@ running console is always the authoritative answer for your own application.
 
 The shipped design record below describes the **Quarkus 3 JVM adapter**. The additive Quarkus 4 adapter preserves
 its shared contract without depending on it; [§12](#quarkus-4) records the separate coordinates, migration,
-JVM evidence, Dev UI assessment, and outstanding native acceptance. Neither source implementation nor a passing
-JVM fixture establishes native support.
+JVM evidence, bounded local-native console, and Dev UI assessment. A passing JVM fixture does not establish native
+support; only an executed native contract does.
 
 ## 1. Goal
 
@@ -41,7 +41,7 @@ Concretely:
 ### Non-goals
 
 - **Native-image BootUI on Quarkus 3.** Dev mode is JVM mode and Quarkus 3 native binaries exclude the console.
-  The separately approved Quarkus 4 local-native work is not yet verified (§12).
+  Quarkus 4 adds only an opt-in local diagnostic native console with a bounded panel set (§12).
 - **Integrating into Quarkus's built-in Dev UI** (`/q/dev`). BootUI keeps its own standalone console (`/bootui/` by
   default). Quarkus Dev UI uses build-time Lit web components; reusing our Vue UI is what keeps the UI shared.
 - **100% panel parity.** A curated subset ships on Quarkus (§5). Spring-only panels are dropped or replaced.
@@ -912,7 +912,24 @@ Persistence 4 to-one defaults and direct/repeated Jakarta fetch overrides are re
 Missing defaults remain incomplete evidence, not guessed eager/lazy settings. See the maintained
 [Hibernate check catalog](HIBERNATE-CHECKS.md) for rule-specific semantics.
 
-### JVM evidence and open acceptance
+ORM 8 reads a graph-free Jakarta `@Fetch(batchSize = …)` only for named-graph contributions, so it does not batch
+default collection loading. HIB-FETCH-002 therefore still reports such a collection; `@BatchSize` or a default batch
+fetch size satisfies it.
+
+A semantic audit of all 149 active application, security, and Hibernate rules on both 4.0.1/ORM 8.0.0.CR2 and the
+4.0.0/ORM 8.0.0.CR1 minimum classified 79 as unchanged, 34 as version-dependent, 11 as corrected, and 15 as
+inapplicable. No defect remains confirmed. Ten rules lack direct evidence for their exact Quarkus 4 combination and
+are not claimed as verified; no contradiction was found:
+
+| Rules | Missing evidence |
+| --- | --- |
+| QS-DEV-002, QS-DEV-003 (Swagger/GraphQL and SmallRye Health UI always included) | Not every UI capability and configuration combination was booted. |
+| QS-MSG-001 (messaging credentials without an encrypted protocol) | No managed Kafka connector or live broker matrix. |
+| HIB-MAP-024 (`@Lob` on PostgreSQL), HIB-CONFIG-020 (Oracle JDBC fetch size) | No live PostgreSQL or Oracle database; H2 is not a substitute. |
+| HIB-ENTITY-011 (Kotlin data-class entities) | Kotlin compiler and plugin combinations were not run. |
+| HIB-CACHE-001 to HIB-CACHE-004 (second-level cache coverage and strategies) | No entity-cache mutation or concurrency workload. |
+
+### JVM evidence
 
 This is an implementation snapshot, not a release certificate:
 
@@ -944,17 +961,37 @@ The Java 17 baseline and complete mixed-generation Java 25 coverage reactor also
 bytecode for the existing modules and Java 21 bytecode for Quarkus 4.
 These results do not imply publication or native certification.
 
-An actual macOS ARM64 native smoke also passed on core Quarkus 4.0.0 using unchanged signed
-4.0.1-baseline artifacts, including ORM/Validation, JDBC/OTel, REST/MCP, the released CLI, and default-dark
-activation. This bounded minimum-version proof does not replace the complete native acceptance matrix.
-Chromium against that executable also verifies secret-property masking, unavailable Hibernate controls, and
-real correlated JDBC activity, without page-triggered writes or external requests.
+### Local native console
 
-**Native-console support is not yet verified.** The JDBC and ORM/Validation native fixtures have passed on Linux ARM64, but the
-complete capability and platform matrix remains outstanding on
-**Linux x86-64, Linux ARM64, and macOS ARM64**. A native capability may only be declared available after its positive
-contract executes; JVM availability and a shell returning 200 are insufficient. Packaged JVM production stays dark,
-and BootUI never changes the host listener binding. No native install/build recipe is published here before those gates.
+Quarkus 4 native executables exclude BootUI by default, as Quarkus 3 ones do. The build-time
+`bootui.native-console.enabled=true` compiles in a local diagnostic console. It activates only when the executable
+receives `bootui.enabled=ON` and a `local` profile as runtime system properties or environment variables.
+File-backed values, expressions, invalid modes, and any `prod` or `production` effective or parent profile keep it
+dark; the decision is frozen at startup. Packaged JVM production stays dark, and BootUI never changes the host
+listener binding. The [setup guide](setup/quarkus.md#quarkus-4-local-native-console) gives the recipe.
+
+A native capability is declared available only after its positive contract executes; JVM availability and a shell
+returning 200 are insufficient. Nineteen panels have that evidence: Overview, Health, Configuration, Profile Diff,
+Loggers, Beans, Mappings, connection pools, Traces, Log Tail, Exceptions, HTTP Exchanges, HTTP Probe, SQL Trace,
+MCP Server, CLI, Activity, AI, and Vulnerabilities. Their ordinary capability and panel policies still apply. Six
+JVM diagnostics (Threads, Heap Dump, Live Memory, JVM Tuning, Memory, and Runtime Insights) are unsupported, the
+four Java agent panels are not applicable, and every other panel, including Hibernate, reports that it is not yet
+supported natively.
+
+The Build workflow compiles and runs this console in six jobs: JDBC and Hibernate ORM/Validation fixtures on Linux
+x86-64, Linux ARM64, and macOS ARM64, with GraalVM Community JDK 25. Each job builds included, excluded, and
+packaged-JVM variants and requires every case to pass:
+
+- activation denials for file-only, expression, missing `ON` or `local`, production, and parent profiles;
+- spoofed opt-ins against the excluded and packaged-JVM variants;
+- localhost, policy, read-only, and disabled-panel safety;
+- positive panel, MCP, CLI, stream, HTTP probe, and HTTP/2 multiplexing contracts;
+- the ORM and Validation contracts in the Hibernate fixture.
+
+This is bounded fixture evidence, not certification of every capability in every application. An earlier macOS
+ARM64 smoke also ran the core Quarkus 4.0.0 minimum with unchanged signed 4.0.1-baseline artifacts, the released
+CLI, and Chromium checks of secret masking, unavailable Hibernate controls, and correlated JDBC activity without
+page-triggered writes or external requests.
 
 Native ORM session recording does not make the Hibernate panel available: ORM feed and request-profile evidence
 remain hidden while their owning Hibernate panel is unavailable or disabled. The native fixture checks real

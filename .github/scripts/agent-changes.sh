@@ -48,7 +48,7 @@ pattern+='|bootui-spring-sample-app/e2e/(tests-agent|tests-webflux-agent|agent-(
 # e2e package.json holds the agent legs' test:agent* scripts.
 pattern+='|bootui-spring-sample-app/e2e/(tests|scripts)/'
 pattern+='|bootui-spring-sample-app/(pom\.xml|e2e/package\.json)$'
-pattern+='|bootui-quarkus-sample-app/e2e/(tests-agent|playwright\.agent\.config)'
+pattern+='|bootui-quarkus-sample-app/e2e/(tests-agent|playwright\.agent\.config|package\.json$)'
 pattern+='|bootui-spring-sample-app/src/test/java/.*Agent'
 pattern+='|bootui-spring-sample-app/src/test/java/io/github/jdubois/bootui/sample/SpringStartupSqlComparisonIT\.java$'
 pattern+='|bootui-quarkus-deployment/src/test/java/.*/BootUiAgentLiveReloadLeakIT\.java$'

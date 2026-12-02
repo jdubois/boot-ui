@@ -175,6 +175,18 @@ def safe_environment(home: Path, java_home: Path, npm_cache: Path | None = None)
     return environment
 
 
+RESOLVER_OPTION = re.compile(r"-Daether\.[A-Za-z0-9_.-]+=[^\s'\"]*")
+
+
+def maven_options(maven_repo: Path, home: Path, ambient: str | None = None) -> str:
+    # Only the workflow's resolver retry, timeout and prefix-discovery settings cross the boundary; no application flag,
+    # agent or repository override does.
+    ambient = os.environ.get("MAVEN_OPTS", "") if ambient is None else ambient
+    resolver = [token for token in ambient.split() if RESOLVER_OPTION.fullmatch(token)]
+    return " ".join([f"-Dmaven.repo.local={maven_repo}", f"-Duser.home={home}",
+                     f"-Djava.io.tmpdir={home / 'scratch'}", *resolver])
+
+
 class Commands:
     def __init__(self, journal: Journal, environment: dict[str, str]):
         self.journal = journal
@@ -1487,9 +1499,7 @@ def execute(args: argparse.Namespace, journal: Journal) -> None:
     native_image = java_home / "bin/native-image"
     require(java.is_file() and native_image.is_file(), "JAVA_HOME must contain java AND native-image")
     environment = safe_environment(journal.output / "build-home", java_home, args.npm_cache)
-    environment["MAVEN_OPTS"] = (
-        f"-Dmaven.repo.local={args.maven_repo} -Duser.home={journal.output / 'build-home'} "
-        f"-Djava.io.tmpdir={journal.output / 'build-home/scratch'}")
+    environment["MAVEN_OPTS"] = maven_options(args.maven_repo, journal.output / "build-home")
     commands = Commands(journal, environment)
     collect_host(commands, args.target)
     java_identity = commands.run("jdk-identity", [str(java), "-XshowSettings:properties", "-version"])

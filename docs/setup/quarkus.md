@@ -135,10 +135,9 @@ For JVM applications, the Quarkus launch mode decides activation; there is no Sp
 | JVM `dev` (`quarkus:dev`) and `test` (`@QuarkusTest`), either generation | The console, API, CDI services, and safety filters are wired. |
 | Packaged JVM `NORMAL`, either generation | Data-bearing console wiring is absent. A guard returns 404 for the configured UI/API mounts and private `/bootui/**` assets. |
 | Quarkus 3 native executable | BootUI is excluded and its surface remains dark. |
+| Quarkus 4 native executable | Excluded and dark by default. A [local diagnostic native console](#quarkus-4-local-native-console) needs explicit build-time inclusion and runtime opt-in. |
 
-No flag enables a packaged JVM production console. **Quarkus 4 native-console support has not yet been verified**:
-prototypes do not establish real BootUI capability or safety. Actual compile-and-run acceptance is still required on
-Linux x86-64, Linux ARM64, and macOS ARM64; no local-native installation recipe is offered here yet.
+No flag enables a packaged JVM production console.
 
 BootUI uses the application's listener and does not overwrite `quarkus.http.host` or create a separate listener.
 
@@ -165,6 +164,35 @@ mode is already active there. Per-panel `bootui.panels.*` toggles and the `bootu
 identically on both frameworks.
 
 Runtime configuration overrides are Spring-only today, so the Configuration panel is read-only on Quarkus.
+
+### Quarkus 4 local native console
+
+A Quarkus 4 native executable can include a bounded BootUI console for local diagnosis. It is not a production
+deployment mode. Include it at build time, then opt in at runtime:
+
+```bash
+./mvnw package -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false \
+  -Dbootui.native-console.enabled=true
+BOOTUI_ENABLED=ON QUARKUS_PROFILE=local ./target/*-runner
+```
+
+All three conditions are required, and each fails closed:
+
+- `bootui.native-console.enabled=true` at build time. Without it, the executable contains no console.
+- `bootui.enabled=ON`, set at runtime as a system property or environment variable. Values from
+  `application.properties`, expressions, and other configuration sources are ignored; an invalid value logs a warning.
+- The `local` profile, set at runtime the same way through `quarkus.profile` or `QUARKUS_PROFILE`. Any `prod` or
+  `production` profile, including an inherited parent profile, keeps BootUI dark.
+
+The native console serves `overview`, `health`, `config`, `profile-diff`, `loggers`, `beans`, `mappings`,
+`database-connection-pools`, `traces`, `log-tail`, `exceptions`, `http-exchanges`, `http-probe`, `sql-trace`,
+`mcp-server`, `cli`, `activity`, `ai`, and `vulnerabilities`, each still subject to its usual capability and panel
+policy. Threads, heap dump, live memory, JVM tuning, memory, and runtime insights need JVM management, heap/JFR, or
+bytecode diagnostics; the four Java agent panels do not apply to a native executable. Those, and every other panel
+including Hibernate, report unavailable with a reason. The request-time safety model above applies unchanged.
+
+Continuous integration runs JDBC and Hibernate ORM/Validation fixtures with GraalVM Community JDK 25 on Linux x86-64,
+Linux ARM64, and macOS ARM64. See the [evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
 
 ## Move from Quarkus 3 to Quarkus 4
 

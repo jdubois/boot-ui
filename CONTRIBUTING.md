@@ -671,9 +671,13 @@ UI, browser-facing API responses, or sample-app behavior:
 Install that sample and the agent before its agent suite. Neither JVM browser suite proves native support.
 `npm run test:fixtures` in the same e2e workspace checks both generations' deterministic OSV startup/readiness
 without starting Maven, a browser, or Dev Services.
-Quarkus 4 native compile-and-run acceptance on Linux x86-64, Linux ARM64, and macOS ARM64 remains a separate,
-unverified gate. The clean 4.0.1 Dev UI telemetry/BootUI coexistence matrix passed in real Chromium without CSP bypass
-or server-policy changes; it is not native evidence. See [Quarkus support](docs/QUARKUS-SUPPORT.md#quarkus-4).
+The Build workflow's `quarkus-4-native` jobs compile and run the opt-in local native console with JDBC and Hibernate
+fixtures on Linux x86-64, Linux ARM64, and macOS ARM64, through `.github/scripts/quarkus-4-native-acceptance.py`. To
+reproduce a job, install `bootui-quarkus-4-deployment,bootui-cli,bootui-conformance` with `-am -DskipTests` into an
+isolated repository, set `JAVA_HOME` to the checksum-pinned GraalVM from `.github/scripts/setup-quarkus-4-graalvm.sh`,
+and pass the host's `--target`, a `--fixture`, the same absolute `--maven-repo`, and an `--output` directory. The
+clean 4.0.1 Dev UI telemetry/BootUI coexistence matrix passed in real Chromium without CSP bypass or server-policy
+changes; it is not native evidence. See [Quarkus support](docs/QUARKUS-SUPPORT.md#local-native-console).
 
 Playwright starts the relevant sample app automatically and reuses an existing
 server on port `8080` (Spring MVC), `8081` (Spring WebFlux), or `8082`

@@ -89,7 +89,9 @@ Activate and run the application in development:
 BootUI normally opens at `http://localhost:<port>/bootui`. On Spring, `dev` or `local`, DevTools, or
 `bootui.enabled=ON` activates it. On either Quarkus generation, JVM dev and test launch modes activate it;
 packaged JVM production builds remain dark and cannot be forced on. Quarkus 3 native builds exclude the console.
-Quarkus 4 native-console acceptance is not yet verified; do not invent an activation recipe or infer native
+A Quarkus 4 native executable stays dark unless built with `-Dbootui.native-console.enabled=true` and started with
+runtime `BOOTUI_ENABLED=ON` and `QUARKUS_PROFILE=local`; file values and production profiles deny it. Use that only
+for local diagnosis. It serves a bounded panel set; treat other panels as unavailable and never infer native
 capabilities from JVM results. Read the [generation-specific guide](https://www.julien-dubois.com/boot-ui/setup/quarkus).
 Both generations use the same Vue/DTO/REST/MCP/CLI contract and `quarkus` discriminator. Quarkus Dev MCP is experimental
 and separate; do not enable or bridge it as a substitute for BootUI MCP.
