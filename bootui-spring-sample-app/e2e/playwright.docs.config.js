@@ -19,9 +19,8 @@ export default defineConfig({
     {name: 'mobile', use: {...devices['iPhone 13'], defaultBrowserType: 'chromium'}}
   ],
   webServer: {
-    command:
-      'VUEPRESS_BASE=/ npm run docs:build && ' +
-      `npm exec -- serve docs/.vuepress/dist --listen tcp://127.0.0.1:${port}`,
+    command: `npm run docs:build && npm exec -- serve docs/.vuepress/dist --listen tcp://127.0.0.1:${port}`,
+    env: {VUEPRESS_BASE: '/'},
     cwd: '../..',
     url: baseURL,
     reuseExistingServer: false,

@@ -7,7 +7,7 @@
 
     <groupId>com.julien-dubois.bootui</groupId>
     <artifactId>bootui-parent</artifactId>
-    <version>2.5.0</version>
+    <version>2.6.0</version>
     <packaging>pom</packaging>
 
     <name>BootUI Parent</name>
@@ -103,7 +103,7 @@
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <!-- Test-only: the agents the BootUI agent must coexist with (PLAN-v2 §5.13), in bootui-agent's forked-JVM tests
              and beside the Spring sample in its agent companion browser legs. JaCoCo's agent follows the plugin. -->
-        <opentelemetry-javaagent.version>2.33.1</opentelemetry-javaagent.version>
+        <opentelemetry-javaagent.version>2.34.0</opentelemetry-javaagent.version>
         <jacoco-agent.version>${jacoco-maven-plugin.version}</jacoco-agent.version>
         <central.autoPublish>true</central.autoPublish>
         <maven-antrun-plugin.version>3.2.0</maven-antrun-plugin.version>
@@ -115,7 +115,7 @@
         <maven-shade-plugin.version>3.6.2</maven-shade-plugin.version>
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
         <palantir-java-format.version>2.94.0</palantir-java-format.version>
-        <spotless-maven-plugin.version>3.11.0</spotless-maven-plugin.version>
+        <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
         <node.version>v24.18.0</node.version>
         <npm.version>11.17.0</npm.version>
         <frontend.test.command>run test</frontend.test.command>

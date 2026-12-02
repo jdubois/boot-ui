@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.julien-dubois.bootui</groupId>
         <artifactId>bootui-parent</artifactId>
-        <version>2.5.0</version>
+        <version>2.6.0</version>
     </parent>
 
     <artifactId>bootui-agent</artifactId>
@@ -32,7 +32,7 @@
              machines; the agent-integration-tests job in build.yml passes 2. Each fork has its own work directory
              (bootui.agent.work below). -->
         <bootui.agent.its.forkCount>1</bootui.agent.its.forkCount>
-        <blockhound.version>1.0.18.RELEASE</blockhound.version>
+        <blockhound.version>1.0.19.RELEASE</blockhound.version>
     </properties>
 
     <dependencies>

@@ -354,6 +354,11 @@ installing the reactor dependencies, run the affected conformance class:
 ./mvnw -B -ntp -pl bootui-quarkus-integration-tests/base test -Dtest=BootUiQuarkusApiConformanceTest
 ```
 
+Real-peer security fixtures bind their test listeners to `0.0.0.0` and send source-bound requests through the same local
+network interface, retaining the original Host header. Windows does not support a non-loopback source connecting to
+`127.0.0.1`. These synthetic fixtures still assert the real-peer rejection and token policies; normal application
+binding is unchanged.
+
 The Quarkus base API profile supplies a test-only, plain H2 datasource: the shared activity-persistence
 confirmation and keyed-finding dismissal/restore assertions execute against a real database and HTTP backend.
 Other base profiles still have no datasource or optional extensions. SQL Trace and Flyway intentionally remain
@@ -783,6 +788,23 @@ This runs automatically on build, dev-server start, and Vitest, so using a new
 icon needs no extra steps — just reference its `bi-*` class. If you add an icon
 while `npm run dev` is already running, restart the dev server so the subset is
 regenerated.
+
+## Documentation website
+
+Build the VuePress site from the repository root with `npm ci && npm run docs:build`.
+Run its desktop and mobile browser checks with:
+
+```bash
+cd bootui-spring-sample-app/e2e
+npm ci
+npx playwright install chromium
+npm test -- --config=playwright.docs.config.js
+```
+
+Heading links navigate only when explicitly followed. Keep the theme's `activeHeaderLinks` plugin disabled:
+its passive hash updates trigger VuePress scroll restoration and can cause heading-to-heading scrolling loops.
+The sidebar marks the section in view without changing the URL. The browser checks run in CI and cover stable
+reading positions, closely spaced headings, section highlighting, explicit links, and history navigation.
 
 ## Publishing
 
