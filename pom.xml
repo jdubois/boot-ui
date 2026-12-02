@@ -361,9 +361,8 @@
                     dependency management dropped. No consumer ever resolves either parent POM, so neither is
                     published (see excludeArtifacts below).
 
-                    The flattened POM stays beside pom.xml (.flattened-pom.xml, gitignored), the plugin's default:
-                    Quarkus 3.33 takes the directory of a module's current POM file as its base directory, so a
-                    flattened POM under target/ breaks in-reactor Quarkus builds that consume bootui-quarkus.
+                    Use the plugin's build-directory default: consumer acceptance checks target/.flattened-pom.xml
+                    against the installed POM, never a leftover from an older build beside pom.xml.
                     check-release-integrity.sh pins this configuration and the list of modules declaring it.
                 -->
                 <plugin>

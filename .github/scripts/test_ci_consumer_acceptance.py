@@ -59,7 +59,7 @@ class ConsumerAcceptanceTests(unittest.TestCase):
             target = source / "target"
             target.mkdir(parents=True, exist_ok=True)
             (target / f"{module}-1.0.jar").write_bytes(b"candidate")
-            (source / ".flattened-pom.xml").write_bytes(b"candidate pom")
+            (target / ".flattened-pom.xml").write_bytes(b"candidate pom")
             installed = repository / "com/julien-dubois/bootui" / module / "1.0"
             installed.mkdir(parents=True, exist_ok=True)
             (installed / f"{module}-1.0.jar").write_bytes(b"candidate")
@@ -69,7 +69,7 @@ class ConsumerAcceptanceTests(unittest.TestCase):
             target = source / "target"
             target.mkdir(parents=True, exist_ok=True)
             (target / f"{module}-1.0.jar").write_bytes(b"candidate")
-            (source / ".flattened-pom.xml").write_bytes(b"candidate pom")
+            (target / ".flattened-pom.xml").write_bytes(b"candidate pom")
             installed = repository / "com/julien-dubois/bootui" / module / "1.0"
             installed.mkdir(parents=True, exist_ok=True)
             (installed / f"{module}-1.0.jar").write_bytes(b"candidate")
@@ -92,6 +92,14 @@ class ConsumerAcceptanceTests(unittest.TestCase):
             spring_artifacts, quarkus_artifacts, _ = acceptance.candidate_artifacts("1.0", repository)
             self.assertEqual(len(spring_artifacts), 3)
             self.assertEqual(len(quarkus_artifacts), 3)
+            for module in ("bootui-engine", "bootui-quarkus"):
+                with self.subTest(module=module):
+                    built = self.root / module / "target/.flattened-pom.xml"
+                    legacy = self.root / module / ".flattened-pom.xml"
+                    built.rename(legacy)
+                    with self.assertRaisesRegex(AssertionError, "Missing candidate artifact"):
+                        acceptance.candidate_artifacts("1.0", repository)
+                    legacy.rename(built)
             extension = self.root / "bootui-quarkus/target/bootui-quarkus-1.0.jar"
             with zipfile.ZipFile(extension, "w") as archive:
                 archive.writestr(

@@ -111,7 +111,7 @@ def candidate_artifacts(version, repository):
     spring_artifacts = {}
     for module in ("bootui-engine", "bootui-ui", "bootui-spring-boot-starter"):
         jar = ROOT / module / "target" / f"{module}-{version}.jar"
-        flattened_pom = ROOT / module / ".flattened-pom.xml"
+        flattened_pom = jar.parent / ".flattened-pom.xml"
         installed = repository / "com/julien-dubois/bootui" / module / version
         installed_jar = installed / jar.name
         installed_pom = installed / f"{module}-{version}.pom"
@@ -124,7 +124,7 @@ def candidate_artifacts(version, repository):
     extension_jar = None
     for module in ("bootui-engine", "bootui-ui", "bootui-quarkus", "bootui-quarkus-deployment"):
         jar = ROOT / module / "target" / f"{module}-{version}.jar"
-        flattened_pom = ROOT / module / ".flattened-pom.xml"
+        flattened_pom = jar.parent / ".flattened-pom.xml"
         installed = repository / "com/julien-dubois/bootui" / module / version
         installed_jar = installed / jar.name
         installed_pom = installed / f"{module}-{version}.pom"

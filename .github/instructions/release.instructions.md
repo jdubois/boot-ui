@@ -25,7 +25,7 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/scri
 - Neither `bootui-parent` nor `bootui-quarkus-parent` is published. Each published module declares
   `flatten-maven-plugin` (configured in the root POM, `ossrh` mode), so its installed and published POM has no
   `<parent>`, resolved dependency versions, scopes, optional flags and exclusions, and the root's Central metadata.
-  The flattened POM stays beside `pom.xml`: Quarkus 3.33 breaks in-reactor builds when it lives under `target/`. A new
+  Keep the plugin's default output at `target/.flattened-pom.xml`; consumer acceptance compares that file with the installed POM. A new
   published module must declare the plugin too. Both parents stay in the publication reactor and in `excludeArtifacts`.
 - Sample apps, integration tests, coverage, and conformance must retain `maven.deploy.skip=true`, remain in the Central
   plugin's `excludeArtifacts` list, and stay outside the publication-only reactor in `release.yml`.
