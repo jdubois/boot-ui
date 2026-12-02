@@ -3,7 +3,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {viteBundler} from '@vuepress/bundler-vite'
 import {slimsearchPlugin} from '@vuepress/plugin-slimsearch'
-import {defaultTheme} from '@vuepress/theme-default'
+import {themeClassic} from '@vuepress/theme-classic'
 import {defineUserConfig} from 'vuepress'
 import {inferRoutePath} from 'vuepress/shared'
 import {toDocLink, toRepositoryLink} from './doc-links.js'
@@ -47,7 +47,7 @@ export default defineUserConfig({
       }
     }
   }),
-  // The default theme renders home feature cards as plain divs, so swap in a version that can
+  // The classic theme renders home feature cards as plain divs, so swap in a version that can
   // link each card to the page it describes.
   alias: {
     '@theme/VPHomeFeatures.vue': path.resolve(configDir, './components/HomeFeatures.vue'),
@@ -69,9 +69,12 @@ export default defineUserConfig({
       ]
     })
   ],
-  theme: defaultTheme({
+  theme: themeClassic({
     hostname: 'https://www.julien-dubois.com',
     themePlugins: {
+      // Passive hash updates trigger VuePress's scroll restoration, snapping the article back
+      // to headings and looping when headings are close. Only explicit links should navigate.
+      activeHeaderLinks: false,
       seo: {
         canonical: toCanonicalUrl
       }
