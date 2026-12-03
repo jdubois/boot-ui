@@ -8,8 +8,9 @@ import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import jakarta.enterprise.inject.Instance;
+import java.util.AbstractList;
 import java.util.List;
-import java.util.stream.IntStream;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class QuarkusWebSocketOriginTests {
@@ -64,19 +65,36 @@ class QuarkusWebSocketOriginTests {
     }
 
     @Test
-    void inventoryBeyondTheEndpointCapIsBoundedAndIncomplete() {
-        List<RawWebSocketEndpoint> endpoints = IntStream.rangeClosed(0, WebSocketOriginObservation.MAX_ENDPOINTS)
-                .mapToObj(i -> new RawWebSocketEndpoint(
-                        "endpoint:/ws/" + i, "/ws/" + i, "example.Socket" + i, null, List.of()))
-                .toList();
-        var observation = new QuarkusWebSocketMetadataProvider(resolved(endpoints)).originObservation();
+    @SuppressWarnings("unchecked")
+    void inventoryBeyondTheEndpointCapStopsReadingAndIsIncomplete() {
+        int cap = WebSocketOriginObservation.MAX_ENDPOINTS;
+        var highestRead = new AtomicInteger(-1);
+        List<RawWebSocketEndpoint> inventory = new AbstractList<>() {
+            @Override
+            public RawWebSocketEndpoint get(int index) {
+                highestRead.accumulateAndGet(index, Math::max);
+                return new RawWebSocketEndpoint(
+                        "endpoint:/ws/" + index, "/ws/" + index, "example.Socket" + index, null, List.of());
+            }
+
+            @Override
+            public int size() {
+                return cap * 3;
+            }
+        };
+        Instance<QuarkusWebSockets> captured = mock(Instance.class);
+        when(captured.isResolvable()).thenReturn(true);
+        when(captured.get()).thenReturn(new QuarkusWebSockets(List.of()) {
+            @Override
+            public List<RawWebSocketEndpoint> endpoints() {
+                return inventory;
+            }
+        });
+        var observation = new QuarkusWebSocketMetadataProvider(captured).originObservation();
+        assertThat(highestRead).hasValue(cap);
         assertThat(observation.complete()).isFalse();
-        assertThat(observation.endpoints()).hasSize(WebSocketOriginObservation.MAX_ENDPOINTS);
-        assertThat(observation
-                        .endpoints()
-                        .get(WebSocketOriginObservation.MAX_ENDPOINTS - 1)
-                        .path())
-                .isEqualTo("/ws/" + (WebSocketOriginObservation.MAX_ENDPOINTS - 1));
+        assertThat(observation.endpoints()).hasSize(cap);
+        assertThat(observation.endpoints().get(cap - 1).path()).isEqualTo("/ws/" + (cap - 1));
     }
 
     @SuppressWarnings("unchecked")
