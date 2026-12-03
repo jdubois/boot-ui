@@ -10,9 +10,8 @@ const FAREWELL = `${PREFIX}${FAREWELL_DESCRIPTOR}`
 /**
  * The Code Inventory view (docs/PLAN-v2.md §5.15). The default suites run the sample without the agent, so the panel is
  * unavailable with the Java Agent panel's reason and links there; the agent suite (playwright.agent.config.js) sets the
- * `agentAttached` fixture option and asserts the seeded never-called method (never executed, or not tracked when its
- * class loaded before the inventory sensor installed), the executed one with its first request, and the declared jar
- * the sample never loads.
+ * `agentAttached` fixture option and asserts the seeded never-called method, the executed one with its first request,
+ * and the declared jar the sample never loads.
  */
 test.describe('Code Inventory view', () => {
   test('reports the run’s executed and never-executed seeds, or why it cannot', async ({
@@ -49,12 +48,10 @@ test.describe('Code Inventory view', () => {
     const methods = await (await page.request.get('/bootui/api/code-inventory/methods?class=GreetingService')).json()
     const greet = methods.methods.find((method) => method.key === GREET)
     expect(greet).toMatchObject({status: 'EXECUTED', firstRoute: 'GET /api/hello'})
-    // Never called. When Spring's refresh loaded GreetingService before the inventory sensor installed (the sensor
-    // installs off the claiming thread, and nothing here waits for it), the method is honestly not tracked rather than
-    // never executed: it may have run unseen.
+    // Never called, and tracked: the claim waits for the inventory sensor to install before Spring's refresh loads
+    // GreetingService, so the method is never executed rather than not tracked.
     const farewell = methods.methods.find((method) => method.key === FAREWELL)
-    expect(['NEVER_EXECUTED', 'NOT_TRACKED']).toContain(farewell.status)
-    const neverExecuted = farewell.status === 'NEVER_EXECUTED'
+    expect(farewell).toMatchObject({status: 'NEVER_EXECUTED'})
 
     await openView('code-inventory', 'Code Inventory')
     await expect(page.locator('#code-inventory-headline')).toHaveText(/\d+ of \d+ application methods executed/)
@@ -62,21 +59,13 @@ test.describe('Code Inventory view', () => {
     await expect(tabs.first()).toHaveText('Application code')
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
 
-    if (neverExecuted) {
-      await page.getByLabel('Never executed only').check()
-    }
+    await page.getByLabel('Never executed only').check()
     await page.getByRole('button', {name: /io\.github\.jdubois\.bootui\.sample\.inventory/}).click()
     const classes = page.locator('.code-inventory-classes')
     await expect(classes).toContainText('GreetingService')
     await classes.locator('summary', {hasText: 'GreetingService'}).click()
-    await expect(classes.locator('li', {hasText: FAREWELL_DESCRIPTOR})).toContainText(
-      neverExecuted ? 'Not executed' : 'Not tracked'
-    )
-    if (neverExecuted) {
-      await expect(classes).not.toContainText(GREET_DESCRIPTOR)
-    } else {
-      await expect(classes.locator('li', {hasText: GREET_DESCRIPTOR})).toContainText('Executed')
-    }
+    await expect(classes.locator('li', {hasText: FAREWELL_DESCRIPTOR})).toContainText('Not executed')
+    await expect(classes).not.toContainText(GREET_DESCRIPTOR)
 
     await page.getByRole('tab', {name: 'Dependencies'}).click()
     const commonsExec = page.getByRole('tabpanel').getByRole('row').filter({hasText: 'org.apache.commons:commons-exec'})

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -52,6 +53,17 @@ public final class AgentClaim {
 
     /** Test mode. */
     public static final String TEST = "test";
+
+    /** The longest a claim waits for the sensors that instrument classes as they load to install. */
+    static final long INSTALL_WAIT_MILLIS = 5_000L;
+
+    private static final long INSTALL_POLL_MILLIS = 20L;
+
+    /** The sensors the agent's application-methods worker installs, which instrument classes as they load. */
+    private static final List<String> CLASS_LOAD_SENSORS = List.of(
+            AgentSensorSettings.INVENTORY, AgentSensorSettings.CODE_PATHS, AgentSensorSettings.CAUGHT_EXCEPTIONS);
+
+    private static final System.Logger LOGGER = System.getLogger(AgentClaim.class.getName());
 
     private final AgentBridgeAccess access;
     private final String application;
@@ -168,6 +180,9 @@ public final class AgentClaim {
         claim.observeSensors(answer);
         if (ARMED.equals(answer.get("status")) && answer.get("token") instanceof Long granted) {
             claim.token = granted;
+            // The agent installs the sensors off this thread: a class the run loads before they installed would be
+            // instrumented late, and its methods reported as possibly run unseen, so wait for them, bounded.
+            awaitClassLoadSensors(claim.access, claim.activeSensors(), INSTALL_WAIT_MILLIS);
             if (claim.sensors.sideEffects()) {
                 // Whether each claimed sensor already recorded when this run began: on a JVM's first claim the agent
                 // installs the hooks in the background, so the run's early startup may go unrecorded (M5-7b).
@@ -200,6 +215,53 @@ public final class AgentClaim {
     public static Map<String, Object> release(AgentBridgeAccess access, String application, String mode) {
         AgentBridgeAccess bridge = access == null ? AgentBridgeAccess.absent() : access;
         return bridge.release(application, TEST.equals(mode) ? TEST : DEV);
+    }
+
+    /**
+     * Waits, at most {@code timeoutMillis}, until the agent's worker behind each of {@code sensors} that instruments
+     * classes as they load has no job left: their transformer installed, self-tested, and retransformed the classes
+     * already loaded. A sensor without a status row or an {@code idle} flag is not waited for, and an interrupt ends the
+     * wait, kept. Answers whether they all were idle.
+     */
+    static boolean awaitClassLoadSensors(AgentBridgeAccess access, List<String> sensors, long timeoutMillis) {
+        List<String> waited =
+                sensors.stream().filter(CLASS_LOAD_SENSORS::contains).toList();
+        if (waited.isEmpty()) {
+            return true;
+        }
+        long started = System.nanoTime();
+        long timeout = TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        while (busy(access.status(), waited)) {
+            long left = timeout - (System.nanoTime() - started);
+            if (left <= 0) {
+                LOGGER.log(
+                        System.Logger.Level.INFO,
+                        "The BootUI agent''s {0} sensors did not install within {1} ms of the claim: classes loaded"
+                                + " meanwhile are instrumented late, and their methods may be reported as not tracked.",
+                        String.join(", ", waited),
+                        Long.toString(timeoutMillis));
+                return false;
+            }
+            try {
+                Thread.sleep(Math.max(1L, Math.min(INSTALL_POLL_MILLIS, TimeUnit.NANOSECONDS.toMillis(left))));
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether the status row of one of {@code sensors} says its worker still has a job. */
+    private static boolean busy(Map<String, Object> status, List<String> sensors) {
+        Map<String, Object> agent = AgentBridgeAccess.map(status, "agent");
+        for (String id : sensors) {
+            Map<String, Object> row = JavaAgentService.sensor(agent, id);
+            if (row != null && Boolean.FALSE.equals(row.get("idle"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

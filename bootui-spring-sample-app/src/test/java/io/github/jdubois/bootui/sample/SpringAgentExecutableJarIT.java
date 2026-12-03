@@ -101,9 +101,10 @@ class SpringAgentExecutableJarIT {
         JsonNode greet = method(methods, GREET);
         assertThat(greet.path("status").asText()).as(greet.toString()).isEqualTo("EXECUTED");
         assertThat(greet.path("firstRoute").asText()).as(greet.toString()).isEqualTo("GET /api/hello");
-        // Never called. Nothing here waits for the inventory sensor before the context starts, as the scenario
-        // application does, so a class loaded before it installed is honestly not tracked rather than never executed.
-        assertThat(method(methods, FAREWELL).path("status").asText()).isIn("NEVER_EXECUTED", "NOT_TRACKED");
+        // Never called, and tracked: the claim waits for the inventory sensor to install before the context loads
+        // GreetingService.
+        JsonNode farewell = method(methods, FAREWELL);
+        assertThat(farewell.path("status").asText()).as(farewell.toString()).isEqualTo("NEVER_EXECUTED");
 
         // The jars in BOOT-INF/lib, mapped from their jar:nested: code sources to the declared artifacts.
         assertThat(artifacts("not-loaded")).contains("commons-exec");

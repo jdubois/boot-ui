@@ -126,7 +126,9 @@ otherwise to `dev`. DevTools restarts and Quarkus live reloads replace the same 
 ::: details Claim details
 
 - Classes loaded before the claim are instrumented when the sensors install and marked late for that run.
-- The first claim in a JVM installs the sensors off the claiming thread; a DevTools restart finds them installed.
+- The first claim in a JVM installs the sensors off the claiming thread, but waits up to 5 seconds for the `inventory`,
+  `code-paths`, and `caught-exceptions` sensors, so classes loading after the claim are instrumented from their first
+  call. The other sensors finish installing in the background; a DevTools restart finds them installed.
 - A `SpringApplication` run inside another one's, such as Spring Cloud's bootstrap context, neither claims nor releases.
 - Sensor removal runs off the caller's thread. A new claim supersedes a queued release. If restoring the application
   classes fails, the affected sensors stay disabled in that JVM.
