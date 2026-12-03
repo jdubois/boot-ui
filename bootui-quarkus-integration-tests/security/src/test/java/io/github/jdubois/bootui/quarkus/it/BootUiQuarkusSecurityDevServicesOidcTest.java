@@ -85,8 +85,8 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
                         scan.json().path("evidence").path("limitations").spliterator(), false)
                 .map(JsonNode::asText)
                 .toList();
-        // The evidence contract keeps at most MAX_LIMITATIONS entries and lists unknown rules in ID order, so a rule may
-        // only be absent when the list is full and it sorts after the last listed rule.
+        // The evidence contract keeps at most MAX_LIMITATIONS entries and lists unknown rules in ID order, so a
+        // rule may only be absent when the list is full and it sorts after the last listed rule.
         String lastListed = limitations.isEmpty() ? "" : limitations.get(limitations.size() - 1);
         assertThat(TENANT_RULES)
                 .allSatisfy(rule -> assertThat(
