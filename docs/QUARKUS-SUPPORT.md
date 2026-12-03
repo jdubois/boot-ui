@@ -939,8 +939,11 @@ QS-AUTH-001, unknown. Both adapters now accept those sources in the inventory an
 for the dev/test runtime as application declarations. A rule that needs a provisioned value, such as QS-OIDC-006 when
 the application declares only `quarkus.oidc-client.client-id` and Keycloak supplies a plain-HTTP server URL, stays
 unknown with the reason "Dev Services provisioned value" instead of reporting a finding. A Dev Services identity
-provider (any provisioned `quarkus.oidc*` value) still keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown,
-because the snapshot cannot tell whether production declares one; it is not taken as a declared tenant.
+provider (any provisioned `quarkus.oidc.*` value; a provisioned `quarkus.oidc-client` only acquires outbound tokens and
+does not count) still keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown, because the snapshot cannot tell
+whether production declares one; it is not taken as a declared tenant. It does not hide declared public clients: a
+declared web-app tenant with neither a client secret nor PKCE is reported under QS-OIDC-003, unless Dev Services
+supplies that tenant's credentials, which leaves the rule unknown.
 
 `BootUiQuarkusSecurityDevServicesOidcTest` boots the container-free OIDC Dev Service in the `security` fixture on
 both stacks. It found a second defect, which also affected Quarkus 3: because a provisioned tenant is not taken as

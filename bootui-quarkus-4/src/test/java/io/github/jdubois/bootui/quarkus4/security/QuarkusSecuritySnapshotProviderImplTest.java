@@ -1118,6 +1118,59 @@ class QuarkusSecuritySnapshotProviderImplTest {
     }
 
     @Test
+    void devServicesIdentityProviderLeavesOnlyTheTenantsItSuppliesCredentialsForUnproven() {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var publicPartner = new PropertiesConfigSource(
+                Map.of(
+                        "quarkus.oidc.partner.auth-server-url", "https://idp.example/realms/partner",
+                        "quarkus.oidc.partner.application-type", "web-app"),
+                "application.properties",
+                250);
+        var webDefault = Map.of("quarkus.oidc.public-key", "MIIB", "quarkus.oidc.application-type", "web-app");
+        try {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of(
+                    "quarkus.oidc.auth-server-url", "http://localhost:8180/realms/quarkus",
+                    "quarkus.oidc.credentials.secret", "secret"));
+            var provisioned = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(flags(), publicPartner, devServices)
+                            .build())
+                    .snapshot();
+            assertThat(provisioned.oidcHasClientSecret()).isFalse();
+            assertThat(provisioned.oidcPkceRequired()).isFalse();
+            assertThat(provisioned.evidence().unknownRules()).doesNotContain("QS-OIDC-003");
+            assertThat(QuarkusSecurityScanner.usingSnapshot(() -> provisioned, Clock.systemUTC())
+                            .scan()
+                            .results())
+                    .extracting(result -> result.id())
+                    .contains("QS-OIDC-003");
+
+            // The default tenant is declared, but Dev Services supplies its secret for this runtime only.
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(
+                    Map.of("quarkus.oidc.credentials.secret", "secret"));
+            var supplied = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(
+                                    flags(),
+                                    new PropertiesConfigSource(webDefault, "application.properties", 250),
+                                    devServices)
+                            .build())
+                    .snapshot();
+            assertThat(supplied.evidence().unknownRules()).contains("QS-OIDC-003");
+
+            var mixed = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(
+                                    flags(),
+                                    new PropertiesConfigSource(webDefault, "application.properties", 250),
+                                    publicPartner,
+                                    devServices)
+                            .build())
+                    .snapshot();
+            assertThat(mixed.evidence().unknownRules()).doesNotContain("QS-OIDC-003");
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+        }
+    }
+
+    @Test
     void devServicesProvisionedValueCompletingADeclarationLeavesItsRuleUnknown() {
         var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
         var application = new PropertiesConfigSource(
@@ -1134,9 +1187,11 @@ class QuarkusSecuritySnapshotProviderImplTest {
             assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
             assertThat(snapshot.evidence().unknownRules())
                     .contains("QS-OIDC-006")
-                    .doesNotContain("QS-OIDC-004", "QS-TLS-004");
+                    .doesNotContain("QS-OIDC-004", "QS-TLS-004", "QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004");
             assertThat(snapshot.evidence().violationOnlyRules()).isEmpty();
-            assertThat(snapshot.evidence().incomplete()).contains("Dev Services provisioned value");
+            assertThat(snapshot.evidence().incomplete())
+                    .contains("Dev Services provisioned value")
+                    .doesNotContain("Dev Services identity provider provisioning");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
         }

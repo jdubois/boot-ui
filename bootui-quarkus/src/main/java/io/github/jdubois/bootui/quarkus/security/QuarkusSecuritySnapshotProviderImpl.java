@@ -80,6 +80,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private final Set<String> read = new LinkedHashSet<>();
     private final Set<String> failedKeys = new LinkedHashSet<>();
     private final Set<String> devServicesSourceNames = new LinkedHashSet<>();
+    private final Set<String> devServicesCredentialTenants = new LinkedHashSet<>();
 
     public QuarkusSecuritySnapshotProviderImpl(Config config) {
         this.config = config;
@@ -257,13 +258,20 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 || oidcTenants.stream()
                         .filter(this::isWebOidcTenant)
                         .allMatch(prefix -> oidcTenantHasClientSecret(prefix) || oidcPkce(prefix));
+        boolean publicClientWithoutPkce = false;
+        boolean publicClientUnproven = false;
         for (String prefix : oidcTenants) {
-            if (isWebOidcTenant(prefix)
-                    && !oidcTenantHasClientSecret(prefix)
-                    && !oidcPkce(prefix)
-                    && !credentialMetadataComplete) {
-                unknown("client authentication metadata is incomplete", "QS-OIDC-003");
+            if (isWebOidcTenant(prefix) && !oidcTenantHasClientSecret(prefix) && !oidcPkce(prefix)) {
+                // A Dev Services credential hides whether the application declares its own for production.
+                if (!credentialMetadataComplete || devServicesCredentialTenants.contains(prefix)) {
+                    publicClientUnproven = true;
+                } else {
+                    publicClientWithoutPkce = true;
+                }
             }
+        }
+        if (publicClientUnproven && !publicClientWithoutPkce) {
+            unknown("client authentication metadata is incomplete", "QS-OIDC-003");
         }
         boolean healthUiAlwaysInclude =
                 capability("health") && prodAwareBoolean("quarkus.smallrye-health.ui.always-include");
@@ -999,11 +1007,26 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private static boolean provisionsIdentityProvider(ConfigSource source) {
         int names = 0;
         for (String name : source.getPropertyNames()) {
-            if (++names > LIMIT || name.startsWith("quarkus.oidc")) {
+            // A provisioned quarkus.oidc-client only acquires outbound tokens; it authenticates no request.
+            if (++names > LIMIT || name.equals("quarkus.oidc") || name.startsWith("quarkus.oidc.")) {
                 return true;
             }
         }
         return false;
+    }
+
+    private void inventoryDevServicesCredentials(ConfigSource source) {
+        int names = 0;
+        for (String name : source.getPropertyNames()) {
+            if (++names > LIMIT) {
+                credentialMetadataComplete = false;
+                return;
+            }
+            int credentials = name.indexOf(".credentials.");
+            if (name.startsWith("quarkus.oidc.") && credentials > 0) {
+                devServicesCredentialTenants.add(name.substring(0, credentials));
+            }
+        }
     }
 
     private static boolean provisionsOidcTenant(ConfigSource source) {
@@ -1127,13 +1150,13 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                         // provisioned for this dev/test runtime, not application declarations, so only a provisioned
                         // identity provider bears on the authentication inventory; it is not taken as a declaration.
                         devServicesSourceNames.add(source.getName());
+                        inventoryDevServicesCredentials(source);
                         if (provisionsIdentityProvider(source)) {
                             unknown(
                                     "Dev Services identity provider provisioning",
                                     "QS-AUTH-001",
                                     "QS-AUTHZ-001",
                                     "QS-AUTHZ-004");
-                            credentialMetadataComplete = false;
                         }
                         if (provisionsOidcTenant(source)) {
                             // The provisioned tenant is active at runtime but undeclared, so rules scoped to active
