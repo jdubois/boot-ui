@@ -1076,6 +1076,28 @@ class QuarkusSecuritySnapshotProviderImplTest {
         }
     }
 
+    @Test
+    void devServicesProvisionedValueCompletingADeclarationLeavesItsRuleUnknown() {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var application = new PropertiesConfigSource(
+                Map.of("quarkus.oidc-client.client-id", "backend"), "application.properties", 250);
+        try {
+            // Keycloak Dev Services supplies the URL the application leaves undeclared, always over plain HTTP.
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of(
+                    "quarkus.oidc-client.auth-server-url", "http://localhost:32768/realms/quarkus",
+                    "quarkus.oidc-client.credentials.secret", "secret"));
+            var snapshot = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(flags(), application, devServices)
+                            .build())
+                    .snapshot();
+            assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
+            assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006");
+            assertThat(snapshot.evidence().incomplete()).contains("Dev Services provisioned value");
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+        }
+    }
+
     // Quarkus 4 deprecates DevServicesOverrideConfigSource for removal, and the provider recognizes it by name. An
     // inline mock of the class loaded by name keeps that exact runtime class without compiling against it, so its
     // removal fails only this test.

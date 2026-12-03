@@ -935,10 +935,12 @@ found:
 The `security-exposure` fixture found one defect, which also affected Quarkus 3. Every Dev Services-capable extension
 (JDBC, Kafka, Redis, Keycloak, and so on) registers Dev Services configuration sources, usually empty. The security
 snapshot treated them as uninventoried custom sources and left eleven rules, including QS-DEV-002, QS-DEV-003 and
-QS-AUTH-001, unknown. Both adapters now ignore the values those sources provision for the dev/test runtime, since they
-are never application declarations. A Dev Services identity provider (any provisioned `quarkus.oidc*` value) still
-keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown, because the snapshot cannot tell whether production declares
-one; it is not taken as a declared tenant.
+QS-AUTH-001, unknown. Both adapters now accept those sources in the inventory and never read the values they provision
+for the dev/test runtime as application declarations. A rule that needs a provisioned value, such as QS-OIDC-006 when
+the application declares only `quarkus.oidc-client.client-id` and Keycloak supplies a plain-HTTP server URL, stays
+unknown with the reason "Dev Services provisioned value" instead of reporting a finding. A Dev Services identity
+provider (any provisioned `quarkus.oidc*` value) still keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown,
+because the snapshot cannot tell whether production declares one; it is not taken as a declared tenant.
 
 ### JVM evidence
 

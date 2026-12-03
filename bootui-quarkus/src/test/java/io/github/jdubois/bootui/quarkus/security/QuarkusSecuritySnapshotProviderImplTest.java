@@ -1013,6 +1013,35 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(identity.suspectedSecretKeys()).isEmpty();
     }
 
+    @Test
+    void devServicesProvisionedValueCompletingADeclarationLeavesItsRuleUnknown() {
+        var snapshot = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                        .withSources(
+                                flags(),
+                                new PropertiesConfigSource(
+                                        Map.of(
+                                                "quarkus.oidc-client.client-id", "backend",
+                                                "quarkus.http.auth.form.enabled", "true"),
+                                        "application.properties",
+                                        250),
+                                // Keycloak Dev Services supplies the URL the application leaves undeclared, always
+                                // over plain HTTP; no Dev Service supplies a session key, but the guard is shared.
+                                devServicesSource(
+                                        io.quarkus.devservice.runtime.config.DevServicesConfigSource.class,
+                                        Map.of(
+                                                "quarkus.oidc-client.auth-server-url",
+                                                "http://localhost:32768/realms/quarkus",
+                                                "quarkus.http.auth.session.encryption-key",
+                                                "short-secret")))
+                        .build())
+                .snapshot();
+        assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
+        assertThat(snapshot.formSessionEncryptionKeyShort()).isFalse();
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006", "QS-SESSION-004");
+        assertThat(snapshot.evidence().incomplete()).contains("Dev Services provisioned value");
+        assertThat(snapshot.toString()).doesNotContain("short-secret");
+    }
+
     // The Dev Services sources' constructors and value plumbing differ across the supported Quarkus 3 range (3.33 LTS
     // takes a LaunchMode and reads a running-service registry; later releases expose a static setConfig). An inline
     // mock

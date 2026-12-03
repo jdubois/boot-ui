@@ -78,6 +78,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private final Map<String, String> values = new LinkedHashMap<>();
     private final Set<String> read = new LinkedHashSet<>();
     private final Set<String> failedKeys = new LinkedHashSet<>();
+    private final Set<String> devServicesSourceNames = new LinkedHashSet<>();
 
     public QuarkusSecuritySnapshotProviderImpl(Config config) {
         this.config = config;
@@ -1014,6 +1015,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 if (value != null && (value.length() > VALUE_LIMIT || value.contains("${"))) {
                     failedKeys.add(key);
                     unknown("unresolved or oversized configuration", rules(key));
+                } else if (value != null && provisionedByDevServices(key)) {
+                    failedKeys.add(key);
+                    unknown("Dev Services provisioned value", rules(key));
                 } else if (value != null) {
                     values.put(key, value.trim());
                 }
@@ -1022,6 +1026,13 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             }
         }
         return values.getOrDefault(key, def);
+    }
+
+    // A value supplied by Dev Services for this dev/test runtime, such as Keycloak's plain-HTTP URL, is not the
+    // application's declaration and says nothing about the production value it stands in for.
+    private boolean provisionedByDevServices(String key) {
+        return !devServicesSourceNames.isEmpty()
+                && devServicesSourceNames.contains(config.getConfigValue(key).getSourceName());
     }
 
     private int count(String key) {
@@ -1088,6 +1099,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                         // Every Dev Services-capable extension registers these sources, usually empty. They hold values
                         // provisioned for this dev/test runtime, not application declarations, so only a provisioned
                         // identity provider bears on the authentication inventory; it is not taken as a declaration.
+                        devServicesSourceNames.add(source.getName());
                         if (provisionsIdentityProvider(source)) {
                             unknown(
                                     "Dev Services identity provider provisioning",
@@ -1666,6 +1678,11 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             if (value.length() > VALUE_LIMIT || value.contains("${")) {
                 failedKeys.add(key);
                 unknown("unresolved or oversized configuration", "QS-SESSION-004");
+                return false;
+            }
+            if (provisionedByDevServices(key)) {
+                failedKeys.add(key);
+                unknown("Dev Services provisioned value", "QS-SESSION-004");
                 return false;
             }
             return value.length() < 16;
