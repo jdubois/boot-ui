@@ -952,11 +952,17 @@ went unnoticed whenever Dev Services supplied the server URL. When Dev Services 
 `auth-server-url`, `public-key`, `provider` or `certificate-chain` keys), QS-OIDC-001 to QS-OIDC-005 and QS-TLS-004
 can no longer pass, and the scan records the reason "Dev Services identity provider provisioning"; on Quarkus 3 the
 same applies to QS-DEV-001 and QS-TLS-005, which read the legacy tenant-scoped `tls.verification` setting. A
-violation proven by a declared tenant or setting is still reported; without one, the rule is unknown. Settings declared
-for the provisioned default tenant itself, such as its `token.issuer`, are not evaluated, because Dev Services may
-supply other keys of that tenant; they leave the rule unknown. A provisioned `quarkus.oidc-client` alone does not
-affect tenant rules. The fixture also proves that the provisioned plain-HTTP URL is not reported as an insecure
-identity provider and never reaches the scan JSON.
+violation proven by a declared tenant or setting is still reported; without one, the rule is unknown. An insecure
+setting the application explicitly declares for a provisioned tenant is evaluated too: `token.issuer=any` reports
+QS-OIDC-004, and `token-state-manager.encryption-required=false` on a tenant declared as a web app reports QS-OIDC-005;
+on Quarkus 3, `tls.verification=none` reports QS-DEV-001 and `tls.verification=certificate-validation` reports
+QS-TLS-005. Rules that depend on a missing setting, such as an audience, a client secret or PKCE, stay unknown,
+because Dev Services may supply other keys of that tenant. A marker declared only for another profile, such as
+`%prod.quarkus.oidc.auth-server-url`, whose active value Dev Services supplies, identifies the provisioned tenant
+rather than a declared one, and does not hide violations proven by other tenants. A provisioned `quarkus.oidc-client`
+alone does not affect tenant rules. The fixture also proves that the provisioned plain-HTTP URL is not reported as an
+insecure identity provider and never reaches the scan JSON, and that a `token.issuer=any` declared for the provisioned
+tenant is reported under QS-OIDC-004 while the other tenant rules stay unknown.
 
 ### JVM evidence
 

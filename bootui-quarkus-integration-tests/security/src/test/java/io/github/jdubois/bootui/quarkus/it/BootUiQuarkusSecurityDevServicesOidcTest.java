@@ -22,7 +22,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Real-boot proof that an identity provider provisioned by Dev Services is never read as the application's
  * declaration. The container-free OIDC Dev Service starts an in-process server and supplies a plain-HTTP
- * {@code quarkus.oidc.auth-server-url}, which would otherwise be reported as an insecure identity provider.
+ * {@code quarkus.oidc.auth-server-url}, which would otherwise be reported as an insecure identity provider. An
+ * insecure setting the application declares for that provisioned tenant is still evaluated and reported.
  */
 @QuarkusTest
 @TestProfile(BootUiQuarkusSecurityDevServicesOidcTest.DevServicesOidcProfile.class)
@@ -35,6 +36,7 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
             return Map.of(
                     "quarkus.oidc.devservices.enabled", "true",
                     "quarkus.oidc.tenant-enabled", "true",
+                    "quarkus.oidc.token.issuer", "any",
                     "quarkus.keycloak.devservices.enabled", "false");
         }
     }
@@ -49,6 +51,10 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
             "QS-DEV-001",
             "QS-TLS-004",
             "QS-TLS-005");
+
+    static final String DECLARED_RULE = "QS-OIDC-004";
+    static final List<String> UNPROVEN_TENANT_RULES =
+            TENANT_RULES.stream().filter(rule -> !rule.equals(DECLARED_RULE)).toList();
 
     static final int MAX_LIMITATIONS = 20;
 
@@ -66,13 +72,15 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
     }
 
     @Test
-    void provisionedIdentityProviderLeavesItsRulesUnknownInsteadOfReportingThem() {
+    void provisionedIdentityProviderLeavesUndeclaredRulesUnknownAndReportsDeclaredViolations() {
         QuarkusSecuritySnapshot snapshot = new QuarkusSecuritySnapshotProviderImpl(config).snapshot();
         assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
         assertThat(snapshot.evidence().unknownRules()).containsAll(IDENTITY_RULES);
         assertThat(snapshot.evidence().violationOnlyRules()).containsAll(TENANT_RULES);
         assertThat(snapshot.evidence().incomplete()).contains("Dev Services identity provider provisioning");
         assertThat(snapshot.evidence().failures()).isEmpty();
+        assertThat(snapshot.oidcConfigured()).isTrue();
+        assertThat(snapshot.oidcIssuerAny()).isTrue();
 
         String authServer = config.getValue("quarkus.oidc.auth-server-url", String.class);
         BootUiHttpProbe probe = new BootUiHttpProbe(baseUrl.toExternalForm());
@@ -86,7 +94,10 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
         List<String> reported = StreamSupport.stream(scan.json().path("results").spliterator(), false)
                 .map(result -> result.path("id").asText())
                 .toList();
-        assertThat(reported).doesNotContainAnyElementsOf(IDENTITY_RULES).doesNotContainAnyElementsOf(TENANT_RULES);
+        assertThat(reported)
+                .contains(DECLARED_RULE)
+                .doesNotContainAnyElementsOf(IDENTITY_RULES)
+                .doesNotContainAnyElementsOf(UNPROVEN_TENANT_RULES);
         List<String> limitations = StreamSupport.stream(
                         scan.json().path("evidence").path("limitations").spliterator(), false)
                 .map(JsonNode::asText)
@@ -94,7 +105,8 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
         // The evidence contract keeps at most MAX_LIMITATIONS entries and lists unknown rules in ID order, so a
         // rule may only be absent when the list is full and it sorts after the last listed rule.
         String lastListed = limitations.isEmpty() ? "" : limitations.get(limitations.size() - 1);
-        assertThat(TENANT_RULES)
+        assertThat(limitations).noneMatch(limitation -> limitation.startsWith(DECLARED_RULE + ":"));
+        assertThat(UNPROVEN_TENANT_RULES)
                 .allSatisfy(rule -> assertThat(
                                 limitations.stream().anyMatch(limitation -> limitation.startsWith(rule + ":"))
                                         || (limitations.size() == MAX_LIMITATIONS && rule.compareTo(lastListed) > 0))

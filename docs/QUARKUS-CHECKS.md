@@ -72,8 +72,8 @@ Known findings survive unrelated incomplete collection. Unsupported analysis pro
 genuine failures use sanitized analysis errors. Values that Dev Services provisions for the dev or test runtime are
 not application declarations: a provisioned identity provider keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004
 unknown. A provisioned OIDC tenant also stops QS-OIDC-001 to QS-OIDC-005, QS-TLS-004 and, on Quarkus 3, QS-DEV-001
-and QS-TLS-005 from passing: a violation that the declared configuration proves is still reported, and the rule is
-otherwise unknown.
+and QS-TLS-005 from passing: a violation that the declared configuration proves, including an insecure setting such
+as `token.issuer=any` declared for the provisioned tenant itself, is still reported, and the rule is otherwise unknown.
 
 This catalog was audited against **Quarkus 3.33.3.1**. Configuration metadata cannot establish arbitrary
 custom policies, dynamic tenants, delivered headers or network reachability. Collection never invokes tenant

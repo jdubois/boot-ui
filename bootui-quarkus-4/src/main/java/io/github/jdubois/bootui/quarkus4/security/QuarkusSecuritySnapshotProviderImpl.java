@@ -81,6 +81,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private final Set<String> failedKeys = new LinkedHashSet<>();
     private final Set<String> devServicesSourceNames = new LinkedHashSet<>();
     private final Set<String> devServicesCredentialTenants = new LinkedHashSet<>();
+    private final Set<String> devServicesOidcTenants = new LinkedHashSet<>();
 
     public QuarkusSecuritySnapshotProviderImpl(Config config) {
         this.config = config;
@@ -130,6 +131,11 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         }
         Set<String> oidcTenants = oidcTenantPrefixes();
         boolean oidc = !oidcTenants.isEmpty();
+        // A tenant Dev Services provisions need not exist in production, so only the insecure settings the
+        // application declares for it are evaluated; requirements that its absence would fail stay unknown.
+        Set<String> provisionedOidcTenants = provisionedOidcTenants(oidcTenants);
+        Set<String> evaluatedOidcTenants = new LinkedHashSet<>(oidcTenants);
+        evaluatedOidcTenants.addAll(provisionedOidcTenants);
         boolean jwt = capability("jwt")
                 && (has("mp.jwt.verify.publickey")
                         || has("mp.jwt.verify.publickey.location")
@@ -195,7 +201,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             unknownRules.remove("QS-OIDC-001");
         }
         boolean oidcWebApp = oidcTenants.stream().anyMatch(this::isWebOidcTenant);
-        String oidcAppType = oidcWebApp
+        String oidcAppType = oidcWebApp || provisionedOidcTenants.stream().anyMatch(this::isWebOidcTenant)
                 ? (oidcServiceTokenConsumer ? "hybrid" : "web-app")
                 : (oidcServiceTokenConsumer ? "service" : "");
         boolean oidcCookieForceSecure = !oidcWebApp
@@ -273,14 +279,14 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         boolean insecureIdentityProviderUrl =
                 oidcTenants.stream().anyMatch(prefix -> isHttpUrl(str(prefix + ".auth-server-url", null)))
                         || (jwt && isHttpUrl(effectiveJwtLocation()));
-        boolean oidcIssuerAny = oidcTenants.stream().anyMatch(this::oidcIssuerAny);
+        boolean oidcIssuerAny = evaluatedOidcTenants.stream().anyMatch(this::oidcIssuerAny);
         // BootUI runs in dev/test, so the embedded-store review reads production declarations, not this runtime.
         boolean embeddedUsersForProd =
                 capability("properties") && prodAwareBoolean("quarkus.security.users.embedded.enabled");
         boolean embeddedUsersPlainText =
                 embeddedUsersForProd && prodAwareBoolean("quarkus.security.users.embedded.plain-text");
         List<String> legacyTlsProtocols = legacyTlsProtocols();
-        boolean oidcTokenEncryptionDisabled = oidcTenants.stream()
+        boolean oidcTokenEncryptionDisabled = evaluatedOidcTenants.stream()
                 .filter(this::isWebOidcTenant)
                 .anyMatch(prefix -> !bool(prefix + ".token-state-manager.encryption-required", true));
         boolean forwardedHeadersTrustAnyProxy = forwardedHeadersTrustAnyProxy();
@@ -311,7 +317,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             unknownRules.remove("QS-MGMT-004");
         }
         return new QuarkusSecuritySnapshot(
-                oidc,
+                oidc || !provisionedOidcTenants.isEmpty(),
                 jwt,
                 basic,
                 form,
@@ -420,7 +426,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         }
         for (String name : names) {
             String prefix = oidcTenantPrefix(name);
-            if (prefix != null && has(name) && bool(prefix + ".tenant-enabled", true)) {
+            // A marker whose active value Dev Services supplies, such as one declared only for %prod, belongs to the
+            // provisioned tenant and is not read as this runtime's declaration.
+            if (prefix != null && !provisionedMarker(name) && has(name) && bool(prefix + ".tenant-enabled", true)) {
                 prefixes.add(prefix);
                 if (prefixes.size() >= 64) {
                     unknown("OIDC tenant inventory limit", "QS-AUTH-001");
@@ -429,6 +437,28 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             }
         }
         return prefixes;
+    }
+
+    private Set<String> provisionedOidcTenants(Set<String> declaredTenants) {
+        Set<String> provisioned = new LinkedHashSet<>();
+        if (devServicesOidcTenants.isEmpty() || !capability("oidc") || !bool("quarkus.oidc.enabled", true)) {
+            return provisioned;
+        }
+        for (String prefix : devServicesOidcTenants) {
+            if (!declaredTenants.contains(prefix) && bool(prefix + ".tenant-enabled", true)) {
+                provisioned.add(prefix);
+            }
+        }
+        return provisioned;
+    }
+
+    private boolean provisionedMarker(String key) {
+        try {
+            return provisionedByDevServices(key);
+        } catch (RuntimeException | LinkageError ex) {
+            // The value read that follows records the failure.
+            return false;
+        }
     }
 
     private static String oidcTenantPrefix(String name) {
@@ -1004,7 +1034,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         return false;
     }
 
-    private void inventoryDevServicesCredentials(ConfigSource source) {
+    private void inventoryDevServicesOidc(ConfigSource source) {
         int names = 0;
         for (String name : source.getPropertyNames()) {
             if (++names > LIMIT) {
@@ -1014,6 +1044,10 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             int credentials = name.indexOf(".credentials.");
             if (name.startsWith("quarkus.oidc.") && credentials > 0) {
                 devServicesCredentialTenants.add(name.substring(0, credentials));
+            }
+            String tenant = oidcTenantPrefix(name);
+            if (tenant != null && devServicesOidcTenants.size() < 64) {
+                devServicesOidcTenants.add(tenant);
             }
         }
     }
@@ -1139,7 +1173,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                         // provisioned for this dev/test runtime, not application declarations, so only a provisioned
                         // identity provider bears on the authentication inventory; it is not taken as a declaration.
                         devServicesSourceNames.add(source.getName());
-                        inventoryDevServicesCredentials(source);
+                        inventoryDevServicesOidc(source);
                         if (provisionsIdentityProvider(source)) {
                             unknown(
                                     "Dev Services identity provider provisioning",

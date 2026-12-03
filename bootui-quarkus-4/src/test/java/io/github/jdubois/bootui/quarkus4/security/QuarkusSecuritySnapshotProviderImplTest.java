@@ -1075,6 +1075,14 @@ class QuarkusSecuritySnapshotProviderImplTest {
                     .containsExactlyInAnyOrderElementsOf(DEV_SERVICES_TENANT_RULES);
             assertThat(identity.insecureIdentityProviderUrl()).isFalse();
             assertThat(identity.suspectedSecretKeys()).isEmpty();
+            // The provisioned tenant counts as configured OIDC, which proves no rule without a declaration of its own.
+            assertThat(identity.oidcConfigured()).isTrue();
+            assertThat(QuarkusSecurityScanner.usingSnapshot(() -> identity, Clock.systemUTC())
+                            .scan()
+                            .results())
+                    .extracting(result -> result.id())
+                    .doesNotContainAnyElementsOf(DEV_SERVICES_TENANT_RULES)
+                    .doesNotContain("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
         }
@@ -1112,6 +1120,82 @@ class QuarkusSecuritySnapshotProviderImplTest {
                     .contains("QS-OIDC-004: Required security observations are unavailable.")
                     .noneMatch(limitation -> limitation.startsWith("QS-OIDC-005:"));
             assertThat(report.scan().status()).isEqualTo("PARTIAL");
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+        }
+    }
+
+    @Test
+    void devServicesProvisionedTenantReportsOnlyTheInsecureSettingsDeclaredForIt() {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var application = new PropertiesConfigSource(
+                Map.of(
+                        "quarkus.oidc.application-type", "web-app",
+                        "quarkus.oidc.token.issuer", "any",
+                        "quarkus.oidc.token-state-manager.encryption-required", "false"),
+                "application.properties",
+                250);
+        try {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of(
+                    "quarkus.oidc.auth-server-url", "http://localhost:8180/realms/quarkus",
+                    "quarkus.oidc.credentials.secret", "secret"));
+            var snapshot = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(flags(), application, devServices)
+                            .build())
+                    .snapshot();
+            assertThat(snapshot.oidcConfigured()).isTrue();
+            assertThat(snapshot.oidcApplicationType()).isEqualTo("web-app");
+            assertThat(snapshot.oidcIssuerAny()).isTrue();
+            assertThat(snapshot.oidcTokenEncryptionDisabled()).isTrue();
+            // The provisioned tenant need not exist in production, so a setting it lacks proves nothing.
+            assertThat(snapshot.oidcCookieForceSecure()).isTrue();
+            assertThat(snapshot.oidcHasClientSecret()).isTrue();
+            assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
+
+            var report = QuarkusSecurityScanner.usingSnapshot(() -> snapshot, Clock.systemUTC())
+                    .scan();
+            assertThat(report.results())
+                    .extracting(result -> result.id())
+                    .contains("QS-OIDC-004", "QS-OIDC-005")
+                    .doesNotContain("QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-TLS-004");
+            assertThat(report.evidence().limitations())
+                    .anyMatch(limitation -> limitation.startsWith("QS-OIDC-002:"))
+                    .anyMatch(limitation -> limitation.startsWith("QS-OIDC-003:"))
+                    .noneMatch(limitation ->
+                            limitation.startsWith("QS-OIDC-004:") || limitation.startsWith("QS-OIDC-005:"));
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+        }
+    }
+
+    @Test
+    void devServicesValueForAProdOnlyTenantMarkerDoesNotHideNamedTenantViolations() {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var application = new PropertiesConfigSource(
+                Map.of(
+                        "%prod.quarkus.oidc.auth-server-url", "https://idp.example/realms/prod",
+                        "quarkus.oidc.partner.auth-server-url", "https://idp.example/realms/partner",
+                        "quarkus.oidc.partner.token.issuer", "any"),
+                "application.properties",
+                250);
+        try {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(
+                    Map.of("quarkus.oidc.auth-server-url", "http://localhost:8180/realms/quarkus"));
+            var snapshot = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withProfile("dev")
+                            .withSources(flags(), application, devServices)
+                            .build())
+                    .snapshot();
+            assertThat(snapshot.oidcIssuerAny()).isTrue();
+            assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
+            assertThat(snapshot.evidence().incomplete()).doesNotContain("Dev Services provisioned value");
+            assertThat(snapshot.evidence().unknownRules()).doesNotContain("QS-OIDC-004", "QS-TLS-004");
+            assertThat(QuarkusSecurityScanner.usingSnapshot(() -> snapshot, Clock.systemUTC())
+                            .scan()
+                            .results())
+                    .extracting(result -> result.id())
+                    .contains("QS-OIDC-004")
+                    .doesNotContain("QS-TLS-004");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
         }
