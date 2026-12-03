@@ -243,8 +243,9 @@ public final class AgentClaim {
             if (left <= 0) {
                 LOGGER.log(
                         System.Logger.Level.INFO,
-                        "The BootUI agent''s {0} sensors did not install within {1} ms of the claim: classes loaded"
-                                + " meanwhile are instrumented late, and their methods may be reported as not tracked.",
+                        "The BootUI agent''s {0} sensors did not finish instrumenting the application''s classes within"
+                                + " {1} ms: calls made meanwhile may go unrecorded, and methods of classes loaded"
+                                + " meanwhile may be reported as not tracked.",
                         String.join(", ", waited),
                         Long.toString(timeoutMillis));
                 return false;
