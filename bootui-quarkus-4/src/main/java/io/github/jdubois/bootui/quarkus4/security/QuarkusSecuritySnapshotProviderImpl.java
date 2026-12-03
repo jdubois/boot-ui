@@ -989,6 +989,16 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         return false;
     }
 
+    private static boolean provisionsOidcTenant(ConfigSource source) {
+        int names = 0;
+        for (String name : source.getPropertyNames()) {
+            if (++names > LIMIT || oidcTenantPrefix(name) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean has(String key) {
         return nonBlank(str(key, null));
     }
@@ -1107,6 +1117,18 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                                     "QS-AUTHZ-001",
                                     "QS-AUTHZ-004");
                             credentialMetadataComplete = false;
+                        }
+                        if (provisionsOidcTenant(source)) {
+                            // The provisioned tenant is active at runtime but undeclared, so rules scoped to active
+                            // tenants cannot pass on its absence from the inventory.
+                            unknown(
+                                    "Dev Services identity provider provisioning",
+                                    "QS-OIDC-001",
+                                    "QS-OIDC-002",
+                                    "QS-OIDC-003",
+                                    "QS-OIDC-004",
+                                    "QS-OIDC-005",
+                                    "QS-TLS-004");
                         }
                         continue;
                     }

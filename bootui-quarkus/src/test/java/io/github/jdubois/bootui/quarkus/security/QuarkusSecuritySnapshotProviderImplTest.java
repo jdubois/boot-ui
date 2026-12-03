@@ -1008,6 +1008,14 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(identity.evidence().incomplete()).contains("Dev Services identity provider provisioning");
         assertThat(identity.evidence().unknownRules())
                 .contains("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004")
+                .contains(
+                        "QS-OIDC-001",
+                        "QS-OIDC-002",
+                        "QS-OIDC-003",
+                        "QS-OIDC-004",
+                        "QS-OIDC-005",
+                        "QS-DEV-001",
+                        "QS-TLS-004")
                 .doesNotContain("QS-DEV-002", "QS-DEV-003");
         assertThat(identity.insecureIdentityProviderUrl()).isFalse();
         assertThat(identity.suspectedSecretKeys()).isEmpty();
@@ -1037,7 +1045,9 @@ class QuarkusSecuritySnapshotProviderImplTest {
                 .snapshot();
         assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
         assertThat(snapshot.formSessionEncryptionKeyShort()).isFalse();
-        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006", "QS-SESSION-004");
+        assertThat(snapshot.evidence().unknownRules())
+                .contains("QS-OIDC-006", "QS-SESSION-004")
+                .doesNotContain("QS-OIDC-004", "QS-TLS-004");
         assertThat(snapshot.evidence().incomplete()).contains("Dev Services provisioned value");
         assertThat(snapshot.toString()).doesNotContain("short-secret");
     }

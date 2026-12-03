@@ -1068,6 +1068,7 @@ class QuarkusSecuritySnapshotProviderImplTest {
             assertThat(identity.evidence().incomplete()).contains("Dev Services identity provider provisioning");
             assertThat(identity.evidence().unknownRules())
                     .contains("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004")
+                    .contains("QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-TLS-004")
                     .doesNotContain("QS-DEV-002", "QS-DEV-003");
             assertThat(identity.insecureIdentityProviderUrl()).isFalse();
             assertThat(identity.suspectedSecretKeys()).isEmpty();
@@ -1091,7 +1092,9 @@ class QuarkusSecuritySnapshotProviderImplTest {
                             .build())
                     .snapshot();
             assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
-            assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006");
+            assertThat(snapshot.evidence().unknownRules())
+                    .contains("QS-OIDC-006")
+                    .doesNotContain("QS-OIDC-004", "QS-TLS-004");
             assertThat(snapshot.evidence().incomplete()).contains("Dev Services provisioned value");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());

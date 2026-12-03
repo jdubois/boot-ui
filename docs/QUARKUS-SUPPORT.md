@@ -942,6 +942,16 @@ unknown with the reason "Dev Services provisioned value" instead of reporting a 
 provider (any provisioned `quarkus.oidc*` value) still keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown,
 because the snapshot cannot tell whether production declares one; it is not taken as a declared tenant.
 
+`BootUiQuarkusSecurityDevServicesOidcTest` boots the container-free OIDC Dev Service in the `security` fixture on
+both stacks. It found a second defect, which also affected Quarkus 3: because a provisioned tenant is not taken as
+declared, the rules scoped to active tenants passed without evidence, so a local `quarkus.oidc.token.issuer=any`
+went unnoticed whenever Dev Services supplied the server URL. When Dev Services provisions a tenant (its
+`auth-server-url`, `public-key`, `provider` or `certificate-chain` keys), QS-OIDC-001 to QS-OIDC-005 and QS-TLS-004
+now stay unknown with the reason "Dev Services identity provider provisioning"; on Quarkus 3 so does QS-DEV-001,
+whose legacy `tls.verification` setting is tenant-scoped. A provisioned `quarkus.oidc-client` alone does not affect
+tenant rules. The fixture also proves that the provisioned plain-HTTP URL is not reported as an insecure identity
+provider and never reaches the scan JSON.
+
 ### JVM evidence
 
 This is an implementation snapshot, not a release certificate:
