@@ -6,9 +6,11 @@ import io.github.jdubois.bootui.spi.QuarkusSecurityEvidence;
 import io.github.jdubois.bootui.spi.QuarkusSecurityPermission;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshot;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshotProvider;
+import io.smallrye.common.expression.Expression;
 import io.smallrye.config.SmallRyeConfig;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -82,6 +84,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private final Set<String> devServicesSourceNames = new LinkedHashSet<>();
     private final Set<String> devServicesCredentialTenants = new LinkedHashSet<>();
     private final Set<String> devServicesOidcTenants = new LinkedHashSet<>();
+    private final Map<String, Boolean> devServicesDerivedKeys = new LinkedHashMap<>();
 
     public QuarkusSecuritySnapshotProviderImpl(Config config) {
         this.config = config;
@@ -235,7 +238,10 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         boolean jwtAlgorithmUnpinnedForRemoteJwks = jwksLocationRemote && !has("mp.jwt.verify.publickey.algorithm");
         boolean jdbcClearPasswordMapper = jdbcClearPasswordMapperEnabled();
         boolean jwtAudiences = nonBlank(csv("mp.jwt.verify.audiences", null));
-        boolean jwtInlineKey = has("mp.jwt.verify.publickey") && !nonBlank(effectiveJwtLocation());
+        boolean jwtInlineKey = has("mp.jwt.verify.publickey")
+                && !nonBlank(effectiveJwtLocation())
+                && !declaredOverDevServices("smallrye.jwt.verify.key.location")
+                && !declaredOverDevServices("mp.jwt.verify.publickey.location");
         boolean referrerPolicy = has("quarkus.http.header.\"Referrer-Policy\".value");
         boolean permissionsPolicy = has("quarkus.http.header.\"Permissions-Policy\".value");
         String httpRootPath = str("quarkus.http.root-path", "/");
@@ -1074,7 +1080,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     }
 
     private boolean has(String key) {
-        return nonBlank(str(key, null));
+        return declaredOverDevServices(key) || nonBlank(str(key, null));
     }
 
     private boolean bool(String key, boolean def) {
@@ -1102,6 +1108,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 } else if (value != null && provisionedByDevServices(key)) {
                     failedKeys.add(key);
                     unknown("Dev Services provisioned value", rules(key));
+                } else if (value != null && declaredOverDevServices(key)) {
+                    failedKeys.add(key);
+                    unknown("Dev Services provisioned value", provisionedValueRules(key));
                 } else if (value != null) {
                     values.put(key, value.trim());
                 }
@@ -1117,6 +1126,73 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private boolean provisionedByDevServices(String key) {
         return !devServicesSourceNames.isEmpty()
                 && devServicesSourceNames.contains(config.getConfigValue(key).getSourceName());
+    }
+
+    // An application expression over a Dev Services value, such as ${keycloak.url}/realms/x, still declares its key,
+    // but its expanded value is the dev stand-in rather than what production resolves.
+    private boolean declaredOverDevServices(String key) {
+        if (devServicesSourceNames.isEmpty()) {
+            return false;
+        }
+        Boolean known = devServicesDerivedKeys.get(key);
+        if (known == null) {
+            try {
+                known = !provisionedByDevServices(key) && referencesDevServices(key, new HashSet<>(), 0);
+            } catch (RuntimeException | LinkageError ex) {
+                // The value read that follows records the failure.
+                known = false;
+            }
+            devServicesDerivedKeys.put(key, known);
+        }
+        return known;
+    }
+
+    // Follows a raw value the way SmallRye expands it: a composed name once built, and a default only when its name is
+    // absent. A value too large or too deep to follow cannot be shown to be independent of Dev Services.
+    private boolean referencesDevServices(String key, Set<String> visited, int depth) {
+        String raw = config.getConfigValue(key).getRawValue();
+        if (raw == null || !raw.contains("${") || !visited.add(key)) {
+            return false;
+        }
+        if (raw.length() > VALUE_LIMIT || depth >= 8 || visited.size() > 64) {
+            return true;
+        }
+        boolean[] derived = {false};
+        smallRyeExpression(raw).evaluate((reference, expanded) -> {
+            String name = reference.getKey();
+            // A handler::value name decodes a secret rather than reading a configuration key.
+            if (derived[0] || name.contains("::")) {
+                return;
+            }
+            String value = config.getConfigValue(name).getValue();
+            if (value != null) {
+                derived[0] = provisionedByDevServices(name) || referencesDevServices(name, visited, depth + 1);
+                expanded.append(value);
+            } else if (reference.hasDefault()) {
+                reference.expandDefault();
+            }
+        });
+        return derived[0];
+    }
+
+    // The flags SmallRye Config 3 expands with, after it rewrites \$ as $$, so \${ and $${ both escape.
+    private static Expression smallRyeExpression(String raw) {
+        return Expression.compile(
+                raw.replace("\\$", "$$"),
+                Expression.Flag.LENIENT_SYNTAX,
+                Expression.Flag.NO_TRIM,
+                Expression.Flag.NO_SMART_BRACES,
+                Expression.Flag.DOUBLE_COLON);
+    }
+
+    // An identity-provider location is read only for its scheme, so a derived one leaves only that check unknown.
+    private static String[] provisionedValueRules(String key) {
+        if ((key.endsWith(".auth-server-url") && oidcTenantPrefix(key) != null)
+                || key.equals("mp.jwt.verify.publickey.location")
+                || key.equals("smallrye.jwt.verify.key.location")) {
+            return new String[] {"QS-TLS-004"};
+        }
+        return rules(key);
     }
 
     private int count(String key) {
@@ -1789,7 +1865,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 unknown("unresolved or oversized configuration", "QS-SESSION-004");
                 return false;
             }
-            if (provisionedByDevServices(key)) {
+            if (provisionedByDevServices(key) || declaredOverDevServices(key)) {
                 failedKeys.add(key);
                 unknown("Dev Services provisioned value", "QS-SESSION-004");
                 return false;

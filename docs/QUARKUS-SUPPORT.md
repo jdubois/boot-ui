@@ -938,7 +938,13 @@ snapshot treated them as uninventoried custom sources and left eleven rules, inc
 QS-AUTH-001, unknown. Both adapters now accept those sources in the inventory and never read the values they provision
 for the dev/test runtime as application declarations. A rule that needs a provisioned value, such as QS-OIDC-006 when
 the application declares only `quarkus.oidc-client.client-id` and Keycloak supplies a plain-HTTP server URL, stays
-unknown with the reason "Dev Services provisioned value" instead of reporting a finding. A Dev Services identity
+unknown with the reason "Dev Services provisioned value" instead of reporting a finding. An application expression
+over a provisioned value, such as `quarkus.oidc-client.auth-server-url=${quarkus.oidc.auth-server-url}` or a tenant's
+`${keycloak.url}/realms/partner`, still declares its key, but its expanded value is the dev stand-in: the rules that
+read that value (QS-TLS-004 for an identity-provider location) stay unknown, and presence-based rules are still
+evaluated. References are followed as SmallRye Config expands them, with its own parser, through nested and composed
+names, and into a default only when its key is absent; an expression too large or too deep to follow counts as
+provisioned. A Dev Services identity
 provider (any provisioned `quarkus.oidc.*` value; a provisioned `quarkus.oidc-client` only acquires outbound tokens and
 does not count) still keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown, because the snapshot cannot tell
 whether production declares one; it is not taken as a declared tenant. It does not hide declared public clients: a

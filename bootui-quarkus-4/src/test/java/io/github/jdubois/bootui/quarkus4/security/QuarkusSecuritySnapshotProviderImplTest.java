@@ -1281,6 +1281,151 @@ class QuarkusSecuritySnapshotProviderImplTest {
         }
     }
 
+    @Test
+    void oidcClientExpressionOverADevServicesUrlLeavesItsRuleUnknown() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("quarkus.oidc.auth-server-url", "http://localhost:32768/realms/quarkus"),
+                Map.of(
+                        "%dev.quarkus.oidc-client.auth-server-url", "${quarkus.oidc.auth-server-url}",
+                        "quarkus.oidc-client.client-id", "backend"));
+        assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(snapshot)).doesNotContain("QS-OIDC-006");
+    }
+
+    @Test
+    void tenantExpressionOverADevServicesUrlStaysDeclaredWithOnlyItsSchemeUnknown() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "quarkus.oidc.partner.auth-server-url", "${keycloak.url}/realms/partner",
+                        "quarkus.oidc.partner.token.issuer", "any"));
+        assertThat(snapshot.oidcConfigured()).isTrue();
+        assertThat(snapshot.oidcIssuerAny()).isTrue();
+        assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
+        assertThat(snapshot.evidence().unknownRules())
+                .contains("QS-TLS-004")
+                .doesNotContain("QS-AUTH-001", "QS-OIDC-001", "QS-OIDC-004", "QS-DEV-001");
+        assertThat(snapshot.evidence().violationOnlyRules()).isEmpty();
+        assertThat(findings(snapshot)).contains("QS-OIDC-004").doesNotContain("QS-TLS-004");
+    }
+
+    @Test
+    void jwtExpressionsOverADevServicesUrlStayDeclaredWithOnlyTheirSchemeUnknown() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "mp.jwt.verify.publickey.location",
+                        "${keycloak.url}/realms/quarkus/protocol/openid-connect/certs",
+                        "mp.jwt.verify.issuer",
+                        "${keycloak.url}/realms/quarkus",
+                        "mp.jwt.verify.audiences",
+                        "account",
+                        // As with a literal location, the declared location is reviewed instead of the inline key.
+                        "mp.jwt.verify.publickey",
+                        "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA"));
+        assertThat(snapshot.jwtConfigured()).isTrue();
+        assertThat(snapshot.jwtIssuerConfigured()).isTrue();
+        assertThat(snapshot.jwtInlinePublicKey()).isFalse();
+        assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
+        assertThat(snapshot.evidence().unknownRules())
+                .contains("QS-TLS-004")
+                .doesNotContain("QS-AUTH-001", "QS-AUTH-004", "QS-AUTH-008", "QS-AUTH-009");
+        assertThat(findings(snapshot)).doesNotContain("QS-TLS-004", "QS-AUTH-004", "QS-AUTH-009");
+    }
+
+    @Test
+    void expressionOverAnApplicationValueIsStillEvaluatedBesideDevServices() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "idp.base", "http://idp.example.com",
+                        "quarkus.oidc.partner.auth-server-url", "${idp.base}/realms/partner"));
+        assertThat(snapshot.insecureIdentityProviderUrl()).isTrue();
+        assertThat(snapshot.evidence().unknownRules()).doesNotContain("QS-TLS-004");
+        assertThat(findings(snapshot)).contains("QS-TLS-004");
+    }
+
+    @Test
+    void composedExpressionNameOverADevServicesKeyLeavesItsRuleUnknown() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "idp.ref", "keycloak.url",
+                        "quarkus.oidc-client.auth-server-url", "${${idp.ref}}/realms/quarkus",
+                        "quarkus.oidc-client.client-id", "backend"));
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(snapshot)).doesNotContain("QS-OIDC-006");
+    }
+
+    @Test
+    void expressionDefaultOverADevServicesKeyCountsOnlyWhenItsNameIsAbsent() {
+        Map<String, String> provisioned = Map.of("keycloak.url", "http://localhost:32768");
+        String endpoint = "${idp.url:${keycloak.url}}/realms/quarkus";
+        var fallback = snapshotOverDevServices(
+                provisioned,
+                Map.of("quarkus.oidc-client.auth-server-url", endpoint, "quarkus.oidc-client.client-id", "backend"));
+        var declared = snapshotOverDevServices(
+                provisioned,
+                Map.of(
+                        "idp.url", "http://idp.example.com",
+                        "quarkus.oidc-client.auth-server-url", endpoint,
+                        "quarkus.oidc-client.client-id", "backend"));
+        assertThat(fallback.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(fallback)).doesNotContain("QS-OIDC-006");
+        assertThat(declared.insecureOidcClientEndpoints()).isNotEmpty();
+        assertThat(findings(declared)).contains("QS-OIDC-006");
+    }
+
+    @Test
+    void expressionTooLargeToFollowIsNotTakenAsIndependentOfDevServices() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "quarkus.oidc-client.auth-server-url",
+                        "${keycloak.url:" + "x".repeat(9000) + "}",
+                        "quarkus.oidc-client.client-id",
+                        "backend"));
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(snapshot)).doesNotContain("QS-OIDC-006");
+    }
+
+    @Test
+    void literalInsecureTenantIsStillReportedBesideADerivedOne() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "quarkus.oidc.auth-server-url", "${keycloak.url}/realms/quarkus",
+                        "quarkus.oidc.partner.auth-server-url", "http://idp.example.com/realms/partner"));
+        assertThat(snapshot.insecureIdentityProviderUrl()).isTrue();
+        assertThat(snapshot.evidence().unknownRules()).doesNotContain("QS-TLS-004");
+        assertThat(findings(snapshot)).contains("QS-TLS-004");
+    }
+
+    private static QuarkusSecuritySnapshot snapshotOverDevServices(
+            Map<String, String> provisioned, Map<String, String> declared) {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var application = new PropertiesConfigSource(declared, "application.properties", 250);
+        try {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(provisioned);
+            // Resolve profiles and expand expressions as Quarkus does, so references reach provisioned values.
+            return new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .addDefaultInterceptors()
+                            .withProfile("dev")
+                            .withSources(flags(), application, devServices)
+                            .build())
+                    .snapshot();
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+        }
+    }
+
+    private static List<String> findings(QuarkusSecuritySnapshot snapshot) {
+        return QuarkusSecurityScanner.usingSnapshot(() -> snapshot, Clock.systemUTC()).scan().results().stream()
+                .map(result -> result.id())
+                .toList();
+    }
+
     // Quarkus 4 deprecates DevServicesOverrideConfigSource for removal, and the provider recognizes it by name. An
     // inline mock of the class loaded by name keeps that exact runtime class without compiling against it, so its
     // removal fails only this test.
