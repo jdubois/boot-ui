@@ -98,7 +98,7 @@ outside it. A build test prevents the two copies from drifting.
 
 ## Application-improvement playbooks
 
-The skill includes six guides. Install the whole skill directory, including its references; the plugins bundle the same
+The skill includes eight guides. Install the whole skill directory, including its references; the plugins bundle the same
 guides. Ask for a goal and the agent loads the relevant playbook rather than running every diagnostic.
 
 | Ask your agent to | Playbook |
@@ -109,6 +109,8 @@ guides. Ask for a goal and the agent loads the relevant playbook rather than run
 | Diagnose exceptions or errors behind successful responses | Errors and hidden failures |
 | Check that changed code ran and had the intended effect | Verify my changes |
 | Investigate CPU, GC, retention, hangs, or thread growth | JVM performance and memory |
+| Make start-up faster and measure the gain | Start-up performance |
+| Review security findings, exposed routes, and vulnerable dependencies | Security review |
 
 For example:
 
@@ -140,6 +142,68 @@ an explicit limitation, not a verified performance improvement.
 The bundled [playbook index](https://github.com/jdubois/boot-ui/blob/main/skills/bootui/references/playbooks/README.md)
 contains the shared budget, authorization, evidence, and reporting contract. These are agent workflows, not new tools
 or server-side jobs.
+
+The start-up guide measures with BootUI inactive, as production runs, and requires a behavior comparison before any
+timing counts. It ranks options cheapest first: configuration (heap and GC sizing, an unpacked classpath, a JDK AOT
+cache, TLD scan limits, targeted lazy initialization), then application changes, then Spring AOT processing and CRaC,
+with GraalVM native image last. The repository's `Dockerfile-aot`, `Dockerfile-crac`, and `Dockerfile-native` are the
+reference implementations.
+
+## BootUI agents
+
+The Claude Code plugin (`/plugin marketplace add jdubois/boot-ui`, then `/plugin install bootui@bootui`) and the GitHub
+Copilot CLI plugin (`copilot plugin install jdubois/boot-ui:plugins/bootui`) install four BootUI agents. Each one runs a
+playbook in its own context and returns an answer, the evidence behind it, a ranked plan, open questions, and what it
+could not check:
+
+| Agent | Ask it about |
+| --- | --- |
+| `bootui-operator` | A general checkup, including start-up, when the problem area is unclear |
+| `bootui-performance` | Slow start-up and cold starts, slow endpoints, CPU, GC, memory, and threads |
+| `bootui-database` | Repeated SQL, N+1 queries, transactions, Hibernate findings, and connection pools |
+| `bootui-security` | Security findings, authentication and authorization, exposed routes, and vulnerable dependencies |
+
+Claude Code denies the agents its built-in edit and web tools, and Copilot allows them only reading, searching, shell
+commands, skills, and the BootUI MCP tools. Shell access, outbound requests, BootUI's action tools (scans, clears,
+sensor switches), and in Claude Code any other MCP server you have connected are limited by instruction, not by the
+client. By default an agent runs no action and lists each one for your approval. When you give it ownership of the
+investigation with scans permitted, it runs its playbook's scans and captures itself, sends read-only GET requests to
+the application on localhost to reproduce a slow or failing route, and runs the vulnerability scan only if you also
+permit outbound lookups; requests that change data, clears, pauses, sensor switches, and method probes still wait for
+your approval.
+The main conversation applies the fixes. To make BootUI itself refuse every action during a review, start the application with
+`bootui.read-only=true`. Claude Code also ends an agent after 40 turns, so the agents write their report before
+then. They recommend; you
+decide and apply. They act only on your request: when you ask to make a BootUI application faster,
+leaner, or safer, the client can delegate to the matching agent, and you can name one directly, for example
+"Ask the bootui-performance agent why start-up is slow", or in Claude Code mention `@agent-bootui:bootui-performance`.
+They never start from BootUI events or on page load.
+
+### Requirements and recommended setup
+
+The agents read evidence from a running application, so the application itself must include BootUI:
+
+| Requirement | Status | Why |
+| --- | --- | --- |
+| BootUI dependency in the build, ideally in a development profile | Required | BootUI runs inside the application; without it there is nothing to read |
+| The application running locally with BootUI active | Required | Spring: `dev` or `local` profile, DevTools, or `bootui.enabled=ON`; Quarkus: dev mode |
+| The BootUI plugin in Claude Code or GitHub Copilot CLI | Recommended | Installs the agents, the skill, and the MCP connection |
+| BootUI's MCP server enabled (`bootui.mcp.enabled=ON` or the MCP Server panel) | Recommended | Gives the agents native tool calls |
+| The [`bootui` CLI](CLI.md) | Recommended when MCP is off | The same tools from a shell, with stable exit codes |
+
+The plugin alone is not enough: without the dependency and a running application the agents have no evidence and
+say so. With the dependency and a running application but neither MCP nor the CLI, the agents still work over plain
+HTTP to the application's `/bootui/api/cli` endpoint.
+
+All agents follow one set of rules in the skill,
+[`references/agent-core.md`](https://github.com/jdubois/boot-ui/blob/main/skills/bootui/references/agent-core.md),
+which a client without subagents can use directly. Agent Plugins clients such as Cursor receive the skill but not the
+agent definitions, because that standard defines skills and MCP servers only. For Codex, Gemini CLI, or another client
+that reads `AGENTS.md`, add a line to your project's agent guide:
+
+```markdown
+For BootUI investigations, load the `bootui` skill and follow its `references/agent-core.md` with the matching playbook.
+```
 
 ## Install the BootUI Cursor plugin
 

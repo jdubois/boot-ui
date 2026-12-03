@@ -63,6 +63,13 @@ final class HelpListing {
                     wrapAt);
             out.append(INDENT).append("bootui mcp status|enable|disable").append(System.lineSeparator());
             wrap(out, DETAIL, "Show, turn on, or turn off the application's MCP server.", wrapAt);
+            out.append(System.lineSeparator());
+            wrap(
+                    out,
+                    INDENT,
+                    "With the BootUI plugin in Claude Code or GitHub Copilot CLI, ask the bootui-operator agent to read"
+                            + " this application through these tools and propose a plan; actions stay yours to approve.",
+                    wrapAt);
         }
         return out.toString();
     }

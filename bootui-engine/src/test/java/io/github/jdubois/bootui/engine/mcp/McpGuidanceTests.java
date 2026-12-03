@@ -24,6 +24,15 @@ class McpGuidanceTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"Spring Boot", "Quarkus"})
+    void sendsInvestigationsToTheSkillAndAgents(String framework) {
+        // A client connected over MCP may never load the skill, so these instructions are all it reads.
+        assertThat(McpGuidance.instructions(framework))
+                .contains("bootui skill", "bootui-operator", "bootui-security")
+                .doesNotContain("after the user agrees in the conversation");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Spring Boot", "Quarkus"})
     void everyPromptDeclaresOnlyOptionalArgumentsThatFocusItAndRendersWithoutThem(String framework) {
         assertThat(McpGuidance.prompts(framework))
                 .extracting(prompt -> prompt.arguments().stream()

@@ -168,6 +168,21 @@ bootui --url http://localhost:8080 beans
 For installation details and alternatives, see [Install the CLI](CLI.md#install).
 The [Command line reference](CLI.md) covers commands, custom URLs, output formats, and configuration.
 
+## Use it from a coding agent (optional)
+
+The dependency gives your application BootUI; it does not tell your coding agent that BootUI is there. To let Claude
+Code or GitHub Copilot CLI investigate your running application, install the BootUI plugin:
+
+```text
+/plugin marketplace add jdubois/boot-ui
+/plugin install bootui@bootui
+```
+
+In GitHub Copilot CLI, run `copilot plugin install jdubois/boot-ui:plugins/bootui`. The plugin adds the `bootui`
+skill, its investigation playbooks, the MCP connection, and BootUI agents, without edit tools, that the client can delegate to
+when you ask to make the application faster, leaner, or safer. Enabling the MCP server or installing the CLI is
+recommended; see [Requirements and recommended setup](AI-AGENTS.md#requirements-and-recommended-setup).
+
 ## What to read next
 
 Everything below is optional.

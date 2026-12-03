@@ -11,6 +11,8 @@ diagnostic endpoints, install tools, or enforce host permissions.
 | Investigate visible or hidden failures | [Errors and hidden failures](errors-and-hidden-failures.md) |
 | Verify changed code and runtime behavior | [Verify my changes](verify-my-changes.md) |
 | Diagnose CPU, memory, GC, or threads | [JVM performance and memory](jvm-performance-and-memory.md) |
+| Make start-up faster and measure the gain | [Start-up performance](startup-performance.md) |
+| Review security findings and their exposure | [Security review](security-review.md) |
 
 ## Context and tool access
 
