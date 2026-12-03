@@ -2,10 +2,14 @@ package io.github.jdubois.bootui.quarkus4.websocket;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import jakarta.enterprise.inject.Instance;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class QuarkusWebSocketOriginTests {
@@ -37,5 +41,49 @@ class QuarkusWebSocketOriginTests {
                         .originObservation()
                         .endpoints())
                 .isEmpty();
+    }
+
+    @Test
+    void emptyResolvedInventoryIsConfirmedAbsence() {
+        var observation = new QuarkusWebSocketMetadataProvider(resolved(List.of())).originObservation();
+        assertThat(observation.complete()).isTrue();
+        assertThat(observation.failed()).isFalse();
+        assertThat(observation.endpoints()).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ambiguousInventoryIsUnavailableRatherThanAbsent() {
+        Instance<QuarkusWebSockets> ambiguous = mock(Instance.class);
+        when(ambiguous.isUnsatisfied()).thenReturn(false);
+        when(ambiguous.isResolvable()).thenReturn(false);
+        var observation = new QuarkusWebSocketMetadataProvider(ambiguous).originObservation();
+        assertThat(observation.complete()).isFalse();
+        assertThat(observation.endpoints()).isEmpty();
+        verify(ambiguous, never()).get();
+    }
+
+    @Test
+    void inventoryBeyondTheEndpointCapIsBoundedAndIncomplete() {
+        List<RawWebSocketEndpoint> endpoints = IntStream.rangeClosed(0, WebSocketOriginObservation.MAX_ENDPOINTS)
+                .mapToObj(i -> new RawWebSocketEndpoint(
+                        "endpoint:/ws/" + i, "/ws/" + i, "example.Socket" + i, null, List.of()))
+                .toList();
+        var observation = new QuarkusWebSocketMetadataProvider(resolved(endpoints)).originObservation();
+        assertThat(observation.complete()).isFalse();
+        assertThat(observation.endpoints()).hasSize(WebSocketOriginObservation.MAX_ENDPOINTS);
+        assertThat(observation
+                        .endpoints()
+                        .get(WebSocketOriginObservation.MAX_ENDPOINTS - 1)
+                        .path())
+                .isEqualTo("/ws/" + (WebSocketOriginObservation.MAX_ENDPOINTS - 1));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Instance<QuarkusWebSockets> resolved(List<RawWebSocketEndpoint> endpoints) {
+        Instance<QuarkusWebSockets> captured = mock(Instance.class);
+        when(captured.isResolvable()).thenReturn(true);
+        when(captured.get()).thenReturn(new QuarkusWebSockets(endpoints));
+        return captured;
     }
 }
