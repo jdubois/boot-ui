@@ -62,9 +62,8 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
     void provisionedIdentityProviderLeavesItsRulesUnknownInsteadOfReportingThem() {
         QuarkusSecuritySnapshot snapshot = new QuarkusSecuritySnapshotProviderImpl(config).snapshot();
         assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
-        assertThat(snapshot.evidence().unknownRules())
-                .containsAll(IDENTITY_RULES)
-                .containsAll(TENANT_RULES);
+        assertThat(snapshot.evidence().unknownRules()).containsAll(IDENTITY_RULES);
+        assertThat(snapshot.evidence().violationOnlyRules()).containsAll(TENANT_RULES);
         assertThat(snapshot.evidence().incomplete()).contains("Dev Services identity provider provisioning");
         assertThat(snapshot.evidence().failures()).isEmpty();
 

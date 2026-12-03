@@ -41,7 +41,14 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
 
     static final List<String> IDENTITY_RULES = List.of("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004");
     static final List<String> TENANT_RULES = List.of(
-            "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-DEV-001", "QS-TLS-004");
+            "QS-OIDC-001",
+            "QS-OIDC-002",
+            "QS-OIDC-003",
+            "QS-OIDC-004",
+            "QS-OIDC-005",
+            "QS-DEV-001",
+            "QS-TLS-004",
+            "QS-TLS-005");
 
     static final int MAX_LIMITATIONS = 20;
 
@@ -62,9 +69,8 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
     void provisionedIdentityProviderLeavesItsRulesUnknownInsteadOfReportingThem() {
         QuarkusSecuritySnapshot snapshot = new QuarkusSecuritySnapshotProviderImpl(config).snapshot();
         assertThat(snapshot.insecureIdentityProviderUrl()).isFalse();
-        assertThat(snapshot.evidence().unknownRules())
-                .containsAll(IDENTITY_RULES)
-                .containsAll(TENANT_RULES);
+        assertThat(snapshot.evidence().unknownRules()).containsAll(IDENTITY_RULES);
+        assertThat(snapshot.evidence().violationOnlyRules()).containsAll(TENANT_RULES);
         assertThat(snapshot.evidence().incomplete()).contains("Dev Services identity provider provisioning");
         assertThat(snapshot.evidence().failures()).isEmpty();
 

@@ -73,6 +73,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private boolean credentialMetadataComplete = true;
     private List<String> activeProfiles = List.of();
     private final Set<String> unknownRules = new LinkedHashSet<>();
+    private final Set<String> violationOnlyRules = new LinkedHashSet<>();
     private final Set<String> incomplete = new LinkedHashSet<>();
     private final Set<String> failures = new LinkedHashSet<>();
     private final Map<String, String> values = new LinkedHashMap<>();
@@ -378,7 +379,12 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 ignoredManagementAuthPolicies,
                 formSessionEncryptionKeyShort,
                 new QuarkusSecurityEvidence(
-                        unknownRules, List.copyOf(incomplete), List.copyOf(failures), endpoints, endpointMetadata));
+                        unknownRules,
+                        violationOnlyRules,
+                        List.copyOf(incomplete),
+                        List.copyOf(failures),
+                        endpoints,
+                        endpointMetadata));
     }
 
     private static boolean isLoopbackHost(String host) {
@@ -1120,8 +1126,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                         }
                         if (provisionsOidcTenant(source)) {
                             // The provisioned tenant is active at runtime but undeclared, so rules scoped to active
-                            // tenants cannot pass on its absence from the inventory.
-                            unknown(
+                            // tenants cannot pass on its absence from the inventory; declared tenants' violations
+                            // stand.
+                            violationOnly(
                                     "Dev Services identity provider provisioning",
                                     "QS-OIDC-001",
                                     "QS-OIDC-002",
@@ -1431,6 +1438,11 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private void unknown(String category, String... rules) {
         incomplete.add(category);
         unknownRules.addAll(List.of(rules));
+    }
+
+    private void violationOnly(String category, String... rules) {
+        incomplete.add(category);
+        violationOnlyRules.addAll(List.of(rules));
     }
 
     private void failed(String key) {

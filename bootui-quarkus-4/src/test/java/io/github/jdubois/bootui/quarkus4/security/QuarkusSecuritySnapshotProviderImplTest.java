@@ -15,6 +15,7 @@ import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.smallrye.config.SysPropConfigSource;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -1068,10 +1069,49 @@ class QuarkusSecuritySnapshotProviderImplTest {
             assertThat(identity.evidence().incomplete()).contains("Dev Services identity provider provisioning");
             assertThat(identity.evidence().unknownRules())
                     .contains("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004")
-                    .contains("QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-TLS-004")
-                    .doesNotContain("QS-DEV-002", "QS-DEV-003");
+                    .doesNotContain("QS-DEV-002", "QS-DEV-003")
+                    .doesNotContainAnyElementsOf(DEV_SERVICES_TENANT_RULES);
+            assertThat(identity.evidence().violationOnlyRules())
+                    .containsExactlyInAnyOrderElementsOf(DEV_SERVICES_TENANT_RULES);
             assertThat(identity.insecureIdentityProviderUrl()).isFalse();
             assertThat(identity.suspectedSecretKeys()).isEmpty();
+        } finally {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
+        }
+    }
+
+    private static final List<String> DEV_SERVICES_TENANT_RULES =
+            List.of("QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-TLS-004");
+
+    @Test
+    void devServicesProvisionedTenantKeepsViolationsProvenByDeclaredTenants() {
+        var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
+        var application = new PropertiesConfigSource(
+                Map.of(
+                        "quarkus.oidc.partner.auth-server-url", "https://idp.example/realms/partner",
+                        "quarkus.oidc.partner.application-type", "web-app",
+                        "quarkus.oidc.partner.token-state-manager.encryption-required", "false"),
+                "application.properties",
+                250);
+        try {
+            io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(
+                    Map.of("quarkus.oidc.auth-server-url", "http://localhost:8180/realms/quarkus"));
+            var snapshot = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
+                            .withSources(flags(), application, devServices)
+                            .build())
+                    .snapshot();
+            assertThat(snapshot.oidcTokenEncryptionDisabled()).isTrue();
+            assertThat(snapshot.evidence().violationOnlyRules()).contains("QS-OIDC-005", "QS-OIDC-004");
+            assertThat(snapshot.evidence().unknownRules()).doesNotContain("QS-OIDC-005", "QS-OIDC-004");
+
+            var report = QuarkusSecurityScanner.usingSnapshot(() -> snapshot, Clock.systemUTC())
+                    .scan();
+            assertThat(report.results()).extracting(result -> result.id()).contains("QS-OIDC-005");
+            assertThat(report.results()).noneMatch(result -> result.id().equals("QS-OIDC-004"));
+            assertThat(report.evidence().limitations())
+                    .contains("QS-OIDC-004: Required security observations are unavailable.")
+                    .noneMatch(limitation -> limitation.startsWith("QS-OIDC-005:"));
+            assertThat(report.scan().status()).isEqualTo("PARTIAL");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
         }
@@ -1095,6 +1135,7 @@ class QuarkusSecuritySnapshotProviderImplTest {
             assertThat(snapshot.evidence().unknownRules())
                     .contains("QS-OIDC-006")
                     .doesNotContain("QS-OIDC-004", "QS-TLS-004");
+            assertThat(snapshot.evidence().violationOnlyRules()).isEmpty();
             assertThat(snapshot.evidence().incomplete()).contains("Dev Services provisioned value");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());

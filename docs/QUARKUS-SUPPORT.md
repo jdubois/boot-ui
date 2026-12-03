@@ -947,10 +947,13 @@ both stacks. It found a second defect, which also affected Quarkus 3: because a 
 declared, the rules scoped to active tenants passed without evidence, so a local `quarkus.oidc.token.issuer=any`
 went unnoticed whenever Dev Services supplied the server URL. When Dev Services provisions a tenant (its
 `auth-server-url`, `public-key`, `provider` or `certificate-chain` keys), QS-OIDC-001 to QS-OIDC-005 and QS-TLS-004
-now stay unknown with the reason "Dev Services identity provider provisioning"; on Quarkus 3 so does QS-DEV-001,
-whose legacy `tls.verification` setting is tenant-scoped. A provisioned `quarkus.oidc-client` alone does not affect
-tenant rules. The fixture also proves that the provisioned plain-HTTP URL is not reported as an insecure identity
-provider and never reaches the scan JSON.
+can no longer pass, and the scan records the reason "Dev Services identity provider provisioning"; on Quarkus 3 the
+same applies to QS-DEV-001 and QS-TLS-005, which read the legacy tenant-scoped `tls.verification` setting. A
+violation proven by a declared tenant or setting is still reported; without one, the rule is unknown. Settings declared
+for the provisioned default tenant itself, such as its `token.issuer`, are not evaluated, because Dev Services may
+supply other keys of that tenant; they leave the rule unknown. A provisioned `quarkus.oidc-client` alone does not
+affect tenant rules. The fixture also proves that the provisioned plain-HTTP URL is not reported as an insecure
+identity provider and never reaches the scan JSON.
 
 ### JVM evidence
 
