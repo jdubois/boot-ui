@@ -944,7 +944,9 @@ over a provisioned value, such as `quarkus.oidc-client.auth-server-url=${quarkus
 read that value (QS-TLS-004 for an identity-provider location) stay unknown, and presence-based rules are still
 evaluated. References are followed as SmallRye Config expands them, with its own parser, through nested and composed
 names, and into a default only when its key is absent; an expression too large or too deep to follow, or a name
-composed from a secret handler's output, which BootUI never decodes, counts as provisioned. A tenant whose
+composed from a secret handler's output, which BootUI never decodes, counts as provisioned. SmallRye reads a declared
+expression it cannot expand, such as `${keycloak.url}/${idp.realm}` without `idp.realm`, as absent; BootUI keeps that
+key's rules unknown instead of treating it as undeclared. A tenant whose
 `application-type` is derived this way, or is otherwise unreadable, is not taken as the
 `service` default: QS-OIDC-001, QS-OIDC-002, QS-OIDC-003 and QS-OIDC-005, which depend on the tenant type, stay
 unknown for it. A Dev Services identity

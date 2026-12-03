@@ -1093,7 +1093,8 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 if ("quarkus.http.non-application-root-path".equals(key) && "${quarkus.http.root-path}".equals(value)) {
                     value = str("quarkus.http.root-path", "/");
                 }
-                if (value != null && (value.length() > VALUE_LIMIT || value.contains("${"))) {
+                if ((value == null && unexpandable(key))
+                        || (value != null && (value.length() > VALUE_LIMIT || value.contains("${")))) {
                     failedKeys.add(key);
                     unknown("unresolved or oversized configuration", rules(key));
                 } else if (value != null && provisionedByDevServices(key)) {
@@ -1110,6 +1111,13 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             }
         }
         return values.getOrDefault(key, def);
+    }
+
+    // SmallRye reads a declared expression it cannot expand, such as ${keycloak.url}/${missing}, as absent and
+    // keeps the failure only on its ConfigValue, so the declaration would otherwise look missing without a trace.
+    private boolean unexpandable(String key) {
+        return config instanceof SmallRyeConfig smallRye
+                && smallRye.getConfigValue(key).hasProblems();
     }
 
     // A value supplied by Dev Services for this dev/test runtime, such as Keycloak's plain-HTTP URL, is not the

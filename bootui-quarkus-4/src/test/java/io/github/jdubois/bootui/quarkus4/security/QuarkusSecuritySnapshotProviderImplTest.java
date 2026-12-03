@@ -1441,6 +1441,19 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(findings(snapshot)).contains("QS-OIDC-006");
     }
 
+    @Test
+    void declaredExpressionThatCannotBeExpandedLeavesItsRulesUnknown() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "quarkus.oidc.auth-server-url", "${keycloak.url}/${idp.realm}",
+                        "quarkus.oidc-client.auth-server-url", "${idp.base}/realms/quarkus",
+                        "quarkus.oidc-client.client-id", "backend"));
+        assertThat(snapshot.oidcConfigured()).isTrue();
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-TLS-004", "QS-OIDC-006");
+        assertThat(findings(snapshot)).doesNotContain("QS-TLS-004", "QS-OIDC-006");
+    }
+
     private static QuarkusSecuritySnapshot snapshotOverDevServices(
             Map<String, String> provisioned, Map<String, String> declared, SecretKeysHandler... handlers) {
         var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
