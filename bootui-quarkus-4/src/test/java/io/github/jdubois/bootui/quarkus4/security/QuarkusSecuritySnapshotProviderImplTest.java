@@ -1,6 +1,9 @@
 package io.github.jdubois.bootui.quarkus4.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.engine.quarkussecurity.QuarkusSecurityScanner;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshot;
@@ -1035,14 +1038,15 @@ class QuarkusSecuritySnapshotProviderImplTest {
     }
 
     @Test
-    void devServicesProvisionedValuesAreNotDeclarationsAndOnlyIdentityProvisioningLimitsAuthenticationRules() {
+    void devServicesProvisionedValuesAreNotDeclarationsAndOnlyIdentityProvisioningLimitsAuthenticationRules()
+            throws ClassNotFoundException {
         var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
-        var overrides = new io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource();
+        var overrides = devServicesSource(
+                "io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource",
+                Map.of("kafka.bootstrap.servers", "localhost:9092"));
         try {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(
                     Map.of("quarkus.datasource.password", "quarkus"));
-            io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.setConfig(
-                    Map.of("kafka.bootstrap.servers", "localhost:9092"));
             var provisioned = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
                             .withSources(flags(), devServices, overrides)
                             .build())
@@ -1069,8 +1073,23 @@ class QuarkusSecuritySnapshotProviderImplTest {
             assertThat(identity.suspectedSecretKeys()).isEmpty();
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
-            io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource.setConfig(Map.of());
         }
+    }
+
+    // Quarkus 4 deprecates DevServicesOverrideConfigSource for removal, and the provider recognizes it by name. An
+    // inline mock of the class loaded by name keeps that exact runtime class without compiling against it, so its
+    // removal fails only this test.
+    private static ConfigSource devServicesSource(String className, Map<String, String> values)
+            throws ClassNotFoundException {
+        Class<? extends ConfigSource> type = Class.forName(className).asSubclass(ConfigSource.class);
+        ConfigSource source = mock(type);
+        assertThat(source.getClass()).isEqualTo(type);
+        when(source.getName()).thenReturn(type.getSimpleName());
+        when(source.getOrdinal()).thenReturn(ConfigSource.DEFAULT_ORDINAL);
+        when(source.getPropertyNames()).thenReturn(values.keySet());
+        when(source.getProperties()).thenReturn(values);
+        when(source.getValue(anyString())).thenAnswer(invocation -> values.get(invocation.<String>getArgument(0)));
+        return source;
     }
 
     @Test
