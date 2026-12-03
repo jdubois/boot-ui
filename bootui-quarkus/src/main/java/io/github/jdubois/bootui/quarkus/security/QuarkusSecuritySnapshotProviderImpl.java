@@ -69,6 +69,8 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private final Config config;
     private static final int LIMIT = 4096;
     private static final int VALUE_LIMIT = 8192;
+    // Stands in for an undecoded secret while a name is composed; a configuration name never contains it.
+    private static final String UNDECODED_SECRET = "\u0000";
     private final Set<String> names = new LinkedHashSet<>();
     private final List<ConfigSource> localSources = new ArrayList<>();
     private final List<ConfigSource> credentialMetadataSources = new ArrayList<>();
@@ -1160,8 +1162,17 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         boolean[] derived = {false};
         smallRyeExpression(raw).evaluate((reference, expanded) -> {
             String name = reference.getKey();
-            // A handler::value name decodes a secret rather than reading a configuration key.
-            if (derived[0] || name.contains("::")) {
+            if (derived[0]) {
+                return;
+            }
+            // A handler::value name decodes a secret rather than reading a configuration key, and is never decoded
+            // here. A name composed from one cannot be rebuilt, so it cannot be shown to be independent either.
+            if (name.contains("::")) {
+                expanded.append(UNDECODED_SECRET);
+                return;
+            }
+            if (name.contains(UNDECODED_SECRET)) {
+                derived[0] = true;
                 return;
             }
             String value = config.getConfigValue(name).getValue();

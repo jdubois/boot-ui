@@ -12,6 +12,7 @@ import io.quarkus.vertx.http.runtime.cors.CORSConfig;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.EnvConfigSource;
 import io.smallrye.config.PropertiesConfigSource;
+import io.smallrye.config.SecretKeysHandler;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.smallrye.config.SysPropConfigSource;
 import java.time.Clock;
@@ -1416,8 +1417,32 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(findings(snapshot)).doesNotContain("QS-OIDC-001");
     }
 
+    @Test
+    void composedNameBuiltFromASecretHandlerIsNotTakenAsIndependentOfDevServices() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "quarkus.oidc-client.auth-server-url", "${${identity::keycloak.url}}/realms/quarkus",
+                        "quarkus.oidc-client.client-id", "backend"),
+                identityHandler());
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(snapshot)).doesNotContain("QS-OIDC-006");
+    }
+
+    @Test
+    void secretHandlerOutsideANameIsStillEvaluatedBesideDevServices() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768"),
+                Map.of(
+                        "quarkus.oidc-client.auth-server-url", "http://${identity::idp.example.com}/realms/quarkus",
+                        "quarkus.oidc-client.client-id", "backend"),
+                identityHandler());
+        assertThat(snapshot.insecureOidcClientEndpoints()).isNotEmpty();
+        assertThat(findings(snapshot)).contains("QS-OIDC-006");
+    }
+
     private static QuarkusSecuritySnapshot snapshotOverDevServices(
-            Map<String, String> provisioned, Map<String, String> declared) {
+            Map<String, String> provisioned, Map<String, String> declared, SecretKeysHandler... handlers) {
         var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
         var application = new PropertiesConfigSource(declared, "application.properties", 250);
         try {
@@ -1427,6 +1452,7 @@ class QuarkusSecuritySnapshotProviderImplTest {
                             .addDefaultInterceptors()
                             .withProfile("dev")
                             .withSources(flags(), application, devServices)
+                            .withSecretKeysHandlers(handlers)
                             .build())
                     .snapshot();
         } finally {
@@ -1438,6 +1464,20 @@ class QuarkusSecuritySnapshotProviderImplTest {
         return QuarkusSecurityScanner.usingSnapshot(() -> snapshot, Clock.systemUTC()).scan().results().stream()
                 .map(result -> result.id())
                 .toList();
+    }
+
+    private static SecretKeysHandler identityHandler() {
+        return new SecretKeysHandler() {
+            @Override
+            public String decode(String secret) {
+                return secret;
+            }
+
+            @Override
+            public String getName() {
+                return "identity";
+            }
+        };
     }
 
     // Quarkus 4 deprecates DevServicesOverrideConfigSource for removal, and the provider recognizes it by name. An
