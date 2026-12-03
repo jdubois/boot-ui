@@ -55,13 +55,20 @@ public final class AgentClaim {
     public static final String TEST = "test";
 
     /** The longest a claim waits for the sensors that instrument classes as they load to install. */
-    static final long INSTALL_WAIT_MILLIS = 5_000L;
+    static final long INSTALL_WAIT_MILLIS = 10_000L;
 
     private static final long INSTALL_POLL_MILLIS = 20L;
 
-    /** The sensors the agent's application-methods worker installs, which instrument classes as they load. */
-    private static final List<String> CLASS_LOAD_SENSORS = List.of(
-            AgentSensorSettings.INVENTORY, AgentSensorSettings.CODE_PATHS, AgentSensorSettings.CAUGHT_EXCEPTIONS);
+    /**
+     * The sensors the agent's application-methods worker installs, which instrument classes as they load, each with the
+     * status-row flag that says that worker has no job left. The {@code blocking} row's own {@code idle} flag belongs
+     * to the side-effect hooks, which a claim samples instead of waiting for, so only its call-site visit is waited for.
+     */
+    private static final Map<String, String> CLASS_LOAD_SENSORS = Map.of(
+            AgentSensorSettings.INVENTORY, "idle",
+            AgentSensorSettings.CODE_PATHS, "idle",
+            AgentSensorSettings.CAUGHT_EXCEPTIONS, "idle",
+            AgentSensorSettings.BLOCKING, "callSitesIdle");
 
     private static final System.Logger LOGGER = System.getLogger(AgentClaim.class.getName());
 
@@ -220,12 +227,12 @@ public final class AgentClaim {
     /**
      * Waits, at most {@code timeoutMillis}, until the agent's worker behind each of {@code sensors} that instruments
      * classes as they load has no job left: their transformer installed, self-tested, and retransformed the classes
-     * already loaded. A sensor without a status row or an {@code idle} flag is not waited for, and an interrupt ends the
-     * wait, kept. Answers whether they all were idle.
+     * already loaded. A sensor without a status row or an idle flag is not waited for, and an interrupt ends the wait,
+     * kept. Answers whether they all were idle.
      */
     static boolean awaitClassLoadSensors(AgentBridgeAccess access, List<String> sensors, long timeoutMillis) {
         List<String> waited =
-                sensors.stream().filter(CLASS_LOAD_SENSORS::contains).toList();
+                sensors.stream().filter(CLASS_LOAD_SENSORS::containsKey).toList();
         if (waited.isEmpty()) {
             return true;
         }
@@ -257,7 +264,7 @@ public final class AgentClaim {
         Map<String, Object> agent = AgentBridgeAccess.map(status, "agent");
         for (String id : sensors) {
             Map<String, Object> row = JavaAgentService.sensor(agent, id);
-            if (row != null && Boolean.FALSE.equals(row.get("idle"))) {
+            if (row != null && Boolean.FALSE.equals(row.get(CLASS_LOAD_SENSORS.get(id)))) {
                 return true;
             }
         }
@@ -274,24 +281,28 @@ public final class AgentClaim {
 
     /**
      * Adds packages and bean classes to this run's claim, as known once the context started: the {@code code-paths}
-     * sensor instruments the bean classes' methods, and retransforms those already loaded. Does nothing once the claim
-     * ended or was never armed.
+     * sensor instruments the bean classes' methods, and retransforms those already loaded. Like the claim, waits for
+     * that work, bounded, so calls made once the context started are recorded. Does nothing once the claim ended or was
+     * never armed.
      */
     public Map<String, Object> refine(List<String> packages, List<String> beanClasses) {
         Long granted = token;
         if (granted == null || ended.get()) {
             return answer(STALE, "this claim is not armed");
         }
+        List<String> added = packages == null ? List.of() : clean(packages);
+        List<String> beans = beanClasses == null ? List.of() : clean(beanClasses);
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("packages", packages == null ? List.of() : clean(packages));
-        request.put("beanClasses", beanClasses == null ? List.of() : clean(beanClasses));
+        request.put("packages", added);
+        request.put("beanClasses", beans);
         Map<String, Object> answer = access.refine(granted, request);
         observeSensors(answer);
         if (ARMED.equals(answer.get("status"))) {
             result = answer;
             // Only once the agent accepted the refine: a refused one instruments none of them.
-            if (beanClasses != null) {
-                this.beanClasses.addAll(clean(beanClasses));
+            this.beanClasses.addAll(beans);
+            if (!added.isEmpty() || !beans.isEmpty()) {
+                awaitClassLoadSensors(access, activeSensors(), INSTALL_WAIT_MILLIS);
             }
         }
         return answer;

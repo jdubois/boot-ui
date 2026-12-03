@@ -426,6 +426,56 @@ class AgentClaimTests {
         assertThat(Thread.interrupted()).as("the interrupt is kept").isTrue();
     }
 
+    @Test
+    void aRefineThatAddsWorkReturnsOnlyOnceTheClassLoadSensorsAreIdleAndAnEmptyOneNeverWaits() throws Exception {
+        AgentClaim claim = AgentClaim.claim(access, "petclinic", "petclinic@1", "dev", List.of("com.example"));
+        Map<String, Object> codePaths =
+                new LinkedHashMap<>(Map.of("id", "code-paths", "state", "installed", "idle", false));
+        synchronized (agent) {
+            agent.sensors.add(codePaths);
+        }
+
+        long started = System.nanoTime();
+        assertThat(claim.refine(List.of())).containsEntry("status", "armed");
+        assertThat(System.nanoTime() - started)
+                .as("nothing added, nothing to wait for")
+                .isLessThan(TimeUnit.MILLISECONDS.toNanos(AgentClaim.INSTALL_WAIT_MILLIS / 2));
+
+        AtomicBoolean retransformed = new AtomicBoolean();
+        Thread worker = new Thread(() -> {
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            synchronized (agent) {
+                codePaths.put("idle", true);
+                retransformed.set(true);
+            }
+        });
+        worker.start();
+
+        assertThat(claim.refine(List.of(), List.of("com.example.Cart"))).containsEntry("status", "armed");
+        assertThat(retransformed)
+                .as("the refine waited for the code-paths worker")
+                .isTrue();
+        worker.join();
+    }
+
+    @Test
+    void theBlockingSensorIsWaitedForThroughItsCallSiteVisitOnly() {
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "blocking", "idle", false, "callSitesIdle", true)));
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("blocking"), 10_000))
+                .as("its side-effect hooks are sampled at the claim, not waited for")
+                .isTrue();
+
+        agent.sensors.clear();
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "blocking", "idle", true, "callSitesIdle", false)));
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("blocking"), 100))
+                .as("its call sites are still being rewritten")
+                .isFalse();
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> bridgeClaim() {
         return (Map<String, Object>) AgentBridge.status().get("claim");
