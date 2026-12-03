@@ -15,6 +15,7 @@ import io.smallrye.config.SecretKeysHandler;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.smallrye.config.SysPropConfigSource;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1433,6 +1434,88 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(snapshot.oidcConfigured()).isTrue();
         assertThat(snapshot.evidence().unknownRules()).contains("QS-TLS-004", "QS-OIDC-006");
         assertThat(findings(snapshot)).doesNotContain("QS-TLS-004", "QS-OIDC-006");
+    }
+
+    @Test
+    void sessionKeyExpressionOverADevServicesValueLeavesItsRuleUnknown() {
+        var derived = snapshotOverDevServices(
+                Map.of("dev.session.key", "short"),
+                Map.of(
+                        "quarkus.http.auth.form.enabled", "true",
+                        "quarkus.http.auth.session.encryption-key", "${dev.session.key}"));
+        var declared = snapshotOverDevServices(
+                Map.of("dev.session.key", "short"),
+                Map.of(
+                        "app.session.key", "short",
+                        "quarkus.http.auth.form.enabled", "true",
+                        "quarkus.http.auth.session.encryption-key", "${app.session.key}"));
+        assertThat(derived.formSessionEncryptionKeyShort()).isFalse();
+        assertThat(derived.evidence().unknownRules()).contains("QS-SESSION-004");
+        assertThat(findings(derived)).doesNotContain("QS-SESSION-004");
+        assertThat(declared.formSessionEncryptionKeyShort()).isTrue();
+        assertThat(findings(declared)).contains("QS-SESSION-004");
+    }
+
+    @Test
+    void referenceEscapesFollowSmallRyeConfig3() {
+        Map<String, String> provisioned = Map.of("keycloak.url", "http://localhost:32768");
+        // SmallRye Config 3 reads both $${ and \${ as an escaped ${, never as a reference.
+        for (String escape : List.of("$${keycloak.url}/realms/partner", "\\${keycloak.url}/realms/partner")) {
+            var snapshot = snapshotOverDevServices(provisioned, Map.of("quarkus.oidc.partner.auth-server-url", escape));
+            assertThat(snapshot.oidcConfigured()).as(escape).isFalse();
+            assertThat(snapshot.evidence().incomplete())
+                    .as(escape)
+                    .contains("unresolved or oversized configuration")
+                    .doesNotContain("Dev Services provisioned value");
+        }
+    }
+
+    @Test
+    void expressionChainTooDeepToFollowIsNotTakenAsIndependentOfDevServices() {
+        Map<String, String> provisioned = Map.of("keycloak.url", "http://localhost:32768");
+        var followed = snapshotOverDevServices(provisioned, oidcClientOverChain(8));
+        var tooDeep = snapshotOverDevServices(provisioned, oidcClientOverChain(9));
+        assertThat(followed.insecureOidcClientEndpoints()).isNotEmpty();
+        assertThat(findings(followed)).contains("QS-OIDC-006");
+        assertThat(tooDeep.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(tooDeep)).doesNotContain("QS-OIDC-006");
+    }
+
+    @Test
+    void expressionOverTooManyNamesIsNotTakenAsIndependentOfDevServices() {
+        Map<String, String> provisioned = Map.of("keycloak.url", "http://localhost:32768");
+        var followed = snapshotOverDevServices(provisioned, oidcClientOverNames(63));
+        var tooBroad = snapshotOverDevServices(provisioned, oidcClientOverNames(64));
+        assertThat(followed.insecureOidcClientEndpoints()).isNotEmpty();
+        assertThat(findings(followed)).contains("QS-OIDC-006");
+        assertThat(tooBroad.evidence().unknownRules()).contains("QS-OIDC-006");
+        assertThat(findings(tooBroad)).doesNotContain("QS-OIDC-006");
+    }
+
+    // A plain-HTTP client endpoint that reaches an application value through the given number of chained names.
+    private static Map<String, String> oidcClientOverChain(int links) {
+        var declared = new HashMap<String, String>();
+        declared.put("quarkus.oidc-client.client-id", "backend");
+        declared.put("quarkus.oidc-client.auth-server-url", "${idp.link1}/realms/quarkus");
+        for (int link = 1; link < links; link++) {
+            declared.put("idp.link" + link, "${idp.link" + (link + 1) + "}");
+        }
+        declared.put("idp.link" + links, "http://idp.example.com");
+        return declared;
+    }
+
+    // A plain-HTTP client endpoint composed of the given number of names, each an expression over an application value.
+    private static Map<String, String> oidcClientOverNames(int names) {
+        var declared = new HashMap<String, String>();
+        var endpoint = new StringBuilder("http://idp.example.com/realms/");
+        for (int name = 0; name < names; name++) {
+            endpoint.append("${idp.part").append(name).append('}');
+            declared.put("idp.part" + name, "${idp.segment}");
+        }
+        declared.put("idp.segment", "q");
+        declared.put("quarkus.oidc-client.client-id", "backend");
+        declared.put("quarkus.oidc-client.auth-server-url", endpoint.toString());
+        return declared;
     }
 
     private static QuarkusSecuritySnapshot snapshotOverDevServices(
