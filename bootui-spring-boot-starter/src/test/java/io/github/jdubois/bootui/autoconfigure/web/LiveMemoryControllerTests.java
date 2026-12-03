@@ -18,6 +18,7 @@ import io.github.jdubois.bootui.core.dto.MemoryPoolDto;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.memory.MemoryOffloadService;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
+import io.github.jdubois.bootui.engine.startup.StartupCheckContext;
 import io.github.jdubois.bootui.spi.LowFootprintSuspendable;
 import io.github.jdubois.bootui.spi.MemoryOffloadable;
 import java.util.ArrayList;
@@ -205,7 +206,8 @@ class LiveMemoryControllerTests {
     @Test
     void jvmTuningRouteProjectsReportAndPassesParams() throws Exception {
         MemoryReportProvider provider = stubbedProvider();
-        MockMvc mvc = standaloneSetup(new JvmTuningController(provider)).build();
+        MockMvc mvc = standaloneSetup(new JvmTuningController(provider, mock(SpringStartupCheckFacts.class)))
+                .build();
 
         mvc.perform(get("/bootui/api/jvm-tuning").param("totalMemoryMb", "512").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -213,5 +215,21 @@ class LiveMemoryControllerTests {
                 .andExpect(jsonPath("$.kubernetes.qosClass").value("Depends on CPU"));
 
         verify(provider).buildReport(512L, null, null, null, null);
+    }
+
+    @Test
+    void startupCheckRouteReportsThisJvmWithTheSpringFacts() throws Exception {
+        SpringStartupCheckFacts facts = mock(SpringStartupCheckFacts.class);
+        when(facts.context()).thenReturn(new StartupCheckContext(true, false, null, 1234L));
+        MockMvc mvc = standaloneSetup(new JvmTuningController(stubbedProvider(), facts))
+                .build();
+
+        mvc.perform(get("/bootui/api/jvm-tuning/startup-check").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicable").value(true))
+                .andExpect(jsonPath("$.signals.lazyInitialization").value(true))
+                .andExpect(jsonPath("$.signals.startupDurationMs").value(1234))
+                .andExpect(jsonPath("$.findings[?(@.id == 'STARTUP-LAZY-GLOBAL')].severity")
+                        .value("LOW"));
     }
 }

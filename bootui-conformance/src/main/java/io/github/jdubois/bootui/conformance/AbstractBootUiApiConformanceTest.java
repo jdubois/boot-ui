@@ -3387,6 +3387,25 @@ public abstract class AbstractBootUiApiConformanceTest {
         }
     }
 
+    /**
+     * The start-up check reads the same JVM arguments as JVM Tuning but returns derived values only: findings and
+     * signals, never an argument or a path, on every stack.
+     */
+    @Test
+    void startupCheckReturnsDerivedValuesOnly() {
+        assertThat(isPanelUsableInLiveManifest("jvm-tuning")).isTrue();
+        Response response = probe().get(api("/jvm-tuning/startup-check"));
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode report = response.json();
+        assertThat(report.path("applicable").isBoolean()).isTrue();
+        assertThat(report.path("findings").isArray()).isTrue();
+        assertThat(response.body())
+                .as("the start-up check must never serialize a JVM argument")
+                .doesNotContain(JVM_SECRET_ARGUMENT_KEY)
+                .doesNotContain(JVM_SECRET_ARGUMENT_VALUE)
+                .doesNotContain("-javaagent:");
+    }
+
     @Test
     void jvmMetaspaceReservationMatchesBothOptionFormsAndExplainsTheHardCap() {
         Response response = probe().get(api("/jvm-tuning?totalMemoryMb=65536&threadCount=250&headRoomPercent=10"));

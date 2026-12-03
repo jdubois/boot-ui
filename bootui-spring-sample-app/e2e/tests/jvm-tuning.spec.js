@@ -160,3 +160,34 @@ test.describe('JVM Tuning view', () => {
     expect(parseInt(afterMatch[1], 10)).toBeGreaterThan(beforeXmx)
   })
 })
+
+test.describe('JVM Tuning start-up check', () => {
+  test('shows the launch signals and findings without any JVM argument', async ({openView, page}) => {
+    const startupResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname.endsWith('/api/jvm-tuning/startup-check')
+    )
+    await openView('jvm-tuning', 'JVM Tuning')
+    const startupResult = await startupResponse
+    expect(startupResult.status()).toBe(200)
+    const report = await startupResult.json()
+    expect(report.applicable).toBe(true)
+
+    const card = page.locator('.startup-check')
+    await expect(card.locator('.card-header')).toHaveText('Start-up check')
+    for (const label of ['JDK', 'Launch form', 'Nested-JAR class loader', 'BootUI Java agent', 'Time to ready']) {
+      await expect(card.locator('dt', {hasText: label})).toBeVisible()
+    }
+    await expect(card.locator('dt', {hasText: 'Processors'}).locator('+ dd')).toHaveText(
+      String(report.signals.availableProcessors)
+    )
+    if (report.findings.length === 0) {
+      await expect(card).toContainText('No start-up findings.')
+    } else {
+      await expect(card).toContainText(report.findings[0].title)
+    }
+    await expect(card).not.toContainText('-javaagent')
+    await expect(card).not.toContainText('-Xmx')
+  })
+})
