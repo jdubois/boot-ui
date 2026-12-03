@@ -1467,12 +1467,18 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     }
 
     private String oidcType(String prefix) {
-        String explicit = str(prefix + ".application-type", null);
+        String key = prefix + ".application-type";
+        String explicit = str(key, null);
         if (explicit != null) {
             if (!Set.of("service", "web-app", "hybrid").contains(explicit)) {
-                failed(prefix + ".application-type");
+                failed(key);
             }
             return explicit;
+        }
+        // A declared type that cannot be read, such as one derived from Dev Services, is not the service default.
+        if (failedKeys.contains(key)) {
+            unknown("unreadable OIDC application type", "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-005");
+            return "";
         }
         // KnownOidcProviders builds web-app presets. Unknown presets are never executed here.
         String provider = str(prefix + ".provider", null);

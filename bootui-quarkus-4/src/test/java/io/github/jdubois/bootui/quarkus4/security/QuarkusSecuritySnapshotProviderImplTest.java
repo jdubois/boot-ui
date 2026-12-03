@@ -1402,6 +1402,20 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(findings(snapshot)).contains("QS-TLS-004");
     }
 
+    @Test
+    void tenantTypeOverADevServicesValueIsNotTakenAsTheServiceDefault() {
+        var snapshot = snapshotOverDevServices(
+                Map.of("keycloak.url", "http://localhost:32768", "idp.type", "web-app"),
+                Map.of(
+                        "quarkus.oidc.auth-server-url", "https://idp.example.com/realms/quarkus",
+                        "quarkus.oidc.application-type", "${idp.type}",
+                        "quarkus.oidc.token-state-manager.encryption-required", "false"));
+        assertThat(snapshot.oidcConfigured()).isTrue();
+        assertThat(snapshot.oidcServiceTokenConsumer()).isFalse();
+        assertThat(snapshot.evidence().unknownRules()).contains("QS-OIDC-001", "QS-OIDC-005");
+        assertThat(findings(snapshot)).doesNotContain("QS-OIDC-001");
+    }
+
     private static QuarkusSecuritySnapshot snapshotOverDevServices(
             Map<String, String> provisioned, Map<String, String> declared) {
         var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
