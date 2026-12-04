@@ -10,12 +10,12 @@
     "test:analytics": "node --test docs/.vuepress/analytics.test.mjs"
   },
   "devDependencies": {
-    "@vuepress/bundler-vite": "2.0.0-rc.32",
-    "@vuepress/plugin-slimsearch": "^2.0.0-rc.139",
+    "@vuepress/bundler-vite": "2.0.0-rc.33",
+    "@vuepress/plugin-slimsearch": "^2.0.0-rc.142",
     "@vuepress/theme-classic": "2.0.0-rc.141",
     "sass-embedded": "1.108.2",
     "serve": "14.2.8",
     "vue": "3.5.46",
-    "vuepress": "2.0.0-rc.32"
+    "vuepress": "2.0.0-rc.33"
   }
 }
