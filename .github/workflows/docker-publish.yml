@@ -147,7 +147,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -371,11 +375,12 @@ jobs:
           load: true
           tags: ${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Per-image, per-platform GitHub Actions layer cache. mode=max exports every
-          # layer so the publish step below can assemble and push this image from cache
-          # without repeating the (expensive, native) build.
+          # Per-image, per-platform GitHub Actions layer cache. mode=min exports only the
+          # final image's layers: mode=max also exported every build stage's and filled the
+          # repository's 10 GB Actions cache, evicting the Maven caches. The publish step
+          # below reuses this job's builder, so it does not depend on the exported cache.
           cache-from: type=gha,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=min,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
 
       - name: Decide whether to retry the image build
         id: build_wait
@@ -406,7 +411,7 @@ jobs:
           tags: ${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=min,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
 
       - name: Fail when no image build attempt succeeded
         if: steps.build_first.outcome == 'failure' && steps.build_retry.outcome != 'success'
