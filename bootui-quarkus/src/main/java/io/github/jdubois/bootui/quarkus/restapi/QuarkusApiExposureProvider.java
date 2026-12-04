@@ -80,13 +80,16 @@ public final class QuarkusApiExposureProvider implements RestApiExposureProvider
             documents.complete = false;
             return;
         }
-        Object deferred = field(holder, "formats");
-        if (deferred == UNREADABLE || field(deferred, "loader") != null) {
-            documents.complete = false;
-            return;
+        // Quarkus 3.33 LTS stores the rendered bytes directly; newer releases defer them behind "formats".
+        Object raw = field(holder, "jsonDocument");
+        if (raw == UNREADABLE) {
+            Object deferred = field(holder, "formats");
+            if (deferred == UNREADABLE || field(deferred, "loader") != null) {
+                documents.complete = false;
+                return;
+            }
+            raw = field(field(deferred, "materialized"), "json");
         }
-        Object formats = field(deferred, "materialized");
-        Object raw = field(formats, "json");
         if (!(raw instanceof byte[] bytes) || bytes.length == 0 || bytes.length > MAX_BYTES) {
             documents.complete = false;
             return;
