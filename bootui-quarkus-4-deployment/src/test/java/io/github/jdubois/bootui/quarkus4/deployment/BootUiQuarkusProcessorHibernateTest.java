@@ -101,7 +101,9 @@ class BootUiQuarkusProcessorHibernateTest {
         var captured = BootUiQuarkusProcessor.collectRuntimeLicenses(
                 List.of(dependency), Set.of("io.opentelemetry:opentelemetry-api:1.0"));
 
-        assertThat(captured.entries().get("io.opentelemetry:opentelemetry-api:1.0").entries())
+        assertThat(captured.entries()
+                        .get("io.opentelemetry:opentelemetry-api:1.0")
+                        .entries())
                 .singleElement()
                 .satisfies(entry -> {
                     assertThat(entry.spdxId()).isEqualTo("Apache-2.0");
