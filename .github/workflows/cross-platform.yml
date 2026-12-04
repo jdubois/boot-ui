@@ -27,6 +27,18 @@ concurrency:
 permissions:
   contents: read
 
+# The same Maven Central retry policy as build.yml: these legs write the Windows and macOS Maven caches, so one 429
+# during a cold run would otherwise fail the leg and leave that cache unwritten until the next schedule.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.connectTimeout=30000
+    -Daether.transport.http.requestTimeout=120000
+    -Daether.transport.http.retryHandler.count=5
+    -Daether.transport.http.retryHandler.interval=10000
+    -Daether.transport.http.retryHandler.intervalMax=60000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
+
 jobs:
   build:
     name: Build (${{ matrix.os }})

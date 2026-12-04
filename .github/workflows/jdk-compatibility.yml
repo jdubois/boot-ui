@@ -105,11 +105,9 @@ jobs:
           java-version: ${{ matrix.java }}
 
       - name: Restore the Maven repository
-        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
-          writer: ${{ matrix.java == '25' }}
 
       - name: Build and test shared engine + adapters
         # Focused coverage for Java 21/25/27: run the servlet, reactive, Quarkus 3 and
@@ -159,13 +157,6 @@ jobs:
         run: >
           ./mvnw -T 1C -B -ntp -pl bootui-quarkus-sample-app,bootui-quarkus-4-sample-app
           -am -DskipTests install
-      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
-      - name: Save the Maven repository
-        uses: ./.github/actions/maven-cache/save
-        with:
-          key: ${{ steps.maven-cache.outputs.key }}
-          save: ${{ steps.maven-cache.outputs.save }}
-          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
 
   # The whole Spring MVC browser suite with the BootUI agent attached (PLAN-v2 §5.13, M5-12) on the newer supported JDKs
   # the agent's class-file and JDK hooks must hold on; Java 17 runs it in build.yml, with the companion-agent legs. One

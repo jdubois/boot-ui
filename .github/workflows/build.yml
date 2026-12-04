@@ -334,9 +334,11 @@ jobs:
           java-version: ${{ matrix.java }}
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          writer: ${{ matrix.java == '25' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -423,6 +425,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # The jdk21plus readers also build the Spring samples and Quarkus 3 on this JDK: resolve them before a save.
+      - name: Resolve the JDK compatibility lanes' dependencies for the Maven cache
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: >
+          ./mvnw -T 1C -B -ntp
+          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-agent
+          -am -DskipTests install
+
+      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
+      - name: Save the Maven repository
+        uses: ./.github/actions/maven-cache/save
+        with:
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+
   quarkus-4-native:
     name: Quarkus 4 native execution (${{ matrix.target }}, ${{ matrix.fixture }})
     runs-on: ${{ matrix.runner }}
@@ -461,8 +479,14 @@ jobs:
           cache: npm
           cache-dependency-path: bootui-ui/src/main/frontend/package-lock.json
 
+      # Seeded from the restored cache, without any BootUI artifact, so only this lane's own builds provide BootUI.
       - name: Isolate the native lane Maven repository
-        run: echo "MAVEN_OPTS=$MAVEN_OPTS -Dmaven.repo.local=$GITHUB_WORKSPACE/.m2" >> "$GITHUB_ENV"
+        run: |
+          if [[ -d "$HOME/.m2/repository" ]]; then
+            mv "$HOME/.m2/repository" "$GITHUB_WORKSPACE/.m2"
+            rm -rf "$GITHUB_WORKSPACE/.m2/com/julien-dubois"
+          fi
+          echo "MAVEN_OPTS=$MAVEN_OPTS -Dmaven.repo.local=$GITHUB_WORKSPACE/.m2" >> "$GITHUB_ENV"
 
       - name: Install the native fixture prerequisites
         run: >
@@ -2009,7 +2033,7 @@ jobs:
         if: env.SKIP_LEG != 'true'
         uses: ./.github/actions/maven-cache/restore
         with:
-          flavor: jdk17
+          flavor: ${{ matrix.generation.java == '17' && 'jdk17' || 'jdk21plus' }}
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'

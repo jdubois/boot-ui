@@ -82,7 +82,8 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   after checkout instead of setup-java's `cache: maven` (only `release.yml` keeps it, under the integrity guard). Its
   restore keys fall back to the newest entry of the same flavor (`jdk17`, or `jdk21plus` for Quarkus 4 JDKs), then of
   any flavor on the same OS. Only one writer per flavor and OS saves, on pushes to `main` or scheduled runs:
-  `build.yml`'s `build`, the Java 25 `jdk-compatibility.yml` lane, and `cross-platform.yml`'s Windows and macOS legs.
+  `build.yml`'s `build` and Java 25 `quarkus-4` (which first resolves the JDK compatibility lanes' modules), and
+  `cross-platform.yml`'s Windows and macOS legs. The native lanes seed their isolated repository from the restored one.
   The writer calls `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial
   repository; it drops `com/julien-dubois` artifacts and saves at least monthly, starting from its newest entry. Bump the
   `maven-v2` key prefix to discard accumulated artifacts. Pull requests and other jobs only
