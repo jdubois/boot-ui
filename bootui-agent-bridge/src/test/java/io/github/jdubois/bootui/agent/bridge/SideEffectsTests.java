@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.agent.bridge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jdubois.bootui.engine.fake.SinkRecorder;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -391,6 +392,18 @@ class SideEffectsTests {
         String application = string((int) frames);
         assertThat(outside).contains("#").doesNotStartWith("java.").doesNotStartWith("io.github.jdubois.bootui.agent.");
         assertThat(application).startsWith("org.junit.jupiter.").contains("#");
+    }
+
+    @Test
+    void aSinksApplicationFrameSkipsBootUiRecordersEvenUnderABroadPackageClaim() {
+        claim(List.of(SideEffects.PROCESSES), List.of("io.github.jdubois.bootui", "org.junit.jupiter"));
+        Claim claim = AgentBridge.current();
+
+        String summary = string(SinkRecorder.record(() -> SideEffects.frames(claim) & 0xFFFFFFFFL));
+        String sink = string(SinkRecorder.record(() -> SideEffects.sinkFrames(claim)));
+
+        assertThat(summary).isEqualTo(SinkRecorder.class.getName() + "#record");
+        assertThat(sink).startsWith("org.junit.jupiter.").contains("#");
     }
 
     @Test

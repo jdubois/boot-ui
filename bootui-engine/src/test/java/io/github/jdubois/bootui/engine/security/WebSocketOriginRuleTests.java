@@ -173,6 +173,22 @@ class WebSocketOriginRuleTests {
     }
 
     @Test
+    void anInventoryBeyondTheCapIsIncompleteEvenWhenEveryKeptPolicyIsKnown() {
+        var full = new WebSocketOriginObservation.Builder();
+        for (int i = 0; i < WebSocketOriginObservation.MAX_ENDPOINTS; i++) {
+            full.endpoint("/ws/" + i, List.of("https://example.com"), true);
+        }
+        assertThat(full.atCapacity()).isTrue();
+        assertThat(full.build().complete()).isTrue();
+
+        full.endpoint("/ws/beyond", List.of("https://example.com"), true);
+        var beyond = full.build();
+        assertThat(beyond.complete()).isFalse();
+        assertThat(beyond.endpoints()).hasSize(WebSocketOriginObservation.MAX_ENDPOINTS);
+        assertThat(beyond.endpoints()).noneMatch(endpoint -> "/ws/beyond".equals(endpoint.path()));
+    }
+
+    @Test
     void genuineFailuresAreSanitizedAnalysisErrorsNotCleanPolicies() {
         SecurityReport report = scanner(() -> {
                     throw new IllegalStateException("token=secret");

@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.engine.security.CspPolicy;
 import io.github.jdubois.bootui.engine.support.CredentialRedaction;
 import io.github.jdubois.bootui.engine.support.DetailText;
 import io.github.jdubois.bootui.spi.QuarkusSecurityEndpoint;
+import io.github.jdubois.bootui.spi.QuarkusSecurityEvidence;
 import io.github.jdubois.bootui.spi.QuarkusSecurityPermission;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshot;
 import java.util.ArrayList;
@@ -101,11 +102,14 @@ final class QuarkusSecurityChecks {
 
     private final AdvisorViolationCollector collector;
     private final Set<String> unknownRules;
+    private final Set<String> violationOnlyRules;
 
-    private QuarkusSecurityChecks(AdvisorViolationCollector collector, Set<String> unknownRules) {
+    private QuarkusSecurityChecks(AdvisorViolationCollector collector, QuarkusSecurityEvidence evidence) {
         this.collector = collector;
-        this.unknownRules = new HashSet<>(unknownRules);
+        this.unknownRules = new HashSet<>(evidence.unknownRules());
         this.unknownRules.removeAll(RETIRED_RULES);
+        this.violationOnlyRules = new HashSet<>(evidence.violationOnlyRules());
+        this.violationOnlyRules.removeAll(RETIRED_RULES);
     }
 
     static int ruleCount() {
@@ -146,6 +150,10 @@ final class QuarkusSecurityChecks {
             return applicable;
         }
 
+        void unknown(String id) {
+            unknown.add(id);
+        }
+
         boolean endpoints(String id, boolean enabled, QuarkusSecuritySnapshot snapshot) {
             boolean targets = snapshot.endpointCount() > 0
                     || !snapshot.evidence().endpoints().isEmpty();
@@ -172,7 +180,7 @@ final class QuarkusSecurityChecks {
     }
 
     static Evaluation evaluateObserved(QuarkusSecuritySnapshot s, AdvisorViolationCollector collector) {
-        return new QuarkusSecurityChecks(collector, s.evidence().unknownRules()).evaluateRules(s);
+        return new QuarkusSecurityChecks(collector, s.evidence()).evaluateRules(s);
     }
 
     private Evaluation evaluateRules(QuarkusSecuritySnapshot s) {
@@ -857,6 +865,12 @@ final class QuarkusSecurityChecks {
                     s.insecureMessagingChannels(),
                     "Set security.protocol=SASL_SSL (or SSL) for each affected channel (or globally via"
                             + " kafka.security.protocol)."));
+        }
+        for (String id : violationOnlyRules) {
+            if (v.stream().noneMatch(result -> result.id().equals(id))) {
+                unknownRules.add(id);
+                observations.unknown(id);
+            }
         }
         List<SecurityRuleResultDto> findings =
                 v.stream().filter(result -> !unknownRules.contains(result.id())).toList();

@@ -198,7 +198,7 @@ final class AgentInstaller {
 
         @Override
         public ResettableClassFileTransformer run() {
-            return builder().installOn(instrumentation);
+            return Retransformations.install(builder(), instrumentation);
         }
     }
 
@@ -212,13 +212,7 @@ final class AgentInstaller {
             if (installed == null) {
                 return;
             }
-            boolean restored = installed.reset(
-                    instrumentation,
-                    AgentBuilder.RedefinitionStrategy.RETRANSFORMATION,
-                    AgentBuilder.RedefinitionStrategy.BatchAllocator.ForFixedSize.ofSize(64),
-                    new AgentBuilder.RedefinitionStrategy.Listener.Compound(
-                            AgentBuilder.RedefinitionStrategy.Listener.BatchReallocator.splitting(),
-                            stats.redefinitionFailures()));
+            boolean restored = Retransformations.restore(installed, instrumentation, stats.redefinitionFailures());
             installedPackages = Collections.emptyList();
             state = restored ? "released" : "release-failed";
         }
@@ -228,7 +222,7 @@ final class AgentInstaller {
         for (Class<?> type : instrumentation.getAllLoadedClasses()) {
             if (inPackages(type.getName(), packages) && instrumentation.isModifiableClass(type)) {
                 try {
-                    instrumentation.retransformClasses(type);
+                    Retransformations.retransform(instrumentation, type);
                 } catch (Throwable ex) {
                     stats.skipped(type.getName(), ex);
                 }

@@ -54,10 +54,10 @@ test.describe('Code Inventory view (Quarkus)', () => {
     const methods = await (await page.request.get('/bootui/api/code-inventory/methods?class=GreetingService')).json()
     const greet = methods.methods.find((method) => method.key === GREET)
     expect(greet).toMatchObject({status: 'EXECUTED', firstRoute: 'GET /api/hello'})
-    // Never called. When ArC loaded GreetingService before the inventory sensor installed (the sensor installs off the
-    // claiming thread), the method is honestly not tracked rather than never executed: it may have run unseen.
+    // Never called, and tracked: the static-init claim waits for the inventory sensor to install before ArC loads
+    // GreetingService, so the method is never executed rather than not tracked.
     const farewell = methods.methods.find((method) => method.key === FAREWELL)
-    expect(['NEVER_EXECUTED', 'NOT_TRACKED']).toContain(farewell.status)
+    expect(farewell).toMatchObject({status: 'NEVER_EXECUTED'})
 
     await openView('code-inventory', 'Code Inventory')
     await expect(page.locator('#code-inventory-headline')).toHaveText(/\d+ of \d+ application methods executed/)
