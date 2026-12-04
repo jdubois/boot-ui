@@ -482,6 +482,15 @@
         -->
         <profile>
             <id>native</id>
+            <dependencies>
+                <!-- GraalVM cannot compile Lettuce's Jackson 2 ServiceLoader provider unless it links.
+                     Remove this when https://github.com/oracle/graal/issues/14717 is fixed. -->
+                <dependency>
+                    <groupId>com.fasterxml.jackson.core</groupId>
+                    <artifactId>jackson-databind</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
             <build>
                 <plugins>
                     <plugin>
