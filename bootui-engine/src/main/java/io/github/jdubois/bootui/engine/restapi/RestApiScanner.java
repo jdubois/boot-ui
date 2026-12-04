@@ -76,7 +76,6 @@ public final class RestApiScanner {
     private volatile Supplier<SpringWebStack> springWebStack = () -> SpringWebStack.UNKNOWN;
     private volatile BooleanSupplier springDataPageViaDtoConfigured = () -> false;
     private volatile Supplier<RestApiActionVocabulary> actionVocabulary = RestApiActionVocabulary::none;
-    private volatile Supplier<RestApiRemoteActionJudge> remoteActionJudge = () -> null;
     private final AdvisorScanState<RestApiReport> state =
             new AdvisorScanState<>(RestApiReport::withViolationDetails, this::ruleCatalog);
 
@@ -216,14 +215,6 @@ public final class RestApiScanner {
         this.actionVocabulary = vocabulary == null ? RestApiActionVocabulary::none : vocabulary;
     }
 
-    /**
-     * Supplies the opt-in remote naming judge for {@code RAPI-NAME-001}, read on every scan; {@code null}, the
-     * default, keeps naming judgments local.
-     */
-    public void setRemoteActionJudge(Supplier<RestApiRemoteActionJudge> judge) {
-        this.remoteActionJudge = judge == null ? () -> null : judge;
-    }
-
     private RestApiReport doScan(AdvisorViolationCollector collector) {
         Set<String> failures = new LinkedHashSet<>();
         List<String> basePackages = basePackages(failures);
@@ -312,14 +303,11 @@ public final class RestApiScanner {
                 new RestApiEvaluationEvidence(),
                 collector,
                 model.locations(),
-                RestApiNamingJudgments.of(
-                        model.handlers(),
-                        readEvidence(
-                                actionVocabulary,
-                                RestApiActionVocabulary.none(),
-                                failures,
-                                "REST API naming vocabulary configuration"),
-                        readEvidence(remoteActionJudge, null, failures, "REST API remote naming judge")));
+                RestApiNamingJudgments.of(readEvidence(
+                        actionVocabulary,
+                        RestApiActionVocabulary.none(),
+                        failures,
+                        "REST API naming vocabulary configuration")));
         context.evidence().observations(!model.incomplete(), openApi != null, versioning != null);
         context.evidence().springWebStack(readSpringWebStack());
         context.evidence().springDataPageViaDtoConfigured(readSpringDataPageViaDtoConfigured());

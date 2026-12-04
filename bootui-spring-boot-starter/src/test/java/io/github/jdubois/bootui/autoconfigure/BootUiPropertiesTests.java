@@ -108,18 +108,12 @@ class BootUiPropertiesTests {
     void restApiNamingWordsBindNormalizedAndRejectInvalidWordsImmediately() {
         BootUiProperties.RestApi.Naming naming = bind(new MockEnvironment()
                         .withProperty("bootui.rest-api.naming.extra-action-words", "Approve, force")
-                        .withProperty("bootui.rest-api.naming.ignored-words", "refund")
-                        .withProperty("bootui.rest-api.naming.jev.enabled", "true")
-                        .withProperty("bootui.rest-api.naming.jev.api-key", "secret"))
+                        .withProperty("bootui.rest-api.naming.ignored-words", "refund"))
                 .getRestApi()
                 .getNaming();
 
         assertThat(naming.vocabulary().extraActionWords()).containsExactlyInAnyOrder("approve", "force");
         assertThat(naming.vocabulary().ignoredWords()).containsExactly("refund");
-        assertThat(naming.getJev().isEnabled()).isTrue();
-        assertThat(naming.getJev().toString()).doesNotContain("secret");
-        assertThat(new BootUiProperties().getRestApi().getNaming().getJev().isEnabled())
-                .isFalse();
         assertThatThrownBy(() ->
                         bind(new MockEnvironment().withProperty("bootui.rest-api.naming.ignored-words", "not a word")))
                 .isInstanceOf(RuntimeException.class);

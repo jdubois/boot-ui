@@ -14,10 +14,13 @@ import java.util.Set;
  *   <li>Compound segments are split on {@code _}, {@code -}, {@code .}, {@code ~} and camelCase boundaries, and their
  *       leading word is judged ({@code mark_uncollectible}, {@code force-cancel}, {@code markAsPaid}).</li>
  *   <li>Words that are almost never resource names ({@link #ACTIONS}) are actions wherever they lead a segment, except
- *       a compound ending in a plural word, such as {@code cancel-reasons}, which needs the action shape below.</li>
+ *       a compound ending in a plural or a noun head ({@code cancel-reasons}, {@code delete-request}), which needs the
+ *       action shape below.</li>
  *   <li>Words that are also common nouns ({@link #AMBIGUOUS}: {@code send}, {@code post}, {@code archive}) are actions
- *       only in the controller-action route shape: the final segment of a non-GET route that addresses one resource,
- *       such as {@code POST /invoices/{id}/send}. The shape alone never makes an unknown word an action.</li>
+ *       only in the controller-action route shape: the final segment of a POST, PUT or PATCH route that addresses one
+ *       resource, such as {@code POST /invoices/{id}/send}. A final verb-object compound sent by POST, such as
+ *       {@code POST /payment_records/report_payment}, is an action too. DELETE removes the addressed resource, so it
+ *       never makes a segment an action. The shape alone never makes an unknown word an action.</li>
  * </ul>
  * <p>User-configured {@link RestApiActionVocabulary} words apply first, ignored words before action words.</p>
  */
@@ -68,15 +71,21 @@ final class RestApiSegmentJudge {
             "modify",
             "reactivate",
             "recalculate",
+            "reconcile",
             "regenerate",
             "reject",
             "remove",
             "reopen",
+            "reprocess",
             "rerun",
             "resend",
+            "resubmit",
             "resolve",
             "retry",
+            "reverse",
             "revoke",
+            "rollback",
+            "rotate",
             "save",
             "submit",
             "succeed",
@@ -108,6 +117,8 @@ final class RestApiSegmentJudge {
             "complete",
             "connect",
             "copy",
+            "credit",
+            "debit",
             "deliver",
             "deploy",
             "download",
@@ -116,6 +127,7 @@ final class RestApiSegmentJudge {
             "follow",
             "fork",
             "freeze",
+            "fund",
             "import",
             "install",
             "lock",
@@ -167,7 +179,43 @@ final class RestApiSegmentJudge {
     /** Whole segments that read as nouns even though they start with an action word. */
     private static final Set<String> NOUN_SEGMENTS = Set.of("add-ons", "add_ons", "addons", "get-started");
 
-    private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    /**
+     * Final words that make a compound a noun phrase ({@code delete-request}, {@code update-status}) unless the route
+     * has the action shape.
+     */
+    static final Set<String> NOUN_HEADS = Set.of(
+            "config",
+            "configuration",
+            "count",
+            "date",
+            "details",
+            "history",
+            "info",
+            "job",
+            "limit",
+            "link",
+            "log",
+            "mode",
+            "option",
+            "policy",
+            "preview",
+            "reason",
+            "record",
+            "report",
+            "request",
+            "result",
+            "rule",
+            "settings",
+            "status",
+            "summary",
+            "task",
+            "template",
+            "token",
+            "type",
+            "url",
+            "window");
+
+    private static final Set<String> ACTION_METHODS = Set.of("POST", "PUT", "PATCH");
 
     private RestApiSegmentJudge() {}
 
@@ -194,11 +242,25 @@ final class RestApiSegmentJudge {
         }
         String lead = words.get(0);
         if (ACTIONS.contains(lead)) {
-            return words.size() == 1
-                    || !looksPlural(words.get(words.size() - 1))
-                    || actionShaped(method, segments, index);
+            return words.size() == 1 || !nounHeaded(words) || actionShaped(method, segments, index);
         }
-        return AMBIGUOUS.contains(lead) && actionShaped(method, segments, index);
+        if (!AMBIGUOUS.contains(lead)) {
+            return false;
+        }
+        return actionShaped(method, segments, index) || verbObject(method, segments, index, words);
+    }
+
+    /**
+     * A final compound sent by POST whose leading word is a verb and whose last word is a singular, non-head noun,
+     * such as {@code report_payment} or {@code process-payment}.
+     */
+    private static boolean verbObject(String method, List<String> segments, int index, List<String> words) {
+        return "POST".equals(method) && index == segments.size() - 1 && words.size() > 1 && !nounHeaded(words);
+    }
+
+    private static boolean nounHeaded(List<String> words) {
+        String last = words.get(words.size() - 1);
+        return looksPlural(last) || NOUN_HEADS.contains(last);
     }
 
     /**
@@ -260,12 +322,13 @@ final class RestApiSegmentJudge {
     }
 
     /**
-     * The controller-action route shape: the segment ends a mutating route and acts on one addressed resource, either
+     * The controller-action route shape: the segment ends a POST, PUT or PATCH route and acts on one addressed
+     * resource, either
      * directly after a path variable ({@code POST /invoices/{id}/send}) or, for POST, anywhere below one
      * ({@code POST /cards/{id}/shipping/deliver}).
      */
     static boolean actionShaped(String method, List<String> segments, int index) {
-        if (index != segments.size() - 1 || index == 0 || !MUTATING_METHODS.contains(method)) {
+        if (index != segments.size() - 1 || index == 0 || !ACTION_METHODS.contains(method)) {
             return false;
         }
         if (RestApiRuleHelp.isVariable(segments.get(index - 1))) {

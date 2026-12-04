@@ -2360,11 +2360,6 @@ public class BootUiProperties {
              */
             private volatile List<String> ignoredWords = List.of();
 
-            /**
-             * Opt-in TypeSafe Jev judgment of path segments.
-             */
-            private final Jev jev = new Jev();
-
             public List<String> getExtraActionWords() {
                 return extraActionWords;
             }
@@ -2383,47 +2378,9 @@ public class BootUiProperties {
                         RestApiActionVocabulary.of(List.of(), ignoredWords).ignoredWords());
             }
 
-            public Jev getJev() {
-                return jev;
-            }
-
             /** The configured vocabulary, validated when each list is bound. */
             public RestApiActionVocabulary vocabulary() {
                 return RestApiActionVocabulary.of(extraActionWords, ignoredWords);
-            }
-        }
-
-        public static class Jev {
-            /**
-             * Send REST route templates to TypeSafe Jev during explicit REST API scans. Off by default.
-             */
-            private volatile boolean enabled;
-
-            /**
-             * TypeSafe API key used when the Jev judgment is enabled.
-             */
-            private volatile String apiKey;
-
-            public boolean isEnabled() {
-                return enabled;
-            }
-
-            public void setEnabled(boolean enabled) {
-                this.enabled = enabled;
-            }
-
-            public String getApiKey() {
-                return apiKey;
-            }
-
-            public void setApiKey(String apiKey) {
-                this.apiKey = apiKey;
-            }
-
-            @Override
-            public String toString() {
-                return "Jev[enabled=" + enabled + ", apiKey="
-                        + (apiKey == null || apiKey.isBlank() ? "<unset>" : "******") + "]";
             }
         }
     }

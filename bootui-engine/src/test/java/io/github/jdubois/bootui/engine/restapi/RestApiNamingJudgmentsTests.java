@@ -5,12 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import io.github.jdubois.bootui.core.dto.RestApiRuleResultDto;
-import io.github.jdubois.bootui.engine.restapi.RestApiRemoteActionJudge.Question;
-import io.github.jdubois.bootui.engine.restapi.RestApiRemoteActionJudge.RestApiRemoteJudgmentException;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -70,7 +65,7 @@ class RestApiNamingJudgmentsTests {
 
     @Test
     void ruleFlagsActionSegmentsTheVerbListMissedWithDefaultWording() {
-        RestApiRuleResultDto result = evaluate(null, RestApiActionVocabulary.none());
+        RestApiRuleResultDto result = evaluate(RestApiActionVocabulary.none());
 
         assertThat(result.status()).isEqualTo("VIOLATION");
         assertThat(result.violationCount()).isEqualTo(2);
@@ -80,86 +75,28 @@ class RestApiNamingJudgmentsTests {
     }
 
     @Test
-    void confidentRemoteAnswersWinAndUncertainOnesStayLocal() {
-        RecordingJudge remote = new RecordingJudge(question -> switch (question.segment()) {
-            case "mark_uncollectible" -> 0.5;
-            case "send" -> 0.1;
-            case "cancel-reasons" -> 0.9;
-            default -> 0.0;
-        });
+    void nounHeadedCompoundsAndDeleteRoutesAreResourcesUnlessActionShaped() {
+        assertThat(local("GET", "/v1/accounts/delete-request")).isFalse();
+        assertThat(local("GET", "/v1/jobs/update-status")).isFalse();
+        assertThat(local("DELETE", "/v1/documents/{id}/archive")).isFalse();
+        assertThat(local("DELETE", "/v1/orders/{id}/cancel-reasons")).isFalse();
 
-        RestApiRuleResultDto result = evaluate(remote, RestApiActionVocabulary.none());
-
-        assertThat(remote.calls).isEqualTo(1);
-        assertThat(result.sampleViolations())
-                .hasSize(2)
-                .anyMatch(text -> text.endsWith("segment 'mark_uncollectible' (judged locally)"))
-                .anyMatch(text -> text.endsWith("segment 'cancel-reasons' (judged by Fake)"));
+        assertThat(local("POST", "/v1/accounts/{id}/delete-request")).isTrue();
+        assertThat(local("POST", "/v1/documents/{id}/archive")).isTrue();
+        assertThat(local("DELETE", "/v1/orders/{id}/cancel")).isTrue();
     }
 
     @Test
-    void remoteQuestionsCarryOnlyMethodRouteAndSegment() {
-        RecordingJudge remote = new RecordingJudge(question -> 0.0);
+    void verbObjectCompoundsAreActionsWhenPosted() {
+        assertThat(local("POST", "/v1/payment_records/report_payment")).isTrue();
+        assertThat(local("POST", "/v1/test_helpers/customers/{customer}/fund_cash_balance"))
+                .isTrue();
+        assertThat(local("POST", "/v1/charges/process-payment")).isTrue();
 
-        evaluate(remote, RestApiActionVocabulary.of(List.of(), List.of("blog")));
-
-        assertThat(remote.questions)
-                .extracting(question -> question.method() + " " + question.route() + " " + question.segment())
-                .containsExactlyInAnyOrder(
-                        "POST /invoices/{invoice}/mark_uncollectible invoices",
-                        "POST /invoices/{invoice}/mark_uncollectible mark_uncollectible",
-                        "POST /invoices/{invoice}/send invoices",
-                        "POST /invoices/{invoice}/send send",
-                        "GET /blog/post/{id} post",
-                        "GET /invoices/{invoice}/cancel-reasons invoices",
-                        "GET /invoices/{invoice}/cancel-reasons cancel-reasons");
-    }
-
-    @Test
-    void remoteFailureFallsBackToLocalForTheWholeScan() {
-        RestApiRemoteActionJudge failing = new RestApiRemoteActionJudge() {
-            @Override
-            public String name() {
-                return "Fake";
-            }
-
-            @Override
-            public Map<String, Double> judge(List<Question> questions) throws RestApiRemoteJudgmentException {
-                throw new RestApiRemoteJudgmentException("the service answered HTTP 503");
-            }
-        };
-
-        RestApiRuleResultDto result = evaluate(failing, RestApiActionVocabulary.none());
-
-        assertThat(result.violationCount()).isEqualTo(2);
-        assertThat(result.sampleViolations())
-                .allMatch(
-                        text -> text.endsWith("(judged locally: Fake was unavailable: the service answered HTTP 503)"));
-    }
-
-    @Test
-    void routesNormalizeVariablesAndKeepPlaceholdersLocal() {
-        assertThat(RestApiNamingJudgments.route(RestApiRuleHelp.segments("/a/{id:[0-9]+}/b/{x y}/:slug")))
-                .isEqualTo("/a/{id}/b/{}/{slug}");
-        assertThat(RestApiNamingJudgments.route(RestApiRuleHelp.segments("/${api.base}/approve")))
-                .isNull();
-    }
-
-    @Test
-    void oversizedBatchIsNeverSent() {
-        RecordingJudge remote = new RecordingJudge(question -> 1.0);
-        List<RestApiModel.HandlerMethodModel> handlers = handlers();
-        RestApiNamingJudgments naming = RestApiNamingJudgments.of(handlers, RestApiActionVocabulary.none(), remote, 2);
-        RestApiModel.HandlerMethodModel handler = handlers.stream()
-                .filter(candidate -> candidate.methodName().equals("cancelReasons"))
-                .findFirst()
-                .orElseThrow();
-        List<String> segments =
-                RestApiRuleHelp.segments(handler.effectivePaths().get(0));
-
-        assertThat(naming.isAction(handler, segments, 2)).isFalse();
-        assertThat(naming.findingSuffix(handler, segments, 2)).contains("more than 2 route segments");
-        assertThat(remote.calls).isZero();
+        assertThat(local("GET", "/v1/payment_records/report_payment")).isFalse();
+        assertThat(local("POST", "/v1/files/upload-url")).isFalse();
+        assertThat(local("POST", "/v1/search-results")).isFalse();
+        assertThat(local("POST", "/v1/payment_records/report_payment/{id}")).isFalse();
     }
 
     private static boolean local(String method, String path) {
@@ -173,12 +110,7 @@ class RestApiNamingJudgmentsTests {
         return false;
     }
 
-    private static List<RestApiModel.HandlerMethodModel> handlers() {
-        return RestApiHandlerModelBuilder.build(new ClassFileImporter().importPackages(NAMING))
-                .handlers();
-    }
-
-    private static RestApiRuleResultDto evaluate(RestApiRemoteActionJudge remote, RestApiActionVocabulary vocabulary) {
+    private static RestApiRuleResultDto evaluate(RestApiActionVocabulary vocabulary) {
         RestApiHandlerModelBuilder model =
                 RestApiHandlerModelBuilder.build(new ClassFileImporter().importPackages(NAMING));
         RestApiContext context = new RestApiContext(
@@ -195,31 +127,7 @@ class RestApiNamingJudgmentsTests {
                 new RestApiEvaluationEvidence(),
                 null,
                 model.locations(),
-                RestApiNamingJudgments.of(model.handlers(), vocabulary, remote));
+                RestApiNamingJudgments.of(vocabulary));
         return new ResourcePathsAreNounsRule().evaluate(context);
-    }
-
-    private static final class RecordingJudge implements RestApiRemoteActionJudge {
-        private final java.util.function.ToDoubleFunction<Question> answer;
-        private final List<Question> questions = new ArrayList<>();
-        private int calls;
-
-        RecordingJudge(java.util.function.ToDoubleFunction<Question> answer) {
-            this.answer = answer;
-        }
-
-        @Override
-        public String name() {
-            return "Fake";
-        }
-
-        @Override
-        public Map<String, Double> judge(List<Question> batch) {
-            calls++;
-            questions.addAll(batch);
-            Map<String, Double> answers = new HashMap<>();
-            batch.forEach(question -> answers.put(question.id(), answer.applyAsDouble(question)));
-            return answers;
-        }
     }
 }
