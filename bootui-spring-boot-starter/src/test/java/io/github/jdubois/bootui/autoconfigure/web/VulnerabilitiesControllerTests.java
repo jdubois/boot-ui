@@ -18,6 +18,8 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyCoverageDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicenseDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
@@ -43,6 +45,24 @@ import org.springframework.test.web.servlet.MockMvc;
  * mirroring {@code ArchitectureControllerTests}.
  */
 class VulnerabilitiesControllerTests {
+
+    @Test
+    void licenceEvidenceSerializesIdenticallyAcrossJacksonVersionsAndReadsLegacyRows() throws Exception {
+        DependencyDto dependency = dependency("org.example", "sample", "1.0.0")
+                .withLicense(new DependencyLicensesDto(
+                        List.of(new DependencyLicenseDto("MIT", "MIT", "PERMISSIVE", "Maven POM")), true));
+        var jackson2 = new com.fasterxml.jackson.databind.ObjectMapper();
+        var jackson3 = tools.jackson.databind.json.JsonMapper.builder().build();
+
+        byte[] json = jackson2.writeValueAsBytes(dependency);
+        assertThat(jackson3.writeValueAsBytes(dependency)).isEqualTo(json);
+        String current = new String(json, java.nio.charset.StandardCharsets.UTF_8);
+        String legacy = current.substring(0, current.lastIndexOf(",\"license\":")) + "}";
+        assertThat(jackson2.readValue(legacy, DependencyDto.class).license())
+                .isEqualTo(DependencyLicensesDto.unknown());
+        assertThat(jackson3.readValue(legacy, DependencyDto.class).license())
+                .isEqualTo(DependencyLicensesDto.unknown());
+    }
 
     private static DependencyDto dependency(String groupId, String artifactId, String version) {
         String packageName = groupId + ":" + artifactId;

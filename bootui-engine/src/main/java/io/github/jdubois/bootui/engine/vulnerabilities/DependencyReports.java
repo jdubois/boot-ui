@@ -368,7 +368,8 @@ public final class DependencyReports {
                 highestSeverity(markedVulnerabilities),
                 markedVulnerabilities,
                 dependency.assessment(),
-                dependency.runtimeReach());
+                dependency.runtimeReach(),
+                dependency.license());
     }
 
     /**
@@ -568,7 +569,8 @@ public final class DependencyReports {
                 dependency.highestSeverity(),
                 updated,
                 dependency.assessment(),
-                dependency.runtimeReach());
+                dependency.runtimeReach(),
+                dependency.license());
     }
 
     private static DependencyVulnerabilityDto applyEpssScore(

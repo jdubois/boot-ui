@@ -787,6 +787,21 @@ of at most ten vulnerable dependencies. `get_vulnerabilities_report` lists `limi
 with at most 5 advisories without details; an exact `group:artifact` query lists all of one dependency's advisories, and
 an exact advisory id or alias returns that advisory whole.
 
+### Dependency licences
+
+The **Licence evidence** summary, category filter, and table column use local metadata without starting a scan.
+Spring reads licence declarations from the embedded CycloneDX SBOM first, then an unambiguous runtime JAR's embedded
+Maven POM or manifest. Quarkus captures the POM or manifest of each resolved runtime JAR at build time. Entries retain
+their reported value, a normalized SPDX ID when unambiguous, a category, and their source. Permissive, weak copyleft,
+strong copyleft, network copyleft, and other/unknown are informational groupings, not legal advice or compatibility
+analysis. A dependency can count in several categories; incomplete evidence also counts as other/unknown.
+
+**Unknown** means no local licence was found or metadata could not be read. BootUI does not resolve parent POMs,
+download metadata, or guess from a filename or compound SPDX expression. An unreadable or truncated source is marked
+incomplete. Licence evidence does not change vulnerability severity, advisor score, or Scorecard penalty.
+The REST report carries each dependency's `license.entries` and `license.incomplete`; MCP and
+`bootui vulnerabilities report` retain a bounded preview.
+
 ### Severity scoring
 
 Severity is derived from OSV's `severity[]` entries: BootUI computes `CVSS_V4` and `CVSS_V3` vectors, preferring v4 when

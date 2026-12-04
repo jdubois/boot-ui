@@ -242,8 +242,12 @@ class McpToolDescriptionsTests {
         assertThat(List.of(
                         McpToolDescriptions.spring("get_vulnerabilities_report"),
                         McpToolDescriptions.quarkus("get_vulnerabilities_report")))
-                .allSatisfy(description ->
-                        assertThat(description).contains("without contacting", "UNKNOWN severity is not zero risk"));
+                .allSatisfy(description -> assertThat(description)
+                        .contains(
+                                "without contacting",
+                                "UNKNOWN severity is not zero risk",
+                                "Local licence evidence is informational",
+                                "SPDX"));
     }
 
     @Test

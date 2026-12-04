@@ -122,6 +122,63 @@ describe('Vulnerabilities', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows local licence evidence and filters nonexclusive categories without scanning', async () => {
+    const mixed = {
+      ...dependency('org.example:mixed', '1.0', [], 'NONE'),
+      license: {
+        entries: [
+          {value: 'Apache License, Version 2.0', spdxId: 'Apache-2.0', category: 'PERMISSIVE', source: 'Maven POM'},
+          {value: 'MPL-2.0', spdxId: 'MPL-2.0', category: 'WEAK_COPYLEFT', source: 'Maven POM'}
+        ],
+        incomplete: true
+      }
+    }
+    const unknown = dependency('org.example:unknown', '2.0', [], 'NONE')
+    const {wrapper, fetchMock} = await mountWithReports([report([mixed, unknown], 0, 'NOT_SCANNED')])
+
+    expect(wrapper.text()).toContain('Apache License, Version 2.0 (Apache-2.0)')
+    expect(wrapper.text()).toContain('Weak copyleft · Maven POM')
+    expect(wrapper.text()).toContain('Evidence incomplete')
+    expect(wrapper.get('.license-counts').text()).toContain('Permissive1')
+    expect(wrapper.get('.license-counts').text()).toContain('Weak copyleft1')
+    expect(wrapper.get('.license-counts').text()).toContain('Other / unknown2')
+    expect(wrapper.text()).toContain('not legal advice')
+
+    const filter = wrapper.get('select[aria-label="Filter by licence category"]')
+    await filter.setValue('WEAK_COPYLEFT')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
+    await filter.setValue('OTHER_UNKNOWN')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).toContain('org.example:unknown')
+    await filter.setValue('ALL')
+    await wrapper.get('input[aria-label="Filter runtime dependencies"]').setValue('Apache-2.0')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not change vulnerability scoring when a licence has network-copyleft risk', async () => {
+    const baseline = dependency('org.example:library', '1.0', [vulnerability('GHSA-example', 'HIGH')], 'HIGH')
+    const counts = [{severity: 'HIGH', count: 1}]
+    const withoutLicence = await mountWithReports([report([baseline], 1, 'SCANNED', {severityCounts: counts})])
+    const score = withoutLicence.wrapper.get('.advisor-score-card').text()
+    withoutLicence.wrapper.unmount()
+    vi.unstubAllGlobals()
+
+    const withLicence = {
+      ...baseline,
+      license: {
+        entries: [{value: 'AGPL-3.0-only', spdxId: 'AGPL-3.0-only', category: 'NETWORK_COPYLEFT', source: 'Maven POM'}],
+        incomplete: false
+      }
+    }
+    const result = await mountWithReports([report([withLicence], 1, 'SCANNED', {severityCounts: counts})])
+
+    expect(result.wrapper.text()).toContain('Network copyleft')
+    expect(result.wrapper.get('.advisor-score-card').text()).toBe(score)
+  })
+
   it.each(['INCOMPLETE', 'UNAVAILABLE', undefined])(
     'withholds scores without evidence for %s inventory coverage',
     async (status) => {

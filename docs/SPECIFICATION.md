@@ -1275,6 +1275,15 @@ Features:
 
 - List locally discovered Maven dependencies by group, artifact, and version, without claiming a verified runtime graph.
 - Keep the initial inventory local-only; no external vulnerability lookup runs on page load.
+- Add `license: {entries, incomplete}` to each dependency on Spring MVC, Spring WebFlux, and Quarkus. Each bounded entry
+  has `value`, nullable `spdxId`, `category` (`PERMISSIVE`, `WEAK_COPYLEFT`, `STRONG_COPYLEFT`, `NETWORK_COPYLEFT`, or
+  `OTHER_UNKNOWN`), and `source`. Spring prefers embedded CycloneDX declarations, then a uniquely matched JAR's
+  embedded POM or manifest; Quarkus captures resolved runtime JAR POM/manifest evidence at build time. Missing evidence
+  is unknown; malformed, unreadable, truncated, or partially merged evidence is incomplete. Never resolve a parent POM,
+  contact a network service, infer an ambiguous expression, or treat a category as legal advice.
+- Show licence provenance, a category filter, and nonexclusive category counts, including incomplete evidence in
+  other/unknown. Preserve the field through scans, dismissal, EPSS, and reach copies. Licence data has no effect on
+  vulnerability counts, severity, scoring, or Scorecard. MCP/CLI compact reports cap the preview and disclose truncation.
 - Provide an explicit "Scan with OSV.dev" action that sends Maven package names and versions to OSV.dev.
 - Show scan status, vulnerable dependency count, advisory count, severity breakdown, advisory links, aliases, and fixed
   versions when available.

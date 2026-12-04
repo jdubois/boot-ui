@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.jdubois.bootui.core.dto.DependencyCoverageDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
+import io.github.jdubois.bootui.engine.vulnerabilities.DependencyLicenseStore;
+import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -40,6 +44,40 @@ class QuarkusDependencyProviderTest {
         assertThat(widget.vulnerabilityCount()).isZero();
         assertThat(widget.highestSeverity()).isEqualTo("NONE");
         assertThat(widget.vulnerabilities()).isEmpty();
+    }
+
+    @Test
+    void attachesCapturedEvidenceAndReportsCorruptCaptureAsIncomplete() throws Exception {
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.MANIFEST);
+        byte[] resource = DependencyLicenseStore.encode(Map.of("org.acme:widget:1.0", license));
+        Thread thread = Thread.currentThread();
+        ClassLoader original = thread.getContextClassLoader();
+        try {
+            thread.setContextClassLoader(resourceLoader(original, resource));
+            assertThat(dependencies("org.acme:widget:1.0,org.acme:unknown:1.0"))
+                    .filteredOn(dependency -> dependency.artifactId().equals("widget"))
+                    .singleElement()
+                    .satisfies(dependency -> assertThat(dependency.license()).isEqualTo(license));
+            assertThat(dependencies("org.acme:unknown:1.0").get(0).license().entries())
+                    .isEmpty();
+            thread.setContextClassLoader(resourceLoader(original, new byte[] {1, 2, 3}));
+            assertThat(dependencies("org.acme:widget:1.0").get(0).license().incomplete())
+                    .isTrue();
+        } finally {
+            thread.setContextClassLoader(original);
+        }
+    }
+
+    private static ClassLoader resourceLoader(ClassLoader parent, byte[] bytes) {
+        return new ClassLoader(parent) {
+            @Override
+            public InputStream getResourceAsStream(String name) {
+                return DependencyLicenseStore.RESOURCE_NAME.equals(name)
+                        ? new ByteArrayInputStream(bytes)
+                        : super.getResourceAsStream(name);
+            }
+        };
     }
 
     @Test

@@ -1,9 +1,16 @@
 package io.github.jdubois.bootui.webfluxsample;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jdubois.bootui.conformance.AbstractBootUiApiConformanceTest;
 import io.github.jdubois.bootui.conformance.BootUiApiContractCatalog.Runtime;
+import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -50,6 +57,25 @@ class WebFluxApiConformanceTest extends AbstractBootUiApiConformanceTest {
 
     @Autowired
     TelemetryStore telemetryStore;
+
+    @Test
+    void vulnerabilityInventoryExposesLocalLicenceEvidence() {
+        var response = new BootUiHttpProbe(baseUrl()).get("/bootui/api/vulnerabilities");
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode hikari = null;
+        for (JsonNode dependency : response.json().path("dependencies")) {
+            if ("com.zaxxer:HikariCP".equals(dependency.path("packageName").asText())) {
+                hikari = dependency;
+                break;
+            }
+        }
+        assertThat(hikari).isNotNull();
+        List<String> licenses = new ArrayList<>();
+        hikari.path("license")
+                .path("entries")
+                .forEach(entry -> licenses.add(entry.path("spdxId").asText()));
+        assertThat(licenses).contains("Apache-2.0");
+    }
 
     @Override
     protected TelemetryStore telemetryStore() {

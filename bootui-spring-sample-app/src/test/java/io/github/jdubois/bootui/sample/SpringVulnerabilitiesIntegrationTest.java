@@ -13,6 +13,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
@@ -75,6 +77,14 @@ class SpringVulnerabilitiesIntegrationTest {
         assertThat(inventory.path("scan").path("status").asText()).isEqualTo("NOT_SCANNED");
         assertThat(inventory.path("dependencies").size()).isGreaterThan(0);
         assertThat(QUERY_CALLS).hasValue(0);
+        JsonNode hikari = findDependency(inventory, "com.zaxxer:HikariCP");
+        List<String> hikariLicenses = new ArrayList<>();
+        hikari.path("license")
+                .path("entries")
+                .forEach(entry -> hikariLicenses.add(entry.path("spdxId").asText()));
+        assertThat(hikariLicenses)
+                .as("licence metadata from a runtime JAR reaches the REST inventory")
+                .contains("Apache-2.0");
 
         JsonNode scanned = write("POST", "/bootui/api/vulnerabilities/scan").json();
 
@@ -97,11 +107,14 @@ class SpringVulnerabilitiesIntegrationTest {
 
         JsonNode dependency = firstVulnerableDependency(cached);
         String packageName = dependency.path("packageName").asText();
+        assertThat(dependency.path("license"))
+                .isEqualTo(findDependency(inventory, packageName).path("license"));
         String dismissalKey = ADVISORY_ID + "::" + packageName;
 
         assertThat(write("POST", "/bootui/api/dismissed-rules/" + dismissalKey).status())
                 .isEqualTo(200);
         JsonNode dismissed = get("/bootui/api/vulnerabilities").json();
+        assertThat(findDependency(dismissed, packageName).path("license")).isEqualTo(dependency.path("license"));
         assertThat(findDependency(dismissed, packageName)
                         .path("vulnerabilityCount")
                         .asInt())

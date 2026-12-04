@@ -22,6 +22,7 @@ const initialLoading = ref(true)
 const search = ref('')
 const vulnerableOnly = ref(false)
 const reachFilter = ref('ALL')
+const licenseFilter = ref('ALL')
 
 const {dismissLoading, dismiss, restore} = useDismissedRules(loadDependencies)
 
@@ -211,6 +212,42 @@ function loadedClassItems(item) {
   }))
 }
 
+const licenseCategories = [
+  {value: 'PERMISSIVE', label: 'Permissive'},
+  {value: 'WEAK_COPYLEFT', label: 'Weak copyleft'},
+  {value: 'STRONG_COPYLEFT', label: 'Strong copyleft'},
+  {value: 'NETWORK_COPYLEFT', label: 'Network copyleft'},
+  {value: 'OTHER_UNKNOWN', label: 'Other / unknown'}
+]
+
+function licenseEntries(dependency) {
+  return dependency.license?.entries ?? []
+}
+
+function licenseCategory(value) {
+  return licenseCategories.find((category) => category.value === value)?.label ?? 'Other / unknown'
+}
+
+function dependencyLicenseCategories(dependency) {
+  const entries = licenseEntries(dependency)
+  const categories = new Set(
+    entries.map((entry) =>
+      licenseCategories.some((category) => category.value === entry.category) ? entry.category : 'OTHER_UNKNOWN'
+    )
+  )
+  if (!entries.length || dependency.license?.incomplete) categories.add('OTHER_UNKNOWN')
+  return categories
+}
+
+const licenseCounts = computed(() =>
+  licenseCategories.map((category) => ({
+    ...category,
+    count: (data.value?.dependencies ?? []).filter((dependency) =>
+      dependencyLicenseCategories(dependency).has(category.value)
+    ).length
+  }))
+)
+
 const filteredDependencies = computed(() => {
   if (!data.value) return []
   const q = search.value.trim().toLowerCase()
@@ -220,15 +257,20 @@ const filteredDependencies = computed(() => {
         !q ||
         dependency.packageName.toLowerCase().includes(q) ||
         dependency.version.toLowerCase().includes(q) ||
+        licenseEntries(dependency).some((entry) =>
+          [entry.value, entry.spdxId, licenseCategory(entry.category)].some((value) => value?.toLowerCase().includes(q))
+        ) ||
         unassessedIds(dependency).some((id) => id.toLowerCase().includes(q))
       const matchesVulnerable =
         !vulnerableOnly.value || dependency.vulnerabilityCount > 0 || unassessedCount(dependency) > 0
-      return matchesSearch && matchesVulnerable && matchesReach(dependency)
+      const matchesLicense =
+        licenseFilter.value === 'ALL' || dependencyLicenseCategories(dependency).has(licenseFilter.value)
+      return matchesSearch && matchesVulnerable && matchesReach(dependency) && matchesLicense
     })
     .sort(compareDependencies)
 })
 
-const tableColumns = computed(() => (reachAvailable.value ? 5 : 4))
+const tableColumns = computed(() => (reachAvailable.value ? 6 : 5))
 
 const maxSeverityCount = computed(() => {
   if (!data.value?.severityCounts?.length) return 1
@@ -542,6 +584,23 @@ onMounted(loadDependencies)
       </div>
 
       <div class="card mb-3">
+        <div class="card-header"><h3>Licence evidence</h3></div>
+        <div class="card-body">
+          <p class="small text-muted mb-2">
+            Categories are informational, not legal advice. Evidence comes from local metadata and may be incomplete.
+            Dependencies with multiple or incomplete entries can appear in more than one category. Other / unknown
+            includes unrecognized licences and missing or unreadable local metadata; parent POMs are not resolved.
+          </p>
+          <dl class="d-flex flex-wrap gap-3 mb-0 license-counts">
+            <div v-for="category in licenseCounts" :key="category.value">
+              <dt class="small">{{ category.label }}</dt>
+              <dd class="mb-0">{{ category.count }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card mb-3">
         <div class="card-header"><h3>Severity breakdown</h3></div>
         <div class="card-body">
           <div v-if="!hasScanData" class="text-center text-muted py-4">
@@ -579,8 +638,18 @@ onMounted(loadDependencies)
                 v-model="search"
                 aria-label="Filter runtime dependencies"
                 class="form-control form-control-sm dependency-search"
-                placeholder="Search group, artifact, or version"
+                placeholder="Search dependency or licence"
               />
+              <select
+                v-model="licenseFilter"
+                aria-label="Filter by licence category"
+                class="form-select form-select-sm reach-filter"
+              >
+                <option value="ALL">Any licence category</option>
+                <option v-for="category in licenseCategories" :key="category.value" :value="category.value">
+                  {{ category.label }}
+                </option>
+              </select>
               <select
                 v-if="reachAvailable"
                 v-model="reachFilter"
@@ -619,6 +688,7 @@ onMounted(loadDependencies)
                 <th>Dependency</th>
                 <th>Version</th>
                 <th>Risk</th>
+                <th>Licence</th>
                 <th v-if="reachAvailable">Runtime reach</th>
                 <th>Advisories</th>
               </tr>
@@ -633,6 +703,20 @@ onMounted(loadDependencies)
                   <span :class="severityClass(dependencyRisk(dependency))" class="badge">
                     {{ dependencyRisk(dependency) }}
                   </span>
+                </td>
+                <td class="license-evidence">
+                  <span v-if="!licenseEntries(dependency).length" class="text-muted">Unknown</span>
+                  <ul v-else class="list-unstyled mb-0">
+                    <li
+                      v-for="entry in licenseEntries(dependency)"
+                      :key="`${entry.source}:${entry.value}:${entry.spdxId}:${entry.category}`"
+                    >
+                      <span>{{ entry.value }}</span>
+                      <span v-if="entry.spdxId && entry.spdxId !== entry.value"> ({{ entry.spdxId }})</span>
+                      <div class="small text-muted">{{ licenseCategory(entry.category) }} · {{ entry.source }}</div>
+                    </li>
+                  </ul>
+                  <div v-if="dependency.license?.incomplete" class="small text-muted">Evidence incomplete</div>
                 </td>
                 <td v-if="reachAvailable" class="runtime-reach">
                   <span
@@ -791,6 +875,12 @@ onMounted(loadDependencies)
 
 .vulnerability-list {
   max-width: 48rem;
+}
+
+.license-evidence {
+  min-width: 12rem;
+  max-width: 20rem;
+  overflow-wrap: anywhere;
 }
 
 .unassessed-candidates {

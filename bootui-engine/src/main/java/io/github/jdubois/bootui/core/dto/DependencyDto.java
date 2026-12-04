@@ -18,11 +18,38 @@ public record DependencyDto(
         String highestSeverity,
         List<DependencyVulnerabilityDto> vulnerabilities,
         DependencyAssessmentDto assessment,
-        RuntimeReachDto runtimeReach) {
+        RuntimeReachDto runtimeReach,
+        DependencyLicensesDto license) {
 
     public DependencyDto {
         vulnerabilities = DtoCollections.immutableCopy(vulnerabilities);
         assessment = assessment == null ? DependencyAssessmentDto.unknown() : assessment;
+        license = license == null ? DependencyLicensesDto.unknown() : license;
+    }
+
+    public DependencyDto(
+            String groupId,
+            String artifactId,
+            String version,
+            String packageName,
+            String source,
+            int vulnerabilityCount,
+            String highestSeverity,
+            List<DependencyVulnerabilityDto> vulnerabilities,
+            DependencyAssessmentDto assessment,
+            RuntimeReachDto runtimeReach) {
+        this(
+                groupId,
+                artifactId,
+                version,
+                packageName,
+                source,
+                vulnerabilityCount,
+                highestSeverity,
+                vulnerabilities,
+                assessment,
+                runtimeReach,
+                null);
     }
 
     public DependencyDto(
@@ -45,6 +72,7 @@ public record DependencyDto(
                 highestSeverity,
                 vulnerabilities,
                 assessment,
+                null,
                 null);
     }
 
@@ -60,6 +88,23 @@ public record DependencyDto(
                 highestSeverity,
                 vulnerabilities,
                 assessment,
-                reach);
+                reach,
+                license);
+    }
+
+    /** This dependency with its local licence evidence, every other field unchanged. */
+    public DependencyDto withLicense(DependencyLicensesDto evidence) {
+        return new DependencyDto(
+                groupId,
+                artifactId,
+                version,
+                packageName,
+                source,
+                vulnerabilityCount,
+                highestSeverity,
+                vulnerabilities,
+                assessment,
+                runtimeReach,
+                evidence);
     }
 }

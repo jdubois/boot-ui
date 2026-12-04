@@ -360,6 +360,10 @@ user; BootUI's own panel and read-only gates still apply.
   says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
   never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
   ([Runtime reach](features/advisors.md#runtime-reach)).
+  Each dependency's `license` contains locally observed licence entries and an `incomplete` flag. The compact view
+  retains one entry, prioritizing query matches, with a value of at most 40 characters. It omits SPDX IDs over 40
+  characters and marks truncation incomplete; query can match the value, SPDX ID, or category. Empty entries are
+  unknown, not a licence clearance. These categories never change vulnerability scoring.
   Dependency `assessment.unassessedAdvisoryIds` is a bounded preview of query-only candidates whose details were not
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;
@@ -923,7 +927,7 @@ They carry the `page` envelope above (Live Activity uses `pageInfo`):
 | `get_startup_timeline` (`bootui startup`) | 25 slowest steps; a parent includes its children | Step name or tag value, such as a bean name |
 | `get_log_tail` (`bootui logs tail`) | 50 newest lines | Level, logger, thread, or message |
 | `get_copilot_sessions`, `get_claude_code_sessions` | 10 sessions; the first read after startup parses the newest session files and can take seconds on a large session directory | Id, model, working directory, status, or last activity |
-| `get_vulnerabilities_report` (`bootui vulnerabilities report`) | 10 dependencies, vulnerable first, each with at most 5 advisories without details | Coordinates, severity, or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
+| `get_vulnerabilities_report` (`bootui vulnerabilities report`) | 10 dependencies, vulnerable first, each with at most 5 advisories without details and 1 licence entry | Coordinates, severity, licence value/ID/category, or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
 | `get_live_activity` (`bootui activity`) | 25 newest entries | Type, severity, text, plus durable `namespace:`, `application:`, `run:`, `instance:`, and `route:` qualifiers |
 | `get_config`, `get_beans`, `get_metrics`, `get_conditions`, `get_threads` | 25 rows | As before; `get_conditions` pages positive then negative matches and also narrows `unconditionalClasses` and `exclusions` |
 | `get_thread_snapshots`, `get_thread_analysis`, `get_thread_observation` | bounded by configured `max-results` and engine limits | Passive retained evidence; explicit expired IDs never acquire or silently fall back |

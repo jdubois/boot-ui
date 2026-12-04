@@ -4,10 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.quarkus.maven.dependency.ResolvedDependency;
 import io.quarkus.maven.dependency.ResolvedDependencyBuilder;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.jar.Attributes;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class BootUiQuarkusProcessorHibernateTest {
+    @TempDir
+    Path tempDir;
+
     @Test
     void onlyResolvedPanacheExtensionProvesPlatformTransformation() {
         for (String artifact : List.of("quarkus-hibernate-orm-panache", "quarkus-hibernate-orm-panache-kotlin")) {
@@ -37,6 +47,38 @@ class BootUiQuarkusProcessorHibernateTest {
 
         assertThat(skipped).isZero();
         assertThat(coordinates).containsExactly("io.quarkus:quarkus-core:3.33.3.1");
+    }
+
+    @Test
+    void capturesLocalLicenseFromResolvedRuntimeJarAndMarksMissingPathsIncomplete() throws Exception {
+        Path jar = tempDir.resolve("widget-1.0.jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("Bundle-License", "MIT");
+        try (JarOutputStream ignored = new JarOutputStream(Files.newOutputStream(jar), manifest)) {}
+        ResolvedDependency widget = ResolvedDependencyBuilder.newInstance()
+                .setGroupId("org.acme")
+                .setArtifactId("widget")
+                .setVersion("1.0")
+                .setResolvedPath(jar)
+                .build();
+        ResolvedDependency missing = ResolvedDependencyBuilder.newInstance()
+                .setGroupId("org.acme")
+                .setArtifactId("missing")
+                .setVersion("1.0")
+                .setResolvedPath(tempDir.resolve("missing.jar"))
+                .build();
+
+        var captured = BootUiQuarkusProcessor.collectRuntimeLicenses(
+                List.of(widget, missing), Set.of("org.acme:widget:1.0", "org.acme:missing:1.0"));
+
+        assertThat(captured.entries().get("org.acme:widget:1.0").entries())
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.spdxId()).isEqualTo("MIT");
+                    assertThat(entry.source()).isEqualTo("JAR manifest");
+                });
+        assertThat(captured.entries().get("org.acme:missing:1.0").incomplete()).isTrue();
     }
 
     private static ResolvedDependency dependency(String artifact, boolean extension) {

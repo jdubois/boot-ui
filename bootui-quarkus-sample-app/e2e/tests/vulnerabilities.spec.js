@@ -1,8 +1,10 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityLicenseTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-licenses.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 
 /**
  * The Vulnerabilities panel lists the local runtime JAR inventory (captured at Quarkus build time from

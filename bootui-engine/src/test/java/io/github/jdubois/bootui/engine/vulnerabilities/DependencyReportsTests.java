@@ -56,7 +56,10 @@ class DependencyReportsTests {
     @Test
     void candidatesAreNotFindingsAndSurviveDismissalEpssAndReachCopies() {
         var assessment = DependencyReports.assessment(true, false, List.of("MAL-UNFETCHED", "CVE-2026-1234"));
-        var candidate = new DependencyDto("g", "a", "1", "g:a", "test", 0, "NONE", List.of(), assessment);
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.POM);
+        var candidate =
+                new DependencyDto("g", "a", "1", "g:a", "test", 0, "NONE", List.of(), assessment).withLicense(license);
         var report = DependencyReports.report(
                 true,
                 "PARTIAL",
@@ -79,6 +82,9 @@ class DependencyReportsTests {
                 .get(0);
         assertThat(enriched.vulnerabilities()).isEmpty();
         assertThat(enriched.withRuntimeReach(null, List.of()).assessment()).isEqualTo(assessment);
+        assertThat(dismissed.dependencies().get(0).license()).isEqualTo(license);
+        assertThat(enriched.license()).isEqualTo(license);
+        assertThat(enriched.withRuntimeReach(null, List.of()).license()).isEqualTo(license);
         assertThat(dismissed.evidence()).isSameAs(report.evidence());
     }
 

@@ -46,6 +46,24 @@ Inventory, query, and detail gaps qualify an otherwise usable known-findings sco
 
 No extra OSV or EPSS work runs on render.
 
+### Local licence evidence
+
+Licence data is separate from vulnerability assessment. Spring prefers `components[].licenses` in the embedded
+CycloneDX SBOM, otherwise inspects a uniquely matched, non-shadowed runtime JAR's
+`META-INF/maven/<groupId>/<artifactId>/pom.xml`, then its `Bundle-License` and `Implementation-License` manifest headers.
+Quarkus captures the same JAR evidence from resolved runtime dependencies at build time. No licence lookup or parent
+POM resolution uses the network. Missing evidence is **Unknown**; malformed, unreadable, or truncated evidence is
+marked incomplete. An archive with an ambiguous or conflicting identity is not used to assign licence evidence.
+
+`license.entries` contains the bounded reported `value`, nullable `spdxId`, `category`, and `source`. Known
+unambiguous IDs/names use a curated mapping; compound expressions and unrecognized values remain
+`OTHER_UNKNOWN`. At most eight entries and 160 characters per value are retained, with control characters removed and
+credentials masked; `license.incomplete` is set when evidence is shortened, masked, or unavailable. The MCP/CLI preview
+retains one entry with at most 40 characters per value and omits SPDX IDs over 40 characters, marking truncation
+incomplete. Multiple categories are counted nonexclusively; incomplete evidence also contributes to other/unknown.
+These classifications are informational, not legal advice, and do not affect findings, severity, scoring, or Scorecard
+penalties.
+
 Keep three kinds of evidence separate:
 
 1. **Inventory coverage** describes what the local provider could identify. Its reported `COMPLETE` is not independent
