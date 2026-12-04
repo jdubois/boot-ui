@@ -1866,6 +1866,48 @@ class QuarkusSecurityScannerTest {
     }
 
     @Test
+    void violationOnlyRulesKeepTheirFindingsButAreUnknownWithoutOne() {
+        Snap s = new Snap();
+        s.oidc = true;
+        s.oidcAppType = "web-app";
+        s.oidcServiceTokenConsumer = false;
+        s.oidcTokenEncryptionDisabled = true;
+        s.evidence = new QuarkusSecurityEvidence(
+                Set.of(),
+                Set.of("QS-OIDC-004", "QS-OIDC-005"),
+                List.of("Dev Services identity provider provisioning"),
+                List.of(),
+                List.of(),
+                false);
+        QuarkusSecurityScanner scanner = QuarkusSecurityScanner.usingSnapshot(s::build, CLOCK);
+        SecurityReport r = scanner.scan();
+        assertCountedMetadata(r);
+        String scanId = r.violationDetails().scanId();
+
+        assertThat(find(r, "QS-OIDC-005")).isNotNull();
+        assertThat(scanner.ruleViolations("QS-OIDC-005", scanId, 0, null).violationCount())
+                .isOne();
+        assertThat(find(r, "QS-OIDC-004")).isNull();
+        assertThatThrownBy(() -> scanner.ruleViolations("QS-OIDC-004", scanId, 0, null))
+                .isInstanceOfSatisfying(
+                        io.github.jdubois.bootui.engine.advisor.AdvisorViolationException.class,
+                        failure -> assertThat(failure.status()).isEqualTo(404));
+        assertThat(r.evidence().limitations())
+                .contains("QS-OIDC-004: Required security observations are unavailable.")
+                .noneMatch(limitation -> limitation.startsWith("QS-OIDC-005:"));
+        assertThat(r.scan().status()).isEqualTo("PARTIAL");
+
+        s.evidence = new QuarkusSecurityEvidence(
+                Set.of("QS-OIDC-005"),
+                Set.of("QS-OIDC-005"),
+                List.of("unresolved production declaration"),
+                List.of(),
+                List.of(),
+                false);
+        assertThat(find(scan(s), "QS-OIDC-005")).isNull();
+    }
+
+    @Test
     void everyRuleLinksToARuleSpecificQuarkusGuide() {
         List<String> ids = List.of(
                 "QS-AUTH-001",

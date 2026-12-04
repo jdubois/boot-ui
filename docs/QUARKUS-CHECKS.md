@@ -30,6 +30,12 @@ does not become clean. See the [shared rule and limits](SECURITY-CHECKS.md#sec-w
 OIDC checks aggregate the active default tenant and active named tenants; a tenant with
 `quarkus.oidc[.<tenant>].tenant-enabled=false` is excluded.
 
+Legacy-property exceptions below apply to **Quarkus 3**, not Quarkus 4. The Quarkus 4 adapter ignores removed
+OIDC/OIDC-client `tls.verification` declarations and the old `quarkus.http.cors` enable alias; it retains current
+TLS-registry, HTTP-endpoint, and `cors.enabled` observations. Existing declaration-cleanup diagnostics are separate
+from effective security observations. See [generation selection and release availability](setup/quarkus.md) and
+[the focused correction evidence](QUARKUS-SUPPORT.md#quarkus-4).
+
 ::: tip Reading more than the preview
 Quarkus Security keeps its twenty-entry `sampleViolations` preview and full `violationCount`. **View violations**
 and `GET <api>/security/rules/{id}/violations?scanId=...&offset=0&limit=100` read bounded, sanitized details
@@ -63,7 +69,11 @@ The advisor is available on Quarkus without a security extension. Supported conf
 explicit scans; endpoint declarations are captured at build time. Missing, inactive, unsupported and invalid
 observations are distinct: invalid or unreadable evidence is not silently treated as an absent control.
 Known findings survive unrelated incomplete collection. Unsupported analysis produces a partial scan;
-genuine failures use sanitized analysis errors.
+genuine failures use sanitized analysis errors. Values that Dev Services provisions for the dev or test runtime are
+not application declarations: a provisioned identity provider keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004
+unknown. A provisioned OIDC tenant also stops QS-OIDC-001 to QS-OIDC-005, QS-OIDC-007, QS-TLS-004 and, on Quarkus 3, QS-DEV-001
+and QS-TLS-005 from passing: a violation that the declared configuration proves, including an insecure setting such
+as `token.issuer=any` declared for the provisioned tenant itself, is still reported, and the rule is otherwise unknown.
 
 This catalog was audited against **Quarkus 3.33.3.1**. Configuration metadata cannot establish arbitrary
 custom policies, dynamic tenants, delivered headers or network reachability. Collection never invokes tenant
@@ -335,7 +345,8 @@ Dismissed rules remove all of their findings from the score.
 - **Detects**: `quarkus.tls.hostname-verification-algorithm=NONE`, the equivalent setting on a named TLS registry
   bucket, or legacy OIDC `tls.verification=certificate-validation` validates certificate chains without checking that
   the certificate belongs to the requested host. A named OIDC TLS configuration supersedes the legacy OIDC setting and
-  avoids a duplicate/obsolete finding.
+  avoids a duplicate/obsolete finding on Quarkus 3. Quarkus 4 ignores that removed OIDC key; current TLS-registry
+  observations remain eligible.
 - **Calibration**: Reported at `HIGH` for the default TLS registry bucket, legacy OIDC tenant setting, or a named bucket
   statically referenced via an active `*.tls-configuration-name` property. When only unreferenced named buckets set
   `hostname-verification-algorithm=NONE`, the finding is reported at **`MEDIUM`** and explicitly notes that the bucket is
@@ -367,7 +378,9 @@ Dismissed rules remove all of their findings from the score.
 - **Detects**: Enabled CORS permits universal **noncredentialed** response sharing. A literal `*` is universal only
   as the sole origin; recognized universal regexes (`/.*/` or `/^.*$/`) also match universally inside a list.
   `*,https://app.example` is not a universal literal wildcard, while `/.*/,https://app.example` is universal.
-  Empty origins remain restrictive. Explicit `quarkus.http.cors.enabled=false` wins over the legacy enable setting.
+  Empty origins remain restrictive. On Quarkus 3, explicit `quarkus.http.cors.enabled=false` wins over the legacy enable
+  setting. Quarkus 4 uses only `quarkus.http.cors.enabled` and its framework default; the removed `quarkus.http.cors`
+  root neither enables CORS nor overrides the current key.
   Arbitrary regexes are not executed or classified as safe.
 - **Recommendation**: Confirm public response sharing is intentional, or configure trusted origins. CORS is not an
   authentication or authorization boundary.
@@ -487,7 +500,8 @@ Dismissed rules remove all of their findings from the score.
 - **Severity**: HIGH
 - **Detects**: `quarkus.oidc.tls.verification=none` disables provider certificate validation. This legacy setting is
   deprecated in Quarkus 3.33 in favor of a TLS registry configuration. Only active tenants are considered; a selected
-  named TLS configuration overrides the legacy setting.
+  named TLS configuration overrides the legacy setting. Quarkus 4 ignores this removed declaration, including named
+  tenants; it cannot trigger this finding there.
 - **Recommendation**: Sometimes used against a local dev provider, but must never reach production.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/tls-registry-reference#trusting-all-certificates-and-hostname-verification>
 
@@ -578,7 +592,7 @@ Dismissed rules remove all of their findings from the score.
 ### QS-OIDC-006 - OIDC client endpoints must use HTTPS and verify TLS
 
 - **Severity**: HIGH
-- **Detects**: An active default or named `quarkus.oidc-client[.<id>]` configuration (`quarkus.oidc-client.enabled=true` and `client-enabled=true`) uses plain HTTP (`http://`) for `auth-server-url`, `token-path`, or `revoke-path`, or disables certificate validation with `tls.verification=none` without a overriding `tls.tls-configuration-name`. Client credentials and access tokens cross these endpoints; only bounded property names are reported.
+- **Detects**: An active default or named `quarkus.oidc-client[.<id>]` configuration (`quarkus.oidc-client.enabled=true` and `client-enabled=true`) uses plain HTTP (`http://`) for `auth-server-url`, `token-path`, or `revoke-path`, or, on Quarkus 3, disables certificate validation with `tls.verification=none` without an overriding `tls.tls-configuration-name`. Quarkus 4 ignores that removed verification key; HTTP endpoints still trigger this rule, while current TLS-registry observations remain assessed by the TLS checks. Client credentials and access tokens cross these endpoints; only bounded property names are reported.
 - **Recommendation**: Use HTTPS for all `quarkus.oidc-client` endpoints and keep TLS certificate verification enabled.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-openid-connect-client-reference>
 

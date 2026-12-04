@@ -234,13 +234,7 @@ final class ExecutorSensor {
         long started = System.nanoTime();
         boolean restored;
         try {
-            restored = installed.reset(
-                    instrumentation,
-                    AgentBuilder.RedefinitionStrategy.RETRANSFORMATION,
-                    AgentBuilder.RedefinitionStrategy.BatchAllocator.ForFixedSize.ofSize(64),
-                    new AgentBuilder.RedefinitionStrategy.Listener.Compound(
-                            AgentBuilder.RedefinitionStrategy.Listener.BatchReallocator.splitting(),
-                            stats.redefinitionFailures()));
+            restored = Retransformations.restore(installed, instrumentation, stats.redefinitionFailures());
         } finally {
             stats.retransformedFor(System.nanoTime() - started);
         }
@@ -251,7 +245,7 @@ final class ExecutorSensor {
 
         @Override
         public ResettableClassFileTransformer run() {
-            return builder().installOn(instrumentation);
+            return Retransformations.install(builder(), instrumentation);
         }
     }
 

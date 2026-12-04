@@ -6,9 +6,11 @@ import io.github.jdubois.bootui.spi.QuarkusSecurityEvidence;
 import io.github.jdubois.bootui.spi.QuarkusSecurityPermission;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshot;
 import io.github.jdubois.bootui.spi.QuarkusSecuritySnapshotProvider;
+import io.smallrye.common.expression.Expression;
 import io.smallrye.config.SmallRyeConfig;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,17 +71,24 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private final Config config;
     private static final int LIMIT = 4096;
     private static final int VALUE_LIMIT = 8192;
+    // Stands in for an undecoded secret while a name is composed; a configuration name never contains it.
+    private static final String UNDECODED_SECRET = "\u0000";
     private final Set<String> names = new LinkedHashSet<>();
     private final List<ConfigSource> localSources = new ArrayList<>();
     private final List<ConfigSource> credentialMetadataSources = new ArrayList<>();
     private boolean credentialMetadataComplete = true;
     private List<String> activeProfiles = List.of();
     private final Set<String> unknownRules = new LinkedHashSet<>();
+    private final Set<String> violationOnlyRules = new LinkedHashSet<>();
     private final Set<String> incomplete = new LinkedHashSet<>();
     private final Set<String> failures = new LinkedHashSet<>();
     private final Map<String, String> values = new LinkedHashMap<>();
     private final Set<String> read = new LinkedHashSet<>();
     private final Set<String> failedKeys = new LinkedHashSet<>();
+    private final Set<String> devServicesSourceNames = new LinkedHashSet<>();
+    private final Set<String> devServicesCredentialTenants = new LinkedHashSet<>();
+    private final Set<String> devServicesOidcTenants = new LinkedHashSet<>();
+    private final Map<String, Boolean> devServicesDerivedKeys = new LinkedHashMap<>();
 
     public QuarkusSecuritySnapshotProviderImpl(Config config) {
         this.config = config;
@@ -130,6 +139,11 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         }
         Set<String> oidcTenants = oidcTenantPrefixes();
         boolean oidc = !oidcTenants.isEmpty();
+        // A tenant Dev Services provisions need not exist in production, so only the insecure settings the
+        // application declares for it are evaluated; requirements that its absence would fail stay unknown.
+        Set<String> provisionedOidcTenants = provisionedOidcTenants(oidcTenants);
+        Set<String> evaluatedOidcTenants = new LinkedHashSet<>(oidcTenants);
+        evaluatedOidcTenants.addAll(provisionedOidcTenants);
         boolean jwt = capability("jwt")
                 && (has("mp.jwt.verify.publickey")
                         || has("mp.jwt.verify.publickey.location")
@@ -170,7 +184,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         if (!endpoints.stream().anyMatch(QuarkusSecurityEndpoint::document)) {
             unknown("document applicability is not established", "QS-HDR-003", "QS-HDR-004", "QS-HDR-005");
         }
-        boolean oidcVerifyNone = oidcTenants.stream()
+        boolean oidcVerifyNone = evaluatedOidcTenants.stream()
                 .anyMatch(prefix -> !has(prefix + ".tls.tls-configuration-name")
                         && "none".equalsIgnoreCase(str(prefix + ".tls.verification", "")));
         boolean swagger = capability("openapi") && prodAwareBoolean("quarkus.swagger-ui.always-include");
@@ -200,7 +214,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             unknownRules.remove("QS-OIDC-001");
         }
         boolean oidcWebApp = oidcTenants.stream().anyMatch(this::isWebOidcTenant);
-        String oidcAppType = oidcWebApp
+        String oidcAppType = oidcWebApp || provisionedOidcTenants.stream().anyMatch(this::isWebOidcTenant)
                 ? (oidcServiceTokenConsumer ? "hybrid" : "web-app")
                 : (oidcServiceTokenConsumer ? "service" : "");
         boolean oidcCookieForceSecure = !oidcWebApp
@@ -231,7 +245,10 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         boolean jwtAlgorithmUnpinnedForRemoteJwks = jwksLocationRemote && !has("mp.jwt.verify.publickey.algorithm");
         boolean jdbcClearPasswordMapper = jdbcClearPasswordMapperEnabled();
         boolean jwtAudiences = nonBlank(csv("mp.jwt.verify.audiences", null));
-        boolean jwtInlineKey = has("mp.jwt.verify.publickey") && !nonBlank(effectiveJwtLocation());
+        boolean jwtInlineKey = has("mp.jwt.verify.publickey")
+                && !nonBlank(effectiveJwtLocation())
+                && !declaredOverDevServices("smallrye.jwt.verify.key.location")
+                && !declaredOverDevServices("mp.jwt.verify.publickey.location");
         boolean referrerPolicy = has("quarkus.http.header.\"Referrer-Policy\".value");
         boolean permissionsPolicy = has("quarkus.http.header.\"Permissions-Policy\".value");
         String httpRootPath = str("quarkus.http.root-path", "/");
@@ -261,32 +278,39 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 || oidcTenants.stream()
                         .filter(this::isWebOidcTenant)
                         .allMatch(prefix -> oidcTenantHasClientSecret(prefix) || oidcPkce(prefix));
+        boolean publicClientWithoutPkce = false;
+        boolean publicClientUnproven = false;
         for (String prefix : oidcTenants) {
-            if (isWebOidcTenant(prefix)
-                    && !oidcTenantHasClientSecret(prefix)
-                    && !oidcPkce(prefix)
-                    && !credentialMetadataComplete) {
-                unknown("client authentication metadata is incomplete", "QS-OIDC-003");
+            if (isWebOidcTenant(prefix) && !oidcTenantHasClientSecret(prefix) && !oidcPkce(prefix)) {
+                // A Dev Services credential hides whether the application declares its own for production.
+                if (!credentialMetadataComplete || devServicesCredentialTenants.contains(prefix)) {
+                    publicClientUnproven = true;
+                } else {
+                    publicClientWithoutPkce = true;
+                }
             }
+        }
+        if (publicClientUnproven && !publicClientWithoutPkce) {
+            unknown("client authentication metadata is incomplete", "QS-OIDC-003");
         }
         boolean healthUiAlwaysInclude =
                 capability("health") && prodAwareBoolean("quarkus.smallrye-health.ui.always-include");
         boolean insecureIdentityProviderUrl =
                 oidcTenants.stream().anyMatch(prefix -> isHttpUrl(str(prefix + ".auth-server-url", null)))
                         || (jwt && isHttpUrl(effectiveJwtLocation()));
-        boolean oidcIssuerAny = oidcTenants.stream().anyMatch(this::oidcIssuerAny);
+        boolean oidcIssuerAny = evaluatedOidcTenants.stream().anyMatch(this::oidcIssuerAny);
         // BootUI runs in dev/test, so the embedded-store review reads production declarations, not this runtime.
         boolean embeddedUsersForProd =
                 capability("properties") && prodAwareBoolean("quarkus.security.users.embedded.enabled");
         boolean embeddedUsersPlainText =
                 embeddedUsersForProd && prodAwareBoolean("quarkus.security.users.embedded.plain-text");
         List<String> legacyTlsProtocols = legacyTlsProtocols();
-        boolean oidcTokenEncryptionDisabled = oidcTenants.stream()
+        boolean oidcTokenEncryptionDisabled = evaluatedOidcTenants.stream()
                 .filter(this::isWebOidcTenant)
                 .anyMatch(prefix -> !bool(prefix + ".token-state-manager.encryption-required", true));
         boolean forwardedHeadersTrustAnyProxy = forwardedHeadersTrustAnyProxy();
         List<String> tlsHostnameVerificationDisabled =
-                tlsHostnameVerificationDisabled(oidcTenants, referencedTlsBuckets);
+                tlsHostnameVerificationDisabled(evaluatedOidcTenants, referencedTlsBuckets);
         List<String> insecureOidcClientEndpoints = insecureOidcClientEndpoints();
         List<String> invalidProdPermissionPaths = invalidProdPermissionPaths();
         List<String> ignoredManagementAuthPolicies = ignoredManagementAuthPolicies();
@@ -304,6 +328,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         if (oidcIssuerAny) {
             unknownRules.remove("QS-OIDC-004");
         }
+        if (!oidcMissingTokenEncryptionSecrets.isEmpty()) {
+            unknownRules.remove("QS-OIDC-007");
+        }
         if (insecureIdentityProviderUrl) {
             unknownRules.remove("QS-TLS-004");
         }
@@ -317,7 +344,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             unknownRules.remove("QS-MGMT-004");
         }
         return new QuarkusSecuritySnapshot(
-                oidc,
+                oidc || !provisionedOidcTenants.isEmpty(),
                 jwt,
                 basic,
                 form,
@@ -396,7 +423,12 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 tlsTrustAllDeclarations,
                 oidcMissingTokenEncryptionSecrets,
                 new QuarkusSecurityEvidence(
-                        unknownRules, List.copyOf(incomplete), List.copyOf(failures), endpoints, endpointMetadata));
+                        unknownRules,
+                        violationOnlyRules,
+                        List.copyOf(incomplete),
+                        List.copyOf(failures),
+                        endpoints,
+                        endpointMetadata));
     }
 
     private static boolean isLoopbackHost(String host) {
@@ -424,7 +456,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         }
         for (String name : names) {
             String prefix = oidcTenantPrefix(name);
-            if (prefix != null && has(name) && bool(prefix + ".tenant-enabled", true)) {
+            // A marker whose active value Dev Services supplies, such as one declared only for %prod, belongs to the
+            // provisioned tenant and is not read as this runtime's declaration.
+            if (prefix != null && !provisionedMarker(name) && has(name) && bool(prefix + ".tenant-enabled", true)) {
                 prefixes.add(prefix);
                 if (prefixes.size() >= 64) {
                     unknown("OIDC tenant inventory limit", "QS-AUTH-001");
@@ -433,6 +467,28 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             }
         }
         return prefixes;
+    }
+
+    private Set<String> provisionedOidcTenants(Set<String> declaredTenants) {
+        Set<String> provisioned = new LinkedHashSet<>();
+        if (devServicesOidcTenants.isEmpty() || !capability("oidc") || !bool("quarkus.oidc.enabled", true)) {
+            return provisioned;
+        }
+        for (String prefix : devServicesOidcTenants) {
+            if (!declaredTenants.contains(prefix) && bool(prefix + ".tenant-enabled", true)) {
+                provisioned.add(prefix);
+            }
+        }
+        return provisioned;
+    }
+
+    private boolean provisionedMarker(String key) {
+        try {
+            return provisionedByDevServices(key);
+        } catch (RuntimeException | LinkageError ex) {
+            // The value read that follows records the failure.
+            return false;
+        }
     }
 
     private static String oidcTenantPrefix(String name) {
@@ -512,7 +568,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                     && !oidcTenantCodeFlowEndpointsActive(prefix)) {
                 continue;
             }
-            if (!credentialMetadataComplete) {
+            if (!credentialMetadataComplete || devServicesCredentialTenants.contains(prefix)) {
                 unknown("client authentication metadata is incomplete", "QS-OIDC-007");
                 continue;
             }
@@ -1164,8 +1220,47 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         return root.equals(effectiveNonApplicationRoot);
     }
 
+    private static boolean provisionsIdentityProvider(ConfigSource source) {
+        int names = 0;
+        for (String name : source.getPropertyNames()) {
+            // A provisioned quarkus.oidc-client only acquires outbound tokens; it authenticates no request.
+            if (++names > LIMIT || name.equals("quarkus.oidc") || name.startsWith("quarkus.oidc.")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void inventoryDevServicesOidc(ConfigSource source) {
+        int names = 0;
+        for (String name : source.getPropertyNames()) {
+            if (++names > LIMIT) {
+                credentialMetadataComplete = false;
+                return;
+            }
+            int credentials = name.indexOf(".credentials.");
+            if (name.startsWith("quarkus.oidc.") && credentials > 0) {
+                devServicesCredentialTenants.add(name.substring(0, credentials));
+            }
+            String tenant = oidcTenantPrefix(name);
+            if (tenant != null && devServicesOidcTenants.size() < 64) {
+                devServicesOidcTenants.add(tenant);
+            }
+        }
+    }
+
+    private static boolean provisionsOidcTenant(ConfigSource source) {
+        int names = 0;
+        for (String name : source.getPropertyNames()) {
+            if (++names > LIMIT || oidcTenantPrefix(name) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean has(String key) {
-        return nonBlank(str(key, null));
+        return declaredOverDevServices(key) || nonBlank(str(key, null));
     }
 
     private boolean bool(String key, boolean def) {
@@ -1187,9 +1282,16 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 if ("quarkus.http.non-application-root-path".equals(key) && "${quarkus.http.root-path}".equals(value)) {
                     value = str("quarkus.http.root-path", "/");
                 }
-                if (value != null && (value.length() > VALUE_LIMIT || value.contains("${"))) {
+                if ((value == null && unexpandable(key))
+                        || (value != null && (value.length() > VALUE_LIMIT || value.contains("${")))) {
                     failedKeys.add(key);
                     unknown("unresolved or oversized configuration", rules(key));
+                } else if (value != null && provisionedByDevServices(key)) {
+                    failedKeys.add(key);
+                    unknown("Dev Services provisioned value", rules(key));
+                } else if (value != null && declaredOverDevServices(key)) {
+                    failedKeys.add(key);
+                    unknown("Dev Services provisioned value", provisionedValueRules(key));
                 } else if (value != null) {
                     values.put(key, value.trim());
                 }
@@ -1198,6 +1300,96 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             }
         }
         return values.getOrDefault(key, def);
+    }
+
+    // SmallRye reads a declared expression it cannot expand, such as ${keycloak.url}/${missing}, as absent and
+    // keeps the failure only on its ConfigValue, so the declaration would otherwise look missing without a trace.
+    private boolean unexpandable(String key) {
+        return config instanceof SmallRyeConfig smallRye
+                && smallRye.getConfigValue(key).hasProblems();
+    }
+
+    // A value supplied by Dev Services for this dev/test runtime, such as Keycloak's plain-HTTP URL, is not the
+    // application's declaration and says nothing about the production value it stands in for.
+    private boolean provisionedByDevServices(String key) {
+        return !devServicesSourceNames.isEmpty()
+                && devServicesSourceNames.contains(config.getConfigValue(key).getSourceName());
+    }
+
+    // An application expression over a Dev Services value, such as ${keycloak.url}/realms/x, still declares its key,
+    // but its expanded value is the dev stand-in rather than what production resolves.
+    private boolean declaredOverDevServices(String key) {
+        if (devServicesSourceNames.isEmpty()) {
+            return false;
+        }
+        Boolean known = devServicesDerivedKeys.get(key);
+        if (known == null) {
+            try {
+                known = !provisionedByDevServices(key) && referencesDevServices(key, new HashSet<>(), 0);
+            } catch (RuntimeException | LinkageError ex) {
+                // The value read that follows records the failure.
+                known = false;
+            }
+            devServicesDerivedKeys.put(key, known);
+        }
+        return known;
+    }
+
+    // Follows a raw value the way SmallRye expands it: a composed name once built, and a default only when its name is
+    // absent. A value too large or too deep to follow cannot be shown to be independent of Dev Services.
+    private boolean referencesDevServices(String key, Set<String> visited, int depth) {
+        String raw = config.getConfigValue(key).getRawValue();
+        if (raw == null || !raw.contains("${") || !visited.add(key)) {
+            return false;
+        }
+        if (raw.length() > VALUE_LIMIT || depth >= 8 || visited.size() > 64) {
+            return true;
+        }
+        boolean[] derived = {false};
+        smallRyeExpression(raw).evaluate((reference, expanded) -> {
+            String name = reference.getKey();
+            if (derived[0]) {
+                return;
+            }
+            // A handler::value name decodes a secret rather than reading a configuration key, and is never decoded
+            // here. A name composed from one cannot be rebuilt, so it cannot be shown to be independent either.
+            if (name.contains("::")) {
+                expanded.append(UNDECODED_SECRET);
+                return;
+            }
+            if (name.contains(UNDECODED_SECRET)) {
+                derived[0] = true;
+                return;
+            }
+            String value = config.getConfigValue(name).getValue();
+            if (value != null) {
+                derived[0] = provisionedByDevServices(name) || referencesDevServices(name, visited, depth + 1);
+                expanded.append(value);
+            } else if (reference.hasDefault()) {
+                reference.expandDefault();
+            }
+        });
+        return derived[0];
+    }
+
+    // The flags SmallRye Config 3 expands with, after it rewrites \$ as $$, so \${ and $${ both escape.
+    private static Expression smallRyeExpression(String raw) {
+        return Expression.compile(
+                raw.replace("\\$", "$$"),
+                Expression.Flag.LENIENT_SYNTAX,
+                Expression.Flag.NO_TRIM,
+                Expression.Flag.NO_SMART_BRACES,
+                Expression.Flag.DOUBLE_COLON);
+    }
+
+    // An identity-provider location is read only for its scheme, so a derived one leaves only that check unknown.
+    private static String[] provisionedValueRules(String key) {
+        if ((key.endsWith(".auth-server-url") && oidcTenantPrefix(key) != null)
+                || key.equals("mp.jwt.verify.publickey.location")
+                || key.equals("smallrye.jwt.verify.key.location")) {
+            return new String[] {"QS-TLS-004"};
+        }
+        return rules(key);
     }
 
     private int count(String key) {
@@ -1259,6 +1451,38 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                     boolean bootstrap = type.equals("io.quarkus.runtime.ValueRegistryConfigSource")
                             || type.equals(
                                     "io.quarkus.test.common.http.TestHTTPConfigSourceProvider$TestURLConfigSource");
+                    if (type.equals("io.quarkus.devservice.runtime.config.DevServicesConfigSource")
+                            || type.equals("io.quarkus.devservice.runtime.config.DevServicesOverrideConfigSource")) {
+                        // Every Dev Services-capable extension registers these sources, usually empty. They hold values
+                        // provisioned for this dev/test runtime, not application declarations, so only a provisioned
+                        // identity provider bears on the authentication inventory; it is not taken as a declaration.
+                        devServicesSourceNames.add(source.getName());
+                        inventoryDevServicesOidc(source);
+                        if (provisionsIdentityProvider(source)) {
+                            unknown(
+                                    "Dev Services identity provider provisioning",
+                                    "QS-AUTH-001",
+                                    "QS-AUTHZ-001",
+                                    "QS-AUTHZ-004");
+                        }
+                        if (provisionsOidcTenant(source)) {
+                            // The provisioned tenant is active at runtime but undeclared, so rules scoped to active
+                            // tenants cannot pass on its absence from the inventory; declared tenants' violations
+                            // stand.
+                            violationOnly(
+                                    "Dev Services identity provider provisioning",
+                                    "QS-OIDC-001",
+                                    "QS-OIDC-002",
+                                    "QS-OIDC-003",
+                                    "QS-OIDC-004",
+                                    "QS-OIDC-005",
+                                    "QS-OIDC-007",
+                                    "QS-DEV-001",
+                                    "QS-TLS-004",
+                                    "QS-TLS-005");
+                        }
+                        continue;
+                    }
                     if (!bootstrap
                             && ((supported && !isExternalRuntimeSource(source.getName()))
                                     || (!type.startsWith("io.smallrye.config.")
@@ -1453,12 +1677,18 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     }
 
     private String oidcType(String prefix) {
-        String explicit = str(prefix + ".application-type", null);
+        String key = prefix + ".application-type";
+        String explicit = str(key, null);
         if (explicit != null) {
             if (!Set.of("service", "web-app", "hybrid").contains(explicit)) {
-                failed(prefix + ".application-type");
+                failed(key);
             }
             return explicit;
+        }
+        // A declared type that cannot be read, such as one derived from Dev Services, is not the service default.
+        if (failedKeys.contains(key)) {
+            unknown("unreadable OIDC application type", "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-005");
+            return "";
         }
         // KnownOidcProviders builds web-app presets. Unknown presets are never executed here.
         String provider = str(prefix + ".provider", null);
@@ -1559,6 +1789,11 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private void unknown(String category, String... rules) {
         incomplete.add(category);
         unknownRules.addAll(List.of(rules));
+    }
+
+    private void violationOnly(String category, String... rules) {
+        incomplete.add(category);
+        violationOnlyRules.addAll(List.of(rules));
     }
 
     private void failed(String key) {
@@ -1843,6 +2078,11 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             if (value.length() > VALUE_LIMIT || value.contains("${")) {
                 failedKeys.add(key);
                 unknown("unresolved or oversized configuration", "QS-SESSION-004");
+                return false;
+            }
+            if (provisionedByDevServices(key) || declaredOverDevServices(key)) {
+                failedKeys.add(key);
+                unknown("Dev Services provisioned value", "QS-SESSION-004");
                 return false;
             }
             return value.length() < 16;

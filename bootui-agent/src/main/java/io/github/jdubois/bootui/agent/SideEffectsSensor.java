@@ -654,14 +654,7 @@ final class SideEffectsSensor {
     }
 
     private boolean restore(ResettableClassFileTransformer installed) {
-        return installed == null
-                || installed.reset(
-                        instrumentation,
-                        AgentBuilder.RedefinitionStrategy.RETRANSFORMATION,
-                        AgentBuilder.RedefinitionStrategy.BatchAllocator.ForFixedSize.ofSize(64),
-                        new AgentBuilder.RedefinitionStrategy.Listener.Compound(
-                                AgentBuilder.RedefinitionStrategy.Listener.BatchReallocator.splitting(),
-                                stats.redefinitionFailures()));
+        return installed == null || Retransformations.restore(installed, instrumentation, stats.redefinitionFailures());
     }
 
     final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
@@ -676,7 +669,7 @@ final class SideEffectsSensor {
 
         @Override
         public ResettableClassFileTransformer run() {
-            return builder(mask, left).installOn(instrumentation);
+            return Retransformations.install(builder(mask, left), instrumentation);
         }
     }
 

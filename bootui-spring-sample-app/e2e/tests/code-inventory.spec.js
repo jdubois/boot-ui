@@ -1,6 +1,12 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 
+const PREFIX = 'io.github.jdubois.bootui.sample.inventory.GreetingService#'
+const GREET_DESCRIPTOR = 'greet(Ljava/lang/String;)Ljava/lang/String;'
+const FAREWELL_DESCRIPTOR = 'farewell(Ljava/lang/String;)Ljava/lang/String;'
+const GREET = `${PREFIX}${GREET_DESCRIPTOR}`
+const FAREWELL = `${PREFIX}${FAREWELL_DESCRIPTOR}`
+
 /**
  * The Code Inventory view (docs/PLAN-v2.md §5.15). The default suites run the sample without the agent, so the panel is
  * unavailable with the Java Agent panel's reason and links there; the agent suite (playwright.agent.config.js) sets the
@@ -39,6 +45,14 @@ test.describe('Code Inventory view', () => {
       })
       .toBe('COMPLETE')
 
+    const methods = await (await page.request.get('/bootui/api/code-inventory/methods?class=GreetingService')).json()
+    const greet = methods.methods.find((method) => method.key === GREET)
+    expect(greet).toMatchObject({status: 'EXECUTED', firstRoute: 'GET /api/hello'})
+    // Never called, and tracked: the claim waits for the inventory sensor to install before Spring's refresh loads
+    // GreetingService, so the method is never executed rather than not tracked.
+    const farewell = methods.methods.find((method) => method.key === FAREWELL)
+    expect(farewell).toMatchObject({status: 'NEVER_EXECUTED'})
+
     await openView('code-inventory', 'Code Inventory')
     await expect(page.locator('#code-inventory-headline')).toHaveText(/\d+ of \d+ application methods executed/)
     const tabs = page.getByRole('tab')
@@ -50,8 +64,8 @@ test.describe('Code Inventory view', () => {
     const classes = page.locator('.code-inventory-classes')
     await expect(classes).toContainText('GreetingService')
     await classes.locator('summary', {hasText: 'GreetingService'}).click()
-    await expect(classes).toContainText('farewell(Ljava/lang/String;)Ljava/lang/String;')
-    await expect(classes).not.toContainText('greet(Ljava/lang/String;)Ljava/lang/String;')
+    await expect(classes.locator('li', {hasText: FAREWELL_DESCRIPTOR})).toContainText('Not executed')
+    await expect(classes).not.toContainText(GREET_DESCRIPTOR)
 
     await page.getByRole('tab', {name: 'Dependencies'}).click()
     const commonsExec = page.getByRole('tabpanel').getByRole('row').filter({hasText: 'org.apache.commons:commons-exec'})

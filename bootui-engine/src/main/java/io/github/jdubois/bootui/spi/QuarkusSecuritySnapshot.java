@@ -13,7 +13,8 @@ import java.util.List;
  * must never be interpreted without their rule completeness.</p>
  *
  * @param oidcConfigured whether {@code quarkus-oidc} is configured with an auth-server URL, public key, or
- *     certificate chain
+ *     certificate chain, either declared by the application or provisioned by Dev Services for the running
+ *     dev or test profile
  * @param jwtConfigured whether SmallRye JWT verification is configured
  * @param basicAuth whether {@code quarkus.http.auth.basic} is enabled
  * @param formAuth whether {@code quarkus.http.auth.form} is enabled

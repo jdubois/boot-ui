@@ -301,13 +301,13 @@ final class MethodProbeSensor {
                     .bind(MethodProbeAdvice.Slot.class, Integer.valueOf(probe.request.slot))
                     .bind(MethodProbeAdvice.ProbeId.class, Long.valueOf(probe.request.id))
                     .to(probe.request.shapes ? MethodProbeShapesAdvice.class : MethodProbeAdvice.class);
-            return stats.configure(new AgentBuilder.Default(), new Rejections(probe))
+            AgentBuilder builder = stats.configure(new AgentBuilder.Default(), new Rejections(probe))
                     .with(new Outcomes(probe))
                     .assureReadEdgeTo(instrumentation, MethodProbes.class)
                     .ignore(AgentInstaller.ignored())
                     .type(new Target(probe))
-                    .transform(new Transform(probe, advice))
-                    .installOn(instrumentation);
+                    .transform(new Transform(probe, advice));
+            return Retransformations.install(builder, instrumentation);
         }
     }
 
@@ -348,7 +348,7 @@ final class MethodProbeSensor {
             return null;
         }
         try {
-            transformer.reset(instrumentation, AgentBuilder.RedefinitionStrategy.DISABLED);
+            Retransformations.deregister(transformer, instrumentation);
             return null;
         } catch (Throwable ex) {
             removalFailures.incrementAndGet();
@@ -367,14 +367,7 @@ final class MethodProbeSensor {
         Rejections rejections = new Rejections(probe);
         probe.removing = true;
         try {
-            transformer.reset(
-                    instrumentation,
-                    AgentBuilder.RedefinitionStrategy.RETRANSFORMATION,
-                    AgentBuilder.RedefinitionStrategy.BatchAllocator.ForFixedSize.ofSize(64),
-                    new AgentBuilder.RedefinitionStrategy.Listener.Compound(
-                            AgentBuilder.RedefinitionStrategy.Listener.BatchReallocator.splitting(),
-                            stats.redefinitionFailures(),
-                            rejections));
+            Retransformations.restore(transformer, instrumentation, stats.redefinitionFailures(), rejections);
         } catch (Throwable ex) {
             return "the transformer could not be removed: " + ex;
         }

@@ -6,10 +6,12 @@ import io.github.jdubois.bootui.agent.bridge.AgentBridge;
 import io.github.jdubois.bootui.agent.bridge.AgentRing;
 import java.lang.ref.Reference;
 import java.lang.reflect.Field;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -369,6 +371,109 @@ class AgentClaimTests {
         assertThat(AgentSensorSettings.defaults().inventory()).isTrue();
         assertThat(new AgentSensorSettings(List.of("executors"), null, null, null).ringCapacity())
                 .isEqualTo(AgentSensorSettings.DEFAULT_RING_CAPACITY);
+    }
+
+    @Test
+    void anArmedClaimReturnsOnlyOnceTheSensorsThatInstrumentClassesAsTheyLoadInstalled() throws Exception {
+        Map<String, Object> inventory = new LinkedHashMap<>(Map.of("id", "inventory", "state", "off", "idle", false));
+        agent.sensors.add(inventory);
+        AtomicBoolean installed = new AtomicBoolean();
+        Thread worker = new Thread(() -> {
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            synchronized (agent) {
+                inventory.put("state", "installed");
+                inventory.put("idle", true);
+                installed.set(true);
+            }
+        });
+        worker.start();
+
+        AgentClaim claim = AgentClaim.claim(access, "petclinic", "petclinic@1", "dev", List.of("com.example"));
+
+        assertThat(claim.claimStatus()).isEqualTo(AgentClaim.ARMED);
+        assertThat(installed)
+                .as("the claim waited for the inventory sensor's worker")
+                .isTrue();
+        worker.join();
+    }
+
+    @Test
+    void theInstallWaitIsBoundedInterruptibleAndSkipsSensorsWithoutABusyWorker() {
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "inventory", "state", "installing", "idle", false)));
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "processes", "state", "installing", "idle", false)));
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "executors", "state", "installing")));
+
+        long started = System.nanoTime();
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("inventory"), 100))
+                .as("still busy at the deadline")
+                .isFalse();
+        assertThat(System.nanoTime() - started).isGreaterThanOrEqualTo(TimeUnit.MILLISECONDS.toNanos(100));
+
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("processes", "executors", "code-paths"), 10_000))
+                .as("no class-load sensor, or no row, to wait for")
+                .isTrue();
+        assertThat(AgentClaim.awaitClassLoadSensors(AgentBridgeAccess.absent(), List.of("inventory"), 10_000))
+                .as("without a bridge")
+                .isTrue();
+
+        Thread.currentThread().interrupt();
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("inventory"), 10_000))
+                .isFalse();
+        assertThat(Thread.interrupted()).as("the interrupt is kept").isTrue();
+    }
+
+    @Test
+    void aRefineThatAddsWorkReturnsOnlyOnceTheClassLoadSensorsAreIdleAndAnEmptyOneNeverWaits() throws Exception {
+        AgentClaim claim = AgentClaim.claim(access, "petclinic", "petclinic@1", "dev", List.of("com.example"));
+        Map<String, Object> codePaths =
+                new LinkedHashMap<>(Map.of("id", "code-paths", "state", "installed", "idle", false));
+        synchronized (agent) {
+            agent.sensors.add(codePaths);
+        }
+
+        long started = System.nanoTime();
+        assertThat(claim.refine(List.of())).containsEntry("status", "armed");
+        assertThat(System.nanoTime() - started)
+                .as("nothing added, nothing to wait for")
+                .isLessThan(TimeUnit.MILLISECONDS.toNanos(AgentClaim.INSTALL_WAIT_MILLIS / 2));
+
+        AtomicBoolean retransformed = new AtomicBoolean();
+        Thread worker = new Thread(() -> {
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            synchronized (agent) {
+                codePaths.put("idle", true);
+                retransformed.set(true);
+            }
+        });
+        worker.start();
+
+        assertThat(claim.refine(List.of(), List.of("com.example.Cart"))).containsEntry("status", "armed");
+        assertThat(retransformed)
+                .as("the refine waited for the code-paths worker")
+                .isTrue();
+        worker.join();
+    }
+
+    @Test
+    void theBlockingSensorIsWaitedForThroughItsCallSiteVisitOnly() {
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "blocking", "idle", false, "callSitesIdle", true)));
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("blocking"), 10_000))
+                .as("its side-effect hooks are sampled at the claim, not waited for")
+                .isTrue();
+
+        agent.sensors.clear();
+        agent.sensors.add(new LinkedHashMap<>(Map.of("id", "blocking", "idle", true, "callSitesIdle", false)));
+        assertThat(AgentClaim.awaitClassLoadSensors(access, List.of("blocking"), 100))
+                .as("its call sites are still being rewritten")
+                .isFalse();
     }
 
     @SuppressWarnings("unchecked")

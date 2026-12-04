@@ -868,7 +868,7 @@ final class ApplicationMethodsSensor {
      */
     private void retransformBatch(List<Class<?>> batch) {
         try {
-            instrumentation.retransformClasses(batch.toArray(new Class<?>[0]));
+            Retransformations.retransform(instrumentation, batch.toArray(new Class<?>[0]));
         } catch (Throwable ex) {
             if (batch.size() == 1) {
                 String name = batch.get(0).getName();
@@ -1087,13 +1087,7 @@ final class ApplicationMethodsSensor {
         boolean restored;
         restoring = true;
         try {
-            restored = installed.reset(
-                    instrumentation,
-                    AgentBuilder.RedefinitionStrategy.RETRANSFORMATION,
-                    AgentBuilder.RedefinitionStrategy.BatchAllocator.ForFixedSize.ofSize(64),
-                    new AgentBuilder.RedefinitionStrategy.Listener.Compound(
-                            AgentBuilder.RedefinitionStrategy.Listener.BatchReallocator.splitting(),
-                            stats.redefinitionFailures()));
+            restored = Retransformations.restore(installed, instrumentation, stats.redefinitionFailures());
         } catch (Throwable ex) {
             restored = false;
             stats.failure("application methods release: " + ex);
@@ -1154,7 +1148,7 @@ final class ApplicationMethodsSensor {
 
         @Override
         public ResettableClassFileTransformer run() {
-            return builder().installOn(instrumentation);
+            return Retransformations.install(builder(), instrumentation);
         }
     }
 
@@ -1882,6 +1876,7 @@ final class ApplicationMethodsSensor {
             "io/github/jdubois/bootui/spi/",
             "io/github/jdubois/bootui/autoconfigure/",
             "io/github/jdubois/bootui/quarkus/",
+            "io/github/jdubois/bootui/quarkus4/",
             "io/github/jdubois/bootui/client/",
             "io/github/jdubois/bootui/cli/",
             "io/github/jdubois/bootui/conformance/"

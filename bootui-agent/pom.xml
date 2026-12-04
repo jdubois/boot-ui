@@ -411,9 +411,10 @@
                     </execution>
                 </executions>
                 <configuration>
-                    <!-- Failsafe 3.6 no longer binds -DskipTests on its own; bootui.skipAgentIts defaults to it, so
-                         -DskipTests still skips these ITs, which CI runs apart from the main build. -->
-                    <skipITs>${bootui.skipAgentIts}</skipITs>
+                    <!-- Failsafe 3.6 no longer binds -DskipTests on its own; bootui.skipAgentModuleIts defaults to
+                         bootui.skipAgentIts, which defaults to it, so -DskipTests still skips these ITs, which CI runs
+                         apart from the main build. -->
+                    <skipITs>${bootui.skipAgentModuleIts}</skipITs>
                     <forkCount>${bootui.agent.its.forkCount}</forkCount>
                     <reuseForks>true</reuseForks>
                     <!--
