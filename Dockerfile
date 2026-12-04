@@ -72,6 +72,15 @@ ADD --checksum=sha256:4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55
 
 RUN chmod +x mvnw
 
+# Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
+# ARG, unlike an ENV, is visible to RUN but not kept in the image.
+ARG MAVEN_OPTS="-Daether.transport.http.connectTimeout=30000 \
+    -Daether.transport.http.requestTimeout=120000 \
+    -Daether.transport.http.retryHandler.count=5 \
+    -Daether.transport.http.retryHandler.interval=10000 \
+    -Daether.transport.http.retryHandler.intervalMax=60000 \
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504"
+
 # Build the sample app and its reactor dependencies. The Maven local repository
 # (~/.m2) and the npm package cache (~/.npm) are kept in BuildKit cache mounts so
 # they survive across rebuilds instead of being re-downloaded on every build. The

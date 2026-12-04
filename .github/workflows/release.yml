@@ -24,6 +24,21 @@ on:
         type: boolean
         default: false
 
+# The same Maven Central retry policy as build.yml (see the explanation there), so a short 429 or 5xx outage does not
+# fail a release.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.connectTimeout=30000
+    -Daether.transport.http.requestTimeout=120000
+    -Daether.transport.http.retryHandler.count=5
+    -Daether.transport.http.retryHandler.interval=10000
+    -Daether.transport.http.retryHandler.intervalMax=60000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false
+
 concurrency:
   group: ${{ github.workflow }}-release
   cancel-in-progress: false

@@ -27,6 +27,21 @@ concurrency:
 permissions:
   contents: read
 
+# The same Maven Central retry policy as build.yml: these legs write the Windows and macOS Maven caches, so one 429
+# during a cold run would otherwise fail the leg and leave that cache unwritten until the next schedule.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.connectTimeout=30000
+    -Daether.transport.http.requestTimeout=120000
+    -Daether.transport.http.retryHandler.count=5
+    -Daether.transport.http.retryHandler.interval=10000
+    -Daether.transport.http.retryHandler.intervalMax=60000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false
+
 jobs:
   build:
     name: Build (${{ matrix.os }})
@@ -56,7 +71,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
+          # build.yml writes the Linux entry from its fuller build.
+          writer: ${{ matrix.os != 'ubuntu-latest' }}
 
       - name: Build all modules
         # clean install builds every module, including the bootui-ui frontend
@@ -77,3 +99,34 @@ jobs:
             bootui-ui/src/main/frontend/test-results/vitest-junit.xml
           if-no-files-found: ignore
           retention-days: 7
+      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
+      - name: Save the Maven repository
+        uses: ./.github/actions/maven-cache/save
+        with:
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+
+  # The only job with `actions: write`: it runs no build code, only deletes superseded Maven cache entries once the
+  # Windows and macOS writers have saved their new ones.
+  maven-cache-prune:
+    name: Prune superseded Maven caches
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout the prune script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/prune-maven-caches.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Delete superseded Maven cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prune-maven-caches.sh
