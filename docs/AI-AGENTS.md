@@ -203,8 +203,9 @@ BootUI, the client can delegate to the matching agent; naming the agent makes th
 | Ownership including the vulnerability scan | "Use the bootui-security agent with ownership; outbound lookups to OSV.dev are fine." |
 | Ownership, then fixes | "Use the bootui-performance agent with ownership to find why start-up is slow, then apply its first fix: you may edit `application.properties`, run `./mvnw test`, and restart the application." |
 
-In Claude Code you can also mention an agent, for example `@agent-bootui:bootui-performance why is start-up slow?`, or
-run a whole session as one with `claude --agent bootui:bootui-operator`.
+In Claude Code you can also mention an agent, for example `@agent-bootui:bootui-performance why is start-up slow?`.
+To run a whole session as one agent, start the client with `claude --agent bootui:bootui-operator` or
+`copilot --agent bootui:bootui-operator`.
 
 ### Requirements and recommended setup
 
@@ -224,12 +225,20 @@ HTTP to the application's `/bootui/api/cli` endpoint.
 
 All agents follow one set of rules in the skill,
 [`references/agent-core.md`](https://github.com/jdubois/boot-ui/blob/main/skills/bootui/references/agent-core.md),
-which a client without subagents can use directly. Agent Plugins clients such as Cursor receive the skill but not the
-agent definitions, because that standard defines skills and MCP servers only. For Codex, Gemini CLI, or another client
-that reads `AGENTS.md`, add a line to your project's agent guide:
+which a client without subagents, or without a way to keep them read-only, can use directly in the main conversation:
+
+- **Cursor** loads the plugin through Agent Plugins, which defines skills and MCP servers only, so it receives the skill
+  and the MCP connection but not the agents. Cursor's own plugin format can carry agents, but documents only their
+  `name` and `description`, with no read-only or tool restriction, so the BootUI agents are not shipped there.
+- **Codex** plugins carry skills and MCP servers but not custom agents.
+- **Codex, Gemini CLI, and other clients that read `AGENTS.md`**: add this section to your project's agent guide.
 
 ```markdown
-For BootUI investigations, load the `bootui` skill and follow its `references/agent-core.md` with the matching playbook.
+## BootUI
+
+For investigations of a Spring Boot or Quarkus application that has BootUI, load the `bootui` skill and follow its
+`references/agent-core.md` with the matching playbook. Work review first. Run scans or send local requests only when
+the user grants ownership of the investigation, and edit only within the scope the user names.
 ```
 
 ## Install the BootUI Cursor plugin
