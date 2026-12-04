@@ -166,18 +166,45 @@ could not check:
 Claude Code denies the agents its built-in edit and web tools, and Copilot allows them only reading, searching, shell
 commands, skills, and the BootUI MCP tools. Shell access, outbound requests, BootUI's action tools (scans, clears,
 sensor switches), and in Claude Code any other MCP server you have connected are limited by instruction, not by the
-client. By default an agent runs no action and lists each one for your approval. When you give it ownership of the
-investigation with scans permitted, it runs its playbook's scans and captures itself, sends read-only GET requests to
-the application on localhost to reproduce a slow or failing route, and runs the vulnerability scan only if you also
-permit outbound lookups; requests that change data, clears, pauses, sensor switches, and method probes still wait for
-your approval.
-The main conversation applies the fixes. To make BootUI itself refuse every action during a review, start the application with
-`bootui.read-only=true`. Claude Code also ends an agent after 40 turns, so the agents write their report before
-then. They recommend; you
-decide and apply. They act only on your request: when you ask to make a BootUI application faster,
-leaner, or safer, the client can delegate to the matching agent, and you can name one directly, for example
-"Ask the bootui-performance agent why start-up is slow", or in Claude Code mention `@agent-bootui:bootui-performance`.
-They never start from BootUI events or on page load.
+client. To make BootUI itself refuse every action during a review, start the application with `bootui.read-only=true`.
+Claude Code ends an agent after 40 turns, so the agents write their report before then. The agents recommend; you
+decide, and the main conversation applies the fixes. They act only on your request and never start from BootUI events
+or on page load.
+
+### Review first or ownership
+
+An agent works in one of two modes, and your request chooses it. Review first is the default. Ownership applies only
+when you grant it in words, for example "take ownership of the investigation" or "scans are fine"; naming an agent or a
+playbook does not grant it.
+
+| What the agent may do | Review first (default) | Ownership of the investigation |
+| --- | --- | --- |
+| Read BootUI evidence: panels, findings, metrics, traces, logs | Yes | Yes |
+| Run its playbook's scans (for example security, pentest, architecture) and captures (heap analysis, thread snapshots) | Lists them for your approval | Runs them, one at a time, and reports each one's coverage |
+| Send read-only GET requests to the application on localhost to reproduce a slow or failing route | Lists them for your approval | Sends them |
+| Run the vulnerability scan, which sends package coordinates to OSV.dev | Lists it for your approval | Runs it only if you also permit outbound lookups |
+| Send requests that change data; clear, pause, or resume recordings; switch sensors or low-footprint mode; probe methods | Lists them for your approval | Lists them for your approval |
+| Edit code, configuration, or build files | Never | Never |
+
+Ownership widens what the agent collects; it does not let the agent change anything. Applying the fixes is a separate
+grant to the main conversation, the skill's **Fix within scope**: name what it may edit, which tests to run, and
+whether it may restart the application. Without that grant, the main conversation shows you the plan and waits.
+
+### Calling an agent
+
+Ask in the main conversation of Claude Code or GitHub Copilot CLI. When the request is about an application with
+BootUI, the client can delegate to the matching agent; naming the agent makes the choice explicit.
+
+| You want | Example request |
+| --- | --- |
+| A checkup, review first | "Check the application at http://localhost:8080 and tell me what to fix first." |
+| A specific agent, review first | "Use the bootui-database agent: the orders page runs too many queries." |
+| Ownership with local scans | "Use the bootui-security agent and take ownership of the investigation: run the scans you need, no outbound lookups." |
+| Ownership including the vulnerability scan | "Use the bootui-security agent with ownership; outbound lookups to OSV.dev are fine." |
+| Ownership, then fixes | "Use the bootui-performance agent with ownership to find why start-up is slow, then apply its first fix: you may edit `application.properties`, run `./mvnw test`, and restart the application." |
+
+In Claude Code you can also mention an agent, for example `@agent-bootui:bootui-performance why is start-up slow?`, or
+run a whole session as one with `claude --agent bootui:bootui-operator`.
 
 ### Requirements and recommended setup
 
