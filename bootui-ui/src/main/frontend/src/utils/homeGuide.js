@@ -191,7 +191,7 @@ export const homeAgentGuide = {
       id: 'agent-playbooks',
       title: 'Choose an investigation guide',
       description:
-        'Six playbooks cover application checkups, databases, slow routes, errors, changed code and JVM performance.',
+        'Eight playbooks cover application checkups, databases, slow routes, errors, changed code, JVM performance, start-up time and security.',
       paragraphs: [
         'Give your agent a concrete goal and ask it to start with existing evidence. The playbooks guide an investigation and propose a plan; agree on the scope before allowing new scans, reproductions or code changes.'
       ],
@@ -205,7 +205,9 @@ export const homeAgentGuide = {
           description: 'Diagnose exceptions or errors behind successful responses.'
         },
         {title: 'Verify my changes', description: 'Check that changed code ran and had the intended effect.'},
-        {title: 'JVM performance and memory', description: 'Investigate CPU, GC, retention, hangs or thread growth.'}
+        {title: 'JVM performance and memory', description: 'Investigate CPU, GC, retention, hangs or thread growth.'},
+        {title: 'Start-up performance', description: 'Make start-up faster and measure the gain.'},
+        {title: 'Security review', description: 'Review security findings and their exposure.'}
       ],
       note: null,
       documentationLabel: 'Investigation playbook documentation',

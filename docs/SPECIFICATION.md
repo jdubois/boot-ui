@@ -302,7 +302,7 @@ and stops only the duplicate caller's spinner.
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Review the code**, and **Let your agent help**, each with a short
 explanation. The three diagnostic guides progressively reveal topics, then destinations, covering every panel with
-intentional duplicates. The agent guide explains the existing consumer skill and six investigation playbooks locally,
+intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
 MCP Server and Command Line without starting an agent or installing or enabling tools.

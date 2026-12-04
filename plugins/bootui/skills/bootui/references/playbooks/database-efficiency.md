@@ -9,6 +9,8 @@ Load the [shared contract](README.md); the goal is confirmed application fixes, 
 
 Confirm the relevant datasource, ORM/client, capture state, representative data/request, source, and authorization.
 WebFlux R2DBC-only and Quarkus reactive-client-only SQL are not JDBC capture. Mixed clients give partial evidence.
+SQL capture sees the datasources BootUI wraps; a connection opened another way (for example `DriverManager`) or SQL
+from another process is not captured. Look for both in the source and name them under Coverage.
 Do not install JDBC or enable statistics just to populate diagnostics. Ask before changing capture or statistics.
 
 ## Investigation

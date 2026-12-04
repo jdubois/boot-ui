@@ -11,6 +11,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
+- **BootUI agents** ship with the plugin for Claude Code and GitHub Copilot CLI: `bootui-operator`,
+  `bootui-performance`, `bootui-database`, and `bootui-security` investigate a running application and return evidence with a ranked plan.
+  They lack the clients' built-in edit and web tools; shell access and actions are limited by instruction. They share one set of rules in the skill ([AI agents](docs/AI-AGENTS.md)).
+- **Start-up performance playbook** measures start-up honestly and ranks options cheapest first, from configuration
+  (unpacked classpath, JDK AOT cache, TLD scan limits) to Spring AOT, CRaC, and GraalVM native image; the application
+  checkup now includes a start-up step ([AI agents](docs/AI-AGENTS.md#application-improvement-playbooks)).
+- **Security review playbook** ranks Security advisor, pentest, and dependency findings by real exposure and keeps
+  every scan behind approval or a scope the user delegates ([AI agents](docs/AI-AGENTS.md#application-improvement-playbooks)).
 
 ## [2.6.0] - 2026-11-27
 
