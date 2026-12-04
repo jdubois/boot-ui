@@ -487,8 +487,25 @@ class HibernateSchemaBridgeTests {
         MappedColumnFacts statusCol = column(factsFor(Columns.class), "status");
         assertThat(statusCol.maxEnumConstantName()).isEqualTo("SHIPPED");
         assertThat(statusCol.maxEnumConstantLength()).isEqualTo(7);
+        assertThat(statusCol.enumeratedValue()).isFalse();
         assertThat(column(factsFor(EnumColumns.class), "ordinal_status").maxEnumConstantLength())
                 .isNull();
+
+        MappedColumnFacts codedCol = column(factsFor(EnumColumns.class), "coded_status");
+        assertThat(codedCol.enumeratedValue()).isTrue();
+        assertThat(codedCol.enumValueUnreadable()).isFalse();
+        assertThat(codedCol.maxEnumConstantLength()).isEqualTo(1);
+    }
+
+    @Test
+    void enumeratedValueInaccessibleUnderJpmsMarksColumnUnreadableWithoutThrowing() throws NoSuchFieldException {
+        HibernateAttributeModel attribute =
+                HibernateAttributeModel.from(EnumColumns.class.getDeclaredField("codedStatus"));
+        HibernateSchemaBridge.EnumStringFacts unreadable =
+                HibernateSchemaBridge.readEnumStringFacts(attribute, (field, target) -> false);
+        assertThat(unreadable.enumeratedValue()).isTrue();
+        assertThat(unreadable.unreadable()).isTrue();
+        assertThat(unreadable.maxConstantLength()).isNull();
     }
 
     @Test

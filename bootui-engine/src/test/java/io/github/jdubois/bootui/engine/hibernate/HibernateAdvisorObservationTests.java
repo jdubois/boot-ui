@@ -416,7 +416,7 @@ class HibernateAdvisorObservationTests {
             HibernateReport report = scanner(
                             List.of(unit(
                                     "orders",
-                                    batch == null ? HibernateFactorySettings.unknown() : settings(batch),
+                                    batch == null ? withoutBatchSize(settings(0)) : settings(batch),
                                     List.of())),
                             List.of(),
                             List.of(
@@ -439,6 +439,46 @@ class HibernateAdvisorObservationTests {
                         .containsExactly("HIB-ID-006");
             }
         }
+        // When dialect sequence support is also unknown, HIB-ID-001 skips rather than guessing MySQL vs PostgreSQL.
+        HibernateReport unknownDialect = scanner(
+                        List.of(unit("orders", HibernateFactorySettings.unknown(), List.of())),
+                        List.of(),
+                        List.of(
+                                new IdentityIdentifierRule(),
+                                new IdentityDisablesBatchingRule(),
+                                new JdbcBatchSizeRule()))
+                .scan();
+        assertThat(unknownDialect.scan().status()).isEqualTo("PARTIAL");
+        assertThat(unknownDialect.results()).isEmpty();
+    }
+
+    private static HibernateFactorySettings withoutBatchSize(HibernateFactorySettings s) {
+        return new HibernateFactorySettings(
+                null,
+                s.defaultBatchFetchSize(),
+                s.orderInserts(),
+                s.orderUpdates(),
+                s.secondLevelCache(),
+                s.queryCache(),
+                s.paginationGuard(),
+                s.statisticsEnabled(),
+                s.regionFactory(),
+                s.connectionProvider(),
+                s.schemaAction(),
+                s.lazyLoadOutsideTransaction(),
+                s.inClausePadding(),
+                s.slowQueryThreshold(),
+                s.showSql(),
+                s.formatSql(),
+                s.sqlComments(),
+                s.jdbcTimeZoneConfigured(),
+                s.jdbcFetchSize(),
+                s.oracle(),
+                s.postgresql(),
+                s.providerDisablesAutoCommit(),
+                s.transactionMode(),
+                s.supportsSequences(),
+                s.explicitStandardDialect());
     }
 
     @Test
@@ -1093,7 +1133,7 @@ class HibernateAdvisorObservationTests {
 
     @Test
     void retiredIdsAreNotRegisteredOrReported() {
-        assertThat(HibernateRuleRegistry.activeRules()).hasSize(78);
+        assertThat(HibernateRuleRegistry.activeRules()).hasSize(80);
         assertThat(HibernateRuleRegistry.RETIRED_RULE_IDS).containsExactlyInAnyOrder(RETIRED_IDS);
         assertThat(HibernateRuleRegistry.activeRules())
                 .extracting(rule -> rule.definition().id())

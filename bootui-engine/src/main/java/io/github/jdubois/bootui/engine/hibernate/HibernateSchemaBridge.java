@@ -1,11 +1,14 @@
 package io.github.jdubois.bootui.engine.hibernate;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
 
 /**
  * Framework-neutral bridge from the Hibernate metamodel ({@link HibernateEntityModel}) to the small, public,
@@ -290,29 +293,16 @@ public final class HibernateSchemaBridge {
         Integer declaredLength = declaredLength(attribute, column);
         Integer declaredPrecision = declaredPrecision(attribute, column);
         Integer declaredScale = declaredPrecision == null ? null : attribute.annotationIntValue(column, "scale");
-        boolean ambiguousType = attribute.hasConvertAnnotation()
+        boolean explicitOverride = attribute.hasConvertAnnotation()
                 || attribute.annotations().stream().anyMatch(HibernateSchemaBridge::changesColumnRepresentation)
                 || hasClassConversion(entityType)
                 || annotationString(column, "columnDefinition") != null
-                || ambiguousEnum(attribute)
                 || attribute.isLob();
+        boolean ambiguousType = explicitOverride || ambiguousEnum(attribute);
         String tableName = attribute.annotationStringValue(column, "table");
-        String maxEnumConstantName = null;
-        Integer maxEnumConstantLength = null;
-        if (!ambiguousType && attribute.isEnumAttribute() && attribute.rawType() != null) {
-            Object[] constants = attribute.rawType().getEnumConstants();
-            if (constants != null) {
-                for (Object constant : constants) {
-                    if (constant instanceof Enum<?> enumConstant) {
-                        String constantName = enumConstant.name();
-                        if (maxEnumConstantLength == null || constantName.length() > maxEnumConstantLength) {
-                            maxEnumConstantName = constantName;
-                            maxEnumConstantLength = constantName.length();
-                        }
-                    }
-                }
-            }
-        }
+        EnumStringFacts enumFacts = explicitOverride
+                ? EnumStringFacts.NONE
+                : readEnumStringFacts(attribute, HibernateSchemaBridge::canReadField);
         columns.add(new MappedColumnFacts(
                 attribute.description(),
                 columnName,
@@ -326,8 +316,10 @@ public final class HibernateSchemaBridge {
                 declaredPrecision,
                 declaredScale,
                 identityGenerated(attribute),
-                maxEnumConstantName,
-                maxEnumConstantLength));
+                enumFacts.maxConstantName(),
+                enumFacts.maxConstantLength(),
+                enumFacts.enumeratedValue(),
+                enumFacts.unreadable()));
         if (Boolean.TRUE.equals(attribute.annotationBooleanValue(column, "unique"))) {
             uniqueConstraints.add(new MappedUniqueConstraintFacts(
                     attribute.description(), List.of(columnName), blankToNull(tableName)));
@@ -347,6 +339,99 @@ public final class HibernateSchemaBridge {
         return enumerated == null
                 || !"STRING".equals(attribute.annotationValueName(enumerated, "value"))
                 || HibernateRuleModelSupport.hasEnumeratedValue(attribute);
+    }
+
+    record EnumStringFacts(
+            String maxConstantName, Integer maxConstantLength, boolean enumeratedValue, boolean unreadable) {
+        static final EnumStringFacts NONE = new EnumStringFacts(null, null, false, false);
+        static final EnumStringFacts UNREADABLE = new EnumStringFacts(null, null, true, true);
+    }
+
+    static EnumStringFacts readEnumStringFacts(
+            HibernateAttributeModel attribute, BiPredicate<Field, Object> accessibilityProbe) {
+        if (!attribute.isEnumAttribute() || attribute.rawType() == null) {
+            return EnumStringFacts.NONE;
+        }
+        List<Field> enumeratedValueFields = new ArrayList<>();
+        for (Field field : attribute.rawType().getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            for (Annotation annotation : field.getAnnotations()) {
+                if ("jakarta.persistence.EnumeratedValue"
+                        .equals(annotation.annotationType().getName())) {
+                    enumeratedValueFields.add(field);
+                    break;
+                }
+            }
+        }
+        Annotation enumerated = attribute.enumeratedAnnotation();
+        if (enumeratedValueFields.isEmpty()) {
+            if (enumerated == null || !"STRING".equals(attribute.annotationValueName(enumerated, "value"))) {
+                return EnumStringFacts.NONE;
+            }
+            Object[] constants = attribute.rawType().getEnumConstants();
+            if (constants == null) {
+                return EnumStringFacts.NONE;
+            }
+            String maxName = null;
+            Integer maxLength = null;
+            for (Object constant : constants) {
+                if (constant instanceof Enum<?> enumConstant) {
+                    String constantName = enumConstant.name();
+                    if (maxLength == null || constantName.length() > maxLength) {
+                        maxName = constantName;
+                        maxLength = constantName.length();
+                    }
+                }
+            }
+            return new EnumStringFacts(maxName, maxLength, false, false);
+        }
+        if (enumerated != null && "ORDINAL".equals(attribute.annotationValueName(enumerated, "value"))) {
+            return EnumStringFacts.NONE;
+        }
+        if (enumeratedValueFields.size() > 1) {
+            return EnumStringFacts.UNREADABLE;
+        }
+        Field valueField = enumeratedValueFields.get(0);
+        if (valueField.getType() != String.class) {
+            return EnumStringFacts.NONE;
+        }
+        Object[] constants = attribute.rawType().getEnumConstants();
+        if (constants == null || constants.length == 0) {
+            return EnumStringFacts.NONE;
+        }
+        if (!accessibilityProbe.test(valueField, constants[0])) {
+            return EnumStringFacts.UNREADABLE;
+        }
+        String maxName = null;
+        Integer maxLength = null;
+        try {
+            for (Object constant : constants) {
+                if (!(constant instanceof Enum<?> enumConstant)) {
+                    continue;
+                }
+                Object rawValue = valueField.get(constant);
+                if (!(rawValue instanceof String stringValue)) {
+                    return EnumStringFacts.UNREADABLE;
+                }
+                if (maxLength == null || stringValue.length() > maxLength) {
+                    maxName = enumConstant.name();
+                    maxLength = stringValue.length();
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return EnumStringFacts.UNREADABLE;
+        }
+        return new EnumStringFacts(maxName, maxLength, true, false);
+    }
+
+    private static boolean canReadField(Field field, Object target) {
+        try {
+            return field.canAccess(target) || field.trySetAccessible();
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     private static String blankToNull(String value) {
@@ -1175,7 +1260,43 @@ public final class HibernateSchemaBridge {
             Integer declaredScale,
             boolean identityGenerated,
             String maxEnumConstantName,
-            Integer maxEnumConstantLength) {
+            Integer maxEnumConstantLength,
+            boolean enumeratedValue,
+            boolean enumValueUnreadable) {
+
+        public MappedColumnFacts(
+                String attributeDescription,
+                String columnName,
+                Boolean nullable,
+                String javaTypeSimpleName,
+                Integer declaredLength,
+                boolean lob,
+                boolean ambiguousType,
+                boolean identifier,
+                String tableName,
+                Integer declaredPrecision,
+                Integer declaredScale,
+                boolean identityGenerated,
+                String maxEnumConstantName,
+                Integer maxEnumConstantLength) {
+            this(
+                    attributeDescription,
+                    columnName,
+                    nullable,
+                    javaTypeSimpleName,
+                    declaredLength,
+                    lob,
+                    ambiguousType,
+                    identifier,
+                    tableName,
+                    declaredPrecision,
+                    declaredScale,
+                    identityGenerated,
+                    maxEnumConstantName,
+                    maxEnumConstantLength,
+                    false,
+                    false);
+        }
 
         public MappedColumnFacts(
                 String attributeDescription,

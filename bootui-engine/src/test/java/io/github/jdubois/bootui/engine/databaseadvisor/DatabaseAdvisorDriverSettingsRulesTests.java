@@ -530,6 +530,7 @@ class DatabaseAdvisorDriverSettingsRulesTests {
         DatabaseAdvisorRuleResultDto zero = socketTimeout.evaluate(pg(pgjdbc(urlSettings("socketTimeout", "0"))));
         assertThat(zero.status()).isEqualTo("VIOLATION");
         assertThat(zero.sampleViolations().get(0)).contains("is 0 in the JDBC URL", "unit: seconds");
+        assertThat(zero.recommendation()).contains("tcpKeepAlive=true");
     }
 
     @Test

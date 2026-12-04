@@ -44,7 +44,6 @@ class QuarkusAppScannerTest {
             "QA-CFG-007",
             "QA-PROD-002",
             "QA-PROD-003",
-            "QA-DB-002",
             "QA-WEB-001",
             "QA-WEB-003",
             "QA-WEB-004",
@@ -166,6 +165,29 @@ class QuarkusAppScannerTest {
             return this;
         }
 
+        Snap transactionalEventLoopMethods(String... methods) {
+            metadata = new QuarkusAppMetadata(
+                    true,
+                    4,
+                    2,
+                    0,
+                    0,
+                    8,
+                    true,
+                    true,
+                    false,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(methods));
+            return this;
+        }
+
         Snap metadataProblem(String rule) {
             metadata = new QuarkusAppMetadata(
                     metadata.available(),
@@ -184,7 +206,8 @@ class QuarkusAppScannerTest {
                     metadata.unproxyableNormalScopedBeans(),
                     metadata.defaultPackageBeans(),
                     metadata.reactiveVirtualThreadMethods(),
-                    metadata.virtualThreadMethods());
+                    metadata.virtualThreadMethods(),
+                    metadata.transactionalEventLoopMethods());
             return this;
         }
 
@@ -352,7 +375,7 @@ class QuarkusAppScannerTest {
     }
 
     @Test
-    void auditedCatalogKeepsTwentyThreeIdentifiersAndRetiresEightWithoutReuse() {
+    void auditedCatalogKeepsTwentyThreeIdentifiersAndRetiresNineWithoutReuse() {
         assertThat(QuarkusAppChecks.RETIRED_RULES)
                 .containsExactlyInAnyOrder(
                         "QA-CDI-001",
@@ -362,6 +385,7 @@ class QuarkusAppScannerTest {
                         "QA-PROD-001",
                         "QA-PROF-001",
                         "QA-DB-001",
+                        "QA-DB-002",
                         "QA-WEB-002");
         assertThat(QuarkusAppChecks.ruleIds())
                 .containsExactly(
@@ -379,7 +403,6 @@ class QuarkusAppScannerTest {
                         "QA-CFG-007",
                         "QA-PROD-002",
                         "QA-PROD-003",
-                        "QA-DB-002",
                         "QA-WEB-001",
                         "QA-WEB-003",
                         "QA-WEB-004",
@@ -387,11 +410,12 @@ class QuarkusAppScannerTest {
                         "QA-PERF-002",
                         "QA-PERF-003",
                         "QA-PERF-004",
-                        "QA-PERF-005");
+                        "QA-PERF-005",
+                        "QA-PERF-006");
         assertThat(QuarkusAppChecks.ruleCount()).isEqualTo(23);
         Set<String> audited = new HashSet<>(QuarkusAppChecks.ruleIds());
         audited.addAll(RETIRED_RULES);
-        assertThat(audited).hasSize(31);
+        assertThat(audited).hasSize(32);
         assertThat(QuarkusAppChecks.ruleIds()).doesNotContainAnyElementsOf(RETIRED_RULES);
     }
 
@@ -494,8 +518,6 @@ class QuarkusAppScannerTest {
         "QA-PROD-002,drop,CRITICAL",
         "QA-PROD-002,drop-and-create,CRITICAL",
         "QA-PROD-003,in-memory,MEDIUM",
-        "QA-DB-002,pooling-disabled,MEDIUM",
-        "QA-DB-002,validation-disabled,MEDIUM",
         "QA-WEB-001,default-disabled,INFO",
         "QA-WEB-003,connect-zero,MEDIUM",
         "QA-WEB-003,read-zero,MEDIUM",
@@ -532,7 +554,6 @@ class QuarkusAppScannerTest {
         "QA-PROD-002,none",
         "QA-PROD-002,validate",
         "QA-PROD-003,persistent-or-unclassified",
-        "QA-DB-002,enabled",
         "QA-WEB-001,enabled",
         "QA-WEB-001,disabled",
         "QA-WEB-003,positive",
@@ -559,7 +580,6 @@ class QuarkusAppScannerTest {
                 "QA-CFG-007",
                 "QA-PROD-002",
                 "QA-PROD-003",
-                "QA-DB-002",
                 "QA-WEB-001",
                 "QA-WEB-003",
                 "QA-WEB-004",
@@ -683,6 +703,34 @@ class QuarkusAppScannerTest {
 
         jdk21Vt.runtimeJdk = 24;
         assertThat(find(scan(jdk21Vt), "QA-PERF-004")).isNull();
+
+        Snap txEventLoop = new Snap().transactionalEventLoopMethods("com.example.OrderResource#create()");
+        SpringRuleResultDto txFinding = find(scan(txEventLoop), "QA-PERF-006");
+        assertThat(txFinding.severity()).isEqualTo("HIGH");
+        assertThat(txFinding.category()).isEqualTo("Performance");
+        assertThat(txFinding.sampleViolations()).containsExactly("com.example.OrderResource#create()");
+
+        Snap txWithoutImperativeDb = new Snap();
+        txWithoutImperativeDb.metadata = new QuarkusAppMetadata(
+                true,
+                4,
+                2,
+                0,
+                0,
+                8,
+                false,
+                false,
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of("com.example.ReactiveResource#get()"));
+        assertThat(find(scan(txWithoutImperativeDb), "QA-PERF-006")).isNull();
     }
 
     @ParameterizedTest
@@ -715,7 +763,7 @@ class QuarkusAppScannerTest {
         snap.metadata = QuarkusAppMetadata.unavailable();
         SpringReport report = scan(snap);
         assertThat(find(report, "QA-CFG-002")).isNotNull();
-        assertThat(report.rulesEvaluated()).isEqualTo(15);
+        assertThat(report.rulesEvaluated()).isEqualTo(14);
         assertThat(report.componentsAnalyzed()).isZero();
         assertThat(report.analysisErrors())
                 .extracting(SpringRuleResultDto::id)
@@ -727,7 +775,8 @@ class QuarkusAppScannerTest {
                         "QA-CDI-006",
                         "QA-PERF-002",
                         "QA-PERF-003",
-                        "QA-PERF-004");
+                        "QA-PERF-004",
+                        "QA-PERF-006");
         assertThat(report.scan().status()).isEqualTo("PARTIAL");
         assertThat(report.inspected()).noneMatch(text -> text.contains("0 registered REST endpoints"));
     }
@@ -738,7 +787,7 @@ class QuarkusAppScannerTest {
         snap.metadata = QuarkusAppMetadata.unavailable();
         snap.runtimeJdk = 24;
         SpringReport report = scan(snap);
-        assertThat(report.rulesEvaluated()).isEqualTo(17);
+        assertThat(report.rulesEvaluated()).isEqualTo(16);
         assertThat(report.analysisErrors())
                 .extracting(SpringRuleResultDto::id)
                 .doesNotContain("QA-PERF-002", "QA-PERF-004");
@@ -771,7 +820,8 @@ class QuarkusAppScannerTest {
                 "QA-CDI-006",
                 "QA-PERF-002",
                 "QA-PERF-003",
-                "QA-PERF-004"
+                "QA-PERF-004",
+                "QA-PERF-006"
             })
     void partialMetadataProblemsPreserveConcreteFindingsAndExcludeIncompleteEvaluation(String id) {
         Snap snap =
@@ -779,6 +829,7 @@ class QuarkusAppScannerTest {
                     case "QA-PERF-002" -> new Snap().methods("Resource#get()");
                     case "QA-PERF-003" -> new Snap().reactiveVirtualMethods("Resource#reactiveGet()");
                     case "QA-PERF-004" -> new Snap().virtualThreadMethods("Resource#get()");
+                    case "QA-PERF-006" -> new Snap().transactionalEventLoopMethods("Resource#reactiveTx()");
                     case "QA-CDI-005" -> new Snap().unproxyableBeans("com.example.SealedBean");
                     case "QA-CDI-006" -> new Snap().defaultPackageBeans("DefaultBean");
                     default ->
@@ -816,7 +867,7 @@ class QuarkusAppScannerTest {
         Snap snap = new Snap();
         snap.evaluated.clear();
         SpringReport report = scan(snap);
-        assertThat(report.rulesEvaluated()).isEqualTo(8);
+        assertThat(report.rulesEvaluated()).isEqualTo(9);
         assertThat(report.analysisErrors())
                 .extracting(SpringRuleResultDto::id)
                 .containsExactlyInAnyOrderElementsOf(CONFIG_RULES);
@@ -843,25 +894,38 @@ class QuarkusAppScannerTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "Application declaration collection reached its safety limit.|declaration collection reached its safety limit",
+                "Application declaration collection reached its safety limit.|declaration collection reached its"
+                        + " safety limit",
                 "Application declaration metadata could not be resolved.|declaration metadata could not be resolved",
-                "Application declaration resource is invalid or unreadable.|declaration resource is invalid or unreadable",
-                "Configuration name discovery reached its inspection limit.|Configuration discovery reached an inspection limit",
-                "A configuration name could not be inspected within the name limit.|Configuration discovery reached an inspection limit",
-                "Production source discovery reached its inspection limit.|Configuration discovery reached an inspection limit",
-                "REST client discovery reached its inspection limit.|REST client discovery reached its inspection limit",
+                "Application declaration resource is invalid or unreadable.|declaration resource is invalid or"
+                        + " unreadable",
+                "Configuration name discovery reached its inspection limit.|Configuration discovery reached an"
+                        + " inspection limit",
+                "A configuration name could not be inspected within the name limit.|Configuration discovery reached an"
+                        + " inspection limit",
+                "Production source discovery reached its inspection limit.|Configuration discovery reached an"
+                        + " inspection limit",
+                "REST client discovery reached its inspection limit.|REST client discovery reached its inspection"
+                        + " limit",
                 "ORM and JDBC capability evidence is unavailable.|ORM or JDBC capability evidence is unavailable",
                 "REST client registration evidence is unavailable.|REST client registration evidence is unavailable",
-                "Required configuration evidence could not be read or converted.|configuration evidence could not be completely read or converted",
+                "Required configuration evidence could not be read or converted.|configuration evidence could not be"
+                        + " completely read or converted",
                 "A schema action could not be classified safely.|configuration value could not be classified safely",
                 "The logging level could not be classified safely.|configuration value could not be classified safely",
                 "The shutdown duration is invalid.|configuration value could not be classified safely",
-                "A managed REST client timer could not be classified safely.|configuration value could not be classified safely",
-                "An ArC validation setting could not be classified safely.|configuration value could not be classified safely",
-                "A worker thread pool setting could not be classified safely.|configuration value could not be classified safely",
-                "A configuration validation or logging setting could not be classified safely.|configuration value could not be classified safely",
-                "An Agroal pool setting could not be classified safely.|configuration value could not be classified safely",
-                "An HTTP limit setting could not be classified safely.|configuration value could not be classified safely"
+                "A managed REST client timer could not be classified safely.|configuration value could not be"
+                        + " classified safely",
+                "An ArC validation setting could not be classified safely.|configuration value could not be classified"
+                        + " safely",
+                "A worker thread pool setting could not be classified safely.|configuration value could not be"
+                        + " classified safely",
+                "A configuration validation or logging setting could not be classified safely.|configuration value"
+                        + " could not be classified safely",
+                "An Agroal pool setting could not be classified safely.|configuration value could not be classified"
+                        + " safely",
+                "An HTTP limit setting could not be classified safely.|configuration value could not be classified"
+                        + " safely"
             })
     void recognizedProblemMessagesBecomeFixedActionableExplanations(String message, String expected) {
         Snap snap = new Snap();

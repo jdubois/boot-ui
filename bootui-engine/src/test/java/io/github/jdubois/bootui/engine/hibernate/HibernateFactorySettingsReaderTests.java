@@ -103,6 +103,44 @@ class HibernateFactorySettingsReaderTests {
                 .containsExactlyElementsOf(readable ? List.of() : List.of("HIB-CONFIG-002"));
     }
 
+    @Test
+    void sequenceSupportAndExplicitStandardDialectAreReadFromFactoryBoundary() {
+        List<HibernateObservationDiagnostic> mysqlDiagnostics = new ArrayList<>();
+        HibernateFactorySettings mysql = HibernateFactorySettingsReader.read(
+                new DialectFactory(
+                        new FakeJdbcServices(new FakeDialect(new FakeSequenceSupport(false))),
+                        Map.of("hibernate.dialect", "org.hibernate.dialect.MySQLDialect")),
+                "orders",
+                mysqlDiagnostics);
+        assertThat(mysql.supportsSequences()).isFalse();
+        assertThat(mysql.explicitStandardDialect()).isTrue();
+
+        HibernateFactorySettings mariadbOffline = HibernateFactorySettingsReader.read(
+                new DialectFactory(
+                        new FakeJdbcServices(new FakeDialect(new FakeSequenceSupport(true))),
+                        Map.of(
+                                "hibernate.dialect",
+                                "org.hibernate.dialect.MariaDBDialect",
+                                "hibernate.boot.allow_jdbc_metadata_access",
+                                "false")),
+                "orders",
+                new ArrayList<>());
+        assertThat(mariadbOffline.supportsSequences()).isTrue();
+        assertThat(mariadbOffline.explicitStandardDialect()).isFalse();
+
+        HibernateFactorySettings customDialect = HibernateFactorySettingsReader.read(
+                new DialectFactory(
+                        new FakeJdbcServices(null), Map.of("hibernate.dialect", "com.example.CustomDialect")),
+                "orders",
+                new ArrayList<>());
+        assertThat(customDialect.supportsSequences()).isNull();
+        assertThat(customDialect.explicitStandardDialect()).isFalse();
+
+        HibernateFactorySettings unavailableProps = HibernateFactorySettingsReader.read(
+                new SettingsFactory(HibernateFactorySettingsReaderTests::unavailable), "orders", new ArrayList<>());
+        assertThat(unavailableProps.explicitStandardDialect()).isNull();
+    }
+
     private static HibernatePersistenceUnitObservation unit(String label, Supplier<?> properties) {
         return new HibernatePersistenceUnitObservation(
                 label,
@@ -130,6 +168,34 @@ class HibernateFactorySettingsReaderTests {
     public record SettingsFactory(Supplier<?> properties) {
         public Object getProperties() {
             return properties.get();
+        }
+    }
+
+    public record DialectFactory(Object jdbcServices, Map<?, ?> properties) {
+        public Object getJdbcServices() {
+            return jdbcServices;
+        }
+
+        public Object getProperties() {
+            return properties;
+        }
+    }
+
+    public record FakeJdbcServices(Object dialect) {
+        public Object getDialect() {
+            return dialect;
+        }
+    }
+
+    public record FakeDialect(Object sequenceSupport) {
+        public Object getSequenceSupport() {
+            return sequenceSupport;
+        }
+    }
+
+    public record FakeSequenceSupport(boolean supports) {
+        public boolean supportsSequences() {
+            return supports;
         }
     }
 

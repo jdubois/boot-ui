@@ -233,12 +233,21 @@ class RestApiScannerTests {
     }
 
     @Test
-    void springdocFlagLeavesRetiredDocumentationRulesSkipped() {
-        RestApiReport report = scanner(List.of(FIXTURES), true).scan();
+    void retiredRulesAreRemovedFromScanResultsAndDetailReadsRejectRetiredIdsAsUnknown() {
+        RestApiScanner scanner = scanner(List.of(FIXTURES), true);
+        RestApiReport report = scanner.scan();
 
+        assertThat(report.rulesEvaluated()).isEqualTo(53);
         assertThat(report.results())
                 .extracting(RestApiRuleResultDto::id)
-                .doesNotContain("RAPI-DOC-001", "RAPI-DOC-002", "RAPI-DOC-003");
+                .doesNotContainAnyElementsOf(RestApiRuleRegistry.RETIRED_RULE_IDS);
+        String scanId = report.violationDetails().scanId();
+        for (String retiredId : RestApiRuleRegistry.RETIRED_RULE_IDS) {
+            assertThatThrownBy(() -> scanner.ruleViolations(retiredId, scanId, 0, 10))
+                    .hasMessageContaining("Unknown advisor rule");
+        }
+        assertThatThrownBy(() -> scanner.ruleViolations("RAPI-VALID-001", scanId, 0, 10))
+                .hasMessageContaining("no findings in the current scan");
     }
 
     @Test
@@ -388,7 +397,7 @@ class RestApiScannerTests {
                 }
                 throw new IllegalStateException(SENSITIVE_FAILURE);
             };
-            RestApiRule dependent = featureFailure ? new EndpointsAreDocumentedRule() : new ApiIsVersionedRule();
+            RestApiRule dependent = featureFailure ? openApiDependentRule() : new ApiIsVersionedRule();
             RestApiScanner scanner = fixtureScanner(
                     featureFailure ? unavailable : () -> false,
                     featureFailure ? () -> false : unavailable,
@@ -474,18 +483,32 @@ class RestApiScannerTests {
     }
 
     @Test
-    void intentionalUnsupportedAndRetiredRulesDoNotMakeACompleteScanPartial() {
+    void intentionalUnsupportedFrameworkRulesDoNotMakeACompleteScanPartial() {
         RestApiScanner scanner = fixtureScanner(
                 () -> false,
                 () -> false,
                 List.of(
                         rule("RAPI-TEST-002", definition -> RestApiRuleSupport.skipped(definition, "Not applicable")),
-                        new MutatingItemMethodsTargetResourceRule(),
+                        new SingleRequestBodyRule(),
                         findingRule()));
 
         RestApiReport report = scanner.scan();
         assertThat(report.scan().status()).isEqualTo("SCANNED");
         assertThat(report.results()).extracting(RestApiRuleResultDto::id).containsExactly("RAPI-TEST-001");
+    }
+
+    private static RestApiRule openApiDependentRule() {
+        return new AbstractRestApiRule(new RestApiRuleDefinition(
+                "RAPI-TEST-OPENAPI", "OpenAPI dependent", RestApiCategory.ERROR_HANDLING, "INFO", "Test", "n/a", "")) {
+            @Override
+            RestApiRuleResultDto doEvaluate(RestApiContext context) {
+                if (!context.evidence().openApiKnown()) {
+                    return missingEvidence(context, "Required framework evidence could not be read.");
+                }
+                context.evidence().markApplicable();
+                return RestApiRuleSupport.pass(definition());
+            }
+        };
     }
 
     @Test

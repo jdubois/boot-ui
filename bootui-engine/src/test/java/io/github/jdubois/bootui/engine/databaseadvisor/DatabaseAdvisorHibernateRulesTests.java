@@ -2168,6 +2168,65 @@ class DatabaseAdvisorHibernateRulesTests {
                         .status())
                 .isEqualTo(SKIPPED);
         assertThat(unboundedContext.evaluationDiagnostics()).isEmpty();
+
+        // @EnumeratedValue String longer than physical VARCHAR(16) is caught even when ambiguousType=true
+        MappedColumnFacts enumeratedValueTooLong = new MappedColumnFacts(
+                "com.example.Order#codedStatus",
+                "status",
+                false,
+                "CodedStatus",
+                null,
+                false,
+                true,
+                false,
+                null,
+                null,
+                null,
+                false,
+                "ARCHIVED",
+                28,
+                true,
+                false);
+        MappedEntityFacts enumeratedValueEntity = new MappedEntityFacts(
+                "com.example.Order", "orders", null, null, List.of(), List.of(enumeratedValueTooLong), List.of());
+        DatabaseAdvisorRuleResultDto enumeratedValueViolation = new HibernateEnumValueLengthMismatchRule()
+                .evaluate(hibernateContext(
+                        schema("ds", Dialect.POSTGRESQL, List.of(narrowColumn)), enumeratedValueEntity));
+        assertThat(enumeratedValueViolation.status()).isEqualTo(VIOLATION);
+        assertThat(enumeratedValueViolation.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("uses @EnumeratedValue String on constant ARCHIVED (length 28)", "varchar(16)");
+
+        // JPMS-inaccessible @EnumeratedValue String falls back cleanly to SKIPPED with coverage diagnostic
+        MappedColumnFacts unreadableEnumeratedValue = new MappedColumnFacts(
+                "com.example.Order#codedStatus",
+                "status",
+                false,
+                "CodedStatus",
+                null,
+                false,
+                true,
+                false,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                true,
+                true);
+        MappedEntityFacts unreadableEntity = new MappedEntityFacts(
+                "com.example.Order", "orders", null, null, List.of(), List.of(unreadableEnumeratedValue), List.of());
+        DatabaseAdvisorContext unreadableContext =
+                hibernateContext(schema("ds", Dialect.POSTGRESQL, List.of(narrowColumn)), unreadableEntity);
+        assertThat(new HibernateEnumValueLengthMismatchRule()
+                        .evaluate(unreadableContext)
+                        .status())
+                .isEqualTo(SKIPPED);
+        assertThat(unreadableContext.evaluationDiagnostics())
+                .anySatisfy(diag ->
+                        assertThat(diag.message()).contains("@EnumeratedValue String values could not be read"));
     }
 
     // --- DB-HIB-014: declared @SequenceGenerator missing from observed sequence inventory ---

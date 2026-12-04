@@ -128,6 +128,60 @@ final class ReactiveWeakBcryptStrengthRule extends AbstractReactiveSecurityRule 
     }
 }
 
+final class ReactiveDefaultInMemoryUserRule extends AbstractReactiveSecurityRule {
+
+    ReactiveDefaultInMemoryUserRule() {
+        super(new ReactiveSecurityRuleDefinition(
+                "SEC-RXF-AUTH-004",
+                "Review the Boot property-backed reactive default account",
+                ReactiveSecurityCategory.AUTHENTICATION,
+                "MEDIUM",
+                "Detects an active Boot-created MapReactiveUserDetailsService account with an explicitly configured spring.security.user.password.",
+                "Replace the single property-based user with a real ReactiveUserDetailsService or external identity provider for anything beyond local demos.",
+                "https://docs.spring.io/spring-boot/reference/web/spring-security.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        if (!context.applies(context.generatedUserDetailsServicePresent())
+                || !context.environment().securityUserPasswordConfigured()) {
+            return pass();
+        }
+        return violation(
+                context,
+                List.of(
+                        "spring.security.user.* defines a static in-memory reactive account; not suitable for shared or production use."));
+    }
+}
+
+final class ReactiveGeneratedUserInProductionRule extends AbstractReactiveSecurityRule {
+
+    ReactiveGeneratedUserInProductionRule() {
+        super(new ReactiveSecurityRuleDefinition(
+                "SEC-RXF-AUTH-005",
+                "Do not run production on Spring Boot's auto-generated reactive default user",
+                ReactiveSecurityCategory.AUTHENTICATION,
+                "HIGH",
+                "Detects Spring Boot's auto-configured MapReactiveUserDetailsService attached to an active reactive authentication manager with no explicit user password in production. A username-only override still leaves the generated password.",
+                "Register a real ReactiveUserDetailsService, ReactiveAuthenticationManager, or external identity provider before running in production; do not rely on the console-logged generated password.",
+                "https://docs.spring.io/spring-boot/reference/web/spring-security.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        if (!context.applies(context.generatedUserDetailsServicePresent() && context.isProductionProfileActive())) {
+            return pass();
+        }
+        if (context.environment().securityUserPasswordConfigured()) {
+            return pass();
+        }
+        return violation(
+                context,
+                List.of(
+                        "Spring Boot's auto-generated default reactive user/password (MapReactiveUserDetailsService) is active while a production profile is running, with no explicit spring.security.user.password."));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Authorization
 // ---------------------------------------------------------------------------
@@ -189,6 +243,48 @@ final class ReactiveCatchAllOrderRule extends AbstractReactiveSecurityRule {
             return skipped("Chain matcher structure or order is not fully known.");
         }
         return violation(context, details);
+    }
+}
+
+final class ReactiveAuthorizationRuleShadowedRule extends AbstractReactiveSecurityRule {
+
+    ReactiveAuthorizationRuleShadowedRule() {
+        super(
+                new ReactiveSecurityRuleDefinition(
+                        "SEC-RXF-AUTHZ-006",
+                        "Broader authorizeExchange matchers should not shadow narrower ones",
+                        ReactiveSecurityCategory.AUTHORIZATION,
+                        "INFO",
+                        "Reviews an unconditional, method-agnostic ServerWebExchangeMatcher preceding later authorizeExchange mappings. Escalates to HIGH when a broad permitAll shadows a narrower denial or restriction; custom matchers remain unknown.",
+                        "Register narrower pathMatchers(...) rules before the broader catch-all, or use anyExchange() last so later matcher registrations are rejected at startup instead of silently ignored.",
+                        "https://docs.spring.io/spring-security/reference/reactive/authorization/authorize-http-requests.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        List<String> details = new ArrayList<>();
+        boolean permissiveShadow = false;
+        boolean unknown = false;
+        for (WebFilterChainObservation chain : context.chains()) {
+            if (context.applies(chain.hasAuthorizationWebFilter())) {
+                boolean known = context.required(chain.authorizationRuleShadowed() != null);
+                unknown |= !known;
+            }
+            if (Boolean.TRUE.equals(chain.authorizationRuleShadowed())) {
+                String decision = chain.authorizationShadowDecision() != null
+                        ? chain.authorizationShadowDecision()
+                        : "an unknown decision";
+                permissiveShadow |= chain.permissiveAuthorizationShadow();
+                details.add(chain.describe() + " has an earlier catch-all with " + decision
+                        + "; later authorizeExchange mappings are unreachable.");
+            }
+        }
+        if (details.isEmpty() && unknown) {
+            return skipped(
+                    "Reactive authorization matcher order could not be inspected without executing custom matchers.");
+        }
+        return violation(
+                context, permissiveShadow ? ReactiveSecuritySupport.HIGH : ReactiveSecuritySupport.INFO, details);
     }
 }
 
@@ -419,7 +515,7 @@ final class ReactiveFrameOptionsRule extends AbstractReactiveSecurityRule {
                         "SEC-RXF-HEAD-002",
                         "X-Frame-Options header should be set in reactive chains",
                         ReactiveSecurityCategory.HEADERS,
-                        "MEDIUM",
+                        "LOW",
                         "Detects chains without effective framing protection, accounting for enforcing CSP frame-ancestors overriding X-Frame-Options.",
                         "Keep frame-options protection via .headers(h -> h.frameOptions(Customizer.withDefaults())) or enforce an appropriate CSP frame-ancestors policy.",
                         "https://docs.spring.io/spring-security/reference/reactive/exploits/headers.html#webflux-headers-frame-options"));
@@ -677,7 +773,7 @@ final class ReactiveActuatorSensitiveExposureRule extends AbstractReactiveSecuri
                 "SEC-RXF-ACT-002",
                 "Sensitive Actuator endpoints should be explicitly reviewed",
                 ReactiveSecurityCategory.ACTUATOR,
-                "MEDIUM",
+                "HIGH",
                 "Detects one or more sensitive Actuator endpoints (env, beans, configprops, heapdump, threaddump, shutdown, loggers, mappings) explicitly included in management.endpoints.web.exposure.include.",
                 "Restrict sensitive Actuator endpoints to a separate management port, or protect them with authentication/network policies.",
                 "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security"));
@@ -900,7 +996,7 @@ final class ReactiveInsecureOAuth2ClientEndpointRule extends AbstractReactiveSec
                 "OAuth2 client provider endpoints must use HTTPS in reactive production applications",
                 ReactiveSecurityCategory.OAUTH2,
                 "HIGH",
-                "Detects a production profile with a registration-linked spring.security.oauth2.client.provider.<id> authorization-uri, token-uri, jwk-set-uri or user-info-uri using plain HTTP. Provider issuer-uri belongs to the Pentesting advisor. Only property names are reported.",
+                "Detects a production profile with a registration-linked spring.security.oauth2.client.provider.<id> issuer-uri, authorization-uri, token-uri, jwk-set-uri or user-info-uri using plain HTTP. Only property names are reported.",
                 "Use HTTPS for every OAuth2 client provider endpoint and keep certificate validation enabled; reserve HTTP providers for isolated local development.",
                 "https://www.rfc-editor.org/rfc/rfc6749.html#section-3.2"));
     }
@@ -981,7 +1077,7 @@ final class ReactiveHttpsEnforcementRule extends AbstractReactiveSecurityRule {
                 "SEC-RXF-CONFIG-002",
                 "Review HTTPS enforcement for reactive production applications",
                 ReactiveSecurityCategory.CONFIGURATION,
-                "MEDIUM",
+                "LOW",
                 "Reviews production chains without observed direct server TLS or a known unconditional chain-local HTTPS redirect. Forwarded-header handling does not prove TLS enforcement; external ingress remains unobserved.",
                 "Confirm upstream TLS enforcement explicitly or configure direct server TLS / chain-local HTTPS redirects. Forwarded headers alone do not establish enforcement.",
                 "https://docs.spring.io/spring-security/reference/reactive/exploits/http.html"));
@@ -1068,6 +1164,42 @@ final class ReactiveSecurityDebugLoggingProductionRule extends AbstractReactiveS
     }
 }
 
+final class ReactiveForwardedHeadersProxyTrustRule extends AbstractReactiveSecurityRule {
+
+    ReactiveForwardedHeadersProxyTrustRule() {
+        super(new ReactiveSecurityRuleDefinition(
+                "SEC-RXF-PROXY-001",
+                "Restrict forwarded-header trust to verified reverse proxies in reactive applications",
+                ReactiveSecurityCategory.CONFIGURATION,
+                "LOW",
+                "Reviews server.request.header.forwarded.strategy (web-server, framework) and server.forward-headers-strategy (native, framework), escalating to MEDIUM when trusted/internal proxy patterns match arbitrary public IPs.",
+                "Ensure untrusted clients cannot reach the application directly or spoof Forwarded / X-Forwarded-* headers, and restrict proxy trust patterns to actual ingress CIDR ranges.",
+                "https://docs.spring.io/spring-boot/how-to/webserver.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        String strategy = context.environment().forwardedHeadersStrategy();
+        if (!context.applies(strategy != null)) {
+            return pass();
+        }
+        if (context.environment().trustedProxiesMatchAllIps()) {
+            return violation(
+                    context,
+                    ReactiveSecuritySupport.MEDIUM,
+                    List.of(
+                            "Forwarded-header strategy '" + strategy
+                                    + "' is paired with an internal/trusted proxy pattern matching all IPs; any direct caller can spoof scheme, host, and client IP."));
+        }
+        return violation(
+                context,
+                ReactiveSecuritySupport.LOW,
+                List.of(
+                        "Forwarded-header strategy '" + strategy
+                                + "' trusts Forwarded / X-Forwarded-* headers; restrict direct network access and proxy trust to verified reverse proxies."));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Session management
 // ---------------------------------------------------------------------------
@@ -1101,5 +1233,135 @@ final class ReactiveMixedBearerAndLoginRule extends AbstractReactiveSecurityRule
             return skipped("Authentication converter metadata is unsupported.");
         }
         return filterViolation(context, details);
+    }
+}
+
+final class ReactiveSessionCookieSecureRule extends AbstractReactiveSecurityRule {
+
+    ReactiveSessionCookieSecureRule() {
+        super(new ReactiveSecurityRuleDefinition(
+                "SEC-RXF-SESSION-002",
+                "Reactive session cookie should set the Secure flag",
+                ReactiveSecurityCategory.SESSION,
+                "MEDIUM",
+                "Reviews production interactive-login reactive chains without direct TLS or chain-local HTTPS redirects whose WebSession cookie is not forced Secure, and flags explicit server.reactive.session.cookie.secure=false at LOW outside production.",
+                "Set server.reactive.session.cookie.secure=true when TLS terminates before the application, and avoid setting secure=false.",
+                "https://docs.spring.io/spring-boot/reference/web/reactive.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        boolean anyLogin =
+                context.chains().stream().anyMatch(WebFilterChainObservation::hasObservedInteractiveLoginFilter);
+        if (!anyLogin) {
+            boolean complete = context.required(context.chains().stream()
+                    .allMatch(chain -> chain.filtersObserved() && chain.authenticationObserved()));
+            return complete ? pass() : skipped("Authentication converter or web filter metadata is unsupported.");
+        }
+        boolean allLoginRedirect = context.chains().stream()
+                .filter(WebFilterChainObservation::hasObservedInteractiveLoginFilter)
+                .allMatch(WebFilterChainObservation::hasHttpsRedirectFilter);
+        boolean production = context.isProductionProfileActive();
+        Boolean secure = context.environment().reactiveSessionCookieSecure();
+        if (context.isTlsConfigured() || allLoginRedirect) {
+            context.applies(production || Boolean.FALSE.equals(secure));
+            return pass();
+        }
+        if (!context.required(context.environment().globalTlsObserved())) {
+            context.applies(production || Boolean.FALSE.equals(secure));
+            return skipped("Direct server TLS configuration could not be established.");
+        }
+        if (!context.applies(production || Boolean.FALSE.equals(secure))) {
+            return pass();
+        }
+        if (!production) {
+            return violation(
+                    context,
+                    ReactiveSecuritySupport.LOW,
+                    List.of(
+                            "server.reactive.session.cookie.secure is explicitly false; remove it or set it to true before deploying over HTTPS."));
+        }
+        if (Boolean.TRUE.equals(secure)) {
+            return pass();
+        }
+        return violation(
+                context,
+                ReactiveSecuritySupport.MEDIUM,
+                List.of(
+                        Boolean.FALSE.equals(secure)
+                                ? "No direct TLS is configured and server.reactive.session.cookie.secure is explicitly false."
+                                : "No direct TLS is configured and server.reactive.session.cookie.secure is not forced true; behind a TLS-terminating proxy WebFlux sees plain HTTP requests."));
+    }
+}
+
+final class ReactiveSessionCookieHttpOnlyRule extends AbstractReactiveSecurityRule {
+
+    ReactiveSessionCookieHttpOnlyRule() {
+        super(new ReactiveSecurityRuleDefinition(
+                "SEC-RXF-SESSION-003",
+                "Reactive session cookie should set the HttpOnly flag",
+                ReactiveSecurityCategory.SESSION,
+                "MEDIUM",
+                "Detects server.reactive.session.cookie.http-only=false on reactive applications with interactive browser login, exposing the WebSession cookie to JavaScript.",
+                "Keep server.reactive.session.cookie.http-only=true to mitigate cookie theft via XSS.",
+                "https://docs.spring.io/spring-boot/reference/web/reactive.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        boolean anyLogin =
+                context.chains().stream().anyMatch(WebFilterChainObservation::hasObservedInteractiveLoginFilter);
+        if (!anyLogin) {
+            boolean complete = context.required(context.chains().stream()
+                    .allMatch(chain -> chain.filtersObserved() && chain.authenticationObserved()));
+            return complete ? pass() : skipped("Authentication converter or web filter metadata is unsupported.");
+        }
+        context.applies(true);
+        if (Boolean.FALSE.equals(context.environment().reactiveSessionCookieHttpOnly())) {
+            return violation(context, List.of("server.reactive.session.cookie.http-only is explicitly false."));
+        }
+        return pass();
+    }
+}
+
+final class ReactiveSessionCookieSameSiteRule extends AbstractReactiveSecurityRule {
+
+    ReactiveSessionCookieSameSiteRule() {
+        super(new ReactiveSecurityRuleDefinition(
+                "SEC-RXF-SESSION-004",
+                "Review SameSite=None on the reactive session cookie",
+                ReactiveSecurityCategory.SESSION,
+                "LOW",
+                "Reviews explicit server.reactive.session.cookie.same-site=none when interactive browser login is active, escalating to MEDIUM when paired with server.reactive.session.cookie.secure=false.",
+                "Keep None only for intentional cross-site delivery with Secure and CSRF protection; otherwise use Lax or Strict.",
+                "https://docs.spring.io/spring-boot/reference/web/reactive.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(ReactiveSecurityContext context) {
+        boolean anyLogin =
+                context.chains().stream().anyMatch(WebFilterChainObservation::hasObservedInteractiveLoginFilter);
+        if (!anyLogin) {
+            boolean complete = context.required(context.chains().stream()
+                    .allMatch(chain -> chain.filtersObserved() && chain.authenticationObserved()));
+            return complete ? pass() : skipped("Authentication converter or web filter metadata is unsupported.");
+        }
+        context.applies(true);
+        String sameSite = context.environment().reactiveSessionCookieSameSite();
+        if (sameSite == null || !"none".equalsIgnoreCase(sameSite.trim())) {
+            return pass();
+        }
+        if (Boolean.FALSE.equals(context.environment().reactiveSessionCookieSecure())) {
+            return violation(
+                    context,
+                    ReactiveSecuritySupport.MEDIUM,
+                    List.of(
+                            "server.reactive.session.cookie.same-site=none is paired with server.reactive.session.cookie.secure=false; browsers reject SameSite=None cookies without Secure."));
+        }
+        return violation(
+                context,
+                ReactiveSecuritySupport.LOW,
+                List.of(
+                        "server.reactive.session.cookie.same-site=none sends the reactive session cookie on cross-site requests; confirm cross-site delivery is intended."));
     }
 }

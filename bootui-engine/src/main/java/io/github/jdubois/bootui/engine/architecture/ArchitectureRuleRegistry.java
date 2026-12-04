@@ -58,7 +58,9 @@ final class ArchitectureRuleRegistry {
             new HttpClientsShouldUseBootBuildersRule(),
             new CacheableAndCachePutMethodsShouldNotReturnVoidRule(),
             new ScheduledAndEventListenerMethodsShouldBeOnManagedBeansRule(),
-            new NoSharedStatefulJdkFormattersAndParsersRule());
+            new NoSharedStatefulJdkFormattersAndParsersRule(),
+            new AsyncCdiObserversShouldNotReturnReactiveTypesRule(),
+            new LegacyJackson2ObjectMapperBeanRule());
 
     private ArchitectureRuleRegistry() {}
 

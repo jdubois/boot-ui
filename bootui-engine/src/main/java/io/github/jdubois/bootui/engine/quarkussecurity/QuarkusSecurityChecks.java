@@ -83,6 +83,7 @@ final class QuarkusSecurityChecks {
             "QS-OIDC-004",
             "QS-OIDC-005",
             "QS-OIDC-006",
+            "QS-OIDC-007",
             "QS-PROXY-001",
             "QS-SESSION-001",
             "QS-SESSION-002",
@@ -179,6 +180,7 @@ final class QuarkusSecurityChecks {
         List<SecurityRuleResultDto> v = new ArrayList<>();
         Observations observations = new Observations(s);
 
+        boolean auth001Reported = false;
         if (observations.check(
                         "QS-AUTH-001",
                         s.endpointCount() > 0,
@@ -188,6 +190,7 @@ final class QuarkusSecurityChecks {
                 && s.protectiveAnnotationCount() == 0
                 && !s.defaultRolesAllowed()
                 && !s.denyUnannotatedEndpoints()) {
+            auth001Reported = !unknownRules.contains("QS-AUTH-001");
             v.add(rule(
                     "QS-AUTH-001",
                     "No authentication mechanism configured",
@@ -213,15 +216,28 @@ final class QuarkusSecurityChecks {
                     "Set quarkus.http.insecure-requests=redirect and configure TLS."));
         }
         if (observations.check("QS-AUTH-003", s.formAuth()) && !s.csrfPresent()) {
+            boolean relaxedSameSite = s.formCookieSameSiteNone() || s.formCookieSameSiteLax();
+            String sameSite = s.formCookieSameSiteNone() ? "none" : "lax";
             v.add(rule(
                     "QS-AUTH-003",
                     "Review form authentication CSRF defenses",
                     "Authentication",
-                    "LOW",
-                    "Cookie-based form authentication is enabled, but the standard CSRF extension is absent or"
-                            + " verification is disabled. Custom defenses and request coverage are not observed.",
+                    relaxedSameSite ? "MEDIUM" : "LOW",
+                    relaxedSameSite
+                            ? "Cookie-based form authentication weakens cookie-same-site to "
+                                    + sameSite
+                                    + " while the standard CSRF extension is absent or verification is disabled."
+                                    + " Custom defenses and request coverage are not observed."
+                            : "Cookie-based form authentication is enabled, but the standard CSRF extension is absent"
+                                    + " or verification is disabled. Custom defenses and request coverage are not"
+                                    + " observed.",
                     1,
-                    List.of("quarkus.http.auth.form.enabled=true, quarkus-rest-csrf absent"),
+                    List.of(
+                            relaxedSameSite
+                                    ? "quarkus.http.auth.form.enabled=true, cookie-same-site="
+                                            + sameSite
+                                            + ", quarkus-rest-csrf absent"
+                                    : "quarkus.http.auth.form.enabled=true, quarkus-rest-csrf absent"),
                     "Add the io.quarkus:quarkus-rest-csrf extension and embed the CSRF token in forms."));
         }
         if (observations.check("QS-AUTH-012", s.formAuth()) && "enabled".equals(s.insecureRequests())) {
@@ -310,6 +326,7 @@ final class QuarkusSecurityChecks {
                     List.of("principal-query *.clear-password-mapper.enabled=true"),
                     "Switch to bcrypt-password-mapper (or another hashing mapper) and re-hash stored passwords."));
         }
+        boolean authz001Reported = false;
         if (observations.check(
                         "QS-AUTHZ-001",
                         s.endpointCount() > 0 && s.anyAuthMechanism(),
@@ -318,6 +335,7 @@ final class QuarkusSecurityChecks {
                 && s.protectiveAnnotationCount() == 0
                 && !s.defaultRolesAllowed()
                 && !s.denyUnannotatedEndpoints()) {
+            authz001Reported = !unknownRules.contains("QS-AUTHZ-001");
             v.add(rule(
                     "QS-AUTHZ-001",
                     "No path or role authorization",
@@ -353,7 +371,9 @@ final class QuarkusSecurityChecks {
                     permitAll,
                     "Scope the path, or use policy=authenticated/roles instead of permit."));
         }
-        if (observations.endpoints("QS-AUTHZ-004", s.anyAuthMechanism(), s)
+        boolean partialAuthorization = hasNonPermitPolicy(s.permissions()) || s.protectiveAnnotationCount() > 0;
+        if (observations.endpoints(
+                        "QS-AUTHZ-004", (s.anyAuthMechanism() || partialAuthorization) && !auth001Reported, s)
                 && !s.denyUnannotatedEndpoints()
                 && !s.defaultRolesAllowed()) {
             UncoveredEndpoints uncovered = uncoveredEndpoints(s, observations);
@@ -400,17 +420,26 @@ final class QuarkusSecurityChecks {
                     List.of("quarkus.http.insecure-requests=enabled"),
                     "Prefer redirect once TLS is available, or document the terminating proxy."));
         }
-        if (observations.check("QS-TLS-003", s.tlsTrustAll())) {
+        List<String> trustAllDeclarations = !s.tlsTrustAllDeclarations().isEmpty()
+                ? s.tlsTrustAllDeclarations()
+                : s.tlsTrustAll() ? List.of("quarkus.tls.trust-all=true (default or a named bucket)") : List.of();
+        if (observations.check("QS-TLS-003", !trustAllDeclarations.isEmpty())) {
+            boolean onlyUnreferencedNamedBuckets =
+                    trustAllDeclarations.stream().allMatch(QuarkusSecuritySnapshot::isUnreferencedTlsBucketSample);
             v.add(rule(
                     "QS-TLS-003",
                     "TLS certificate validation disabled",
                     "Transport",
-                    "HIGH",
-                    "trust-all=true is set on the default TLS registry bucket or a named bucket"
-                            + " (quarkus.tls.<name>.trust-all), disabling peer certificate validation wherever"
-                            + " that bucket is used and enabling man-in-the-middle attacks.",
-                    1,
-                    List.of("quarkus.tls.trust-all=true (default or a named bucket)"),
+                    onlyUnreferencedNamedBuckets ? "MEDIUM" : "HIGH",
+                    onlyUnreferencedNamedBuckets
+                            ? "trust-all=true is set on a named TLS registry bucket (quarkus.tls.<name>.trust-all)"
+                                    + " that is not referenced by static HTTP, OIDC, or REST-client configuration"
+                                    + " (may still be selected programmatically via TlsConfigurationRegistry)."
+                            : "trust-all=true is set on the default TLS registry bucket or a named bucket"
+                                    + " (quarkus.tls.<name>.trust-all), disabling peer certificate validation wherever"
+                                    + " that bucket is used and enabling man-in-the-middle attacks.",
+                    trustAllDeclarations.size(),
+                    trustAllDeclarations,
                     "Remove trust-all; import the peer's CA into a trust-store instead."));
         }
         if (observations.check("QS-TLS-004", s.oidcConfigured() || s.jwtConfigured() || s.insecureIdentityProviderUrl())
@@ -428,15 +457,21 @@ final class QuarkusSecurityChecks {
         }
         if (observations.check(
                 "QS-TLS-005", !s.tlsHostnameVerificationDisabled().isEmpty())) {
+            boolean onlyUnreferencedNamedBuckets = s.tlsHostnameVerificationDisabled().stream()
+                    .allMatch(QuarkusSecuritySnapshot::isUnreferencedTlsBucketSample);
             v.add(
                     rule(
                             "QS-TLS-005",
                             "TLS hostname verification disabled",
                             "Transport",
-                            "HIGH",
-                            "A TLS registry bucket or OIDC tenant validates certificate chains without verifying that"
-                                    + " the certificate belongs to the requested host, allowing a valid certificate for"
-                                    + " another host to be accepted.",
+                            onlyUnreferencedNamedBuckets ? "MEDIUM" : "HIGH",
+                            onlyUnreferencedNamedBuckets
+                                    ? "A named TLS registry bucket sets hostname-verification-algorithm=NONE without being"
+                                            + " referenced by static HTTP, OIDC, or REST-client configuration (may still be"
+                                            + " selected programmatically via TlsConfigurationRegistry)."
+                                    : "A TLS registry bucket or OIDC tenant validates certificate chains without verifying that"
+                                            + " the certificate belongs to the requested host, allowing a valid certificate for"
+                                            + " another host to be accepted.",
                             s.tlsHostnameVerificationDisabled().size(),
                             s.tlsHostnameVerificationDisabled(),
                             "Enable hostname verification for each applicable consumer; registry defaults depend on the consumer."));
@@ -531,7 +566,7 @@ final class QuarkusSecurityChecks {
                     "QS-HDR-003",
                     "Missing Strict-Transport-Security header",
                     "Headers",
-                    "LOW",
+                    "MEDIUM",
                     "No global HSTS declaration was observed for the configured HTTPS listener. Custom filters,"
                             + " proxies and delivered headers are not inspected.",
                     1,
@@ -633,7 +668,7 @@ final class QuarkusSecurityChecks {
                     "QS-OIDC-001",
                     "OIDC without token audience validation",
                     "OIDC",
-                    "HIGH",
+                    "MEDIUM",
                     "OIDC is configured without quarkus.oidc.token.audience, so a token minted for a different"
                             + " service/audience by the same provider can be accepted by this resource server.",
                     1,
@@ -712,6 +747,23 @@ final class QuarkusSecurityChecks {
                     s.insecureOidcClientEndpoints(),
                     "Use HTTPS for all quarkus.oidc-client endpoints and keep TLS certificate verification enabled."));
         }
+        if (observations.check("QS-OIDC-007", s.oidcConfigured() && oidcWebApp)
+                && !s.oidcTokenEncryptionDisabled()
+                && !s.oidcMissingTokenEncryptionSecrets().isEmpty()) {
+            v.add(rule(
+                    "QS-OIDC-007",
+                    "OIDC web-app session token encryption lacks an explicit secret",
+                    "OIDC",
+                    "MEDIUM",
+                    "An OIDC web-app/hybrid tenant encrypts session-cookie tokens without a shared client secret or"
+                            + " explicit token-state-manager.encryption-secret, causing Quarkus to generate an"
+                            + " ephemeral per-instance key or rely on non-shared client credentials that break"
+                            + " sessions across restarts and multi-instance deployments.",
+                    s.oidcMissingTokenEncryptionSecrets().size(),
+                    s.oidcMissingTokenEncryptionSecrets(),
+                    "Configure quarkus.oidc.token-state-manager.encryption-secret (at least 32 characters from an"
+                            + " external secret store) for every multi-instance or restart-resilient web-app tenant."));
+        }
         if (observations.check("QS-MGMT-001", s.managementEnabled()) && s.managementHostNonLoopback()) {
             v.add(rule(
                     "QS-MGMT-001",
@@ -758,7 +810,7 @@ final class QuarkusSecurityChecks {
                     "QS-CFG-001",
                     "Possible secret in configuration",
                     "Config hygiene",
-                    "MEDIUM",
+                    "HIGH",
                     "Supported local application configuration contains literal credential-shaped values."
                             + " This is a source-hygiene review, not proof those values are exposed or deployed.",
                     s.suspectedSecretKeys().size(),
@@ -882,6 +934,15 @@ final class QuarkusSecurityChecks {
                     && !"permit".equals(p.policy())
                     && isBroadPath(p.paths())
                     && ("all".equals(p.appliesTo()) || "jaxrs".equals(p.appliesTo()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasNonPermitPolicy(List<QuarkusSecurityPermission> perms) {
+        for (QuarkusSecurityPermission permission : perms) {
+            if (!"permit".equals(permission.policy())) {
                 return true;
             }
         }
@@ -1056,7 +1117,7 @@ final class QuarkusSecurityChecks {
                     case "QS-DEV-003" -> "smallrye-health#ui";
                     case "QS-OIDC-002" -> "security-oidc-code-flow-authentication#oidc-cookies";
                     case "QS-OIDC-003" -> "security-oidc-code-flow-authentication#proof-key-for-code-exchange-pkce";
-                    case "QS-OIDC-005" -> "security-oidc-code-flow-authentication#token-state-manager";
+                    case "QS-OIDC-005", "QS-OIDC-007" -> "security-oidc-code-flow-authentication#token-state-manager";
                     case "QS-OIDC-006" -> "security-openid-connect-client-reference";
                     case "QS-MGMT-004" -> "management-interface-reference#basic-auth";
                     case "QS-CFG-001" -> "credentials-provider";

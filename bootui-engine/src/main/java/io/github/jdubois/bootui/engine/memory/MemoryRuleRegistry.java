@@ -51,6 +51,7 @@ final class MemoryRuleRegistry {
             new GcEventDurationOutlierRule(),
             new NonGenerationalZgcRule(),
             new ExternalExplicitGcRule(),
+            new IgnoredOrObsoleteJvmFlagsRule(),
             // Threads
             new DeadlockDetectedRule(),
             new HighBlockedThreadRatioRule(),

@@ -3,8 +3,10 @@ package io.github.jdubois.bootui.engine.restapi;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaGenericArrayType;
 import com.tngtech.archunit.core.domain.JavaMember;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -14,6 +16,15 @@ import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.core.domain.JavaTypeVariable;
 import com.tngtech.archunit.core.domain.JavaWildcardType;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.AnnotationVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.ClassReader;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.ClassVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.Label;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.MethodVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.Opcodes;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.Type;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.TypePath;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.TypeReference;
 import io.github.jdubois.bootui.core.dto.AdvisorViolationLocationDto;
 import io.github.jdubois.bootui.engine.archunit.ArchUnitLocations;
 import io.github.jdubois.bootui.engine.archunit.ClassFileFacts;
@@ -21,10 +32,15 @@ import io.github.jdubois.bootui.engine.archunit.KotlinBytecode;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.ControllerModel;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.ExceptionHandlerModel;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.HandlerMethodModel;
+import io.github.jdubois.bootui.engine.restapi.RestApiModel.KotlinParamOnlyConstraint;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.MissingNestedValidField;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.ThrownExceptionModel;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.Types;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLConnection;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -253,6 +269,38 @@ final class RestApiHandlerModelBuilder {
             "java.util.concurrent.ConcurrentMap");
 
     private static final int MAX_NESTED_DTO_DEPTH = 3;
+    private static final int MAX_CLASS_BYTES = 4 * 1024 * 1024;
+
+    private static final Set<String> RAW_PAGE_SIZE_PARAM_NAMES =
+            Set.of("size", "pagesize", "page_size", "page-size", "limit");
+
+    private static final Set<String> SCALAR_NUMERIC_TYPES = Set.of(
+            "byte",
+            "short",
+            "int",
+            "long",
+            "float",
+            "double",
+            "java.lang.Byte",
+            "java.lang.Short",
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Float",
+            "java.lang.Double",
+            "java.math.BigInteger",
+            "java.math.BigDecimal",
+            "java.lang.Number",
+            "java.util.OptionalInt",
+            "java.util.OptionalLong",
+            "java.util.OptionalDouble");
+
+    private static final Set<String> UPPER_BOUND_CONSTRAINT_TYPES = Set.of(
+            "jakarta.validation.constraints.Max",
+            "jakarta.validation.constraints.Max$List",
+            "jakarta.validation.constraints.DecimalMax",
+            "jakarta.validation.constraints.DecimalMax$List",
+            "org.hibernate.validator.constraints.Range",
+            "org.hibernate.validator.constraints.Range$List");
 
     private final List<ControllerModel> controllers = new ArrayList<>();
     private final List<HandlerMethodModel> handlers = new ArrayList<>();
@@ -260,7 +308,8 @@ final class RestApiHandlerModelBuilder {
     private final List<String> responseStatusExceptionClasses = new ArrayList<>();
     private final List<ThrownExceptionModel> thrownExceptions = new ArrayList<>();
     private final IdentityHashMap<Object, RestApiLocations.Element> locations = new IdentityHashMap<>();
-    private final Map<String, Map<String, Set<String>>> typeAnnotationsCache = new java.util.HashMap<>();
+    private final Map<String, Map<String, Set<String>>> typeAnnotationsCache = new HashMap<>();
+    private final Map<String, Map<String, Set<String>>> parameterTypeAnnotationsCache = new HashMap<>();
     private final RequestPayloadConstraints requestPayloadConstraints;
     private boolean hasExceptionHandling;
     private boolean springDataPageViaDtoConfigured;
@@ -595,6 +644,7 @@ final class RestApiHandlerModelBuilder {
         boolean requestBodyValidated = false;
         boolean requestBodyIsEntity = false;
         boolean requestBodyIsSimple = false;
+        boolean requestBodyIsUntypedOrRaw = false;
         var requestBodyConstraints = RestApiModel.ValidationConstraints.ABSENT;
         boolean hasConstrainedSimpleParam = false;
         boolean hasPageable = false;
@@ -603,8 +653,11 @@ final class RestApiHandlerModelBuilder {
         List<String> pageQueryParamNames = new ArrayList<>();
         List<String> versionBindings = new ArrayList<>();
         List<MissingNestedValidField> missingNestedValidFields = new ArrayList<>();
+        List<KotlinParamOnlyConstraint> kotlinParamOnlyConstraints = new ArrayList<>();
+        List<String> unboundedPageSizeParams = new ArrayList<>();
         boolean hasMultipartOrFormParam = false;
         Set<String> declaredPathTokens = declaredPathTokens(typeLevelPaths, mappingPaths, effectivePaths);
+        Map<String, Set<String>> methodParamTypeAnns = methodParameterTypeAnnotations(type);
 
         for (JavaParameter parameter : KotlinBytecode.declaredParameters(method)) {
             String paramTypeName = parameter.getRawType().getName();
@@ -618,6 +671,7 @@ final class RestApiHandlerModelBuilder {
             }
             if (isJaxRsEntityParam(parameter, compiledName, declaredPathTokens)) {
                 hasRequestBody = true;
+                requestBodyIsUntypedOrRaw |= isUntypedOrRawPatchBody(parameter.getType());
                 boolean cascadeValidated = hasCascadeValidation(parameter);
                 requestBodyValidated |= cascadeValidated;
                 JavaClass payload = requestPayload(parameter);
@@ -627,7 +681,10 @@ final class RestApiHandlerModelBuilder {
                     requestBodyConstraints = requestBodyConstraints.combine(requestPayloadConstraints.inspect(payload));
                 }
                 if (cascadeValidated) {
-                    safeCollectMissingNestedValidFields(payload, missingNestedValidFields);
+                    Set<String> paramOnlyValidProperties = new LinkedHashSet<>();
+                    safeCollectKotlinParamOnlyConstraints(
+                            payload, kotlinParamOnlyConstraints, paramOnlyValidProperties);
+                    safeCollectMissingNestedValidFields(payload, missingNestedValidFields, paramOnlyValidProperties);
                 }
             } else if (hasConstraintAnnotation(parameter)) {
                 hasConstrainedSimpleParam = true;
@@ -654,6 +711,11 @@ final class RestApiHandlerModelBuilder {
                 String lowerQuery = query.toLowerCase(Locale.ROOT);
                 if (PAGE_PARAM_NAMES.contains(lowerQuery)) {
                     hasExplicitPageParam = true;
+                }
+                if (RAW_PAGE_SIZE_PARAM_NAMES.contains(lowerQuery)
+                        && isScalarNumericParameter(parameter)
+                        && !hasUpperBoundConstraint(parameter, method, methodParamTypeAnns)) {
+                    unboundedPageSizeParams.add(query);
                 }
                 if (RestApiRuleHelp.VERSION_PARAM_NAMES.contains(lowerQuery)) {
                     versionBindings.add("query:" + query);
@@ -753,7 +815,10 @@ final class RestApiHandlerModelBuilder {
                 hasMultipartOrFormParam,
                 false,
                 springDataPageViaDtoConfigured,
-                requestBodyConstraints);
+                requestBodyConstraints,
+                requestBodyIsUntypedOrRaw,
+                kotlinParamOnlyConstraints,
+                dedupe(unboundedPageSizeParams));
     }
 
     /**
@@ -904,9 +969,10 @@ final class RestApiHandlerModelBuilder {
                 .orElse(false);
         boolean hasResponseParam =
                 methodOpt.map(RestApiHandlerModelBuilder::hasResponseParameter).orElse(false);
-        // Spring's ProblemDetail/@ResponseStatus types do not exist on JAX-RS, so those two fields are
-        // always false/empty here. RFC 9457 itself is framework-neutral, but the bounded model cannot
-        // reliably prove that an arbitrary JAX-RS payload implements the problem-details schema.
+        boolean returnsProblemType = methodOpt
+                .map(method -> isProblemDetailType(
+                        unwrapWrappers(declaredReturnType(method)).toErasure()))
+                .orElse(false);
         boolean catchesExceptionOrThrowable = exceptionTypes.stream()
                 .anyMatch(name -> "java.lang.Exception".equals(name) || "java.lang.Throwable".equals(name));
         exceptionHandlers.add(located(
@@ -914,7 +980,7 @@ final class RestApiHandlerModelBuilder {
                         type.getName(),
                         methodName,
                         bodyType,
-                        false,
+                        returnsProblemType,
                         returnsResponseEntity,
                         returnsVoid,
                         false,
@@ -948,8 +1014,7 @@ final class RestApiHandlerModelBuilder {
                 JavaType returnType = declaredReturnType(method);
                 String bodyType = resolveBodyTypeName(returnType);
                 JavaClass bodyClass = unwrapWrappers(returnType).toErasure();
-                boolean problemType = bodyClass.isAssignableTo(Types.PROBLEM_DETAIL)
-                        || bodyClass.isAssignableTo(Types.ERROR_RESPONSE);
+                boolean problemType = isProblemDetailType(bodyClass);
                 boolean returnsResponseEntity = hasStatusEnvelope(returnType);
                 boolean returnsVoid = noBodyReturn(returnType, true);
                 boolean hasResponseStatus =
@@ -1058,6 +1123,7 @@ final class RestApiHandlerModelBuilder {
         boolean requestBodyValidated = false;
         boolean requestBodyIsEntity = false;
         boolean requestBodyIsSimple = false;
+        boolean requestBodyIsUntypedOrRaw = false;
         var requestBodyConstraints = RestApiModel.ValidationConstraints.ABSENT;
         boolean hasConstrainedSimpleParam = false;
         boolean hasPageable = false;
@@ -1070,11 +1136,14 @@ final class RestApiHandlerModelBuilder {
         List<String> candidateUnannotatedSimpleParams = new ArrayList<>();
         List<String> pageQueryParamNames = new ArrayList<>();
         List<MissingNestedValidField> missingNestedValidFields = new ArrayList<>();
+        List<KotlinParamOnlyConstraint> kotlinParamOnlyConstraints = new ArrayList<>();
+        List<String> unboundedPageSizeParams = new ArrayList<>();
 
         int requestBodyCount = 0;
         boolean hasBodyAccessParam = false;
         boolean hasMultipartOrFormParam = false;
         List<JavaParameter> parameters = springParameters(handler);
+        Map<String, Set<String>> ownerParamTypeAnns = methodParameterTypeAnnotations(method.getOwner());
         for (JavaParameter parameter : parameters) {
             String paramTypeName = parameter.getRawType().getName();
             boolean multipartOrForm = safeIsMultipartOrFormParameter(parameter);
@@ -1084,9 +1153,13 @@ final class RestApiHandlerModelBuilder {
                     || multipartOrForm) {
                 hasBodyAccessParam = true;
             }
+            if (Types.HTTP_ENTITY.equals(paramTypeName) || Types.REQUEST_ENTITY.equals(paramTypeName)) {
+                requestBodyIsUntypedOrRaw |= isUntypedOrRawPatchBody(parameter.getType());
+            }
             if (parameter.isAnnotatedWith(Types.REQUEST_BODY)) {
                 requestBodyCount++;
                 hasRequestBody = true;
+                requestBodyIsUntypedOrRaw |= isUntypedOrRawPatchBody(parameter.getType());
                 // Field constraints on the DTO only cascade with @Valid/@Validated; a bare
                 // constraint annotation (e.g. @NotNull) on the parameter validates only the
                 // body reference itself, so it does not count as request-body validation.
@@ -1099,7 +1172,10 @@ final class RestApiHandlerModelBuilder {
                     requestBodyConstraints = requestBodyConstraints.combine(requestPayloadConstraints.inspect(payload));
                 }
                 if (cascadeValidated) {
-                    safeCollectMissingNestedValidFields(payload, missingNestedValidFields);
+                    Set<String> paramOnlyValidProperties = new LinkedHashSet<>();
+                    safeCollectKotlinParamOnlyConstraints(
+                            payload, kotlinParamOnlyConstraints, paramOnlyValidProperties);
+                    safeCollectMissingNestedValidFields(payload, missingNestedValidFields, paramOnlyValidProperties);
                 }
             }
             boolean simpleBinding =
@@ -1122,8 +1198,22 @@ final class RestApiHandlerModelBuilder {
                 String resolvedName = resolvedBindingName(parameter, Types.REQUEST_PARAM, methodParamNames);
                 if (resolvedName != null) {
                     pageQueryParamNames.add(resolvedName);
-                    if (PAGE_PARAM_NAMES.contains(resolvedName.toLowerCase(Locale.ROOT))) {
+                    String lowerResolved = resolvedName.toLowerCase(Locale.ROOT);
+                    if (PAGE_PARAM_NAMES.contains(lowerResolved)) {
                         hasExplicitPageParam = true;
+                    }
+                    Map<String, Set<String>> declParamTypeAnns =
+                            parameter.getOwner().equals(method)
+                                    ? ownerParamTypeAnns
+                                    : methodParameterTypeAnnotations(
+                                            parameter.getOwner().getOwner());
+                    if (RAW_PAGE_SIZE_PARAM_NAMES.contains(lowerResolved)
+                            && isScalarNumericParameter(parameter)
+                            && !hasUpperBoundConstraint(
+                                    parameter,
+                                    parameter.getOwner() instanceof JavaMethod owningMethod ? owningMethod : method,
+                                    declParamTypeAnns)) {
+                        unboundedPageSizeParams.add(resolvedName);
                     }
                 }
             }
@@ -1274,7 +1364,10 @@ final class RestApiHandlerModelBuilder {
                 hasMultipartOrFormParam,
                 returnsSpringDataPage,
                 springDataPageViaDtoConfigured,
-                requestBodyConstraints);
+                requestBodyConstraints,
+                requestBodyIsUntypedOrRaw,
+                kotlinParamOnlyConstraints,
+                dedupe(unboundedPageSizeParams));
     }
 
     private static List<JavaParameter> springParameters(SpringRequestMappings.Handler handler) {
@@ -2265,9 +2358,12 @@ final class RestApiHandlerModelBuilder {
     }
 
     private void safeCollectMissingNestedValidFields(
-            JavaClass payload, List<MissingNestedValidField> missingNestedValidFields) {
+            JavaClass payload,
+            List<MissingNestedValidField> missingNestedValidFields,
+            Set<String> paramOnlyValidProperties) {
         try {
-            collectMissingNestedValidFields(payload, missingNestedValidFields, new LinkedHashSet<>(), 0);
+            collectMissingNestedValidFields(
+                    payload, missingNestedValidFields, paramOnlyValidProperties, new LinkedHashSet<>(), 0);
         } catch (RuntimeException | LinkageError ex) {
             incomplete = true;
         }
@@ -2276,7 +2372,11 @@ final class RestApiHandlerModelBuilder {
     private record NestedCandidate(JavaClass type, Integer typeArgumentIndex, boolean isMapKey) {}
 
     private void collectMissingNestedValidFields(
-            JavaClass currentDto, List<MissingNestedValidField> sink, Set<String> visited, int depth) {
+            JavaClass currentDto,
+            List<MissingNestedValidField> sink,
+            Set<String> paramOnlyValidProperties,
+            Set<String> visited,
+            int depth) {
         if (depth >= MAX_NESTED_DTO_DEPTH || currentDto == null || !visited.add(currentDto.getName())) {
             return;
         }
@@ -2302,6 +2402,9 @@ final class RestApiHandlerModelBuilder {
                         || field.getModifiers().contains(JavaModifier.TRANSIENT)) {
                     continue;
                 }
+                if (paramOnlyValidProperties.contains(cursor.getName() + "#" + field.getName())) {
+                    continue;
+                }
                 for (NestedCandidate candidate : nestedCandidateTypes(field)) {
                     JavaClass childType = candidate.type();
                     if (childType == null
@@ -2314,7 +2417,8 @@ final class RestApiHandlerModelBuilder {
                     }
                     boolean cascaded = hasValidCascadeOnField(cursor, field, candidate, typeAnnotations);
                     if (cascaded) {
-                        collectMissingNestedValidFields(childType, sink, new LinkedHashSet<>(visited), depth + 1);
+                        collectMissingNestedValidFields(
+                                childType, sink, paramOnlyValidProperties, new LinkedHashSet<>(visited), depth + 1);
                     } else if (declaresValidationConstraints(childType)) {
                         sink.add(new MissingNestedValidField(
                                 safeSimpleName(currentDto) + "." + field.getName(),
@@ -2442,5 +2546,548 @@ final class RestApiHandlerModelBuilder {
                 || className.startsWith("reactor.")
                 || className.startsWith("com.fasterxml.jackson.")
                 || className.startsWith("tools.jackson.");
+    }
+
+    private static boolean isProblemDetailType(JavaClass bodyClass) {
+        String simple = safeSimpleName(bodyClass);
+        return bodyClass.isAssignableTo(Types.PROBLEM_DETAIL)
+                || bodyClass.isAssignableTo(Types.ERROR_RESPONSE)
+                || bodyClass.isAssignableTo("io.quarkiverse.resteasy.problem.HttpProblem")
+                || bodyClass.isAssignableTo("org.zalando.problem.Problem")
+                || "ProblemDetail".equals(simple)
+                || "HttpProblem".equals(simple);
+    }
+
+    private boolean isUntypedOrRawPatchBody(JavaType parameterType) {
+        JavaType unwrapped = unwrapWrappers(parameterType);
+        JavaClass raw = unwrapped.toErasure();
+        if (isUntypedOrRawPatchClass(raw)) {
+            return true;
+        }
+        if (isCollection(raw)) {
+            JavaType element = elementType(unwrapped);
+            if (element != null) {
+                JavaClass elementRaw = unwrapWrappers(element).toErasure();
+                return isUntypedJsonOrMapClass(elementRaw);
+            }
+        }
+        return false;
+    }
+
+    private static boolean isUntypedOrRawPatchClass(JavaClass raw) {
+        if (raw.isArray() && "byte".equals(raw.getComponentType().getName())) {
+            return true;
+        }
+        String name = raw.getName();
+        return "java.lang.String".equals(name)
+                || "java.lang.CharSequence".equals(name)
+                || "byte[]".equals(name)
+                || "[B".equals(name)
+                || isUntypedJsonOrMapClass(raw);
+    }
+
+    private static boolean isUntypedJsonOrMapClass(JavaClass raw) {
+        String name = raw.getName();
+        return UNTYPED_TYPES.contains(name)
+                || NESTED_MAP_TYPES.contains(name)
+                || "com.fasterxml.jackson.databind.node.ArrayNode".equals(name)
+                || "tools.jackson.databind.node.ArrayNode".equals(name)
+                || "com.fasterxml.jackson.core.TreeNode".equals(name)
+                || "tools.jackson.core.TreeNode".equals(name)
+                || raw.isAssignableTo("java.util.Map")
+                || raw.isAssignableTo("com.fasterxml.jackson.databind.JsonNode")
+                || raw.isAssignableTo("tools.jackson.databind.JsonNode");
+    }
+
+    private static boolean isScalarNumericParameter(JavaParameter parameter) {
+        JavaClass raw = parameter.getRawType();
+        if (Types.OPTIONAL.equals(raw.getName())) {
+            JavaType inner = firstTypeArgument(parameter.getType());
+            if (inner == null) {
+                return false;
+            }
+            raw = inner.toErasure();
+        }
+        return SCALAR_NUMERIC_TYPES.contains(raw.getName());
+    }
+
+    private static boolean hasUpperBoundConstraint(
+            JavaParameter parameter, JavaMethod method, Map<String, Set<String>> methodParamTypeAnns) {
+        for (JavaAnnotation<JavaParameter> annotation : parameter.getAnnotations()) {
+            JavaClass annType = annotation.getRawType();
+            String annName = annType.getName();
+            if (UPPER_BOUND_CONSTRAINT_TYPES.contains(annName)
+                    || annType.isMetaAnnotatedWith("jakarta.validation.constraints.Max")
+                    || annType.isMetaAnnotatedWith("jakarta.validation.constraints.DecimalMax")
+                    || annType.isMetaAnnotatedWith("org.hibernate.validator.constraints.Range")) {
+                return true;
+            }
+        }
+        String key = method.getName() + method.getDescriptor() + "#" + parameter.getIndex();
+        Set<String> typeAnns = methodParamTypeAnns.getOrDefault(key, Set.of());
+        for (String annName : typeAnns) {
+            if (UPPER_BOUND_CONSTRAINT_TYPES.contains(annName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<String, Set<String>> methodParameterTypeAnnotations(JavaClass type) {
+        return parameterTypeAnnotationsCache.computeIfAbsent(type.getName(), ignored -> {
+            try {
+                return ArchUnitLocations.classFile(type)
+                        .flatMap(RestApiHandlerModelBuilder::readClassBytes)
+                        .map(RestApiHandlerModelBuilder::parseMethodParameterTypeAnnotations)
+                        .orElse(Map.of());
+            } catch (RuntimeException | LinkageError ex) {
+                return Map.of();
+            }
+        });
+    }
+
+    private static Map<String, Set<String>> parseMethodParameterTypeAnnotations(byte[] bytes) {
+        Map<String, Set<String>> result = new HashMap<>();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                                String methodKey = name + descriptor + "#";
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public AnnotationVisitor visitTypeAnnotation(
+                                            int typeRef, TypePath typePath, String annDescriptor, boolean visible) {
+                                        TypeReference ref = new TypeReference(typeRef);
+                                        if (ref.getSort() == TypeReference.METHOD_FORMAL_PARAMETER) {
+                                            String className =
+                                                    Type.getType(annDescriptor).getClassName();
+                                            result.computeIfAbsent(
+                                                            methodKey + ref.getFormalParameterIndex(),
+                                                            k -> new LinkedHashSet<>())
+                                                    .add(className);
+                                        }
+                                        return null;
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return result;
+    }
+
+    private void safeCollectKotlinParamOnlyConstraints(
+            JavaClass payload, List<KotlinParamOnlyConstraint> sink, Set<String> paramOnlyValidProperties) {
+        try {
+            collectKotlinParamOnlyConstraints(payload, sink, paramOnlyValidProperties, new LinkedHashSet<>(), 0);
+        } catch (RuntimeException | LinkageError ex) {
+            incomplete = true;
+        }
+    }
+
+    private void collectKotlinParamOnlyConstraints(
+            JavaClass currentDto,
+            List<KotlinParamOnlyConstraint> sink,
+            Set<String> paramOnlyValidProperties,
+            Set<String> visited,
+            int depth) {
+        if (depth >= MAX_NESTED_DTO_DEPTH || currentDto == null || !visited.add(currentDto.getName())) {
+            return;
+        }
+        if (isSimpleBodyType(currentDto)
+                || safeIsInterface(currentDto)
+                || safeIsEnum(currentDto)
+                || isPrimitive(currentDto)
+                || isFrameworkOrJdkType(currentDto.getName())) {
+            return;
+        }
+        Map<String, Set<String>> typeAnnotations = memberTypeAnnotations(currentDto);
+        Set<String> paramCascadedFieldNames = new LinkedHashSet<>();
+        if (KotlinBytecode.isKotlinClass(currentDto)) {
+            inspectKotlinDtoPrimaryConstructors(
+                    currentDto, typeAnnotations, sink, paramOnlyValidProperties, paramCascadedFieldNames);
+        }
+        List<JavaField> fields = new ArrayList<>(KotlinBytecode.declaredFields(currentDto));
+        fields.sort(java.util.Comparator.comparing(JavaField::getName));
+        for (JavaField field : fields) {
+            if (field.getModifiers().contains(JavaModifier.STATIC)
+                    || field.getModifiers().contains(JavaModifier.TRANSIENT)) {
+                continue;
+            }
+            for (NestedCandidate candidate : nestedCandidateTypes(field)) {
+                JavaClass childType = candidate.type();
+                if (childType == null
+                        || isSimpleBodyType(childType)
+                        || safeIsInterface(childType)
+                        || safeIsEnum(childType)
+                        || isPrimitive(childType)
+                        || isFrameworkOrJdkType(childType.getName())) {
+                    continue;
+                }
+                if (hasValidCascadeOnField(currentDto, field, candidate, typeAnnotations)
+                        || paramCascadedFieldNames.contains(field.getName())) {
+                    collectKotlinParamOnlyConstraints(
+                            childType, sink, paramOnlyValidProperties, new LinkedHashSet<>(visited), depth + 1);
+                }
+            }
+        }
+    }
+
+    private void inspectKotlinDtoPrimaryConstructors(
+            JavaClass dtoClass,
+            Map<String, Set<String>> typeAnnotations,
+            List<KotlinParamOnlyConstraint> sink,
+            Set<String> paramOnlyValidProperties,
+            Set<String> paramCascadedFieldNames) {
+        List<JavaConstructor> constructors = KotlinBytecode.declaredConstructors(dtoClass);
+        List<JavaConstructor> primaryCandidates = constructors.stream()
+                .filter(ctor -> ctor.getConstructorCallsFromSelf().stream()
+                        .noneMatch(call -> call.getTargetOwner().equals(dtoClass)))
+                .toList();
+        if (primaryCandidates.isEmpty()) {
+            primaryCandidates = constructors;
+        }
+        Optional<byte[]> classBytes =
+                ArchUnitLocations.classFile(dtoClass).flatMap(RestApiHandlerModelBuilder::readClassBytes);
+        Map<String, JavaField> fieldsByName = new HashMap<>();
+        for (JavaField field : KotlinBytecode.declaredFields(dtoClass)) {
+            if (!field.getModifiers().contains(JavaModifier.STATIC)) {
+                fieldsByName.put(field.getName(), field);
+            }
+        }
+        List<JavaMethod> declaredMethods = KotlinBytecode.declaredMethods(dtoClass);
+
+        for (JavaConstructor constructor : primaryCandidates) {
+            List<JavaParameter> parameters = constructor.getParameters();
+            if (parameters.isEmpty()) {
+                continue;
+            }
+            boolean anyConstraintParam = parameters.stream()
+                    .anyMatch(param -> !validationAnnotations(param).isEmpty());
+            if (!anyConstraintParam) {
+                continue;
+            }
+            KotlinCtorParamBindings bindings = classBytes
+                    .map(bytes -> inspectKotlinConstructor(bytes, dtoClass.getName(), constructor.getDescriptor()))
+                    .orElse(KotlinCtorParamBindings.EMPTY);
+
+            for (JavaParameter parameter : parameters) {
+                List<String> constraintTypes = validationAnnotations(parameter);
+                if (constraintTypes.isEmpty()) {
+                    continue;
+                }
+                int index = parameter.getIndex();
+                String fieldName = bindings.fieldNameForParameter(index);
+                String paramName = bindings.paramNameForParameter(index);
+                String propertyName = fieldName != null ? fieldName : paramName;
+                JavaField matchedField = propertyName != null
+                        ? fieldsByName.get(propertyName)
+                        : fallbackFieldForParameter(constructor, parameter, fieldsByName.values());
+                if (matchedField == null && fieldName != null) {
+                    matchedField = fieldsByName.get(fieldName);
+                }
+                if (propertyName == null && matchedField != null) {
+                    propertyName = matchedField.getName();
+                }
+
+                for (String annTypeName : constraintTypes) {
+                    if (isConstraintPresentOnFieldOrGetter(
+                            annTypeName, propertyName, matchedField, declaredMethods, typeAnnotations)) {
+                        continue;
+                    }
+                    String propLabel = propertyName != null ? propertyName : "arg" + index;
+                    sink.add(new KotlinParamOnlyConstraint(
+                            safeSimpleName(dtoClass) + "." + propLabel, simpleName(annTypeName), dtoClass.getName()));
+                    if (Types.VALID.equals(annTypeName) && propertyName != null) {
+                        paramOnlyValidProperties.add(dtoClass.getName() + "#" + propertyName);
+                        paramCascadedFieldNames.add(propertyName);
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<String> validationAnnotations(JavaParameter parameter) {
+        List<String> matched = new ArrayList<>();
+        for (JavaAnnotation<JavaParameter> annotation : parameter.getAnnotations()) {
+            JavaClass rawType = annotation.getRawType();
+            String name = rawType.getName();
+            if (Types.VALID.equals(name)
+                    || name.startsWith(Types.CONSTRAINT_PACKAGE)
+                    || rawType.isAnnotatedWith("jakarta.validation.Constraint")
+                    || isRepeatableConstraintContainer(annotation)) {
+                matched.add(name);
+            }
+        }
+        return matched;
+    }
+
+    private static boolean isRepeatableConstraintContainer(JavaAnnotation<?> annotation) {
+        Object value = annotation.get("value").orElse(null);
+        if (!(value instanceof Object[] elements) || elements.length == 0) {
+            return false;
+        }
+        for (Object element : elements) {
+            if (element instanceof JavaAnnotation<?> nested) {
+                JavaClass nestedType = nested.getRawType();
+                if (nestedType.getName().startsWith(Types.CONSTRAINT_PACKAGE)
+                        || nestedType.isAnnotatedWith("jakarta.validation.Constraint")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isConstraintPresentOnFieldOrGetter(
+            String annotationTypeName,
+            String propertyName,
+            JavaField matchedField,
+            List<JavaMethod> declaredMethods,
+            Map<String, Set<String>> typeAnnotations) {
+        if (matchedField != null
+                && hasMemberOrTypeUseAnnotation(
+                        matchedField.isAnnotatedWith(annotationTypeName),
+                        "field:" + matchedField.getName(),
+                        annotationTypeName,
+                        typeAnnotations)) {
+            return true;
+        }
+        Set<String> candidateGetters = getterNames(propertyName);
+        for (JavaMethod method : declaredMethods) {
+            if (!method.getRawParameterTypes().isEmpty()
+                    || method.getModifiers().contains(JavaModifier.STATIC)
+                    || "void".equals(method.getRawReturnType().getName())) {
+                continue;
+            }
+            String methodName = method.getName();
+            boolean nameMatches = candidateGetters.contains(methodName);
+            boolean readsMatchedField = matchedField != null
+                    && !"toString".equals(methodName)
+                    && !"hashCode".equals(methodName)
+                    && method.getFieldAccesses().stream()
+                            .anyMatch(access -> access.getAccessType() == JavaFieldAccess.AccessType.GET
+                                    && access.getTarget()
+                                            .resolveMember()
+                                            .filter(matchedField::equals)
+                                            .isPresent());
+            if ((nameMatches || readsMatchedField)
+                    && hasMemberOrTypeUseAnnotation(
+                            method.isAnnotatedWith(annotationTypeName),
+                            "method:" + methodName,
+                            annotationTypeName,
+                            typeAnnotations)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasMemberOrTypeUseAnnotation(
+            boolean directAnnotated,
+            String memberPrefix,
+            String annotationTypeName,
+            Map<String, Set<String>> typeAnnotations) {
+        if (directAnnotated) {
+            return true;
+        }
+        return typeAnnotations.getOrDefault(memberPrefix, Set.of()).contains(annotationTypeName)
+                || typeAnnotations
+                        .getOrDefault(memberPrefix + ":root", Set.of())
+                        .contains(annotationTypeName);
+    }
+
+    private static Set<String> getterNames(String propertyName) {
+        if (propertyName == null || propertyName.isEmpty()) {
+            return Set.of();
+        }
+        String capitalized = Character.toUpperCase(propertyName.charAt(0)) + propertyName.substring(1);
+        return Set.of(propertyName, "get" + capitalized, "is" + capitalized);
+    }
+
+    private static JavaField fallbackFieldForParameter(
+            JavaConstructor constructor, JavaParameter parameter, Iterable<JavaField> fields) {
+        String paramType = parameter.getRawType().getName();
+        JavaField match = null;
+        for (JavaField field : fields) {
+            if (!field.getRawType().getName().equals(paramType)) {
+                continue;
+            }
+            boolean setByCtor = constructor.getFieldAccesses().stream()
+                    .anyMatch(access -> access.getAccessType() == JavaFieldAccess.AccessType.SET
+                            && access.getTarget()
+                                    .resolveMember()
+                                    .filter(field::equals)
+                                    .isPresent());
+            if (setByCtor) {
+                if (match != null) {
+                    return null;
+                }
+                match = field;
+            }
+        }
+        return match;
+    }
+
+    private record KotlinCtorParamBindings(
+            int[] paramSlots,
+            List<String> methodParamNames,
+            Map<Integer, String> slotToField,
+            Map<Integer, String> slotToLocalName) {
+
+        static final KotlinCtorParamBindings EMPTY =
+                new KotlinCtorParamBindings(new int[0], List.of(), Map.of(), Map.of());
+
+        String fieldNameForParameter(int index) {
+            return index >= 0 && index < paramSlots.length ? slotToField.get(paramSlots[index]) : null;
+        }
+
+        String paramNameForParameter(int index) {
+            if (index >= 0 && index < methodParamNames.size()) {
+                String mp = methodParamNames.get(index);
+                if (mp != null && !mp.isBlank()) {
+                    return mp;
+                }
+            }
+            return index >= 0 && index < paramSlots.length ? slotToLocalName.get(paramSlots[index]) : null;
+        }
+    }
+
+    private static KotlinCtorParamBindings inspectKotlinConstructor(
+            byte[] classBytes, String className, String constructorDescriptor) {
+        Type[] argTypes = Type.getArgumentTypes(constructorDescriptor);
+        int[] paramSlots = new int[argTypes.length];
+        int nextSlot = 1;
+        for (int i = 0; i < argTypes.length; i++) {
+            paramSlots[i] = nextSlot;
+            nextSlot += argTypes[i].getSize();
+        }
+        String internalOwner = className.replace('.', '/');
+        List<String> methodParamNames = new ArrayList<>();
+        Map<Integer, String> slotToField = new HashMap<>();
+        Map<Integer, String> slotToLocalName = new HashMap<>();
+
+        new ClassReader(classBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                                if (!"<init>".equals(name) || !constructorDescriptor.equals(descriptor)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    private int lastParamVar = -1;
+
+                                    @Override
+                                    public void visitParameter(String paramName, int paramAccess) {
+                                        methodParamNames.add(
+                                                paramName == null || (paramAccess & Opcodes.ACC_SYNTHETIC) != 0
+                                                        ? ""
+                                                        : paramName);
+                                    }
+
+                                    @Override
+                                    public void visitVarInsn(int opcode, int varIndex) {
+                                        if (opcode == Opcodes.ILOAD
+                                                || opcode == Opcodes.LLOAD
+                                                || opcode == Opcodes.FLOAD
+                                                || opcode == Opcodes.DLOAD
+                                                || opcode == Opcodes.ALOAD) {
+                                            if (varIndex > 0) {
+                                                lastParamVar = varIndex;
+                                            }
+                                        } else {
+                                            lastParamVar = -1;
+                                        }
+                                    }
+
+                                    @Override
+                                    public void visitFieldInsn(
+                                            int opcode, String owner, String fieldName, String fieldDescriptor) {
+                                        if (opcode == Opcodes.PUTFIELD
+                                                && internalOwner.equals(owner)
+                                                && lastParamVar > 0) {
+                                            slotToField.putIfAbsent(lastParamVar, fieldName);
+                                        }
+                                        lastParamVar = -1;
+                                    }
+
+                                    @Override
+                                    public void visitTypeInsn(int opcode, String type) {
+                                        if (opcode != Opcodes.CHECKCAST) {
+                                            lastParamVar = -1;
+                                        }
+                                    }
+
+                                    @Override
+                                    public void visitInsn(int opcode) {
+                                        lastParamVar = -1;
+                                    }
+
+                                    @Override
+                                    public void visitIntInsn(int opcode, int operand) {
+                                        lastParamVar = -1;
+                                    }
+
+                                    @Override
+                                    public void visitLdcInsn(Object value) {
+                                        lastParamVar = -1;
+                                    }
+
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode,
+                                            String owner,
+                                            String methodName,
+                                            String methodDescriptor,
+                                            boolean isInterface) {
+                                        lastParamVar = -1;
+                                    }
+
+                                    @Override
+                                    public void visitJumpInsn(int opcode, Label label) {
+                                        lastParamVar = -1;
+                                    }
+
+                                    @Override
+                                    public void visitLocalVariable(
+                                            String localName,
+                                            String localDescriptor,
+                                            String localSignature,
+                                            Label start,
+                                            Label end,
+                                            int index) {
+                                        if (index > 0
+                                                && localName != null
+                                                && !localName.isBlank()
+                                                && !"this".equals(localName)
+                                                && !"<this>".equals(localName)) {
+                                            slotToLocalName.putIfAbsent(index, localName);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_FRAMES);
+
+        return new KotlinCtorParamBindings(paramSlots, methodParamNames, slotToField, slotToLocalName);
+    }
+
+    private static Optional<byte[]> readClassBytes(URI uri) {
+        if (uri == null) {
+            return Optional.empty();
+        }
+        try {
+            URLConnection connection = uri.toURL().openConnection();
+            connection.setUseCaches(false);
+            try (var input = connection.getInputStream()) {
+                byte[] bytes = input.readNBytes(MAX_CLASS_BYTES + 1);
+                return bytes.length > MAX_CLASS_BYTES ? Optional.empty() : Optional.of(bytes);
+            }
+        } catch (IOException | RuntimeException ex) {
+            return Optional.empty();
+        }
     }
 }

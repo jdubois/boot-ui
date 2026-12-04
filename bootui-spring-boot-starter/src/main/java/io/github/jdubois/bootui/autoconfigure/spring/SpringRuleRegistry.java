@@ -57,6 +57,7 @@ final class SpringRuleRegistry {
             new VirtualThreadsExecutorBackoffRule(),
             new IgnoredVirtualThreadPoolPropertiesRule(),
             new IncompleteTaskShutdownTerminationRule(),
+            new HikariVirtualThreadsVersionRule(),
             new InMemoryCacheManagerRule(),
             // Web and HTTP
             new ResponseCompressionDisabledRule(),

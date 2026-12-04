@@ -113,7 +113,10 @@ class ArchitectureGeneratedCodeRulesTests {
             sources.put(
                     folder + owner + "/FieldInjected.java",
                     "package " + packageName
-                            + "; public class FieldInjected { @jakarta.inject.Inject Object injected; }");
+                            + "; public class FieldInjected { @jakarta.inject.Inject Object injected;"
+                            + " public java.util.concurrent.CompletableFuture<Void> onAsyncEvent("
+                            + "@jakarta.enterprise.event.ObservesAsync String event) {"
+                            + " return java.util.concurrent.CompletableFuture.completedFuture(null); } }");
         }
         sources.put(
                 "target/generated-sources/support/InternalApi.java",
@@ -131,7 +134,7 @@ class ArchitectureGeneratedCodeRulesTests {
         var rules = ArchitectureRuleRegistry.activeRules().stream()
                 .filter(rule -> rule.definition().category() == ArchitectureCategory.CODING_PRACTICES)
                 .toList();
-        assertThat(rules).hasSize(15);
+        assertThat(rules).hasSize(16);
         for (var platform : ArchitecturePlatform.values()) {
             for (var rule : rules) {
                 if (platform == ArchitecturePlatform.QUARKUS

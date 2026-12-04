@@ -302,7 +302,8 @@ public final class DatabaseAdvisorScanner {
                 null,
                 driverEvidence.jdbcBatching(),
                 pools,
-                driverEvidence.entityDataSources());
+                driverEvidence.entityDataSources(),
+                driverEvidence.activeProfiles());
         List<DatabaseAdvisorRuleResultDto> results = new ArrayList<>();
         boolean usable = false;
         for (DatabaseAdvisorRule rule : DatabaseAdvisorRuleRegistry.activeRules()) {
@@ -316,7 +317,8 @@ public final class DatabaseAdvisorScanner {
                     collector,
                     context.jdbcBatching(),
                     context.pools(),
-                    context.entityDataSources());
+                    context.entityDataSources(),
+                    context.activeProfiles());
             DatabaseAdvisorRuleResultDto result = rule.evaluate(evaluation);
             results.add(result);
             if (rule.comparableAcrossScans()
@@ -580,9 +582,10 @@ public final class DatabaseAdvisorScanner {
     private record DriverEvidenceInputs(
             Map<String, DataSourceConfiguration> configurations,
             Map<String, JdbcBatching> jdbcBatching,
-            Map<String, String> entityDataSources) {
+            Map<String, String> entityDataSources,
+            List<String> activeProfiles) {
 
-        static final DriverEvidenceInputs NONE = new DriverEvidenceInputs(Map.of(), Map.of(), Map.of());
+        static final DriverEvidenceInputs NONE = new DriverEvidenceInputs(Map.of(), Map.of(), Map.of(), List.of());
 
         /** The pool's driver properties, or {@code null} when they were not read for this datasource. */
         Map<String, String> poolDriverProperties(String dataSourceName) {
@@ -651,7 +654,18 @@ public final class DatabaseAdvisorScanner {
         } catch (RuntimeException | LinkageError ex) {
             // Persistence-unit attribution is optional; unattributed multi-datasource scans fall back to UNKNOWN.
         }
-        return new DriverEvidenceInputs(configurations, batching, entityDataSources);
+        List<String> activeProfiles = List.of();
+        try {
+            List<String> reported = evidenceProvider.activeProfiles();
+            if (reported != null) {
+                activeProfiles = reported.stream()
+                        .filter(profile -> profile != null && !profile.isBlank())
+                        .toList();
+            }
+        } catch (RuntimeException | LinkageError ex) {
+            // Profile evidence is optional.
+        }
+        return new DriverEvidenceInputs(configurations, batching, entityDataSources, activeProfiles);
     }
 
     /**

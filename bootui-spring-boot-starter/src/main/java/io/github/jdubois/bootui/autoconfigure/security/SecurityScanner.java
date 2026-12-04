@@ -97,6 +97,7 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.debug.DebugFilter;
+import org.springframework.security.web.firewall.DefaultHttpFirewall;
 import org.springframework.security.web.firewall.StrictHttpFirewall;
 import org.springframework.security.web.session.SessionManagementFilter;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
@@ -554,7 +555,12 @@ final class SecurityScanner {
         CorsDiscoveryResult corsDiscovery = discoverAttachedCors(chains, chainFilters, corsConfigs, errors);
         LegacyMethodConfiguration legacyMethodConfiguration = legacyMethodConfiguration(beanFactory);
         boolean methodSecurityAnnotations = false;
-        Boolean strictHttpFirewallWeakened = firewallWeakened(readField(proxy, "firewall"));
+        Object activeFirewall = readField(proxy, "firewall");
+        boolean defaultHttpFirewallWired =
+                activeFirewall != null && activeFirewall.getClass() == DefaultHttpFirewall.class;
+        Boolean strictHttpFirewallWeakened =
+                defaultHttpFirewallWired ? Boolean.FALSE : firewallWeakened(activeFirewall);
+        boolean defaultHttpFirewallBeanPresent = defaultHttpFirewallWired || hasDefaultHttpFirewallBean(beanFactory);
         boolean hideUserNotFoundExceptionsDisabled = providers.stream()
                 .anyMatch(provider -> provider.getClass()
                                 .getName()
@@ -572,8 +578,19 @@ final class SecurityScanner {
                 .toList();
         boolean generatedUserDetailsManagerPresent = discoverGeneratedUserDetailsManagerPresent(beanFactory, providers);
 
-        SecurityContext.Evidence evidence =
+        SecurityContext.Evidence discoveredEvidence =
                 discoverEvidence(beanFactory, providers, environment, errors, legacyMethodConfiguration);
+        SecurityContext.Evidence evidence = new SecurityContext.Evidence(
+                discoveredEvidence.operations(),
+                discoveredEvidence.operationsKnown(),
+                discoveredEvidence.bootManagedJwt(),
+                discoveredEvidence.enabledMethodFamilies(),
+                discoveredEvidence.usedMethodFamilies(),
+                discoveredEvidence.methodFamiliesKnown(),
+                discoveredEvidence.legacyMethodConfigurationKnown(),
+                defaultHttpFirewallWired,
+                defaultHttpFirewallBeanPresent,
+                discoveredEvidence.evaluation());
         SecurityContext context = new SecurityContext(
                 chains,
                 passwordEncoders,
@@ -1597,6 +1614,39 @@ final class SecurityScanner {
         Object blocklist = readField(firewall, "encodedUrlBlocklist");
         if (!(blocklist instanceof Set<?> blocked) || blocklist.getClass() != java.util.HashSet.class) return null;
         return FIREWALL_DEFAULT_BLOCKED_TOKENS.stream().anyMatch(token -> !blocked.contains(token));
+    }
+
+    private static boolean hasDefaultHttpFirewallBean(ListableBeanFactory beanFactory) {
+        if (beanFactory == null) return false;
+        for (Object singleton : existingSingletons(beanFactory, DefaultHttpFirewall.class)) {
+            if (singleton.getClass() == DefaultHttpFirewall.class) return true;
+        }
+        if (beanFactory instanceof ConfigurableListableBeanFactory configurable) {
+            String[] names = configurable.getBeanDefinitionNames();
+            for (int i = 0; i < Math.min(names.length, MAX_BEAN_SCAN); i++) {
+                BeanDefinition def = configurable.getBeanDefinition(names[i]);
+                if (!(def instanceof AbstractBeanDefinition nativeDef)
+                        || !(nativeMethodDefinition(def)
+                                || (def.getClass().getClassLoader() == RootBeanDefinition.class.getClassLoader()
+                                        && def.getClass()
+                                                .getName()
+                                                .equals(
+                                                        "org.springframework.context.support.GenericApplicationContext$ClassDerivedBeanDefinition")))
+                        || nativeDef.isAbstract()) {
+                    continue;
+                }
+                if (declaredBeanClass(configurable, nativeDef) == DefaultHttpFirewall.class) {
+                    return true;
+                }
+                if (nativeDef instanceof AnnotatedBeanDefinition annotated
+                        && annotated.getFactoryMethodMetadata() instanceof StandardMethodMetadata metadata
+                        && metadata.getClass() == StandardMethodMetadata.class
+                        && metadata.getIntrospectedMethod().getReturnType() == DefaultHttpFirewall.class) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean unconditionalHttpsRedirect(List<Filter> filters) {

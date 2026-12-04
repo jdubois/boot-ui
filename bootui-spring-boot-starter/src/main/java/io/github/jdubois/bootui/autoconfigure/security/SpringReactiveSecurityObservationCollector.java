@@ -29,6 +29,7 @@ import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
+import org.springframework.beans.factory.aot.BeanInstanceSupplier;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
@@ -43,6 +44,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.server.MatcherSecurityWebFilterChain;
 import org.springframework.security.web.server.SecurityWebFilterChain;
@@ -140,12 +142,18 @@ public final class SpringReactiveSecurityObservationCollector {
                         null,
                         List.of(),
                         false,
-                        ex.getClass().getName()));
+                        ex.getClass().getName(),
+                        true,
+                        null,
+                        null,
+                        false));
                 corsState.complete = false;
             }
         }
         discoverGlobalCors(factory, cors, corsState, messages);
         MethodSecurityState methodState = discoverMethodSecurity(factory, messages);
+        boolean generatedUserDetailsServicePresent =
+                discoverGeneratedReactiveUserDetailsServicePresent(factory, authState.visitedUserDetailsServices);
         ReactiveSecurityEnvironmentSnapshot snapshot =
                 new EnvironmentObservation(environment).environmentSnapshot(messages);
         return new ReactiveSecurityObservation(
@@ -162,7 +170,8 @@ public final class SpringReactiveSecurityObservationCollector {
                 authState.passwordEncodersObserved,
                 methodState.enabledFamilies,
                 methodState.usedFamilies,
-                methodState.complete);
+                methodState.complete,
+                generatedUserDetailsServicePresent);
     }
 
     private record ChainBean(SecurityWebFilterChain chain, int order, boolean orderKnown) {}
@@ -380,6 +389,7 @@ public final class SpringReactiveSecurityObservationCollector {
         boolean filtersComplete = filters.size() <= MAX_ITEMS;
         List<String> names = new ArrayList<>();
         List<Object> headerFilters = new ArrayList<>();
+        List<Object> authorizationFilters = new ArrayList<>();
         boolean basic = false;
         boolean form = false;
         boolean bearer = false;
@@ -407,6 +417,9 @@ public final class SpringReactiveSecurityObservationCollector {
             expandsNonceTemplate |= exact(filter, HEADERS + "ContentSecurityPolicyNonceGeneratingWebFilter");
             if (exact(filter, HEADERS + "HttpHeaderWriterWebFilter")) {
                 headerFilters.add(filter);
+            }
+            if (exact(filter, SECURITY + "authorization.AuthorizationWebFilter")) {
+                authorizationFilters.add(filter);
             }
             if (exact(filter, SECURITY + "csrf.CsrfWebFilter")) {
                 // Only the held native default proves the supported unsafe-method scope; never match a request.
@@ -451,6 +464,11 @@ public final class SpringReactiveSecurityObservationCollector {
         }
         HeaderInfo headers = headerInfo(headerFilters, index, messages, expandsNonceTemplate);
         CspObservation legacy = headers.policies.size() == 1 ? headers.policies.get(0) : null;
+        AuthorizationShadowInfo shadow = !filtersComplete || authorizationFilters.isEmpty()
+                ? AuthorizationShadowInfo.NONE
+                : authorizationFilters.size() == 1
+                        ? inspectAuthorizationShadow(authorizationFilters.get(0), filters)
+                        : AuthorizationShadowInfo.UNKNOWN;
         return new WebFilterChainObservation(
                 index,
                 describeMatcher(matcher),
@@ -470,7 +488,246 @@ public final class SpringReactiveSecurityObservationCollector {
                 headers.policies,
                 redirect,
                 null,
-                filtersComplete && csrfMatcherObserved);
+                filtersComplete && csrfMatcherObserved,
+                shadow.shadowed(),
+                shadow.decision(),
+                shadow.permissive());
+    }
+
+    private record AuthorizationShadowInfo(Boolean shadowed, String decision, boolean permissive) {
+        static final AuthorizationShadowInfo NONE = new AuthorizationShadowInfo(null, null, false);
+        static final AuthorizationShadowInfo UNKNOWN = new AuthorizationShadowInfo(null, null, false);
+        static final AuthorizationShadowInfo NOT_SHADOWED = new AuthorizationShadowInfo(Boolean.FALSE, null, false);
+    }
+
+    private enum ReactiveGrantState {
+        PERMIT_ALL,
+        RESTRICTED_NON_ANONYMOUS,
+        DENY_ALL,
+        UNKNOWN
+    }
+
+    private static AuthorizationShadowInfo inspectAuthorizationShadow(
+            Object authorizationWebFilter, List<?> chainFilters) {
+        Object manager = unwrapMethodAuthorizationManager(readField(authorizationWebFilter, "authorizationManager"));
+        if (manager == null) {
+            return AuthorizationShadowInfo.UNKNOWN;
+        }
+        ReactiveGrantState direct = reactiveGrantState(manager, defaultReactiveAnonymousAuthorities(chainFilters));
+        if (direct != ReactiveGrantState.UNKNOWN) {
+            return AuthorizationShadowInfo.NOT_SHADOWED;
+        }
+        if (!exact(manager, SECURITY + "authorization.DelegatingReactiveAuthorizationManager")) {
+            return AuthorizationShadowInfo.UNKNOWN;
+        }
+        Object rawMappings = readField(manager, "mappings");
+        if (!(rawMappings instanceof List<?> mappings) || mappings.size() > MAX_ITEMS) {
+            return AuthorizationShadowInfo.UNKNOWN;
+        }
+        if (mappings.isEmpty()) {
+            return AuthorizationShadowInfo.NOT_SHADOWED;
+        }
+        boolean defaultAnonymous = defaultReactiveAnonymousAuthorities(chainFilters);
+        List<Boolean> unconditionalFlags = new ArrayList<>(mappings.size());
+        List<ReactiveGrantState> grants = new ArrayList<>(mappings.size());
+        for (Object item : mappings) {
+            if (!exact(item, MATCHERS + "ServerWebExchangeMatcherEntry")) {
+                return AuthorizationShadowInfo.UNKNOWN;
+            }
+            Object entryMatcher = readField(item, "matcher");
+            unconditionalFlags.add(reactiveEntryMatcherUnconditional(entryMatcher, 0));
+            grants.add(reactiveGrantState(readField(item, "entry"), defaultAnonymous));
+        }
+        if (mappings.size() < 2) {
+            return unconditionalFlags.get(0) == null
+                    ? AuthorizationShadowInfo.UNKNOWN
+                    : AuthorizationShadowInfo.NOT_SHADOWED;
+        }
+        boolean anyUnknown = false;
+        for (int i = 0; i < mappings.size() - 1; i++) {
+            Boolean uncond = unconditionalFlags.get(i);
+            if (uncond == null) {
+                anyUnknown = true;
+                continue;
+            }
+            if (uncond) {
+                ReactiveGrantState state = grants.get(i);
+                String decision =
+                        switch (state) {
+                            case PERMIT_ALL -> "an unconditional grant";
+                            case DENY_ALL -> "an unconditional denial";
+                            case RESTRICTED_NON_ANONYMOUS -> "an authenticated or authority restriction";
+                            case UNKNOWN -> "an unknown decision";
+                        };
+                boolean permissive = state == ReactiveGrantState.PERMIT_ALL
+                        && grants.subList(i + 1, grants.size()).stream()
+                                .anyMatch(later -> later == ReactiveGrantState.DENY_ALL
+                                        || later == ReactiveGrantState.RESTRICTED_NON_ANONYMOUS);
+                return new AuthorizationShadowInfo(Boolean.TRUE, decision, permissive);
+            }
+        }
+        if (anyUnknown || unconditionalFlags.get(mappings.size() - 1) == null) {
+            return AuthorizationShadowInfo.UNKNOWN;
+        }
+        return AuthorizationShadowInfo.NOT_SHADOWED;
+    }
+
+    private static Boolean reactiveEntryMatcherUnconditional(Object matcher, int depth) {
+        if (matcher == null || depth > MAX_DEPTH) {
+            return null;
+        }
+        if (matcher.getClass() == ServerWebExchangeMatchers.anyExchange().getClass()) {
+            return true;
+        }
+        if (exact(matcher, MATCHERS + "PathPatternParserServerWebExchangeMatcher")
+                && readField(matcher, "pattern") instanceof PathPattern pattern
+                && pattern.getClass() == PathPattern.class
+                && Boolean.TRUE.equals(readField(pattern, "caseSensitive"))
+                && readField(pattern, "pathOptions") == org.springframework.http.server.PathContainer.Options.HTTP_PATH
+                && pattern.getPatternString().length() <= MAX_TEXT) {
+            return readField(matcher, "method") == null && "/**".equals(pattern.getPatternString());
+        }
+        if (exact(matcher, MATCHERS + "OrServerWebExchangeMatcher")) {
+            if (!(readField(matcher, "matchers") instanceof List<?> children)
+                    || children.isEmpty()
+                    || children.size() > MAX_ITEMS) {
+                return null;
+            }
+            boolean anyUnconditional = false;
+            for (Object child : children) {
+                Boolean childResult = reactiveEntryMatcherUnconditional(child, depth + 1);
+                if (childResult == null) {
+                    return null;
+                }
+                anyUnconditional |= childResult;
+            }
+            return anyUnconditional;
+        }
+        if (exact(matcher, MATCHERS + "AndServerWebExchangeMatcher")) {
+            if (!(readField(matcher, "matchers") instanceof List<?> children)
+                    || children.isEmpty()
+                    || children.size() > MAX_ITEMS) {
+                return null;
+            }
+            boolean allUnconditional = true;
+            for (Object child : children) {
+                Boolean childResult = reactiveEntryMatcherUnconditional(child, depth + 1);
+                if (childResult == null) {
+                    return null;
+                }
+                allUnconditional &= childResult;
+            }
+            return allUnconditional;
+        }
+        if (exact(matcher, MATCHERS + "NegatedServerWebExchangeMatcher")) {
+            Boolean childResult = reactiveEntryMatcherUnconditional(readField(matcher, "matcher"), depth + 1);
+            return childResult == null ? null : false;
+        }
+        return null;
+    }
+
+    private static boolean defaultReactiveAnonymousAuthorities(List<?> filters) {
+        for (Object filter : filters) {
+            if (!exact(filter, SECURITY + "authentication.AnonymousAuthenticationWebFilter")) {
+                continue;
+            }
+            if (!(readField(filter, "authorities") instanceof List<?> authorities)
+                    || authorities.isEmpty()
+                    || authorities.size() > 16) {
+                return false;
+            }
+            for (Object authority : authorities) {
+                if (!exact(authority, "org.springframework.security.core.authority.SimpleGrantedAuthority")
+                        || !"ROLE_ANONYMOUS".equals(readField(authority, "role"))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static ReactiveGrantState reactiveGrantState(Object manager, boolean defaultAnonymous) {
+        Object unwrapped = unwrapMethodAuthorizationManager(manager);
+        if (unwrapped == null) {
+            return ReactiveGrantState.UNKNOWN;
+        }
+        if (unwrapped.getClass().isSynthetic()
+                && unwrapped
+                        .getClass()
+                        .getName()
+                        .startsWith(
+                                "org.springframework.security.config.web.server.ServerHttpSecurity$AuthorizeExchangeSpec$Access$$")
+                && unwrapped.getClass().getDeclaredFields().length == 0
+                && unwrapped instanceof ReactiveAuthorizationManager reactiveManager) {
+            try {
+                Object mono = reactiveManager.authorize(null, null);
+                if (exact(mono, "reactor.core.publisher.MonoJust")) {
+                    Object value = readField(mono, "value");
+                    if (exact(value, "org.springframework.security.authorization.AuthorizationDecision")
+                            && readField(value, "granted") instanceof Boolean granted) {
+                        return granted ? ReactiveGrantState.PERMIT_ALL : ReactiveGrantState.DENY_ALL;
+                    }
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                return ReactiveGrantState.UNKNOWN;
+            }
+            return ReactiveGrantState.UNKNOWN;
+        }
+        if (exact(unwrapped, "org.springframework.security.authorization.SingleResultAuthorizationManager")) {
+            Object result = readField(unwrapped, "result");
+            if (exact(result, "org.springframework.security.authorization.AuthorizationDecision")
+                    && readField(result, "granted") instanceof Boolean granted) {
+                return granted ? ReactiveGrantState.PERMIT_ALL : ReactiveGrantState.DENY_ALL;
+            }
+            return ReactiveGrantState.UNKNOWN;
+        }
+        if (exact(unwrapped, "org.springframework.security.authorization.AuthenticatedReactiveAuthorizationManager")) {
+            Object trustResolver = readField(unwrapped, "authTrustResolver");
+            if (exact(trustResolver, "org.springframework.security.authentication.AuthenticationTrustResolverImpl")
+                    && readField(trustResolver, "anonymousClass") instanceof Class<?> anonymousClass
+                    && "org.springframework.security.authentication.AnonymousAuthenticationToken"
+                            .equals(anonymousClass.getName())
+                    && readField(trustResolver, "rememberMeClass") instanceof Class<?> rememberMeClass
+                    && "org.springframework.security.authentication.RememberMeAuthenticationToken"
+                            .equals(rememberMeClass.getName())) {
+                return ReactiveGrantState.RESTRICTED_NON_ANONYMOUS;
+            }
+            return ReactiveGrantState.UNKNOWN;
+        }
+        if (exact(unwrapped, "org.springframework.security.authorization.AuthorityReactiveAuthorizationManager")) {
+            if (defaultAnonymous
+                    && readField(unwrapped, "authorities") instanceof List<?> authorities
+                    && !authorities.isEmpty()
+                    && authorities.size() <= MAX_ITEMS
+                    && authorities.stream()
+                            .allMatch(authority -> exact(
+                                            authority,
+                                            "org.springframework.security.core.authority.SimpleGrantedAuthority")
+                                    && readField(authority, "role") instanceof String role
+                                    && !role.isBlank()
+                                    && !"ROLE_ANONYMOUS".equalsIgnoreCase(role.trim()))) {
+                return ReactiveGrantState.RESTRICTED_NON_ANONYMOUS;
+            }
+            return ReactiveGrantState.UNKNOWN;
+        }
+        if (exact(unwrapped, "org.springframework.security.authorization.AllAuthoritiesReactiveAuthorizationManager")) {
+            if (defaultAnonymous
+                    && exact(
+                            readField(unwrapped, "roleHierarchy"),
+                            "org.springframework.security.access.hierarchicalroles.NullRoleHierarchy")
+                    && readField(unwrapped, "requiredAuthorities") instanceof List<?> authorities
+                    && !authorities.isEmpty()
+                    && authorities.size() <= MAX_ITEMS
+                    && authorities.stream()
+                            .allMatch(authority -> authority instanceof String role
+                                    && !role.isBlank()
+                                    && !"ROLE_ANONYMOUS".equalsIgnoreCase(role.trim()))) {
+                return ReactiveGrantState.RESTRICTED_NON_ANONYMOUS;
+            }
+            return ReactiveGrantState.UNKNOWN;
+        }
+        return ReactiveGrantState.UNKNOWN;
     }
 
     private static Boolean unconditionalMatcher(Object matcher) {
@@ -769,6 +1026,7 @@ public final class SpringReactiveSecurityObservationCollector {
 
     private static final class AuthState {
         final Set<Object> visitedUserDetailsManagers = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<Object> visitedUserDetailsServices = Collections.newSetFromMap(new IdentityHashMap<>());
         final Set<Object> visitedJwtDecoders = Collections.newSetFromMap(new IdentityHashMap<>());
         final List<PasswordEncoderObservation> passwordEncoders = new ArrayList<>();
         final List<String> reactiveJwtDecoderTypes = new ArrayList<>();
@@ -838,6 +1096,10 @@ public final class SpringReactiveSecurityObservationCollector {
         if (!state.visitedUserDetailsManagers.add(manager)) {
             return;
         }
+        Object userDetailsService = readField(manager, "userDetailsService");
+        if (userDetailsService != null) {
+            state.visitedUserDetailsServices.add(userDetailsService);
+        }
         Object encoder = readField(manager, "passwordEncoder");
         for (int depth = 0;
                 depth < MAX_DEPTH
@@ -868,6 +1130,59 @@ public final class SpringReactiveSecurityObservationCollector {
         }
         if (state.visitedJwtDecoders.add(decoder)) {
             state.reactiveJwtDecoderTypes.add(decoder.getClass().getName());
+        }
+    }
+
+    private static boolean discoverGeneratedReactiveUserDetailsServicePresent(
+            ListableBeanFactory beanFactory, Set<Object> activeServices) {
+        if (!(beanFactory instanceof ConfigurableListableBeanFactory configurable)) {
+            return false;
+        }
+        String beanName = "reactiveUserDetailsService";
+        String declaringClass =
+                "org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration";
+        try {
+            if (!configurable.containsSingleton(beanName) || !configurable.containsBeanDefinition(beanName)) {
+                return false;
+            }
+            Object userService = configurable.getSingleton(beanName);
+            if (userService == null || !activeServices.contains(userService)) {
+                return false;
+            }
+            BeanDefinition definition = configurable.getBeanDefinition(beanName);
+            if (definition instanceof AnnotatedBeanDefinition annotated
+                    && annotated.getFactoryMethodMetadata() != null) {
+                return declaringClass.equals(
+                                annotated.getFactoryMethodMetadata().getDeclaringClassName())
+                        && beanName.equals(annotated.getFactoryMethodMetadata().getMethodName());
+            }
+            String factoryName = definition.getFactoryBeanName();
+            if (factoryName != null && beanName.equals(definition.getFactoryMethodName())) {
+                if (declaringClass.equals(factoryName)) {
+                    return true;
+                }
+                Object factoryInstance =
+                        configurable.containsSingleton(factoryName) ? configurable.getSingleton(factoryName) : null;
+                if (factoryInstance != null
+                        && declaringClass.equals(factoryInstance.getClass().getName())) {
+                    return true;
+                }
+                if (configurable.containsBeanDefinition(factoryName)
+                        && declaringClass.equals(
+                                configurable.getBeanDefinition(factoryName).getBeanClassName())) {
+                    return true;
+                }
+            }
+            if (definition instanceof RootBeanDefinition root
+                    && root.getInstanceSupplier() instanceof BeanInstanceSupplier<?> supplier) {
+                Method method = supplier.getFactoryMethod();
+                return method != null
+                        && declaringClass.equals(method.getDeclaringClass().getName())
+                        && beanName.equals(method.getName());
+            }
+            return false;
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
         }
     }
 
@@ -1242,7 +1557,13 @@ public final class SpringReactiveSecurityObservationCollector {
                     incomplete,
                     "SEC-RXF-OAUTH2-004");
             Boolean tls = observe(
-                    this::directTlsConfigured, null, failures, incomplete, "SEC-RXF-CONFIG-002", "SEC-RXF-HEAD-001");
+                    this::directTlsConfigured,
+                    null,
+                    failures,
+                    incomplete,
+                    "SEC-RXF-CONFIG-002",
+                    "SEC-RXF-HEAD-001",
+                    "SEC-RXF-SESSION-002");
             String logging =
                     observe(() -> securityLoggingLevel(messages), null, failures, incomplete, "SEC-RXF-CONFIG-004");
             int beforeSecrets = messages.size();
@@ -1256,10 +1577,12 @@ public final class SpringReactiveSecurityObservationCollector {
                     List.of(),
                     failures,
                     incomplete,
+                    "SEC-RXF-AUTH-005",
                     "SEC-RXF-CONFIG-002",
                     "SEC-RXF-CONFIG-004",
                     "SEC-RXF-OAUTH2-003",
-                    "SEC-RXF-OAUTH2-004");
+                    "SEC-RXF-OAUTH2-004",
+                    "SEC-RXF-SESSION-002");
             // Effective Actuator selection is supplied by the security-only Spring helper.
             SecurityActuatorObservation.Snapshot exposure = observe(
                     () -> {
@@ -1324,6 +1647,36 @@ public final class SpringReactiveSecurityObservationCollector {
                     failures,
                     incomplete,
                     "SEC-RXF-OAUTH2-006");
+            Boolean userPasswordConfigured = observe(
+                    () -> property("spring.security.user.password") != null,
+                    false,
+                    failures,
+                    incomplete,
+                    "SEC-RXF-AUTH-004",
+                    "SEC-RXF-AUTH-005");
+            Boolean sessionCookieSecure = observe(
+                    () -> optionalBooleanProperty("server.reactive.session.cookie.secure"),
+                    null,
+                    failures,
+                    incomplete,
+                    "SEC-RXF-SESSION-002",
+                    "SEC-RXF-SESSION-004");
+            Boolean sessionCookieHttpOnly = observe(
+                    () -> optionalBooleanProperty("server.reactive.session.cookie.http-only"),
+                    null,
+                    failures,
+                    incomplete,
+                    "SEC-RXF-SESSION-003");
+            String sessionCookieSameSite = observe(
+                    () -> property("server.reactive.session.cookie.same-site"),
+                    null,
+                    failures,
+                    incomplete,
+                    "SEC-RXF-SESSION-004");
+            String forwardedHeadersStrategy =
+                    observe(this::forwardedHeadersStrategy, null, failures, incomplete, "SEC-RXF-PROXY-001");
+            Boolean trustedProxiesMatchAll =
+                    observe(this::trustedProxiesMatchAllIps, false, failures, incomplete, "SEC-RXF-PROXY-001");
             return new ReactiveSecurityEnvironmentSnapshot(
                     Boolean.TRUE.equals(tls),
                     exposure == null
@@ -1349,7 +1702,13 @@ public final class SpringReactiveSecurityObservationCollector {
                     incomplete,
                     tls != null,
                     Set.copyOf(clientEndpoints.plainHttpKeys()),
-                    Boolean.TRUE.equals(audiences));
+                    Boolean.TRUE.equals(audiences),
+                    Boolean.TRUE.equals(userPasswordConfigured),
+                    sessionCookieSecure,
+                    sessionCookieHttpOnly,
+                    sessionCookieSameSite,
+                    forwardedHeadersStrategy,
+                    Boolean.TRUE.equals(trustedProxiesMatchAll));
         }
 
         private static <T> T observe(
@@ -1418,6 +1777,41 @@ public final class SpringReactiveSecurityObservationCollector {
         private String hostProperty(String key) {
             return SecurityEnvironmentSnapshot.supportedText(
                     BootUiContributedProperties.firstHostProperty(environment, key));
+        }
+
+        private Boolean optionalBooleanProperty(String key) {
+            String value = property(key);
+            if (value == null) {
+                return null;
+            }
+            String normalized = value.toLowerCase(Locale.ROOT);
+            if (Set.of("true", "on", "yes", "1").contains(normalized)) {
+                return Boolean.TRUE;
+            }
+            if (Set.of("false", "off", "no", "0").contains(normalized)) {
+                return Boolean.FALSE;
+            }
+            throw new IllegalArgumentException("Invalid boolean flag");
+        }
+
+        private String forwardedHeadersStrategy() {
+            String raw = hostProperty("server.request.header.forwarded.strategy");
+            if (raw == null || raw.isBlank()) {
+                raw = hostProperty("server.forward-headers-strategy");
+            }
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            String normalized = raw.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+            if ("webserver".equals(normalized)) {
+                normalized = "web-server";
+            }
+            return Set.of("framework", "web-server", "native").contains(normalized) ? normalized : null;
+        }
+
+        private boolean trustedProxiesMatchAllIps() {
+            return SecurityContext.matchesAllIps(hostProperty("server.tomcat.remoteip.internal-proxies"))
+                    || SecurityContext.matchesAllIps(hostProperty("server.tomcat.remoteip.trusted-proxies"));
         }
 
         private static boolean plainHttp(String value) {

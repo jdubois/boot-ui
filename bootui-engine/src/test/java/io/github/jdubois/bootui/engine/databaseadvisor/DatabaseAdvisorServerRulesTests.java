@@ -251,6 +251,32 @@ class DatabaseAdvisorServerRulesTests {
                                 postgres(17, setting("idle_in_transaction_session_timeout", "1", "ms")))
                         .status())
                 .isEqualTo("PASS");
+        // On PostgreSQL 17+, a positive transaction_timeout satisfies DB-SERVER-001 even when
+        // idle_in_transaction_session_timeout is 0
+        assertThat(run(
+                                new PostgresIdleInTransactionTimeoutRule(),
+                                postgres(
+                                        17,
+                                        setting("idle_in_transaction_session_timeout", "0", "ms"),
+                                        setting("transaction_timeout", "30000", "ms")))
+                        .status())
+                .isEqualTo("PASS");
+        assertThat(run(
+                                new PostgresIdleInTransactionTimeoutRule(),
+                                postgres(
+                                        17,
+                                        setting("idle_in_transaction_session_timeout", "0", "ms"),
+                                        setting("transaction_timeout", "0", "ms")))
+                        .status())
+                .isEqualTo("VIOLATION");
+        assertThat(run(
+                                new PostgresIdleInTransactionTimeoutRule(),
+                                postgres(
+                                        16,
+                                        setting("idle_in_transaction_session_timeout", "0", "ms"),
+                                        setting("transaction_timeout", "30000", "ms")))
+                        .status())
+                .isEqualTo("VIOLATION");
         // a boolean is read in the server's own spelling, case-insensitively, and nothing else
         assertThat(run(new PostgresAutovacuumDisabledRule(), postgres(17, setting("autovacuum", "OFF")))
                         .status())
@@ -575,14 +601,50 @@ class DatabaseAdvisorServerRulesTests {
                         "DB-SERVER-004",
                         "DB-SERVER-005",
                         "DB-SERVER-007",
-                        "DB-SERVER-008");
+                        "DB-SERVER-008",
+                        "DB-SERVER-009");
         assertThat(server).allSatisfy(rule -> {
             assertThat(rule.definition().category()).isEqualTo(DatabaseAdvisorCategory.SERVER);
             assertThat(rule.definition().learnMoreUrl()).startsWith("https://");
         });
         assertThat(server)
                 .extracting(rule -> rule.definition().severity())
-                .containsExactly("LOW", "MEDIUM", "LOW", "LOW", "LOW", "MEDIUM");
+                .containsExactly("LOW", "MEDIUM", "LOW", "LOW", "LOW", "MEDIUM", "LOW");
+    }
+
+    @Test
+    void endOfLifeServerVersionRuleFlagsUnsupportedVersionsAndDistinguishesMariaDbFromMysql() {
+        DatabaseAdvisorRule eol = new EndOfLifeServerVersionRule();
+
+        DatabaseAdvisorRuleResultDto pg14 = run(eol, at(Dialect.POSTGRESQL, 14, 15, VendorFindings.EMPTY));
+        assertThat(pg14.status()).isEqualTo("VIOLATION");
+        assertThat(pg14.id()).isEqualTo("DB-SERVER-009");
+        assertThat(pg14.severity()).isEqualTo("LOW");
+        assertThat(reason(pg14))
+                .contains("PostgreSQL 14.15", "extended support", "compatible managed engine")
+                .hasSizeLessThanOrEqualTo(DetailText.DEFAULT_MAX_CHARS);
+        assertThat(run(eol, at(Dialect.POSTGRESQL, 15, 0, VendorFindings.EMPTY)).status())
+                .isEqualTo("PASS");
+
+        // Oracle MySQL 8.0 is EOL, 8.4 LTS passes, and MariaDB 10.11+ is never judged against MySQL 8.4
+        assertThat(run(eol, at(Dialect.MYSQL, 8, 0, VendorFindings.EMPTY)).status())
+                .isEqualTo("VIOLATION");
+        assertThat(run(eol, at(Dialect.MYSQL, 8, 4, VendorFindings.EMPTY)).status())
+                .isEqualTo("PASS");
+        assertThat(run(eol, at(Dialect.MARIADB, 10, 11, VendorFindings.EMPTY)).status())
+                .isEqualTo("PASS");
+        assertThat(run(eol, at(Dialect.MARIADB, 10, 6, VendorFindings.EMPTY)).status())
+                .isEqualTo("VIOLATION");
+
+        // Oracle < 19c is EOL, 19c+ passes
+        assertThat(run(eol, at(Dialect.ORACLE, 18, 0, VendorFindings.EMPTY)).status())
+                .isEqualTo("VIOLATION");
+        assertThat(run(eol, at(Dialect.ORACLE, 19, 0, VendorFindings.EMPTY)).status())
+                .isEqualTo("PASS");
+
+        // Generic H2 is not applicable
+        assertThat(run(eol, at(Dialect.GENERIC, 2, 2, VendorFindings.EMPTY)).status())
+                .isEqualTo("SKIPPED");
     }
 
     @Test

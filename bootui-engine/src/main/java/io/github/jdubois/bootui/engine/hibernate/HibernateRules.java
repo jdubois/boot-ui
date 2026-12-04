@@ -114,6 +114,12 @@ final class HibernateRuleModelSupport {
             "io.quarkus.hibernate.reactive.panache.PanacheEntityBase";
     private static final String PANACHE_ORM_ENTITY = "io.quarkus.hibernate.orm.panache.PanacheEntity";
     private static final String PANACHE_REACTIVE_ENTITY = "io.quarkus.hibernate.reactive.panache.PanacheEntity";
+    private static final String PANACHE_KOTLIN_ORM_ENTITY = "io.quarkus.hibernate.orm.panache.kotlin.PanacheEntity";
+    private static final String PANACHE_KOTLIN_REACTIVE_ENTITY =
+            "io.quarkus.hibernate.reactive.panache.kotlin.PanacheEntity";
+    private static final String QUARKUS_DATA_PACKAGE_PREFIX = "io.quarkus.data.hibernate.";
+    private static final String QUARKUS_DATA_MANAGED_ENTITY = "io.quarkus.data.hibernate.ManagedEntity";
+    private static final String QUARKUS_DATA_RECORD_ENTITY = "io.quarkus.data.hibernate.RecordEntity";
     private static final String SPRING_DATA_PERSISTABLE = "org.springframework.data.domain.Persistable";
 
     private HibernateRuleModelSupport() {}
@@ -181,17 +187,155 @@ final class HibernateRuleModelSupport {
      * public persistent field is safe from bypassing Hibernate's instrumentation and no longer a real risk.
      */
     static boolean isPanacheFieldAccessRewriteActive() {
-        return isClassPresent(PANACHE_ORM_ENTITY_BASE) || isClassPresent(PANACHE_REACTIVE_ENTITY_BASE);
+        return isClassPresent(PANACHE_ORM_ENTITY_BASE)
+                || isClassPresent(PANACHE_REACTIVE_ENTITY_BASE)
+                || isClassPresent(QUARKUS_DATA_MANAGED_ENTITY)
+                || isClassPresent(QUARKUS_DATA_RECORD_ENTITY);
     }
 
     /**
      * True when the attribute is the {@code id} field declared by Panache's own {@code PanacheEntity} (ORM or
-     * Reactive) base class ({@code @Id @GeneratedValue public Long id;}), which the application inherits as-is and
-     * cannot annotate or edit.
+     * Reactive) or Quarkus Data's {@code WithId}/{@code ManagedEntity}/{@code RecordEntity} base classes, which the
+     * application inherits as-is and cannot annotate or edit.
      */
     static boolean isFrameworkDeclaredPanacheIdentifier(HibernateAttributeModel attribute) {
-        return PANACHE_ORM_ENTITY.equals(attribute.entityName())
-                || PANACHE_REACTIVE_ENTITY.equals(attribute.entityName());
+        String declaringType = attribute.entityName();
+        return PANACHE_ORM_ENTITY.equals(declaringType)
+                || PANACHE_REACTIVE_ENTITY.equals(declaringType)
+                || PANACHE_KOTLIN_ORM_ENTITY.equals(declaringType)
+                || PANACHE_KOTLIN_REACTIVE_ENTITY.equals(declaringType)
+                || (declaringType != null && declaringType.startsWith(QUARKUS_DATA_PACKAGE_PREFIX));
+    }
+
+    static boolean isQuarkusDataEntity(HibernateEntityModel entity) {
+        if (hasSupertypeMatching(entity.javaType(), name -> name.startsWith(QUARKUS_DATA_PACKAGE_PREFIX))) {
+            return true;
+        }
+        return entity.attributes().stream()
+                .anyMatch(attribute -> attribute.entityName() != null
+                        && attribute.entityName().startsWith(QUARKUS_DATA_PACKAGE_PREFIX));
+    }
+
+    static boolean isQuarkusDataRecordOrJavaRecord(HibernateEntityModel entity) {
+        if (entity.javaType() != null && entity.javaType().isRecord()) {
+            return true;
+        }
+        if (hasSupertypeMatching(
+                entity.javaType(),
+                name -> name.equals(QUARKUS_DATA_RECORD_ENTITY) || name.startsWith(QUARKUS_DATA_RECORD_ENTITY + "$"))) {
+            return true;
+        }
+        return entity.attributes().stream()
+                .anyMatch(attribute -> attribute.entityName() != null
+                        && (attribute.entityName().equals(QUARKUS_DATA_RECORD_ENTITY)
+                                || attribute.entityName().startsWith(QUARKUS_DATA_RECORD_ENTITY + "$")));
+    }
+
+    private static boolean hasSupertypeMatching(Class<?> type, java.util.function.Predicate<String> predicate) {
+        if (type == null) {
+            return false;
+        }
+        if (predicate.test(type.getName())) {
+            return true;
+        }
+        for (Class<?> iface : type.getInterfaces()) {
+            if (hasSupertypeMatching(iface, predicate)) {
+                return true;
+            }
+        }
+        return hasSupertypeMatching(type.getSuperclass(), predicate);
+    }
+
+    /**
+     * Whether the persistence unit's dialect supports database sequences. In observed mode, reads the dialect's
+     * {@code SequenceSupport#supportsSequences()} and treats {@code null} as missing factory evidence. In property
+     * fallback mode, infers {@code false} for Oracle MySQL while preserving {@code true} for MariaDB 10.3+ and other
+     * sequence-capable dialects.
+     */
+    static boolean supportsSequences(HibernateContext context) {
+        if (context.observed()) {
+            return context.required(
+                    context.factorySettings().supportsSequences(), HibernateEvidenceGap.FACTORY_SETTING);
+        }
+        String dialect = context.firstProperty(
+                "spring.jpa.database-platform",
+                "spring.jpa.properties.hibernate.dialect",
+                "hibernate.dialect",
+                "jakarta.persistence.jdbc.dialect");
+        if (dialect != null) {
+            String normalized = dialect.trim().toLowerCase(Locale.ROOT);
+            if (normalized.contains("mariadb")) {
+                return true;
+            }
+            if (normalized.startsWith("org.hibernate.dialect.mysql")
+                    || normalized.endsWith(".mysqldialect")
+                    || normalized.equals("mysql")) {
+                return false;
+            }
+        }
+        String databaseKind = context.firstProperty("quarkus.datasource.db-kind", "spring.jpa.database");
+        if (databaseKind != null) {
+            if ("mariadb".equalsIgnoreCase(databaseKind)) {
+                return true;
+            }
+            if ("mysql".equalsIgnoreCase(databaseKind)) {
+                return false;
+            }
+        }
+        String url = context.firstProperty(
+                "spring.datasource.url",
+                "quarkus.datasource.jdbc.url",
+                "jakarta.persistence.jdbc.url",
+                "hibernate.connection.url");
+        if (url != null) {
+            String normalized = url.trim().toLowerCase(Locale.ROOT);
+            if (normalized.startsWith("jdbc:mariadb:")) {
+                return true;
+            }
+            if (normalized.startsWith("jdbc:mysql:")) {
+                return false;
+            }
+        }
+        String driver = context.firstProperty(
+                "spring.datasource.driver-class-name",
+                "jakarta.persistence.jdbc.driver",
+                "hibernate.connection.driver_class");
+        if (driver != null) {
+            String normalized = driver.trim().toLowerCase(Locale.ROOT);
+            if (normalized.startsWith("org.mariadb.")) {
+                return true;
+            }
+            if (normalized.startsWith("com.mysql.")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isBuiltInHibernateDialect(String dialectClassName) {
+        if (dialectClassName == null || dialectClassName.isBlank()) {
+            return false;
+        }
+        String trimmed = dialectClassName.trim();
+        if (!trimmed.startsWith("org.hibernate.dialect.") || "org.hibernate.dialect.Dialect".equals(trimmed)) {
+            return false;
+        }
+        String remainder = trimmed.substring("org.hibernate.dialect.".length());
+        return !remainder.isEmpty() && remainder.indexOf('.') < 0;
+    }
+
+    static boolean isMetadataAccessDisabled(Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof Boolean bool) {
+            return !bool;
+        }
+        String normalized = value.toString().trim().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "false", "disallow", "off", "no", "0" -> true;
+            default -> false;
+        };
     }
 
     /** True when Spring Data Commons' {@code Persistable} marker interface is present on the classpath. */
@@ -647,22 +791,33 @@ final class IdentityIdentifierRule extends AbstractHibernateRule {
                         "spring.jpa.properties.hibernate.jdbc.batch_size", "hibernate.jdbc.batch_size");
         if (batchSize != null && batchSize > 1)
             return skipped("HIB-ID-006 owns the observed insert-batching conflict.");
-        AdvisorFindings details = new AdvisorFindings();
+        List<Map.Entry<HibernateEntityModel, HibernateAttributeModel>> identityAttributes = new ArrayList<>();
         for (HibernateEntityModel entity : context.entities()) {
             for (HibernateAttributeModel attribute :
                     context.targets(entity.attributes(), candidate -> candidate.generatedValueAnnotation() != null)) {
                 Annotation generatedValue = attribute.generatedValueAnnotation();
-                if (generatedValue == null) {
-                    continue;
-                }
-                String strategy = attribute.annotationValueName(generatedValue, "strategy");
-                if ("IDENTITY".equals(strategy)) {
-                    details.add(
-                            attribute.description() + " uses GenerationType.IDENTITY.",
-                            HibernateLocations.of(attribute),
-                            HibernateIdentities.of(context, entity, attribute));
+                if (generatedValue != null
+                        && "IDENTITY".equals(attribute.annotationValueName(generatedValue, "strategy"))) {
+                    identityAttributes.add(Map.entry(entity, attribute));
                 }
             }
+        }
+        if (identityAttributes.isEmpty()) {
+            return pass();
+        }
+        if (!HibernateRuleModelSupport.supportsSequences(context)) {
+            context.evidence().markApplicable(false);
+            return skipped(
+                    "The persistence unit's dialect does not support sequences, so GenerationType.IDENTITY is native.");
+        }
+        AdvisorFindings details = new AdvisorFindings();
+        for (Map.Entry<HibernateEntityModel, HibernateAttributeModel> entry : identityAttributes) {
+            HibernateEntityModel entity = entry.getKey();
+            HibernateAttributeModel attribute = entry.getValue();
+            details.add(
+                    attribute.description() + " uses GenerationType.IDENTITY.",
+                    HibernateLocations.of(attribute),
+                    HibernateIdentities.of(context, entity, attribute));
         }
         return violation(context, details);
     }
@@ -1338,7 +1493,9 @@ final class JdbcBatchSizeRule extends AbstractHibernateRule {
                         HibernateCategory.CONFIGURATION,
                         "INFO",
                         "Detects hibernate.jdbc.batch_size values below 2, which cannot combine multiple statements"
-                                + " into one JDBC batch.",
+                                + " into one JDBC batch. Even when entities use GenerationType.IDENTITY (leaving"
+                                + " inserts unbatched), a batch size above 1 still batches UPDATE and DELETE"
+                                + " statements.",
                         "Benchmark a bounded JDBC batch size for write workloads; no single batch size is optimal for"
                                 + " every application.",
                         "https://docs.hibernate.org/orm/current/userguide/html_single/Hibernate_User_Guide.html#batch-session-batch"));
@@ -1351,10 +1508,36 @@ final class JdbcBatchSizeRule extends AbstractHibernateRule {
         if (batchSize != null && batchSize > 1) {
             return pass();
         }
-        return settingViolation(
-                context,
-                "hibernate.jdbc.batch_size",
-                "hibernate.jdbc.batch_size is not configured with a value greater than 1.");
+        String detail = allWritableEntitiesUseIdentity(context)
+                ? "hibernate.jdbc.batch_size is not configured with a value greater than 1; even though writable"
+                        + " entities use GenerationType.IDENTITY (so inserts remain unbatched), a positive batch size"
+                        + " still batches UPDATE and DELETE statements."
+                : "hibernate.jdbc.batch_size is not configured with a value greater than 1.";
+        return settingViolation(context, "hibernate.jdbc.batch_size", detail);
+    }
+
+    private static boolean allWritableEntitiesUseIdentity(HibernateContext context) {
+        List<HibernateEntityModel> writable = context.entities().stream()
+                .filter(entity ->
+                        !entity.isImmutable() && !HibernateRuleModelSupport.isQuarkusDataRecordOrJavaRecord(entity))
+                .toList();
+        if (writable.isEmpty()) {
+            return false;
+        }
+        for (HibernateEntityModel entity : writable) {
+            boolean identityId = entity.attributes().stream().anyMatch(attribute -> {
+                if (!attribute.hasId()) {
+                    return false;
+                }
+                Annotation generatedValue = attribute.generatedValueAnnotation();
+                return generatedValue != null
+                        && "IDENTITY".equals(attribute.annotationValueName(generatedValue, "strategy"));
+            });
+            if (!identityId) {
+                return false;
+            }
+        }
+        return true;
     }
 }
 
@@ -2193,7 +2376,9 @@ final class FinalEntityRule extends AbstractHibernateRule {
     @Override
     HibernateRuleResultDto evaluateRule(HibernateContext context) {
         AdvisorFindings details = new AdvisorFindings();
-        for (HibernateEntityModel entity : context.targets(context.entities())) {
+        for (HibernateEntityModel entity : context.targets(
+                context.entities(),
+                candidate -> !HibernateRuleModelSupport.isQuarkusDataRecordOrJavaRecord(candidate))) {
             if (entity.isFinalClass() && !context.isHibernateEnhancementEnabled(entity)) {
                 details.add(
                         entity.name()
@@ -2396,6 +2581,10 @@ final class PublicPersistentFieldRule extends AbstractHibernateRule {
         }
         AdvisorFindings details = new AdvisorFindings();
         for (HibernateEntityModel entity : context.entities()) {
+            if (HibernateRuleModelSupport.isQuarkusDataEntity(entity)
+                    && (!context.observed() || context.isHibernateEnhancementEnabled(entity))) {
+                continue;
+            }
             for (HibernateAttributeModel attribute : context.targets(
                     entity.attributes(), candidate -> candidate.fieldMember() && !candidate.isTransient())) {
                 // fieldMember (not the "()"-suffixed name heuristic) is what actually distinguishes field
@@ -2404,6 +2593,7 @@ final class PublicPersistentFieldRule extends AbstractHibernateRule {
                 if (attribute.publicMember()
                         && attribute.fieldMember()
                         && !attribute.isTransient()
+                        && !HibernateRuleModelSupport.isFrameworkDeclaredPanacheIdentifier(attribute)
                         && !isKotlinPropertyBackingField(entity, attribute)) {
                     details.add(
                             attribute.description() + " is exposed as a public field.",
@@ -3204,6 +3394,65 @@ final class OracleJdbcFetchSizeRule extends AbstractHibernateRule {
     }
 }
 
+final class ExplicitStandardDialectRule extends AbstractHibernateRule {
+
+    ExplicitStandardDialectRule() {
+        super(
+                new HibernateRuleDefinition(
+                        "HIB-CONFIG-022",
+                        "Unnecessary explicit standard hibernate.dialect configuration",
+                        HibernateCategory.CONFIGURATION,
+                        "INFO",
+                        "Detects explicit built-in org.hibernate.dialect.* settings (hibernate.dialect or"
+                                + " spring.jpa.database-platform) when JDBC metadata access on boot is enabled.",
+                        "Remove explicit hibernate.dialect / spring.jpa.database-platform settings for built-in"
+                                + " org.hibernate.dialect.* dialects so Hibernate 6/7 can resolve the dialect and live"
+                                + " database version automatically; keep an explicit dialect only when"
+                                + " hibernate.boot.allow_jdbc_metadata_access=false (or offline schema tooling) disables"
+                                + " startup JDBC metadata access, or when using a custom/community dialect.",
+                        "https://docs.hibernate.org/orm/current/userguide/html_single/Hibernate_User_Guide.html#database-dialect"));
+    }
+
+    @Override
+    HibernateRuleResultDto evaluateRule(HibernateContext context) {
+        if (context.observed()) {
+            boolean unnecessary = context.required(
+                    context.factorySettings().explicitStandardDialect(), HibernateEvidenceGap.FACTORY_SETTING);
+            if (unnecessary) {
+                return settingViolation(
+                        context,
+                        "hibernate.dialect",
+                        "An explicit built-in org.hibernate.dialect.* configuration was detected while JDBC metadata"
+                                + " access is enabled; hardcoding a standard dialect can blind Hibernate to live"
+                                + " database version capabilities.");
+            }
+            return pass();
+        }
+        String metadataAccess = context.firstProperty(
+                "spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access",
+                "hibernate.boot.allow_jdbc_metadata_access",
+                "spring.jpa.properties.hibernate.temp.use_jdbc_metadata_defaults",
+                "hibernate.temp.use_jdbc_metadata_defaults");
+        if (HibernateRuleModelSupport.isMetadataAccessDisabled(metadataAccess)) {
+            return skipped("JDBC metadata access on boot is disabled, so an explicit dialect is required.");
+        }
+        String dialect = context.firstProperty(
+                "spring.jpa.database-platform",
+                "spring.jpa.properties.hibernate.dialect",
+                "hibernate.dialect",
+                "jakarta.persistence.jdbc.dialect");
+        if (HibernateRuleModelSupport.isBuiltInHibernateDialect(dialect)) {
+            return settingViolation(
+                    context,
+                    "hibernate.dialect",
+                    "Explicit standard dialect " + dialect.trim()
+                            + " is configured while JDBC metadata access is enabled; hardcoding a standard dialect can"
+                            + " blind Hibernate to live database version capabilities.");
+        }
+        return pass();
+    }
+}
+
 final class NonOwningOneToOneEnhancementRule extends AbstractHibernateRule {
 
     NonOwningOneToOneEnhancementRule() {
@@ -3398,8 +3647,8 @@ final class EagerToOneFetchJoinRule extends AbstractHibernateRule {
                         "Reviews eligible entity-returning JPQL queries that omit declared eager to-one fetches."
                                 + " Mapping @Fetch(JOIN) is not a JPQL exemption; secondary loads are possible but query"
                                 + " counts are not measured.",
-                        "JOIN FETCH the eager to-one association in the query, or map it FetchType.LAZY (see"
-                                + " HIB-FETCH-001) and fetch it explicitly only where needed.",
+                        "Prefer changing the association to fetch = FetchType.LAZY (HIB-FETCH-001) unless every"
+                                + " caller needs it; only add JOIN FETCH here if eager loading is intentional.",
                         "https://docs.hibernate.org/orm/current/userguide/html_single/Hibernate_User_Guide.html#fetching-strategies"));
     }
 
@@ -3481,9 +3730,9 @@ final class MissingVersionRule extends AbstractHibernateRule {
                         "Mutable entities should declare @Version for optimistic locking",
                         HibernateCategory.ENTITY_DESIGN,
                         "INFO",
-                        "Detects mutable mapped entities (entities with non-identifier persistent state) that do not"
-                                + " declare a @Version attribute and do not opt into Hibernate versionless optimistic"
-                                + " locking or @Immutable.",
+                        "Detects mutable mapped entities (entities with updatable non-identifier persistent state)"
+                                + " that do not declare a @Version attribute and do not opt into Hibernate versionless"
+                                + " optimistic locking or @Immutable.",
                         "Add a numeric @Version attribute (for example a Long) so concurrent updates fail fast"
                                 + " instead of silently overwriting each other; skip this only for append-only, read-only,"
                                 + " or reference data. Timestamp versions are less reliable (see HIB-ENTITY-010).",
@@ -3495,7 +3744,8 @@ final class MissingVersionRule extends AbstractHibernateRule {
         AdvisorFindings details = new AdvisorFindings();
         for (HibernateEntityModel entity : context.targets(context.entities())) {
             if (entity.hasVersionAttribute()
-                    || entity.annotationInHierarchy("org.hibernate.annotations.Immutable") != null) {
+                    || entity.annotationInHierarchy("org.hibernate.annotations.Immutable") != null
+                    || HibernateRuleModelSupport.isQuarkusDataRecordOrJavaRecord(entity)) {
                 continue;
             }
             String optimisticLockingType = entity.annotationValueName(
@@ -3520,11 +3770,48 @@ final class MissingVersionRule extends AbstractHibernateRule {
             if (attribute.hasId()
                     || attribute.hasVersion()
                     || attribute.isAssociation()
+                    || HibernateEntityModel.isExpandableEmbedded(attribute)
                     || attribute.annotation("jakarta.persistence.EmbeddedId") != null
-                    || attribute.annotation("jakarta.persistence.Transient") != null) {
+                    || attribute.annotation("jakarta.persistence.Transient") != null
+                    || isEffectivelyNonUpdatable(attribute)) {
                 continue;
             }
             return true;
+        }
+        return false;
+    }
+
+    private static boolean isEffectivelyNonUpdatable(HibernateAttributeModel attribute) {
+        if (attribute.annotation("org.hibernate.annotations.CreationTimestamp") != null) {
+            return true;
+        }
+        Annotation column = attribute.columnAnnotation();
+        if (column != null && Boolean.FALSE.equals(attribute.annotationBooleanValue(column, "updatable"))) {
+            return true;
+        }
+        Annotation joinColumn = attribute.joinColumnAnnotation();
+        if (joinColumn != null && Boolean.FALSE.equals(attribute.annotationBooleanValue(joinColumn, "updatable"))) {
+            return true;
+        }
+        Annotation joinColumns = attribute.joinColumnsAnnotation();
+        if (joinColumns != null) {
+            try {
+                Object value = joinColumns.annotationType().getMethod("value").invoke(joinColumns);
+                if (value instanceof Annotation[] members && members.length > 0) {
+                    boolean allNonUpdatable = true;
+                    for (Annotation member : members) {
+                        if (!Boolean.FALSE.equals(attribute.annotationBooleanValue(member, "updatable"))) {
+                            allNonUpdatable = false;
+                            break;
+                        }
+                    }
+                    if (allNonUpdatable) {
+                        return true;
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException ex) {
+                // Treat unreadable @JoinColumns as potentially updatable.
+            }
         }
         return false;
     }
@@ -3645,25 +3932,37 @@ final class IdentityDisablesBatchingRule extends AbstractHibernateRule {
                     "hibernate.jdbc.batch_size is not configured with a positive value, so there is no insert batching"
                             + " for IDENTITY generation to disable.");
         }
-        AdvisorFindings details = new AdvisorFindings();
+        List<Map.Entry<HibernateEntityModel, HibernateAttributeModel>> identityAttributes = new ArrayList<>();
         context.evidence().markApplicable(false);
         for (HibernateEntityModel entity : context.entities()) {
             for (HibernateAttributeModel attribute :
                     context.targets(entity.attributes(), HibernateAttributeModel::hasGeneratedValue)) {
                 Annotation generatedValue = attribute.generatedValueAnnotation();
-                if (generatedValue == null) {
-                    continue;
-                }
-                if ("IDENTITY".equals(attribute.annotationValueName(generatedValue, "strategy"))) {
-                    details.add(
-                            attribute.description()
-                                    + " uses GenerationType.IDENTITY, so Hibernate cannot batch its inserts despite"
-                                    + " hibernate.jdbc.batch_size="
-                                    + batchSize + ".",
-                            HibernateLocations.of(attribute),
-                            HibernateIdentities.of(context, entity, attribute));
+                if (generatedValue != null
+                        && "IDENTITY".equals(attribute.annotationValueName(generatedValue, "strategy"))) {
+                    identityAttributes.add(Map.entry(entity, attribute));
                 }
             }
+        }
+        if (identityAttributes.isEmpty()) {
+            return pass();
+        }
+        if (!HibernateRuleModelSupport.supportsSequences(context)) {
+            context.evidence().markApplicable(false);
+            return skipped(
+                    "The persistence unit's dialect does not support sequences, so GenerationType.IDENTITY is native.");
+        }
+        AdvisorFindings details = new AdvisorFindings();
+        for (Map.Entry<HibernateEntityModel, HibernateAttributeModel> entry : identityAttributes) {
+            HibernateEntityModel entity = entry.getKey();
+            HibernateAttributeModel attribute = entry.getValue();
+            details.add(
+                    attribute.description()
+                            + " uses GenerationType.IDENTITY, so Hibernate cannot batch its inserts despite"
+                            + " hibernate.jdbc.batch_size="
+                            + batchSize + ".",
+                    HibernateLocations.of(attribute),
+                    HibernateIdentities.of(context, entity, attribute));
         }
         return violation(context, details);
     }
@@ -4690,6 +4989,43 @@ final class DeprecatedGenericGeneratorRule extends AbstractHibernateRule {
                             attribute.description()
                                     + " declares deprecated @GenericGenerator; prefer @IdGeneratorType,"
                                     + " @UuidGenerator, or @SequenceGenerator.",
+                            HibernateLocations.of(attribute),
+                            HibernateIdentities.of(context, entity, attribute));
+                }
+            }
+        }
+        return violation(context, details);
+    }
+}
+
+final class DeprecatedCascadeRule extends AbstractHibernateRule {
+
+    private static final String HIBERNATE_CASCADE = "org.hibernate.annotations.Cascade";
+
+    DeprecatedCascadeRule() {
+        super(new HibernateRuleDefinition(
+                "HIB-MAP-028",
+                "Deprecated @Cascade annotation should be replaced",
+                HibernateCategory.MAPPING,
+                "LOW",
+                "Detects Hibernate's @org.hibernate.annotations.Cascade annotation, which is deprecated for removal"
+                        + " since Hibernate ORM 7.0.",
+                "Replace @org.hibernate.annotations.Cascade with standard JPA cascade = CascadeType.* on the"
+                        + " association annotation (@OneToMany, @ManyToOne, @OneToOne, @ManyToMany), or"
+                        + " @OnDelete(action = OnDeleteAction.CASCADE) for database-level foreign-key cascade.",
+                "https://docs.hibernate.org/orm/current/userguide/html_single/Hibernate_User_Guide.html#pc-cascade"));
+    }
+
+    @Override
+    HibernateRuleResultDto evaluateRule(HibernateContext context) {
+        AdvisorFindings details = new AdvisorFindings();
+        for (HibernateEntityModel entity : context.targets(context.entities())) {
+            for (HibernateAttributeModel attribute : entity.attributes()) {
+                if (attribute.annotation(HIBERNATE_CASCADE) != null) {
+                    details.add(
+                            attribute.description()
+                                    + " declares deprecated @org.hibernate.annotations.Cascade; prefer standard JPA"
+                                    + " cascade = CascadeType.* or @OnDelete.",
                             HibernateLocations.of(attribute),
                             HibernateIdentities.of(context, entity, attribute));
                 }

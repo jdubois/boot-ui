@@ -729,16 +729,27 @@ final class SessionCookieSecureRule extends AbstractSecurityRule {
                 "Session cookie should set the Secure flag",
                 SecurityCategory.SESSION,
                 "MEDIUM",
-                "Reviews production session-using chains without direct TLS or chain redirects whose session cookie is not forced Secure. Containers mark cookies issued over HTTPS requests Secure regardless of this property.",
-                "Set server.servlet.session.cookie.secure=true when TLS terminates before the application, so the session cookie is only sent over HTTPS.",
+                "Reviews production session-using chains without direct TLS or chain redirects whose session cookie is not forced Secure, and flags explicit server.servlet.session.cookie.secure=false at LOW outside production. Containers mark cookies issued over HTTPS requests Secure regardless of this property.",
+                "Set server.servlet.session.cookie.secure=true when TLS terminates before the application, and avoid setting secure=false.",
                 "https://docs.spring.io/spring-boot/reference/web/servlet.html"));
     }
 
     @Override
     SecurityRuleResultDto evaluateRule(SecurityContext context) {
-        if (!context.applies(context.hasStatefulChain() && context.isProductionProfileActive())
-                || context.isTlsConfigured()) {
+        if (!context.hasStatefulChain()) {
             return pass();
+        }
+        boolean production = context.isProductionProfileActive();
+        boolean explicitlyFalse = context.isPropertyFalse("server.servlet.session.cookie.secure");
+        if (!context.applies(production || explicitlyFalse) || context.isTlsConfigured()) {
+            return pass();
+        }
+        if (!production) {
+            return violation(
+                    context,
+                    SecurityRuleSupport.LOW,
+                    List.of(
+                            "server.servlet.session.cookie.secure is explicitly false; remove it or set it to true before deploying over HTTPS."));
         }
         String value = context.firstProperty("server.servlet.session.cookie.secure");
         if ("true".equalsIgnoreCase(String.valueOf(value).trim())) {
@@ -746,6 +757,7 @@ final class SessionCookieSecureRule extends AbstractSecurityRule {
         }
         return violation(
                 context,
+                SecurityRuleSupport.MEDIUM,
                 List.of(
                         value == null
                                 ? "No direct TLS is configured and the session cookie is not forced Secure; behind a TLS-terminating proxy the container sees plain HTTP requests."
@@ -784,7 +796,7 @@ final class SessionCookieSameSiteRule extends AbstractSecurityRule {
                 "Review SameSite=None on the session cookie",
                 SecurityCategory.SESSION,
                 "LOW",
-                "Reviews explicit server.servlet.session.cookie.same-site=none, which lets browsers attach the session cookie to cross-site requests. Unset, omitted, Lax and Strict are not findings; None combined with secure=false belongs to the Pentesting advisor.",
+                "Reviews explicit server.servlet.session.cookie.same-site=none, which lets browsers attach the session cookie to cross-site requests, escalating to MEDIUM when paired with server.servlet.session.cookie.secure=false. Unset, omitted, Lax and Strict are not findings.",
                 "Keep None only for intentional cross-site delivery (for example embedded or SAML POST flows) with Secure and CSRF protection; otherwise use Lax or Strict.",
                 "https://docs.spring.io/spring-boot/reference/web/servlet.html"));
     }
@@ -795,13 +807,19 @@ final class SessionCookieSameSiteRule extends AbstractSecurityRule {
             return pass();
         }
         String value = context.firstProperty("server.servlet.session.cookie.same-site");
-        if (value == null
-                || !"none".equalsIgnoreCase(value.trim())
-                || context.isPropertyFalse("server.servlet.session.cookie.secure")) {
+        if (value == null || !"none".equalsIgnoreCase(value.trim())) {
             return pass();
+        }
+        if (context.isPropertyFalse("server.servlet.session.cookie.secure")) {
+            return violation(
+                    context,
+                    SecurityRuleSupport.MEDIUM,
+                    List.of(
+                            "server.servlet.session.cookie.same-site=none is paired with server.servlet.session.cookie.secure=false; browsers reject SameSite=None cookies without Secure."));
         }
         return violation(
                 context,
+                SecurityRuleSupport.LOW,
                 List.of(
                         "server.servlet.session.cookie.same-site=none sends the session cookie on cross-site requests; confirm cross-site delivery is intended."));
     }
@@ -913,7 +931,7 @@ final class FrameOptionsRule extends AbstractSecurityRule {
                         "SEC-HEAD-002",
                         "X-Frame-Options (clickjacking protection) should stay enabled",
                         SecurityCategory.HEADERS,
-                        "MEDIUM",
+                        "LOW",
                         "Reviews browser-credential chains without an effective recognized framing restriction. Enforcing frame-ancestors overrides X-Frame-Options, even when permissive; unknown CSP cannot establish safe fallback.",
                         "Use a restrictive enforcing frame-ancestors policy, or keep XFrameOptionsHeaderWriter when that directive is absent. Review actual delivered policy separately.",
                         "https://docs.spring.io/spring-security/reference/servlet/exploits/headers.html#servlet-headers-frame-options"));
@@ -1601,7 +1619,7 @@ final class InsecureOAuth2ClientEndpointRule extends AbstractSecurityRule {
                 "OAuth2 client provider endpoints must use HTTPS",
                 SecurityCategory.OAUTH2,
                 "HIGH",
-                "Detects a production profile with a registration-linked spring.security.oauth2.client.provider.<id> authorization-uri, token-uri, jwk-set-uri or user-info-uri using plain HTTP. The token endpoint receives the client secret and authorization code; JWK and user-info responses establish identity. Provider issuer-uri belongs to the Pentesting advisor. Only property names are reported.",
+                "Detects a production profile with a registration-linked spring.security.oauth2.client.provider.<id> issuer-uri, authorization-uri, token-uri, jwk-set-uri or user-info-uri using plain HTTP. The token endpoint receives the client secret and authorization code; discovery, JWK and user-info responses establish identity. Only property names are reported.",
                 "Use HTTPS for every OAuth2 client provider endpoint and keep certificate validation enabled; reserve HTTP providers for isolated local development.",
                 "https://www.rfc-editor.org/rfc/rfc6749.html#section-3.2"));
     }
@@ -1779,24 +1797,77 @@ final class StrictHttpFirewallWeakenedRule extends AbstractSecurityRule {
                 "StrictHttpFirewall should not relax its default URL protections",
                 SecurityCategory.CONFIGURATION,
                 "HIGH",
-                "Reviews the actual FilterChainProxy's supported StrictHttpFirewall when normally blocked URL tokens have been allowed. Custom firewalls and unreadable blocklists remain unknown; unused firewall beans do not establish effective policy.",
-                "Keep the StrictHttpFirewall defaults; only relax a specific token (e.g. setAllowUrlEncodedSlash(true)) after verifying every downstream matcher and handler safely tolerates it.",
+                "Reviews the actual FilterChainProxy's firewall when DefaultHttpFirewall is wired or StrictHttpFirewall relaxes default blocked URL tokens (HIGH), or when a DefaultHttpFirewall bean is registered (MEDIUM). Custom firewalls and unreadable blocklists remain unknown.",
+                "Keep the StrictHttpFirewall defaults instead of DefaultHttpFirewall; only relax a specific token (e.g. setAllowUrlEncodedSlash(true)) after verifying every downstream matcher and handler safely tolerates it.",
                 "https://docs.spring.io/spring-security/reference/servlet/exploits/firewall.html"));
     }
 
     @Override
     SecurityRuleResultDto evaluateRule(SecurityContext context) {
         if (!context.applies(!context.chains().isEmpty())) return pass();
-        if (!context.required(context.strictHttpFirewallWeakened() != null)) {
-            return skipped("The active firewall or its URL blocklist is unsupported or unreadable.");
-        }
-        if (context.strictHttpFirewallWeakened()) {
+        if (context.evidence().defaultHttpFirewallWired()) {
             return violation(
                     context,
+                    SecurityRuleSupport.HIGH,
+                    List.of(
+                            "FilterChainProxy uses DefaultHttpFirewall instead of StrictHttpFirewall, relaxing default URL validation."));
+        }
+        Boolean weakened = context.strictHttpFirewallWeakened();
+        boolean known = context.required(weakened != null);
+        if (Boolean.TRUE.equals(weakened)) {
+            return violation(
+                    context,
+                    SecurityRuleSupport.HIGH,
                     List.of(
                             "A StrictHttpFirewall bean re-allows one or more normally-blocked URL tokens (encoded slash, backslash, semicolon, or double slash)."));
         }
+        if (context.evidence().defaultHttpFirewallBeanPresent()) {
+            return violation(
+                    context,
+                    SecurityRuleSupport.MEDIUM,
+                    List.of(
+                            "A DefaultHttpFirewall bean is registered; prefer StrictHttpFirewall so default URL normalization and blocklist protections remain active."));
+        }
+        if (!known) {
+            return skipped("The active firewall or its URL blocklist is unsupported or unreadable.");
+        }
         return pass();
+    }
+}
+
+final class ForwardedHeadersProxyTrustRule extends AbstractSecurityRule {
+
+    ForwardedHeadersProxyTrustRule() {
+        super(new SecurityRuleDefinition(
+                "SEC-PROXY-001",
+                "Restrict forwarded-header trust to verified reverse proxies",
+                SecurityCategory.CONFIGURATION,
+                "LOW",
+                "Reviews server.request.header.forwarded.strategy (web-server, framework) and server.forward-headers-strategy (native, framework), escalating to MEDIUM when trusted/internal proxy patterns match arbitrary public IPs.",
+                "Ensure untrusted clients cannot reach the application directly or spoof Forwarded / X-Forwarded-* headers, and restrict server.tomcat.remoteip.internal-proxies / trusted-proxies to actual ingress CIDR ranges.",
+                "https://docs.spring.io/spring-boot/how-to/webserver.html"));
+    }
+
+    @Override
+    SecurityRuleResultDto evaluateRule(SecurityContext context) {
+        String strategy = context.forwardedHeadersStrategy();
+        if (!context.applies(strategy != null)) {
+            return pass();
+        }
+        if (context.trustedProxiesMatchAllIps()) {
+            return violation(
+                    context,
+                    SecurityRuleSupport.MEDIUM,
+                    List.of(
+                            "Forwarded-header strategy '" + strategy
+                                    + "' is paired with an internal/trusted proxy pattern matching all IPs; any direct caller can spoof scheme, host, and client IP."));
+        }
+        return violation(
+                context,
+                SecurityRuleSupport.LOW,
+                List.of(
+                        "Forwarded-header strategy '" + strategy
+                                + "' trusts Forwarded / X-Forwarded-* headers; restrict direct network access and proxy trust to verified reverse proxies."));
     }
 }
 

@@ -109,7 +109,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 
 class SecurityScannerTests {
 
-    private static final int RULE_COUNT = 51;
+    private static final int RULE_COUNT = 52;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-04T10:00:00Z"), ZoneOffset.UTC);
 
     @TempDir
@@ -2093,6 +2093,38 @@ class SecurityScannerTests {
                     assertThat(result.violationCount()).isOne();
                 });
         assertThat(report.evidence().limitations()).noneMatch(value -> value.startsWith("SEC-CONFIG-008:"));
+    }
+
+    @Test
+    void defaultHttpFirewallProducesHighWhenWiredAndMediumWhenRegisteredAsBean() {
+        var wiredProxy = filterChainProxy(SingleResultAuthorizationManager.permitAll());
+        wiredProxy.setFirewall(new org.springframework.security.web.firewall.DefaultHttpFirewall());
+        SecurityReport wiredReport =
+                scannerFor(wiredProxy, new DefaultListableBeanFactory()).scan();
+        assertThat(wiredReport.results())
+                .filteredOn(result -> result.id().equals("SEC-CONFIG-008"))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+                    assertThat(result.severity()).isEqualTo("HIGH");
+                    assertThat(result.sampleViolations())
+                            .singleElement()
+                            .asString()
+                            .contains("DefaultHttpFirewall");
+                });
+
+        var strictProxy = filterChainProxy(SingleResultAuthorizationManager.permitAll());
+        var factory = new DefaultListableBeanFactory();
+        factory.registerSingleton(
+                "defaultFirewall", new org.springframework.security.web.firewall.DefaultHttpFirewall());
+        SecurityReport beanReport = scannerFor(strictProxy, factory).scan();
+        assertThat(beanReport.results())
+                .filteredOn(result -> result.id().equals("SEC-CONFIG-008"))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+                    assertThat(result.severity()).isEqualTo("MEDIUM");
+                });
     }
 
     @Test

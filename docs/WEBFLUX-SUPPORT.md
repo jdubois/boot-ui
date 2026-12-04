@@ -111,8 +111,11 @@ exclusive: a running application is either `SERVLET` or `REACTIVE`, never both, 
 ## 5. Activation & safety on WebFlux
 
 Every safety rule mirrors the servlet adapter over a reactive binding; only request/response plumbing differs.
-Raw source trust and token admission use Reactor Netty's channel peer even with native forwarding enabled; framework
-decorators are unwrapped. A native-forwarded transport without verified raw provenance fails closed with a warning.
+Raw source trust and token admission use Reactor Netty's channel peer even with native forwarding enabled
+(`server.request.header.forwarded.strategy=web-server` on Spring Boot 4.2+, or legacy
+`server.forward-headers-strategy=native`); framework decorators are unwrapped. A native-forwarded transport without
+verified raw provenance fails closed with a warning (recommending `server.request.header.forwarded.strategy=framework`
+on Spring Boot 4.2+, or `server.forward-headers-strategy=FRAMEWORK` on earlier 4.x lines).
 Writes reject same-site browser metadata; Origin-only clients must match scheme/host/effective port, while Vite's
 same-origin metadata permits its upstream port rewrite. Heap capture also requires JSON `{"confirm":true}`.
 

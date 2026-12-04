@@ -26,7 +26,7 @@ export async function assertSpringAdvisorFlow(page, request) {
   expect(response.ok()).toBe(true)
   const report = await response.json()
   expect(report.localOnly).toBe(true)
-  expect(report.rulesEvaluated).toBe(45)
+  expect(report.rulesEvaluated).toBe(46)
   expect(report.scan.scannedAt).toBeGreaterThan(0)
   expect(report.analysisErrors).toEqual([])
   expect(report.inspected.length).toBeGreaterThan(0)

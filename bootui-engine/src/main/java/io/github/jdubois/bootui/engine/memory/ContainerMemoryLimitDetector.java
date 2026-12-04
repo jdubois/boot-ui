@@ -68,34 +68,47 @@ final class ContainerMemoryLimitDetector {
 
     CgroupMemorySample detect() {
         for (CgroupMemoryFiles candidate : files) {
+            CgroupDirectoryFiles leaf = candidate.hierarchy().get(0);
             CgroupSampleSelection maxSelection =
                     selectEffectiveDirectory(candidate.hierarchy(), CgroupDirectoryFiles::limitFile);
             CgroupSampleSelection highSelection =
                     selectEffectiveDirectory(candidate.hierarchy(), CgroupDirectoryFiles::highFile);
-            MemoryContext.CgroupMemoryEvents events =
-                    readEvents(candidate.hierarchy().get(0), maxSelection, highSelection);
+            MemoryContext.CgroupMemoryEvents events = readEvents(leaf, maxSelection, highSelection);
             if (maxSelection != null || highSelection != null || (events != null && events.hasAnyEvent())) {
                 CgroupDirectoryFiles primaryDir = maxSelection != null
                         ? maxSelection.directory()
-                        : (highSelection != null
-                                ? highSelection.directory()
-                                : candidate.hierarchy().get(0));
-                CgroupDirectoryFiles usageSource = Files.isRegularFile(primaryDir.currentFile())
-                        ? primaryDir
-                        : candidate.hierarchy().get(0);
-                OptionalLong current = readUsage(usageSource.currentFile());
+                        : (highSelection != null ? highSelection.directory() : leaf);
+                OptionalLong current = readUsage(primaryDir.currentFile());
+                CgroupDirectoryFiles usageSource = primaryDir;
+                boolean leafUsageFallback = false;
+                if (current.isEmpty() && !primaryDir.equals(leaf)) {
+                    current = readUsage(leaf.currentFile());
+                    usageSource = leaf;
+                    leafUsageFallback = maxSelection != null && current.isPresent();
+                }
                 OptionalLong inactiveFile = readInactiveFile(usageSource.statFile(), candidate.inactiveFileKey());
                 OptionalLong highCurrent = OptionalLong.empty();
                 OptionalLong highInactiveFile = OptionalLong.empty();
+                boolean highLeafUsageFallback = false;
                 if (highSelection != null) {
-                    CgroupDirectoryFiles highSource =
-                            Files.isRegularFile(highSelection.directory().currentFile())
-                                    ? highSelection.directory()
-                                    : candidate.hierarchy().get(0);
-                    highCurrent = highSource.equals(usageSource) ? current : readUsage(highSource.currentFile());
-                    highInactiveFile = highSource.equals(usageSource)
-                            ? inactiveFile
-                            : readInactiveFile(highSource.statFile(), candidate.inactiveFileKey());
+                    CgroupDirectoryFiles highDir = highSelection.directory();
+                    if (highDir.equals(primaryDir)) {
+                        highCurrent = current;
+                        highInactiveFile = inactiveFile;
+                        highLeafUsageFallback =
+                                !highDir.equals(leaf) && usageSource.equals(leaf) && highCurrent.isPresent();
+                    } else {
+                        highCurrent = readUsage(highDir.currentFile());
+                        CgroupDirectoryFiles highSource = highDir;
+                        if (highCurrent.isEmpty() && !highDir.equals(leaf)) {
+                            highCurrent = usageSource.equals(leaf) ? current : readUsage(leaf.currentFile());
+                            highSource = leaf;
+                            highLeafUsageFallback = highCurrent.isPresent();
+                        }
+                        highInactiveFile = highSource.equals(usageSource)
+                                ? inactiveFile
+                                : readInactiveFile(highSource.statFile(), candidate.inactiveFileKey());
+                    }
                 }
                 return new CgroupMemorySample(
                         maxSelection != null ? OptionalLong.of(maxSelection.limit()) : OptionalLong.empty(),
@@ -104,7 +117,9 @@ final class ContainerMemoryLimitDetector {
                         highSelection != null ? OptionalLong.of(highSelection.limit()) : OptionalLong.empty(),
                         events,
                         highCurrent,
-                        highInactiveFile);
+                        highInactiveFile,
+                        leafUsageFallback,
+                        highLeafUsageFallback);
             }
         }
         return CgroupMemorySample.unavailable();
@@ -142,55 +157,66 @@ final class ContainerMemoryLimitDetector {
         if (highSelection != null && !relevant.contains(highSelection.directory())) {
             relevant.add(highSelection.directory());
         }
-        long high = 0;
-        long max = 0;
-        long oom = 0;
-        long oomKill = 0;
-        boolean found = false;
+        Long high = null;
+        Long max = null;
+        Long oom = null;
+        Long oomKill = null;
+        boolean sawEventsFile = false;
         for (CgroupDirectoryFiles dir : relevant) {
             Path file = dir.eventsFile();
             if (file == null || !Files.isRegularFile(file)) {
                 continue;
             }
+            Long fileHigh = null;
+            Long fileMax = null;
+            Long fileOom = null;
+            Long fileOomKill = null;
+            boolean firstFile = !sawEventsFile;
+            sawEventsFile = true;
             try {
-                boolean parsedAnyKey = false;
                 for (String line : Files.readAllLines(file)) {
-                    String[] parts = line.trim().split("\\s+", 2);
+                    String trimmed = line.trim();
+                    if (trimmed.isEmpty()) {
+                        continue;
+                    }
+                    String[] parts = trimmed.split("\\s+", 2);
                     if (parts.length != 2) {
                         continue;
                     }
                     OptionalLong value = parseNonNegative(parts[1]);
-                    if (value.isEmpty()) {
-                        continue;
-                    }
                     switch (parts[0]) {
-                        case "high" -> {
-                            high = Math.max(high, value.getAsLong());
-                            parsedAnyKey = true;
-                        }
-                        case "max" -> {
-                            max = Math.max(max, value.getAsLong());
-                            parsedAnyKey = true;
-                        }
-                        case "oom" -> {
-                            oom = Math.max(oom, value.getAsLong());
-                            parsedAnyKey = true;
-                        }
-                        case "oom_kill" -> {
-                            oomKill = Math.max(oomKill, value.getAsLong());
-                            parsedAnyKey = true;
-                        }
+                        case "high" -> fileHigh = value.isPresent() ? value.getAsLong() : null;
+                        case "max" -> fileMax = value.isPresent() ? value.getAsLong() : null;
+                        case "oom" -> fileOom = value.isPresent() ? value.getAsLong() : null;
+                        case "oom_kill" -> fileOomKill = value.isPresent() ? value.getAsLong() : null;
                         default -> {}
                     }
-                }
-                if (parsedAnyKey) {
-                    found = true;
                 }
             } catch (IOException ex) {
                 log.log(Level.DEBUG, "Could not read cgroup memory events from " + file, ex);
             }
+            high = mergeEventCounter(high, fileHigh, firstFile);
+            max = mergeEventCounter(max, fileMax, firstFile);
+            oom = mergeEventCounter(oom, fileOom, firstFile);
+            oomKill = mergeEventCounter(oomKill, fileOomKill, firstFile);
         }
-        return found ? new MemoryContext.CgroupMemoryEvents(high, max, oom, oomKill) : null;
+        return sawEventsFile ? new MemoryContext.CgroupMemoryEvents(high, max, oom, oomKill) : null;
+    }
+
+    private static Long mergeEventCounter(Long accumulated, Long fileValue, boolean firstFile) {
+        if (firstFile) {
+            return fileValue;
+        }
+        if (accumulated != null && accumulated > 0 && fileValue != null && fileValue > 0) {
+            return Math.max(accumulated, fileValue);
+        }
+        if (accumulated != null && accumulated > 0) {
+            return accumulated;
+        }
+        if (fileValue != null && fileValue > 0) {
+            return fileValue;
+        }
+        return accumulated != null && fileValue != null ? 0L : null;
     }
 
     private OptionalLong readLimit(Path file) {
@@ -443,7 +469,20 @@ final class ContainerMemoryLimitDetector {
             OptionalLong high,
             MemoryContext.CgroupMemoryEvents events,
             OptionalLong highCurrent,
-            OptionalLong highInactiveFile) {
+            OptionalLong highInactiveFile,
+            boolean leafUsageFallback,
+            boolean highLeafUsageFallback) {
+
+        CgroupMemorySample(
+                OptionalLong limit,
+                OptionalLong current,
+                OptionalLong inactiveFile,
+                OptionalLong high,
+                MemoryContext.CgroupMemoryEvents events,
+                OptionalLong highCurrent,
+                OptionalLong highInactiveFile) {
+            this(limit, current, inactiveFile, high, events, highCurrent, highInactiveFile, false, false);
+        }
 
         CgroupMemorySample(OptionalLong limit, OptionalLong current, OptionalLong inactiveFile) {
             this(limit, current, inactiveFile, OptionalLong.empty(), null, OptionalLong.empty(), OptionalLong.empty());
@@ -475,7 +514,9 @@ final class ContainerMemoryLimitDetector {
                     OptionalLong.empty(),
                     null,
                     OptionalLong.empty(),
-                    OptionalLong.empty());
+                    OptionalLong.empty(),
+                    false,
+                    false);
         }
 
         OptionalLong workingSet() {

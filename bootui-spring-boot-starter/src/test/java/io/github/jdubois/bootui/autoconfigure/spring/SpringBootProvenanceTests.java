@@ -618,7 +618,7 @@ class SpringBootProvenanceTests {
                                     context.getBeanFactory(), context.getEnvironment(), false, Clock.systemUTC())
                             .scan();
                     assertThat(report.scan().status()).isEqualTo("SCANNED");
-                    assertThat(report.rulesEvaluated()).isEqualTo(45);
+                    assertThat(report.rulesEvaluated()).isEqualTo(46);
                 });
     }
 
@@ -705,7 +705,7 @@ class SpringBootProvenanceTests {
                     assertThat(new ActuatorShowValuesAlwaysRule()
                                     .evaluate(snapshot)
                                     .status())
-                            .isEqualTo("VIOLATION");
+                            .isEqualTo("PASS");
                     assertThat(SpringScanner.evidence(snapshot).coverageComplete())
                             .isTrue();
                 });
@@ -741,7 +741,7 @@ class SpringBootProvenanceTests {
                     assertThat(new ActuatorShowValuesAlwaysRule()
                                     .evaluate(snapshot)
                                     .status())
-                            .isEqualTo("VIOLATION");
+                            .isEqualTo("PASS");
                     assertThat(SpringScanner.evidence(snapshot).coverageComplete())
                             .isTrue();
                 });

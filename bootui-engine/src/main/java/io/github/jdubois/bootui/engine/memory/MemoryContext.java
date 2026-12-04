@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.core.dto.HeapClassHistogramEntryDto;
 import io.github.jdubois.bootui.core.dto.ThreadInfoDto;
 import io.github.jdubois.bootui.core.dto.ThreadStateCountDto;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -236,6 +237,24 @@ record MemoryContext(
                 violationCollector);
     }
 
+    /** Returns a copy with an explicit Java feature version attached for deterministic rule testing. */
+    MemoryContext withJavaFeatureVersion(int javaFeatureVersion) {
+        return new MemoryContext(
+                memory.withJavaFeatureVersion(javaFeatureVersion),
+                threads,
+                heapContent,
+                postGcHeap,
+                classLoading,
+                runtime,
+                preHistogramGc,
+                postHistogramGc,
+                latestGcEvent,
+                postHistogramGcEvent,
+                gcTrend,
+                explicitGc,
+                violationCollector);
+    }
+
     int heapUsedPercent() {
         long max = memory.heapMax();
         return MemoryFormat.percentOf(memory.heapUsed(), max);
@@ -274,11 +293,34 @@ record MemoryContext(
 
     /**
      * Linux cgroup v2 {@code memory.events} counters for kernel memory throttling and OOM activity.
+     * Missing keys remain {@code null} rather than defaulting to zero so incomplete files are not
+     * mistaken for clean observations.
      */
-    record CgroupMemoryEvents(long high, long max, long oom, long oomKill) {
+    record CgroupMemoryEvents(Long high, Long max, Long oom, Long oomKill) {
+
+        CgroupMemoryEvents(long high, long max, long oom, long oomKill) {
+            this(Long.valueOf(high), Long.valueOf(max), Long.valueOf(oom), Long.valueOf(oomKill));
+        }
 
         boolean hasAnyEvent() {
-            return high > 0 || max > 0 || oom > 0 || oomKill > 0;
+            return isPositive(high) || isPositive(max) || isPositive(oom) || isPositive(oomKill);
+        }
+
+        boolean isComplete() {
+            return high != null && max != null && oom != null && oomKill != null;
+        }
+
+        List<String> missingKeys() {
+            List<String> missing = new ArrayList<>(4);
+            if (high == null) missing.add("high");
+            if (max == null) missing.add("max");
+            if (oom == null) missing.add("oom");
+            if (oomKill == null) missing.add("oom_kill");
+            return List.copyOf(missing);
+        }
+
+        private static boolean isPositive(Long value) {
+            return value != null && value > 0;
         }
     }
 
@@ -303,13 +345,65 @@ record MemoryContext(
             Long containerMemoryHighBytes,
             CgroupMemoryEvents containerMemoryEvents,
             Long containerMemoryHighCurrentBytes,
-            Long containerMemoryHighWorkingSetBytes) {
+            Long containerMemoryHighWorkingSetBytes,
+            boolean containerMemoryUsageFromLeafFallback,
+            boolean containerMemoryHighUsageFromLeafFallback,
+            int javaFeatureVersion) {
 
         MemoryData {
             pools = pools == null ? List.of() : List.copyOf(pools);
             inputArguments = inputArguments == null ? List.of() : List.copyOf(inputArguments);
             gcCollectorNames = gcCollectorNames == null ? List.of() : List.copyOf(gcCollectorNames);
             bufferPools = bufferPools == null ? List.of() : List.copyOf(bufferPools);
+        }
+
+        MemoryData(
+                long heapUsed,
+                long heapCommitted,
+                long heapMax,
+                long nonHeapUsed,
+                long nonHeapCommitted,
+                long nonHeapMax,
+                List<MemoryPoolSnapshot> pools,
+                long directBufferUsed,
+                long directBufferCapacity,
+                long directBufferCount,
+                long maxDirectMemoryBytes,
+                List<String> inputArguments,
+                List<String> gcCollectorNames,
+                Long containerMemoryLimitBytes,
+                Long containerMemoryCurrentBytes,
+                Long containerMemoryWorkingSetBytes,
+                List<BufferPoolSnapshot> bufferPools,
+                Long containerMemoryHighBytes,
+                CgroupMemoryEvents containerMemoryEvents,
+                Long containerMemoryHighCurrentBytes,
+                Long containerMemoryHighWorkingSetBytes) {
+            this(
+                    heapUsed,
+                    heapCommitted,
+                    heapMax,
+                    nonHeapUsed,
+                    nonHeapCommitted,
+                    nonHeapMax,
+                    pools,
+                    directBufferUsed,
+                    directBufferCapacity,
+                    directBufferCount,
+                    maxDirectMemoryBytes,
+                    inputArguments,
+                    gcCollectorNames,
+                    containerMemoryLimitBytes,
+                    containerMemoryCurrentBytes,
+                    containerMemoryWorkingSetBytes,
+                    bufferPools,
+                    containerMemoryHighBytes,
+                    containerMemoryEvents,
+                    containerMemoryHighCurrentBytes,
+                    containerMemoryHighWorkingSetBytes,
+                    false,
+                    false,
+                    Runtime.version().feature());
         }
 
         MemoryData(
@@ -473,7 +567,65 @@ record MemoryContext(
         }
 
         static MemoryData empty() {
-            return new MemoryData(0, 0, 0, 0, 0, 0, List.of(), 0, 0, 0, -1, List.of(), List.of(), null, null);
+            return new MemoryData(
+                    0, 0, 0, 0, 0, 0, List.of(), 0, 0, 0, -1, List.of(), List.of(), null, null, null, List.of(), null,
+                    null, null, null, false, false, -1);
+        }
+
+        MemoryData withJavaFeatureVersion(int updatedJavaFeatureVersion) {
+            return new MemoryData(
+                    heapUsed,
+                    heapCommitted,
+                    heapMax,
+                    nonHeapUsed,
+                    nonHeapCommitted,
+                    nonHeapMax,
+                    pools,
+                    directBufferUsed,
+                    directBufferCapacity,
+                    directBufferCount,
+                    maxDirectMemoryBytes,
+                    inputArguments,
+                    gcCollectorNames,
+                    containerMemoryLimitBytes,
+                    containerMemoryCurrentBytes,
+                    containerMemoryWorkingSetBytes,
+                    bufferPools,
+                    containerMemoryHighBytes,
+                    containerMemoryEvents,
+                    containerMemoryHighCurrentBytes,
+                    containerMemoryHighWorkingSetBytes,
+                    containerMemoryUsageFromLeafFallback,
+                    containerMemoryHighUsageFromLeafFallback,
+                    updatedJavaFeatureVersion);
+        }
+
+        MemoryData withContainerLeafUsageFallback(boolean maxLeafFallback, boolean highLeafFallback) {
+            return new MemoryData(
+                    heapUsed,
+                    heapCommitted,
+                    heapMax,
+                    nonHeapUsed,
+                    nonHeapCommitted,
+                    nonHeapMax,
+                    pools,
+                    directBufferUsed,
+                    directBufferCapacity,
+                    directBufferCount,
+                    maxDirectMemoryBytes,
+                    inputArguments,
+                    gcCollectorNames,
+                    containerMemoryLimitBytes,
+                    containerMemoryCurrentBytes,
+                    containerMemoryWorkingSetBytes,
+                    bufferPools,
+                    containerMemoryHighBytes,
+                    containerMemoryEvents,
+                    containerMemoryHighCurrentBytes,
+                    containerMemoryHighWorkingSetBytes,
+                    maxLeafFallback,
+                    highLeafFallback,
+                    javaFeatureVersion);
         }
 
         Optional<MemoryPoolSnapshot> oldGenerationPool() {
