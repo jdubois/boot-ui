@@ -165,7 +165,23 @@ public final class SpringReactiveSecurityObservationCollector {
                 methodState.complete);
     }
 
-    private record ChainBean(SecurityWebFilterChain chain, int order, boolean orderKnown) {}
+    /** Inspect supported chain metadata without invoking matchers or authorization callbacks. */
+    public Map<
+                    io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation,
+                    io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication>
+            exposureAuthentication(List<io.github.jdubois.bootui.core.dto.MappingDto> routes) {
+        ListableBeanFactory factory = beanFactories.getIfAvailable();
+        if (factory instanceof ConfigurableApplicationContext context) {
+            factory = context.getBeanFactory();
+        }
+        String basePath = SecurityEnvironmentSnapshot.capture(environment).getProperty("spring.webflux.base-path");
+        if (basePath != null && !basePath.isBlank() && !"/".equals(basePath)) return Map.of();
+        List<String> messages = new ArrayList<>();
+        return SpringReactiveApiExposureObserver.observe(
+                applicationOwnedChains(factory, messages, true), discoverMethodSecurity(factory, messages), routes);
+    }
+
+    record ChainBean(SecurityWebFilterChain chain, int order, boolean orderKnown) {}
 
     private record BeanCandidate(String name, Object instance) {}
 
@@ -261,6 +277,11 @@ public final class SpringReactiveSecurityObservationCollector {
     }
 
     private List<ChainBean> applicationOwnedChains(ListableBeanFactory factory, List<String> messages) {
+        return applicationOwnedChains(factory, messages, false);
+    }
+
+    private List<ChainBean> applicationOwnedChains(
+            ListableBeanFactory factory, List<String> messages, boolean includeBootUiChain) {
         if (!(factory instanceof SingletonBeanRegistry)) {
             messages.add("Already-instantiated chain inventory is unavailable; bean providers were not invoked.");
             return List.of();
@@ -270,7 +291,7 @@ public final class SpringReactiveSecurityObservationCollector {
         for (int i = 0; i < inventory.candidates().size() && i < MAX_CHAINS; i++) {
             BeanCandidate candidate = inventory.candidates().get(i);
             String name = candidate.name();
-            if (BOOT_UI_CHAIN_BEAN_NAME.equals(name)) {
+            if (!includeBootUiChain && BOOT_UI_CHAIN_BEAN_NAME.equals(name)) {
                 continue;
             }
             Object singleton = candidate.instance();
@@ -871,7 +892,7 @@ public final class SpringReactiveSecurityObservationCollector {
         }
     }
 
-    private record MethodSecurityState(Set<String> enabledFamilies, Set<String> usedFamilies, boolean complete) {}
+    record MethodSecurityState(Set<String> enabledFamilies, Set<String> usedFamilies, boolean complete) {}
 
     private static MethodSecurityState discoverMethodSecurity(ListableBeanFactory factory, List<String> messages) {
         if (!(factory instanceof SingletonBeanRegistry singletons)) {
