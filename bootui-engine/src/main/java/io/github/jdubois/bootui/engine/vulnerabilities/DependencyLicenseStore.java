@@ -25,7 +25,8 @@ public final class DependencyLicenseStore {
     private static final int VERSION = 1;
     private static final int MAX_KEY_LENGTH = 512;
     private static final System.Logger LOGGER = System.getLogger(DependencyLicenseStore.class.getName());
-    private static final Set<String> SOURCES = Set.of(LocalLicenseEvidence.POM, LocalLicenseEvidence.MANIFEST);
+    private static final Set<String> SOURCES =
+            Set.of(LocalLicenseEvidence.POM, LocalLicenseEvidence.ADJACENT_POM, LocalLicenseEvidence.MANIFEST);
     private static final Set<String> CATEGORIES = Set.of(
             LocalLicenseEvidence.PERMISSIVE,
             LocalLicenseEvidence.WEAK_COPYLEFT,

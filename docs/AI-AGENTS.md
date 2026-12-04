@@ -361,8 +361,9 @@ user; BootUI's own panel and read-only gates still apply.
   never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
   ([Runtime reach](features/advisors.md#runtime-reach)).
   Each dependency's `license` contains locally observed licence entries and an `incomplete` flag. The compact view
-  retains one entry, prioritizing query matches, with a value of at most 40 characters. It omits SPDX IDs over 40
-  characters and marks truncation incomplete; query can match the value, SPDX ID, or category. Empty entries are
+  retains one entry, prioritizing query matches, with a value of at most 40 characters. Its source distinguishes embedded
+  evidence from a coordinate-matched POM alongside a runtime JAR; neither verifies the JAR's contents. It omits SPDX IDs
+  over 40 characters and marks truncation incomplete; query can match the value, SPDX ID, or category. Empty entries are
   unknown, not a licence clearance. These categories never change vulnerability scoring.
   Dependency `assessment.unassessedAdvisoryIds` is a bounded preview of query-only candidates whose details were not
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count

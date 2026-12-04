@@ -85,6 +85,23 @@ class SpringVulnerabilitiesIntegrationTest {
         assertThat(hikariLicenses)
                 .as("licence metadata from a runtime JAR reaches the REST inventory")
                 .contains("Apache-2.0");
+        for (String packageName : List.of(
+                "org.springframework:spring-core",
+                "org.springframework.boot:spring-boot",
+                "io.opentelemetry:opentelemetry-api")) {
+            List<String> sources = new ArrayList<>();
+            findDependency(inventory, packageName)
+                    .path("license")
+                    .path("entries")
+                    .forEach(entry -> {
+                        if ("Apache-2.0".equals(entry.path("spdxId").asText())) {
+                            sources.add(entry.path("source").asText());
+                        }
+                    });
+            assertThat(sources)
+                    .as("Apache licence for %s comes from its local matching POM", packageName)
+                    .contains("Adjacent Maven POM");
+        }
 
         JsonNode scanned = write("POST", "/bootui/api/vulnerabilities/scan").json();
 

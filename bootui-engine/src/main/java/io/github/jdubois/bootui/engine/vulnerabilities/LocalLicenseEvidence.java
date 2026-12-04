@@ -9,6 +9,9 @@ import io.github.jdubois.bootui.engine.support.MessageExposure;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +38,7 @@ public final class LocalLicenseEvidence {
 
     public static final String SBOM = "CycloneDX SBOM";
     public static final String POM = "Maven POM";
+    public static final String ADJACENT_POM = "Adjacent Maven POM";
     public static final String MANIFEST = "JAR manifest";
     public static final String PERMISSIVE = "PERMISSIVE";
     public static final String WEAK_COPYLEFT = "WEAK_COPYLEFT";
@@ -56,6 +60,8 @@ public final class LocalLicenseEvidence {
 
     /** A reported value and, when explicitly supplied, its SPDX identifier. */
     public record Candidate(String value, String spdxId) {}
+
+    private record Coordinate(String groupId, String artifactId, String version) {}
 
     /** Reads one named archive entry, or returns {@code null} if it is absent. */
     @FunctionalInterface
@@ -145,10 +151,21 @@ public final class LocalLicenseEvidence {
         return new DependencyLicensesDto(List.copyOf(entries), incomplete);
     }
 
-    /** Reads an ordinary runtime JAR without opening any URL or adjacent repository POM. */
+    /** Reads licence evidence embedded in an ordinary runtime JAR. */
     public static DependencyLicensesDto readJar(Path path, String groupId, String artifactId) {
+        return readJar(path, groupId, artifactId, null);
+    }
+
+    /** Falls back to a coordinate-matched POM alongside an ordinary runtime JAR when a version is supplied. */
+    public static DependencyLicensesDto readJar(Path path, String groupId, String artifactId, String version) {
         try (JarFile jar = new JarFile(path.toFile(), false)) {
-            return read((name, maxBytes) -> readEntry(jar, name, maxBytes), groupId, artifactId);
+            DependencyLicensesDto embedded =
+                    read((name, maxBytes) -> readEntry(jar, name, maxBytes), groupId, artifactId);
+            if (!embedded.entries().isEmpty() || version == null) {
+                return embedded;
+            }
+            DependencyLicensesDto adjacent = adjacentPom(path, new Coordinate(groupId, artifactId, version));
+            return new DependencyLicensesDto(adjacent.entries(), embedded.incomplete() || adjacent.incomplete());
         } catch (IOException | SecurityException ex) {
             LOGGER.log(
                     System.Logger.Level.WARNING,
@@ -167,7 +184,7 @@ public final class LocalLicenseEvidence {
             try {
                 byte[] pom = reader.read(name, MAX_POM_BYTES);
                 if (pom != null) {
-                    DependencyLicensesDto evidence = pom(pom);
+                    DependencyLicensesDto evidence = pom(pom, POM, null);
                     if (!evidence.entries().isEmpty()) {
                         return evidence;
                     }
@@ -234,10 +251,40 @@ public final class LocalLicenseEvidence {
         return new DependencyLicensesDto(entries, incomplete);
     }
 
-    private static DependencyLicensesDto pom(byte[] bytes)
+    private static DependencyLicensesDto adjacentPom(Path jar, Coordinate coordinate) {
+        if (!safeSegment(coordinate.groupId())
+                || !safeSegment(coordinate.artifactId())
+                || !safeSegment(coordinate.version())
+                || jar.getFileName() == null) {
+            return DependencyLicensesDto.unknown();
+        }
+        String baseName = coordinate.artifactId() + "-" + coordinate.version();
+        if (!jar.getFileName().toString().equals(baseName + ".jar")) {
+            return DependencyLicensesDto.unknown();
+        }
+        Path pom = jar.resolveSibling(baseName + ".pom");
+        try (InputStream input = Files.newInputStream(pom, LinkOption.NOFOLLOW_LINKS)) {
+            return pom(input.readNBytes(MAX_POM_BYTES + 1), ADJACENT_POM, coordinate);
+        } catch (NoSuchFileException ex) {
+            return DependencyLicensesDto.unknown();
+        } catch (IOException
+                | ParserConfigurationException
+                | SAXException
+                | IllegalArgumentException
+                | SecurityException ex) {
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Could not read adjacent Maven licence metadata for {0}: {1}",
+                    jar.getFileName(),
+                    ex.getMessage());
+            return incomplete();
+        }
+    }
+
+    private static DependencyLicensesDto pom(byte[] bytes, String source, Coordinate expected)
             throws ParserConfigurationException, IOException, SAXException {
         if (bytes.length > MAX_POM_BYTES) {
-            throw new IOException("Embedded POM exceeds the licence metadata limit");
+            throw new IOException("POM exceeds the licence metadata limit");
         }
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
@@ -263,7 +310,10 @@ public final class LocalLicenseEvidence {
         });
         Element project = builder.parse(new ByteArrayInputStream(bytes)).getDocumentElement();
         if (project == null || !"project".equals(localName(project))) {
-            throw new IOException("Embedded POM has no project element");
+            throw new IOException("POM has no project element");
+        }
+        if (expected != null && !matchesCoordinate(project, expected)) {
+            throw new IOException("Adjacent POM coordinates do not match the runtime dependency");
         }
         Element licenses = child(project, "licenses");
         if (licenses == null) {
@@ -287,8 +337,23 @@ public final class LocalLicenseEvidence {
                 break;
             }
         }
-        DependencyLicensesDto evidence = fromCandidates(values, POM);
+        DependencyLicensesDto evidence = fromCandidates(values, source);
         return new DependencyLicensesDto(evidence.entries(), incomplete || evidence.incomplete());
+    }
+
+    private static boolean matchesCoordinate(Element project, Coordinate expected) {
+        Element parent = child(project, "parent");
+        String group = childText(project, "groupId");
+        String version = childText(project, "version");
+        if (group == null && parent != null) {
+            group = childText(parent, "groupId");
+        }
+        if (version == null && parent != null) {
+            version = childText(parent, "version");
+        }
+        return expected.groupId().equals(group)
+                && expected.artifactId().equals(childText(project, "artifactId"))
+                && expected.version().equals(version);
     }
 
     private static DependencyLicensesDto manifest(byte[] bytes) throws IOException {
@@ -398,6 +463,14 @@ public final class LocalLicenseEvidence {
         return null;
     }
 
+    private static String childText(Element parent, String name) {
+        Element element = child(parent, name);
+        if (element == null || element.getTextContent().isBlank()) {
+            return null;
+        }
+        return element.getTextContent().strip();
+    }
+
     private static String localName(Element element) {
         return element.getLocalName() == null ? element.getNodeName() : element.getLocalName();
     }
@@ -453,6 +526,7 @@ public final class LocalLicenseEvidence {
                 "Apache-2.0",
                 PERMISSIVE,
                 "Apache License, Version 2.0",
+                "The Apache License, Version 2.0",
                 "The Apache Software License, Version 2.0",
                 "Apache License 2.0",
                 "Apache 2.0",

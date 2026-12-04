@@ -228,6 +228,21 @@ function licenseCategory(value) {
   return licenseCategories.find((category) => category.value === value)?.label ?? 'Other / unknown'
 }
 
+function licenseSourceDetail(source) {
+  switch (source) {
+    case 'CycloneDX SBOM':
+      return "Declared in the dependency's licenses field in the application's embedded CycloneDX SBOM."
+    case 'Maven POM':
+      return 'Declared in META-INF/maven/<group>/<artifact>/pom.xml inside the dependency JAR.'
+    case 'Adjacent Maven POM':
+      return 'Declared in a local POM next to the dependency JAR, after matching group, artifact, and version.'
+    case 'JAR manifest':
+      return 'Declared in a Bundle-License or Implementation-License header in the dependency JAR manifest.'
+    default:
+      return 'Further source details are unavailable.'
+  }
+}
+
 function dependencyLicenseCategories(dependency) {
   const entries = licenseEntries(dependency)
   const categories = new Set(
@@ -711,9 +726,18 @@ onMounted(loadDependencies)
                       v-for="entry in licenseEntries(dependency)"
                       :key="`${entry.source}:${entry.value}:${entry.spdxId}:${entry.category}`"
                     >
-                      <span>{{ entry.value }}</span>
+                      <span :title="licenseSourceDetail(entry.source)">{{ entry.value }}</span>
                       <span v-if="entry.spdxId && entry.spdxId !== entry.value"> ({{ entry.spdxId }})</span>
-                      <div class="small text-muted">{{ licenseCategory(entry.category) }} · {{ entry.source }}</div>
+                      <div class="small text-muted">
+                        {{ licenseCategory(entry.category) }} ·
+                        <details class="license-source">
+                          <summary :title="licenseSourceDetail(entry.source)">
+                            {{ entry.source || 'Source unavailable' }}
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                          </summary>
+                          <span class="license-source__detail">{{ licenseSourceDetail(entry.source) }}</span>
+                        </details>
+                      </div>
                     </li>
                   </ul>
                   <div v-if="dependency.license?.incomplete" class="small text-muted">Evidence incomplete</div>
@@ -881,6 +905,26 @@ onMounted(loadDependencies)
   min-width: 12rem;
   max-width: 20rem;
   overflow-wrap: anywhere;
+}
+
+.license-source {
+  display: inline-block;
+}
+
+.license-source summary {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.15em;
+}
+
+.license-source summary:focus-visible {
+  outline: 3px solid var(--bootui-blue);
+  outline-offset: 2px;
+}
+
+.license-source__detail {
+  display: block;
+  padding-top: 0.25rem;
 }
 
 .unassessed-candidates {

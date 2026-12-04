@@ -161,7 +161,7 @@ public final class McpCompactAnswerContract {
                             advisories,
                             new DependencyAssessmentDto(true, false, candidates, candidates.size()),
                             null)
-                    .withLicense(LocalLicenseEvidence.fromCandidates(licenses, LocalLicenseEvidence.SBOM)));
+                    .withLicense(LocalLicenseEvidence.fromCandidates(licenses, LocalLicenseEvidence.ADJACENT_POM)));
         }
         return new DependenciesReport(
                 true,

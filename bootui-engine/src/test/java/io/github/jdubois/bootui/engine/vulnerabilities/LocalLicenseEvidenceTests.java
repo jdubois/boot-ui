@@ -142,6 +142,145 @@ class LocalLicenseEvidenceTests {
     }
 
     @Test
+    void readsMatchingAdjacentPomAndNormalizesOpenTelemetryLicenceName() throws Exception {
+        Path jar = Files.move(jar(null, null), tempDir.resolve("opentelemetry-api-1.68.0.jar"));
+        Files.writeString(jar.resolveSibling("opentelemetry-api-1.68.0.pom"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <groupId>io.opentelemetry</groupId>
+                  <artifactId>opentelemetry-api</artifactId>
+                  <version>1.68.0</version>
+                  <licenses><license><name>The Apache License, Version 2.0</name></license></licenses>
+                </project>
+                """);
+
+        DependencyLicensesDto result =
+                LocalLicenseEvidence.readJar(jar, "io.opentelemetry", "opentelemetry-api", "1.68.0");
+
+        assertThat(result.incomplete()).isFalse();
+        assertThat(result.entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::category, DependencyLicenseDto::source)
+                .containsExactly(tuple("Apache-2.0", "PERMISSIVE", "Adjacent Maven POM"));
+    }
+
+    @Test
+    void acceptsParentCoordinatesWithoutResolvingInheritedLicences() throws Exception {
+        Path jar = Files.move(jar(null, null), tempDir.resolve("widget-1.0.jar"));
+        Path pom = jar.resolveSibling("widget-1.0.pom");
+        Files.writeString(pom, """
+                <project>
+                  <parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>1.0</version></parent>
+                  <artifactId>widget</artifactId>
+                  <licenses><license><name>MIT</name></license></licenses>
+                </project>
+                """);
+
+        assertThat(LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0")
+                        .entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("MIT", "Adjacent Maven POM"));
+
+        Files.writeString(pom, """
+                <project>
+                  <parent>
+                    <groupId>org.example</groupId><artifactId>parent</artifactId><version>1.0</version>
+                    <licenses><license><name>MIT</name></license></licenses>
+                  </parent>
+                  <artifactId>widget</artifactId>
+                </project>
+                """);
+        assertThat(LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0")
+                        .entries())
+                .isEmpty();
+    }
+
+    @Test
+    void rejectsMismatchedOrUnsafeAdjacentPomEvidence() throws Exception {
+        Path jar = Files.move(jar(null, null), tempDir.resolve("widget-1.0.jar"));
+        Path pom = jar.resolveSibling("widget-1.0.pom");
+        String template = """
+                <project><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version>
+                  <licenses><license><name>MIT</name></license></licenses>
+                </project>
+                """;
+        for (String[] coordinates : List.of(
+                new String[] {"other.group", "widget", "1.0"},
+                new String[] {"org.example", "other", "1.0"},
+                new String[] {"org.example", "widget", "2.0"},
+                new String[] {"org.example", "widget", "${revision}"})) {
+            Files.writeString(pom, template.formatted((Object[]) coordinates));
+            DependencyLicensesDto result = LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0");
+            assertThat(result.entries()).isEmpty();
+            assertThat(result.incomplete()).isTrue();
+        }
+
+        Path classified = Files.move(jar(null, null), tempDir.resolve("widget-1.0-tests.jar"));
+        Files.writeString(pom, template.formatted("org.example", "widget", "1.0"));
+        assertThat(LocalLicenseEvidence.readJar(classified, "org.example", "widget", "1.0")
+                        .entries())
+                .isEmpty();
+        assertThat(LocalLicenseEvidence.readJar(jar, "org.example", "../widget", "1.0")
+                        .entries())
+                .isEmpty();
+    }
+
+    @Test
+    void missingAdjacentPomRemainsUnknownAndEmbeddedFailuresStayIncomplete() throws Exception {
+        Path jar = Files.move(jar(null, null), tempDir.resolve("widget-1.0.jar"));
+        DependencyLicensesDto missing = LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0");
+        assertThat(missing.entries()).isEmpty();
+        assertThat(missing.incomplete()).isFalse();
+
+        Files.delete(jar);
+        Files.move(jar("<!DOCTYPE project><project/>", null), jar);
+        Files.writeString(jar.resolveSibling("widget-1.0.pom"), """
+                <project><groupId>org.example</groupId><artifactId>widget</artifactId><version>1.0</version>
+                  <licenses><license><name>MIT</name></license></licenses>
+                </project>
+                """);
+        DependencyLicensesDto recovered = LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0");
+        assertThat(recovered.entries()).extracting(DependencyLicenseDto::spdxId).containsExactly("MIT");
+        assertThat(recovered.incomplete()).isTrue();
+    }
+
+    @Test
+    void boundsAdjacentPomAndRejectsExternalEntities() throws Exception {
+        Path jar = Files.move(jar(null, null), tempDir.resolve("widget-1.0.jar"));
+        Path pom = jar.resolveSibling("widget-1.0.pom");
+        Path secret = tempDir.resolve("must-not-read.txt");
+        Files.writeString(secret, "MIT");
+        Files.writeString(pom, """
+                <!DOCTYPE project [<!ENTITY external SYSTEM "%s">]>
+                <project><groupId>org.example</groupId><artifactId>widget</artifactId><version>1.0</version>
+                  <licenses><license><name>&external;</name></license></licenses>
+                </project>
+                """.formatted(secret.toUri()));
+
+        DependencyLicensesDto malicious = LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0");
+        assertThat(malicious.entries()).isEmpty();
+        assertThat(malicious.incomplete()).isTrue();
+
+        Files.writeString(pom, "x".repeat(LocalLicenseEvidence.MAX_POM_BYTES + 1));
+        DependencyLicensesDto oversized = LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0");
+        assertThat(oversized.entries()).isEmpty();
+        assertThat(oversized.incomplete()).isTrue();
+    }
+
+    @Test
+    void keepsEmbeddedMetadataAheadOfAdjacentPom() throws Exception {
+        Path jar = Files.move(jar(null, "MIT"), tempDir.resolve("widget-1.0.jar"));
+        Files.writeString(jar.resolveSibling("widget-1.0.pom"), """
+                <project><groupId>org.example</groupId><artifactId>widget</artifactId><version>1.0</version>
+                  <licenses><license><name>Apache-2.0</name></license></licenses>
+                </project>
+                """);
+
+        assertThat(LocalLicenseEvidence.readJar(jar, "org.example", "widget", "1.0")
+                        .entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("MIT", "JAR manifest"));
+    }
+
+    @Test
     void rejectsExternalEntitiesAndKeepsAnyManifestFallbackIncomplete() throws Exception {
         Path secret = tempDir.resolve("must-not-read.txt");
         Files.writeString(secret, "MIT", StandardCharsets.UTF_8);

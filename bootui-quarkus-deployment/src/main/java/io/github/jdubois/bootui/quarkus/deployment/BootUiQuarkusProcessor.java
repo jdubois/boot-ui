@@ -949,7 +949,8 @@ class BootUiQuarkusProcessor {
             if (dependency.getResolvedPaths() != null) {
                 for (Path path : dependency.getResolvedPaths()) {
                     DependencyLicensesDto current = Files.isRegularFile(path)
-                            ? LocalLicenseEvidence.readJar(path, dependency.getGroupId(), dependency.getArtifactId())
+                            ? LocalLicenseEvidence.readJar(
+                                    path, dependency.getGroupId(), dependency.getArtifactId(), dependency.getVersion())
                             : new DependencyLicensesDto(List.of(), true);
                     evidence = evidence == null ? current : LocalLicenseEvidence.merge(evidence, current);
                 }

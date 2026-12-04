@@ -9,7 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Dependency licence evidence** shows local licence categories and provenance in Vulnerabilities without affecting
+- **Dependency licence evidence** shows local licence categories and source details in Vulnerabilities without affecting
   scores ([#1827](https://github.com/jdubois/boot-ui/issues/1827)).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).

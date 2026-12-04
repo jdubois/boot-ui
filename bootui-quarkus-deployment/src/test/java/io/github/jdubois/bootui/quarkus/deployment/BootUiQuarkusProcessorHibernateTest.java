@@ -81,6 +81,36 @@ class BootUiQuarkusProcessorHibernateTest {
         assertThat(captured.entries().get("org.acme:missing:1.0").incomplete()).isTrue();
     }
 
+    @Test
+    void capturesMatchingAdjacentPomFromResolvedRuntimeJar() throws Exception {
+        Path jar = tempDir.resolve("opentelemetry-api-1.0.jar");
+        try (JarOutputStream ignored = new JarOutputStream(Files.newOutputStream(jar))) {}
+        Files.writeString(jar.resolveSibling("opentelemetry-api-1.0.pom"), """
+                <project><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-api</artifactId>
+                  <version>1.0</version>
+                  <licenses><license><name>The Apache License, Version 2.0</name></license></licenses>
+                </project>
+                """);
+        ResolvedDependency dependency = ResolvedDependencyBuilder.newInstance()
+                .setGroupId("io.opentelemetry")
+                .setArtifactId("opentelemetry-api")
+                .setVersion("1.0")
+                .setResolvedPath(jar)
+                .build();
+
+        var captured = BootUiQuarkusProcessor.collectRuntimeLicenses(
+                List.of(dependency), Set.of("io.opentelemetry:opentelemetry-api:1.0"));
+
+        assertThat(captured.entries()
+                        .get("io.opentelemetry:opentelemetry-api:1.0")
+                        .entries())
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.spdxId()).isEqualTo("Apache-2.0");
+                    assertThat(entry.source()).isEqualTo("Adjacent Maven POM");
+                });
+    }
+
     private static ResolvedDependency dependency(String artifact, boolean extension) {
         ResolvedDependencyBuilder builder = ResolvedDependencyBuilder.newInstance()
                 .setGroupId("io.quarkus")

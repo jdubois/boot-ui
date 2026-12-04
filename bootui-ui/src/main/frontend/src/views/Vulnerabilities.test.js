@@ -128,7 +128,7 @@ describe('Vulnerabilities', () => {
       license: {
         entries: [
           {value: 'Apache License, Version 2.0', spdxId: 'Apache-2.0', category: 'PERMISSIVE', source: 'Maven POM'},
-          {value: 'MPL-2.0', spdxId: 'MPL-2.0', category: 'WEAK_COPYLEFT', source: 'Maven POM'}
+          {value: 'MPL-2.0', spdxId: 'MPL-2.0', category: 'WEAK_COPYLEFT', source: 'Adjacent Maven POM'}
         ],
         incomplete: true
       }
@@ -137,7 +137,7 @@ describe('Vulnerabilities', () => {
     const {wrapper, fetchMock} = await mountWithReports([report([mixed, unknown], 0, 'NOT_SCANNED')])
 
     expect(wrapper.text()).toContain('Apache License, Version 2.0 (Apache-2.0)')
-    expect(wrapper.text()).toContain('Weak copyleft · Maven POM')
+    expect(wrapper.text()).toContain('Weak copyleft · Adjacent Maven POM')
     expect(wrapper.text()).toContain('Evidence incomplete')
     expect(wrapper.get('.license-counts').text()).toContain('Permissive1')
     expect(wrapper.get('.license-counts').text()).toContain('Weak copyleft1')
@@ -156,6 +156,32 @@ describe('Vulnerabilities', () => {
     expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
     expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('explains each licence source without inventing unknown provenance', async () => {
+    const sources = ['CycloneDX SBOM', 'Maven POM', 'Adjacent Maven POM', 'JAR manifest', 'Other']
+    const item = {
+      ...dependency('org.example:library', '1.0', [], 'NONE'),
+      license: {
+        entries: sources.map((source) => ({value: 'MIT', spdxId: 'MIT', category: 'PERMISSIVE', source})),
+        incomplete: false
+      }
+    }
+    const {wrapper} = await mountWithReports([report([item], 0, 'NOT_SCANNED')])
+    const details = wrapper.findAll('.license-source')
+    const descriptions = [
+      "Declared in the dependency's licenses field in the application's embedded CycloneDX SBOM.",
+      'Declared in META-INF/maven/<group>/<artifact>/pom.xml inside the dependency JAR.',
+      'Declared in a local POM next to the dependency JAR, after matching group, artifact, and version.',
+      'Declared in a Bundle-License or Implementation-License header in the dependency JAR manifest.',
+      'Further source details are unavailable.'
+    ]
+
+    expect(details).toHaveLength(sources.length)
+    for (const [index, detail] of details.entries()) {
+      expect(detail.get('summary').attributes('title')).toBe(descriptions[index])
+      expect(detail.get('.license-source__detail').text()).toBe(descriptions[index])
+    }
   })
 
   it('does not change vulnerability scoring when a licence has network-copyleft risk', async () => {

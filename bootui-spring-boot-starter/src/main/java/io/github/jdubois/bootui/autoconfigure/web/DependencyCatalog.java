@@ -407,7 +407,8 @@ public final class DependencyCatalog implements DependencyProvider {
     private DependencyLicensesDto archiveLicenses(
             CensusArchive archive, DependencyDto dependency, OuterArchives outers) {
         if (archive.nestedEntry() == null) {
-            return LocalLicenseEvidence.readJar(archive.file(), dependency.groupId(), dependency.artifactId());
+            return LocalLicenseEvidence.readJar(
+                    archive.file(), dependency.groupId(), dependency.artifactId(), dependency.version());
         }
         try {
             JarFile outer = outers.open(archive.file());

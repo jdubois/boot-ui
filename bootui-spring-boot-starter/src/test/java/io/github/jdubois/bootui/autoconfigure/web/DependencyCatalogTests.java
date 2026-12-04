@@ -684,6 +684,30 @@ class DependencyCatalogTests {
     }
 
     @Test
+    void readsMatchingAdjacentPomOnlyForAnUnambiguousRuntimeJar() throws Exception {
+        Path jar = tempDir.resolve("repository/io/opentelemetry/opentelemetry-api/1.68.0/opentelemetry-api-1.68.0.jar");
+        Files.createDirectories(jar.getParent());
+        Files.write(jar, licenseJar(null, null));
+        Files.writeString(jar.resolveSibling("opentelemetry-api-1.68.0.pom"), """
+                <project>
+                  <groupId>io.opentelemetry</groupId><artifactId>opentelemetry-api</artifactId><version>1.68.0</version>
+                  <licenses><license><name>The Apache License, Version 2.0</name></license></licenses>
+                </project>
+                """);
+
+        DependencyDto dependency =
+                withClassPath(emptyResolver(), jar.toString()).get(0);
+        assertThat(dependency.license().entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("Apache-2.0", "Adjacent Maven POM"));
+
+        ResourcePatternResolver conflicting =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/other.group/opentelemetry-api@1.68.0\"}]}");
+        assertThat(withClassPath(conflicting, jar.toString()).get(0).license().entries())
+                .isEmpty();
+    }
+
+    @Test
     void neverAssignsAnAmbiguousOrShadowedArchivesLicense() throws Exception {
         byte[] jar = licenseJar(null, "MIT");
         Path first = tempDir.resolve("a/widget-1.0.jar");
