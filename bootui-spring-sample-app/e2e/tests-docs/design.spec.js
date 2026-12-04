@@ -1,0 +1,244 @@
+import {test, expect} from '@playwright/test'
+
+test.beforeEach(async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('jdubois-analytics-consent', 'denied'))
+})
+
+async function checkContrast(page, selectors) {
+  const results = await page.evaluate((targets) => {
+    const color = (value) => {
+      const parts = value.match(/[\d.]+/g).map(Number)
+      return [...parts.slice(0, 3), parts[3] ?? 1]
+    }
+    const composite = (foreground, background) => {
+      const alpha = foreground[3]
+      return foreground.slice(0, 3).map((value, index) => value * alpha + background[index] * (1 - alpha))
+    }
+    const luminance = (rgb) => {
+      const channels = rgb.map((value) => {
+        const channel = value / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+    }
+    return targets.map((selector) => {
+      const element = document.querySelector(selector)
+      if (!element || !element.getClientRects().length) return {selector, missing: true}
+      const ancestors = []
+      for (let node = element; node; node = node.parentElement) ancestors.unshift(node)
+      const background = ancestors.reduce(
+        (base, node) => composite(color(getComputedStyle(node).backgroundColor), base),
+        [255, 255, 255]
+      )
+      const foreground = composite(color(getComputedStyle(element).color), background)
+      const light = Math.max(luminance(foreground), luminance(background))
+      const dark = Math.min(luminance(foreground), luminance(background))
+      return {selector, ratio: (light + 0.05) / (dark + 0.05)}
+    })
+  }, selectors)
+
+  for (const result of results) {
+    expect(result.missing, `${result.selector} should be visible`).not.toBe(true)
+    expect(result.ratio, `${result.selector} contrast`).toBeGreaterThanOrEqual(4.5)
+  }
+}
+
+test('homepage slideshow is keyboard operable and respects reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('/')
+  await page.bringToFront()
+
+  await expect(page.getByRole('heading', {name: 'Understand your Java application easily.'})).toBeVisible()
+  await expect(page.getByRole('link', {name: 'BootUI', exact: true})).toBeVisible()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', {name: 'Skip to main content'})
+  await expect(skip).toBeFocused()
+  await skip.press('Enter')
+  await expect(page.locator('#main-content')).toBeFocused()
+
+  const carousel = page.getByRole('region', {name: 'BootUI screenshots'})
+  await expect(carousel.locator('[aria-roledescription="slide"]')).toHaveCount(5)
+  await expect(carousel.locator('[aria-roledescription="slide"]:visible')).toHaveCount(1)
+  await expect(carousel.getByRole('button', {name: 'Start automatic slideshow'})).toBeVisible()
+  await expect(carousel.getByRole('button', {pressed: true})).toHaveCount(1)
+
+  const next = carousel.getByRole('button', {name: 'Next screenshot'})
+  await next.focus()
+  await next.press('Enter')
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+  await expect(carousel.getByRole('status')).toHaveText('Scorecard, 2 of 5')
+  await carousel.getByRole('button', {name: 'Show Quarkus advisor screenshot'}).click()
+  await expect(carousel.getByRole('button', {name: 'Show Quarkus advisor screenshot'})).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await next.click()
+  await expect(carousel.getByRole('img', {name: 'BootUI Live Activity screen'})).toBeVisible()
+  const runtimeImage = page.locator('.bootui-home-runtime-image img')
+  await runtimeImage.scrollIntoViewIfNeeded()
+  await expect.poll(() => runtimeImage.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
+})
+
+test('automatic rotation can be paused and stops when reduced motion is requested', async ({page}) => {
+  await page.clock.install()
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.goto('/')
+  const carousel = page.getByRole('region', {name: 'BootUI screenshots'})
+  await carousel.scrollIntoViewIfNeeded()
+  const pause = carousel.getByRole('button', {name: 'Pause automatic slideshow'})
+  await expect(pause).toBeVisible()
+  await page.waitForTimeout(150)
+  await page.clock.fastForward(7100)
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+  await expect(carousel.getByRole('status')).toBeEmpty()
+
+  await pause.click()
+  await expect(carousel.getByRole('button', {name: 'Start automatic slideshow'})).toBeVisible()
+  await page.mouse.move(0, 0)
+  await page.clock.fastForward(8000)
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+
+  const start = carousel.getByRole('button', {name: 'Start automatic slideshow'})
+  await start.focus()
+  await start.press('Enter')
+  await expect(carousel.getByRole('button', {name: 'Pause automatic slideshow'})).toBeVisible()
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await expect(carousel.getByRole('button', {name: 'Start automatic slideshow'})).toBeVisible()
+  await page.clock.fastForward(8000)
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+})
+
+test('carousel pauses for hover, keyboard focus, and offscreen content', async ({page}) => {
+  await page.clock.install()
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.goto('/')
+  const carousel = page.getByRole('region', {name: 'BootUI screenshots'})
+  await carousel.scrollIntoViewIfNeeded()
+  await expect(carousel.getByRole('button', {name: 'Pause automatic slideshow'})).toBeVisible()
+  await page.waitForTimeout(150)
+
+  await carousel.hover()
+  await page.clock.fastForward(8000)
+  await expect(carousel.getByRole('img', {name: 'BootUI Live Activity screen'})).toBeVisible()
+  await page.mouse.move(0, 0)
+  await page.clock.fastForward(7100)
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+
+  await carousel.getByRole('button', {name: 'Next screenshot'}).focus()
+  const start = carousel.getByRole('button', {name: 'Start automatic slideshow'})
+  await expect(start).toBeVisible()
+  await page.clock.fastForward(8000)
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+
+  await start.focus()
+  await start.press('Enter')
+  await page.evaluate(() => window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'}))
+  await expect(carousel).not.toBeInViewport()
+  await page.waitForTimeout(150)
+  await page.clock.fastForward(8000)
+  await expect(carousel.getByRole('img', {name: 'BootUI application scorecard'})).toBeVisible()
+})
+
+test('showcase precedes the getting-started paths and reports playback failures', async ({page}) => {
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () => Promise.reject(new Error('Playback unavailable'))
+  })
+  await page.goto('/')
+  const showcase = page.getByRole('region', {name: 'See BootUI in under five minutes'})
+  const video = showcase.locator('video')
+  await expect(video).toHaveAttribute('controls', '')
+  await expect(video).toHaveAttribute('preload', 'none')
+  await expect(video.locator('source')).toHaveAttribute('src', /\/videos\/bootui-showcase\.mp4$/)
+  await expect(video.locator('track')).toHaveAttribute('src', /\/videos\/bootui-showcase\.en\.vtt$/)
+  expect(
+    await page.evaluate(() => {
+      const videoSection = document.getElementById('showcase-video')
+      const paths = document.getElementById('bootui-home-paths-title')
+      return Boolean(videoSection.compareDocumentPosition(paths) & Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+  ).toBe(true)
+  await page.getByRole('link', {name: 'Watch the video'}).click()
+  await expect(showcase.getByRole('status')).toHaveText(
+    'The video could not start. Use the player controls to try again.'
+  )
+  expect((await page.request.get('/videos/bootui-showcase.en.vtt')).status()).toBe(200)
+})
+
+test('documentation navigation and skip link work from the keyboard', async ({page}, testInfo) => {
+  if (testInfo.project.name === 'desktop') await page.setViewportSize({width: 1600, height: 900})
+  await page.goto('/setup')
+  await page.bringToFront()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', {name: 'Skip to main content'})
+  await expect(skip).toBeFocused()
+  await skip.press('Enter')
+  await expect(page.locator('#main-content')).toBeFocused()
+  await expect(page.getByRole('heading', {name: 'Setup', exact: true})).toBeVisible()
+
+  if (testInfo.project.name === 'mobile') {
+    const toggle = page.getByRole('button', {name: 'toggle sidebar', exact: true})
+    const sidebar = page.locator('.vp-sidebar')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(sidebar).toBeHidden()
+    await toggle.focus()
+    await toggle.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(sidebar).toBeVisible()
+    await toggle.press('Space')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(sidebar).toBeHidden()
+  } else {
+    const contents = page.getByRole('navigation', {name: 'On this page'})
+    await expect(contents).toBeVisible()
+    await contents.getByRole('link', {name: 'Open the console', exact: true}).click()
+    await expect(page).toHaveURL(/#open-the-console$/)
+    await expect(page.getByRole('heading', {name: 'Open the console', exact: true})).toBeInViewport()
+    await expect(contents.getByRole('link', {name: 'Open the console', exact: true})).toHaveAttribute(
+      'aria-current',
+      'location'
+    )
+  }
+})
+
+test('overflowing code blocks can be scrolled with the keyboard', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844})
+  await page.goto('/setup')
+  const code = page.locator('[data-ext="xml"] > pre').first()
+  await expect.poll(() => code.evaluate((block) => block.scrollWidth > block.clientWidth)).toBe(true)
+  await expect(code).toHaveAttribute('tabindex', '0')
+  await code.focus()
+  await code.press('ArrowRight')
+  await expect.poll(() => code.evaluate((block) => block.scrollLeft)).toBeGreaterThan(0)
+
+  await page.setViewportSize({width: 1600, height: 900})
+  await expect.poll(() => code.evaluate((block) => block.scrollWidth <= block.clientWidth)).toBe(true)
+  await expect(code).not.toHaveAttribute('tabindex', '0')
+})
+
+test('code comments and the reading-progress control remain accessible', async ({page}) => {
+  await page.goto('/setup')
+  await page.getByRole('tab', {name: 'Gradle', exact: true}).first().click()
+  await checkContrast(page, ['.language-groovy .token.comment', '.language-kotlin .token.comment'])
+  await page.evaluate(() => window.scrollTo({top: 600, behavior: 'instant'}))
+  await expect(page.getByRole('progressbar', {name: 'Reading progress'})).toBeAttached()
+})
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`text and controls have sufficient contrast in ${colorScheme} mode`, async ({page}, testInfo) => {
+    await page.emulateMedia({colorScheme, reducedMotion: 'reduce'})
+    await page.goto('/')
+    await checkContrast(page, [
+      '.vp-site-name',
+      '#main-title',
+      '.vp-hero-description',
+      '.vp-hero-action-button.primary',
+      '.vp-hero-action-button.secondary',
+      '.bootui-slideshow-label span',
+      '.bootui-slideshow-actions button'
+    ])
+    await page.goto('/setup')
+    const selectors = ['.vp-page [vp-content] h1', '.vp-page [vp-content] p', '.vp-page [vp-content] p a']
+    if (testInfo.project.name === 'desktop') selectors.push('.vp-sidebar .vp-sidebar-heading')
+    await checkContrast(page, selectors)
+  })
+}
