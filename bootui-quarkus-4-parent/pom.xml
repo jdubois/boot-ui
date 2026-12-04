@@ -15,7 +15,7 @@
     <description>Independent Quarkus 4 platform and Java 21 build management.</description>
     <properties>
         <java.version>21</java.version>
-        <langchain4j.version>1.24.0</langchain4j.version>
+        <langchain4j.version>1.24.1</langchain4j.version>
         <maven.deploy.skip>true</maven.deploy.skip>
         <quarkus.test.argLine>-Djava.util.logging.manager=org.jboss.logmanager.LogManager
             --add-opens=java.base/java.lang.invoke=ALL-UNNAMED
