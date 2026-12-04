@@ -187,7 +187,8 @@ test.describe('JVM Tuning start-up check', () => {
     } else {
       await expect(card).toContainText(report.findings[0].title)
     }
-    await expect(card).not.toContainText('-javaagent')
+    // Advice may name the -javaagent option; the argument itself, with its jar path, must never appear.
+    await expect(card).not.toContainText('-javaagent:')
     await expect(card).not.toContainText('-Xmx')
   })
 })
