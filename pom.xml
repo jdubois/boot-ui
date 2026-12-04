@@ -72,7 +72,7 @@
         <maven.compiler.release>${java.version}</maven.compiler.release>
         <spring-boot.version>4.2.0</spring-boot.version>
         <!-- Latest Quarkus LTS, shared by the extension, integration tests, and sample app. -->
-        <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
+        <quarkus.platform.version>3.40.2</quarkus.platform.version>
         <!-- Independent Quarkus 4 line; 4.0 is non-LTS and requires its Java 21 adapter subtree. -->
         <quarkus4.platform.version>4.0.1</quarkus4.platform.version>
         <!-- Neither Resilience4j nor Spring Retry is managed by the Spring Boot 4.2 BOM, so both are
