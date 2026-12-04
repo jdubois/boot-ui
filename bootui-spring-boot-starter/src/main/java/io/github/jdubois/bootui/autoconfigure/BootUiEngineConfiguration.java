@@ -55,6 +55,7 @@ import io.github.jdubois.bootui.autoconfigure.web.ActuatorMappingsController;
 import io.github.jdubois.bootui.autoconfigure.web.ConfigMetadataCatalog;
 import io.github.jdubois.bootui.autoconfigure.web.DeclaredRouteTemplates;
 import io.github.jdubois.bootui.autoconfigure.web.DependencyCatalog;
+import io.github.jdubois.bootui.autoconfigure.web.SpringAgentJsonParser;
 import io.github.jdubois.bootui.engine.activity.ActivityInstanceIds;
 import io.github.jdubois.bootui.engine.activity.ActivityPersistenceSettings;
 import io.github.jdubois.bootui.engine.activity.ActivityStoreFactory;
@@ -133,6 +134,7 @@ import io.github.jdubois.bootui.engine.pentesting.PentestingScanner;
 import io.github.jdubois.bootui.engine.postgres.PostgresInsightService;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.rabbit.RabbitActivityRecorder;
+import io.github.jdubois.bootui.engine.restapi.JevActionJudge;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTaskRunStore;
@@ -944,6 +946,10 @@ public class BootUiEngineConfiguration {
         scanner.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         scanner.setSpringWebStack(() -> springWebStack(applicationContext));
         scanner.setSpringDataPageViaDtoConfigured(() -> isSpringDataPageViaDtoConfigured(environment));
+        BootUiProperties.RestApi.Naming naming = properties.getRestApi().getNaming();
+        scanner.setActionVocabulary(naming::vocabulary);
+        JevActionJudge jev = new JevActionJudge(() -> naming.getJev().getApiKey(), new SpringAgentJsonParser());
+        scanner.setRemoteActionJudge(() -> naming.getJev().isEnabled() ? jev : null);
         return scanner;
     }
 

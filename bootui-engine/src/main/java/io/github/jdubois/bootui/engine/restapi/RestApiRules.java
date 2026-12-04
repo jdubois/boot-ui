@@ -921,10 +921,14 @@ final class ResourcePathsAreNounsRule extends AbstractRestApiRule {
                 continue;
             }
             for (String path : handler.effectivePaths()) {
-                for (String segment : context.targets(RestApiRuleHelp.staticSegments(path))) {
-                    if (RestApiRuleHelp.isVerbSegment(segment)) {
+                context.targets(RestApiRuleHelp.staticSegments(path));
+                List<String> segments = RestApiRuleHelp.segments(path);
+                for (int index = 0; index < segments.size(); index++) {
+                    String segment = segments.get(index);
+                    if (!RestApiRuleHelp.isVariable(segment) && context.naming().isAction(handler, segments, index)) {
                         violations.add(
-                                handler.describe() + " — verb-like path segment '" + segment + "'",
+                                handler.describe() + " — verb-like path segment '" + segment + "'"
+                                        + context.naming().findingSuffix(handler, segments, index),
                                 context.location(handler));
                         break;
                     }

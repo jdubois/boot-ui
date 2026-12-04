@@ -322,6 +322,13 @@ See [GitHub](features/developer-tools.md#github).
 | `bootui.panels.rest-api.enabled`   | `true`  | Show read-only REST API design best-practice checks. |
 | `bootui.panels.rest-api.read-only` | `false` | Disable the explicit REST API Advisor scan action.   |
 
+| Property                                      | Default | Description                                                                                                                  |
+| --------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.rest-api.naming.extra-action-words`   | empty   | Extra words that `RAPI-NAME-001` treats as actions (whole segment or leading word). Up to 200 words of `[a-z0-9][a-z0-9_.~-]`. |
+| `bootui.rest-api.naming.ignored-words`        | empty   | Words that are always resource names for `RAPI-NAME-001`; they win over `extra-action-words`. Same limits.                      |
+| `bootui.rest-api.naming.jev.enabled`          | `false` | Opt in to sending route templates to TypeSafe Jev during explicit REST API scans. See [REST API checks](REST-API-CHECKS.md#rapi-name-001---consider-noun-oriented-resource-paths). |
+| `bootui.rest-api.naming.jev.api-key`          | unset   | TypeSafe API key for the Jev judgment. Masked like other keys.                                                               |
+
 ### Spring
 
 | Property                         | Default | Description                                                     |

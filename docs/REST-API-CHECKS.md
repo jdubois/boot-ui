@@ -308,8 +308,20 @@ is a code-layout preference with zero effect on the HTTP contract. The dismissal
 ### RAPI-NAME-001 - Consider noun-oriented resource paths
 
 - **Severity**: INFO
-- **Detects**: Action-like literal segments, using an English-name heuristic. Ambiguous `post`, `put`, and `patch`
-  are flagged only in forms such as `/postMessage`, not a noun-like `/blog/post/{id}`.
+- **Detects**: Action-like literal segments, using a local English heuristic. Each segment is split into words
+  (`mark_uncollectible`, `forceCancel`, `force-cancel`), and its leading word is matched against action verbs such
+  as `approve`, `mark`, `force`, `cancel`, and `refund`. Words that are also common nouns (`send`, `pay`, `resume`,
+  `post`, `archive`) count only on action-shaped routes: the last segment of a write after a path variable, as in
+  `POST /invoices/{invoice}/send`. A noun-like `/blog/post/{id}` or plural `/cancel-reasons` is not flagged.
+- **Configuration**: `bootui.rest-api.naming.extra-action-words` adds action words for your domain;
+  `bootui.rest-api.naming.ignored-words` marks words that are always resource names and wins over the extra list.
+  Each entry matches a whole segment or its leading word.
+- **Optional TypeSafe Jev judgment**: Off by default. With `bootui.rest-api.naming.jev.enabled=true` and
+  `bootui.rest-api.naming.jev.api-key`, each explicit scan sends one bounded request to
+  `https://api.typesafe.ai/v1/systemone` holding only the HTTP method, normalized route template, and segment of
+  body-returning handlers (no source, hosts, or values). Configured words are never sent. A confident Jev answer
+  decides the segment; anything else, including a timeout, error, or over 2,000 segments, falls back to the local
+  judgment and the finding says why, for example `(judged by TypeSafe Jev)` or `(judged locally: ...)`.
 - **Recommendation**: Prefer nouns where useful, while allowing intentional command/action resources. Verb spelling
   does not violate HTTP or by itself establish poor resource design.
 - **Learn more**: [RFC 9110 resource identification][http-resources] (no noun-only grammar).

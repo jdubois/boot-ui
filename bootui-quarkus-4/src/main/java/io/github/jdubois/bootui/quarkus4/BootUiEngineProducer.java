@@ -88,6 +88,8 @@ import io.github.jdubois.bootui.engine.quarkusapp.QuarkusAppScanner;
 import io.github.jdubois.bootui.engine.quarkussecurity.QuarkusSecurityScanner;
 import io.github.jdubois.bootui.engine.rabbit.RabbitActivityRecorder;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
+import io.github.jdubois.bootui.engine.restapi.JevActionJudge;
+import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.retention.TieredCaptureBuffer;
@@ -112,6 +114,7 @@ import io.github.jdubois.bootui.engine.web.RequestSlowThreshold;
 import io.github.jdubois.bootui.engine.websocket.WebSocketActivityRecorder;
 import io.github.jdubois.bootui.engine.websocket.WebSocketService;
 import io.github.jdubois.bootui.engine.websocket.WebSocketSettings;
+import io.github.jdubois.bootui.quarkus4.agent.QuarkusAgentJsonParser;
 import io.github.jdubois.bootui.quarkus4.beans.QuarkusBeanProvider;
 import io.github.jdubois.bootui.quarkus4.config.QuarkusConfigProvider;
 import io.github.jdubois.bootui.quarkus4.correlation.QuarkusRequestCorrelation;
@@ -1325,6 +1328,19 @@ public class BootUiEngineProducer {
         RestApiScanner scanner =
                 RestApiScanner.usingClasspath(basePackages::basePackages, () -> MP_OPENAPI_PRESENT, Clock.systemUTC());
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
+        scanner.setActionVocabulary(() -> RestApiActionVocabulary.of(
+                config.getOptionalValues("bootui.rest-api.naming.extra-action-words", String.class)
+                        .orElse(List.of()),
+                config.getOptionalValues("bootui.rest-api.naming.ignored-words", String.class)
+                        .orElse(List.of())));
+        JevActionJudge jev = new JevActionJudge(
+                () -> config.getOptionalValue("bootui.rest-api.naming.jev.api-key", String.class)
+                        .orElse(null),
+                new QuarkusAgentJsonParser());
+        scanner.setRemoteActionJudge(() -> config.getOptionalValue("bootui.rest-api.naming.jev.enabled", Boolean.class)
+                        .orElse(false)
+                ? jev
+                : null);
         return scanner;
     }
 
