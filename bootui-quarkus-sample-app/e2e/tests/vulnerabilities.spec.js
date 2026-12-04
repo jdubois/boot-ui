@@ -27,7 +27,9 @@ test.describe('Vulnerabilities (Quarkus)', () => {
 
     const filter = page.getByRole('textbox', {name: 'Filter runtime dependencies'})
     await filter.fill('io.opentelemetry:opentelemetry-api')
-    const telemetry = page.locator('tbody tr').filter({hasText: 'io.opentelemetry:opentelemetry-api'})
+    const telemetry = page
+      .locator('tbody tr')
+      .filter({has: page.getByText('io.opentelemetry:opentelemetry-api', {exact: true})})
     await expect(telemetry).toContainText('Apache-2.0')
     await expect(telemetry.locator('summary')).toHaveText(/Adjacent Maven POM/)
     await filter.clear()
