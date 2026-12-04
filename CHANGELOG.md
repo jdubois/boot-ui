@@ -12,6 +12,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
 
+### Changed
+
+- **Quarkus 3 build baseline** advances to 3.40.2 on the 3.40 LTS stream; declared compatibility remains unchanged.
+
 ## [2.6.0] - 2026-11-27
 
 This release improves recorded-request investigations, advisor accuracy, and GitHub's cache-first behavior.
