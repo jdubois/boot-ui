@@ -11,6 +11,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
+- **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
+  cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 
 ## [2.6.0] - 2026-11-27
 

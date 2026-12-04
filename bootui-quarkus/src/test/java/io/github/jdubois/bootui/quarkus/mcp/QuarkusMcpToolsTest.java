@@ -122,6 +122,32 @@ class QuarkusMcpToolsTest {
     }
 
     @Test
+    void startupCheckIsAJvmTuningReadServedByTheNativeResource() throws Exception {
+        QuarkusPanelAvailability availability = mock(QuarkusPanelAvailability.class);
+        when(availability.isPanelAvailable(anyString())).thenReturn(true);
+        JvmTuningResource jvmTuning = mock(JvmTuningResource.class);
+        var constructor = QuarkusMcpTools.class.getDeclaredConstructors()[0];
+        Object[] arguments = java.util.Arrays.stream(constructor.getParameterTypes())
+                .map(type -> type == QuarkusPanelAvailability.class
+                        ? availability
+                        : type == JvmTuningResource.class ? jvmTuning : mock(type))
+                .toArray();
+        List<McpTool> tools = ((QuarkusMcpTools) constructor.newInstance(arguments)).tools();
+
+        invoke(tools, "get_startup_check", new McpArguments(null, 100, null));
+
+        verify(jvmTuning).startupCheck();
+        assertThat(tools)
+                .filteredOn(tool -> tool.name().equals("get_startup_check"))
+                .singleElement()
+                .satisfies(tool -> {
+                    assertThat(tool.action()).isFalse();
+                    assertThat(tool.schema()).isEqualTo(McpToolSchema.NONE);
+                    assertThat(tool.panelId()).isEqualTo(BootUiPanels.JVM_TUNING);
+                });
+    }
+
+    @Test
     void advertisesCompleteMaximumCatalogWhenEveryPanelIsAvailable() {
         QuarkusPanelAvailability availability = mock(QuarkusPanelAvailability.class);
         when(availability.isPanelAvailable(anyString())).thenReturn(true);

@@ -474,7 +474,9 @@ describe('JvmTuning', () => {
       expectInvalidDefaultState()
       expect(wrapper.text()).not.toContain('-Xms512m')
     }
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    // One memory report on mount, two auto-refreshes, and the start-up check once after the first report.
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(fetchMock).toHaveBeenCalledWith('api/jvm-tuning/startup-check')
     for (const [url] of fetchMock.mock.calls) {
       const params = new URL(url, 'http://localhost/').searchParams
       expect(params.has('totalMemoryMb')).toBe(false)
@@ -534,6 +536,87 @@ describe('JvmTuning', () => {
     expect(wrapper.get('#jvm-target-memory').element.value).toBe('704')
     expect(wrapper.get('#jvm-thread-budget').element.value).toBe('100')
     expect(wrapper.get('#jvm-headroom').element.value).toBe('0')
+  })
+
+  it('renders the start-up check signals and findings once, after the memory report', async () => {
+    const startupCheck = {
+      applicable: true,
+      notApplicableReason: null,
+      signals: {
+        jdkFeatureVersion: 25,
+        javaVendor: 'Example Vendor',
+        launchKind: 'JAR',
+        nestedJarClassLoader: true,
+        aotCacheRequested: false,
+        sharedArchiveMapped: true,
+        bootUiAgentAttached: false,
+        garbageCollectors: ['G1 Young Generation'],
+        availableProcessors: 4,
+        maxHeapMb: 512,
+        jvmStartTime: 1,
+        uptimeMs: 2,
+        lazyInitialization: false,
+        jspEngine: false,
+        tldSkipPatternsConfigured: false,
+        startupDurationMs: 4200
+      },
+      findings: [
+        {
+          id: 'STARTUP-NESTED-JAR',
+          severity: 'MEDIUM',
+          title: 'Classes load from nested JARs',
+          evidence: 'Application classes load through the Spring Boot nested-JAR class loader (launch form: JAR).',
+          suggestion: 'Run from an unpacked layout.',
+          verification: 'BootUI no longer reports the nested-JAR class loader.'
+        }
+      ]
+    }
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((url) =>
+        Promise.resolve(jsonResponse(url.includes('startup-check') ? startupCheck : memoryReport()))
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    wrapper = mount(JvmTuning)
+    await flushPromises()
+
+    const card = wrapper.get('.startup-check')
+    expect(card.text()).toContain('Start-up check')
+    expect(card.text()).toContain('Executable archive')
+    expect(card.text()).toContain('25 (Example Vendor)')
+    expect(card.text()).toContain(`${(4200).toLocaleString()} ms`)
+    expect(card.text()).toContain('STARTUP-NESTED-JAR')
+    expect(card.get('.badge').classes()).toContain('text-bg-warning')
+    expect(card.text()).toContain('Verify: BootUI no longer reports the nested-JAR class loader.')
+    expect(wrapper.text().indexOf('Kubernetes calculator')).toBeLessThan(wrapper.text().indexOf('Start-up check'))
+
+    vi.advanceTimersByTime(10_000)
+    await flushPromises()
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes('startup-check'))).toHaveLength(1)
+  })
+
+  it('shows why the start-up check does not apply and hides it for an unexpected payload', async () => {
+    let startupCheck = {applicable: false, notApplicableReason: 'Runs as a native image.', signals: null, findings: []}
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementation((url) =>
+          Promise.resolve(jsonResponse(url.includes('startup-check') ? startupCheck : memoryReport()))
+        )
+    )
+
+    wrapper = mount(JvmTuning)
+    await flushPromises()
+    expect(wrapper.get('.startup-check').text()).toContain('Runs as a native image.')
+    wrapper.unmount()
+
+    startupCheck = {error: 'Not found'}
+    wrapper = mount(JvmTuning)
+    await flushPromises()
+    expect(wrapper.find('.startup-check').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Kubernetes calculator')
   })
 
   it('offers the shared BootUI memory offload in the header and recalculates after it ran', async () => {
