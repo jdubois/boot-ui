@@ -1,5 +1,5 @@
 ---
-applyTo: ".github/workflows/**,.github/scripts/**,.github/dependabot.yml,Dockerfile*,docker-compose*.yml"
+applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dependabot.yml,Dockerfile*,docker-compose*.yml"
 ---
 
 # CI, workflows, and container images
@@ -77,6 +77,17 @@ applyTo: ".github/workflows/**,.github/scripts/**,.github/dependabot.yml,Dockerf
 - `dependency-submission.yml` submits the Maven dependency tree, transitive dependencies included, to the dependency
   graph on pushes to `main` only, since Dependabot alerts read only the default branch. GitHub's automatic dependency
   submission is turned off because it ran on every branch and pull request; keep it off.
+- The repository's Actions cache is capped at 10 GB, and least-recently-used eviction of main's Maven entries sends
+  every job to Maven Central, which then answers 429. Maven jobs therefore use `.github/actions/maven-cache/restore`
+  after checkout instead of setup-java's `cache: maven` (only `release.yml` keeps it, under the integrity guard). Its
+  restore keys fall back to the newest entry of the same flavor (`jdk17`, or `jdk21plus` for Quarkus 4 JDKs), then of
+  any flavor on the same OS. Only one writer per flavor and OS saves, on pushes to `main` or scheduled runs:
+  `build.yml`'s `build`, the Java 25 `jdk-compatibility.yml` lane, and `cross-platform.yml`'s Windows and macOS legs.
+  The writer calls `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial
+  repository; it drops `com/julien-dubois` artifacts and saves at least monthly, starting from its newest entry. Bump the
+  `maven-v2` key prefix to discard accumulated artifacts. Pull requests and other jobs only
+  restore; do not add new writers. `docker-publish.yml` exports its BuildKit layer cache with `mode=min`, since
+  `mode=max` alone exceeded half the quota.
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
 - The `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files ship the
   sample apps only. They are demonstration surfaces, not published artifacts; keep them building from the same reactor

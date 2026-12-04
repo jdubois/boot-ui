@@ -56,7 +56,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
+          # build.yml writes the Linux entry from its fuller build.
+          writer: ${{ matrix.os != 'ubuntu-latest' }}
 
       - name: Build all modules
         # clean install builds every module, including the bootui-ui frontend
@@ -77,3 +84,10 @@ jobs:
             bootui-ui/src/main/frontend/test-results/vitest-junit.xml
           if-no-files-found: ignore
           retention-days: 7
+      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
+      - name: Save the Maven repository
+        uses: ./.github/actions/maven-cache/save
+        with:
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}

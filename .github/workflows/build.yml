@@ -133,7 +133,13 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-          cache: maven
+
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
+          writer: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -300,6 +306,13 @@ jobs:
           path: bootui-cli/target/*-all.jar
           if-no-files-found: error
           retention-days: 7
+      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
+      - name: Save the Maven repository
+        uses: ./.github/actions/maven-cache/save
+        with:
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
 
   # Quarkus 4 is additive: these blocking lanes never replace the Java 17/Q3 baseline.
   quarkus-4:
@@ -319,7 +332,11 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -431,7 +448,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -484,7 +505,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -582,7 +607,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -671,7 +700,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -813,7 +846,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        if: env.SKIP_LEG != 'true'
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'
@@ -944,7 +982,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
 
       - name: Preserve the legacy consumer JDK
         run: echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
@@ -1001,7 +1043,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -1172,7 +1218,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -1954,7 +2004,12 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.generation.java }}
-          cache: maven
+
+      - name: Restore the Maven repository
+        if: env.SKIP_LEG != 'true'
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'
