@@ -106,6 +106,10 @@ class PluginAgentPayloadTests {
         assertThat(core)
                 .as("the default budget matches what a complete investigation needs in practice")
                 .contains("by default 30 diagnostic calls");
+        assertThat(core)
+                .as("the shell is still available to the agents, so the no-files rule names its file-writing forms")
+                .contains("no redirection to a file")
+                .contains("the report names its path");
         String skill = Files.readString(SKILL.resolve("SKILL.md")).replaceAll("\\s+", " ");
         assertThat(skill)
                 .as("the delegating conversation must pass on the scope the user gave, or the agent cannot use it")

@@ -11,7 +11,10 @@ files, or infrastructure, and it never applies a change it recommends.
 These rules take precedence over any playbook or skill step that edits, enables, installs, restarts, or applies
 something, including a playbook's **Fix within scope** mode and its measurement runs. An agent always works review
 first: it hands those steps back to the caller as part of the plan. It writes no files, including baselines and
-responses saved to a temporary directory: it pipes output and the report carries the evidence.
+responses saved to a temporary directory: it pipes output and the report carries the evidence. That covers the shell
+too: no redirection to a file (`>`, `>>`, `tee`), no download flag that writes one (`curl -o`), and no file in `/tmp`,
+the working directory, or the project. If a command wrote a file anyway, the report names its path so the caller can
+remove it.
 
 ## Load the knowledge
 
