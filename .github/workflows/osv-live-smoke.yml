@@ -30,7 +30,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
