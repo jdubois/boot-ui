@@ -12,7 +12,7 @@
   "devDependencies": {
     "@vuepress/bundler-vite": "2.0.0-rc.33",
     "@vuepress/plugin-slimsearch": "^2.0.0-rc.142",
-    "@vuepress/theme-classic": "2.0.0-rc.141",
+    "@vuepress/theme-classic": "2.0.0-rc.142",
     "sass-embedded": "1.108.2",
     "serve": "14.2.8",
     "vue": "3.5.46",

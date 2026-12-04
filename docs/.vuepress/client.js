@@ -20,6 +20,7 @@ export default defineClientConfig({
     let cleanupSidebarSync = () => {}
     let refreshSidebarLinkToggles = () => {}
     let cleanupSidebarLinkToggles = () => {}
+    let cleanupSamePageHashNavigation = () => {}
 
     let resumeSidebarSync = () => {}
 
@@ -39,6 +40,7 @@ export default defineClientConfig({
       const sidebarLinkToggles = setupSidebarLinkToggles(() => scheduleSidebarSync())
       refreshSidebarLinkToggles = sidebarLinkToggles.refresh
       cleanupSidebarLinkToggles = sidebarLinkToggles.cleanup
+      cleanupSamePageHashNavigation = setupSamePageHashNavigation()
       refreshSidebarLinkToggles()
       scheduleSidebarSync()
     })
@@ -57,9 +59,43 @@ export default defineClientConfig({
     onUnmounted(() => {
       cleanupSidebarSync()
       cleanupSidebarLinkToggles()
+      cleanupSamePageHashNavigation()
     })
   }
 })
+
+function setupSamePageHashNavigation() {
+  let frame = 0
+  const onHashChange = (event) => {
+    const previous = new URL(event.oldURL)
+    const destination = new URL(event.newURL)
+    if (previous.pathname !== destination.pathname || previous.search !== destination.search || !destination.hash) {
+      return
+    }
+
+    const target = document.getElementById(decodeHash(destination.hash))
+    if (!target) {
+      return
+    }
+    if (frame) {
+      window.cancelAnimationFrame(frame)
+    }
+    frame = window.requestAnimationFrame(() => {
+      frame = 0
+      if (window.location.href === destination.href && target.isConnected) {
+        target.scrollIntoView({block: 'start', behavior: 'instant'})
+      }
+    })
+  }
+
+  window.addEventListener('hashchange', onHashChange)
+  return () => {
+    window.removeEventListener('hashchange', onHashChange)
+    if (frame) {
+      window.cancelAnimationFrame(frame)
+    }
+  }
+}
 
 function setupSidebarLinkToggles(scheduleSidebarSync) {
   const onClick = (event) => {
@@ -314,5 +350,13 @@ function normalizePathname(pathname) {
 }
 
 function decodeHash(hash) {
-  return decodeURIComponent(hash.slice(1))
+  const fragment = hash.slice(1)
+  try {
+    return decodeURIComponent(fragment)
+  } catch (error) {
+    if (!(error instanceof URIError)) {
+      throw error
+    }
+    return fragment
+  }
 }

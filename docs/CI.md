@@ -6,7 +6,7 @@
 > **Example release: BootUI 2.6.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.6.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
 
-## Add BootUI to GitHub Actions <a id="quick-start-github-actions"></a>
+## Add BootUI to GitHub Actions <span id="quick-start-github-actions"></span>
 
 On a Linux runner, include BootUI in the started build for [Spring Boot](SETUP.md) or [Quarkus](setup/quarkus.md) ([2.4.0 profile setup](ci/reference.md#maven-and-gradle-profiles)),
 then add this step after your usual checkout and Java setup:
@@ -24,7 +24,7 @@ That is the default setup. The Action:
 2. Runs every available local advisor and gates HIGH/CRITICAL findings.
 3. Adds a readable Markdown report to the job Summary, uploads reports, and stops the app.
 
-## What appears in GitHub Actions <a id="results"></a>
+## What appears in GitHub Actions <span id="results"></span>
 
 Open the workflow run's **Summary**. An abbreviated failed assessment looks like this:
 
@@ -127,7 +127,7 @@ literal-loopback HTTP; externally managed TLS targets use `app-command: none`. Q
 in DEV/TEST, not production mode. The [CI reference](ci/reference.md#action-phases-and-outputs) covers advanced phases
 and custom workflows.
 
-## Optional complete sample <a id="try-a-complete-sample"></a>
+## Optional complete sample <span id="try-a-complete-sample"></span>
 The starter kit includes runnable Spring MVC, WebFlux, and Quarkus examples. It is not required for the Action.
 
 <!-- bootui-ci:kit:start -->
