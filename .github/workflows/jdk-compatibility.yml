@@ -103,7 +103,11 @@ jobs:
         with:
           distribution: ${{ matrix.distribution }}
           java-version: ${{ matrix.java }}
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
 
       - name: Build and test shared engine + adapters
         # Focused coverage for Java 21/25/27: run the servlet, reactive, Quarkus 3 and
@@ -176,7 +180,11 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-          cache: maven
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
