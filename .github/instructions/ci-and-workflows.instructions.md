@@ -1,5 +1,5 @@
 ---
-applyTo: ".github/workflows/**,.github/scripts/**,.github/dependabot.yml,Dockerfile*,docker-compose*.yml"
+applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dependabot.yml,Dockerfile*,docker-compose*.yml"
 ---
 
 # CI, workflows, and container images
@@ -77,6 +77,23 @@ applyTo: ".github/workflows/**,.github/scripts/**,.github/dependabot.yml,Dockerf
 - `dependency-submission.yml` submits the Maven dependency tree, transitive dependencies included, to the dependency
   graph on pushes to `main` only, since Dependabot alerts read only the default branch. GitHub's automatic dependency
   submission is turned off because it ran on every branch and pull request; keep it off.
+- The repository's Actions cache is capped at 10 GB, and least-recently-used eviction of main's Maven entries sends
+  every job to Maven Central, which then answers 429. Maven jobs therefore use `.github/actions/maven-cache/restore`
+  after checkout instead of setup-java's `cache: maven` (only `release.yml` keeps it, under the integrity guard). Its
+  restore keys fall back to the newest entry of the same flavor (`jdk17`, `jdk21plus` for Quarkus 4 JDKs, or
+  `quarkus-lts`), then of any flavor on the same OS. Only one writer per flavor and OS saves, on pushes to `main`,
+  manual runs on `main`, or scheduled runs: `build.yml`'s `build`, Java 25 `quarkus-4` (which first resolves the JDK
+  compatibility lanes' and release candidate's modules), `quarkus-lts`, and the macOS hibernate `quarkus-4-native` leg,
+  plus `cross-platform.yml`'s Windows and macOS legs. The native lanes seed their isolated repository from the restored
+  one. The writer calls `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial
+  repository; it drops `com/julien-dubois` artifacts and saves at least monthly, starting from its newest entry. A
+  separate `maven-cache-prune` job, the only one with `actions: write` and running no build code, then deletes every
+  entry but the newest per OS and flavor (`.github/scripts/prune-maven-caches.sh`). Bump the `maven-v2` key prefix in
+  both places to discard accumulated artifacts. Pushes to `main` and `v2` no longer cancel a running build, so writers
+  are not cancelled before saving. Pull requests and other jobs only restore; do not add new writers without a flavor
+  of their own. `docker-publish.yml` exports its BuildKit layer cache with `mode=min`, since `mode=max` alone exceeded
+  half the quota. The Dockerfiles, `release.yml`, and `cross-platform.yml` share `build.yml`'s Maven Central retry
+  policy.
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
 - The `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files ship the
   sample apps only. They are demonstration surfaces, not published artifacts; keep them building from the same reactor

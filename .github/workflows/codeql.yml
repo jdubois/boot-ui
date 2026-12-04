@@ -44,7 +44,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+
+      - name: Restore the Maven repository
+        if: steps.code-scanning.outputs.enabled == 'true' && matrix.language == 'java-kotlin'
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
 
       - name: Set up Node.js
         if: steps.code-scanning.outputs.enabled == 'true' && matrix.language == 'java-kotlin'
