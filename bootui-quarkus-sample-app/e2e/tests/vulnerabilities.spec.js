@@ -1,8 +1,10 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityTriageTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-triage.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityTriageTests(test, expect)
 
 /**
  * The Vulnerabilities panel lists the local runtime JAR inventory (captured at Quarkus build time from
@@ -55,6 +57,34 @@ test.describe('Vulnerabilities (Quarkus)', () => {
       LOW_ADVISORY_ID
     ])
     await expect(vulnerableRow.getByText('fixed in 9999.0.0')).toHaveCount(2)
+
+    const packageName = (await vulnerableRow.locator('td code').first().textContent()).trim()
+    const key = `${CRITICAL_ADVISORY_ID}::${packageName}`
+    try {
+      await vulnerableRow.getByRole('button', {name: `Triage ${CRITICAL_ADVISORY_ID} in ${packageName}`}).click()
+      const form = page.getByRole('form', {name: `Triage ${CRITICAL_ADVISORY_ID} in ${packageName}`})
+      await form.getByLabel('Decision').selectOption('ACCEPTED_RISK')
+      await form.getByLabel(/Local note/).fill('Local Quarkus triage note')
+      await form.getByRole('button', {name: 'Save decision'}).click()
+      await expect(vulnerableRow.getByText('Accepted risk', {exact: true})).toBeVisible()
+      await expect(page.locator('[aria-label="CRITICAL vulnerabilities: 0"]')).toBeVisible()
+      await expect(page.locator('[aria-label="LOW vulnerabilities: 1"]')).toBeVisible()
+      await expect(page.locator('.advisor-summary__value')).toHaveText('99')
+
+      const response = await page.request.get('/bootui/api/vulnerabilities')
+      const text = await response.text()
+      expect(text).not.toContain('Local Quarkus triage note')
+      const dependency = JSON.parse(text).dependencies.find((item) => item.packageName === packageName)
+      const advisory = dependency.vulnerabilities.find((item) => item.id === CRITICAL_ADVISORY_ID)
+      expect(advisory.triage).toMatchObject({state: 'ACCEPTED_RISK', vexState: 'in_triage'})
+      expect(advisory.dismissed).toBe(true)
+    } finally {
+      const xsrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value
+      await page.request.delete('/bootui/api/vulnerabilities/triage', {
+        headers: {'Content-Type': 'application/json', ...(xsrf ? {'X-XSRF-TOKEN': xsrf} : {})},
+        data: {key}
+      })
+    }
   })
 })
 

@@ -1419,10 +1419,21 @@ Features:
 - Report packages dropped by the `bootui.vulnerabilities.max-packages` bound as `scan.packagesSkipped` rather than
   letting `packagesScanned` present a truncated scan as a complete one.
 - Support disabling OSV scans with `bootui.vulnerabilities.osv-enabled=false`.
-- Allow dismissing/restoring an individual vulnerability finding for a specific dependency, excluding it from the
-  vulnerable count and severity rollups until restored, consistent with the dismiss/restore workflow shared by every
-  other advisor. Recompute dependency ordering from active severity after every dismissal change, and disable the
-  Vulnerabilities panel's dismissal controls under panel read-only policy.
+- Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`, `FALSE_POSITIVE`, and
+  `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted. Clear returns a finding
+  to the active undecided state. Recompute dependency ordering from active severity; keep triaged findings visible
+  under the findings filter, and disable triage mutations when the panel is read-only.
+- Each advisory's additive, note-free `triage` is `null` or `{state, vexState, justification}`. The VEX projections
+  are `NOT_AFFECTED` → `not_affected` (with a required CycloneDX justification), `FALSE_POSITIVE` → `false_positive`,
+  `ACCEPTED_RISK` → `in_triage`, and `CONFIRMED` → `exploitable`; `DISMISSED` identifies an existing legacy
+  dismissal without a VEX projection. `in_triage` does not mean accepted risk in CycloneDX, so retain BootUI's state
+  as well; future VEX export needs an extension/property for a non-lossy representation. Do not infer a decision from
+  runtime reach. When `NOT_LOADED`, the editor may suggest investigating `code_not_reachable`, without selecting it.
+- `GET {api}/vulnerabilities/triage?key=...` reads the optional note for an explicitly opened editor.
+  `POST {api}/vulnerabilities/triage` takes `{key, state, justification, note}` and
+  `DELETE {api}/vulnerabilities/triage` takes `{key}`; successful mutations answer 204. Notes are bounded to 200
+  Unicode code points, stored locally, and never appear in ordinary reports, MCP, or CLI. Legacy dismissal keys stay
+  synchronized, and unreadable future decisions are preserved and refused with 409 rather than overwritten.
 - Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count advisory
   occurrences per dependency, not unique CVEs; alias-cluster merging is deferred. REST, MCP, and CLI use the same
   interpretation and unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
@@ -3536,6 +3547,8 @@ Initial endpoints:
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
+| `/bootui/api/vulnerabilities/triage?key=...`    | GET    | Read the local note for one explicitly opened triage editor                            |
+| `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                    |
 | `/bootui/api/devtools`                       | GET    | Spring Boot DevTools status                                                            |
 | `/bootui/api/devtools/livereload`            | POST   | Trigger a DevTools LiveReload notification when available                              |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |

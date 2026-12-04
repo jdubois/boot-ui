@@ -1847,6 +1847,48 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void vulnerabilityTriageKeepsNotesLocalAndRejectsCrossSiteWrites() {
+        assumeTrue(isPanelUsableInLiveManifest("vulnerabilities"));
+        BootUiHttpProbe probe = probe();
+        Map<String, String> headers = stateChangingHeaders(probe);
+        String key = "GHSA-conformance::org.example:library";
+        String path = api("/vulnerabilities/triage");
+        String notePath = path + "?key=" + URLEncoder.encode(key, StandardCharsets.UTF_8);
+        String canary = "PrivateVulnerabilityTriageNote";
+        String body = "{\"key\":\"" + key + "\",\"state\":\"ACCEPTED_RISK\",\"note\":\"" + canary + "\"}";
+        String clear = "{\"key\":\"" + key + "\"}";
+        try {
+            for (String invalid : List.of(
+                    "{\"note\":" + canary + "}",
+                    body + " {}",
+                    "{\"key\":\"" + key + "\",\"state\":\"NOT_AFFECTED\",\"note\":\"" + canary + "\"}")) {
+                Response rejected = probe.request("POST", path, headers, invalid);
+                assertThat(rejected.status()).isEqualTo(400);
+                assertThat(rejected.body()).doesNotContain(canary);
+            }
+            assertThat(probe.request("POST", path, headers, body).status()).isEqualTo(204);
+            Response note = probe.get(notePath);
+            assertThat(note.status()).isEqualTo(200);
+            assertThat(note.json().path("note").asText()).isEqualTo(canary);
+            assertThat(note.headerValues("Cache-Control").toString()).contains("no-store");
+            assertThat(probe.get(api("/vulnerabilities")).body()).doesNotContain(canary);
+            assertThat(probe.get(api("/dismissed-rules")).body()).doesNotContain(canary);
+            if (isPanelUsableInLiveManifest("exceptions")) {
+                assertThat(probe.get(api("/exceptions")).body()).doesNotContain(canary);
+            }
+            Map<String, String> crossSite = Map.of(
+                    "Origin", "http://evil.example.com",
+                    "Sec-Fetch-Site", "cross-site",
+                    "Content-Type", "application/json");
+            assertThat(probe.request("DELETE", path, crossSite, clear).status()).isEqualTo(403);
+            assertThat(probe.get(notePath).json().path("note").asText()).isEqualTo(canary);
+        } finally {
+            assertThat(probe.request("DELETE", path, headers, clear).status()).isEqualTo(204);
+        }
+        assertThat(probe.get(notePath).json().path("note").isNull()).isTrue();
+    }
+
+    @Test
     void beansEndpointSupportsPaginationAndFilter() {
         // Beans pagination and filter are shared cross-adapter concerns owned by the engine BeansService;
         // divergence in offset/limit handling or query filtering could break the SPA's infinite-scroll

@@ -855,11 +855,31 @@ evidence, not guarantees of publication or compatibility; BootUI does not instal
 
 ### Dismissing a vulnerability
 
-A vulnerability can be **dismissed** like any other finding (see [Dismissing findings](#dismissing-findings)). Because it
-is scoped to one dependency, the key is `<vulnerability id>::<package name>` (for example
-`GHSA-xxxx-xxxx-xxxx::org.example:sample`). Dismissing a finding for one dependency never hides the same advisory on
-another, and a dismissal survives a patch-version bump of the still-vulnerable dependency. Dismissed vulnerabilities stay
-visible (dimmed, with a _Restore_ button) and leave the vulnerable counts. Controls are disabled when read-only.
+![BootUI vulnerability triage editor](../images/bootui-vulnerabilities-triage.webp)
+
+Choose **Triage** on an advisory to record why it should or should not count. **Not affected** requires a CycloneDX
+justification; **False positive** says the advisory does not apply; **Accepted risk** records a deliberate deferral, not
+a fix. Those three leave the active counts and score. **Confirmed** stays counted and is highlighted. **Clear triage**
+returns the finding to the active, undecided state. Triaged findings remain visible in **Findings or unassessed
+candidates**. Controls are disabled when the panel is read-only.
+
+The decision is scoped to `<vulnerability id>::<package name>`, for example
+`GHSA-xxxx-xxxx-xxxx::org.example:sample`. It never hides the same advisory on another package, and survives a
+patch-version bump of a still-vulnerable dependency. Existing dismissals remain **Dismissed**, with no inferred reason.
+Opening the editor reads its optional local note; notes are not included in the report, MCP, or CLI.
+
+| BootUI decision | CycloneDX `analysis.state` | `analysis.justification` |
+|---|---|---|
+| Not affected | `not_affected` | Required: one of the CycloneDX justification values |
+| False positive | `false_positive` | None |
+| Accepted risk | `in_triage` | None |
+| Confirmed | `exploitable` | None |
+| Legacy dismissed | None | None |
+
+`in_triage` means investigation in CycloneDX, not risk acceptance. BootUI therefore keeps the original `ACCEPTED_RISK`
+state alongside this projection; a future VEX export must retain that state in an extension/property to avoid losing the
+decision. A `NOT_LOADED` runtime observation may suggest investigating `code_not_reachable`, but it is load evidence,
+not proof, and never selects a decision or justification.
 
 ::: details How Spring discovers dependencies
 

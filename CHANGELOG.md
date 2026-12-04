@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Vulnerability triage** records VEX-aligned decisions while keeping accepted risks visible
+  ([#1829](https://github.com/jdubois/boot-ui/issues/1829)).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
 

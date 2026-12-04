@@ -39,7 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * MVC wiring tests for {@link VulnerabilitiesController}. The scan/parsing logic lives in
  * {@code OsvVulnerabilityScannerTests}; here we only assert routing/caching and that both routes feed the
- * shared {@link DismissedRulesStore} through {@link DependencyReports#applyDismissals} before serialization,
+ * shared {@link DismissedRulesStore} through {@link DependencyReports#applyTriage} before serialization,
  * mirroring {@code ArchitectureControllerTests}.
  */
 class VulnerabilitiesControllerTests {
@@ -77,7 +77,8 @@ class VulnerabilitiesControllerTests {
 
     private static DismissedRulesStore emptyDismissedRulesStore() {
         DismissedRulesStore store = mock(DismissedRulesStore.class);
-        when(store.load()).thenReturn(Set.of());
+        when(store.vulnerabilitySnapshot())
+                .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(), Map.of()));
         return store;
     }
 
@@ -303,7 +304,8 @@ class VulnerabilitiesControllerTests {
     void dependenciesAppliesDismissalsFromTheStoreToTheCachedReport() throws Exception {
         DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
         String key = DependencyReports.dismissalKey("GHSA-DISMISSED", "org.example:sample");
-        when(dismissedRules.load()).thenReturn(Set.of(key));
+        when(dismissedRules.vulnerabilitySnapshot())
+                .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(key), Map.of()));
         DependencyDto vulnerable = vulnerableDependency("org.example", "sample", "1.0.0", "GHSA-DISMISSED", "CRITICAL");
         VulnerabilitiesController controller = new VulnerabilitiesController(
                 new BootUiProperties(),
@@ -320,14 +322,15 @@ class VulnerabilitiesControllerTests {
                         .value(true))
                 .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(0))
                 .andExpect(jsonPath("$.vulnerable").value(0));
-        verify(dismissedRules, atLeastOnce()).load();
+        verify(dismissedRules, atLeastOnce()).vulnerabilitySnapshot();
     }
 
     @Test
     void scanAppliesDismissalsFromTheStoreToTheFreshReport() throws Exception {
         DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
         String key = DependencyReports.dismissalKey("GHSA-DISMISSED", "org.example:sample");
-        when(dismissedRules.load()).thenReturn(Set.of(key));
+        when(dismissedRules.vulnerabilitySnapshot())
+                .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(key), Map.of()));
         DependencyDto vulnerable = vulnerableDependency("org.example", "sample", "1.0.0", "GHSA-DISMISSED", "HIGH");
         VulnerabilitiesController controller = new VulnerabilitiesController(
                 new BootUiProperties(),

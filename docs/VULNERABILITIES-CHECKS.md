@@ -34,7 +34,7 @@ finding. The preview keeps at most 100 distinct IDs per dependency; IDs over 240
 characters are omitted, not rewritten. `assessment.unassessedAdvisoryCount` counts every distinct unassessed
 association, including omitted IDs. The UI shows the preview's omissions, provides a separate candidate count, and
 keeps these dependencies in **Findings or unassessed candidates**, even with zero parsed findings. Candidates supply
-no severity, summary, fixed version, EPSS lookup, dismissal control, vulnerability count, or score eligibility.
+no severity, summary, fixed version, EPSS lookup, triage control, vulnerability count, or score eligibility.
 Known parsed severities and the neutral **Not assessed** badge on otherwise unassessed rows stay unchanged.
 Successful withdrawal excludes an ID from both findings and candidates; parsed unresolved findings retain their
 existing interpretation and `PARTIAL` behavior.
@@ -60,10 +60,27 @@ Keep three kinds of evidence separate:
 finding was retained in that partial result. Even a completed lookup does not prove the application safe, reachable code
 free of vulnerabilities, or the upstream database exhaustive.
 
-Existing immutable DTO fields, routes, MCP tools, CLI commands, configuration defaults, and
-`advisoryId::packageName` dismissal identities do not change; [advisory symbols and runtime
-reach](#advisory-symbols-and-runtime-reach) only add fields. Findings count **advisory occurrences per dependency**,
-not unique CVEs: different advisory IDs can describe the same CVE.
+Existing DTO fields, MCP tools, CLI commands, configuration defaults, and `advisoryId::packageName` dismissal
+identities remain; triage and [runtime reach](#advisory-symbols-and-runtime-reach) add fields. Findings count
+**advisory occurrences per dependency**, not unique CVEs: different advisory IDs can describe the same CVE.
+
+## Local triage and VEX projection
+
+The developer explicitly chooses `NOT_AFFECTED`, `FALSE_POSITIVE`, `ACCEPTED_RISK`, or `CONFIRMED`; the first three
+are excluded from active counts and score, while confirmed findings remain active. `NOT_AFFECTED` alone requires one
+CycloneDX justification: `code_not_present`, `code_not_reachable`, `requires_configuration`, `requires_dependency`,
+`requires_environment`, `protected_by_compiler`, `protected_at_runtime`, `protected_at_perimeter`, or
+`protected_by_mitigating_control`. Existing binary dismissals are `DISMISSED` without an inferred VEX state.
+
+The report's note-free `triage` contains the original `state`, `vexState`, and `justification`. The respective VEX
+states are `not_affected`, `false_positive`, `in_triage`, and `exploitable`. CycloneDX `in_triage` is an investigation,
+not risk acceptance: preserving `ACCEPTED_RISK` alongside it is necessary for a non-lossy future export.
+No export is performed. The [feature guide](features/advisors.md#dismissing-a-vulnerability) describes the workflow.
+
+Decisions and optional notes live in the developer-local `.bootui/boot-ui.yml` file; notes are encoded, not encrypted.
+They are read only when the editor opens, never in the report, MCP, or CLI. Legacy suppression keys remain synchronized
+for older readers; unknown stored decisions are preserved rather than overwritten. Runtime `NOT_LOADED` suggests an
+investigation only, never a decision or proof of unreachable code.
 
 ## Package and affected-version interpretation
 

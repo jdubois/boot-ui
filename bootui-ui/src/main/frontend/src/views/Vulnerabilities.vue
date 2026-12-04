@@ -1,12 +1,11 @@
 <script setup>
-import {actionBusyMessage, getJson, isActionBusyError} from '../api.js'
-import {computed, onMounted, ref} from 'vue'
+import {actionBusyMessage, apiError, apiFetch, getJson, isActionBusyError} from '../api.js'
+import {computed, nextTick, onMounted, ref} from 'vue'
 import {formatClockTime} from '../utils/format.js'
 import {describeLoadError} from '../utils/loadError.js'
 import {panelProps, usePanelState} from '../utils/panelState.js'
 import {hasScanResult, scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
 import {advisorAssessment, hasCompletedDependency, hasCompletedEmptyDependency} from '../utils/scannerScore.js'
-import {useDismissedRules} from '../utils/useDismissedRules.js'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
@@ -22,8 +21,29 @@ const initialLoading = ref(true)
 const search = ref('')
 const vulnerableOnly = ref(false)
 const reachFilter = ref('ALL')
+const triageEditor = ref(null)
+const triageSaving = ref(false)
+const triageAnnouncement = ref('')
+let triageTrigger = null
 
-const {dismissLoading, dismiss, restore} = useDismissedRules(loadDependencies)
+const triageStates = [
+  {value: 'NOT_AFFECTED', label: 'Not affected'},
+  {value: 'FALSE_POSITIVE', label: 'False positive'},
+  {value: 'ACCEPTED_RISK', label: 'Accepted risk'},
+  {value: 'CONFIRMED', label: 'Confirmed'}
+]
+
+const triageJustifications = [
+  {value: 'code_not_present', label: 'Code not present'},
+  {value: 'code_not_reachable', label: 'Code not reachable'},
+  {value: 'requires_configuration', label: 'Requires configuration'},
+  {value: 'requires_dependency', label: 'Requires dependency'},
+  {value: 'requires_environment', label: 'Requires environment'},
+  {value: 'protected_by_compiler', label: 'Protected by compiler'},
+  {value: 'protected_at_runtime', label: 'Protected at runtime'},
+  {value: 'protected_at_perimeter', label: 'Protected at perimeter'},
+  {value: 'protected_by_mitigating_control', label: 'Protected by mitigating control'}
+]
 
 const severityClasses = {
   CRITICAL: 'text-bg-danger',
@@ -87,17 +107,104 @@ function dismissalKey(vulnerabilityId, packageName) {
   return `${vulnerabilityId}::${packageName}`
 }
 
-async function toggleDismiss(dependency, vulnerability) {
-  if (dismissLoading.value) return
+function triageLabel(vulnerability) {
+  const state = vulnerability.triage?.state || (vulnerability.dismissed ? 'DISMISSED' : null)
+  return triageStates.find((option) => option.value === state)?.label || (state === 'DISMISSED' ? 'Dismissed' : state)
+}
+
+function triageRow(dependency, vulnerability) {
+  return `${dismissalKey(vulnerability.id, dependency.packageName)}::${dependency.version}`
+}
+
+function triageFormId(dependency, vulnerability) {
+  return `triage-${encodeURIComponent(triageRow(dependency, vulnerability))}`
+}
+
+function closeTriage() {
+  triageEditor.value = null
+  const trigger = triageTrigger
+  triageTrigger = null
+  nextTick(() => {
+    if (trigger?.isConnected && !trigger.disabled) trigger.focus()
+  })
+}
+
+async function openTriage(dependency, vulnerability, event) {
   if (readOnly.value) {
     showReadOnlyMessage()
     return
   }
+  if (triageSaving.value) return
+  const row = triageRow(dependency, vulnerability)
+  if (triageEditor.value?.row === row) {
+    closeTriage()
+    return
+  }
+  triageTrigger = event.currentTarget
   const key = dismissalKey(vulnerability.id, dependency.packageName)
+  triageEditor.value = {
+    row,
+    key,
+    state: vulnerability.triage?.state === 'DISMISSED' ? '' : vulnerability.triage?.state || '',
+    justification: vulnerability.triage?.justification || '',
+    note: '',
+    loading: true,
+    noteLoadFailed: false,
+    error: null
+  }
+  const editor = triageEditor.value
   try {
-    await (vulnerability.dismissed ? restore(key) : dismiss(key))
+    const result = await getJson(`api/vulnerabilities/triage?key=${encodeURIComponent(key)}`, {cache: 'no-store'})
+    if (triageEditor.value === editor) editor.note = result.note || ''
   } catch (e) {
-    error.value = describeLoadError(e, vulnerability.dismissed ? 'Unable to restore rule' : 'Unable to dismiss rule')
+    if (triageEditor.value === editor) {
+      editor.noteLoadFailed = true
+      editor.error = describeLoadError(e, 'Unable to load the local triage note')
+    }
+  } finally {
+    if (triageEditor.value === editor) {
+      editor.loading = false
+      await nextTick()
+      if (triageEditor.value === editor && !editor.noteLoadFailed && document.activeElement === triageTrigger) {
+        const decision = document.getElementById(triageFormId(dependency, vulnerability))?.querySelector('select')
+        decision?.focus()
+        decision?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
+      }
+    }
+  }
+}
+
+async function mutateTriage(method, editor) {
+  if (triageSaving.value || !editor || editor.loading || editor.noteLoadFailed) return
+  if (readOnly.value) {
+    showReadOnlyMessage()
+    return
+  }
+  triageSaving.value = true
+  editor.error = null
+  const body =
+    method === 'POST'
+      ? {
+          key: editor.key,
+          state: editor.state,
+          justification: editor.state === 'NOT_AFFECTED' ? editor.justification : null,
+          note: editor.note
+        }
+      : {key: editor.key}
+  try {
+    const response = await apiFetch('api/vulnerabilities/triage', {
+      method,
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    })
+    if (!response.ok) throw await apiError(response)
+    await loadDependencies()
+    triageAnnouncement.value = method === 'DELETE' ? 'Triage cleared; the finding is active.' : 'Triage saved.'
+    closeTriage()
+  } catch (e) {
+    editor.error = describeLoadError(e, method === 'DELETE' ? 'Unable to clear triage' : 'Unable to save triage')
+  } finally {
+    triageSaving.value = false
   }
 }
 
@@ -222,7 +329,12 @@ const filteredDependencies = computed(() => {
         dependency.version.toLowerCase().includes(q) ||
         unassessedIds(dependency).some((id) => id.toLowerCase().includes(q))
       const matchesVulnerable =
-        !vulnerableOnly.value || dependency.vulnerabilityCount > 0 || unassessedCount(dependency) > 0
+        !vulnerableOnly.value ||
+        dependency.vulnerabilityCount > 0 ||
+        dependency.vulnerabilities.some(
+          (vulnerability) => vulnerability.triage && vulnerability.triage.state !== 'DISMISSED'
+        ) ||
+        unassessedCount(dependency) > 0
       return matchesSearch && matchesVulnerable && matchesReach(dependency)
     })
     .sort(compareDependencies)
@@ -456,6 +568,7 @@ onMounted(loadDependencies)
       </template>
     </PanelHeader>
     <div v-if="actionMessage" class="alert alert-warning" role="status" aria-live="polite">{{ actionMessage }}</div>
+    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ triageAnnouncement }}</div>
 
     <PanelSkeleton v-if="initialLoading" />
 
@@ -667,7 +780,6 @@ onMounted(loadDependencies)
                     <div
                       v-for="vulnerability in sortedVulnerabilities(dependency.vulnerabilities)"
                       :key="vulnerability.id"
-                      :class="{'opacity-50': vulnerability.dismissed}"
                       class="mb-2"
                     >
                       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -708,16 +820,30 @@ onMounted(loadDependencies)
                           {{ vulnerability.fixedVersions.join(', ') }})
                         </span>
                         <span v-else class="small text-muted fst-italic">No fixed version reported by OSV</span>
-                        <span v-if="vulnerability.dismissed" class="badge text-bg-light border">Dismissed</span>
+                        <span
+                          v-if="triageLabel(vulnerability)"
+                          :class="
+                            vulnerability.triage?.state === 'CONFIRMED' ? 'text-bg-danger' : 'text-bg-light border'
+                          "
+                          class="badge"
+                        >
+                          {{ triageLabel(vulnerability) }}
+                        </span>
                         <button
-                          :disabled="dismissLoading || readOnly"
-                          :title="vulnerability.dismissed ? 'Restore this vulnerability' : 'Dismiss this vulnerability'"
+                          :disabled="triageSaving || readOnly"
+                          :aria-label="`${triageLabel(vulnerability) ? 'Edit triage for' : 'Triage'} ${vulnerability.id} in ${dependency.packageName}`"
+                          :aria-expanded="triageEditor?.row === triageRow(dependency, vulnerability)"
+                          :aria-controls="
+                            triageEditor?.row === triageRow(dependency, vulnerability)
+                              ? triageFormId(dependency, vulnerability)
+                              : undefined
+                          "
                           class="btn btn-sm btn-outline-secondary ms-auto"
                           type="button"
-                          @click="toggleDismiss(dependency, vulnerability)"
+                          @click="openTriage(dependency, vulnerability, $event)"
                         >
-                          <i :class="vulnerability.dismissed ? 'bi-eye' : 'bi-eye-slash'" class="bi me-1"></i>
-                          {{ vulnerability.dismissed ? 'Restore' : 'Dismiss' }}
+                          <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                          {{ triageLabel(vulnerability) ? 'Edit triage' : 'Triage' }}
                         </button>
                       </div>
                       <div class="small">
@@ -751,6 +877,102 @@ onMounted(loadDependencies)
                           <span v-else>{{ item.alias }}</span>
                         </template>
                       </div>
+                      <form
+                        v-if="triageEditor?.row === triageRow(dependency, vulnerability)"
+                        :id="triageFormId(dependency, vulnerability)"
+                        :aria-label="`Triage ${vulnerability.id} in ${dependency.packageName}`"
+                        class="triage-editor mt-2"
+                        @submit.prevent="mutateTriage('POST', triageEditor)"
+                      >
+                        <p v-if="triageEditor.loading" class="small text-muted mb-2" role="status">
+                          Loading local note…
+                        </p>
+                        <p v-if="triageEditor.error" class="small text-danger mb-2" role="alert">
+                          {{ triageEditor.error }}.
+                          {{
+                            triageEditor.noteLoadFailed
+                              ? 'Close and reopen to try again.'
+                              : 'Your draft is unchanged; try again.'
+                          }}
+                        </p>
+                        <fieldset
+                          :disabled="triageEditor.loading || triageEditor.noteLoadFailed || triageSaving || readOnly"
+                        >
+                          <label class="form-label small fw-semibold mb-1">
+                            Decision
+                            <select v-model="triageEditor.state" class="form-select form-select-sm" required>
+                              <option value="" disabled>Choose a decision</option>
+                              <option v-for="state in triageStates" :key="state.value" :value="state.value">
+                                {{ state.label }}
+                              </option>
+                            </select>
+                          </label>
+                          <label v-if="triageEditor.state === 'NOT_AFFECTED'" class="form-label small fw-semibold mb-1">
+                            VEX justification
+                            <select v-model="triageEditor.justification" class="form-select form-select-sm" required>
+                              <option value="" disabled>Choose a justification</option>
+                              <option
+                                v-for="justification in triageJustifications"
+                                :key="justification.value"
+                                :value="justification.value"
+                              >
+                                {{ justification.label }} ({{ justification.value }})
+                              </option>
+                            </select>
+                          </label>
+                          <p
+                            v-if="
+                              triageEditor.state === 'NOT_AFFECTED' &&
+                              reachAvailable &&
+                              reachStatus(vulnerability) === 'NOT_LOADED'
+                            "
+                            class="small text-muted mb-2"
+                          >
+                            No classes from this JAR have loaded yet. Consider investigating code not reachable; load
+                            evidence alone does not prove it.
+                          </p>
+                          <label class="form-label small fw-semibold mb-1 d-block">
+                            Local note <span class="fw-normal text-muted">(optional; not shared with agents)</span>
+                            <textarea
+                              v-model="triageEditor.note"
+                              class="form-control form-control-sm"
+                              maxlength="200"
+                              rows="2"
+                            ></textarea>
+                          </label>
+                          <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button
+                              class="btn btn-sm btn-primary"
+                              type="submit"
+                              :disabled="
+                                !triageEditor.state ||
+                                (triageEditor.state === 'NOT_AFFECTED' && !triageEditor.justification)
+                              "
+                            >
+                              Save decision
+                            </button>
+                            <button
+                              v-if="triageLabel(vulnerability)"
+                              class="btn btn-sm btn-outline-secondary"
+                              type="button"
+                              @click="mutateTriage('DELETE', triageEditor)"
+                            >
+                              Clear triage
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" @click="closeTriage">
+                              Cancel
+                            </button>
+                          </div>
+                        </fieldset>
+                        <button
+                          v-if="triageEditor.loading || triageEditor.noteLoadFailed"
+                          class="btn btn-sm btn-outline-secondary"
+                          type="button"
+                          @click="closeTriage"
+                        >
+                          Close
+                        </button>
+                      </form>
                     </div>
                   </div>
                   <div v-if="unassessedCount(dependency)" class="unassessed-candidates small">
@@ -791,6 +1013,25 @@ onMounted(loadDependencies)
 
 .vulnerability-list {
   max-width: 48rem;
+}
+
+.triage-editor {
+  min-width: min(24rem, calc(100vw - 3rem));
+  padding: 0.75rem;
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+
+.triage-editor label {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
+.triage-editor select,
+.triage-editor textarea {
+  max-width: 100%;
 }
 
 .unassessed-candidates {

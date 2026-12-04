@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.core.dto.DependencyDto;
 import io.github.jdubois.bootui.core.dto.DependencyScanStatusDto;
 import io.github.jdubois.bootui.core.dto.DependencySeverityCountDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
+import io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -315,11 +316,20 @@ public final class DependencyReports {
      * @return {@code report} unchanged if it, or {@code dismissedIds}, is {@code null}/empty
      */
     public static DependenciesReport applyDismissals(DependenciesReport report, Set<String> dismissedIds) {
-        if (report == null || dismissedIds == null || dismissedIds.isEmpty()) {
+        return applyTriage(report, dismissedIds, Map.of());
+    }
+
+    /** Projects legacy dismissals and explicit triage without copying local notes into the report. */
+    public static DependenciesReport applyTriage(
+            DependenciesReport report, Set<String> dismissedIds, Map<String, VulnerabilityTriage> triage) {
+        if (report == null
+                || ((dismissedIds == null || dismissedIds.isEmpty()) && (triage == null || triage.isEmpty()))) {
             return report;
         }
+        Set<String> rules = dismissedIds == null ? Set.of() : dismissedIds;
+        Map<String, VulnerabilityTriage> decisions = triage == null ? Map.of() : triage;
         List<DependencyDto> marked = report.dependencies().stream()
-                .map(dependency -> markDismissals(dependency, dismissedIds))
+                .map(dependency -> markTriage(dependency, rules, decisions))
                 .sorted(DEPENDENCY_ORDER)
                 .toList();
         int vulnerable = (int) marked.stream()
@@ -350,10 +360,19 @@ public final class DependencyReports {
                 report.runtimeReach());
     }
 
-    private static DependencyDto markDismissals(DependencyDto dependency, Set<String> dismissedIds) {
+    private static DependencyDto markTriage(
+            DependencyDto dependency, Set<String> dismissedIds, Map<String, VulnerabilityTriage> triage) {
         List<DependencyVulnerabilityDto> markedVulnerabilities = dependency.vulnerabilities().stream()
-                .map(vulnerability -> vulnerability.withDismissed(
-                        dismissedIds.contains(dismissalKey(vulnerability.id(), dependency.packageName()))))
+                .map(vulnerability -> {
+                    String key = dismissalKey(vulnerability.id(), dependency.packageName());
+                    VulnerabilityTriage decision = triage.get(key);
+                    if (decision != null) {
+                        return vulnerability.withTriage(decision.publicView(), decision.suppresses());
+                    }
+                    boolean dismissed = dismissedIds.contains(key);
+                    return vulnerability.withTriage(
+                            dismissed ? new VulnerabilityTriageDto("DISMISSED", null, null) : null, dismissed);
+                })
                 .sorted(VULNERABILITY_ORDER)
                 .toList();
         long activeCount =

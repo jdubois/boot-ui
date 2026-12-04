@@ -242,8 +242,14 @@ class McpToolDescriptionsTests {
         assertThat(List.of(
                         McpToolDescriptions.spring("get_vulnerabilities_report"),
                         McpToolDescriptions.quarkus("get_vulnerabilities_report")))
-                .allSatisfy(description ->
-                        assertThat(description).contains("without contacting", "UNKNOWN severity is not zero risk"));
+                .allSatisfy(description -> assertThat(description)
+                        .contains("without contacting", "UNKNOWN severity is not zero risk")
+                        .contains(
+                                "CONFIRMED stays active",
+                                "ACCEPTED_RISK is not resolved",
+                                "original state",
+                                "legacy DISMISSED has no inferred VEX state",
+                                "local notes are not exposed"));
     }
 
     @Test

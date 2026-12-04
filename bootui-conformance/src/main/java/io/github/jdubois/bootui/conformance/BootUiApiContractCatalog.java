@@ -975,6 +975,8 @@ public final class BootUiApiContractCatalog {
         all(actions, "http-probe.execute", "http-probe", "POST", "/http-probe");
         all(actions, "architecture.scan", "architecture", "POST", "/architecture/scan");
         all(actions, "vulnerabilities.scan", "vulnerabilities", "POST", "/vulnerabilities/scan");
+        all(actions, "vulnerabilities.triage", "vulnerabilities", "POST", "/vulnerabilities/triage");
+        all(actions, "vulnerabilities.triage.clear", "vulnerabilities", "DELETE", "/vulnerabilities/triage");
         spring(actions, "devtools.livereload", "devtools", "POST", "/devtools/livereload");
         spring(actions, "devtools.restart", "devtools", "POST", "/devtools/restart");
         spring(actions, "dev-services.restart", "dev-services", "POST", "/dev-services/services/conformance/restart");
