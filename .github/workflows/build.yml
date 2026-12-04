@@ -9,9 +9,11 @@ on:
     types: [ opened, synchronize, reopened, labeled ]
   workflow_dispatch:
 
+# A newer push queues behind a running main or v2 build instead of cancelling it, so the Maven cache writers (the
+# last step of their jobs) still save; only pull request runs are superseded.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Maven Central sometimes answers 429 or 5xx for a moment: Maven's resolver (2.0.x, Maven 3.10) retries such an answer
 # five times, waiting 10 s more each time (at most 60 s), so a short outage does not fail a job. Only those answers are
@@ -425,13 +427,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # The jdk21plus readers also build the Spring samples and Quarkus 3 on this JDK: resolve them before a save.
+      # The jdk21plus readers also build the Spring samples (with AOT in release-candidate) and Quarkus 3 on this JDK:
+      # resolve them before a save.
       - name: Resolve the JDK compatibility lanes' dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: >
           ./mvnw -T 1C -B -ntp
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-agent
           -am -DskipTests install
+
+      - name: Resolve the release candidate's Spring AOT dependencies for the Maven cache
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
 
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
@@ -467,10 +474,13 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      # The macOS hibernate leg writes macOS's jdk21plus entry: no other macOS job resolves Quarkus 4.
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          writer: ${{ matrix.target == 'macos-arm64' && matrix.fixture == 'hibernate' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -516,6 +526,45 @@ jobs:
           path: target/quarkus-4-native-evidence/${{ matrix.target }}/${{ matrix.fixture }}/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Return the native lane repository to the Maven cache path
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.m2"
+          rm -rf "$HOME/.m2/repository"
+          mv "$GITHUB_WORKSPACE/.m2" "$HOME/.m2/repository"
+
+      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
+      - name: Save the Maven repository
+        uses: ./.github/actions/maven-cache/save
+        with:
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+
+  # The only job with `actions: write`: it runs no build code, only deletes superseded Maven cache entries once this
+  # run's writers have saved their new ones.
+  maven-cache-prune:
+    name: Prune superseded Maven caches
+    needs: [ build, quarkus-4, quarkus-4-native, quarkus-lts ]
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout the prune script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/prune-maven-caches.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Delete superseded Maven cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prune-maven-caches.sh
 
   quarkus-extension-its:
     name: Quarkus extension integration tests (Java 17)
@@ -726,9 +775,11 @@ jobs:
           java-version: '17'
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
-          flavor: jdk17
+          flavor: quarkus-lts
+          writer: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -778,6 +829,14 @@ jobs:
             bootui-quarkus-integration-tests/*/target/surefire-reports/TEST-*.xml
           if-no-files-found: ignore
           retention-days: 7
+
+      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
+      - name: Save the Maven repository
+        uses: ./.github/actions/maven-cache/save
+        with:
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
 
   # One leg per Playwright suite: each suite boots its own sample app(s), so running them on separate runners
   # instead of back to back roughly divides this job's duration by three.

@@ -2,22 +2,23 @@ name: Restore the Maven cache
 description: >-
   Restores the local Maven repository and the Maven wrapper distribution from the GitHub Actions cache. Unlike
   setup-java's `cache: maven`, a pom.xml change falls back to the newest compatible entry instead of starting empty,
-  and only the designated writer job saves a new entry (see ../save/action.yml), on pushes to main and scheduled
-  runs. Pull requests and every other job only restore, so they no longer fill the repository's 10 GB cache with
+  and only the designated writer job saves a new entry (see ../save/action.yml), on pushes to main, scheduled runs,
+  and manual runs on main. Superseded entries are deleted by .github/scripts/prune-maven-caches.sh. Pull requests and every other job only restore, so they no longer fill the repository's 10 GB cache with
   near-identical copies that evict main's.
 
 inputs:
   flavor:
     description: >-
       The dependency set a job resolves: `jdk17` for the Java 17 reactor, `jdk21plus` when the JDK activates the
-      Quarkus 4 subtree. A job prefers its own flavor and falls back to any other on the same operating system.
+      Quarkus 4 subtree, `quarkus-lts` for the Java 17 reactor on the pinned Quarkus 3 LTS platform. A job prefers
+      its own flavor and falls back to any other on the same operating system.
     required: true
   writer:
     description: >-
       `true` only for the one job per flavor and operating system that saves the cache. The writer saves a new
       entry once per pom.xml or wrapper change and at least once a month, starting from its newest entry so it never
       downloads the whole repository again. Artifacts no build needs any more accumulate: to start over, bump the
-      `maven-v2` key prefix.
+      `maven-v2` key prefix (and the prefix in prune-maven-caches.sh).
     required: false
     default: 'false'
 
@@ -47,9 +48,9 @@ runs:
         OS_NAME: ${{ runner.os }}
       run: |
         case "$FLAVOR" in
-          jdk17 | jdk21plus) ;;
+          jdk17 | jdk21plus | quarkus-lts) ;;
           *)
-            echo "::error::Unknown Maven cache flavor '$FLAVOR'; use jdk17 or jdk21plus."
+            echo "::error::Unknown Maven cache flavor '$FLAVOR'; use jdk17, jdk21plus, or quarkus-lts."
             exit 1
             ;;
         esac
@@ -62,7 +63,8 @@ runs:
         prefix="$base$FLAVOR-"
         save=false
         if [[ "$WRITER" == true ]] \
-          && { [[ "$EVENT_NAME" == push && "$GIT_REF" == refs/heads/main ]] || [[ "$EVENT_NAME" == schedule ]]; }; then
+          && { [[ "$EVENT_NAME" == schedule ]] \
+            || [[ ( "$EVENT_NAME" == push || "$EVENT_NAME" == workflow_dispatch ) && "$GIT_REF" == refs/heads/main ]]; }; then
           save=true
         fi
         {

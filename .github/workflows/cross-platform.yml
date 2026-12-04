@@ -38,6 +38,9 @@ env:
     -Daether.transport.http.retryHandler.intervalMax=60000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false
 
 jobs:
   build:
@@ -103,3 +106,27 @@ jobs:
           key: ${{ steps.maven-cache.outputs.key }}
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+
+  # The only job with `actions: write`: it runs no build code, only deletes superseded Maven cache entries once the
+  # Windows and macOS writers have saved their new ones.
+  maven-cache-prune:
+    name: Prune superseded Maven caches
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout the prune script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/prune-maven-caches.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Delete superseded Maven cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prune-maven-caches.sh
