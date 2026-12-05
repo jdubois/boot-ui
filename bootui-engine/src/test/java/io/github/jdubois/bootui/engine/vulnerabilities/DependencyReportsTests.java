@@ -56,7 +56,10 @@ class DependencyReportsTests {
     @Test
     void candidatesAreNotFindingsAndSurviveDismissalEpssAndReachCopies() {
         var assessment = DependencyReports.assessment(true, false, List.of("MAL-UNFETCHED", "CVE-2026-1234"));
-        var candidate = new DependencyDto("g", "a", "1", "g:a", "test", 0, "NONE", List.of(), assessment);
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.POM);
+        var candidate =
+                new DependencyDto("g", "a", "1", "g:a", "test", 0, "NONE", List.of(), assessment).withLicense(license);
         var report = DependencyReports.report(
                 true,
                 "PARTIAL",
@@ -79,6 +82,9 @@ class DependencyReportsTests {
                 .get(0);
         assertThat(enriched.vulnerabilities()).isEmpty();
         assertThat(enriched.withRuntimeReach(null, List.of()).assessment()).isEqualTo(assessment);
+        assertThat(dismissed.dependencies().get(0).license()).isEqualTo(license);
+        assertThat(enriched.license()).isEqualTo(license);
+        assertThat(enriched.withRuntimeReach(null, List.of()).license()).isEqualTo(license);
         assertThat(dismissed.evidence()).isSameAs(report.evidence());
     }
 
@@ -883,16 +889,19 @@ class DependencyReportsTests {
 
         List<DependencyVulnerabilityDto> widgetAdvisories =
                 List.of(downstreamWithUpstream, cve, ghsa, transitiveVendor);
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.POM);
         DependencyDto widget = new DependencyDto(
-                "org.acme",
-                "widget",
-                "1.0.0",
-                "org.acme:widget",
-                "test",
-                widgetAdvisories.size(),
-                "CRITICAL",
-                widgetAdvisories,
-                new DependencyAssessmentDto(true, true));
+                        "org.acme",
+                        "widget",
+                        "1.0.0",
+                        "org.acme:widget",
+                        "test",
+                        widgetAdvisories.size(),
+                        "CRITICAL",
+                        widgetAdvisories,
+                        new DependencyAssessmentDto(true, true))
+                .withLicense(license);
         DependencyDto otherArtifactSameCve = new DependencyDto(
                 "org.acme",
                 "other",
@@ -925,6 +934,7 @@ class DependencyReportsTests {
                 .satisfies(d -> {
                     assertThat(d.vulnerabilityCount()).isEqualTo(2);
                     assertThat(d.vulnerabilities()).hasSize(4);
+                    assertThat(d.license()).isEqualTo(license);
                 });
         assertThat(report.severityCounts())
                 .containsExactly(
@@ -960,6 +970,9 @@ class DependencyReportsTests {
         assertThat(wholeClusterDismissed.dependencies())
                 .filteredOn(d -> d.artifactId().equals("widget"))
                 .singleElement()
-                .satisfies(d -> assertThat(d.vulnerabilityCount()).isEqualTo(1));
+                .satisfies(d -> {
+                    assertThat(d.vulnerabilityCount()).isEqualTo(1);
+                    assertThat(d.license()).isEqualTo(license);
+                });
     }
 }

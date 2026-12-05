@@ -345,7 +345,8 @@ DTOs.
    sends package names/versions to OSV.dev and, when enabled, CVE ids to FIRST for EPSS enrichment. Inspect scan status,
    message, inventory coverage and skipped packages; partial evidence and UNKNOWN severity are not a clean result.
    Fixed versions are affected-interval candidates, not guaranteed compatible upgrades. EPSS is the highest available
-   per-CVE probability, not combined probability or severity.
+   per-CVE probability, not combined probability or severity. Licence evidence is local and informational; an empty or
+   incomplete preview is not clearance. Query the report by licence value, SPDX ID, or category without starting a scan.
 6. Record a baseline: finding identifiers and severities, health, failing request, exception, and relevant metrics.
 
 `get_health` is a live read, not cached evidence: configured indicators may contact databases or other services.

@@ -78,6 +78,15 @@ class BootUiQuarkusVulnerabilitiesResourceTest {
         assertThat(packageNames(body))
                 .as("the resolved runtime classpath contains Quarkus artifacts")
                 .anyMatch(name -> name.startsWith("io.quarkus:"));
+        JsonNode core = findDependencyByPackageName(body, "io.quarkus:quarkus-core");
+        assertThat(core).isNotNull();
+        List<String> coreLicenses = new ArrayList<>();
+        core.path("license")
+                .path("entries")
+                .forEach(entry -> coreLicenses.add(entry.path("spdxId").asText()));
+        assertThat(coreLicenses)
+                .as("licence metadata from the resolved Quarkus runtime JAR reaches the REST inventory")
+                .contains("Apache-2.0");
         body.path("dependencies").forEach(dependency -> {
             assertThat(dependency.path("source").asText())
                     .as("each dependency is labelled with its discovery source")
@@ -92,11 +101,15 @@ class BootUiQuarkusVulnerabilitiesResourceTest {
     @Test
     @Order(2)
     void postScanEnrichesInventoryFromOsv() {
+        JsonNode before = probe().get("/bootui/api/vulnerabilities").json();
         Response response = probe().request("POST", "/bootui/api/vulnerabilities/scan", java.util.Map.of(), "");
         assertThat(response.status()).as("POST /scan status").isEqualTo(200);
         assertThat(response.isJson()).isTrue();
 
         JsonNode body = response.json();
+        assertThat(findDependencyByPackageName(body, "io.quarkus:quarkus-core").path("license"))
+                .isEqualTo(findDependencyByPackageName(before, "io.quarkus:quarkus-core")
+                        .path("license"));
         assertThat(body.path("scan").path("status").asText())
                 .as("a successful scan against the stub is SCANNED (or PARTIAL if limits truncate)")
                 .isIn("SCANNED", "PARTIAL");
@@ -156,6 +169,7 @@ class BootUiQuarkusVulnerabilitiesResourceTest {
         assertThat(dependencyAfterDismiss)
                 .as("the dismissed dependency stays in the inventory")
                 .isNotNull();
+        assertThat(dependencyAfterDismiss.path("license")).isEqualTo(vulnerableDependency.path("license"));
         assertThat(dependencyAfterDismiss.path("vulnerabilityCount").asInt())
                 .as("a dismissed vulnerability no longer counts toward the active count")
                 .isZero();

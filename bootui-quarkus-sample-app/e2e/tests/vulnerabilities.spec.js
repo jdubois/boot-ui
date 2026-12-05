@@ -1,8 +1,10 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityLicenseTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-licenses.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 
 /**
  * The Vulnerabilities panel lists the local runtime JAR inventory (captured at Quarkus build time from
@@ -22,6 +24,15 @@ test.describe('Vulnerabilities (Quarkus)', () => {
     const dependenciesMetric = page.locator('.advisor-summary__metric', {hasText: 'Dependencies'})
     const totalBefore = Number((await dependenciesMetric.locator('dd').textContent())?.trim())
     expect(totalBefore).toBeGreaterThan(3)
+
+    const filter = page.getByRole('textbox', {name: 'Filter runtime dependencies'})
+    await filter.fill('io.opentelemetry:opentelemetry-api')
+    const telemetry = page
+      .locator('tbody tr')
+      .filter({has: page.getByText('io.opentelemetry:opentelemetry-api', {exact: true})})
+    await expect(telemetry).toContainText('Apache-2.0')
+    await expect(telemetry.locator('summary')).toHaveText(/Adjacent Maven POM/)
+    await filter.clear()
 
     await page.getByRole('button', {name: 'Scan with OSV.dev'}).click()
 

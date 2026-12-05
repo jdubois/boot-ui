@@ -803,6 +803,26 @@ of at most ten vulnerable dependencies. `get_vulnerabilities_report` lists `limi
 with at most 5 advisories without details; an exact `group:artifact` query lists all of one dependency's advisories, and
 an exact advisory id or alias returns that advisory whole.
 
+### Dependency licences
+
+The **Licence evidence** summary, category filter, and table column use local metadata without starting a scan.
+Spring reads licence declarations from the embedded CycloneDX SBOM first, then an unambiguous runtime JAR's embedded
+Maven POM or manifest, then a coordinate-matched POM alongside an ordinary unclassified JAR. Quarkus captures the same
+local evidence from resolved runtime JARs at build time. Entries retain their reported value, a normalized SPDX ID when
+unambiguous, a category, and their source; the source tooltip and keyboard-accessible disclosure explain where it was
+found. Common Eclipse, MIT, GPL, and other licence names and URLs are recognized without contacting them. The
+`GPL2 w/ CPE` label is grouped as weak copyleft; the original declaration remains visible. Permissive, weak copyleft,
+strong copyleft, network copyleft, and other/unknown are informational groupings, not legal advice or compatibility
+analysis. A dependency can count in several categories; incomplete evidence also counts as other/unknown.
+
+**Other / unknown** includes unrecognized declarations and cases where no supported local metadata was found or it
+could not be read. BootUI does not interpret raw licence text files, resolve parent POMs, download metadata, or guess
+from a filename or compound SPDX expression. An unreadable or truncated source is marked incomplete. Packaged JARs
+without embedded evidence or an SBOM can remain unknown; the adjacent POM is not proof of the JAR's contents. Licence
+evidence does not change vulnerability severity, advisor score, or Scorecard penalty.
+The REST report carries each dependency's `license.entries` and `license.incomplete`; MCP and
+`bootui vulnerabilities report` retain a bounded preview.
+
 ### Severity scoring
 
 Severity is derived from OSV's `severity[]` entries: BootUI computes `CVSS_V4` and `CVSS_V3` vectors, preferring v4 when

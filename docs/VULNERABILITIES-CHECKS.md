@@ -46,6 +46,34 @@ Inventory, query, and detail gaps qualify an otherwise usable known-findings sco
 
 No extra OSV or EPSS work runs on render.
 
+### Local licence evidence
+
+Licence data is separate from vulnerability assessment. Spring prefers `components[].licenses` in the embedded
+CycloneDX SBOM, otherwise inspects a uniquely matched, non-shadowed runtime JAR's
+`META-INF/maven/<groupId>/<artifactId>/pom.xml`, then its `Bundle-License` and `Implementation-License` manifest headers.
+If those are absent, it reads a matching `<artifactId>-<version>.pom` alongside the ordinary, unclassified JAR.
+Quarkus captures the same evidence from resolved runtime dependencies at build time. An adjacent POM's group,
+artifact, and version must match; values declared directly in its parent element may identify the coordinate, but no
+parent POM is resolved. The POM is local metadata, not proof of the JAR's contents. No licence lookup uses the network.
+Missing evidence is **Unknown**; malformed, unreadable, mismatched, or truncated evidence is marked incomplete.
+Ambiguous or conflicting archive identities are not used to assign licence evidence. Nested or packaged JARs without
+embedded metadata or an SBOM remain unknown; BootUI does not interpret raw licence text files or search local
+repositories for a separate POM.
+
+`license.entries` contains the bounded reported `value`, nullable `spdxId`, `category`, and `source`. Known
+unambiguous IDs, names, and canonical licence URLs use a curated mapping, including Eclipse Distribution License 1.0
+as `BSD-3-Clause` and MIT No Attribution as `MIT-0`. `GPL2 w/ CPE` and the GNU Classpath licence URL are grouped as weak
+copyleft to retain the Classpath exception; the observed GPL v2 with Universal FOSS Exception label remains strong
+copyleft. These family-level classifications do not invent an SPDX ID or determine compatibility. Compound SPDX
+expressions and unrecognized values remain `OTHER_UNKNOWN`. At most eight entries and 160 characters per value are
+retained, with control characters removed and credentials masked; `license.incomplete` is set when evidence is shortened,
+masked, or unavailable. The MCP/CLI preview
+retains one entry with at most 40 characters per value and omits SPDX IDs over 40 characters, marking truncation
+incomplete. The table's source tooltip and keyboard-accessible disclosure explain how each entry was found. Multiple
+categories are counted nonexclusively; incomplete evidence also contributes to other/unknown.
+These classifications are informational, not legal advice, and do not affect findings, severity, scoring, or Scorecard
+penalties.
+
 Keep three kinds of evidence separate:
 
 1. **Inventory coverage** describes what the local provider could identify. Its reported `COMPLETE` is not independent

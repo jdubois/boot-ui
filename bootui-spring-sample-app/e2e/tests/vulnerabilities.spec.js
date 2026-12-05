@@ -1,8 +1,10 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityLicenseTests} from '../scenarios/vulnerability-licenses.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 
 const inventoryReport = {
   scanningEnabled: true,
@@ -123,7 +125,7 @@ test.describe('Vulnerabilities view', () => {
     await expect(page.getByText('GHSA-1234-5678-9012')).toBeVisible()
     await expect(page.getByText('fixed in 1.0.1')).toBeVisible()
 
-    await page.getByPlaceholder('Search group, artifact, or version').fill('vulnerable')
+    await page.getByRole('textbox', {name: 'Filter runtime dependencies'}).fill('vulnerable')
     await expect(page.getByText('1 of 4 dependencies')).toBeVisible()
     await expect(page.locator('tbody tr', {hasText: 'org.example:vulnerable-lib'})).toBeVisible()
   })

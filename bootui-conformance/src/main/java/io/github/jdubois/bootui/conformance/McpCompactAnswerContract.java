@@ -25,6 +25,7 @@ import io.github.jdubois.bootui.engine.mcp.McpScanSummaries;
 import io.github.jdubois.bootui.engine.mcp.McpTool;
 import io.github.jdubois.bootui.engine.mcp.McpToolSchema;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -144,17 +145,24 @@ public final class McpCompactAnswerContract {
             for (int candidate = 0; candidate < 100; candidate++) {
                 candidates.add(candidateId(i, candidate));
             }
+            List<LocalLicenseEvidence.Candidate> licenses = new ArrayList<>();
+            for (int entry = 0; entry < LocalLicenseEvidence.MAX_ENTRIES; entry++) {
+                String character = entry % 2 == 0 ? "\u0800" : "\\";
+                licenses.add(new LocalLicenseEvidence.Candidate(
+                        entry + character.repeat(LocalLicenseEvidence.MAX_VALUE_LENGTH - 1), "x".repeat(40)));
+            }
             dependencies.add(new DependencyDto(
-                    "org.example",
-                    "library-" + i,
-                    "1.0." + i,
-                    null,
-                    "maven",
-                    advisories.size(),
-                    "CRITICAL",
-                    advisories,
-                    new DependencyAssessmentDto(true, false, candidates, candidates.size()),
-                    null));
+                            "org.example",
+                            "library-" + i,
+                            "1.0." + i,
+                            null,
+                            "maven",
+                            advisories.size(),
+                            "CRITICAL",
+                            advisories,
+                            new DependencyAssessmentDto(true, false, candidates, candidates.size()),
+                            null)
+                    .withLicense(LocalLicenseEvidence.fromCandidates(licenses, LocalLicenseEvidence.ADJACENT_POM)));
         }
         return new DependenciesReport(
                 true,

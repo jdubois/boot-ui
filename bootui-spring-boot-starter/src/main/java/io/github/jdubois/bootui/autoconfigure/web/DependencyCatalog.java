@@ -3,12 +3,14 @@ package io.github.jdubois.bootui.autoconfigure.web;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyCoverageDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.engine.javaagent.AgentJars;
 import io.github.jdubois.bootui.engine.support.BlankStrings;
 import io.github.jdubois.bootui.engine.vulnerabilities.ArchiveNames;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyProvider;
 import io.github.jdubois.bootui.engine.vulnerabilities.FirstPartyArchives;
+import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
 import io.github.jdubois.bootui.engine.vulnerabilities.PackageUrls;
 import io.github.jdubois.bootui.engine.vulnerabilities.ZipDirectory;
 import java.io.ByteArrayInputStream;
@@ -293,6 +295,7 @@ public final class DependencyCatalog implements DependencyProvider {
 
         DependencyCoverageDto coverage = coverage(archives, dependencies, identifiedArchives);
         reconcileWithCompleteCensus(dependencies, sbom, runtimeConfirmedKeys, archives, coverage);
+        addArchiveLicenses(dependencies, archives);
         List<DependencyDto> resolved = dependencies.values().stream()
                 .sorted(Comparator.comparing(DependencyDto::packageName).thenComparing(DependencyDto::version))
                 .toList();
@@ -358,6 +361,104 @@ public final class DependencyCatalog implements DependencyProvider {
 
     private static String key(DependencyDto dependency) {
         return dependency.packageName() + ":" + dependency.version();
+    }
+
+    private void addArchiveLicenses(Map<String, DependencyDto> dependencies, List<CensusArchive> archives) {
+        Map<String, List<DependencyDto>> byBaseName = new HashMap<>();
+        for (DependencyDto dependency : dependencies.values()) {
+            byBaseName
+                    .computeIfAbsent(dependency.artifactId() + "-" + dependency.version(), ignored -> new ArrayList<>())
+                    .add(dependency);
+        }
+        Map<String, DependencyLicensesDto> evidenceByKey = new HashMap<>();
+        try (OuterArchives outers = new OuterArchives()) {
+            for (CensusArchive archive : archives) {
+                if (archive.shadowed() || !archive.name().endsWith(".jar")) {
+                    continue;
+                }
+                String baseName = archive.name().substring(0, archive.name().length() - 4);
+                Set<DependencyDto> matches = new LinkedHashSet<>();
+                for (int end = baseName.length(); end > 0; end--) {
+                    if (end != baseName.length() && baseName.charAt(end) != '-') {
+                        continue;
+                    }
+                    for (DependencyDto candidate : byBaseName.getOrDefault(baseName.substring(0, end), List.of())) {
+                        if (ArchiveNames.matches(archive.name(), candidate.artifactId(), candidate.version())) {
+                            matches.add(candidate);
+                        }
+                    }
+                }
+                if (matches.size() != 1) {
+                    continue;
+                }
+                DependencyDto dependency = matches.iterator().next();
+                if (!dependency.license().entries().isEmpty()) {
+                    continue;
+                }
+                if (archive.nestedEntry() == null) {
+                    DependencyDto pathIdentity = dependencyFromGradleCache(archive);
+                    if (pathIdentity == null) {
+                        pathIdentity =
+                                dependencyFromClassPathEntry(archive.file().toString());
+                    }
+                    if (pathIdentity != null && !key(pathIdentity).equals(key(dependency))) {
+                        continue;
+                    }
+                }
+                DependencyLicensesDto evidence = archiveLicenses(archive, dependency, outers);
+                evidenceByKey.merge(key(dependency), evidence, LocalLicenseEvidence::merge);
+            }
+        }
+        evidenceByKey.forEach((key, evidence) -> {
+            DependencyDto dependency = dependencies.get(key);
+            dependencies.put(
+                    key,
+                    dependency.withLicense(new DependencyLicensesDto(
+                            evidence.entries(), dependency.license().incomplete() || evidence.incomplete())));
+        });
+    }
+
+    private DependencyLicensesDto archiveLicenses(
+            CensusArchive archive, DependencyDto dependency, OuterArchives outers) {
+        if (archive.nestedEntry() == null) {
+            return LocalLicenseEvidence.readJar(
+                    archive.file(), dependency.groupId(), dependency.artifactId(), dependency.version());
+        }
+        try {
+            JarFile outer = outers.open(archive.file());
+            JarEntry nested = outer.getJarEntry(archive.nestedEntry());
+            if (nested == null || nested.getMethod() != ZipEntry.STORED || nested.getSize() < 0) {
+                throw new IOException("Nested archive is not stored");
+            }
+            ZipDirectory.Source source = offset -> {
+                InputStream input = outer.getInputStream(nested);
+                try {
+                    input.skipNBytes(offset);
+                    return input;
+                } catch (IOException | RuntimeException ex) {
+                    input.close();
+                    throw ex;
+                }
+            };
+            Map<String, ZipDirectory.Entry> entries = new HashMap<>();
+            for (ZipDirectory.Entry entry : ZipDirectory.read(source, nested.getSize())) {
+                entries.putIfAbsent(entry.name(), entry);
+            }
+            return LocalLicenseEvidence.read(
+                    (name, maxBytes) -> {
+                        ZipDirectory.Entry entry = entries.get(name);
+                        return entry == null ? null : ZipDirectory.readEntry(source, entry, maxBytes);
+                    },
+                    dependency.groupId(),
+                    dependency.artifactId());
+        } catch (IOException | RuntimeException ex) {
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Could not read licence metadata from {0}: {1}",
+                    archive.name(),
+                    ex.getMessage());
+            return new DependencyLicensesDto(List.of(), true);
+        }
     }
 
     // -----------------------------------------------------------------------------------------------
@@ -1136,19 +1237,19 @@ public final class DependencyCatalog implements DependencyProvider {
                     purl == null || !purl.isString() ? null : PackageUrls.mavenCoordinates(purl.stringValue());
             if (coordinates != null) {
                 String coordinateKey = coordinates.packageName() + ":" + coordinates.version();
+                DependencyDto dependency = new DependencyDto(
+                                coordinates.groupId(),
+                                coordinates.artifactId(),
+                                coordinates.version(),
+                                coordinates.packageName(),
+                                "CycloneDX SBOM",
+                                0,
+                                "NONE",
+                                List.of(),
+                                DependencyAssessmentDto.unknown())
+                        .withLicense(sbomLicenses(component));
                 (notShipped ? sbom.notShippedByKey() : sbom.shippedByKey())
-                        .putIfAbsent(
-                                coordinateKey,
-                                new DependencyDto(
-                                        coordinates.groupId(),
-                                        coordinates.artifactId(),
-                                        coordinates.version(),
-                                        coordinates.packageName(),
-                                        "CycloneDX SBOM",
-                                        0,
-                                        "NONE",
-                                        List.of(),
-                                        DependencyAssessmentDto.unknown()));
+                        .merge(coordinateKey, dependency, DependencyCatalog::mergeSbomLicense);
                 sbom.recordRepositoryUrl(coordinateKey, coordinates.repositoryUrl());
                 if (!notShipped) {
                     if (optional) {
@@ -1174,6 +1275,74 @@ public final class DependencyCatalog implements DependencyProvider {
                 }
             }
         }
+    }
+
+    private static DependencyDto mergeSbomLicense(DependencyDto first, DependencyDto next) {
+        if (first.license().entries().isEmpty()) {
+            return first.withLicense(new DependencyLicensesDto(
+                    next.license().entries(),
+                    first.license().incomplete() || next.license().incomplete()));
+        }
+        if (next.license().entries().isEmpty()) {
+            return first.withLicense(new DependencyLicensesDto(
+                    first.license().entries(),
+                    first.license().incomplete() || next.license().incomplete()));
+        }
+        return first.withLicense(LocalLicenseEvidence.merge(first.license(), next.license()));
+    }
+
+    private static DependencyLicensesDto sbomLicenses(JsonNode component) {
+        JsonNode licenses = component.get("licenses");
+        if (licenses == null || licenses.isNull()) {
+            return DependencyLicensesDto.unknown();
+        }
+        if (!licenses.isArray()) {
+            return new DependencyLicensesDto(List.of(), true);
+        }
+        List<LocalLicenseEvidence.Candidate> candidates = new ArrayList<>();
+        boolean incomplete = false;
+        int examined = 0;
+        for (JsonNode item : licenses) {
+            if (examined++ >= LocalLicenseEvidence.MAX_ENTRIES) {
+                incomplete = true;
+                break;
+            }
+            JsonNode expression = item.isObject() ? item.get("expression") : null;
+            JsonNode license = item.isObject() ? item.get("license") : null;
+            if (expression != null) {
+                if (expression.isString()) {
+                    candidates.add(new LocalLicenseEvidence.Candidate(expression.stringValue(), null));
+                } else {
+                    incomplete = true;
+                }
+            }
+            if (license != null) {
+                if (license.isObject()) {
+                    JsonNode id = license.get("id");
+                    JsonNode name = license.get("name");
+                    String explicitId = id != null && id.isString() ? id.stringValue() : null;
+                    String nameValue = name != null && name.isString() ? name.stringValue() : null;
+                    if ((id != null && (explicitId == null || explicitId.isBlank()))
+                            || (name != null && (nameValue == null || nameValue.isBlank()))) {
+                        incomplete = true;
+                    }
+                    String value = nameValue == null || nameValue.isBlank() ? explicitId : nameValue;
+                    candidates.add(new LocalLicenseEvidence.Candidate(value, explicitId));
+                } else {
+                    incomplete = true;
+                }
+            }
+            if (expression == null && license == null) {
+                candidates.add(new LocalLicenseEvidence.Candidate(null, null));
+            }
+            incomplete |= expression != null && license != null;
+            if (candidates.size() > LocalLicenseEvidence.MAX_ENTRIES) {
+                incomplete = true;
+                break;
+            }
+        }
+        DependencyLicensesDto evidence = LocalLicenseEvidence.fromCandidates(candidates, LocalLicenseEvidence.SBOM);
+        return new DependencyLicensesDto(evidence.entries(), incomplete || evidence.incomplete());
     }
 
     private static boolean isOptional(JsonNode component) {
