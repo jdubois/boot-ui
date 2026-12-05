@@ -34,7 +34,7 @@ final class HttpStatusNames {
             Map.entry(412, "PRECONDITION_FAILED"),
             Map.entry(413, "CONTENT_TOO_LARGE"),
             Map.entry(415, "UNSUPPORTED_MEDIA_TYPE"),
-            Map.entry(422, "UNPROCESSABLE_ENTITY"),
+            Map.entry(422, "UNPROCESSABLE_CONTENT"),
             Map.entry(428, "PRECONDITION_REQUIRED"),
             Map.entry(429, "TOO_MANY_REQUESTS"),
             Map.entry(500, "INTERNAL_SERVER_ERROR"),

@@ -52,8 +52,14 @@ public final class JpaMetamodelReader {
      */
     private static final String ENVERS_PACKAGE_PREFIX = "org.hibernate.envers.";
 
+    private static final String QUARKUS_DATA_PACKAGE_PREFIX = "io.quarkus.data.hibernate.";
+
     static boolean isFrameworkProvided(Class<?> javaType) {
-        return javaType != null && javaType.getName().startsWith(ENVERS_PACKAGE_PREFIX);
+        if (javaType == null) {
+            return false;
+        }
+        String name = javaType.getName();
+        return name.startsWith(ENVERS_PACKAGE_PREFIX) || name.startsWith(QUARKUS_DATA_PACKAGE_PREFIX);
     }
 
     static HibernateEntityModel toEntityModel(EntityType<?> entityType) {

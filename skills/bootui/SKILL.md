@@ -247,6 +247,9 @@ bootui request-profile <id> --json # retained journal profile, or HTTP-exchange 
   `topFindings` (`id`, `title`, `severity`, `count`), `moreFindings`, and `reportTool`; read the full cached report
   (`… report`) for details. Reports differ: `pentest report` names its array `findings`, the rule-based advisors name
   it `results`. Prefer `severityCounts` for thresholds, and check the shape with `--json | jq keys` first.
+- `bootui rest-api report --json` / `get_rest_api_report` includes the exposure inventory from the last approved
+  `rest-api scan`. Unknown security or unavailable OpenAPI is not a finding; Quarkus routes are partial build-time
+  declarations, not a complete live table. These observations do not affect the advisor score.
 - `clear`, `pause`, and `resume` answer with an acknowledgement: `action`, `capturing`, `retained`, `capacity`, and
   `totalCaptured`, a since-startup count that a clear does not reset (`null` for exceptions and traces). Read the rows
   with the panel's read command.

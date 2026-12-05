@@ -1624,6 +1624,108 @@ class DependencyCatalogTests {
                 .contains("com.julien-dubois.bootui:bootui-agent");
     }
 
+    @Test
+    void skipsOversizedSbomStreamsWithoutReadingUnboundedInputOrDiscardingValidSources() {
+        java.util.concurrent.atomic.AtomicLong bytesRead = new java.util.concurrent.atomic.AtomicLong();
+        long virtualSize = DependencyCatalog.MAX_SBOM_BYTES * 4L;
+        Resource oversizedSbom = new ByteArrayResource(new byte[0], "oversized.cdx.json") {
+            @Override
+            public InputStream getInputStream() {
+                byte[] prefix = "{\"components\":[".getBytes(StandardCharsets.UTF_8);
+                return new InputStream() {
+                    private long position;
+
+                    @Override
+                    public int read() {
+                        if (position >= virtualSize) {
+                            return -1;
+                        }
+                        byte next = position < prefix.length ? prefix[(int) position] : (byte) ' ';
+                        position++;
+                        bytesRead.incrementAndGet();
+                        return next & 0xFF;
+                    }
+
+                    @Override
+                    public int read(byte[] buffer, int offset, int length) {
+                        if (length == 0) {
+                            return 0;
+                        }
+                        if (position >= virtualSize) {
+                            return -1;
+                        }
+                        int count = (int) Math.min(length, virtualSize - position);
+                        for (int i = 0; i < count; i++) {
+                            long idx = position + i;
+                            buffer[offset + i] = idx < prefix.length ? prefix[(int) idx] : (byte) ' ';
+                        }
+                        position += count;
+                        bytesRead.addAndGet(count);
+                        return count;
+                    }
+                };
+            }
+        };
+        Resource fallbackBom = sbomResource("""
+                {"components": [{"purl": "pkg:maven/com.example/valid-after-oversized@1.2.3"}]}
+                """);
+        ResourcePatternResolver resolver = patternResolver(Map.of(
+                "classpath*:META-INF/sbom/application.cdx.json",
+                List.of(oversizedSbom),
+                "classpath*:META-INF/sbom/bom.json",
+                List.of(fallbackBom)));
+
+        DependencyInventory inventory = withClassPathInventory(resolver, "");
+
+        assertThat(bytesRead.get())
+                .isGreaterThan((long) DependencyCatalog.MAX_SBOM_BYTES)
+                .isLessThanOrEqualTo(DependencyCatalog.MAX_SBOM_BYTES + 16_384L);
+        assertThat(inventory.dependencies())
+                .extracting(DependencyDto::packageName)
+                .containsExactly("com.example:valid-after-oversized");
+    }
+
+    @Test
+    void boundsNestedSbomComponentDepthIterativelyAndPreservesUnambiguousRepositoryUrls() {
+        StringBuilder deepJson = new StringBuilder("{\"components\":[");
+        int totalDepth = DependencyCatalog.MAX_SBOM_COMPONENT_DEPTH + 6;
+        for (int depth = 1; depth <= totalDepth; depth++) {
+            deepJson.append("{\"purl\":\"pkg:maven/com.example/depth-")
+                    .append(depth)
+                    .append("@1.0.0?repository_url=https%3A%2F%2Fmaven.google.com\"");
+            if (depth < totalDepth) {
+                deepJson.append(",\"components\":[");
+            }
+        }
+        for (int depth = 1; depth <= totalDepth; depth++) {
+            deepJson.append("}");
+            if (depth < totalDepth) {
+                deepJson.append("]");
+            }
+        }
+        deepJson.append(
+                ",{\"purl\":\"pkg:maven/com.example/conflicting@1.0.0?repository_url=https://maven.google.com\"}");
+        deepJson.append(",{\"purl\":\"pkg:maven/com.example/conflicting@1.0.0\"}");
+        deepJson.append("]}");
+
+        DependencyInventory inventory = withClassPathInventory(sbomResolver(deepJson.toString()), "");
+
+        assertThat(inventory.dependencies())
+                .extracting(DependencyDto::artifactId)
+                .contains("depth-1", "depth-" + DependencyCatalog.MAX_SBOM_COMPONENT_DEPTH, "conflicting")
+                .doesNotContain("depth-" + (DependencyCatalog.MAX_SBOM_COMPONENT_DEPTH + 1));
+        DependencyDto depthOne = inventory.dependencies().stream()
+                .filter(d -> d.artifactId().equals("depth-1"))
+                .findFirst()
+                .orElseThrow();
+        DependencyDto conflicting = inventory.dependencies().stream()
+                .filter(d -> d.artifactId().equals("conflicting"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(inventory.repositoryUrl(depthOne)).isEqualTo("https://maven.google.com");
+        assertThat(inventory.repositoryUrl(conflicting)).isNull();
+    }
+
     private Path plainJar(String name) throws IOException {
         Path jar = tempDir.resolve(name);
         Files.createDirectories(jar.getParent());

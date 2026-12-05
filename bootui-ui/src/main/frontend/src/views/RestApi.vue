@@ -25,6 +25,30 @@ const panel = useAdvisorPanel(props, {
   countNoun: 'finding'
 })
 
+const exposure = computed(() => panel.report?.exposure)
+const exposureFilter = ref('all')
+const exposureEndpoints = computed(() => {
+  const endpoints = exposure.value?.endpoints ?? []
+  if (exposureFilter.value === 'undocumented') return endpoints.filter((endpoint) => endpoint.undocumented)
+  if (exposureFilter.value === 'unauthenticated')
+    return endpoints.filter((endpoint) => endpoint.unauthenticatedMutation)
+  if (exposureFilter.value === 'unknown') {
+    return endpoints.filter(
+      (endpoint) => ['UNKNOWN', 'UNAVAILABLE'].includes(endpoint.documentation) || endpoint.authentication === 'UNKNOWN'
+    )
+  }
+  return endpoints
+})
+const exposureStatus = (value) =>
+  ({NOT_SCANNED: 'Not scanned', UNAVAILABLE: 'Unavailable', PARTIAL: 'Partial', AVAILABLE: 'Available'})[value] || value
+const exposureSource = (value) =>
+  ({LIVE: 'Runtime mappings', DECLARED: 'Build-time declarations'})[value] || 'Unknown source'
+const documentationLabel = (value) =>
+  ({DOCUMENTED: 'Documented', UNDOCUMENTED: 'Undocumented', UNAVAILABLE: 'Not available', UNKNOWN: 'Unknown'})[value] ||
+  'Unknown'
+const authenticationLabel = (value) =>
+  ({PUBLIC: 'No authentication observed', RESTRICTED: 'Restricted', UNKNOWN: 'Unknown'})[value] || 'Unknown'
+
 // --- Declared error contract -----------------------------------------------------------------
 // A read-only catalogue of the exception handlers the application declares. It is loaded on mount
 // (a plain read, never a scan or a mutation) and paged/filtered entirely on the server.
@@ -167,6 +191,99 @@ watch(contractFilter, () => contract.scheduleReload())
         {{ panel.report.disclaimer }}
         <span v-if="panel.readOnly">Scanning is read-only. {{ panel.readOnlyReason }}</span>
       </div>
+
+      <section v-if="exposure" class="card mb-3" aria-labelledby="api-exposure-heading">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h3 id="api-exposure-heading" class="fs-6 fw-semibold mb-0">API exposure inventory</h3>
+            <div class="text-muted small">
+              Routes, OpenAPI documentation and authentication evidence from the last scan.
+            </div>
+          </div>
+          <span class="badge text-bg-light border">{{ exposureStatus(exposure.status) }}</span>
+        </div>
+        <div class="card-body">
+          <p v-if="exposure.status === 'NOT_SCANNED'" class="text-muted mb-0">
+            Run REST API checks to inspect API exposure.
+          </p>
+          <UnavailableState
+            v-else-if="exposure.status === 'UNAVAILABLE'"
+            icon="bi-signpost-split"
+            :message="exposure.message"
+            variant="info"
+          />
+          <template v-else>
+            <p class="small mb-2">
+              <strong>{{ exposureSource(exposure.source) }}.</strong> {{ exposure.message }}
+            </p>
+            <p class="small text-muted mb-3">
+              {{ exposure.undocumentedCount }} undocumented and
+              {{ exposure.unauthenticatedMutationCount }} state-changing without authentication in the available
+              evidence. These observations do not affect the advisor score.
+            </p>
+            <p v-if="exposure.unclassifiedRoutes" class="small text-muted mb-2">
+              {{ exposure.unclassifiedRoutes }} route(s) could not be classified as application endpoints.
+            </p>
+            <p v-if="exposure.truncated" class="small text-muted mb-2" role="status">
+              The inventory reached its inspection or display limit and is incomplete.
+            </p>
+            <template v-if="exposure.endpoints?.length">
+              <label for="exposure-filter" class="form-label small">Show endpoints</label>
+              <select id="exposure-filter" v-model="exposureFilter" class="form-select form-select-sm mb-3">
+                <option value="all">All endpoints</option>
+                <option value="undocumented">Undocumented</option>
+                <option value="unauthenticated">State-changing without authentication</option>
+                <option value="unknown">Unknown or unavailable evidence</option>
+              </select>
+              <div
+                v-if="exposureEndpoints.length"
+                class="table-responsive api-exposure-table"
+                role="region"
+                aria-label="API exposure endpoints"
+                tabindex="0"
+              >
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col">Method</th>
+                      <th scope="col">Path</th>
+                      <th scope="col">OpenAPI</th>
+                      <th scope="col">Authentication</th>
+                      <th scope="col">Observations</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="(endpoint, index) in exposureEndpoints"
+                      :key="`${index}-${endpoint.method}-${endpoint.path}`"
+                    >
+                      <td>
+                        <code>{{ endpoint.method }}</code>
+                      </td>
+                      <td>
+                        <code>{{ endpoint.path }}</code>
+                      </td>
+                      <td>{{ documentationLabel(endpoint.documentation) }}</td>
+                      <td>{{ authenticationLabel(endpoint.authentication) }}</td>
+                      <td>
+                        <span v-if="endpoint.undocumented">Undocumented</span>
+                        <span v-if="endpoint.undocumented && endpoint.unauthenticatedMutation"> · </span>
+                        <span v-if="endpoint.unauthenticatedMutation">State-changing without authentication</span>
+                        <span v-if="!endpoint.undocumented && !endpoint.unauthenticatedMutation" class="text-muted"
+                          >—</span
+                        >
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-else class="text-muted mb-0">No endpoints match this filter.</p>
+            </template>
+
+            <p v-else class="text-muted mb-0">No application endpoints were identified.</p>
+          </template>
+        </div>
+      </section>
 
       <div class="row g-3 mb-3">
         <div class="col-lg-5">
@@ -440,3 +557,17 @@ watch(contractFilter, () => contract.scheduleReload())
     </div>
   </div>
 </template>
+
+<style scoped>
+.api-exposure-table {
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.api-exposure-table th {
+  --bs-table-bg: var(--bootui-surface-solid);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+</style>

@@ -211,10 +211,6 @@ class JaxRsRestApiModelTests {
                 .findFirst()
                 .orElseThrow();
         assertThat(controller.hasTag()).isTrue();
-
-        RestApiContext context = context(GOOD + ".mpopenapi", true);
-        assertThat(new EndpointsAreDocumentedRule().evaluate(context).status()).isEqualTo(RestApiRuleSupport.SKIPPED);
-        assertThat(new ControllersAreTaggedRule().evaluate(context).status()).isEqualTo(RestApiRuleSupport.SKIPPED);
     }
 
     @Test
@@ -266,12 +262,15 @@ class JaxRsRestApiModelTests {
     }
 
     @Test
-    void springSpecificRulesExplainTheirActualJaxRsLimitation() {
+    void springSpecificRulesExplainTheirActualJaxRsLimitationAndRawResponseMappersPassProblemDetail() {
         RestApiContext context = context(GOOD);
 
         RestApiRuleResultDto problemDetail = RestApiScanner.evaluate(new PreferProblemDetailRule(), context);
-        assertThat(problemDetail.status()).isEqualTo(RestApiRuleSupport.SKIPPED);
-        assertThat(problemDetail.sampleViolations().get(0))
+        assertThat(problemDetail.status()).isEqualTo(RestApiRuleSupport.PASS);
+
+        RestApiRuleResultDto responseStatusOnEx = RestApiScanner.evaluate(new ResponseStatusOnExceptionRule(), context);
+        assertThat(responseStatusOnEx.status()).isEqualTo(RestApiRuleSupport.SKIPPED);
+        assertThat(responseStatusOnEx.sampleViolations().get(0))
                 .contains("RFC 9457 is framework-neutral")
                 .contains("current model cannot reliably identify");
 

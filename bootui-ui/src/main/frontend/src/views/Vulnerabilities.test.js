@@ -587,6 +587,8 @@ describe('Vulnerabilities', () => {
     expect(editor.get('select').element.value).toBe('')
     await editor.get('select').setValue('NOT_AFFECTED')
     expect(editor.text()).toContain('load evidence alone does not prove it')
+    expect(editor.get('abbr').attributes('title')).toContain('Vulnerability Exploitability eXchange')
+    expect(editor.get('.vex-explanation').text()).toContain('whether a known vulnerability affects a product and why')
     expect(editor.findAll('select')[1].element.value).toBe('')
     expect(editor.get('button[type="submit"]').element.disabled).toBe(true)
     await editor.findAll('select')[1].setValue('code_not_reachable')
@@ -634,6 +636,36 @@ describe('Vulnerabilities', () => {
     const {wrapper} = await mountWithReports([report([scored])])
 
     expect(wrapper.text()).toContain('HIGH · 8.1')
+    expect(wrapper.text()).not.toContain('CVSS v')
+  })
+
+  it('surfaces the selected CVSS version and tooltip when cvssVersion is present without noise when absent', async () => {
+    const advisories = dependency(
+      'org.example:cvss-versions',
+      '1.0.0',
+      [
+        vulnerability('GHSA-v4-0001', 'MEDIUM', false, {score: 6.3, cvssVersion: '4.0'}),
+        vulnerability('GHSA-v31-0002', 'HIGH', false, {score: 8.1, cvssVersion: '3.1'}),
+        vulnerability('GHSA-v30-0003', 'LOW', false, {score: 3.7, cvssVersion: '3.0'}),
+        vulnerability('MAL-2026-0004', 'CRITICAL', false, {score: null, cvssVersion: null})
+      ],
+      'CRITICAL'
+    )
+    const {wrapper} = await mountWithReports([report([advisories])])
+
+    const badges = wrapper.findAll('.vulnerability-list .badge')
+    const v4Badge = badges.find((badge) => badge.text().includes('6.3'))
+    const v31Badge = badges.find((badge) => badge.text().includes('8.1'))
+    const v30Badge = badges.find((badge) => badge.text().includes('3.7'))
+    const malBadge = badges.find((badge) => badge.text().trim() === 'CRITICAL')
+
+    expect(v4Badge.text()).toContain('MEDIUM · 6.3 · CVSS v4.0')
+    expect(v4Badge.attributes('title')).toBe('Scored from CVSS v4.0 vector (6.3).')
+    expect(v31Badge.text()).toContain('HIGH · 8.1 · CVSS v3.1')
+    expect(v31Badge.attributes('title')).toBe('Scored from CVSS v3.1 Base vector (8.1).')
+    expect(v30Badge.text()).toContain('LOW · 3.7 · CVSS v3.0')
+    expect(v30Badge.attributes('title')).toBe('Scored from CVSS v3.0 Base vector (3.7).')
+    expect(malBadge.attributes('title')).toBeUndefined()
   })
 
   it('omits the CVSS score suffix when the advisory carries no score', async () => {

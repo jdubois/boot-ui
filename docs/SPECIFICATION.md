@@ -1434,9 +1434,10 @@ Features:
   `DELETE {api}/vulnerabilities/triage` takes `{key}`; successful mutations answer 204. Notes are bounded to 200
   Unicode code points, stored locally, and never appear in ordinary reports, MCP, or CLI. Legacy dismissal keys stay
   synchronized, and unreadable future decisions are preserved and refused with 409 rather than overwritten.
-- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count advisory
-  occurrences per dependency, not unique CVEs; alias-cluster merging is deferred. REST, MCP, and CLI use the same
-  interpretation and unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
+- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count active
+  alias clusters per dependency using raw OSV aliases, excluding `upstream` and `related`. A cluster remains active
+  while any member is active and uses its highest active severity. REST, MCP, and CLI use the same interpretation and
+  unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
 - Normalize each advisory to the classes or methods it names (`advisorySymbols`, Java binary names, at most 20) with
   their provenance (`advisorySymbolSource`): `OSV` from the matching `affected[]` entries' `ecosystem_specific` or
   `database_specific` `imports[].symbols`, `affected_functions`, or `symbols`; else `ADVISORY_TEXT` from fully qualified
@@ -2738,9 +2739,10 @@ Features:
   databases report the same product name; Tibero, OceanBase, EDB Postgres Advanced Server, and H2's Oracle
   compatibility mode are never classified as Oracle. Catalog-query failures do not fail the generic scan.
 - Judge the JDBC driver settings (ten `DB-DRIVER-*` rules: batching rewrite, `autoReconnect`, prepared-statement caches,
-  savepoints, diagnostic settings, socket timeout and application name), check connection-pool timeouts and compare the
-  connection pool with the server's limits (four `DB-POOL-*` rules) and flag server settings that remove a safety net or
-  the data the PostgreSQL and MySQL panels need (six `DB-SERVER-*` rules). These rules never run on missing evidence:
+  savepoints, diagnostic settings, socket timeout and application name), check connection-pool timeouts, validation, and
+  compare the connection pool with the server's limits (six `DB-POOL-*` rules), and flag server settings or EOL major
+  versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven `DB-SERVER-*` rules). These
+  rules never run on missing evidence:
   they are `SKIPPED` with a reason, and the Database Connection Pools, PostgreSQL and MySQL panels stay neutral, since
   the verdict belongs to the scored advisor.
 - When a Hibernate metamodel is available, compare only entities with explicit `@Table(name = ...)` (and
@@ -3449,6 +3451,25 @@ placeholders do not prove ignored requests; unknown scope retains incomplete cov
 Normal nonempty `permitAll` chains are not SEC-AUTHZ-006 targets. The new ID does not inherit SEC-AUTHZ-001 dismissals
 or reuse retired SEC-CONFIG-004. WebFlux and Quarkus retain their own catalogues; no DTO, generic scoring, strict CI
 eligibility, or whole-sample completeness contract changes.
+
+#### REST API exposure inventory
+
+The REST API advisor report includes `exposure: {status, source, message, undocumentedCount,
+unauthenticatedMutationCount, unclassifiedRoutes, truncated, endpoints}`. Each endpoint contains `method`, masked
+`path`, `documentation` (`DOCUMENTED`, `UNDOCUMENTED`, `UNAVAILABLE`, or `UNKNOWN`), `authentication` (`PUBLIC`,
+`RESTRICTED`, or `UNKNOWN`), and the independent booleans `undocumented` and `unauthenticatedMutation`. The counts
+cover retained endpoints, not uninspected routes, and do not enter advisor severity or score. Before a scan, status is
+`NOT_SCANNED`; unavailable route evidence is `UNAVAILABLE`, and incomplete evidence is `PARTIAL`.
+
+Only an explicit REST API scan captures the bounded inventory. Spring uses Actuator runtime mappings (`LIVE`), while
+Quarkus uses build-time JAX-RS declarations (`DECLARED`) and always reports their live-route limitation. Framework
+and BootUI handlers are excluded; unknown ownership is counted, with at most 10,000 route rows inspected and 1,000
+retained. In-process Springdoc and SmallRye documents are read only when already cached or materialized: absent models
+are unavailable, and incomplete models cannot prove a missing operation undocumented. Supported ordered security
+metadata can identify an apparently public or restricted operation; custom callbacks, request-dependent decisions and
+unresolved policy remain unknown. No self-request, OpenAPI generation, or authorization callback is made. The cached
+report is shared by REST, MCP `get_rest_api_report`, and CLI `bootui rest-api report`; panel and read-only policy
+remain unchanged.
 
 #### Advisor violation pages
 

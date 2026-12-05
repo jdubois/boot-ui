@@ -54,7 +54,59 @@ public record ConnectionPoolInfo(
         Boolean autoCommit,
         boolean available,
         String unavailableReason,
-        ConnectionPoolSnapshot snapshot) {
+        ConnectionPoolSnapshot snapshot,
+        Boolean poolingEnabled,
+        Long backgroundValidationMs,
+        Long foregroundValidationMs,
+        Boolean validateOnBorrow,
+        Boolean connectionTestQueryInvalid,
+        String transactionRequirement) {
+
+    public ConnectionPoolInfo(
+            String beanName,
+            String poolName,
+            String implementation,
+            String jdbcUrl,
+            String username,
+            String driverClassName,
+            int minimumIdle,
+            int maximumPoolSize,
+            Long connectionTimeoutMs,
+            Long idleTimeoutMs,
+            Long maxLifetimeMs,
+            Long validationTimeoutMs,
+            Long keepaliveTimeMs,
+            Boolean readOnly,
+            Boolean autoCommit,
+            boolean available,
+            String unavailableReason,
+            ConnectionPoolSnapshot snapshot) {
+        this(
+                beanName,
+                poolName,
+                implementation,
+                jdbcUrl,
+                username,
+                driverClassName,
+                minimumIdle,
+                maximumPoolSize,
+                connectionTimeoutMs,
+                idleTimeoutMs,
+                maxLifetimeMs,
+                validationTimeoutMs,
+                keepaliveTimeMs,
+                readOnly,
+                autoCommit,
+                available,
+                unavailableReason,
+                snapshot,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
 
     /** HikariCP, the Spring Boot pool. */
     public static final String HIKARI = "HikariCP";

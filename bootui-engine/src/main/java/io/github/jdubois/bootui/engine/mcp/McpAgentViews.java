@@ -681,6 +681,7 @@ public final class McpAgentViews {
                 first(advisory.advisorySymbols()),
                 advisory.advisorySymbolSource(),
                 advisory.runtimeReach(),
+                advisory.cvssVersion(),
                 advisory.triage());
     }
 

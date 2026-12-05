@@ -42,8 +42,8 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
     }
 
     static final List<String> IDENTITY_RULES = List.of("QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004");
-    static final List<String> TENANT_RULES =
-            List.of("QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-TLS-004");
+    static final List<String> TENANT_RULES = List.of(
+            "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-OIDC-007", "QS-TLS-004");
 
     static final String DECLARED_RULE = "QS-OIDC-004";
     static final List<String> UNPROVEN_TENANT_RULES =

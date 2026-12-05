@@ -161,6 +161,38 @@ final class MemoryFormat {
         }
         return left * right;
     }
+
+    static String uptime(long millis) {
+        if (millis <= 0) {
+            return "unavailable";
+        }
+        if (millis < 1_000L) {
+            return millis + " ms";
+        }
+        long totalSeconds = millis / 1_000L;
+        long days = totalSeconds / 86_400L;
+        long hours = (totalSeconds % 86_400L) / 3_600L;
+        long minutes = (totalSeconds % 3_600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        if (days > 0) {
+            StringBuilder sb = new StringBuilder().append(days).append('d');
+            if (hours > 0) sb.append(' ').append(hours).append('h');
+            if (minutes > 0) sb.append(' ').append(minutes).append('m');
+            return sb.toString();
+        }
+        if (hours > 0) {
+            StringBuilder sb = new StringBuilder().append(hours).append('h');
+            if (minutes > 0) sb.append(' ').append(minutes).append('m');
+            if (seconds > 0) sb.append(' ').append(seconds).append('s');
+            return sb.toString();
+        }
+        if (minutes > 0) {
+            StringBuilder sb = new StringBuilder().append(minutes).append('m');
+            if (seconds > 0) sb.append(' ').append(seconds).append('s');
+            return sb.toString();
+        }
+        return seconds + "s";
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -387,17 +419,19 @@ final class MetaspaceSaturationRule extends AbstractMemoryRule {
             return inapplicable("No Metaspace pool is exposed by this JVM.");
         }
         if (metaspace.get().max() <= 0) {
-            return inapplicable("Metaspace has no configured maximum (effectively unbounded).");
+            return inapplicable("Metaspace has no reported maximum; saturation against a cap is not applicable.");
         }
         MemoryPoolSnapshot pool = metaspace.get();
         if (pool.used() < 0) {
             return skipped("Metaspace usage is unavailable.");
         }
         if (pool.usedPercent() >= THRESHOLD_PERCENT) {
+            long uptimeMillis = context.runtime().uptimeMillis();
+            String uptimeNote = uptimeMillis > 0 ? " (JVM uptime " + MemoryFormat.uptime(uptimeMillis) + ")" : "";
             return violation(
                     context,
                     "Metaspace is " + pool.usedPercent() + "% full (" + MemoryFormat.bytes(pool.used()) + " of "
-                            + MemoryFormat.bytes(pool.max()) + ").");
+                            + MemoryFormat.bytes(pool.max()) + ")" + uptimeNote + ".");
         }
         return pass();
     }
@@ -454,16 +488,18 @@ final class CodeCacheSaturationRule extends AbstractMemoryRule {
         }
         List<String> details = new ArrayList<>();
         int totalPercent = MemoryFormat.percentOf(used, max);
+        long uptimeMillis = context.runtime().uptimeMillis();
+        String uptimeNote = uptimeMillis > 0 ? " (JVM uptime " + MemoryFormat.uptime(uptimeMillis) + ")" : "";
         if (totalPercent >= THRESHOLD_PERCENT) {
             details.add("The code cache is " + totalPercent + "% full (" + MemoryFormat.bytes(used) + " of "
-                    + MemoryFormat.bytes(max) + " across " + segments.size() + " segment(s)).");
+                    + MemoryFormat.bytes(max) + " across " + segments.size() + " segment(s))" + uptimeNote + ".");
         }
         if (hasNmethodSegments && nmethodMax > 0) {
             int nmethodPercent = MemoryFormat.percentOf(nmethodUsed, nmethodMax);
             if (nmethodPercent >= THRESHOLD_PERCENT) {
                 details.add("The compiled-method (profiled + non-profiled nmethods) segments are " + nmethodPercent
                         + "% full (" + MemoryFormat.bytes(nmethodUsed) + " of " + MemoryFormat.bytes(nmethodMax)
-                        + "); compiled methods cannot fall back into the non-nmethods segment.");
+                        + ")" + uptimeNote + "; compiled methods cannot fall back into the non-nmethods segment.");
             }
         }
         if (details.isEmpty()) {
@@ -548,11 +584,14 @@ final class MissingHeapSizingInContainerRule extends AbstractMemoryRule {
                 "Heap sizing is left to default container ergonomics",
                 MemoryCategory.GC_CONFIGURATION,
                 "INFO",
-                "Notes a detected container memory limit with neither -Xmx/-XX:MaxHeapSize nor an explicit RAM-sizing"
-                        + " option set. The JVM is container-aware and normally defaults the max heap to about 25% of the"
-                        + " limit, while small-heap ergonomics can use 50%.",
-                "Set -XX:MaxRAMPercentage (or an explicit -Xmx/-XX:MaxHeapSize) if you want the heap sized"
-                        + " deliberately rather than by default ergonomics.",
+                "Notes a detected container memory limit with neither -Xmx/-XX:MaxHeapSize nor -XX:MaxRAMPercentage"
+                        + " (or -XX:MaxRAMFraction on JDK < 24) set. -XX:MaxRAM alone only sets JVM-visible RAM"
+                        + " (deprecated in JDK 26 and removed in JDK 27) without choosing a heap proportion, and"
+                        + " -XX:MinRAMPercentage alone applies only to small limits. The JVM normally defaults the"
+                        + " max heap to about 25% of the limit (50% for small limits).",
+                "Set -XX:MaxRAMPercentage (paired with -XX:MinRAMPercentage when consistent sizing across small limits"
+                        + " is needed) or an explicit -Xmx/-XX:MaxHeapSize if you want the heap sized deliberately"
+                        + " rather than by default ergonomics.",
                 "https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html"));
     }
 
@@ -562,19 +601,91 @@ final class MissingHeapSizingInContainerRule extends AbstractMemoryRule {
         if (memory.containerMemoryLimitBytes() == null) {
             return inapplicable("No container memory limit was detected.");
         }
-        boolean explicitMaxHeap =
-                memory.hasJvmArgumentPrefix("-Xmx") || memory.hasJvmArgumentPrefix("-XX:MaxHeapSize=");
-        boolean ramSizing = memory.hasJvmArgumentPrefix("-XX:MaxRAMPercentage")
-                || memory.hasJvmArgumentPrefix("-XX:MaxRAMFraction")
-                || memory.hasJvmArgumentPrefix("-XX:MaxRAM=");
+        List<String> args = memory.inputArguments();
+        int javaFeature = memory.javaFeatureVersion();
+        boolean explicitMaxHeap = hasExplicitMaxHeapArgument(args);
+        boolean maxRamPercentage = hasPositivePercentageOption(args, "-XX:MaxRAMPercentage=");
+        boolean legacyMaxRamFraction =
+                javaFeature > 0 && javaFeature < 24 && hasPositiveIntegerOption(args, "-XX:MaxRAMFraction=");
+        boolean ramSizing = maxRamPercentage || legacyMaxRamFraction;
         if (!explicitMaxHeap && !ramSizing) {
+            String note = ignoredSizingHint(args, javaFeature);
             return violation(
                     context,
                     "Container memory limit " + MemoryFormat.bytes(memory.containerMemoryLimitBytes())
-                            + " detected but neither -Xmx/-XX:MaxHeapSize nor an explicit RAM-sizing option is set; the"
-                            + " heap defaults to about 25% of the limit (50% for small limits).");
+                            + " detected but neither -Xmx/-XX:MaxHeapSize nor -XX:MaxRAMPercentage is set" + note
+                            + "; the heap defaults to about 25% of the limit (50% for small limits).");
         }
         return pass();
+    }
+
+    private static boolean hasExplicitMaxHeapArgument(List<String> inputArguments) {
+        for (String arg : inputArguments) {
+            if (arg == null) {
+                continue;
+            }
+            if (arg.startsWith("-Xmx") && MemoryCollector.parseMemorySize(arg.substring("-Xmx".length())) > 0) {
+                return true;
+            }
+            if (arg.startsWith("-XX:MaxHeapSize=")
+                    && MemoryCollector.parseMemorySize(arg.substring("-XX:MaxHeapSize=".length())) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasPositivePercentageOption(List<String> inputArguments, String prefix) {
+        for (String arg : inputArguments) {
+            if (arg != null && arg.startsWith(prefix)) {
+                String raw = arg.substring(prefix.length()).trim();
+                if (!raw.isEmpty()) {
+                    try {
+                        double pct = Double.parseDouble(raw);
+                        if (Double.isFinite(pct) && pct > 0.0 && pct <= 100.0) {
+                            return true;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // ignore malformed option
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasPositiveIntegerOption(List<String> inputArguments, String prefix) {
+        for (String arg : inputArguments) {
+            if (arg != null && arg.startsWith(prefix)) {
+                String raw = arg.substring(prefix.length()).trim();
+                if (!raw.isEmpty()) {
+                    try {
+                        if (Long.parseLong(raw) > 0) {
+                            return true;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // ignore malformed option
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String ignoredSizingHint(List<String> inputArguments, int javaFeature) {
+        if (javaFeature >= 24
+                && IgnoredOrObsoleteJvmFlagsRule.hasExactOptionPrefix(inputArguments, "-XX:MaxRAMFraction=")) {
+            return " (-XX:MaxRAMFraction expired in JDK 24 and is ignored)";
+        }
+        if (IgnoredOrObsoleteJvmFlagsRule.hasExactOptionPrefix(inputArguments, "-XX:MaxRAM=")) {
+            return javaFeature >= 27
+                    ? " (-XX:MaxRAM was removed in JDK 27 and is ignored)"
+                    : " (-XX:MaxRAM only sets JVM-visible RAM, not the heap proportion)";
+        }
+        if (hasPositivePercentageOption(inputArguments, "-XX:MinRAMPercentage=")) {
+            return " (-XX:MinRAMPercentage alone only affects small-memory ergonomics)";
+        }
+        return "";
     }
 }
 
@@ -1134,7 +1245,8 @@ final class CommittedFootprintNearContainerLimitRule extends AbstractMemoryRule 
                     workingSet != null && workingSet >= 0 && (current == null || workingSet <= current)
                             ? workingSet
                             : current;
-            boolean lowCgroupWorkingSet = measuredCgroupUsage != null
+            boolean lowCgroupWorkingSet = !memory.containerMemoryUsageFromLeafFallback()
+                    && measuredCgroupUsage != null
                     && measuredCgroupUsage >= 0
                     && MemoryFormat.percentOf(measuredCgroupUsage, limit) < LOW_WORKING_SET_PERCENT;
             String severity =
@@ -1566,11 +1678,13 @@ final class CompressedClassSpaceRule extends AbstractMemoryRule {
                 "MEDIUM",
                 "Flags Compressed Class Space at 85% of its reported maximum. Compressed class pointers are distinct"
                         + " from compressed ordinary object pointers; availability and capacity depend on JVM version and"
-                        + " configuration, including JEP 450/519 compact object headers (-XX:+UseCompactObjectHeaders)."
+                        + " compact object headers (UseCompactObjectHeaders: experimental in JDK 24 via JEP 450,"
+                        + " product opt-in in JDK 25-26 via JEP 519, and enabled by default in JDK 27+ via JEP 534)."
                         + " Exhaustion can cause OutOfMemoryError: Compressed class space.",
                 "Review class generation and the effective class-space and Metaspace limits before changing"
                         + " -XX:CompressedClassSpaceSize; account for the JVM's object-header mode"
-                        + " (-XX:+UseCompactObjectHeaders caps the 22-bit narrow-klass encoding range) and native"
+                        + " (UseCompactObjectHeaders is experimental in JDK 24, opt-in in JDK 25-26, and enabled by"
+                        + " default in JDK 27+ via JEP 534, capping the 22-bit narrow-klass encoding range) and native"
                         + " headroom.",
                 "https://docs.oracle.com/en/java/javase/21/vm/class-metadata.html"));
     }
@@ -1588,13 +1702,17 @@ final class CompressedClassSpaceRule extends AbstractMemoryRule {
         }
         if (ccs.usedPercent() >= THRESHOLD_PERCENT) {
             Boolean liveCompactHeaders = context.runtime().useCompactObjectHeaders();
-            boolean compactHeaders = Boolean.TRUE.equals(liveCompactHeaders)
-                    || (liveCompactHeaders == null
-                            && Boolean.TRUE.equals(context.memory().booleanJvmArgument("UseCompactObjectHeaders")));
+            Boolean configuredCompactHeaders = context.memory().booleanJvmArgument("UseCompactObjectHeaders");
+            boolean compactHeaders = liveCompactHeaders != null
+                    ? liveCompactHeaders
+                    : (configuredCompactHeaders != null
+                            ? configuredCompactHeaders
+                            : context.memory().javaFeatureVersion() >= 27);
             String compactHeaderNote = compactHeaders
-                    ? " -XX:+UseCompactObjectHeaders (JEP 450/519) is active, which uses 22-bit narrow class pointers"
-                            + " and bounds the addressable Compressed Class Space ceiling; investigate dynamic"
-                            + " class/proxy generation before raising -XX:CompressedClassSpaceSize."
+                    ? " Compact object headers (UseCompactObjectHeaders; JEP 450, JEP 519, JEP 534) use 22-bit"
+                            + " narrow class pointers that bound the addressable Compressed Class Space ceiling;"
+                            + " investigate dynamic class/proxy generation before raising"
+                            + " -XX:CompressedClassSpaceSize."
                     : "";
             return violation(
                     context,
@@ -1648,14 +1766,26 @@ final class ContainerMemoryPressureRule extends AbstractMemoryRule {
         }
         long measuredUsage = workingSet != null ? workingSet : current;
         int percent = MemoryFormat.percentOf(measuredUsage, limit);
+        boolean leafFallback = memory.containerMemoryUsageFromLeafFallback();
         if (percent >= THRESHOLD_PERCENT) {
             String usageLabel = workingSet != null ? "Container working set" : "Container memory usage";
-            return violation(
+            String scopeNote = leafFallback
+                    ? " (leaf cgroup usage against a shared ancestor memory.max limit; ancestor memory.current was"
+                            + " unavailable, so sibling cgroup usage is excluded)"
+                    : "";
+            MemoryEvaluation finding = violation(
                     context,
                     usageLabel + " is " + percent + "% of the cgroup limit ("
                             + MemoryFormat.bytes(measuredUsage) + " of " + MemoryFormat.bytes(limit)
-                            + "); if the kernel cannot reclaim enough charged memory for the next allocation, it may"
+                            + ")" + scopeNote
+                            + "; if the kernel cannot reclaim enough charged memory for the next allocation, it may"
                             + " OOM-kill a process.");
+            return leafFallback ? finding.withMissingEvidence() : finding;
+        }
+        if (leafFallback) {
+            return skipped("Effective cgroup memory limit (" + MemoryFormat.bytes(limit)
+                    + ") comes from an ancestor directory whose usage file was unavailable; leaf cgroup usage ("
+                    + MemoryFormat.bytes(measuredUsage) + ") excludes sibling cgroups sharing that limit.");
         }
         return pass();
     }
@@ -1675,7 +1805,8 @@ final class ContainerCgroupThrottlingAndOomRule extends AbstractMemoryRule {
                         + " out-of-memory activity. Crossing memory.high throttles allocating threads and forces direct"
                         + " reclaim well before memory.max is reached, causing latency spikes that do not appear in JVM"
                         + " GC counters. Positive high, max, oom, or oom_kill counters in memory.events indicate kernel"
-                        + " memory pressure or prior OOM kills in the cgroup hierarchy.",
+                        + " memory pressure or prior OOM kills in the cgroup hierarchy; missing keys remain unknown"
+                        + " rather than zero.",
                 "Lower -Xmx/-XX:MaxRAMPercentage or native memory usage (Metaspace, direct buffers, thread stacks) so"
                         + " the container working set stays comfortably below memory.high and memory.max, or raise the"
                         + " container memory request/limit.",
@@ -1695,6 +1826,8 @@ final class ContainerCgroupThrottlingAndOomRule extends AbstractMemoryRule {
         boolean highSeverity = false;
         boolean skippedUsage = false;
         String skippedReason = null;
+        boolean highLeafFallback = memory.containerMemoryHighUsageFromLeafFallback();
+        boolean missingEvidence = false;
 
         if (hasHighLimit) {
             Long current = memory.containerMemoryHighCurrentBytes() != null
@@ -1715,49 +1848,79 @@ final class ContainerCgroupThrottlingAndOomRule extends AbstractMemoryRule {
                 String usageLabel = workingSet != null ? "Container working set" : "Container memory usage";
                 int percent = MemoryFormat.percentOf(measuredUsage, highLimit);
                 int currentPercent = MemoryFormat.percentOf(current, highLimit);
+                String scopeNote = highLeafFallback
+                        ? " (leaf cgroup usage against a shared ancestor memory.high limit; ancestor memory.current"
+                                + " was unavailable, so sibling cgroup usage is excluded)"
+                        : "";
                 if (measuredUsage >= highLimit) {
                     highSeverity = true;
+                    missingEvidence |= highLeafFallback;
                     details.add(usageLabel + " " + MemoryFormat.bytes(measuredUsage) + " (" + percent
                             + "%) meets or exceeds the cgroup v2 memory.high throttle limit "
-                            + MemoryFormat.bytes(highLimit)
+                            + MemoryFormat.bytes(highLimit) + scopeNote
                             + "; the kernel throttles allocating threads in this cgroup before memory.max is reached.");
                 } else if (percent >= HIGH_THROTTLE_THRESHOLD_PERCENT) {
+                    missingEvidence |= highLeafFallback;
                     details.add(usageLabel + " is " + percent + "% of the cgroup v2 memory.high throttle limit ("
-                            + MemoryFormat.bytes(measuredUsage) + " of " + MemoryFormat.bytes(highLimit)
-                            + "); crossing memory.high triggers kernel memory throttling and direct reclaim pauses.");
+                            + MemoryFormat.bytes(measuredUsage) + " of " + MemoryFormat.bytes(highLimit) + ")"
+                            + scopeNote
+                            + "; crossing memory.high triggers kernel memory throttling and direct reclaim pauses.");
                 } else if (currentPercent >= HIGH_THROTTLE_THRESHOLD_PERCENT) {
+                    missingEvidence |= highLeafFallback;
                     details.add("Container memory usage is " + currentPercent
                             + "% of the cgroup v2 memory.high throttle limit ("
                             + MemoryFormat.bytes(current) + " of " + MemoryFormat.bytes(highLimit)
                             + "; working set " + MemoryFormat.bytes(measuredUsage)
-                            + " excluding inactive file cache); crossing memory.high triggers kernel direct reclaim.");
+                            + " excluding inactive file cache)" + scopeNote
+                            + "; crossing memory.high triggers kernel direct reclaim.");
+                } else if (highLeafFallback) {
+                    skippedUsage = true;
+                    skippedReason = "Effective cgroup v2 memory.high limit (" + MemoryFormat.bytes(highLimit)
+                            + ") comes from an ancestor directory whose usage file was unavailable; leaf cgroup usage ("
+                            + MemoryFormat.bytes(measuredUsage) + ") excludes sibling cgroups sharing that limit.";
                 }
             }
         }
 
         if (events != null) {
-            if (events.oomKill() > 0) {
-                highSeverity = true;
-                details.add("cgroup v2 memory.events recorded " + events.oomKill()
-                        + " kernel OOM kill(s) (oom_kill=" + events.oomKill()
-                        + (events.oom() > 0 ? ", oom=" + events.oom() : "")
-                        + ") in this container hierarchy.");
-            } else if (events.oom() > 0) {
-                details.add("cgroup v2 memory.events recorded " + events.oom() + " kernel out-of-memory event(s) (oom="
-                        + events.oom() + ").");
+            if (!events.isComplete()) {
+                missingEvidence = true;
             }
-            if (events.high() > 0 || events.max() > 0) {
+            Long oomKill = events.oomKill();
+            Long oom = events.oom();
+            Long high = events.high();
+            Long max = events.max();
+            if (oomKill != null && oomKill > 0) {
+                highSeverity = true;
+                String oomSuffix = oom == null ? ", oom=unknown" : (oom > 0 ? ", oom=" + oom : "");
+                details.add("cgroup v2 memory.events recorded " + oomKill
+                        + " kernel OOM kill(s) (oom_kill=" + oomKill + oomSuffix
+                        + ") in this container hierarchy.");
+            } else if (oom != null && oom > 0) {
+                String oomKillSuffix = oomKill == null ? ", oom_kill=unknown" : "";
+                details.add("cgroup v2 memory.events recorded " + oom + " kernel out-of-memory event(s) (oom=" + oom
+                        + oomKillSuffix + ").");
+            }
+            if ((high != null && high > 0) || (max != null && max > 0)) {
+                String highPart = high != null ? "high=" + high : "high=unknown";
+                String maxPart = max != null ? "max=" + max : "max=unknown";
                 details.add("cgroup v2 memory.events recorded kernel memory throttling or max-limit reclaim events"
-                        + " (high=" + events.high() + ", max=" + events.max()
+                        + " (" + highPart + ", " + maxPart
                         + "), which can cause non-GC latency spikes.");
             }
         }
 
         if (!details.isEmpty()) {
-            return violation(context, highSeverity ? MemoryRuleSupport.HIGH : MemoryRuleSupport.MEDIUM, details);
+            MemoryEvaluation finding =
+                    violation(context, highSeverity ? MemoryRuleSupport.HIGH : MemoryRuleSupport.MEDIUM, details);
+            return (missingEvidence || skippedUsage) ? finding.withMissingEvidence() : finding;
         }
-        if (skippedUsage && (events == null || !events.hasAnyEvent())) {
+        if (skippedUsage) {
             return skipped(skippedReason);
+        }
+        if (events != null && !events.isComplete()) {
+            return skipped(
+                    "cgroup v2 memory.events is missing counter(s): " + String.join(", ", events.missingKeys()) + ".");
         }
         if (!hasHighLimit && memory.containerMemoryLimitBytes() == null) {
             return inapplicable("No container memory limit or cgroup v2 memory.high throttle limit was detected.");
@@ -1944,10 +2107,15 @@ final class NonGenerationalZgcRule extends AbstractMemoryRule {
                         + " beans) while the live ZGenerational option is readable and false. That combination exists"
                         + " only on JDK 21-22, where it is the default, and on JDK 23 with an explicit, deprecated"
                         + " -XX:-ZGenerational. Generational ZGC (JEP 439) collects young objects more often and usually"
-                        + " needs less heap headroom; it became the default in JDK 23 (JEP 474) and non-generational ZGC"
-                        + " was removed in JDK 24 (JEP 490). Some workloads deliberately prefer the old mode.",
-                "On JDK 21-22, evaluate -XX:+ZGenerational under representative load; on JDK 23, re-validate without"
-                        + " -XX:-ZGenerational before upgrading to JDK 24, where non-generational ZGC no longer exists.",
+                        + " needs less heap headroom; it became the default in JDK 23 (JEP 474), non-generational ZGC"
+                        + " was removed in JDK 24 (JEP 490, leaving ZGenerational obsolete in JDK 24-25), and"
+                        + " ZGenerational expired and was removed in JDK 26 (JDK-8369983), where passing"
+                        + " -XX:+ZGenerational fails JVM startup. Some workloads on JDK 21-23 deliberately prefer the"
+                        + " old mode.",
+                "On JDK 21-22 only, evaluate -XX:+ZGenerational under representative load (it is the default in JDK 23,"
+                        + " obsolete in JDK 24-25, and expired/removed in JDK 26 via JDK-8369983, where passing"
+                        + " -XX:+ZGenerational fails JVM startup); on JDK 23, re-validate without -XX:-ZGenerational"
+                        + " before upgrading to JDK 24+.",
                 "https://openjdk.org/jeps/474"));
     }
 
@@ -1972,9 +2140,12 @@ final class NonGenerationalZgcRule extends AbstractMemoryRule {
             return pass();
         }
         String action = Boolean.FALSE.equals(memory.booleanJvmArgument("ZGenerational"))
-                ? "-XX:-ZGenerational keeps the legacy mode; it is deprecated in JDK 23 and the mode is removed in"
-                        + " JDK 24, so re-validate without it."
-                : "this is the JDK 21-22 default; evaluate -XX:+ZGenerational under representative load.";
+                ? "-XX:-ZGenerational keeps the legacy mode; it is deprecated in JDK 23, the mode is removed in"
+                        + " JDK 24 (obsolete in JDK 24-25), and the flag is removed in JDK 26 (JDK-8369983, failing"
+                        + " JVM startup), so re-validate without it."
+                : "this is the JDK 21-22 default; evaluate -XX:+ZGenerational on JDK 21-22 under representative load"
+                        + " (default in JDK 23, obsolete in JDK 24-25, and removed in JDK 26 via JDK-8369983 where"
+                        + " passing -XX:+ZGenerational fails JVM startup).";
         return violation(context, "ZGC is running in non-generational mode; " + action);
     }
 }
@@ -2057,5 +2228,121 @@ final class ExternalExplicitGcRule extends AbstractMemoryRule {
                         + " (GC cause 'System.gc()', excluding Heap Inspection and BootUI memory actions); explicit"
                         + " Full GCs pause application threads across the entire heap.");
         return explicitGc.limitation() == null ? finding : finding.withMissingEvidence();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GC configuration (ignored or obsolete JVM flags)
+// ---------------------------------------------------------------------------
+
+final class IgnoredOrObsoleteJvmFlagsRule extends AbstractMemoryRule {
+
+    IgnoredOrObsoleteJvmFlagsRule() {
+        super(new MemoryRuleDefinition(
+                "MEM-GC-010",
+                "Ignored or obsolete JVM memory and concurrency flags on the running JDK",
+                MemoryCategory.GC_CONFIGURATION,
+                "LOW",
+                "Flags JVM startup arguments that are deprecated, obsolete, expired, or silently ignored on the"
+                        + " running JDK: -XX:-ZGenerational on JDK 24-25 (obsolete; Generational ZGC runs anyway"
+                        + " despite the explicit opt-out), -XX:+ZGenerational on JDK 23-25 (deprecated/obsolete no-op"
+                        + " that fails JVM startup on JDK 26+ via JDK-8369983), -XX:MaxRAM on JDK 26 (deprecated) and"
+                        + " JDK 27+ (removed and ignored), -XX:MaxRAMFraction/-XX:MinRAMFraction/-XX:InitialRAMFraction"
+                        + " on JDK 24+ (expired and ignored), and -Djdk.tracePinnedThreads on JDK 24+ (removed by"
+                        + " JEP 491; silently does nothing). Only recognized flag names are reported; raw argument"
+                        + " values are never exposed.",
+                "Remove obsolete or expired flags so startup scripts match effective JVM behavior: drop"
+                        + " -XX:+/-ZGenerational before upgrading to JDK 26+, replace -XX:*RAMFraction and -XX:MaxRAM"
+                        + " with -XX:MaxRAMPercentage/-XX:InitialRAMPercentage or explicit -Xmx/-Xms, and monitor JFR"
+                        + " jdk.VirtualThreadPinned events instead of -Djdk.tracePinnedThreads on JDK 24+.",
+                "https://openjdk.org/jeps/490"));
+    }
+
+    @Override
+    MemoryEvaluation evaluateRule(MemoryContext context) {
+        MemoryData memory = context.memory();
+        int feature = memory.javaFeatureVersion();
+        if (feature <= 0) {
+            return skipped("Running Java feature version is unavailable.");
+        }
+        List<String> args = memory.inputArguments();
+        if (args.isEmpty()) {
+            return pass();
+        }
+        List<String> details = new ArrayList<>();
+
+        Boolean zGenerational = memory.booleanJvmArgument("ZGenerational");
+        if (Boolean.FALSE.equals(zGenerational)) {
+            if (feature == 24 || feature == 25) {
+                details.add("-XX:-ZGenerational is obsolete on JDK " + feature
+                        + " (JEP 490): HotSpot logs an obsolete-option warning and silently runs Generational ZGC"
+                        + " anyway despite the explicit opt-out (and fails JVM startup on JDK 26+ via JDK-8369983).");
+            } else if (feature >= 26) {
+                details.add("-XX:-ZGenerational was removed in JDK 26 (JDK-8369983) and is ignored on JDK " + feature
+                        + " (fails JVM startup unless unrecognized VM options are ignored).");
+            }
+        } else if (Boolean.TRUE.equals(zGenerational)) {
+            if (feature == 23) {
+                details.add("-XX:+ZGenerational is a deprecated/redundant no-op on JDK 23 (Generational ZGC is"
+                        + " already the default via JEP 474), becomes obsolete in JDK 24-25, and will fail JVM"
+                        + " startup on JDK 26+ (JDK-8369983).");
+            } else if (feature == 24 || feature == 25) {
+                details.add("-XX:+ZGenerational is an obsolete no-op on JDK " + feature
+                        + " (JEP 490) and will fail JVM startup on JDK 26+ (JDK-8369983).");
+            } else if (feature >= 26) {
+                details.add("-XX:+ZGenerational was removed in JDK 26 (JDK-8369983) and is ignored on JDK " + feature
+                        + " (fails JVM startup unless unrecognized VM options are ignored).");
+            }
+        }
+
+        if (hasExactOptionPrefix(args, "-XX:MaxRAM=")) {
+            if (feature == 26) {
+                details.add("-XX:MaxRAM is deprecated on JDK 26 and removed in JDK 27; replace it with"
+                        + " -XX:MaxRAMPercentage/-XX:InitialRAMPercentage or explicit -Xmx/-Xms.");
+            } else if (feature >= 27) {
+                details.add("-XX:MaxRAM was removed in JDK 27 and is ignored by HotSpot on JDK " + feature
+                        + "; use -XX:MaxRAMPercentage/-XX:InitialRAMPercentage or explicit -Xmx/-Xms instead.");
+            }
+        }
+
+        if (feature >= 24) {
+            if (hasExactOptionPrefix(args, "-XX:MaxRAMFraction=")) {
+                details.add("-XX:MaxRAMFraction expired in JDK 24 and is ignored by HotSpot on JDK " + feature
+                        + "; use -XX:MaxRAMPercentage instead.");
+            }
+            if (hasExactOptionPrefix(args, "-XX:MinRAMFraction=")) {
+                details.add("-XX:MinRAMFraction expired in JDK 24 and is ignored by HotSpot on JDK " + feature
+                        + "; use -XX:MinRAMPercentage (paired with -XX:MaxRAMPercentage) instead.");
+            }
+            if (hasExactOptionPrefix(args, "-XX:InitialRAMFraction=")) {
+                details.add("-XX:InitialRAMFraction expired in JDK 24 and is ignored by HotSpot on JDK " + feature
+                        + "; use -XX:InitialRAMPercentage or -Xms instead.");
+            }
+            if (hasTracePinnedThreadsProperty(args)) {
+                details.add("-Djdk.tracePinnedThreads was removed in JDK 24 (JEP 491) and silently has no effect on"
+                        + " JDK " + feature + "; record JFR jdk.VirtualThreadPinned events instead.");
+            }
+        }
+
+        return violation(context, details);
+    }
+
+    static boolean hasExactOptionPrefix(List<String> inputArguments, String prefix) {
+        for (String arg : inputArguments) {
+            if (arg != null && arg.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasTracePinnedThreadsProperty(List<String> inputArguments) {
+        for (String arg : inputArguments) {
+            if ("-Djdk.tracePinnedThreads".equals(arg)
+                    || (arg != null && arg.startsWith("-Djdk.tracePinnedThreads="))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

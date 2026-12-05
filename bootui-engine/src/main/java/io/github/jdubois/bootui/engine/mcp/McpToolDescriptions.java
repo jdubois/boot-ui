@@ -319,7 +319,9 @@ public final class McpToolDescriptions {
             Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "
-                            + "cached evidence before deciding whether an active rest_api_scan is necessary."),
+                            + "cached evidence before deciding whether an active rest_api_scan is necessary. Its exposure "
+                            + "inventory reports undocumented and apparently unauthenticated routes; unknown evidence is "
+                            + "not a finding and Quarkus routes are partial build-time declarations."),
             Map.entry(
                     "get_vulnerabilities_report",
                     "Return the cached vulnerability report, or the local dependency inventory before the first scan, "
@@ -688,8 +690,9 @@ public final class McpToolDescriptions {
                         + "Verify each finding against effective configuration before changing code. "
                         + QUARKUS_APPLICATION_ADVISOR;
             case "rest_api_scan" ->
-                "Actively inspect Spring REST controllers and API design for correctness and maintainability risks. "
-                        + "Verify recommendations against the public API contract.";
+                "Actively inspect REST endpoints and API design for correctness and maintainability risks. "
+                        + "Capture the bounded API exposure inventory without making network requests. Read "
+                        + "get_rest_api_report for details and verify recommendations against the public API contract.";
             case "graalvm_scan" ->
                 "Actively assess Spring native-image readiness without the longer dependency metadata scan. Verify "
                         + "reflection and resource findings against the intended native build.";
@@ -780,8 +783,10 @@ public final class McpToolDescriptions {
                 common(name) + " On Quarkus, the rules are the Quarkus application advisor's QA-* rules. "
                         + SPRING_NAMED_ON_QUARKUS;
             case "rest_api_scan" ->
-                "Actively inspect JAX-RS resources and API design for correctness and maintainability risks. Verify "
-                        + "recommendations against the public API contract.";
+                "Actively inspect JAX-RS resources and API design for correctness and maintainability risks. Capture "
+                        + "the bounded API exposure inventory from partial build-time declarations without making "
+                        + "network requests. Read get_rest_api_report for details and verify recommendations against "
+                        + "the public API contract.";
             case "get_health" ->
                 "Return the current aggregated SmallRye Health tree. Distinguish unavailable health infrastructure "
                         + "from an unhealthy application.";

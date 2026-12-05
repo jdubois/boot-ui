@@ -345,4 +345,80 @@ class VulnerabilitiesControllerTests {
                         .value(true))
                 .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(0));
     }
+
+    @Test
+    void preservesRawAliasClusteringWithoutMergingUpstreamAcrossCachedDismissalRefreshes() throws Exception {
+        com.sun.net.httpserver.HttpServer osv =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            osv.createContext("/v1/querybatch", exchange -> {
+                byte[] body = """
+                        {"results":[{"vulns":[{"id":"GHSA-1"},{"id":"CVE-2026-1111"},{"id":"BIT-CHILD"}]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.createContext("/v1/vulns/GHSA-1", exchange -> {
+                byte[] body = """
+                        {"id":"GHSA-1","aliases":["CVE-2026-1111"],"database_specific":{"severity":"MEDIUM"},
+                         "affected":[{"package":{"ecosystem":"Maven","name":"org.example:sample"},"versions":["1.0.0"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.createContext("/v1/vulns/CVE-2026-1111", exchange -> {
+                byte[] body = """
+                        {"id":"CVE-2026-1111","aliases":["GHSA-1"],"database_specific":{"severity":"HIGH"},
+                         "affected":[{"package":{"ecosystem":"Maven","name":"org.example:sample"},"versions":["1.0.0"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.createContext("/v1/vulns/BIT-CHILD", exchange -> {
+                byte[] body = """
+                        {"id":"BIT-CHILD","upstream":["CVE-2026-1111"],"database_specific":{"severity":"CRITICAL"},
+                         "affected":[{"package":{"ecosystem":"Maven","name":"org.example:sample"},"versions":["1.0.0"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.start();
+
+            String baseUri = "http://127.0.0.1:" + osv.getAddress().getPort();
+            BootUiProperties properties = new BootUiProperties();
+            properties.getVulnerabilities().setOsvBaseUri(baseUri);
+            properties.getVulnerabilities().setEpssEnabled(false);
+
+            DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
+            when(dismissedRules.load()).thenReturn(Set.of("OTHER-RULE"));
+
+            VulnerabilitiesController controller = new VulnerabilitiesController(
+                    properties,
+                    () -> List.of(dependency("org.example", "sample", "1.0.0")),
+                    new OsvVulnerabilityScanner(properties.getVulnerabilities()),
+                    dismissedRules);
+            MockMvc mvc = standaloneSetup(controller).build();
+
+            mvc.perform(post("/bootui/api/vulnerabilities/scan"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.scan.vulnerabilitiesFound").value(2))
+                    .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(2));
+
+            // Cached GET with non-empty dismissedRules must still keep BIT-CHILD (upstream) separate from GHSA-1/CVE!
+            mvc.perform(get("/bootui/api/vulnerabilities"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.scan.vulnerabilitiesFound").value(2))
+                    .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(2));
+        } finally {
+            osv.stop(0);
+        }
+    }
 }

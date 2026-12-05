@@ -1,8 +1,9 @@
 # Architecture checks
 
 The Architecture panel runs a fixed, zero-config [ArchUnit](https://www.archunit.org/) ruleset against your
-application's own classes. This page lists every rule that ships today, what it inspects, when it fires, and what to do
-about it.
+application's own classes. There are **44 active rules across 3 categories** (`Package structure`, `Coding practices`,
+and `Spring stereotypes`), plus 6 reserved retired rule IDs. This page lists every rule that ships today, what it
+inspects, when it fires, and what to do about it.
 
 Each rule is a small class registered in
 [`ArchitectureRuleRegistry`](https://github.com/jdubois/boot-ui/blob/main/bootui-engine/src/main/java/io/github/jdubois/bootui/engine/architecture/ArchitectureRuleRegistry.java)
@@ -80,7 +81,7 @@ set.
 
 ## Generated application code
 
-The coding-practice rules **ARCH-CODE-001** through **ARCH-CODE-019**, and the existing generated-client exemption in
+The coding-practice rules **ARCH-CODE-001** through **ARCH-CODE-020**, and the existing generated-client exemption in
 **ARCH-SPRING-025**, exclude classes BootUI can positively identify as generated. OpenAPI Generator's `ApiUtil` helpers
 do not contribute generic-exception findings while a handwritten generic throw still does.
 
@@ -237,8 +238,8 @@ Filtering Kotlin dispatch helpers can hide authored calls inside mangled interna
 These remain known limitations rather than problems solved by the logger, scheduling, and `ThreadFactory`
 improvements. For background, see the
 [ArchUnit import model](https://github.com/TNG/ArchUnit/blob/v1.5.0/docs/userguide/006_The_Core_API.adoc),
-[Spring proxy semantics](https://github.com/spring-projects/spring-framework/blob/v7.0.9/framework-docs/modules/ROOT/pages/core/aop/proxying.adoc),
-and [Kotlin 2.2.20 suspend lowering](https://github.com/JetBrains/kotlin/blob/v2.2.20/compiler/ir/backend.jvm/lower/src/org/jetbrains/kotlin/backend/jvm/lower/AddContinuationLowering.kt).
+[Spring proxy semantics](https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/core/aop/proxying.adoc),
+and [Kotlin 2.4.20 suspend lowering](https://github.com/JetBrains/kotlin/blob/v2.4.20/compiler/ir/backend.jvm/lower/src/org/jetbrains/kotlin/backend/jvm/lower/AddContinuationLowering.kt).
 
 ## Severity scale
 
@@ -345,15 +346,19 @@ ARCH-CODE-008 already covers legacy JDK `Date` and `Calendar` APIs.
 - **Severity**: HIGH
 - **Inspects**: calls to `System.exit(int)`, `Runtime.exit(int)`, or `Runtime.halt(int)`.
 - **Fires when**: a class abruptly terminates the JVM instead of letting the framework manage shutdown.
-  `System.exit(int)` is exempt when called directly from a non-private, non-abstract `void main(String[])` or `void main()`
-  entry point (including JDK 25 / JEP 512 package-private, instance, and parameterless `main` entry points as well as
-  Kotlin parameterless `fun main()`):
+  `System.exit(int)` is exempt when called directly from a non-private, non-abstract `static void main(String[])` or
+  `static void main()` entry point (including Kotlin top-level file-facade `fun main`), and from a JDK 25 / JEP 512
+  non-static instance `void main()` or `void main(String[])` entry point **only when the declaring class is not a
+  container-managed bean or endpoint** (not annotated with Spring `@Component`, `@Service`, `@Repository`, `@Controller`,
+  `@RestController`, or `@Configuration`, Jakarta/Quarkus CDI scopes `@ApplicationScoped`, `@RequestScoped`,
+  `@SessionScoped`, `@Singleton`, or `@Dependent`, or JAX-RS `@Path` or `@Provider`):
   this is Spring Boot's own officially
   documented pattern for propagating an `ExitCodeGenerator` result from CLI/batch applications,
   `System.exit(SpringApplication.exit(context, ...))` — see the Spring Boot reference docs,
   ["Application Exit"](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.application-exit).
-  A `System.exit` call from anywhere else — a service, controller, or other business-logic class — is still flagged, as
-  are all `Runtime.exit`/`Runtime.halt` calls regardless of origin.
+  A `System.exit` call from anywhere else — including a non-static `void main()` business method on a service,
+  controller, or other managed bean — is still flagged, as are all `Runtime.exit`/`Runtime.halt` calls regardless of
+  origin.
 - **Recommendation**: let the container or application framework manage the lifecycle instead of calling
   `System.exit()`, `Runtime.exit()`, or `Runtime.halt()`. If you do need to propagate a process exit code from a
   CLI/batch application, call `System.exit(SpringApplication.exit(context, ...))` from the `main` entry point only.
@@ -592,6 +597,22 @@ false-positives on explicit `throw new AssertionError()` in unreachable `switch`
   Application and third-party ancestry comes only from imported metadata; JDK stubs can be completed from platform
   class resources without loading application classes. Unresolved ancestry marks coverage incomplete and retains any
   other proven findings; it is not evidence that the field is safe.
+
+### ARCH-CODE-020 - Asynchronous CDI observers should not return reactive types
+
+- **Severity**: MEDIUM
+- **Inspects**: developer-declared methods (excluding generated classes and compiler-synthesized bridges) with a
+  parameter carrying `@jakarta.enterprise.event.ObservesAsync`.
+- **Fires when**: the observer method's declared return type is Mutiny `io.smallrye.mutiny.Uni` or `Multi`, Reactor
+  `Mono` or `Flux`, or `CompletionStage` / `CompletableFuture`.
+- **Why it matters**: Jakarta CDI and Quarkus ArC ignore the return value of `@ObservesAsync` methods. Unlike Vert.x
+  `@ConsumeEvent` handlers or Quarkus REST resource methods, a `Uni` or `Mono` returned from `@ObservesAsync` is never
+  subscribed to and silently drops all work; a returned `CompletionStage` is never awaited by `Event.fireAsync(...)`, so
+  callers observe premature completion and miss asynchronous failures.
+- **Not reported**: `void`-returning `@ObservesAsync` methods, synchronous `@Observes` methods, generated classes, and
+  Kotlin synthetic bridges.
+- **Recommendation**: declare `@ObservesAsync` observer methods as `void` and execute the asynchronous work directly on
+  the observer executor, or use Quarkus `@ConsumeEvent` when reactive `Uni` return handling is intended.
 
 ## Spring stereotypes
 
@@ -1053,6 +1074,30 @@ false-positives on explicit `throw new AssertionError()` in unreachable `switch`
 - **Recommendation**: annotate the class with `@Component` or `@Service`, expose it from a `@Configuration` `@Bean`
   factory method, or register it via `@Import`.
 
+### ARCH-SPRING-033 - Legacy Jackson 2 ObjectMapper @Bean does not configure Spring Boot 4's Jackson 3 JsonMapper
+
+- **Severity**: MEDIUM
+- **Inspects**: `@Bean` factory methods on Spring `@Configuration` or stereotype classes when Spring Boot 4's Jackson 3
+  auto-configuration (`spring-boot-jackson` / `JsonMapperBuilderCustomizer`) is on the classpath. Spring only; skipped
+  on Quarkus and when `spring-boot-jackson` is absent.
+- **Fires when**: a non-`@Deprecated` `@Bean` method returns legacy Jackson 2
+  `com.fasterxml.jackson.databind.ObjectMapper` (or `com.fasterxml.jackson.databind.json.JsonMapper`) or
+  `Jackson2ObjectMapperBuilderCustomizer`, and the application neither defines a companion Jackson 3
+  `tools.jackson.databind.json.JsonMapper` / `JsonMapperBuilderCustomizer` `@Bean` nor explicitly opts into Jackson 2
+  auto-configuration or HTTP message converters (`spring-boot-jackson2` `Jackson2AutoConfiguration`,
+  `Jackson2ObjectMapperBuilder`, `MappingJackson2HttpMessageConverter`, or `Jackson2JsonEncoder`/`Jackson2JsonDecoder`).
+- **Why it matters**: Spring Boot 4 (`4.2.0` baseline) migrated its default JSON stack to Jackson 3
+  (`tools.jackson.databind.json.JsonMapper` and `JsonMapperBuilderCustomizer`). A standalone `@Bean` returning Jackson 2
+  `com.fasterxml.jackson.databind.ObjectMapper` or `Jackson2ObjectMapperBuilderCustomizer` leaves Spring MVC, WebFlux,
+  `RestClient`, and `WebClient` using the uncustomized Jackson 3 `JsonMapper`.
+- **Not reported**: applications that intentionally define both a primary Jackson 3 `JsonMapper` (or
+  `JsonMapperBuilderCustomizer`) `@Bean` and a secondary legacy `ObjectMapper` `@Bean` for third-party SDKs,
+  `@Deprecated` transitional `@Bean` methods, explicit `spring-boot-jackson2` or converter opt-ins, and non-JSON Jackson
+  2 dataformat mappers such as `XmlMapper`.
+- **Recommendation**: migrate JSON customization to `org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer`
+  or `tools.jackson.databind.json.JsonMapper` (or mark intentional transitional Jackson 2 `@Bean` methods `@Deprecated`
+  alongside the primary `JsonMapper` `@Bean`).
+
 ## Retired rule IDs
 
 These IDs stay reserved and are never reused, so an existing dismissal can never silently hide a different check.
@@ -1069,18 +1114,21 @@ These IDs stay reserved and are never reused, so an existing dismissal can never
 
 ## Audit sources
 
-The 2026 catalog audit verified rule behavior against these primary sources:
+The 2026 catalog audit verified rule behavior against these primary sources (updated for the Spring Boot 4.2.0 / Spring
+Framework 7.1.0 and Kotlin 2.4.20 baselines):
 
-- Spring Framework 7.0.9 source:
-  [`AsyncExecutionAspectSupport`](https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-aop/src/main/java/org/springframework/aop/interceptor/AsyncExecutionAspectSupport.java),
-  [`AutowiredAnnotationBeanPostProcessor`](https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-beans/src/main/java/org/springframework/beans/factory/annotation/AutowiredAnnotationBeanPostProcessor.java),
-  [`CommonAnnotationBeanPostProcessor`](https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-context/src/main/java/org/springframework/context/annotation/CommonAnnotationBeanPostProcessor.java),
-  the [resilience annotations](https://github.com/spring-projects/spring-framework/tree/v7.0.9/spring-context/src/main/java/org/springframework/resilience/annotation),
-  and the [declarative transaction documentation](https://github.com/spring-projects/spring-framework/blob/v7.0.9/framework-docs/modules/ROOT/pages/data-access/transaction/declarative/annotations.adoc).
+- Spring Boot 4.2.0 and Spring Framework 7.1.0 source:
+  [`JacksonAutoConfiguration`](https://docs.spring.io/spring-boot/reference/features/json.html),
+  [`AsyncExecutionAspectSupport`](https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-aop/src/main/java/org/springframework/aop/interceptor/AsyncExecutionAspectSupport.java),
+  [`AutowiredAnnotationBeanPostProcessor`](https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-beans/src/main/java/org/springframework/beans/factory/annotation/AutowiredAnnotationBeanPostProcessor.java),
+  [`CommonAnnotationBeanPostProcessor`](https://github.com/spring-projects/spring-framework/blob/v7.1.0/spring-context/src/main/java/org/springframework/context/annotation/CommonAnnotationBeanPostProcessor.java),
+  the [resilience annotations](https://github.com/spring-projects/spring-framework/tree/v7.1.0/spring-context/src/main/java/org/springframework/resilience/annotation),
+  and the [declarative transaction documentation](https://github.com/spring-projects/spring-framework/blob/v7.1.0/framework-docs/modules/ROOT/pages/data-access/transaction/declarative/annotations.adoc).
 - Quarkus 3.33: the [logging guide](https://github.com/quarkusio/quarkus/blob/3.33.3.3/docs/src/main/asciidoc/logging.adoc),
   the [CDI reference](https://github.com/quarkusio/quarkus/blob/3.33.3.3/docs/src/main/asciidoc/cdi-reference.adoc), and
   Arc's [`Injection`](https://github.com/quarkusio/quarkus/blob/3.33.3.1/independent-projects/arc/processor/src/main/java/io/quarkus/arc/processor/Injection.java).
+- Kotlin 2.4.20 compiler backend (`AddContinuationLowering`).
 - ArchUnit 1.5.0
   [`GeneralCodingRules`](https://github.com/TNG/ArchUnit/blob/v1.5.0/archunit/src/main/java/com/tngtech/archunit/library/GeneralCodingRules.java).
-- OpenJDK [JEP 403](https://openjdk.org/jeps/403), [JEP 471](https://openjdk.org/jeps/471), and
-  [JEP 498](https://openjdk.org/jeps/498).
+- OpenJDK [JEP 403](https://openjdk.org/jeps/403), [JEP 471](https://openjdk.org/jeps/471),
+  [JEP 498](https://openjdk.org/jeps/498), and [JEP 512](https://openjdk.org/jeps/512).

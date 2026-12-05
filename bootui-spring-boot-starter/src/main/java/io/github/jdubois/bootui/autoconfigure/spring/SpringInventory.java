@@ -32,6 +32,7 @@ import org.springframework.beans.factory.support.AbstractAutowireCapableBeanFact
 import org.springframework.beans.factory.support.AbstractBeanDefinition;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.boot.SpringBootVersion;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.env.Environment;
@@ -1300,6 +1301,47 @@ final class SpringInventory {
     private void observeData() {
         // Exact Hikari singleton metadata does not open connections and wins over a stale Environment URL.
         List<Entry> dataSources = typed("javax.sql.DataSource");
+        Class<?> hikariType = presentInBeanLoader("com.zaxxer.hikari.HikariDataSource");
+        if (hikariType != null) {
+            String hikariVersion = resolveHikariVersion(hikariType);
+            if (hikariVersion != null && !hikariVersion.isBlank()) {
+                facts.put(HIKARI_VERSION, hikariVersion.trim());
+            }
+        }
+        if (hikariType == null) {
+            facts.put(HIKARI_DATASOURCE, false);
+        } else if (dataSources.isEmpty()) {
+            if (beanIndexComplete) {
+                facts.put(HIKARI_DATASOURCE, false);
+            }
+        } else {
+            boolean hikariPresent = false;
+            boolean hikariAmbiguous = false;
+            for (Entry entry : dataSources) {
+                if (hikariType.isAssignableFrom(entry.type())) {
+                    hikariPresent = true;
+                    continue;
+                }
+                Object raw = factory.getSingleton(entry.name());
+                Object unwrapped = raw instanceof javax.sql.DataSource ds
+                        ? PhysicalDataSources.physical(ds, SpringInventory::wrappedDataSource)
+                        : raw;
+                if (hikariType.isInstance(unwrapped)) {
+                    hikariPresent = true;
+                } else if (unwrapped == null
+                        && (entry.type().isInterface()
+                                || entry.type() == Object.class
+                                || DelegatingDataSources.isSingleTarget(entry.type())
+                                || (raw instanceof javax.sql.DataSource ds && SpringAopDataSources.isProxy(ds)))) {
+                    hikariAmbiguous = true;
+                }
+            }
+            if (hikariPresent) {
+                facts.put(HIKARI_DATASOURCE, true);
+            } else if (!hikariAmbiguous && beanIndexComplete) {
+                facts.put(HIKARI_DATASOURCE, false);
+            }
+        }
         if (!dataSources.isEmpty()) {
             List<String> inMemory = new ArrayList<>();
             String firstMemoryKind = null;
@@ -1432,6 +1474,10 @@ final class SpringInventory {
      */
     private void observeMigrationModules() {
         facts.put(JAVA_FEATURE_VERSION, Runtime.version().feature());
+        String bootVersion = SpringBootVersion.getVersion();
+        if (bootVersion != null && !bootVersion.isBlank()) {
+            facts.put(SPRING_BOOT_VERSION, bootVersion.trim());
+        }
         facts.put(PROPERTIES_MIGRATOR, present(PROPERTIES_MIGRATOR_LISTENER) != null);
         if (factory.containsBeanDefinition(JACKSON2_AUTOCONFIGURATION_CLASS))
             facts.put(JACKSON2_AUTOCONFIGURATION, true);
@@ -1860,6 +1906,47 @@ final class SpringInventory {
         } catch (ClassNotFoundException | LinkageError ex) {
             return null;
         }
+    }
+
+    private Class<?> presentInBeanLoader(String name) {
+        ClassLoader loader = factory.getBeanClassLoader();
+        try {
+            return ClassUtils.forName(name, loader != null ? loader : SpringInventory.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    static String resolveHikariVersion(Class<?> hikariType) {
+        Package pkg = hikariType.getPackage();
+        if (pkg != null
+                && pkg.getImplementationVersion() != null
+                && !pkg.getImplementationVersion().isBlank()) {
+            return pkg.getImplementationVersion().trim();
+        }
+        var descriptor = hikariType.getModule().getDescriptor();
+        if (descriptor != null && descriptor.rawVersion().isPresent()) {
+            String moduleVersion = descriptor.rawVersion().get().trim();
+            if (!moduleVersion.isEmpty()) return moduleVersion;
+        }
+        ClassLoader loader = hikariType.getClassLoader();
+        if (loader == null) loader = SpringInventory.class.getClassLoader();
+        if (loader != null) {
+            try (var stream = loader.getResourceAsStream("META-INF/maven/com.zaxxer/HikariCP/pom.properties")) {
+                if (stream != null) {
+                    byte[] bounded = stream.readNBytes(8192);
+                    var properties = new java.util.Properties();
+                    properties.load(new java.io.ByteArrayInputStream(bounded));
+                    String pomVersion = properties.getProperty("version");
+                    if (pomVersion != null && !pomVersion.isBlank()) {
+                        return pomVersion.trim();
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException ignored) {
+                // Fall through when Maven descriptor cannot be read.
+            }
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

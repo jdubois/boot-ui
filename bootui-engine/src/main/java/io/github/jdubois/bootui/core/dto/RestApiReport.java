@@ -18,14 +18,45 @@ public record RestApiReport(
         RestApiScanStatusDto scan,
         List<RestApiRuleResultDto> results,
         AdvisorEvidenceDto evidence,
-        AdvisorViolationDetailsDto violationDetails) {
+        AdvisorViolationDetailsDto violationDetails,
+        RestApiExposureDto exposure) {
 
     public RestApiReport {
         evidence = evidence == null ? AdvisorEvidenceDto.unknown() : evidence;
         violationDetails = violationDetails == null ? AdvisorViolationDetailsDto.unknown() : violationDetails;
+        exposure = exposure == null ? RestApiExposureDto.notScanned() : exposure;
         basePackages = DtoCollections.immutableCopy(basePackages);
         severityCounts = DtoCollections.immutableCopy(severityCounts);
         results = DtoCollections.immutableCopy(results);
+    }
+
+    public RestApiReport(
+            boolean localOnly,
+            String disclaimer,
+            List<String> basePackages,
+            int controllersAnalyzed,
+            int handlersAnalyzed,
+            int rulesEvaluated,
+            int violationsFound,
+            List<RestApiSeverityCountDto> severityCounts,
+            RestApiScanStatusDto scan,
+            List<RestApiRuleResultDto> results,
+            AdvisorEvidenceDto evidence,
+            AdvisorViolationDetailsDto violationDetails) {
+        this(
+                localOnly,
+                disclaimer,
+                basePackages,
+                controllersAnalyzed,
+                handlersAnalyzed,
+                rulesEvaluated,
+                violationsFound,
+                severityCounts,
+                scan,
+                results,
+                evidence,
+                violationDetails,
+                null);
     }
 
     public RestApiReport(
@@ -68,6 +99,24 @@ public record RestApiReport(
                 scan,
                 results,
                 evidence,
-                violationDetails);
+                violationDetails,
+                exposure);
+    }
+
+    public RestApiReport withExposure(RestApiExposureDto exposure) {
+        return new RestApiReport(
+                localOnly,
+                disclaimer,
+                basePackages,
+                controllersAnalyzed,
+                handlersAnalyzed,
+                rulesEvaluated,
+                violationsFound,
+                severityCounts,
+                scan,
+                results,
+                evidence,
+                violationDetails,
+                exposure);
     }
 }

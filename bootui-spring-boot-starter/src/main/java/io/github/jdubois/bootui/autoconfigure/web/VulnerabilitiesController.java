@@ -19,6 +19,8 @@ import io.github.jdubois.bootui.spi.BasePackageProvider;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,7 +70,7 @@ public class VulnerabilitiesController {
     private final Supplier<CodeInventoryService> codeInventory;
     private final SingleFlightAction singleFlight = new SingleFlightAction();
 
-    private volatile DependenciesReport lastScanReport;
+    private volatile VulnerabilityScanner.ScanResult lastScan;
 
     @Autowired
     public VulnerabilitiesController(
@@ -109,10 +111,10 @@ public class VulnerabilitiesController {
     }
 
     /** The report as answered: dismissals marked, then runtime reach read now. */
-    private DependenciesReport answer(DependenciesReport report) {
+    private DependenciesReport answer(DependenciesReport report, Map<String, Set<String>> rawAliases) {
         DismissedRulesStore.VulnerabilitySnapshot snapshot = dismissedRules.vulnerabilitySnapshot();
         return VulnerabilityReach.annotate(
-                DependencyReports.applyTriage(report, snapshot.rules(), snapshot.triage()),
+                DependencyReports.applyTriage(report, snapshot.rules(), snapshot.triage(), rawAliases),
                 codeInventory,
                 () -> properties.isPanelEnabled(BootUiPanels.CODE_INVENTORY));
     }
@@ -144,9 +146,9 @@ public class VulnerabilitiesController {
 
     @GetMapping
     public DependenciesReport dependencies() {
-        DependenciesReport cached = this.lastScanReport;
+        VulnerabilityScanner.ScanResult cached = this.lastScan;
         if (cached != null) {
-            return answer(cached);
+            return answer(cached.report(), cached.rawAliases());
         }
         DependencyInventory inventory = dependencyProvider.inventory();
         DependenciesReport report = DependencyReports.report(
@@ -158,31 +160,37 @@ public class VulnerabilitiesController {
                 0,
                 inventory.dependencies(),
                 inventory.coverage());
-        return answer(report);
+        return answer(report, null);
     }
 
     @PostMapping("/scan")
     public DependenciesReport scan() {
         DependencyInventory inventory = dependencyProvider.inventory();
-        DependenciesReport report;
+        VulnerabilityScanner.ScanResult scanResult;
         if (!properties.getVulnerabilities().isOsvEnabled()) {
-            report = DependencyReports.report(
-                    false,
-                    "DISABLED",
-                    "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
-                    null,
-                    0,
-                    0,
-                    inventory.dependencies(),
-                    inventory.coverage());
+            scanResult = new VulnerabilityScanner.ScanResult(
+                    DependencyReports.report(
+                            false,
+                            "DISABLED",
+                            "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
+                            null,
+                            0,
+                            0,
+                            inventory.dependencies(),
+                            inventory.coverage()),
+                    null);
         } else {
-            report =
-                    singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> vulnerabilityScanner.scan(inventory));
+            scanResult = singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> {
+                if (vulnerabilityScanner instanceof OsvVulnerabilityScanner osvScanner) {
+                    return osvScanner.scanWithMetadata(inventory);
+                }
+                return new VulnerabilityScanner.ScanResult(vulnerabilityScanner.scan(inventory), null);
+            });
         }
-        if (!"DISABLED".equals(report.status())) {
-            this.lastScanReport = report;
+        if (!"DISABLED".equals(scanResult.report().status())) {
+            this.lastScan = scanResult;
         }
-        return answer(report);
+        return answer(scanResult.report(), scanResult.rawAliases());
     }
 
     private static JsonNode parseTriage(Resource body) {

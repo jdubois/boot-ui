@@ -86,7 +86,7 @@ class SecurityRulesTests {
         SecurityRuleResultDto result = new FrameOptionsRule().evaluate(singleChain(chain));
 
         assertThat(result.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
-        assertThat(result.severity()).isEqualTo("MEDIUM");
+        assertThat(result.severity()).isEqualTo("LOW");
     }
 
     // --- Spring Security 7 first-party login filters ---------------------------------------
@@ -1194,7 +1194,7 @@ class SecurityRulesTests {
     }
 
     @Test
-    void explicitlyFalseSessionCookieSecureOutsideProductionIsLeftToPentesting() {
+    void explicitlyFalseSessionCookieSecureOutsideProductionFiresAtLow() {
         MockEnvironment environment =
                 new MockEnvironment().withProperty("server.servlet.session.cookie.secure", "false");
         FilterChainModel chain =
@@ -1202,7 +1202,9 @@ class SecurityRulesTests {
 
         SecurityRuleResultDto result = new SessionCookieSecureRule().evaluate(context(List.of(chain), environment));
 
-        assertThat(result.status()).isEqualTo(SecurityRuleSupport.PASS);
+        assertThat(result.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+        assertThat(result.severity()).isEqualTo("LOW");
+        assertThat(result.sampleViolations()).singleElement().asString().contains("explicitly false");
     }
 
     @Test
@@ -1222,6 +1224,7 @@ class SecurityRulesTests {
         SessionCookieSecureRule rule = new SessionCookieSecureRule();
 
         assertThat(rule.evaluate(context(List.of(chain), unset)).status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+        assertThat(rule.evaluate(context(List.of(chain), unset)).severity()).isEqualTo("MEDIUM");
         assertThat(rule.evaluate(context(List.of(chain), explicitFalse)).sampleViolations())
                 .singleElement()
                 .asString()
@@ -1234,7 +1237,7 @@ class SecurityRulesTests {
     // --- SEC-SESSION-004: SameSite=None review ---------------------------------------------
 
     @Test
-    void sameSiteNoneIsReviewedButUnsetLaxAndPentestOwnedCombinationAreNot() {
+    void sameSiteNoneIsLowByDefaultAndMediumWhenPairedWithSecureFalse() {
         FilterChainModel chain =
                 chain("any request", List.of("UsernamePasswordAuthenticationFilter", "AuthorizationFilter"));
         SessionCookieSameSiteRule rule = new SessionCookieSameSiteRule();
@@ -1255,8 +1258,12 @@ class SecurityRulesTests {
         assertThat(none.severity()).isEqualTo("LOW");
         assertThat(unset.status()).isEqualTo(SecurityRuleSupport.PASS);
         assertThat(lax.status()).isEqualTo(SecurityRuleSupport.PASS);
-        // None with secure=false is the Pentesting advisor's PT-A02-006.
-        assertThat(noneWithoutSecure.status()).isEqualTo(SecurityRuleSupport.PASS);
+        assertThat(noneWithoutSecure.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+        assertThat(noneWithoutSecure.severity()).isEqualTo("MEDIUM");
+        assertThat(noneWithoutSecure.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("secure=false");
     }
 
     // --- SEC-AUTH-008: hideUserNotFoundExceptions should stay enabled -----------------------
@@ -1597,11 +1604,71 @@ class SecurityRulesTests {
         assertThat(result.severity()).isEqualTo("HIGH");
         assertThat(result.sampleViolations())
                 .containsExactlyInAnyOrder(
+                        "spring.security.oauth2.client.provider.corp.issuer-uri uses plain HTTP.",
                         "spring.security.oauth2.client.provider.corp.token-uri uses plain HTTP.",
                         "spring.security.oauth2.client.provider.corp.userInfoUri uses plain HTTP.",
                         "spring.security.oauth2.client.provider.selfnamed.jwk-set-uri uses plain HTTP.");
-        assertThat(String.join(" ", result.sampleViolations()))
-                .doesNotContain("idp.example.com", "issuer-uri", "unused");
+        assertThat(String.join(" ", result.sampleViolations())).doesNotContain("idp.example.com", "unused");
+    }
+
+    @Test
+    void actuatorObservationAcceptsRelaxedAccessAndEnabledBindings() {
+        for (String readOnlySpelling : List.of("readonly", "read-only", "read_only", "READONLY", "ReadOnly")) {
+            MockEnvironment env = new MockEnvironment()
+                    .withProperty("management.endpoints.web.exposure.include", "shutdown,heapdump")
+                    .withProperty("management.endpoint.shutdown.access", readOnlySpelling)
+                    .withProperty("management.endpoint.heapdump.access", readOnlySpelling);
+            SecurityActuatorObservation.Snapshot snapshot = SecurityActuatorObservation.observe(env);
+            assertThat(snapshot.complete()).as(readOnlySpelling).isTrue();
+            assertThat(snapshot.errors()).as(readOnlySpelling).isEmpty();
+            assertThat(snapshot.exposed("heapdump")).as(readOnlySpelling).isTrue();
+            assertThat(snapshot.exposed("shutdown")).as(readOnlySpelling).isFalse();
+        }
+
+        for (String enabledTrue : List.of("true", "on", "yes", "1", "ON")) {
+            MockEnvironment env = new MockEnvironment()
+                    .withProperty("management.endpoints.web.exposure.include", "shutdown")
+                    .withProperty("management.endpoint.shutdown.enabled", enabledTrue);
+            SecurityActuatorObservation.Snapshot snapshot = SecurityActuatorObservation.observe(env);
+            assertThat(snapshot.complete()).as(enabledTrue).isTrue();
+            assertThat(snapshot.exposed("shutdown")).as(enabledTrue).isTrue();
+        }
+
+        for (String enabledFalse : List.of("false", "off", "no", "0", "OFF")) {
+            MockEnvironment env = new MockEnvironment()
+                    .withProperty("management.endpoints.web.exposure.include", "env")
+                    .withProperty("management.endpoint.env.enabled", enabledFalse);
+            SecurityActuatorObservation.Snapshot snapshot = SecurityActuatorObservation.observe(env);
+            assertThat(snapshot.complete()).as(enabledFalse).isTrue();
+            assertThat(snapshot.exposed("env")).as(enabledFalse).isFalse();
+        }
+    }
+
+    @Test
+    void forwardedHeadersProxyTrustRuleReviewsStrategiesAndEscalatesAllIpPatterns() {
+        ForwardedHeadersProxyTrustRule rule = new ForwardedHeadersProxyTrustRule();
+        assertThat(rule.evaluate(context(new MockEnvironment())).status()).isEqualTo(SecurityRuleSupport.PASS);
+
+        for (Map<String, String> lowCase : List.of(
+                Map.of("server.request.header.forwarded.strategy", "web-server"),
+                Map.of("server.request.header.forwarded.strategy", "framework"),
+                Map.of("server.forward-headers-strategy", "native"),
+                Map.of("server.forward-headers-strategy", "FRAMEWORK"))) {
+            MockEnvironment env = new MockEnvironment();
+            lowCase.forEach(env::setProperty);
+            SecurityRuleResultDto low = rule.evaluate(context(env));
+            assertThat(low.status()).as(lowCase.toString()).isEqualTo(SecurityRuleSupport.VIOLATION);
+            assertThat(low.severity()).as(lowCase.toString()).isEqualTo("LOW");
+        }
+
+        for (String allIpPattern : List.of(".*", "0.0.0.0/0", "*")) {
+            MockEnvironment env = new MockEnvironment()
+                    .withProperty("server.request.header.forwarded.strategy", "web-server")
+                    .withProperty("server.tomcat.remoteip.internal-proxies", allIpPattern);
+            SecurityRuleResultDto medium = rule.evaluate(context(env));
+            assertThat(medium.status()).as(allIpPattern).isEqualTo(SecurityRuleSupport.VIOLATION);
+            assertThat(medium.severity()).as(allIpPattern).isEqualTo("MEDIUM");
+        }
     }
 
     @Test

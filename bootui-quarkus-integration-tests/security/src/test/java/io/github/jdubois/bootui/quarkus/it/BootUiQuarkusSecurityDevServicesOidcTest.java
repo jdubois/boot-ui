@@ -48,6 +48,7 @@ class BootUiQuarkusSecurityDevServicesOidcTest {
             "QS-OIDC-003",
             "QS-OIDC-004",
             "QS-OIDC-005",
+            "QS-OIDC-007",
             "QS-DEV-001",
             "QS-TLS-004",
             "QS-TLS-005");

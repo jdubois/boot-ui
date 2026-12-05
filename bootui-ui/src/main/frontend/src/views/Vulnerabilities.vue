@@ -26,6 +26,16 @@ const triageSaving = ref(false)
 const triageAnnouncement = ref('')
 let triageTrigger = null
 
+const vexExplanation =
+  'VEX (Vulnerability Exploitability eXchange) describes whether a known vulnerability affects a product and why.'
+
+/** @param {KeyboardEvent} event */
+function closeVexHelp(event) {
+  if (event.currentTarget instanceof HTMLDetailsElement) {
+    event.currentTarget.open = false
+  }
+}
+
 const triageStates = [
   {value: 'NOT_AFFECTED', label: 'Not affected'},
   {value: 'FALSE_POSITIVE', label: 'False positive'},
@@ -438,6 +448,21 @@ function formatScore(score) {
   return score != null ? score.toFixed(1) : null
 }
 
+function cvssVersionText(vulnerability) {
+  if (formatScore(vulnerability.score) == null) return null
+  const version = typeof vulnerability.cvssVersion === 'string' ? vulnerability.cvssVersion.trim() : ''
+  return version ? `CVSS v${version}` : null
+}
+
+function cvssTooltip(vulnerability) {
+  const score = formatScore(vulnerability.score)
+  const versionLabel = cvssVersionText(vulnerability)
+  if (!score || !versionLabel) return undefined
+  return versionLabel === 'CVSS v4.0'
+    ? `Scored from ${versionLabel} vector (${score}).`
+    : `Scored from ${versionLabel} Base vector (${score}).`
+}
+
 function formatEpssPercent(score) {
   return score != null ? `${(score * 100).toFixed(1)}%` : null
 }
@@ -783,10 +808,19 @@ onMounted(loadDependencies)
                       class="mb-2"
                     >
                       <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span :class="severityClass(vulnerability.severity)" class="badge">
+                        <span
+                          :class="severityClass(vulnerability.severity)"
+                          :title="cvssTooltip(vulnerability)"
+                          class="badge"
+                        >
                           {{ vulnerability.severity
                           }}<template v-if="formatScore(vulnerability.score)">
-                            · {{ formatScore(vulnerability.score) }}</template
+                            · <span class="cvss-score">{{ formatScore(vulnerability.score) }}</span><span
+                              v-if="cvssVersionText(vulnerability)"
+                              class="cvss-version"
+                            >
+                              · {{ cvssVersionText(vulnerability) }}</span
+                            ></template
                           >
                         </span>
                         <span
@@ -907,19 +941,25 @@ onMounted(loadDependencies)
                               </option>
                             </select>
                           </label>
-                          <label v-if="triageEditor.state === 'NOT_AFFECTED'" class="form-label small fw-semibold mb-1">
-                            VEX justification
-                            <select v-model="triageEditor.justification" class="form-select form-select-sm" required>
-                              <option value="" disabled>Choose a justification</option>
-                              <option
-                                v-for="justification in triageJustifications"
-                                :key="justification.value"
-                                :value="justification.value"
-                              >
-                                {{ justification.label }} ({{ justification.value }})
-                              </option>
-                            </select>
-                          </label>
+                          <template v-if="triageEditor.state === 'NOT_AFFECTED'">
+                            <label class="form-label small fw-semibold mb-1">
+                              <abbr :title="vexExplanation">VEX</abbr> justification
+                              <select v-model="triageEditor.justification" class="form-select form-select-sm" required>
+                                <option value="" disabled>Choose a justification</option>
+                                <option
+                                  v-for="justification in triageJustifications"
+                                  :key="justification.value"
+                                  :value="justification.value"
+                                >
+                                  {{ justification.label }} ({{ justification.value }})
+                                </option>
+                              </select>
+                            </label>
+                            <details class="vex-explanation small mb-2" @keydown.esc.stop="closeVexHelp">
+                              <summary>What is VEX?</summary>
+                              <p class="text-muted mb-0">{{ vexExplanation }}</p>
+                            </details>
+                          </template>
                           <p
                             v-if="
                               triageEditor.state === 'NOT_AFFECTED' &&
@@ -1032,6 +1072,15 @@ onMounted(loadDependencies)
 .triage-editor select,
 .triage-editor textarea {
   max-width: 100%;
+}
+
+.cvss-score,
+.cvss-version {
+  font-family: var(--bs-font-monospace);
+}
+
+.cvss-version {
+  font-weight: 500;
 }
 
 .unassessed-candidates {
