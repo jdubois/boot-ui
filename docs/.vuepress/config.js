@@ -47,11 +47,12 @@ export default defineUserConfig({
       }
     }
   }),
-  // The classic theme renders home feature cards as plain divs, so swap in a version that can
-  // link each card to the page it describes.
+  // Keep the theme's routing and documentation shell while providing the BootUI home page.
   alias: {
+    '@theme/VPHomeHero.vue': path.resolve(configDir, './components/HomeHero.vue'),
     '@theme/VPHomeFeatures.vue': path.resolve(configDir, './components/HomeFeatures.vue'),
-    '@theme/VPHomeFooter.vue': path.resolve(configDir, './components/HomeFooter.vue')
+    '@theme/VPHomeFooter.vue': path.resolve(configDir, './components/HomeFooter.vue'),
+    '@theme/VPToggleSidebarButton.vue': path.resolve(configDir, './components/ToggleSidebarButton.vue')
   },
   plugins: [
     cleanDocsPermalinksPlugin(),
@@ -83,7 +84,7 @@ export default defineUserConfig({
     editLink: false,
     lastUpdated: false,
     contributors: false,
-    logo: null,
+    logo: '/favicon.svg',
     navbar: [
       {text: 'Try it', link: toDocLink('TRY-SAMPLE-APP.md')},
       {text: 'Setup', link: toDocLink('SETUP.md')},

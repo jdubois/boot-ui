@@ -12,6 +12,7 @@ const captionsSrc = withBase('/videos/bootui-showcase.en.vtt')
 
 const section = ref(null)
 const player = ref(null)
+const playbackError = ref('')
 
 function watchVideo(event) {
   if (!(event.target instanceof Element)) return
@@ -21,7 +22,9 @@ function watchVideo(event) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   section.value.scrollIntoView({behavior: reduceMotion ? 'auto' : 'smooth', block: 'center'})
   player.value.focus({preventScroll: true})
-  player.value.play().catch(() => {})
+  player.value.play().catch(() => {
+    playbackError.value = 'The video could not start. Use the player controls to try again.'
+  })
 }
 
 onMounted(() => document.addEventListener('click', watchVideo))
@@ -30,7 +33,13 @@ onBeforeUnmount(() => document.removeEventListener('click', watchVideo))
 
 <template>
   <section :id="ANCHOR" ref="section" class="bootui-showcase-video" aria-labelledby="bootui-showcase-video-title">
-    <h2 id="bootui-showcase-video-title" class="bootui-showcase-video-title">See BootUI in under five minutes</h2>
+    <div>
+      <h2 id="bootui-showcase-video-title" class="bootui-showcase-video-title">See BootUI in under five minutes</h2>
+      <p id="bootui-showcase-video-caption" class="bootui-showcase-video-caption">
+        The Spring Boot sample app from start-up to fix: advisors, Live Activity, runtime panels, the Java agent's deep
+        visibility into your code, and an AI agent verifying its change over MCP.
+      </p>
+    </div>
     <div class="bootui-showcase-video-frame">
       <video
         ref="player"
@@ -42,37 +51,43 @@ onBeforeUnmount(() => document.removeEventListener('click', watchVideo))
         height="1080"
         :poster="posterSrc"
         aria-describedby="bootui-showcase-video-caption"
+        @play="playbackError = ''"
       >
         <source :src="videoSrc" type="video/mp4" />
         <track kind="captions" srclang="en" label="English" :src="captionsSrc" default />
         <a :href="videoSrc">Download the BootUI showcase video (MP4)</a>
       </video>
+      <p v-if="playbackError" class="bootui-showcase-video-error" role="status">{{ playbackError }}</p>
     </div>
-    <p id="bootui-showcase-video-caption" class="bootui-showcase-video-caption">
-      The Spring Boot sample app from start-up to fix: advisors, Live Activity, runtime panels, the Java agent's
-      deep visibility into your code, and an AI agent verifying its change over MCP.
-    </p>
   </section>
 </template>
 
 <style scoped>
 .bootui-showcase-video {
+  display: grid;
   width: 100%;
-  margin: 2.5rem 0;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  align-items: start;
+  gap: 3.5rem;
+  padding: 4.375rem 0;
+  border-top: 1px solid var(--bootui-border);
+  scroll-margin-top: calc(var(--navbar-height) + 1rem);
 }
 
 .bootui-showcase-video-title {
-  margin: 0 0 1rem;
+  margin: 0 0 0.875rem;
   padding: 0;
   border: 0;
-  text-align: center;
+  color: var(--bootui-text);
+  font-size: 1.75rem;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
 }
 
 .bootui-showcase-video-frame {
   overflow: hidden;
   border: 1px solid var(--bootui-border);
-  border-radius: 1.1rem;
-  box-shadow: var(--bootui-shadow-md);
+  border-radius: 0.5rem;
   background: var(--bootui-surface);
 }
 
@@ -85,9 +100,23 @@ onBeforeUnmount(() => document.removeEventListener('click', watchVideo))
 }
 
 .bootui-showcase-video-caption {
-  margin: 0.75rem 0 0;
-  text-align: center;
+  margin: 0;
   color: var(--bootui-text-muted);
-  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.bootui-showcase-video-error {
+  margin: 0;
+  padding: 0.75rem;
+  color: var(--bootui-text);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 719px) {
+  .bootui-showcase-video {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    padding: 3rem 0;
+  }
 }
 </style>

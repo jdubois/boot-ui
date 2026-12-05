@@ -1,16 +1,16 @@
 ---
 home: true
-heroText: BootUI
-tagline: A local-only developer console for Spring Boot and Quarkus applications.
+heroText: Understand your Java application easily.
+tagline: BootUI is a local-only developer console for Spring Boot and Quarkus applications. Explore your running app, investigate its behavior, and find what needs attention.
 actions:
-  - text: Explore features
-    link: /features
+  - text: Set up BootUI
+    link: /setup
     type: primary
   - text: Watch the video
     link: '#showcase-video'
     type: secondary
-  - text: Set up BootUI
-    link: /setup
+  - text: Try the sample app
+    link: /try-sample-app
     type: secondary
 features:
   - title: Runtime observability
