@@ -89,6 +89,7 @@ import io.github.jdubois.bootui.engine.quarkusapp.QuarkusAppScanner;
 import io.github.jdubois.bootui.engine.quarkussecurity.QuarkusSecurityScanner;
 import io.github.jdubois.bootui.engine.rabbit.RabbitActivityRecorder;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
+import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.retention.TieredCaptureBuffer;
@@ -1274,6 +1275,11 @@ public class BootUiEngineProducer {
         RestApiScanner scanner =
                 RestApiScanner.usingClasspath(basePackages::basePackages, () -> MP_OPENAPI_PRESENT, Clock.systemUTC());
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
+        scanner.setActionVocabulary(() -> RestApiActionVocabulary.of(
+                config.getOptionalValues("bootui.rest-api.naming.extra-action-words", String.class)
+                        .orElse(List.of()),
+                config.getOptionalValues("bootui.rest-api.naming.ignored-words", String.class)
+                        .orElse(List.of())));
         scanner.setExposureService(new io.github.jdubois.bootui.engine.restapi.RestApiExposureService(
                 () -> mappings.isResolvable() ? mappings.get() : null,
                 new io.github.jdubois.bootui.quarkus.restapi.QuarkusApiExposureProvider(config),
