@@ -71,11 +71,10 @@ class RestApiRulesTests {
     }
 
     @Test
-    void responseRulesFlagCreationAndRetireScalarReads() {
+    void responseRulesFlagCreationWithoutDeclaredStatus() {
         RestApiContext context = context(false, FIXTURES);
 
         assertThat(status(new CreationReturns201Rule(), context)).isEqualTo("VIOLATION");
-        assertThat(status(new ReadEndpointsReturnRepresentationRule(), context)).isEqualTo("SKIPPED");
     }
 
     @Test
@@ -101,20 +100,22 @@ class RestApiRulesTests {
     }
 
     @Test
-    void versioningRulesFlagWildcardAndMissingVersion() {
+    void versioningRulesFlagWildcardAndUnevenVersioningOnly() {
         assertThat(status(new NoWildcardMediaTypesRule(), context(false, FIXTURES)))
                 .isEqualTo("VIOLATION");
         // The full fixtures mix versioned (/api/v1) and unversioned controllers, so the
-        // consistent-strategy rule reports the inconsistency.
+        // uneven-versioning rule reports the inconsistency.
         assertThat(status(new ApiIsVersionedRule(), context(false, FIXTURES))).isEqualTo("VIOLATION");
-        // The bad controller alone has no version signal at all.
-        assertThat(status(new ApiIsVersionedRule(), context(false, BAD))).isEqualTo("VIOLATION");
+        // An API that intentionally uses zero version signals everywhere is not flagged.
+        assertThat(status(new ApiIsVersionedRule(), context(false, BAD))).isEqualTo("PASS");
         // The good controller alone applies /api/v1 consistently.
         assertThat(status(new ApiIsVersionedRule(), context(false, GOOD))).isEqualTo("PASS");
     }
 
     @Test
     void versioningRulePassesWhenGlobalVersioningIsConfigured() {
+        assertThat(status(new ApiIsVersionedRule(), context(false, true, FIXTURES)))
+                .isEqualTo("PASS");
         assertThat(status(new ApiIsVersionedRule(), context(false, true, BAD))).isEqualTo("PASS");
     }
 
@@ -126,18 +127,6 @@ class RestApiRulesTests {
         // The bad controller alone has no @ControllerAdvice.
         assertThat(status(new CentralizedExceptionHandlingRule(), context(false, BAD)))
                 .isEqualTo("VIOLATION");
-    }
-
-    @Test
-    void documentationRulesAreRetiredRegardlessOfOpenApiPresence() {
-        assertThat(status(new EndpointsAreDocumentedRule(), context(false, FIXTURES)))
-                .isEqualTo("SKIPPED");
-        assertThat(status(new ControllersAreTaggedRule(), context(false, FIXTURES)))
-                .isEqualTo("SKIPPED");
-        assertThat(status(new EndpointsAreDocumentedRule(), context(true, FIXTURES)))
-                .isEqualTo("SKIPPED");
-        assertThat(status(new ControllersAreTaggedRule(), context(true, FIXTURES)))
-                .isEqualTo("SKIPPED");
     }
 
     @Test
@@ -163,8 +152,6 @@ class RestApiRulesTests {
         assertThat(status(new ResponseStatusIgnoredWithResponseEntityRule(), context))
                 .isEqualTo("PASS");
         assertThat(status(new OptionalPrimitiveRequestParamRule(), context)).isEqualTo("PASS");
-        assertThat(status(new MutatingEndpointsDeclareMediaTypesRule(), context))
-                .isEqualTo("SKIPPED");
         assertThat(status(new PatchUsesPatchMediaTypeRule(), context)).isEqualTo("PASS");
         assertThat(status(new ExceptionHandlersSetErrorStatusRule(), context)).isEqualTo("PASS");
     }
@@ -195,11 +182,9 @@ class RestApiRulesTests {
     }
 
     @Test
-    void versioningEdgeRulesRetireMissingConsumesAndEvaluatePatchMediaType() {
+    void versioningEdgeRulesEvaluatePatchMediaType() {
         RestApiContext context = context(false, EDGE);
 
-        assertThat(status(new MutatingEndpointsDeclareMediaTypesRule(), context))
-                .isEqualTo("SKIPPED");
         RestApiRuleResultDto patchResult = new PatchUsesPatchMediaTypeRule().evaluate(context);
         assertThat(patchResult.status()).isEqualTo("PASS");
     }
@@ -209,26 +194,6 @@ class RestApiRulesTests {
         RestApiContext context = context(false, EDGE);
 
         assertThat(status(new ExceptionHandlersSetErrorStatusRule(), context)).isEqualTo("VIOLATION");
-    }
-
-    @Test
-    void phase2RulesAreRetiredOnBadPhase2Controller() {
-        RestApiContext context = context(false, PHASE2_BAD);
-
-        assertThat(status(new MutatingItemMethodsTargetResourceRule(), context)).isEqualTo("SKIPPED");
-        assertThat(status(new CreatedResponsesExposeLocationRule(), context)).isEqualTo("SKIPPED");
-        assertThat(status(new ResponseProducingEndpointsDeclareProducesRule(), context))
-                .isEqualTo("SKIPPED");
-    }
-
-    @Test
-    void phase2RulesAreRetiredOnCleanPhase2Controller() {
-        RestApiContext context = context(false, PHASE2_GOOD);
-
-        assertThat(status(new MutatingItemMethodsTargetResourceRule(), context)).isEqualTo("SKIPPED");
-        assertThat(status(new CreatedResponsesExposeLocationRule(), context)).isEqualTo("SKIPPED");
-        assertThat(status(new ResponseProducingEndpointsDeclareProducesRule(), context))
-                .isEqualTo("SKIPPED");
     }
 
     @Test
@@ -269,7 +234,6 @@ class RestApiRulesTests {
         assertThat(status(new DuplicatePathVariableTokenRule(), context)).isEqualTo("VIOLATION");
         assertThat(status(new CatchAllPatternRule(), context)).isEqualTo("VIOLATION");
         assertThat(status(new DeepResourceNestingRule(), context)).isEqualTo("VIOLATION");
-        assertThat(status(new FormatSuffixInPathRule(), context)).isEqualTo("SKIPPED");
         assertThat(status(new UnboundedMapRequestParamRule(), context)).isEqualTo("VIOLATION");
         assertThat(status(new LegacyDateInDtoRule(), context)).isEqualTo("VIOLATION");
     }
@@ -281,7 +245,6 @@ class RestApiRulesTests {
         assertThat(status(new DuplicatePathVariableTokenRule(), context)).isEqualTo("PASS");
         assertThat(status(new CatchAllPatternRule(), context)).isEqualTo("PASS");
         assertThat(status(new DeepResourceNestingRule(), context)).isEqualTo("PASS");
-        assertThat(status(new FormatSuffixInPathRule(), context)).isEqualTo("SKIPPED");
         assertThat(status(new UnboundedMapRequestParamRule(), context)).isEqualTo("PASS");
     }
 
@@ -355,24 +318,6 @@ class RestApiRulesTests {
     }
 
     @Test
-    void name002IsRetired() {
-        RestApiContext context = context(false, PHASE3_GOOD);
-
-        assertThat(status(new CollectionsUsePluralNounsRule(), context)).isEqualTo("SKIPPED");
-    }
-
-    @Test
-    void deprecatedEndpointRuleIsRetiredRegardlessOfOpenApiPresence() {
-        RestApiRule rule = new DeprecatedEndpointsSignalDeprecationRule();
-
-        assertThat(status(rule, context(false, NEWRULES_DEPRECATION))).isEqualTo("SKIPPED");
-
-        RestApiRuleResultDto result = rule.evaluate(context(true, NEWRULES_DEPRECATION));
-        assertThat(result.status()).isEqualTo("SKIPPED");
-        assertThat(result.violationCount()).isZero();
-    }
-
-    @Test
     void retryAfterRuleFlagsThrottlingResponsesFromHandlersAndExceptionHandlers() {
         // Part 2 #3: 429/503 responses should advertise Retry-After (RFC 9110 §10.2.3); this is a weak,
         // advisory signal, so it only checks statically-visible response-status mappings.
@@ -443,15 +388,18 @@ class RestApiRulesTests {
 
         assertThat(status(new NoDuplicateRouteMappingsRule(), context)).isEqualTo("PASS");
         assertThat(status(new PathSegmentsAreKebabCaseRule(), context)).isEqualTo("PASS");
-        assertThat(status(new CreatedResponsesExposeLocationRule(), context)).isEqualTo("SKIPPED");
         assertThat(status(new ExceptionHandlersSetErrorStatusRule(), context)).isEqualTo("PASS");
     }
 
     @Test
-    void classLevelBasePathRuleIsRetired() {
-        RestApiRuleResultDto result = new PreferClassLevelBasePathRule().evaluate(context(false, SPEC_FIRST));
-
-        assertThat(result.status()).isEqualTo("SKIPPED");
-        assertThat(result.violationCount()).isZero();
+    void specFirstAndDeprecationFixturesDoNotEmitRetiredRuleIds() {
+        for (String pkg : List.of(SPEC_FIRST, NEWRULES_DEPRECATION)) {
+            RestApiContext context = context(true, pkg);
+            for (RestApiRule rule : RestApiRuleRegistry.activeRules()) {
+                assertThat(RestApiRuleRegistry.RETIRED_RULE_IDS)
+                        .doesNotContain(rule.definition().id());
+                assertThat(rule.evaluate(context).status()).isNotEqualTo("ERROR");
+            }
+        }
     }
 }

@@ -28,13 +28,14 @@ final class PoolUnlimitedLifetimeRule extends AbstractDriverRule {
                                 + " infrastructure in between imposes (a firewall or load balancer idle timeout, a"
                                 + " server-side connection limit), which BootUI cannot see from here. It stays quiet"
                                 + " when DB-POOL-001 reports the datasource, because that finding already includes"
-                                + " this setting. Agroal's maximum lifetime is 0 unless configured, and it has"
-                                + " background validation that is not observable here, so on Agroal this is a review"
-                                + " prompt.",
+                                + " this setting. Agroal's maximum lifetime is 0 unless quarkus.datasource.jdbc.max-lifetime"
+                                + " is configured, and quarkus.datasource.jdbc.idle-removal-interval only retires idle"
+                                + " connections, not continuously borrowed ones.",
                         "Set a maximum lifetime well below the shortest connection limit on the path to the database"
                                 + " (HikariCP's default is 30 minutes; in Quarkus,"
-                                + " quarkus.datasource.jdbc.max-lifetime), or keep it unlimited deliberately and rely"
-                                + " on keepalive or validation, then dismiss this finding.",
+                                + " quarkus.datasource.jdbc.max-lifetime, since idle-removal-interval only evicts idle"
+                                + " connections and never retires continuously borrowed ones), or keep it unlimited"
+                                + " deliberately and rely on keepalive or validation, then dismiss this finding.",
                         "https://github.com/brettwooldridge/HikariCP#gear-configuration-knobs-baby"),
                 "No PostgreSQL, MySQL or MariaDB datasource was detected.");
     }
@@ -71,8 +72,8 @@ final class PoolUnlimitedLifetimeRule extends AbstractDriverRule {
             }
         }
         String unit = PoolServerCompatibility.agroal(pool.value())
-                ? "maxLifetime is 0 (unlimited, the Agroal default unless quarkus.datasource.jdbc.max-lifetime is set),"
-                        + " so a connection is never retired for age."
+                ? "maxLifetime is 0 (the Agroal default unless quarkus.datasource.jdbc.max-lifetime is set;"
+                        + " idle-removal-interval retires idle connections only), so connections are never retired for age."
                 : "maxLifetime is 0 (unlimited), so a connection is never retired for age.";
         findings.add(
                 "Datasource `" + schema.dataSourceName() + "`: " + unit + " Evidence: effective.",

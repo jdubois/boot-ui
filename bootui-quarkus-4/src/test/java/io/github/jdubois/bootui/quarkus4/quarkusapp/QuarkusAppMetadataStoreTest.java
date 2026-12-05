@@ -20,17 +20,47 @@ class QuarkusAppMetadataStoreTest {
 
     @Test
     void roundTripsAllDeclarationsAndCapabilitiesInDeterministicOrder() {
-        QuarkusAppMetadata first = metadata(
+        QuarkusAppMetadata first = new QuarkusAppMetadata(
+                true,
+                2,
+                3,
+                4,
+                5,
+                6,
+                true,
+                true,
+                true,
                 List.of(
                         new SharedField("sample.Z", "state", "SINGLETON", true),
                         new SharedField("sample.R", "state", "NORMAL", true),
                         new SharedField("sample.A", "state", "APPLICATION", false)),
                 List.of("sample.Z#call()", "sample.A#call()"),
                 List.of(new RestClient("sample.Z", "z"), new RestClient("sample.A", "a")),
-                List.of(new QuarkusAppEvidenceProblem("QA-PERF-002", QuarkusAppMetadataStore.UNRESOLVED)));
-        QuarkusAppMetadata second = metadata(
-                reversed(first.sharedFields()), reversed(first.synchronizedVirtualThreadMethods()),
-                reversed(first.restClients()), first.problems());
+                List.of(new QuarkusAppEvidenceProblem("QA-PERF-002", QuarkusAppMetadataStore.UNRESOLVED)),
+                List.of("sample.ZBean", "sample.ABean"),
+                List.of("ZDefault", "ADefault"),
+                List.of("sample.Z#reactiveVt()", "sample.A#reactiveVt()"),
+                List.of("sample.Z#vt()", "sample.A#vt()"),
+                List.of("sample.Z#txEventLoop()", "sample.A#txEventLoop()"));
+        QuarkusAppMetadata second = new QuarkusAppMetadata(
+                true,
+                2,
+                3,
+                4,
+                5,
+                6,
+                true,
+                true,
+                true,
+                reversed(first.sharedFields()),
+                reversed(first.synchronizedVirtualThreadMethods()),
+                reversed(first.restClients()),
+                first.problems(),
+                reversed(first.unproxyableNormalScopedBeans()),
+                reversed(first.defaultPackageBeans()),
+                reversed(first.reactiveVirtualThreadMethods()),
+                reversed(first.virtualThreadMethods()),
+                reversed(first.transactionalEventLoopMethods()));
 
         byte[] encoded = QuarkusAppMetadataStore.encode(first);
         QuarkusAppMetadata result = QuarkusAppMetadataStore.decode(encoded);
@@ -49,6 +79,8 @@ class QuarkusAppMetadataStoreTest {
         assertThat(result.synchronizedVirtualThreadMethods())
                 .containsExactlyElementsOf(second.synchronizedVirtualThreadMethods());
         assertThat(result.restClients()).containsExactlyElementsOf(second.restClients());
+        assertThat(result.transactionalEventLoopMethods())
+                .containsExactlyElementsOf(second.transactionalEventLoopMethods());
         assertThat(result.problems()).isEqualTo(first.problems());
     }
 
@@ -237,7 +269,7 @@ class QuarkusAppMetadataStoreTest {
         assertThat(result.available()).isFalse();
         assertThat(result.sharedFields()).isEmpty();
         assertThat(result.problems())
-                .hasSize(9)
+                .hasSize(10)
                 .allMatch(problem -> problem.message().equals(QuarkusAppMetadataStore.INVALID_RESOURCE));
     }
 }

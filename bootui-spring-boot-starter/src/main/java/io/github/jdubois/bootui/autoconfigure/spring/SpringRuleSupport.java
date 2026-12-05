@@ -53,10 +53,18 @@ final class SpringRuleSupport {
 
     static SpringRuleResultDto violation(
             SpringRuleDefinition definition, List<String> details, AdvisorViolationCollector collector) {
+        return violation(definition, null, details, collector);
+    }
+
+    static SpringRuleResultDto violation(
+            SpringRuleDefinition definition,
+            String severityOverride,
+            List<String> details,
+            AdvisorViolationCollector collector) {
         if (collector != null) {
             collector.record(definition.id(), details.size(), details, SpringRuleSupport::detail);
         }
-        return violation(definition, details);
+        return violation(definition, severityOverride, details);
     }
 
     static SpringRuleResultDto result(

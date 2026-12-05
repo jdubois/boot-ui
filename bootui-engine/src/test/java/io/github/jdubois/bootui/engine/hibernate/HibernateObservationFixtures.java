@@ -41,7 +41,26 @@ final class HibernateObservationFixtures {
                 false,
                 "postgresql".equals(declarations.firstProperty("bootui.test.dialect")),
                 bool(declarations, "hibernate.connection.provider_disables_autocommit", false),
-                transactionMode(declarations));
+                transactionMode(declarations),
+                !"mysql".equals(declarations.firstProperty("bootui.test.dialect")),
+                explicitStandardDialect(declarations));
+    }
+
+    private static boolean explicitStandardDialect(HibernateContext declarations) {
+        String metadataAccess = declarations.firstProperty(
+                "spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access",
+                "hibernate.boot.allow_jdbc_metadata_access",
+                "spring.jpa.properties.hibernate.temp.use_jdbc_metadata_defaults",
+                "hibernate.temp.use_jdbc_metadata_defaults");
+        if (HibernateRuleModelSupport.isMetadataAccessDisabled(metadataAccess)) {
+            return false;
+        }
+        String dialect = declarations.firstProperty(
+                "spring.jpa.database-platform",
+                "spring.jpa.properties.hibernate.dialect",
+                "hibernate.dialect",
+                "jakarta.persistence.jdbc.dialect");
+        return HibernateRuleModelSupport.isBuiltInHibernateDialect(dialect);
     }
 
     private static HibernateFactorySettings.TransactionMode transactionMode(HibernateContext declarations) {

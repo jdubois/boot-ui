@@ -6,10 +6,11 @@ import java.sql.Types;
 import java.util.Locale;
 
 /**
- * Compares the longest constant name of an explicit {@code @Enumerated(EnumType.STRING)} attribute (without
- * {@code @EnumeratedValue}, converters, or native column definitions) against the bounded length of its
- * physical {@code VARCHAR}/{@code CHAR} column. Unlike {@code DB-HIB-004}, this catches enum constants that
- * exceed a physical column even when {@code @Column(length)} was left at the JPA default of 255.
+ * Compares the longest persisted string of an explicit {@code @Enumerated(EnumType.STRING)} attribute or a Jakarta
+ * Persistence 3.2 {@code String} {@code @EnumeratedValue} enum (without converters or native column definitions)
+ * against the bounded length of its physical {@code VARCHAR}/{@code CHAR} column. Unlike {@code DB-HIB-004}, this
+ * catches enum constants that exceed a physical column even when {@code @Column(length)} was left at the JPA default
+ * of 255.
  */
 final class HibernateEnumValueLengthMismatchRule extends AbstractHibernateCrossReferenceRule {
 
@@ -19,11 +20,13 @@ final class HibernateEnumValueLengthMismatchRule extends AbstractHibernateCrossR
                 "Enum constant name exceeds observed character column length",
                 DatabaseAdvisorCategory.HIBERNATE_MAPPING,
                 DatabaseAdvisorRuleSupport.HIGH,
-                "Compares the longest constant name of an explicit @Enumerated(EnumType.STRING) attribute against "
-                        + "bounded physical VARCHAR/CHAR column lengths. Enums with @EnumeratedValue, converters, "
-                        + "native ENUM/SET columns and unbounded text columns are excluded.",
-                "Widen the physical character column so every enum constant name fits, or shorten/convert the enum "
-                        + "representation. Persisting an enum constant longer than the column fails or truncates at runtime.",
+                "Compares the longest constant name of an explicit @Enumerated(EnumType.STRING) attribute — or the"
+                        + " longest String @EnumeratedValue field across the enum's constants — against bounded"
+                        + " physical VARCHAR/CHAR column lengths. Non-String @EnumeratedValue fields, converters,"
+                        + " native ENUM/SET columns and unbounded text columns are excluded.",
+                "Widen the physical character column so every enum constant representation fits, or shorten/convert"
+                        + " the enum representation. Persisting an enum value longer than the column fails or"
+                        + " truncates at runtime.",
                 "https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2.html"));
     }
 
@@ -33,11 +36,16 @@ final class HibernateEnumValueLengthMismatchRule extends AbstractHibernateCrossR
     }
 
     private static boolean applicable(MappedColumnFacts column) {
+        if (column.lob()) {
+            return false;
+        }
+        if (column.enumValueUnreadable()) {
+            return true;
+        }
         return column.maxEnumConstantLength() != null
-                && column.maxEnumConstantLength() > 0
+                && (column.enumeratedValue() ? column.maxEnumConstantLength() >= 0 : column.maxEnumConstantLength() > 0)
                 && column.maxEnumConstantName() != null
-                && !column.lob()
-                && !column.ambiguousType();
+                && (!column.ambiguousType() || column.enumeratedValue());
     }
 
     @Override
@@ -90,10 +98,19 @@ final class HibernateEnumValueLengthMismatchRule extends AbstractHibernateCrossR
             unknown(context, column.attributeDescription() + ": no positively bounded character-column size is known.");
             return false;
         }
+        if (column.enumValueUnreadable()) {
+            unknown(
+                    context,
+                    column.attributeDescription() + ": @EnumeratedValue String values could not be read reflectively.");
+            return false;
+        }
         if (size < column.maxEnumConstantLength()) {
+            String representation = column.enumeratedValue()
+                    ? "uses @EnumeratedValue String on constant "
+                    : "is @Enumerated(STRING) with constant ";
             details.add(
-                    schema.dataSourceName() + ": " + column.attributeDescription()
-                            + " is @Enumerated(STRING) with constant " + column.maxEnumConstantName() + " (length "
+                    schema.dataSourceName() + ": " + column.attributeDescription() + " " + representation
+                            + column.maxEnumConstantName() + " (length "
                             + column.maxEnumConstantLength() + "), which exceeds physical column "
                             + table.qualifiedName() + "." + column.columnName() + " (" + physical.describeType()
                             + "); persisting that constant will fail or truncate.",

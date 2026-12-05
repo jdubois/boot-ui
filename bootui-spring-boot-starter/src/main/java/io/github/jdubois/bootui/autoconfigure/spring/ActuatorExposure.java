@@ -38,7 +38,10 @@ final class ActuatorExposure {
     static final Set<String> SENSITIVE_READ_ENDPOINTS =
             Set.of("env", "configprops", "beans", "threaddump", "loggers", "httpexchanges", "startup", "mappings");
 
-    /** Skip reason for SPRING-MGMT-001/002/004 when an application SecurityFilterChain/SecurityWebFilterChain exists. */
+    /**
+     * Skip reason for SPRING-MGMT-001/002/004 when an application SecurityFilterChain/SecurityWebFilterChain exists
+     * (SPRING-MGMT-003 similarly defers its env/configprops show-values checks while keeping health detail checks).
+     */
     static final String DEFERRED_TO_SECURITY_ADVISOR =
             "Deferred to the Security Advisor because an application SecurityFilterChain or SecurityWebFilterChain is present.";
 

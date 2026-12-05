@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.spi.QuarkusAppEvidenceProblem;
 import io.github.jdubois.bootui.spi.QuarkusAppMetadata;
 import io.github.jdubois.bootui.spi.QuarkusAppMetadata.RestClient;
 import io.github.jdubois.bootui.spi.QuarkusAppMetadata.SharedField;
+import io.quarkus.arc.processor.AnnotationStore;
 import io.quarkus.arc.processor.BeanInfo;
 import io.quarkus.arc.processor.InjectionPointInfo;
 import io.quarkus.deployment.Capabilities;
@@ -55,6 +56,9 @@ final class QuarkusAppMetadataCollector {
     private static final DotName SCHEDULES = DotName.createSimple("io.quarkus.scheduler.Scheduled$Schedules");
     private static final DotName RUN_ON_VIRTUAL_THREAD =
             DotName.createSimple("io.smallrye.common.annotation.RunOnVirtualThread");
+    private static final DotName TRANSACTIONAL = DotName.createSimple("jakarta.transaction.Transactional");
+    private static final DotName STEREOTYPE = DotName.createSimple("jakarta.enterprise.inject.Stereotype");
+    private static final DotName INHERITED = DotName.createSimple("java.lang.annotation.Inherited");
     private static final DotName KOTLIN_METADATA = DotName.createSimple("kotlin.Metadata");
     private static final Set<DotName> METHOD_ONLY_VIRTUAL_THREAD_ENTRY_ANNOTATIONS =
             Set.of(SCHEDULED, SCHEDULES, DotName.createSimple("io.quarkus.vertx.ConsumeEvent"));
@@ -81,6 +85,7 @@ final class QuarkusAppMetadataCollector {
             "QA-PERF-002",
             "QA-PERF-003",
             "QA-PERF-004",
+            "QA-PERF-006",
             "QA-WEB-003");
     private static final Set<DotName> REACTIVE_RETURN_TYPES = Set.of(
             DotName.createSimple("io.smallrye.mutiny.Uni"),
@@ -178,6 +183,18 @@ final class QuarkusAppMetadataCollector {
             Optional<ResteasyReactiveResourceMethodEntriesBuildItem> entries,
             Optional<SetupEndpointsResultBuildItem> endpoints,
             Capabilities capabilities) {
+        return collect(application, combined, survivingBeans, injectionPoints, entries, endpoints, capabilities, null);
+    }
+
+    static QuarkusAppMetadata collect(
+            IndexView application,
+            IndexView combined,
+            Iterable<BeanInfo> survivingBeans,
+            Collection<InjectionPointInfo> injectionPoints,
+            Optional<ResteasyReactiveResourceMethodEntriesBuildItem> entries,
+            Optional<SetupEndpointsResultBuildItem> endpoints,
+            Capabilities capabilities,
+            AnnotationStore annotationStore) {
         State state = new State(capabilities);
         try {
             Collection<ClassInfo> knownClasses = application.getKnownClasses();
@@ -189,8 +206,8 @@ final class QuarkusAppMetadataCollector {
                     .sorted(Comparator.comparing(info -> info.name().toString()))
                     .toList();
             Map<String, BeanInfo> beans = resolvedBeans(application, combined, survivingBeans, state);
-            Set<String> resources =
-                    registeredEndpoints(application, combined, entries, endpoints, beans.keySet(), state);
+            Set<String> resources = registeredEndpoints(
+                    application, combined, entries, endpoints, beans.keySet(), annotationStore, state);
             collectBeanVirtualThreadMethods(beans.values(), combined, state);
             for (Map.Entry<String, BeanInfo> entry : beans.entrySet()) {
                 BeanInfo bean = entry.getValue();
@@ -336,23 +353,23 @@ final class QuarkusAppMetadataCollector {
             Optional<ResteasyReactiveResourceMethodEntriesBuildItem> entries,
             Optional<SetupEndpointsResultBuildItem> endpoints,
             Set<String> beans,
+            AnnotationStore annotationStore,
             State state) {
         Set<String> resources = new TreeSet<>();
         if (entries.isEmpty() && endpoints.isEmpty()) {
             return resources; // Quarkus REST produces neither build item when there are no resources.
         }
+        List<String> endpointRules = state.imperativePersistenceSupported()
+                ? List.of("QA-CDI-002", "QA-PERF-002", "QA-PERF-003", "QA-PERF-004", "QA-PERF-006")
+                : List.of("QA-CDI-002", "QA-PERF-002", "QA-PERF-003", "QA-PERF-004");
         if (entries.isEmpty() || endpoints.isEmpty()) {
-            state.problem(
-                    List.of("QA-CDI-002", "QA-PERF-002", "QA-PERF-003", "QA-PERF-004"),
-                    QuarkusAppMetadataStore.UNRESOLVED);
+            state.problem(endpointRules, QuarkusAppMetadataStore.UNRESOLVED);
             return resources;
         }
         if (entries.get().getEntries().size() > MAX_MEMBERS
                 || endpoints.get().getResourceClasses().size() > MAX_CLASSES
                 || endpoints.get().getSubResourceClasses().size() > MAX_CLASSES) {
-            state.problem(
-                    List.of("QA-CDI-002", "QA-PERF-002", "QA-PERF-003", "QA-PERF-004"),
-                    QuarkusAppMetadataStore.INCOMPLETE);
+            state.problem(endpointRules, QuarkusAppMetadataStore.INCOMPLETE);
             return resources;
         }
         Set<String> rootClasses = new HashSet<>();
@@ -382,9 +399,7 @@ final class QuarkusAppMetadataCollector {
             try {
                 state.members.take();
             } catch (LimitReached exception) {
-                state.problem(
-                        List.of("QA-CDI-002", "QA-PERF-002", "QA-PERF-003", "QA-PERF-004"),
-                        QuarkusAppMetadataStore.INCOMPLETE);
+                state.problem(endpointRules, QuarkusAppMetadataStore.INCOMPLETE);
                 break;
             }
             if (entry.getActualClassInfo() == null || entry.getResourceMethod().getHttpMethod() == null) {
@@ -401,6 +416,11 @@ final class QuarkusAppMetadataCollector {
                 resources.add(owner);
             }
             methodIds.add(new MethodKey(entry.getActualClassInfo().name(), entry.getMethodInfo()));
+            if (state.imperativePersistenceSupported()
+                    && !entry.getResourceMethod().isBlocking()
+                    && !entry.getResourceMethod().isRunOnVirtualThread()) {
+                collectTransactionalEventLoopEndpoint(entry, owner, combined, annotationStore, state);
+            }
             if (entry.getResourceMethod().isRunOnVirtualThread()) {
                 try {
                     MethodInfo implementation = endpointImplementation(entry, combined);
@@ -435,6 +455,171 @@ final class QuarkusAppMetadataCollector {
         }
         state.endpointCount = methodIds.size();
         return resources;
+    }
+
+    private static void collectTransactionalEventLoopEndpoint(
+            ResteasyReactiveResourceMethodEntriesBuildItem.Entry entry,
+            String owner,
+            IndexView combined,
+            AnnotationStore annotationStore,
+            State state) {
+        try {
+            MethodInfo implementation = endpointImplementation(entry, combined);
+            MethodInfo declared = entry.getMethodInfo();
+            if (implementation == null || Modifier.isAbstract(implementation.flags())) {
+                if (declared == null) {
+                    state.problem(List.of("QA-PERF-006"), QuarkusAppMetadataStore.UNRESOLVED);
+                    return;
+                }
+                if (isReactiveReturnType(declared.returnType())) {
+                    Boolean transactional = effectiveJtaTransactional(
+                            null, declared, entry.getActualClassInfo(), combined, annotationStore, state);
+                    if (Boolean.TRUE.equals(transactional)) {
+                        addBoundedMethod(state.transactionalEventLoopMethods, methodId(owner, declared));
+                    } else {
+                        state.problem(List.of("QA-PERF-006"), QuarkusAppMetadataStore.UNRESOLVED);
+                    }
+                } else if (declared.returnType() != null
+                        && declared.returnType().kind() == Type.Kind.TYPE_VARIABLE) {
+                    state.problem(List.of("QA-PERF-006"), QuarkusAppMetadataStore.UNRESOLVED);
+                }
+                return;
+            }
+            if (!isReactiveReturnType(implementation.returnType())
+                    && (declared == null || !isReactiveReturnType(declared.returnType()))) {
+                return;
+            }
+            Boolean transactional = effectiveJtaTransactional(
+                    implementation, declared, entry.getActualClassInfo(), combined, annotationStore, state);
+            if (Boolean.TRUE.equals(transactional)) {
+                addBoundedMethod(state.transactionalEventLoopMethods, methodId(owner, implementation));
+            }
+        } catch (LimitReached exception) {
+            state.problem(List.of("QA-PERF-006"), QuarkusAppMetadataStore.INCOMPLETE);
+        } catch (RuntimeException exception) {
+            state.problem(List.of("QA-PERF-006"), QuarkusAppMetadataStore.UNRESOLVED);
+        }
+    }
+
+    private static Boolean effectiveJtaTransactional(
+            MethodInfo implementation,
+            MethodInfo declared,
+            ClassInfo actualClass,
+            IndexView combined,
+            AnnotationStore annotationStore,
+            State state) {
+        if (implementation != null) {
+            AnnotationInstance methodTx = findTransactionalOnTarget(implementation, combined, annotationStore, false);
+            if (methodTx != null) {
+                return isActiveTxType(methodTx);
+            }
+        } else if (declared != null) {
+            AnnotationInstance declaredTx = findTransactionalOnTarget(declared, combined, annotationStore, false);
+            if (declaredTx != null) {
+                return isActiveTxType(declaredTx);
+            }
+        }
+        ClassInfo current = actualClass;
+        boolean inheritedStep = false;
+        Set<DotName> visited = new HashSet<>();
+        while (current != null && visited.add(current.name())) {
+            AnnotationInstance classTx = findTransactionalOnTarget(current, combined, annotationStore, inheritedStep);
+            if (classTx != null) {
+                return isActiveTxType(classTx);
+            }
+            DotName superName = current.superName();
+            if (superName == null || superName.toString().equals("java.lang.Object")) {
+                return Boolean.FALSE;
+            }
+            current = combined == null ? null : combined.getClassByName(superName);
+            if (current == null) {
+                String parentName = superName.toString();
+                if (parentName.startsWith("java.") || parentName.startsWith("jakarta.")) {
+                    return Boolean.FALSE;
+                }
+                state.problem(List.of("QA-PERF-006"), QuarkusAppMetadataStore.UNRESOLVED);
+                return null;
+            }
+            inheritedStep = true;
+        }
+        return Boolean.FALSE;
+    }
+
+    private static AnnotationInstance findTransactionalOnTarget(
+            AnnotationTarget target,
+            IndexView combined,
+            AnnotationStore annotationStore,
+            boolean requireInheritedStereotype) {
+        Collection<AnnotationInstance> annotations = annotationsOnTarget(target, annotationStore);
+        for (AnnotationInstance annotation : annotations) {
+            if (annotation.name().equals(TRANSACTIONAL)) {
+                return annotation;
+            }
+        }
+        if (combined == null) {
+            return null;
+        }
+        Set<DotName> visitedStereotypes = new HashSet<>();
+        for (AnnotationInstance annotation : annotations) {
+            AnnotationInstance stereotyped = findTransactionalInStereotype(
+                    annotation.name(), combined, annotationStore, requireInheritedStereotype, visitedStereotypes);
+            if (stereotyped != null) {
+                return stereotyped;
+            }
+        }
+        return null;
+    }
+
+    private static AnnotationInstance findTransactionalInStereotype(
+            DotName candidate,
+            IndexView combined,
+            AnnotationStore annotationStore,
+            boolean requireInherited,
+            Set<DotName> visited) {
+        String name = candidate.toString();
+        if (name.startsWith("java.lang.annotation.") || !visited.add(candidate)) {
+            return null;
+        }
+        ClassInfo stereotype = combined.getClassByName(candidate);
+        if (stereotype == null || !stereotype.isAnnotation() || !stereotype.hasDeclaredAnnotation(STEREOTYPE)) {
+            return null;
+        }
+        if (requireInherited && !stereotype.hasDeclaredAnnotation(INHERITED)) {
+            return null;
+        }
+        Collection<AnnotationInstance> metaAnnotations = annotationsOnTarget(stereotype, annotationStore);
+        for (AnnotationInstance meta : metaAnnotations) {
+            if (meta.name().equals(TRANSACTIONAL)) {
+                return meta;
+            }
+        }
+        for (AnnotationInstance meta : metaAnnotations) {
+            AnnotationInstance nested =
+                    findTransactionalInStereotype(meta.name(), combined, annotationStore, false, visited);
+            if (nested != null) {
+                return nested;
+            }
+        }
+        return null;
+    }
+
+    private static Collection<AnnotationInstance> annotationsOnTarget(
+            AnnotationTarget target, AnnotationStore annotationStore) {
+        if (annotationStore != null) {
+            return annotationStore.getAnnotations(target);
+        }
+        return target.kind() == AnnotationTarget.Kind.METHOD
+                ? target.asMethod().declaredAnnotations()
+                : target.asClass().declaredAnnotations();
+    }
+
+    private static boolean isActiveTxType(AnnotationInstance transactional) {
+        var value = transactional.value();
+        if (value == null) {
+            return true;
+        }
+        String txType = value.asEnum();
+        return !"NEVER".equals(txType) && !"NOT_SUPPORTED".equals(txType);
     }
 
     private static void collectBeanVirtualThreadMethods(Collection<BeanInfo> beans, IndexView index, State state) {
@@ -947,6 +1132,7 @@ final class QuarkusAppMetadataCollector {
         private final Set<String> virtualMethods = new TreeSet<>();
         private final Set<String> reactiveVirtualMethods = new TreeSet<>();
         private final Set<String> allVirtualMethods = new TreeSet<>();
+        private final Set<String> transactionalEventLoopMethods = new TreeSet<>();
         private final Set<String> unproxyableBeans = new TreeSet<>();
         private final Set<String> defaultPackageBeans = new TreeSet<>();
         private final Map<String, RestClient> clients = new TreeMap<>();
@@ -966,6 +1152,10 @@ final class QuarkusAppMetadataCollector {
             if (capabilities.isPresent(Capability.RESTEASY_CLIENT)) {
                 problem(List.of("QA-WEB-003"), QuarkusAppMetadataStore.UNRESOLVED);
             }
+        }
+
+        boolean imperativePersistenceSupported() {
+            return hibernateSupported || jdbcSupported;
         }
 
         void problem(List<String> rules, String message) {
@@ -990,7 +1180,8 @@ final class QuarkusAppMetadataCollector {
                     List.copyOf(unproxyableBeans),
                     List.copyOf(defaultPackageBeans),
                     List.copyOf(reactiveVirtualMethods),
-                    List.copyOf(allVirtualMethods));
+                    List.copyOf(allVirtualMethods),
+                    List.copyOf(transactionalEventLoopMethods));
         }
     }
 }

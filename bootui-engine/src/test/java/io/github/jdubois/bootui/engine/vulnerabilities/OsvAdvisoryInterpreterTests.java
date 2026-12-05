@@ -421,6 +421,7 @@ class OsvAdvisoryInterpreterTests {
 
         assertThat(result.severity()).isEqualTo("MEDIUM");
         assertThat(result.cvssScore()).isEqualTo(6.3d);
+        assertThat(result.cvssVersion()).isEqualTo("4.0");
     }
 
     @Test
@@ -430,6 +431,7 @@ class OsvAdvisoryInterpreterTests {
 
         assertThat(result.severity()).isEqualTo("MEDIUM");
         assertThat(result.cvssScore()).isEqualTo(6.3d);
+        assertThat(result.cvssVersion()).isEqualTo("4.0");
     }
 
     @Test
@@ -443,6 +445,150 @@ class OsvAdvisoryInterpreterTests {
 
         assertThat(result.severity()).isEqualTo("LOW");
         assertThat(result.cvssScore()).isEqualTo(3.8d);
+        assertThat(result.cvssVersion()).isEqualTo("3.1");
+    }
+
+    @Test
+    void recordsExactCvssSpecificationVersionAndNullWhenUnscoredOrMalware() {
+        Severity v30Critical = new Severity("CVSS_V3", "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H");
+        Result v30Only = interpret("1.5", entry("1", "2", v30Critical));
+        assertThat(v30Only.cvssScore()).isEqualTo(9.8d);
+        assertThat(v30Only.cvssVersion()).isEqualTo("3.0");
+
+        Result tiePrefers31 = OsvAdvisoryInterpreter.interpret(
+                PACKAGE, "1.5", List.of(entry("1", "2", null)), List.of(v30Critical, CRITICAL), null);
+        assertThat(tiePrefers31.cvssScore()).isEqualTo(9.8d);
+        assertThat(tiePrefers31.cvssVersion()).isEqualTo("3.1");
+
+        Result zeroScore = interpret("1.5", entry("1", "2", ZERO));
+        assertThat(zeroScore.cvssScore()).isZero();
+        assertThat(zeroScore.cvssVersion()).isEqualTo("3.0");
+
+        Result labelOnly =
+                OsvAdvisoryInterpreter.interpret(PACKAGE, "1.5", List.of(entry("1", "2", null)), List.of(), "HIGH");
+        assertThat(labelOnly.cvssScore()).isNull();
+        assertThat(labelOnly.cvssVersion()).isNull();
+
+        Result malware = OsvAdvisoryInterpreter.interpret(
+                "MAL-2026-100", PACKAGE, "1.5", List.of(entry("1", "2", V4_MEDIUM)), List.of(CRITICAL), "CRITICAL");
+        assertThat(malware.cvssScore()).isNull();
+        assertThat(malware.cvssVersion()).isNull();
+    }
+
+    @Test
+    void handlesMavenRepositoryEcosystemSuffixesWithProvenanceSafeguards() {
+        Affected googleRepo = new Affected(
+                "Maven:https://maven.google.com",
+                PACKAGE,
+                List.of(),
+                List.of(range(event("introduced", "1.0"), event("fixed", "2.0"))),
+                List.of(V4_MEDIUM),
+                List.of("org.example.google.Client"));
+        Affected centralBranch = new Affected(
+                "Maven",
+                PACKAGE,
+                List.of(),
+                List.of(range(event("introduced", "1.0"), event("fixed", "1.6"))),
+                List.of(LOW),
+                List.of("org.example.central.Client"));
+
+        // 1. Installed dependency has matching repository_url: full provenance, resolved=true, fix offered.
+        Result matchedRepo = OsvAdvisoryInterpreter.interpret(
+                "GHSA-repo", PACKAGE, "1.5", "https://MAVEN.GOOGLE.COM:443/", List.of(googleRepo), List.of(), null);
+        assertThat(matchedRepo.unresolved()).isFalse();
+        assertThat(matchedRepo.severity()).isEqualTo("MEDIUM");
+        assertThat(matchedRepo.cvssScore()).isEqualTo(6.3d);
+        assertThat(matchedRepo.cvssVersion()).isEqualTo("4.0");
+        assertThat(matchedRepo.fixedVersions()).containsExactly("2.0");
+        assertThat(matchedRepo.symbols()).containsExactly("org.example.google.Client");
+
+        // 2. Installed dependency is unqualified (Central/unknown) and ONLY Maven:<url> matched:
+        // retain finding & severity, mark unresolved=true, and NEVER propose fixes from the non-Central repo.
+        Result unqualifiedFallback = OsvAdvisoryInterpreter.interpret(
+                "GHSA-repo", PACKAGE, "1.5", null, List.of(googleRepo), List.of(), null);
+        assertThat(unqualifiedFallback.unresolved()).isTrue();
+        assertThat(unqualifiedFallback.severity()).isEqualTo("MEDIUM");
+        assertThat(unqualifiedFallback.cvssScore()).isEqualTo(6.3d);
+        assertThat(unqualifiedFallback.cvssVersion()).isEqualTo("4.0");
+        assertThat(unqualifiedFallback.fixedVersions()).isEmpty();
+
+        // 3. Explicit Maven Central repository_url behaves identically to bare "Maven".
+        Result explicitCentralFallback = OsvAdvisoryInterpreter.interpret(
+                "GHSA-repo",
+                PACKAGE,
+                "1.5",
+                "https://repo.maven.apache.org/maven2",
+                List.of(googleRepo),
+                List.of(),
+                null);
+        assertThat(explicitCentralFallback.unresolved()).isTrue();
+        assertThat(explicitCentralFallback.fixedVersions()).isEmpty();
+
+        // 4. When BOTH bare "Maven" and "Maven:<url>" are present for a Central/unqualified dependency,
+        // Central wins: Maven:<url> neither inflates severity nor blocks Central's verified 1.6 fix!
+        Result centralAuthoritative = OsvAdvisoryInterpreter.interpret(
+                "GHSA-mixed",
+                PACKAGE,
+                "1.5",
+                "https://repo1.maven.org/maven2/",
+                List.of(googleRepo, centralBranch),
+                List.of(),
+                null);
+        assertThat(centralAuthoritative.unresolved()).isFalse();
+        assertThat(centralAuthoritative.severity()).isEqualTo("LOW");
+        assertThat(centralAuthoritative.cvssVersion()).isEqualTo("3.1");
+        assertThat(centralAuthoritative.fixedVersions()).containsExactly("1.6");
+        assertThat(centralAuthoritative.symbols()).containsExactly("org.example.central.Client");
+
+        // 5. Malformed Maven: ecosystem suffix sets unknownIdentity and blocks fix verification.
+        Affected malformedMaven = new Affected("Maven:   ", PACKAGE, List.of("1.5"), List.of(), List.of(LOW));
+        Result withMalformed = OsvAdvisoryInterpreter.interpret(
+                "GHSA-malformed-eco", PACKAGE, "1.5", null, List.of(centralBranch, malformedMaven), List.of(), null);
+        assertThat(withMalformed.unresolved()).isTrue();
+        assertThat(withMalformed.fixedVersions()).isEmpty();
+    }
+
+    @Test
+    void neverOffersCrossFlavorAndroidOrJreUpgradeCandidates() {
+        Affected dualFlavorTimeline = new Affected(
+                "Maven",
+                "com.google.guava:guava",
+                List.of(),
+                List.of(range(
+                        event("introduced", "1.0"),
+                        event("fixed", "32.0.1-android"),
+                        event("introduced", "32.0.1-alpha"),
+                        event("fixed", "32.0.1-jre"))),
+                List.of(LOW));
+        Affected androidOnlyFix = new Affected(
+                "Maven",
+                "com.google.guava:guava",
+                List.of(),
+                List.of(range(event("introduced", "1.0"), event("fixed", "32.0.1-android"))),
+                List.of(LOW));
+        Affected jreOnlyFix = new Affected(
+                "Maven",
+                "com.google.guava:guava",
+                List.of(),
+                List.of(range(event("introduced", "1.0"), event("fixed", "32.0.1-jre"))),
+                List.of(LOW));
+
+        assertThat(OsvAdvisoryInterpreter.interpret(
+                                "com.google.guava:guava", "31.1-jre", List.of(dualFlavorTimeline), List.of(), null)
+                        .fixedVersions())
+                .containsExactly("32.0.1-jre");
+        assertThat(OsvAdvisoryInterpreter.interpret(
+                                "com.google.guava:guava", "31.1-JRE", List.of(androidOnlyFix), List.of(), null)
+                        .fixedVersions())
+                .isEmpty();
+        assertThat(OsvAdvisoryInterpreter.interpret(
+                                "com.google.guava:guava", "31.1-android", List.of(jreOnlyFix), List.of(), null)
+                        .fixedVersions())
+                .isEmpty();
+        assertThat(OsvAdvisoryInterpreter.interpret(
+                                "com.google.guava:guava", "31.1-ANDROID", List.of(androidOnlyFix), List.of(), null)
+                        .fixedVersions())
+                .containsExactly("32.0.1-android");
     }
 
     @Test

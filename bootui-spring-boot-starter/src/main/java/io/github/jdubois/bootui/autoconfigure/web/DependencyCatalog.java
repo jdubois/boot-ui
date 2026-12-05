@@ -13,6 +13,7 @@ import io.github.jdubois.bootui.engine.vulnerabilities.PackageUrls;
 import io.github.jdubois.bootui.engine.vulnerabilities.ZipDirectory;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.management.ManagementFactory;
@@ -117,6 +118,12 @@ public final class DependencyCatalog implements DependencyProvider {
 
     /** Upper bound on SBOM components read, so a pathological BOM cannot stall a panel load. */
     private static final int MAX_SBOM_COMPONENTS = 10_000;
+
+    /** Hard byte cap on an embedded CycloneDX SBOM stream before JSON parsing. */
+    static final int MAX_SBOM_BYTES = 16 * 1024 * 1024;
+
+    /** Maximum CycloneDX component nesting depth traversed iteratively. */
+    static final int MAX_SBOM_COMPONENT_DEPTH = 32;
 
     /** CycloneDX property-taxonomy name marking a test-only package; see {@link #isNotShipped}. */
     private static final String TEST_PACKAGE_PROPERTY = "cdx:maven:package:test";
@@ -289,7 +296,14 @@ public final class DependencyCatalog implements DependencyProvider {
         List<DependencyDto> resolved = dependencies.values().stream()
                 .sorted(Comparator.comparing(DependencyDto::packageName).thenComparing(DependencyDto::version))
                 .toList();
-        return new DependencyInventory(resolved, coverage);
+        Map<String, String> resolvedRepositoryUrls = new LinkedHashMap<>();
+        for (String dependencyKey : dependencies.keySet()) {
+            String repositoryUrl = sbom.repositoryUrls().get(dependencyKey);
+            if (repositoryUrl != null) {
+                resolvedRepositoryUrls.put(dependencyKey, repositoryUrl);
+            }
+        }
+        return new DependencyInventory(resolved, coverage, resolvedRepositoryUrls);
     }
 
     /**
@@ -1030,6 +1044,9 @@ public final class DependencyCatalog implements DependencyProvider {
                 new LinkedHashMap<>(),
                 new LinkedHashSet<>(),
                 new LinkedHashSet<>(),
+                new LinkedHashSet<>(),
+                new LinkedHashMap<>(),
+                new LinkedHashSet<>(),
                 new LinkedHashSet<>());
         for (String pattern : SBOM_PATTERNS) {
             for (Resource resource : resources(pattern)) {
@@ -1041,7 +1058,8 @@ public final class DependencyCatalog implements DependencyProvider {
 
     private void readSbom(Resource resource, SbomComponents sbom, Set<String> repackagedArchives) {
         JsonNode root;
-        try (InputStream input = resource.getInputStream()) {
+        try (InputStream raw = resource.getInputStream();
+                InputStream input = new BoundedSbomInputStream(raw, MAX_SBOM_BYTES)) {
             root = objectMapper.readTree(input);
         } catch (IOException | RuntimeException ex) {
             LOGGER.log(
@@ -1063,7 +1081,7 @@ public final class DependencyCatalog implements DependencyProvider {
                 sbom.applicationPackages().add(applicationPackage);
             }
         }
-        collectSbomComponents(root.get("components"), sbom, false, false);
+        collectSbomComponents(root.get("components"), sbom);
     }
 
     private static String applicationPackage(JsonNode metadata) {
@@ -1089,20 +1107,30 @@ public final class DependencyCatalog implements DependencyProvider {
         return groupId != null && artifactId != null ? groupId + ":" + artifactId : null;
     }
 
-    private void collectSbomComponents(
-            JsonNode components, SbomComponents sbom, boolean parentNotShipped, boolean parentOptional) {
-        if (components == null || !components.isArray()) {
+    private record ComponentFrame(
+            Iterator<JsonNode> iterator, boolean parentNotShipped, boolean parentOptional, int depth) {}
+
+    private void collectSbomComponents(JsonNode rootComponents, SbomComponents sbom) {
+        if (rootComponents == null || !rootComponents.isArray()) {
             return;
         }
-        for (JsonNode component : components) {
+        Deque<ComponentFrame> stack = new ArrayDeque<>();
+        stack.push(new ComponentFrame(rootComponents.iterator(), false, false, 1));
+        while (!stack.isEmpty()) {
             if (sbom.size() >= MAX_SBOM_COMPONENTS) {
                 return;
             }
-            if (!component.isObject()) {
+            ComponentFrame frame = stack.peek();
+            if (!frame.iterator().hasNext()) {
+                stack.pop();
                 continue;
             }
-            boolean notShipped = parentNotShipped || isNotShipped(component);
-            boolean optional = !notShipped && (parentOptional || isOptional(component));
+            JsonNode component = frame.iterator().next();
+            if (component == null || !component.isObject()) {
+                continue;
+            }
+            boolean notShipped = frame.parentNotShipped() || isNotShipped(component);
+            boolean optional = !notShipped && (frame.parentOptional() || isOptional(component));
             JsonNode purl = component.get("purl");
             PackageUrls.MavenCoordinates coordinates =
                     purl == null || !purl.isString() ? null : PackageUrls.mavenCoordinates(purl.stringValue());
@@ -1121,6 +1149,7 @@ public final class DependencyCatalog implements DependencyProvider {
                                         "NONE",
                                         List.of(),
                                         DependencyAssessmentDto.unknown()));
+                sbom.recordRepositoryUrl(coordinateKey, coordinates.repositoryUrl());
                 if (!notShipped) {
                     if (optional) {
                         if (!sbom.requiredKeys().contains(coordinateKey)) {
@@ -1132,8 +1161,18 @@ public final class DependencyCatalog implements DependencyProvider {
                     }
                 }
             }
-            // CycloneDX allows a component to nest the components it in turn assembles.
-            collectSbomComponents(component.get("components"), sbom, notShipped, optional);
+            // CycloneDX allows a component to nest the components it in turn assembles; bound depth iteratively.
+            JsonNode nested = component.get("components");
+            if (nested != null && nested.isArray() && !nested.isEmpty()) {
+                if (frame.depth() < MAX_SBOM_COMPONENT_DEPTH) {
+                    stack.push(new ComponentFrame(nested.iterator(), notShipped, optional, frame.depth() + 1));
+                } else {
+                    LOGGER.log(
+                            System.Logger.Level.DEBUG,
+                            "Skipping nested CycloneDX SBOM components beyond depth {0}",
+                            MAX_SBOM_COMPONENT_DEPTH);
+                }
+            }
         }
     }
 
@@ -1174,7 +1213,10 @@ public final class DependencyCatalog implements DependencyProvider {
             Map<String, DependencyDto> notShippedByKey,
             Set<String> requiredKeys,
             Set<String> optionalKeys,
-            Set<String> applicationPackages) {
+            Set<String> applicationPackages,
+            Map<String, String> repositoryUrls,
+            Set<String> seenRepositoryCoordinates,
+            Set<String> ambiguousRepositoryCoordinates) {
 
         Collection<DependencyDto> shipped() {
             return shippedByKey.values();
@@ -1186,6 +1228,73 @@ public final class DependencyCatalog implements DependencyProvider {
 
         int size() {
             return shippedByKey.size() + notShippedByKey.size();
+        }
+
+        void recordRepositoryUrl(String coordinateKey, String repositoryUrl) {
+            if (ambiguousRepositoryCoordinates.contains(coordinateKey)) {
+                return;
+            }
+            String normalized = PackageUrls.normalizeRepositoryUrl(repositoryUrl);
+            if (seenRepositoryCoordinates.add(coordinateKey)) {
+                if (normalized != null) {
+                    repositoryUrls.put(coordinateKey, repositoryUrl);
+                }
+                return;
+            }
+            String existingNormalized = PackageUrls.normalizeRepositoryUrl(repositoryUrls.get(coordinateKey));
+            if (!Objects.equals(existingNormalized, normalized)) {
+                repositoryUrls.remove(coordinateKey);
+                ambiguousRepositoryCoordinates.add(coordinateKey);
+            }
+        }
+    }
+
+    private static final class BoundedSbomInputStream extends FilterInputStream {
+
+        private final int maxBytes;
+        private long remaining;
+
+        private BoundedSbomInputStream(InputStream in, int maxBytes) {
+            super(in);
+            this.maxBytes = maxBytes;
+            this.remaining = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining <= 0) {
+                int next = super.read();
+                if (next < 0) {
+                    return -1;
+                }
+                throw exceeded();
+            }
+            int next = super.read();
+            if (next >= 0) {
+                remaining--;
+            }
+            return next;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (length == 0) {
+                return 0;
+            }
+            int allowed = (int) Math.min(length, Math.min(Integer.MAX_VALUE, remaining + 1));
+            int count = super.read(buffer, offset, allowed);
+            if (count <= 0) {
+                return count;
+            }
+            if (count > remaining) {
+                throw exceeded();
+            }
+            remaining -= count;
+            return count;
+        }
+
+        private IOException exceeded() {
+            return new IOException("CycloneDX SBOM exceeds maximum size of " + maxBytes + " bytes");
         }
     }
 

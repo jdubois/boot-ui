@@ -221,7 +221,7 @@ class BootUiReactiveSpringSecurityAutoConfigurationTests {
                     .jsonPath("$.filterChainsAnalyzed")
                     .isEqualTo(1)
                     .jsonPath("$.rulesEvaluated")
-                    .isEqualTo(33)
+                    .isEqualTo(40)
                     .jsonPath("$.analysisErrors")
                     .isEmpty();
         });

@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.engine.vulnerabilities;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -80,15 +81,27 @@ public final class OsvAdvisoryInterpreter {
             List<String> fixedVersions,
             boolean unresolved,
             boolean malicious,
-            List<String> symbols) {
+            List<String> symbols,
+            String cvssVersion) {
         public Result {
             fixedVersions = List.copyOf(fixedVersions);
             symbols = snapshot(symbols);
+            cvssVersion = blank(cvssVersion) ? null : cvssVersion.trim();
+        }
+
+        public Result(
+                String severity,
+                Double cvssScore,
+                List<String> fixedVersions,
+                boolean unresolved,
+                boolean malicious,
+                List<String> symbols) {
+            this(severity, cvssScore, fixedVersions, unresolved, malicious, symbols, null);
         }
 
         public Result(
                 String severity, Double cvssScore, List<String> fixedVersions, boolean unresolved, boolean malicious) {
-            this(severity, cvssScore, fixedVersions, unresolved, malicious, List.of());
+            this(severity, cvssScore, fixedVersions, unresolved, malicious, List.of(), null);
         }
     }
 
@@ -142,7 +155,7 @@ public final class OsvAdvisoryInterpreter {
             List<Affected> affected,
             List<Severity> severity,
             String databaseSeverity) {
-        return interpret(null, packageName, installedVersion, affected, severity, databaseSeverity);
+        return interpret(null, packageName, installedVersion, null, affected, severity, databaseSeverity);
     }
 
     public static Result interpret(
@@ -152,27 +165,158 @@ public final class OsvAdvisoryInterpreter {
             List<Affected> affected,
             List<Severity> severity,
             String databaseSeverity) {
-        List<Entry> matching = new ArrayList<>();
-        boolean unknownIdentity = false;
+        return interpret(advisoryId, packageName, installedVersion, null, affected, severity, databaseSeverity);
+    }
+
+    public static Result interpret(
+            String advisoryId,
+            String packageName,
+            String installedVersion,
+            String installedRepositoryUrl,
+            List<Affected> affected,
+            List<Severity> severity,
+            String databaseSeverity) {
+        boolean installedRepoMalformed =
+                !blank(installedRepositoryUrl) && PackageUrls.normalizeRepositoryUrl(installedRepositoryUrl) == null;
+        String normalizedInstalledRepo =
+                installedRepoMalformed ? null : PackageUrls.normalizeRepositoryUrl(installedRepositoryUrl);
+        if (normalizedInstalledRepo != null && PackageUrls.isMavenCentralUrl(normalizedInstalledRepo)) {
+            normalizedInstalledRepo = null;
+        }
+
+        List<Entry> primaryMatching = new ArrayList<>();
+        List<Entry> fallbackMatching = new ArrayList<>();
+        boolean unknownIdentity = installedRepoMalformed;
         for (Affected item : snapshot(affected)) {
             if (item == null || blank(item.ecosystem()) || blank(item.name())) {
                 unknownIdentity = true;
-            } else if (!blank(packageName)
-                    && "Maven".equals(item.ecosystem())
-                    && (item.name().equals(packageName) || "*".equals(item.name()))) {
-                matching.add(new Entry(item, item.name().equals(packageName)));
+            } else if (!blank(packageName) && (item.name().equals(packageName) || "*".equals(item.name()))) {
+                MavenEcosystem maven = parseMavenEcosystem(item.ecosystem());
+                if (maven != null) {
+                    if (maven.malformed()) {
+                        unknownIdentity = true;
+                    } else if (!installedRepoMalformed && provenanceMatches(normalizedInstalledRepo, maven)) {
+                        primaryMatching.add(new Entry(item, item.name().equals(packageName)));
+                    } else {
+                        fallbackMatching.add(new Entry(item, item.name().equals(packageName)));
+                    }
+                }
             }
         }
 
+        GroupOutcome primary = evaluateGroup(primaryMatching, installedVersion);
+        if (primary.applicable()) {
+            boolean unresolved = unknownIdentity || primary.unresolved();
+            DependencyReports.ScoredCvss cvss =
+                    selectCvss(primary.packageSeveritySupplied() ? primary.applicableSeverity() : snapshot(severity));
+            List<String> verified =
+                    verifyCandidates(installedVersion, primaryMatching, unknownIdentity, primary.candidateStreams());
+            if (verified.isEmpty() && primary.boundedBranch()) {
+                List<List<String>> crossBranchStreams = new ArrayList<>();
+                for (Entry entry : primaryMatching) {
+                    if (!entry.exactPackage) {
+                        continue;
+                    }
+                    for (Timeline timeline : entry.timelines) {
+                        List<String> fixes = timeline.fixesAfter(installedVersion);
+                        if (!fixes.isEmpty()) {
+                            crossBranchStreams.add(fixes);
+                        }
+                    }
+                }
+                verified = verifyCandidates(installedVersion, primaryMatching, unknownIdentity, crossBranchStreams);
+            }
+            return buildResult(advisoryId, cvss, databaseSeverity, verified, unresolved, primary.matchedSymbols());
+        }
+
+        GroupOutcome fallback = evaluateGroup(fallbackMatching, installedVersion);
+        if (fallback.applicable()) {
+            // Repository provenance is unconfirmed (e.g. a Maven:<repo-url> entry matched an unqualified or
+            // Central dependency): retain the finding and its severity, mark interpretation unresolved, and
+            // never propose fixedVersions sourced exclusively from the non-matching repository.
+            DependencyReports.ScoredCvss cvss =
+                    selectCvss(fallback.packageSeveritySupplied() ? fallback.applicableSeverity() : snapshot(severity));
+            return buildResult(advisoryId, cvss, databaseSeverity, List.of(), true, fallback.matchedSymbols());
+        }
+
+        List<String> symbols =
+                !primary.unresolvedSymbols().isEmpty() ? primary.unresolvedSymbols() : fallback.unresolvedSymbols();
+        DependencyReports.ScoredCvss cvss = selectCvss(snapshot(severity));
+        return buildResult(advisoryId, cvss, databaseSeverity, List.of(), true, symbols);
+    }
+
+    private static Result buildResult(
+            String advisoryId,
+            DependencyReports.ScoredCvss cvss,
+            String databaseSeverity,
+            List<String> verifiedCandidates,
+            boolean unresolved,
+            List<String> symbols) {
+        List<String> fixedVersions = DependencyReports.orderFixedVersions(verifiedCandidates, 10);
+        if (maliciousPackage(advisoryId)) {
+            // A synthesized CRITICAL must not sit beside a contradictory computed score or CVSS version.
+            return new Result("CRITICAL", null, fixedVersions, unresolved, true, symbols, null);
+        }
+        Double score = cvss == null ? null : cvss.score();
+        String cvssVersion = cvss == null ? null : cvss.version();
+        return new Result(
+                score == null
+                        ? DependencyReports.normalizeSeverity(databaseSeverity)
+                        : DependencyReports.normalizeSeverity(score),
+                score,
+                fixedVersions,
+                unresolved,
+                false,
+                symbols,
+                cvssVersion);
+    }
+
+    private record MavenEcosystem(boolean central, String normalizedRepositoryUrl, boolean malformed) {}
+
+    private static MavenEcosystem parseMavenEcosystem(String ecosystem) {
+        if ("Maven".equals(ecosystem)) {
+            return new MavenEcosystem(true, null, false);
+        }
+        if (ecosystem != null && ecosystem.startsWith("Maven:")) {
+            String suffix = ecosystem.substring("Maven:".length());
+            String normalized = PackageUrls.normalizeRepositoryUrl(suffix);
+            if (normalized == null) {
+                return new MavenEcosystem(false, null, true);
+            }
+            if (PackageUrls.isMavenCentralUrl(normalized)) {
+                return new MavenEcosystem(true, null, false);
+            }
+            return new MavenEcosystem(false, normalized, false);
+        }
+        return null;
+    }
+
+    private static boolean provenanceMatches(String normalizedInstalledRepo, MavenEcosystem maven) {
+        return normalizedInstalledRepo == null
+                ? maven.central()
+                : (!maven.central() && normalizedInstalledRepo.equals(maven.normalizedRepositoryUrl()));
+    }
+
+    private record GroupOutcome(
+            boolean applicable,
+            boolean unresolved,
+            boolean packageSeveritySupplied,
+            boolean boundedBranch,
+            List<Severity> applicableSeverity,
+            List<String> matchedSymbols,
+            List<String> unresolvedSymbols,
+            List<List<String>> candidateStreams) {}
+
+    private static GroupOutcome evaluateGroup(List<Entry> entries, String installedVersion) {
         List<String> matchedSymbols = new ArrayList<>();
         List<String> unresolvedSymbols = new ArrayList<>();
         boolean applicable = false;
-        boolean unresolved = unknownIdentity;
+        boolean unresolved = false;
         boolean packageSeveritySupplied = false;
         boolean boundedBranch = false;
         List<Severity> applicableSeverity = new ArrayList<>();
         List<List<String>> candidateStreams = new ArrayList<>();
-        for (Entry entry : matching) {
+        for (Entry entry : entries) {
             Evaluation evaluation = entry.evaluate(installedVersion);
             unresolved |= evaluation.unresolved();
             if (evaluation.applicability() == Applicability.MATCHED) {
@@ -201,41 +345,15 @@ public final class OsvAdvisoryInterpreter {
                 }
             }
         }
-        List<String> symbols = applicable ? matchedSymbols : unresolvedSymbols;
-        unresolved |= !applicable;
-        // The v4-over-v3 preference applies across the union of applicable package entries, never per entry.
-        Double score = selectScore(packageSeveritySupplied ? applicableSeverity : snapshot(severity));
-
-        List<String> verified = verifyCandidates(installedVersion, matching, unknownIdentity, candidateStreams);
-        if (verified.isEmpty() && boundedBranch) {
-            List<List<String>> crossBranchStreams = new ArrayList<>();
-            for (Entry entry : matching) {
-                if (!entry.exactPackage) {
-                    continue;
-                }
-                for (Timeline timeline : entry.timelines) {
-                    List<String> fixes = timeline.fixesAfter(installedVersion);
-                    if (!fixes.isEmpty()) {
-                        crossBranchStreams.add(fixes);
-                    }
-                }
-            }
-            verified = verifyCandidates(installedVersion, matching, unknownIdentity, crossBranchStreams);
-        }
-        List<String> fixedVersions = DependencyReports.orderFixedVersions(verified, 10);
-        if (maliciousPackage(advisoryId)) {
-            // A synthesized CRITICAL must not sit beside a contradictory computed score.
-            return new Result("CRITICAL", null, fixedVersions, unresolved, true, symbols);
-        }
-        return new Result(
-                score == null
-                        ? DependencyReports.normalizeSeverity(databaseSeverity)
-                        : DependencyReports.normalizeSeverity(score),
-                score,
-                fixedVersions,
+        return new GroupOutcome(
+                applicable,
                 unresolved,
-                false,
-                symbols);
+                packageSeveritySupplied,
+                boundedBranch,
+                applicableSeverity,
+                matchedSymbols,
+                unresolvedSymbols,
+                candidateStreams);
     }
 
     private static List<String> verifyCandidates(
@@ -246,7 +364,8 @@ public final class OsvAdvisoryInterpreter {
         List<String> verified = new ArrayList<>();
         for (List<String> fixes : candidateStreams) {
             for (String candidate : fixes) {
-                if (!DependencyReports.fixAvailable(installedVersion, List.of(candidate))) {
+                if (incompatiblePlatformFlavor(installedVersion, candidate)
+                        || !DependencyReports.fixAvailable(installedVersion, List.of(candidate))) {
                     continue;
                 }
                 boolean unaffected = !matching.isEmpty();
@@ -264,6 +383,21 @@ public final class OsvAdvisoryInterpreter {
             }
         }
         return verified;
+    }
+
+    /**
+     * Guards against Guava-style cross-flavor fix suggestions: an installed {@code -jre} version must never
+     * be offered an {@code -android} upgrade candidate (which sorts lexically before {@code -jre} in Maven
+     * qualifier order for the same base version, and after an older {@code -jre} version), and vice versa.
+     */
+    private static boolean incompatiblePlatformFlavor(String installedVersion, String candidateVersion) {
+        if (blank(installedVersion) || blank(candidateVersion)) {
+            return false;
+        }
+        String installed = installedVersion.trim().toLowerCase(Locale.ROOT);
+        String candidate = candidateVersion.trim().toLowerCase(Locale.ROOT);
+        return (installed.endsWith("-jre") && candidate.endsWith("-android"))
+                || (installed.endsWith("-android") && candidate.endsWith("-jre"));
     }
 
     private enum Applicability {
@@ -431,29 +565,40 @@ public final class OsvAdvisoryInterpreter {
         return "introduced".equals(event.type()) && "0".equals(event.version());
     }
 
-    /** The highest valid CVSS v4 score, else the highest valid CVSS v3 score, else {@code null}. */
-    private static Double selectScore(List<Severity> severity) {
-        Double v4 = null;
-        Double v3 = null;
+    /** The highest valid CVSS v4 assessment, else the highest valid CVSS v3 assessment, else {@code null}. */
+    private static DependencyReports.ScoredCvss selectCvss(List<Severity> severity) {
+        DependencyReports.ScoredCvss v4 = null;
+        DependencyReports.ScoredCvss v3 = null;
         for (Severity assessment : severity) {
             if (assessment == null) {
                 continue;
             }
-            Double score = DependencyReports.parseScore(assessment.type(), assessment.score());
+            DependencyReports.ScoredCvss parsed = DependencyReports.parseCvss(assessment.type(), assessment.score());
+            if (parsed == null) {
+                continue;
+            }
             if ("CVSS_V4".equals(assessment.type())) {
-                v4 = maximum(v4, score);
+                v4 = maximum(v4, parsed);
             } else {
-                v3 = maximum(v3, score);
+                v3 = maximum(v3, parsed);
             }
         }
         return v4 != null ? v4 : v3;
     }
 
-    private static Double maximum(Double left, Double right) {
+    private static DependencyReports.ScoredCvss maximum(
+            DependencyReports.ScoredCvss left, DependencyReports.ScoredCvss right) {
         if (left == null) {
             return right;
         }
-        return right == null ? left : Math.max(left, right);
+        if (right == null) {
+            return left;
+        }
+        int compared = Double.compare(left.score(), right.score());
+        if (compared != 0) {
+            return compared > 0 ? left : right;
+        }
+        return left.version().compareTo(right.version()) >= 0 ? left : right;
     }
 
     private static boolean blank(String value) {

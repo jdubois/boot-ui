@@ -3,15 +3,28 @@ package io.github.jdubois.bootui.engine.restapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.AnnotationVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.ClassReader;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.ClassVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.ClassWriter;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.FieldVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.MethodVisitor;
+import com.tngtech.archunit.thirdparty.org.objectweb.asm.Opcodes;
 import io.github.jdubois.bootui.core.dto.RestApiRuleResultDto;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner.SpringWebStack;
 import io.github.jdubois.bootui.engine.restapi.jaxrs.quarkusstatus.QuarkusStatusResource;
+import io.github.jdubois.bootui.engine.restapi.kotlinfixtures.KotlinOrderDto;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -158,8 +171,6 @@ class RestApiContractDefectRulesTests {
         RestApiRuleResultDto creation = new CreationReturns201Rule().evaluate(context);
         assertThat(creation.sampleViolations()).singleElement().asString().contains("#addGizmo");
 
-        RestApiRuleResultDto location = new CreatedResponsesExposeLocationRule().evaluate(context);
-        assertThat(location.status()).isEqualTo(RestApiRuleSupport.SKIPPED);
         assertThat(context.handlers())
                 .filteredOn(handler -> handler.methodName().equals("createLocatedGizmo"))
                 .singleElement()
@@ -245,15 +256,11 @@ class RestApiContractDefectRulesTests {
         assertThat(new StateChangingHandlersNotOnGetRule().evaluate(context).status())
                 .isEqualTo(RestApiRuleSupport.PASS);
         assertThat(new ResourcePathsAreNounsRule().evaluate(context).status()).isEqualTo(RestApiRuleSupport.PASS);
-        assertThat(new CollectionsUsePluralNounsRule().evaluate(context).status())
-                .isEqualTo(RestApiRuleSupport.SKIPPED);
         assertThat(new PathSegmentsAreKebabCaseRule().evaluate(context).status())
                 .isEqualTo(RestApiRuleSupport.PASS);
         assertThat(new ApiIsVersionedRule().evaluate(context).status()).isEqualTo(RestApiRuleSupport.PASS);
         assertThat(new MixedVersioningStrategiesRule().evaluate(context).status())
                 .isEqualTo(RestApiRuleSupport.PASS);
-        assertThat(new EndpointsAreDocumentedRule().evaluate(context).status()).isEqualTo(RestApiRuleSupport.SKIPPED);
-        assertThat(new ControllersAreTaggedRule().evaluate(context).status()).isEqualTo(RestApiRuleSupport.SKIPPED);
     }
 
     @Test
@@ -439,6 +446,182 @@ class RestApiContractDefectRulesTests {
                         .evaluate(withEnvViaDto)
                         .status())
                 .isEqualTo(RestApiRuleSupport.PASS);
+    }
+
+    // --- HttpStatusNames 422 & RAPI-ERR-003 / RAPI-VER-001 / RAPI-VER-004 ----------------------------------------
+
+    @Test
+    void httpStatusNamesMaps422ToRfc9110UnprocessableContent() {
+        assertThat(HttpStatusNames.name(422)).isEqualTo("UNPROCESSABLE_CONTENT");
+        RestApiContext context = context(QuarkusUnprocessableResource.class);
+        assertThat(context.handlers())
+                .singleElement()
+                .satisfies(handler -> assertThat(handler.responseStatusValue()).isEqualTo("UNPROCESSABLE_CONTENT"));
+    }
+
+    @Test
+    void problemDetailRuleCoversJaxRsStructuredErrorBodiesAndSkipsHttpProblemProblemMediaAndRawResponse() {
+        RestApiContext context = context(JaxRsExceptionMappersFixture.class, JaxRsRawResponseExceptionMapper.class);
+        RestApiRuleResultDto result = new PreferProblemDetailRule().evaluate(context);
+
+        assertThat(result.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(result.severity()).isEqualTo("INFO");
+        assertThat(result.sampleViolations())
+                .hasSize(2)
+                .anyMatch(detail -> detail.contains("#structuredErrorDto"))
+                .anyMatch(detail -> detail.contains("#structuredRestResponse"))
+                .noneMatch(detail -> detail.contains("#httpProblemMapper")
+                        || detail.contains("#problemMediaTypeMapper")
+                        || detail.contains("#voidMapper")
+                        || detail.contains("#rawStringMapper")
+                        || detail.contains("#toResponse"));
+    }
+
+    @Test
+    void patchRuleFlagsOnlyUntypedOrRawPayloadsWithoutConcreteConsumes() {
+        RestApiRuleResultDto result = new PatchUsesPatchMediaTypeRule().evaluate(context(PatchPayloadShapes.class));
+
+        assertThat(result.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(result.severity()).isEqualTo("INFO");
+        assertThat(result.sampleViolations())
+                .hasSize(4)
+                .anyMatch(detail -> detail.contains("#rawStringPatch"))
+                .anyMatch(detail -> detail.contains("#rawBytesPatch"))
+                .anyMatch(detail -> detail.contains("#untypedMapPatch"))
+                .anyMatch(detail -> detail.contains("#untypedObjectPatch"))
+                .noneMatch(detail -> detail.contains("#bodylessPatch")
+                        || detail.contains("#typedDtoPatch")
+                        || detail.contains("#mergePatch")
+                        || detail.contains("#jaxRsTypedPatch"));
+    }
+
+    // --- RFC 10008 HTTP QUERY (RAPI-MAP-014 & RAPI-RESP-005) -----------------------------------------------------
+
+    @Test
+    void rfc10008QueryHandlersRequireRequestBodyAndFlagDefaultVoidSpringQuery() {
+        RestApiContext springContext = context(SpringQueryController.class);
+
+        RestApiRuleResultDto mapResult = new QueryHandlersDeclareRequestBodyRule().evaluate(springContext);
+        assertThat(mapResult.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(mapResult.severity()).isEqualTo("MEDIUM");
+        assertThat(mapResult.sampleViolations())
+                .hasSize(1)
+                .singleElement()
+                .asString()
+                .contains("#bodylessQuery")
+                .doesNotContain("#validQuery", "#entityQuery", "#voidQueryWithBody");
+
+        RestApiRuleResultDto respResult = new VoidReadEndpointsReturnContentRule().evaluate(springContext);
+        assertThat(respResult.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(respResult.severity()).isEqualTo("LOW");
+        assertThat(respResult.sampleViolations())
+                .hasSize(1)
+                .singleElement()
+                .asString()
+                .contains("#voidQueryWithBody")
+                .contains("QUERY declares no body");
+
+        RestApiContext jaxRsContext = context(JaxRsQueryResource.class);
+        RestApiRuleResultDto jaxRsMap = new QueryHandlersDeclareRequestBodyRule().evaluate(jaxRsContext);
+        assertThat(jaxRsMap.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(jaxRsMap.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("#jaxRsBodylessQuery")
+                .doesNotContain("#jaxRsValidQuery", "#jaxRsVoidQuery");
+        // JAX-RS void defaults to 204 No Content rather than Spring's 200 OK.
+        assertThat(new VoidReadEndpointsReturnContentRule()
+                        .evaluate(jaxRsContext)
+                        .status())
+                .isEqualTo(RestApiRuleSupport.PASS);
+    }
+
+    // --- RAPI-PAGE-005 -------------------------------------------------------------------------------------------
+
+    @Test
+    void rawPageSizeParametersWithoutUpperBoundAreReportedOnSpringAndJaxRs() {
+        RestApiContext context = context(PageSizeBoundsController.class, JaxRsPageSizeBoundsResource.class);
+        RestApiRuleResultDto result = new BoundedPageSizeParameterRule().evaluate(context);
+
+        assertThat(result.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(result.severity()).isEqualTo("LOW");
+        assertThat(result.sampleViolations())
+                .hasSize(5)
+                .anyMatch(detail -> detail.contains("#unboundedSize") && detail.contains("[size]"))
+                .anyMatch(detail -> detail.contains("#unboundedPageSize") && detail.contains("[pageSize]"))
+                .anyMatch(detail -> detail.contains("#unboundedQueryLimit") && detail.contains("[limit]"))
+                .anyMatch(detail -> detail.contains("#jaxRsUnboundedSize") && detail.contains("[size]"))
+                .anyMatch(detail -> detail.contains("#quarkusRestQueryUnboundedLimit") && detail.contains("[limit]"))
+                .noneMatch(detail -> detail.contains("#boundedWithMax")
+                        || detail.contains("#boundedWithDecimalMax")
+                        || detail.contains("#boundedOptionalMax")
+                        || detail.contains("#boundedMetaComposed")
+                        || detail.contains("#springDataPageable")
+                        || detail.contains("#singleItemWithLimitParam"));
+    }
+
+    // --- RAPI-VALID-008 ------------------------------------------------------------------------------------------
+
+    @Test
+    void kotlinRequestDtoParamOnlyConstraintsAreReportedWithoutRequiringClassLevelValidated(@TempDir Path tempDir)
+            throws IOException {
+        // 1. Real kotlinc-compiled KotlinOrderDto (@field:NotBlank) passes RAPI-VALID-008.
+        RestApiContext fieldAnnotated = context(FieldTargetedKotlinDtoController.class, KotlinOrderDto.class);
+        assertThat(new KotlinConstructorParameterConstraintTargetRule()
+                        .evaluate(fieldAnnotated)
+                        .status())
+                .isEqualTo(RestApiRuleSupport.PASS);
+
+        // 2. Transform real kotlinc KotlinOrderDto bytecode to mirror Kotlin's @param:NotBlank (parameter-only),
+        //    @get:NotBlank (getter-targeted), and -Xannotation-default-target=param-property (param + field) forms.
+        byte[] templateBytes;
+        try (InputStream in = Objects.requireNonNull(KotlinOrderDto.class.getResourceAsStream(
+                "/" + KotlinOrderDto.class.getName().replace('.', '/') + ".class"))) {
+            templateBytes = in.readAllBytes();
+        }
+        String pkg = getClass().getPackageName();
+        String internalPkg = pkg.replace('.', '/');
+        writeClass(
+                tempDir,
+                internalPkg + "/ParamOnlyKotlinDto.class",
+                retargetKotlinOrderDtoConstraint(
+                        templateBytes, internalPkg + "/ParamOnlyKotlinDto", true, false, false));
+        writeClass(
+                tempDir,
+                internalPkg + "/GetterTargetedKotlinDto.class",
+                retargetKotlinOrderDtoConstraint(
+                        templateBytes, internalPkg + "/GetterTargetedKotlinDto", true, false, true));
+        writeClass(
+                tempDir,
+                internalPkg + "/ParamPropertyKotlinDto.class",
+                retargetKotlinOrderDtoConstraint(
+                        templateBytes, internalPkg + "/ParamPropertyKotlinDto", true, true, false));
+        writeKotlinDtoController(tempDir, internalPkg);
+
+        var imported = new ClassFileImporter().importPath(tempDir);
+        var model = RestApiHandlerModelBuilder.build(imported);
+        RestApiContext kotlinContext = new RestApiContext(
+                List.of(pkg),
+                model.controllers(),
+                model.handlers(),
+                model.exceptionHandlers(),
+                false,
+                false,
+                model.hasExceptionHandling(),
+                model.responseStatusExceptionClasses(),
+                model.thrownExceptions(),
+                model.framework());
+
+        RestApiRuleResultDto result = new KotlinConstructorParameterConstraintTargetRule().evaluate(kotlinContext);
+        assertThat(result.status()).isEqualTo(RestApiRuleSupport.VIOLATION);
+        assertThat(result.severity()).isEqualTo("HIGH");
+        assertThat(result.violationCount()).isEqualTo(1);
+        assertThat(result.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("GeneratedKotlinDtoController#createParamOnly")
+                .contains("ParamOnlyKotlinDto.customer (@NotBlank)")
+                .doesNotContain("#createGetterTargeted", "#createParamProperty", "#createUnvalidated");
     }
 
     private static RestApiContext context(Class<?>... types) {
@@ -1053,4 +1236,410 @@ class RestApiContractDefectRulesTests {
             pageSerializationMode =
                     org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
     static class ViaDtoWebConfig {}
+
+    @jakarta.ws.rs.Path("/unprocessable")
+    static class QuarkusUnprocessableResource {
+        @jakarta.ws.rs.POST
+        @org.jboss.resteasy.reactive.ResponseStatus(422)
+        public Payload reject(@RequestBody Payload payload) {
+            return payload;
+        }
+    }
+
+    record HttpProblem(int status, String title) {}
+
+    static class JaxRsExceptionMappersFixture {
+        @org.jboss.resteasy.reactive.server.ServerExceptionMapper(IllegalArgumentException.class)
+        public Payload structuredErrorDto(IllegalArgumentException ex) {
+            return new Payload(ex.getMessage());
+        }
+
+        @org.jboss.resteasy.reactive.server.ServerExceptionMapper(IllegalStateException.class)
+        public org.jboss.resteasy.reactive.RestResponse<Payload> structuredRestResponse(IllegalStateException ex) {
+            return null;
+        }
+
+        @org.jboss.resteasy.reactive.server.ServerExceptionMapper(UnsupportedOperationException.class)
+        public HttpProblem httpProblemMapper(UnsupportedOperationException ex) {
+            return new HttpProblem(501, ex.getMessage());
+        }
+
+        @org.jboss.resteasy.reactive.server.ServerExceptionMapper(SecurityException.class)
+        @jakarta.ws.rs.Produces("application/problem+json")
+        public Payload problemMediaTypeMapper(SecurityException ex) {
+            return new Payload(ex.getMessage());
+        }
+
+        @org.jboss.resteasy.reactive.server.ServerExceptionMapper(NullPointerException.class)
+        public void voidMapper(NullPointerException ex) {}
+
+        @org.jboss.resteasy.reactive.server.ServerExceptionMapper(IndexOutOfBoundsException.class)
+        public String rawStringMapper(IndexOutOfBoundsException ex) {
+            return ex.getMessage();
+        }
+    }
+
+    @jakarta.ws.rs.ext.Provider
+    static class JaxRsRawResponseExceptionMapper implements jakarta.ws.rs.ext.ExceptionMapper<RuntimeException> {
+        @Override
+        public jakarta.ws.rs.core.Response toResponse(RuntimeException exception) {
+            return jakarta.ws.rs.core.Response.serverError().build();
+        }
+    }
+
+    @RestController
+    static class PatchPayloadShapes {
+        @org.springframework.web.bind.annotation.PatchMapping("/raw-string")
+        Payload rawStringPatch(@RequestBody String patch) {
+            return new Payload(patch);
+        }
+
+        @org.springframework.web.bind.annotation.PatchMapping("/raw-bytes")
+        Payload rawBytesPatch(@RequestBody byte[] patch) {
+            return new Payload(String.valueOf(patch.length));
+        }
+
+        @org.springframework.web.bind.annotation.PatchMapping("/untyped-map")
+        Payload untypedMapPatch(@RequestBody Map<String, Object> patch) {
+            return new Payload(patch.toString());
+        }
+
+        @org.springframework.web.bind.annotation.PatchMapping("/untyped-object")
+        Payload untypedObjectPatch(@RequestBody Object patch) {
+            return new Payload(String.valueOf(patch));
+        }
+
+        @org.springframework.web.bind.annotation.PatchMapping("/bodyless")
+        void bodylessPatch() {}
+
+        @org.springframework.web.bind.annotation.PatchMapping("/typed-dto")
+        Payload typedDtoPatch(@RequestBody Payload patch) {
+            return patch;
+        }
+
+        @org.springframework.web.bind.annotation.PatchMapping(
+                value = "/merge",
+                consumes = "application/merge-patch+json")
+        Payload mergePatch(@RequestBody String patch) {
+            return new Payload(patch);
+        }
+    }
+
+    @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+    @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+    @jakarta.ws.rs.HttpMethod("QUERY")
+    @interface JaxRsQuery {}
+
+    @RestController
+    static class SpringQueryController {
+        @RequestMapping(
+                path = "/orders/query-empty",
+                method = org.springframework.web.bind.annotation.RequestMethod.QUERY)
+        List<Payload> bodylessQuery(@org.springframework.web.bind.annotation.RequestParam String q) {
+            return List.of(new Payload(q));
+        }
+
+        @RequestMapping(
+                path = "/orders/query-valid",
+                method = org.springframework.web.bind.annotation.RequestMethod.QUERY)
+        List<Payload> validQuery(@RequestBody Payload filter, org.springframework.data.domain.Pageable pageable) {
+            return List.of(filter);
+        }
+
+        @RequestMapping(
+                path = "/orders/query-entity",
+                method = org.springframework.web.bind.annotation.RequestMethod.QUERY)
+        Payload entityQuery(HttpEntity<Payload> entity) {
+            return entity.getBody();
+        }
+
+        @RequestMapping(
+                path = "/orders/query-void",
+                method = org.springframework.web.bind.annotation.RequestMethod.QUERY)
+        void voidQueryWithBody(@RequestBody Payload filter) {}
+    }
+
+    @jakarta.ws.rs.Path("/jaxrs-queries")
+    static class JaxRsQueryResource {
+        @JaxRsQuery
+        @jakarta.ws.rs.Path("/empty")
+        public Payload jaxRsBodylessQuery(@jakarta.ws.rs.QueryParam("q") String q) {
+            return new Payload(q);
+        }
+
+        @JaxRsQuery
+        @jakarta.ws.rs.Path("/valid")
+        public Payload jaxRsValidQuery(Payload filter) {
+            return filter;
+        }
+
+        @JaxRsQuery
+        @jakarta.ws.rs.Path("/void")
+        public void jaxRsVoidQuery(Payload filter) {}
+    }
+
+    @java.lang.annotation.Target(java.lang.annotation.ElementType.PARAMETER)
+    @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+    @jakarta.validation.constraints.Max(100)
+    @interface MaxHundred {}
+
+    @RestController
+    static class PageSizeBoundsController {
+        @GetMapping("/items/unbounded-size")
+        List<Payload> unboundedSize(
+                @org.springframework.web.bind.annotation.RequestParam int page,
+                @org.springframework.web.bind.annotation.RequestParam int size) {
+            return List.of();
+        }
+
+        @GetMapping("/items/unbounded-page-size")
+        List<Payload> unboundedPageSize(@org.springframework.web.bind.annotation.RequestParam Integer pageSize) {
+            return List.of();
+        }
+
+        @RequestMapping(
+                path = "/items/query-unbounded-limit",
+                method = org.springframework.web.bind.annotation.RequestMethod.QUERY)
+        List<Payload> unboundedQueryLimit(
+                @RequestBody Payload filter, @org.springframework.web.bind.annotation.RequestParam int limit) {
+            return List.of(filter);
+        }
+
+        @GetMapping("/items/bounded-max")
+        List<Payload> boundedWithMax(
+                @jakarta.validation.constraints.Max(100) @org.springframework.web.bind.annotation.RequestParam
+                        int size) {
+            return List.of();
+        }
+
+        @GetMapping("/items/bounded-decimal-max")
+        List<Payload> boundedWithDecimalMax(
+                @jakarta.validation.constraints.DecimalMax("50") @org.springframework.web.bind.annotation.RequestParam
+                        int limit) {
+            return List.of();
+        }
+
+        @GetMapping("/items/bounded-optional")
+        List<Payload> boundedOptionalMax(
+                @org.springframework.web.bind.annotation.RequestParam
+                        Optional<@jakarta.validation.constraints.Max(100) Integer> size) {
+            return List.of();
+        }
+
+        @GetMapping("/items/bounded-meta")
+        List<Payload> boundedMetaComposed(@MaxHundred @org.springframework.web.bind.annotation.RequestParam int size) {
+            return List.of();
+        }
+
+        @GetMapping("/items/pageable")
+        org.springframework.data.web.PagedModel<Payload> springDataPageable(
+                org.springframework.data.domain.Pageable pageable) {
+            return null;
+        }
+
+        @GetMapping("/items/single")
+        Payload singleItemWithLimitParam(@org.springframework.web.bind.annotation.RequestParam int limit) {
+            return new Payload(String.valueOf(limit));
+        }
+    }
+
+    @jakarta.ws.rs.Path("/jaxrs-items")
+    static class JaxRsPageSizeBoundsResource {
+        @jakarta.ws.rs.GET
+        @jakarta.ws.rs.Path("/query-param")
+        public List<Payload> jaxRsUnboundedSize(@jakarta.ws.rs.QueryParam("size") int size) {
+            return List.of();
+        }
+
+        @jakarta.ws.rs.GET
+        @jakarta.ws.rs.Path("/rest-query")
+        public List<Payload> quarkusRestQueryUnboundedLimit(@org.jboss.resteasy.reactive.RestQuery int limit) {
+            return List.of();
+        }
+    }
+
+    @RestController
+    static class FieldTargetedKotlinDtoController {
+        @PostMapping("/kotlin-orders")
+        Payload create(@jakarta.validation.Valid @RequestBody KotlinOrderDto dto) {
+            return new Payload(dto.getCustomer());
+        }
+    }
+
+    private static void writeClass(Path root, String relativePath, byte[] bytes) throws IOException {
+        Path target = root.resolve(relativePath);
+        Files.createDirectories(target.getParent());
+        Files.write(target, bytes);
+    }
+
+    private static byte[] retargetKotlinOrderDtoConstraint(
+            byte[] templateBytes,
+            String targetInternalName,
+            boolean onConstructorParam,
+            boolean onField,
+            boolean onGetter) {
+        String sourceInternalName = KotlinOrderDto.class.getName().replace('.', '/');
+        String notBlankDesc = "Ljakarta/validation/constraints/NotBlank;";
+        ClassWriter writer = new ClassWriter(0);
+        new ClassReader(templateBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9, writer) {
+                            @Override
+                            public void visit(
+                                    int version,
+                                    int access,
+                                    String name,
+                                    String signature,
+                                    String superName,
+                                    String[] interfaces) {
+                                super.visit(version, access, targetInternalName, signature, superName, interfaces);
+                            }
+
+                            @Override
+                            public FieldVisitor visitField(
+                                    int access, String name, String descriptor, String signature, Object value) {
+                                FieldVisitor fv = super.visitField(access, name, descriptor, signature, value);
+                                return new FieldVisitor(Opcodes.ASM9, fv) {
+                                    @Override
+                                    public AnnotationVisitor visitAnnotation(String desc, boolean visible) {
+                                        if (notBlankDesc.equals(desc) && !onField) {
+                                            return null;
+                                        }
+                                        return super.visitAnnotation(desc, visible);
+                                    }
+                                };
+                            }
+
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                                String remappedDesc = descriptor.replace(sourceInternalName, targetInternalName);
+                                String remappedSig = signature == null
+                                        ? null
+                                        : signature.replace(sourceInternalName, targetInternalName);
+                                MethodVisitor mv =
+                                        super.visitMethod(access, name, remappedDesc, remappedSig, exceptions);
+                                return new MethodVisitor(Opcodes.ASM9, mv) {
+                                    @Override
+                                    public void visitCode() {
+                                        if ("<init>".equals(name)
+                                                && "(JLjava/lang/String;)V".equals(descriptor)
+                                                && onConstructorParam) {
+                                            super.visitAnnotableParameterCount(2, true);
+                                            AnnotationVisitor av =
+                                                    super.visitParameterAnnotation(1, notBlankDesc, true);
+                                            if (av != null) {
+                                                av.visitEnd();
+                                            }
+                                        }
+                                        if ("getCustomer".equals(name) && onGetter) {
+                                            AnnotationVisitor av = super.visitAnnotation(notBlankDesc, true);
+                                            if (av != null) {
+                                                av.visitEnd();
+                                            }
+                                        }
+                                        super.visitCode();
+                                    }
+
+                                    @Override
+                                    public void visitTypeInsn(int opcode, String type) {
+                                        super.visitTypeInsn(
+                                                opcode, sourceInternalName.equals(type) ? targetInternalName : type);
+                                    }
+
+                                    @Override
+                                    public void visitFieldInsn(
+                                            int opcode, String owner, String fieldName, String fieldDesc) {
+                                        super.visitFieldInsn(
+                                                opcode,
+                                                sourceInternalName.equals(owner) ? targetInternalName : owner,
+                                                fieldName,
+                                                fieldDesc.replace(sourceInternalName, targetInternalName));
+                                    }
+
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode,
+                                            String owner,
+                                            String methodName,
+                                            String methodDesc,
+                                            boolean isInterface) {
+                                        super.visitMethodInsn(
+                                                opcode,
+                                                sourceInternalName.equals(owner) ? targetInternalName : owner,
+                                                methodName,
+                                                methodDesc.replace(sourceInternalName, targetInternalName),
+                                                isInterface);
+                                    }
+
+                                    @Override
+                                    public void visitLocalVariable(
+                                            String localName,
+                                            String localDesc,
+                                            String localSig,
+                                            com.tngtech.archunit.thirdparty.org.objectweb.asm.Label start,
+                                            com.tngtech.archunit.thirdparty.org.objectweb.asm.Label end,
+                                            int index) {
+                                        super.visitLocalVariable(
+                                                localName,
+                                                localDesc.replace(sourceInternalName, targetInternalName),
+                                                localSig,
+                                                start,
+                                                end,
+                                                index);
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        return writer.toByteArray();
+    }
+
+    private static void writeKotlinDtoController(Path tempDir, String internalPkg) throws IOException {
+        String controllerInternal = internalPkg + "/GeneratedKotlinDtoController";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, controllerInternal, null, "java/lang/Object", null);
+        cw.visitAnnotation("Lorg/springframework/web/bind/annotation/RestController;", true)
+                .visitEnd();
+
+        MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+
+        addPostDtoEndpoint(cw, "createParamOnly", "/param-only", "L" + internalPkg + "/ParamOnlyKotlinDto;", true);
+        addPostDtoEndpoint(
+                cw, "createGetterTargeted", "/getter-targeted", "L" + internalPkg + "/GetterTargetedKotlinDto;", true);
+        addPostDtoEndpoint(
+                cw, "createParamProperty", "/param-property", "L" + internalPkg + "/ParamPropertyKotlinDto;", true);
+        addPostDtoEndpoint(cw, "createUnvalidated", "/unvalidated", "L" + internalPkg + "/ParamOnlyKotlinDto;", false);
+
+        cw.visitEnd();
+        writeClass(tempDir, controllerInternal + ".class", cw.toByteArray());
+    }
+
+    private static void addPostDtoEndpoint(
+            ClassWriter cw, String methodName, String path, String dtoDescriptor, boolean validAnnotated) {
+        MethodVisitor mv =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "(" + dtoDescriptor + ")Ljava/lang/String;", null, null);
+        AnnotationVisitor post = mv.visitAnnotation("Lorg/springframework/web/bind/annotation/PostMapping;", true);
+        AnnotationVisitor values = post.visitArray("value");
+        values.visit(null, path);
+        values.visitEnd();
+        post.visitEnd();
+        mv.visitAnnotableParameterCount(1, true);
+        mv.visitParameterAnnotation(0, "Lorg/springframework/web/bind/annotation/RequestBody;", true)
+                .visitEnd();
+        if (validAnnotated) {
+            mv.visitParameterAnnotation(0, "Ljakarta/validation/Valid;", true).visitEnd();
+        }
+        mv.visitCode();
+        mv.visitLdcInsn("ok");
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(1, 2);
+        mv.visitEnd();
+    }
 }

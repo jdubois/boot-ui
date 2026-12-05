@@ -282,6 +282,9 @@ final class PostgresCatalogReader {
             "track_io_timing",
             "shared_preload_libraries");
 
+    /** Added on PostgreSQL 17+, where {@code transaction_timeout} also ends idle-in-transaction sessions. */
+    static final String TRANSACTION_TIMEOUT_SETTING = "transaction_timeout";
+
     /** Whether {@code pg_stat_statements} is created in the connected database; a constant, so nothing is bound. */
     static final String PG_STAT_STATEMENTS_EXTENSION_SQL =
             "select extname from pg_extension where extname = 'pg_stat_statements' limit ?";
@@ -297,7 +300,7 @@ final class PostgresCatalogReader {
             VendorFindings.Builder findings) {
         // First, and tiny: the other catalog reads must not spend the scan budget before the pool rules get their
         // limits.
-        findings.add(readServerSettings(connection, budget, limits));
+        findings.add(readServerSettings(connection, version, budget, limits));
         findings.add(CatalogQuery.read(
                 connection,
                 VendorFindingKinds.POSTGRES_PG_STAT_STATEMENTS_EXTENSION,
@@ -393,14 +396,30 @@ final class PostgresCatalogReader {
     /** The session values of {@link #SERVER_SETTING_NAMES}, through the bounded, parameterized read. */
     static VendorAugmentation<ServerSetting> readServerSettings(
             Connection connection, ScanBudget budget, DatabaseAdvisorLimits limits) {
+        return readServerSettings(connection, DatabaseVersion.UNKNOWN, budget, limits);
+    }
+
+    static VendorAugmentation<ServerSetting> readServerSettings(
+            Connection connection, DatabaseVersion version, ScanBudget budget, DatabaseAdvisorLimits limits) {
+        List<String> names = serverSettingNames(version);
         return CatalogQuery.read(
                 connection,
                 VendorFindingKinds.POSTGRES_SERVER_SETTINGS,
-                serverSettingsSql(SERVER_SETTING_NAMES.size()),
-                List.copyOf(SERVER_SETTING_NAMES),
+                serverSettingsSql(names.size()),
+                List.<Object>copyOf(names),
                 budget,
                 limits,
                 PostgresCatalogReader::readServerSetting);
+    }
+
+    static List<String> serverSettingNames(DatabaseVersion version) {
+        if (version != null && version.atLeast(17, 0)) {
+            List<String> names = new ArrayList<>(SERVER_SETTING_NAMES.size() + 1);
+            names.addAll(SERVER_SETTING_NAMES);
+            names.add(TRANSACTION_TIMEOUT_SETTING);
+            return List.copyOf(names);
+        }
+        return SERVER_SETTING_NAMES;
     }
 
     static String serverSettingsSql(int names) {

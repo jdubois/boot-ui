@@ -123,7 +123,37 @@ class RestApiScannerTests {
         assertThat(report.rulesEvaluated()).isZero();
         assertThat(report.controllersAnalyzed()).isZero();
         assertThat(report.results()).isEmpty();
+        assertThat(report.exposure().status()).isEqualTo("NOT_SCANNED");
         assertThat(report.basePackages()).containsExactly(FIXTURES);
+    }
+
+    @Test
+    void exposureIsCollectedOnlyOnScanAndSurvivesDismissalAndDetailProjection() {
+        AtomicInteger observations = new AtomicInteger();
+        RestApiScanner scanner = scanner(List.of(FIXTURES), false);
+        scanner.setExposureService(new RestApiExposureService(
+                new io.github.jdubois.bootui.spi.MappingProvider() {
+                    public boolean available() {
+                        return true;
+                    }
+
+                    public List<io.github.jdubois.bootui.core.dto.MappingDto> mappings() {
+                        observations.incrementAndGet();
+                        return List.of();
+                    }
+                },
+                routes -> io.github.jdubois.bootui.spi.RestApiExposureProvider.Observation.unavailable("No model."),
+                "LIVE"));
+        assertThat(scanner.lastReport().exposure().status()).isEqualTo("NOT_SCANNED");
+        assertThat(observations).hasValue(0);
+        RestApiReport scanned = scanner.scan();
+        assertThat(observations).hasValue(1);
+        assertThat(scanner.lastReport().exposure()).isEqualTo(scanned.exposure());
+        assertThat(scanner.applyDismissals(scanned, Set.of("RAPI-DTO-001")).exposure())
+                .isEqualTo(scanned.exposure());
+        assertThat(scanned.withViolationDetails(scanned.violationDetails()).exposure())
+                .isEqualTo(scanned.exposure());
+        assertThat(observations).hasValue(1);
     }
 
     @Test
@@ -233,12 +263,21 @@ class RestApiScannerTests {
     }
 
     @Test
-    void springdocFlagLeavesRetiredDocumentationRulesSkipped() {
-        RestApiReport report = scanner(List.of(FIXTURES), true).scan();
+    void retiredRulesAreRemovedFromScanResultsAndDetailReadsRejectRetiredIdsAsUnknown() {
+        RestApiScanner scanner = scanner(List.of(FIXTURES), true);
+        RestApiReport report = scanner.scan();
 
+        assertThat(report.rulesEvaluated()).isEqualTo(53);
         assertThat(report.results())
                 .extracting(RestApiRuleResultDto::id)
-                .doesNotContain("RAPI-DOC-001", "RAPI-DOC-002", "RAPI-DOC-003");
+                .doesNotContainAnyElementsOf(RestApiRuleRegistry.RETIRED_RULE_IDS);
+        String scanId = report.violationDetails().scanId();
+        for (String retiredId : RestApiRuleRegistry.RETIRED_RULE_IDS) {
+            assertThatThrownBy(() -> scanner.ruleViolations(retiredId, scanId, 0, 10))
+                    .hasMessageContaining("Unknown advisor rule");
+        }
+        assertThatThrownBy(() -> scanner.ruleViolations("RAPI-VALID-001", scanId, 0, 10))
+                .hasMessageContaining("no findings in the current scan");
     }
 
     @Test
@@ -388,7 +427,7 @@ class RestApiScannerTests {
                 }
                 throw new IllegalStateException(SENSITIVE_FAILURE);
             };
-            RestApiRule dependent = featureFailure ? new EndpointsAreDocumentedRule() : new ApiIsVersionedRule();
+            RestApiRule dependent = featureFailure ? openApiDependentRule() : new ApiIsVersionedRule();
             RestApiScanner scanner = fixtureScanner(
                     featureFailure ? unavailable : () -> false,
                     featureFailure ? () -> false : unavailable,
@@ -474,18 +513,32 @@ class RestApiScannerTests {
     }
 
     @Test
-    void intentionalUnsupportedAndRetiredRulesDoNotMakeACompleteScanPartial() {
+    void intentionalUnsupportedFrameworkRulesDoNotMakeACompleteScanPartial() {
         RestApiScanner scanner = fixtureScanner(
                 () -> false,
                 () -> false,
                 List.of(
                         rule("RAPI-TEST-002", definition -> RestApiRuleSupport.skipped(definition, "Not applicable")),
-                        new MutatingItemMethodsTargetResourceRule(),
+                        new SingleRequestBodyRule(),
                         findingRule()));
 
         RestApiReport report = scanner.scan();
         assertThat(report.scan().status()).isEqualTo("SCANNED");
         assertThat(report.results()).extracting(RestApiRuleResultDto::id).containsExactly("RAPI-TEST-001");
+    }
+
+    private static RestApiRule openApiDependentRule() {
+        return new AbstractRestApiRule(new RestApiRuleDefinition(
+                "RAPI-TEST-OPENAPI", "OpenAPI dependent", RestApiCategory.ERROR_HANDLING, "INFO", "Test", "n/a", "")) {
+            @Override
+            RestApiRuleResultDto doEvaluate(RestApiContext context) {
+                if (!context.evidence().openApiKnown()) {
+                    return missingEvidence(context, "Required framework evidence could not be read.");
+                }
+                context.evidence().markApplicable();
+                return RestApiRuleSupport.pass(definition());
+            }
+        };
     }
 
     @Test

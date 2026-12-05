@@ -17,26 +17,8 @@ class RestApiRuleCatalogueTests {
     private static final Set<String> MARKING_METHODS =
             Set.of("markApplicable", "markApplicableIf", "markRequiredUnknown");
 
-    /**
-     * Rules that legitimately never mark evidence. Each entry is a retired heuristic that keeps its rule ID
-     * so existing dismissals stay valid, but always returns SKIPPED without inspecting the model: it observes
-     * nothing, so it must not claim coverage either. Anything else belongs in the guarded set.
-     */
-    private static final Set<String> APPLICATION_WIDE = Set.of(
-            "PreferClassLevelBasePathRule",
-            "MutatingItemMethodsTargetResourceRule",
-            "CollectionsUsePluralNounsRule",
-            "FormatSuffixInPathRule",
-            "ReadEndpointsReturnRepresentationRule",
-            "CreatedResponsesExposeLocationRule",
-            "DtosAreImmutableRule",
-            "MutatingEndpointsDeclareMediaTypesRule",
-            "ResponseProducingEndpointsDeclareProducesRule",
-            "NoBroadThrowsOnHandlersRule",
-            "ExceptionHandlersDoNotExposeStackTracesRule",
-            "IdempotencyKeyOnCreationEndpointsRule",
-            "EndpointsAreDocumentedRule",
-            "ControllersAreTaggedRule");
+    /** Rules that legitimately never mark applicability, each with the reason it is application-wide. */
+    private static final Set<String> APPLICATION_WIDE = Set.of();
 
     @Test
     void everyRegisteredRuleMarksTheEvidenceItReliesOn() {
