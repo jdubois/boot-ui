@@ -398,7 +398,8 @@ class VulnerabilitiesControllerTests {
             properties.getVulnerabilities().setEpssEnabled(false);
 
             DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
-            when(dismissedRules.load()).thenReturn(Set.of("OTHER-RULE"));
+            when(dismissedRules.vulnerabilitySnapshot())
+                    .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of("OTHER-RULE"), Map.of()));
 
             VulnerabilitiesController controller = new VulnerabilitiesController(
                     properties,
