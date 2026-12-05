@@ -348,8 +348,18 @@ absence of `{id}` cannot establish accidental collection-wide mutation.
 ### RAPI-NAME-001 - Consider noun-oriented resource paths
 
 - **Severity**: INFO
-- **Detects**: Action-like literal segments, using an English-name heuristic. Ambiguous `post`, `put`, and `patch`
-  are flagged only in forms such as `/postMessage`, not a noun-like `/blog/post/{id}`.
+- **Detects**: Action-like literal segments, using a local English heuristic. Each segment is split into words
+  (`mark_uncollectible`, `forceCancel`, `force-cancel`), and its leading word is matched against action verbs such
+  as `approve`, `mark`, `force`, `cancel`, and `refund`. Words that are also common nouns (`send`, `pay`, `resume`,
+  `post`, `archive`) count only on action-shaped routes: the last segment of a POST, PUT, or PATCH after a path
+  variable, as in `POST /invoices/{invoice}/send`, or a final verb-object compound sent by POST, such as
+  `POST /payment_records/report_payment`. DELETE removes the addressed resource, so it never makes a segment an
+  action. Compounds ending in a plural or a noun head (`request`, `status`, `url`, ...) are names unless the route is
+  action-shaped. A noun-like `/blog/post/{id}`, plural `/cancel-reasons`, or `GET /accounts/delete-request` is not
+  flagged.
+- **Configuration**: `bootui.rest-api.naming.extra-action-words` adds action words for your domain;
+  `bootui.rest-api.naming.ignored-words` marks words that are always resource names and wins over the extra list.
+  Each entry matches a whole segment or its leading word.
 - **Recommendation**: Prefer nouns where useful, while allowing intentional command/action resources. Verb spelling
   does not violate HTTP or by itself establish poor resource design.
 - **Learn more**: [RFC 9110 resource identification][http-resources] (no noun-only grammar).

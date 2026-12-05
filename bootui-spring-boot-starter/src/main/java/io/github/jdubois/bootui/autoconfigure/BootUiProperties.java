@@ -12,6 +12,7 @@ import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.mysql.MySqlRowLimits;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
+import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
@@ -115,6 +116,10 @@ public class BootUiProperties {
     private Map<String, Panel> panels = new LinkedHashMap<>();
     /** Per-scan bounds for retained advisor finding details. */
     private Advisors advisors = new Advisors();
+    /**
+     * REST API Advisor settings.
+     */
+    private RestApi restApi = new RestApi();
     /**
      * Monitoring screen filtering settings.
      */
@@ -389,6 +394,14 @@ public class BootUiProperties {
 
     public void setAdvisors(Advisors advisors) {
         this.advisors = java.util.Objects.requireNonNull(advisors);
+    }
+
+    public RestApi getRestApi() {
+        return restApi;
+    }
+
+    public void setRestApi(RestApi restApi) {
+        this.restApi = java.util.Objects.requireNonNull(restApi);
     }
 
     public Monitoring getMonitoring() {
@@ -2322,6 +2335,53 @@ public class BootUiProperties {
                 throw new IllegalArgumentException("bootui.advisors.max-retained-violations must be positive.");
             }
             this.maxRetainedViolations = maxRetainedViolations;
+        }
+    }
+
+    public static class RestApi {
+        /**
+         * Settings for the resource-naming check (RAPI-NAME-001).
+         */
+        private final Naming naming = new Naming();
+
+        public Naming getNaming() {
+            return naming;
+        }
+
+        public static class Naming {
+            /**
+             * Extra words that name actions in this API, matched as a whole path segment or its leading word.
+             */
+            private volatile List<String> extraActionWords = List.of();
+
+            /**
+             * Words that name resources in this API and must never be reported as actions; they win over
+             * extra-action-words.
+             */
+            private volatile List<String> ignoredWords = List.of();
+
+            public List<String> getExtraActionWords() {
+                return extraActionWords;
+            }
+
+            public void setExtraActionWords(List<String> extraActionWords) {
+                this.extraActionWords = List.copyOf(
+                        RestApiActionVocabulary.of(extraActionWords, List.of()).extraActionWords());
+            }
+
+            public List<String> getIgnoredWords() {
+                return ignoredWords;
+            }
+
+            public void setIgnoredWords(List<String> ignoredWords) {
+                this.ignoredWords = List.copyOf(
+                        RestApiActionVocabulary.of(List.of(), ignoredWords).ignoredWords());
+            }
+
+            /** The configured vocabulary, validated when each list is bound. */
+            public RestApiActionVocabulary vocabulary() {
+                return RestApiActionVocabulary.of(extraActionWords, ignoredWords);
+            }
         }
     }
 
