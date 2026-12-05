@@ -89,9 +89,13 @@ abstract class AbstractSpringRule implements SpringRule {
     }
 
     SpringRuleResultDto violation(SpringContext context, List<String> details) {
+        return violation(context, null, details);
+    }
+
+    SpringRuleResultDto violation(SpringContext context, String severityOverride, List<String> details) {
         return details.isEmpty()
                 ? pass()
-                : SpringRuleSupport.violation(definition, details, context.violationCollector());
+                : SpringRuleSupport.violation(definition, severityOverride, details, context.violationCollector());
     }
 
     static String names(List<BeanRef> refs) {
@@ -463,14 +467,15 @@ final class DebugOrTraceLoggingRule extends AbstractSpringRule {
                 "CONFIG-002",
                 "Review broad verbose logging configuration",
                 SpringCategory.CONFIGURATION,
-                "LOW",
-                "Configured debug/trace intent may increase output and expose internals. It does not establish current runtime logger levels; debug=true affects selected loggers.",
+                "INFO",
+                "Configured debug/trace intent may increase output and expose internals (INFO by default; MEDIUM with production-like effective profiles). It does not establish current runtime logger levels; debug=true affects selected loggers.",
                 "Review the diagnostic need and configure targeted logger levels. Runtime logging changes require separate observation.",
                 "features/logging.html");
     }
 
     @Override
     SpringRuleResultDto evaluateRule(SpringContext c) {
+        boolean prod = c.isProductionProfileActive();
         List<String> details = new ArrayList<>();
         for (String key : List.of("debug", "trace")) {
             String value = c.observed(c.hostBind(key, String.class));
@@ -478,7 +483,10 @@ final class DebugOrTraceLoggingRule extends AbstractSpringRule {
                 details.add(
                         key + " is configured for selected diagnostic loggers, not every logger's effective level.");
         }
-        for (String logger : List.of("root", "web", "sql", "org.springframework", "org.hibernate")) {
+        List<String> loggers = prod && c.entityManagerFactoryPresent()
+                ? List.of("root", "web", "org.springframework")
+                : List.of("root", "web", "sql", "org.springframework", "org.hibernate");
+        for (String logger : loggers) {
             String value = c.firstProperty("logging.level." + logger);
             if (value == null) continue;
             String normalized = value.toUpperCase(java.util.Locale.ROOT);
@@ -488,7 +496,7 @@ final class DebugOrTraceLoggingRule extends AbstractSpringRule {
                 details.add("Broad verbose logging is configured for " + logger
                         + "; current effective levels are not established.");
         }
-        return violation(c, details);
+        return violation(c, prod ? SpringRuleSupport.MEDIUM : SpringRuleSupport.INFO, details);
     }
 }
 
@@ -499,7 +507,7 @@ final class RemovedOrRenamedPropertyRule extends AbstractSpringRule {
                 "Review renamed or removed Boot 4 properties",
                 SpringCategory.CONFIGURATION,
                 "MEDIUM",
-                "Source-verified legacy keys remain configured. The properties migrator can translate supported renames; presence does not prove the key has no effect.",
+                "Source-verified legacy keys for the detected Spring Boot 4 minor line remain configured. The properties migrator can translate supported renames; presence does not prove the key has no effect.",
                 "Migrate to current keys and test binding, including codec settings under spring.http.codecs. Remove settings for removed features.",
                 "https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide");
     }
@@ -507,7 +515,8 @@ final class RemovedOrRenamedPropertyRule extends AbstractSpringRule {
     @Override
     SpringRuleResultDto evaluateRule(SpringContext c) {
         List<String> details = new ArrayList<>();
-        for (var entry : SpringMigrationProperties.ENTRIES.entrySet())
+        for (var entry :
+                SpringMigrationProperties.entriesFor(c.springBootVersion()).entrySet())
             if (c.observed(c.hasProperty(entry.getKey()))) details.add(entry.getKey() + " — " + entry.getValue() + ".");
         return violation(c, details);
     }
@@ -951,6 +960,82 @@ final class IncompleteTaskShutdownTerminationRule extends AbstractSpringRule {
     }
 }
 
+final class HikariVirtualThreadsVersionRule extends AbstractSpringRule {
+    HikariVirtualThreadsVersionRule() {
+        super(
+                "PERF-012",
+                "Upgrade HikariCP before 7.1.0 when virtual threads are enabled",
+                SpringCategory.PERFORMANCE,
+                "MEDIUM",
+                "HikariCP versions before 7.1.0 call Thread.yield() inside ConcurrentBag under pool contention, which can saturate virtual-thread carrier threads when spring.threads.virtual.enabled=true (HikariCP#2398).",
+                "Upgrade to HikariCP 7.1.0 or later (managed by Spring Boot 4.2.0+), where ConcurrentBag avoids carrier-thread spin contention under virtual threads.",
+                "https://github.com/brettwooldridge/HikariCP/issues/2398");
+    }
+
+    @Override
+    SpringRuleResultDto evaluateRule(SpringContext c) {
+        if (!c.virtualThreadsSupported()) return skipped("Virtual threads require Java 21+.");
+        Boolean hikari = c.observations().get(HIKARI_DATASOURCE, Boolean.class);
+        if (Boolean.FALSE.equals(hikari)
+                || (hikari == null
+                        && c.dataSources().isEmpty()
+                        && c.observations().inventoryAvailable()
+                        && c.observations().incomplete().isEmpty())) {
+            return skipped("No HikariDataSource bean was observed.");
+        }
+        if (!c.isVirtualThreadsEnabled()) {
+            if (Boolean.TRUE.equals(hikari)) {
+                c.applies(true);
+                return pass();
+            }
+            return skipped("Virtual threads are not enabled.");
+        }
+        if (!Boolean.TRUE.equals(hikari)) {
+            return unknown(c, "DataSource provider metadata is unavailable; HikariCP usage could not be verified.");
+        }
+        c.applies(true);
+        String rawVersion = c.observations().get(HIKARI_VERSION, String.class);
+        int[] parsed = parseMajorMinor(rawVersion);
+        if (parsed == null) {
+            return unknown(
+                    c,
+                    "HikariCP implementation version metadata is unavailable; carrier-thread contention check was skipped.");
+        }
+        if (parsed[0] < 7 || (parsed[0] == 7 && parsed[1] < 1)) {
+            return violation(
+                    c,
+                    "HikariCP " + SpringRuleSupport.detail(rawVersion)
+                            + " is active with virtual threads enabled; versions before 7.1.0 use Thread.yield() in ConcurrentBag and can saturate carrier threads under contention (HikariCP#2398). Upgrade to 7.1.0+.");
+        }
+        return pass();
+    }
+
+    private static int[] parseMajorMinor(String version) {
+        if (version == null) {
+            return null;
+        }
+        String trimmed = version.trim();
+        int dot = trimmed.indexOf('.');
+        if (dot <= 0 || dot + 1 >= trimmed.length()) {
+            return null;
+        }
+        int minorEnd = dot + 1;
+        while (minorEnd < trimmed.length() && Character.isDigit(trimmed.charAt(minorEnd))) {
+            minorEnd++;
+        }
+        if (minorEnd == dot + 1) {
+            return null;
+        }
+        try {
+            int major = Integer.parseInt(trimmed.substring(0, dot));
+            int minor = Integer.parseInt(trimmed.substring(dot + 1, minorEnd));
+            return major >= 0 && minor >= 0 ? new int[] {major, minor} : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+}
+
 final class InMemoryCacheManagerRule extends AbstractSpringRule {
     InMemoryCacheManagerRule() {
         super(
@@ -1367,6 +1452,7 @@ final class ActuatorShowValuesAlwaysRule extends AbstractSpringRule {
                 Map.entry("health", "management.endpoint.health.show-details"),
                 Map.entry("health", "management.endpoint.health.show-components"))) {
             String id = entry.getKey();
+            if (c.applicationSecurityChainPresent() && !id.equals("health")) continue;
             String key = entry.getValue();
             String value = c.firstHostProperty(key);
             if (value == null) continue;

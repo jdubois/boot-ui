@@ -41,7 +41,7 @@ class SecurityIgnoredChainsTests {
             SecurityReport report = scanner.scan();
 
             assertThat(report.filterChainsAnalyzed()).isEqualTo(3);
-            assertThat(report.rulesEvaluated()).isEqualTo(51);
+            assertThat(report.rulesEvaluated()).isEqualTo(52);
             assertThat(report.filterChains()).contains("/assets/**", "/images/**", "any request");
             assertThat(report.results()).extracting(SecurityRuleResultDto::id).doesNotContain("SEC-AUTHZ-001");
             SecurityRuleResultDto ignored = finding(report, "SEC-AUTHZ-006");

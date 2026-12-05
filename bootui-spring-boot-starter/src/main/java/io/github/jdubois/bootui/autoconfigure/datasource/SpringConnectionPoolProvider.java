@@ -164,6 +164,7 @@ public final class SpringConnectionPoolProvider implements ConnectionPoolProvide
         Long keepaliveTime = safeLong(dataSource::getKeepaliveTime);
         Boolean readOnly = safeBoolean(dataSource::isReadOnly);
         Boolean autoCommit = safeBoolean(dataSource::isAutoCommit);
+        Boolean connectionTestQueryInvalid = safeConnectionTestQueryInvalid(dataSource);
 
         ConnectionPoolSnapshot snapshot = snapshotOf(dataSource);
         boolean available = snapshot != null;
@@ -187,7 +188,13 @@ public final class SpringConnectionPoolProvider implements ConnectionPoolProvide
                 autoCommit,
                 available,
                 unavailableReason,
-                snapshot);
+                snapshot,
+                true,
+                null,
+                null,
+                null,
+                connectionTestQueryInvalid,
+                null);
     }
 
     @Nullable
@@ -254,6 +261,16 @@ public final class SpringConnectionPoolProvider implements ConnectionPoolProvide
     private Boolean safeBoolean(BooleanSupplier getter) {
         try {
             return getter.getAsBoolean();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private Boolean safeConnectionTestQueryInvalid(HikariDataSource dataSource) {
+        try {
+            String query = dataSource.getConnectionTestQuery();
+            return query != null && query.isBlank();
         } catch (Exception ex) {
             return null;
         }

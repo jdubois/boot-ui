@@ -75,13 +75,16 @@ final class DatabaseAdvisorRuleRegistry {
             new PoolExceedsServerConnectionsRule(),
             new PoolUnlimitedLifetimeRule(),
             new PoolAcquisitionTimeoutRule(),
+            new PoolValidationDisabledRule(),
+            new QuarkusTransactionRequirementRule(),
             // Database-server settings as the scan connection sees them
             new PostgresIdleInTransactionTimeoutRule(),
             new PostgresAutovacuumDisabledRule(),
             new PostgresStatStatementsRule(),
             new PostgresTrackIoTimingRule(),
             new MySqlPerformanceSchemaDisabledRule(),
-            new MySqlStrictSqlModeRule());
+            new MySqlStrictSqlModeRule(),
+            new EndOfLifeServerVersionRule());
 
     private DatabaseAdvisorRuleRegistry() {}
 

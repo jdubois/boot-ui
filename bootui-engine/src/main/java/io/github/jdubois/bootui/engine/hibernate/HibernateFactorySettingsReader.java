@@ -86,7 +86,9 @@ public final class HibernateFactorySettingsReader {
                 dialectFamily(dialect, "org.hibernate.dialect.PostgreSQLDialect"),
                 reader.bool(options, "doesConnectionProviderDisableAutoCommit"),
                 transactionMode(reader, transactionCoordinator),
-                defaultToOneFetchType(settings.get(DEFAULT_TO_ONE_FETCH_TYPE)));
+                defaultToOneFetchType(settings.get(DEFAULT_TO_ONE_FETCH_TYPE)),
+                supportsSequences(reader, dialect),
+                explicitStandardDialect(properties));
     }
 
     private static HibernateFactorySettings.ToOneFetchType defaultToOneFetchType(Object value) {
@@ -137,6 +139,38 @@ public final class HibernateFactorySettingsReader {
         if (value instanceof Integer integer) return integer;
         reader.failed();
         return null;
+    }
+
+    /** Whether the observed dialect supports database sequences; {@code null} when the dialect was not observed. */
+    private static Boolean supportsSequences(Reader reader, Object observedDialect) {
+        if (observedDialect == null) return null;
+        Object sequenceSupport = reader.call(observedDialect, "getSequenceSupport");
+        return sequenceSupport == null ? null : reader.bool(sequenceSupport, "supportsSequences");
+    }
+
+    /**
+     * Whether factory properties explicitly configure a built-in {@code org.hibernate.dialect.*} class while JDBC
+     * metadata access on boot remains enabled. Returns {@code null} when the properties map is unavailable.
+     */
+    static Boolean explicitStandardDialect(Object properties) {
+        if (!(properties instanceof Map<?, ?> settings)) return null;
+        if (HibernateRuleModelSupport.isMetadataAccessDisabled(
+                        settings.get("hibernate.boot.allow_jdbc_metadata_access"))
+                || HibernateRuleModelSupport.isMetadataAccessDisabled(
+                        settings.get("hibernate.temp.use_jdbc_metadata_defaults"))) {
+            return false;
+        }
+        for (String key :
+                List.of("hibernate.dialect", "jakarta.persistence.jdbc.dialect", "spring.jpa.database-platform")) {
+            Object configured = settings.get(key);
+            if (configured != null) {
+                String dialectName = configured instanceof Class<?> type
+                        ? type.getName()
+                        : configured instanceof String text ? text.trim() : null;
+                return HibernateRuleModelSupport.isBuiltInHibernateDialect(dialectName);
+            }
+        }
+        return false;
     }
 
     /**

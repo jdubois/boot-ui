@@ -172,6 +172,78 @@ describe('RestApi', () => {
     expect(wrapper.text()).not.toContain('Passing informational rule')
   })
 
+  describe('API exposure inventory', () => {
+    it('does not scan on mount and explains when no scan has run', async () => {
+      const report = restApiReport([], 0)
+      report.exposure = {status: 'NOT_SCANNED', endpoints: []}
+      const wrapper = await mountWithReport(report)
+
+      expect(wrapper.get('[aria-labelledby="api-exposure-heading"]').text()).toContain(
+        'Run REST API checks to inspect API exposure.'
+      )
+      expect(fetch.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true)
+    })
+
+    it('shows partial route evidence and filters findings without requesting a new scan', async () => {
+      const report = restApiReport([], 0)
+      report.exposure = {
+        status: 'PARTIAL',
+        source: 'DECLARED',
+        message: 'Routes are build-time declarations, not a complete live route table.',
+        undocumentedCount: 1,
+        unauthenticatedMutationCount: 1,
+        unclassifiedRoutes: 2,
+        truncated: true,
+        endpoints: [
+          {
+            method: 'POST',
+            path: '/pets',
+            documentation: 'UNDOCUMENTED',
+            authentication: 'PUBLIC',
+            undocumented: true,
+            unauthenticatedMutation: true
+          },
+          {
+            method: 'GET',
+            path: '/pets/{id}',
+            documentation: 'UNAVAILABLE',
+            authentication: 'UNKNOWN',
+            undocumented: false,
+            unauthenticatedMutation: false
+          }
+        ]
+      }
+      const wrapper = await mountWithReport(report)
+      const inventory = wrapper.get('[aria-labelledby="api-exposure-heading"]')
+      expect(inventory.text()).toContain('Build-time declarations')
+      expect(inventory.text()).toContain('not a complete live route table')
+      expect(inventory.text()).toContain('2 route(s) could not be classified')
+      expect(inventory.text()).toContain('inventory reached its inspection or display limit')
+      expect(inventory.findAll('tbody tr')).toHaveLength(2)
+      expect(inventory.text()).toContain('Not available')
+      expect(inventory.text()).toContain('Unknown')
+
+      const requests = fetch.mock.calls.length
+      await inventory.get('select').setValue('unauthenticated')
+      expect(inventory.findAll('tbody tr')).toHaveLength(1)
+      expect(inventory.get('tbody tr').text()).toContain('/pets')
+      await inventory.get('select').setValue('unknown')
+      expect(inventory.findAll('tbody tr')).toHaveLength(1)
+      expect(inventory.get('tbody tr').text()).toContain('/pets/{id}')
+      expect(fetch).toHaveBeenCalledTimes(requests)
+    })
+
+    it('reports an unavailable inventory instead of presenting zero findings as a clean result', async () => {
+      const report = restApiReport([], 0)
+      report.exposure = {status: 'UNAVAILABLE', message: 'Application route mappings are not available.', endpoints: []}
+      const wrapper = await mountWithReport(report)
+      const inventory = wrapper.get('[aria-labelledby="api-exposure-heading"]')
+      expect(inventory.text()).toContain('Application route mappings are not available.')
+      expect(inventory.text()).not.toContain('0 undocumented')
+      expect(inventory.find('table').exists()).toBe(false)
+    })
+  })
+
   describe('declared error contract', () => {
     it('renders declared handlers without claiming anything the declaration does not prove', async () => {
       const wrapper = await mountWithReport(

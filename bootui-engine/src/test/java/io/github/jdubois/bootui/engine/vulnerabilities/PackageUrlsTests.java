@@ -29,6 +29,34 @@ class PackageUrlsTests {
         assertThat(coordinates).isNotNull();
         assertThat(coordinates.artifactId()).isEqualTo("postgresql");
         assertThat(coordinates.version()).isEqualTo("42.7.13");
+        assertThat(coordinates.repositoryUrl()).isNull();
+    }
+
+    @Test
+    void preservesValidRepositoryUrlQualifierAndNormalizesComparisonForms() {
+        MavenCoordinates google = PackageUrls.mavenCoordinates(
+                "pkg:maven/com.android.tools.build/gradle@8.2.0?type=jar&repository_url=https%3A%2F%2Fmaven.google.com%2F#sub");
+        MavenCoordinates central = PackageUrls.mavenCoordinates(
+                "pkg:maven/org.springframework/spring-core@7.0.9?REPOSITORY_URL=https://repo.maven.apache.org/maven2/");
+        MavenCoordinates invalidRepo = PackageUrls.mavenCoordinates(
+                "pkg:maven/org.example/sample@1.0.0?repository_url=ftp://invalid.example.com&classifier=tests");
+        MavenCoordinates credentialRepo = PackageUrls.mavenCoordinates(
+                "pkg:maven/org.example/sample@1.0.0?repository_url=https://user:secret@repo.example.com/maven2");
+
+        assertThat(google).isNotNull();
+        assertThat(google.repositoryUrl()).isEqualTo("https://maven.google.com/");
+        assertThat(PackageUrls.normalizeRepositoryUrl(google.repositoryUrl())).isEqualTo("https://maven.google.com");
+        assertThat(PackageUrls.normalizeRepositoryUrl("https://MAVEN.GOOGLE.COM:443/"))
+                .isEqualTo("https://maven.google.com");
+        assertThat(PackageUrls.isMavenCentralUrl(google.repositoryUrl())).isFalse();
+
+        assertThat(central).isNotNull();
+        assertThat(PackageUrls.isMavenCentralUrl(central.repositoryUrl())).isTrue();
+        assertThat(PackageUrls.isMavenCentralUrl("https://repo1.maven.org/maven2"))
+                .isTrue();
+
+        assertThat(invalidRepo).isEqualTo(new MavenCoordinates("org.example", "sample", "1.0.0"));
+        assertThat(credentialRepo).isEqualTo(new MavenCoordinates("org.example", "sample", "1.0.0"));
     }
 
     @Test

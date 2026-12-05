@@ -1029,6 +1029,7 @@ class SpringInventoryTests {
                             SpringInventory.discover(context.getBeanFactory(), context.getEnvironment(), false);
                     assertThat(snapshot.observations().get(JDBC_KIND, String.class))
                             .isEqualTo("H2 memory");
+                    assertThat(snapshot.observations().yes(HIKARI_DATASOURCE)).isTrue();
                     assertThat(context.getBean(HikariDataSource.class).getHikariPoolMXBean())
                             .isNull();
                     var result = new InMemoryDatasourceInProductionRule().evaluate(snapshot);

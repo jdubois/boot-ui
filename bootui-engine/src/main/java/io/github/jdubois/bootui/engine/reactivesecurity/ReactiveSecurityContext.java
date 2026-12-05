@@ -24,7 +24,37 @@ record ReactiveSecurityContext(
         List<String> reactiveJwtDecoderTypes,
         Set<String> enabledMethodFamilies,
         Set<String> usedMethodFamilies,
-        boolean methodFamiliesKnown) {
+        boolean methodFamiliesKnown,
+        boolean generatedUserDetailsServicePresent) {
+
+    ReactiveSecurityContext(
+            List<WebFilterChainObservation> chains,
+            List<CorsConfigObservation> corsConfigs,
+            boolean corsObservationComplete,
+            ReactiveSecurityEnvironmentSnapshot environment,
+            SecurityEvaluation evaluation,
+            AdvisorViolationCollector violationCollector,
+            List<ReactiveSecurityObservation.PasswordEncoderObservation> passwordEncoders,
+            boolean passwordEncodersObserved,
+            List<String> reactiveJwtDecoderTypes,
+            Set<String> enabledMethodFamilies,
+            Set<String> usedMethodFamilies,
+            boolean methodFamiliesKnown) {
+        this(
+                chains,
+                corsConfigs,
+                corsObservationComplete,
+                environment,
+                evaluation,
+                violationCollector,
+                passwordEncoders,
+                passwordEncodersObserved,
+                reactiveJwtDecoderTypes,
+                enabledMethodFamilies,
+                usedMethodFamilies,
+                methodFamiliesKnown,
+                false);
+    }
 
     ReactiveSecurityContext(
             List<WebFilterChainObservation> chains,
@@ -43,7 +73,8 @@ record ReactiveSecurityContext(
                 List.of(),
                 Set.of(),
                 Set.of(),
-                true);
+                true,
+                false);
     }
 
     ReactiveSecurityContext(
@@ -65,7 +96,8 @@ record ReactiveSecurityContext(
                 List.of(),
                 Set.of(),
                 Set.of(),
-                true);
+                true,
+                false);
     }
 
     boolean applies(boolean applicable) {
@@ -117,7 +149,8 @@ record ReactiveSecurityContext(
                 observation.reactiveJwtDecoderTypes(),
                 observation.enabledMethodFamilies(),
                 observation.usedMethodFamilies(),
-                observation.methodFamiliesKnown());
+                observation.methodFamiliesKnown(),
+                observation.generatedUserDetailsServicePresent());
     }
 
     boolean isTlsConfigured() {

@@ -9,10 +9,12 @@ import io.github.jdubois.bootui.spi.QuarkusAppMetadata.SharedField;
 import io.quarkus.arc.processor.AnnotationsTransformer;
 import io.quarkus.arc.processor.BeanDeploymentValidator;
 import io.quarkus.arc.processor.BeanProcessor;
+import io.quarkus.arc.processor.BuildExtension;
 import io.quarkus.deployment.Capabilities;
 import io.quarkus.deployment.Capability;
 import io.quarkus.resteasy.reactive.server.deployment.ResteasyReactiveResourceMethodEntriesBuildItem;
 import io.quarkus.resteasy.reactive.server.deployment.SetupEndpointsResultBuildItem;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.Dependent;
 import jakarta.enterprise.context.RequestScoped;
@@ -21,11 +23,13 @@ import jakarta.enterprise.inject.Stereotype;
 import jakarta.inject.Inject;
 import jakarta.inject.Qualifier;
 import jakarta.inject.Singleton;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import java.io.IOException;
 import java.lang.annotation.ElementType;
+import java.lang.annotation.Inherited;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
@@ -398,8 +402,81 @@ class QuarkusAppMetadataCollectorTest {
         assertThat(result.available()).isTrue();
         assertThat(result.beanCount()).isZero();
         assertThat(result.problems())
-                .hasSize(9)
+                .hasSize(10)
                 .allMatch(problem -> problem.message().equals(QuarkusAppMetadataStore.INCOMPLETE));
+    }
+
+    @Test
+    void transactionalReactiveEndpointsOnEventLoopWithImperativePersistenceAreCaptured() throws IOException {
+        Index application = index(
+                TransactionalEventLoopResource.class,
+                ClassLevelTransactionalResource.class,
+                InheritedTransactionalChildResource.class,
+                StereotypedTransactionalResource.class,
+                TransformedTransactionalResource.class);
+        Index combined = index(
+                TransactionalEventLoopResource.class,
+                ClassLevelTransactionalResource.class,
+                InheritedTransactionalBaseResource.class,
+                InheritedTransactionalChildResource.class,
+                TransactionalStereotype.class,
+                StereotypedTransactionalResource.class,
+                TransformedTransactionalResource.class,
+                Transactional.class,
+                Object.class);
+        var context = arc(combined, false);
+        List<ResteasyReactiveResourceMethodEntriesBuildItem.Entry> entries = List.of(
+                endpoint(application, TransactionalEventLoopResource.class, "uniTransactional", false, false),
+                endpoint(application, TransactionalEventLoopResource.class, "restResponseUni", false, false),
+                endpoint(application, TransactionalEventLoopResource.class, "explicitlyBlocking", false, true),
+                endpoint(application, TransactionalEventLoopResource.class, "quarkus333BlockingDefault", false, true),
+                endpoint(application, TransactionalEventLoopResource.class, "virtualThreadReactive", true, false),
+                endpoint(application, TransactionalEventLoopResource.class, "synchronousTransactional", false, true),
+                endpoint(application, ClassLevelTransactionalResource.class, "inheritedFromClass", false, false),
+                endpoint(application, ClassLevelTransactionalResource.class, "notSupportedOverride", false, false),
+                endpoint(application, ClassLevelTransactionalResource.class, "neverOverride", false, false),
+                endpoint(
+                        combined,
+                        application,
+                        InheritedTransactionalBaseResource.class,
+                        InheritedTransactionalChildResource.class,
+                        "inheritedEndpoint",
+                        false,
+                        false),
+                endpoint(application, StereotypedTransactionalResource.class, "stereotypedUni", false, false),
+                endpoint(application, TransformedTransactionalResource.class, "transformedUni", false, false));
+        List<Class<?>> roots = List.of(
+                TransactionalEventLoopResource.class,
+                ClassLevelTransactionalResource.class,
+                InheritedTransactionalChildResource.class,
+                StereotypedTransactionalResource.class,
+                TransformedTransactionalResource.class);
+
+        for (String capability : List.of(Capability.HIBERNATE_ORM, Capability.AGROAL)) {
+            QuarkusAppMetadata result =
+                    collect(application, combined, context, entries, roots, List.of(), Set.of(capability));
+            assertThat(result.transactionalEventLoopMethods())
+                    .as(capability)
+                    .containsExactlyInAnyOrder(
+                            TransactionalEventLoopResource.class.getName() + "#uniTransactional()",
+                            TransactionalEventLoopResource.class.getName() + "#restResponseUni()",
+                            ClassLevelTransactionalResource.class.getName() + "#inheritedFromClass()",
+                            InheritedTransactionalChildResource.class.getName() + "#inheritedEndpoint()",
+                            StereotypedTransactionalResource.class.getName() + "#stereotypedUni()",
+                            TransformedTransactionalResource.class.getName() + "#transformedUni()");
+            assertThat(result.problems()).as(capability).isEmpty();
+        }
+
+        QuarkusAppMetadata reactiveOnly = collect(
+                application,
+                combined,
+                context,
+                entries,
+                roots,
+                List.of(),
+                Set.of(Capability.HIBERNATE_REACTIVE, Capability.REST_CLIENT_REACTIVE));
+        assertThat(reactiveOnly.transactionalEventLoopMethods()).isEmpty();
+        assertThat(reactiveOnly.problems()).isEmpty();
     }
 
     @Test
@@ -625,6 +702,18 @@ class QuarkusAppMetadataCollectorTest {
             List<ResteasyReactiveResourceMethodEntriesBuildItem.Entry> entries,
             List<Class<?>> roots,
             List<Class<?>> subresources) {
+        return collect(
+                application, combined, context, entries, roots, subresources, Set.of(Capability.REST_CLIENT_REACTIVE));
+    }
+
+    private static QuarkusAppMetadata collect(
+            Index application,
+            IndexView combined,
+            BeanDeploymentValidator.ValidationContext context,
+            List<ResteasyReactiveResourceMethodEntriesBuildItem.Entry> entries,
+            List<Class<?>> roots,
+            List<Class<?>> subresources,
+            Set<String> capabilities) {
         return QuarkusAppMetadataCollector.collect(
                 application,
                 combined,
@@ -640,14 +729,36 @@ class QuarkusAppMetadataCollectorTest {
                                 .toList(),
                         null,
                         null)),
-                new Capabilities(Set.of(Capability.REST_CLIENT_REACTIVE)));
+                new Capabilities(capabilities),
+                context.get(BuildExtension.Key.ANNOTATION_STORE));
     }
 
     private static ResteasyReactiveResourceMethodEntriesBuildItem.Entry endpoint(
             Index index, Class<?> type, String name, boolean virtual) {
-        ClassInfo owner = index.getClassByName(type.getName());
+        return endpoint(index, type, name, virtual, false);
+    }
+
+    private static ResteasyReactiveResourceMethodEntriesBuildItem.Entry endpoint(
+            Index index, Class<?> type, String name, boolean virtual, boolean blocking) {
+        return endpoint(index, index, type, type, name, virtual, blocking);
+    }
+
+    private static ResteasyReactiveResourceMethodEntriesBuildItem.Entry endpoint(
+            Index combined,
+            Index application,
+            Class<?> declaringType,
+            Class<?> actualType,
+            String name,
+            boolean virtual,
+            boolean blocking) {
+        MethodInfo declaration =
+                combined.getClassByName(declaringType.getName()).firstMethod(name);
+        ClassInfo owner = application.getClassByName(actualType.getName());
         return new ResteasyReactiveResourceMethodEntriesBuildItem.Entry(
-                null, owner.firstMethod(name), owner, registeredMethod(index, owner.firstMethod(name), type, virtual));
+                null,
+                declaration,
+                owner,
+                registeredMethod(combined, declaration, actualType, virtual).setBlocking(blocking));
     }
 
     private static ServerResourceMethod registeredMethod(
@@ -700,6 +811,15 @@ class QuarkusAppMetadataCollectorTest {
                                         .asField()
                                         .hasAnnotation(DotName.createSimple(CustomQualifier.class))) {
                             context.transform().add(Inject.class).done();
+                        } else if (context.getTarget().kind() == AnnotationTarget.Kind.METHOD
+                                && context.getTarget()
+                                        .asMethod()
+                                        .declaringClass()
+                                        .name()
+                                        .toString()
+                                        .equals(TransformedTransactionalResource.class.getName())
+                                && context.getTarget().asMethod().name().equals("transformedUni")) {
+                            context.transform().add(Transactional.class).done();
                         }
                     }
                 })
@@ -1140,6 +1260,108 @@ class QuarkusAppMetadataCollectorTest {
         @io.smallrye.common.annotation.RunOnVirtualThread
         public java.util.concurrent.CompletionStage<String> reactiveEndpoint() {
             return java.util.concurrent.CompletableFuture.completedFuture("");
+        }
+    }
+
+    @Singleton
+    @Path("/tx-event-loop")
+    static class TransactionalEventLoopResource {
+        @GET
+        @Transactional
+        public Uni<String> uniTransactional() {
+            return Uni.createFrom().item("");
+        }
+
+        @GET
+        @Transactional
+        public org.jboss.resteasy.reactive.RestResponse<Uni<String>> restResponseUni() {
+            return null;
+        }
+
+        @GET
+        @Transactional
+        @io.smallrye.common.annotation.Blocking
+        public Uni<String> explicitlyBlocking() {
+            return Uni.createFrom().item("");
+        }
+
+        @GET
+        @Transactional
+        public Uni<String> quarkus333BlockingDefault() {
+            return Uni.createFrom().item("");
+        }
+
+        @GET
+        @Transactional
+        @io.smallrye.common.annotation.RunOnVirtualThread
+        public Uni<String> virtualThreadReactive() {
+            return Uni.createFrom().item("");
+        }
+
+        @GET
+        @Transactional
+        public String synchronousTransactional() {
+            return "";
+        }
+    }
+
+    @Singleton
+    @Path("/tx-class")
+    @Transactional
+    static class ClassLevelTransactionalResource {
+        @GET
+        public Uni<String> inheritedFromClass() {
+            return Uni.createFrom().item("");
+        }
+
+        @GET
+        @Transactional(Transactional.TxType.NOT_SUPPORTED)
+        public Uni<String> notSupportedOverride() {
+            return Uni.createFrom().item("");
+        }
+
+        @GET
+        @Transactional(Transactional.TxType.NEVER)
+        public Uni<String> neverOverride() {
+            return Uni.createFrom().item("");
+        }
+    }
+
+    @Transactional
+    static class InheritedTransactionalBaseResource {
+        @GET
+        public java.util.concurrent.CompletionStage<String> inheritedEndpoint() {
+            return java.util.concurrent.CompletableFuture.completedFuture("");
+        }
+    }
+
+    @Singleton
+    @Path("/tx-inherited")
+    static class InheritedTransactionalChildResource extends InheritedTransactionalBaseResource {}
+
+    @Stereotype
+    @Inherited
+    @Transactional
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target({ElementType.TYPE, ElementType.METHOD})
+    @interface TransactionalStereotype {}
+
+    @Singleton
+    @Path("/tx-stereotype")
+    @TransactionalStereotype
+    static class StereotypedTransactionalResource {
+        @GET
+        public Uni<String> stereotypedUni() {
+            return Uni.createFrom().item("");
+        }
+    }
+
+    @Singleton
+    @Path("/tx-transformed")
+    static class TransformedTransactionalResource {
+        @GET
+        public Uni<String> transformedUni() {
+            return Uni.createFrom().item("");
         }
     }
 }

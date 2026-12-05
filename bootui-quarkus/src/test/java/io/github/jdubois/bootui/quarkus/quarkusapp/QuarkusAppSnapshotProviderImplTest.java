@@ -918,27 +918,133 @@ class QuarkusAppSnapshotProviderImplTest {
     }
 
     @Test
-    void agroalPoolChecksPoolingAndBackgroundValidationWithoutBorrowOrForegroundValidation() {
+    void deprecatedQuarkus3xExpansionMatchesExactLegacyKeysAndNeverFlagsValidReplacements() {
+        Map<String, String> properties = new LinkedHashMap<>();
+        List<String> legacyTlsLeafKeys = List.of(
+                "verification",
+                "key-store-file",
+                "key-store-file-type",
+                "key-store-provider",
+                "key-store-password",
+                "key-store-key-alias",
+                "key-store-key-password",
+                "trust-store-file",
+                "trust-store-password",
+                "trust-store-cert-alias",
+                "trust-store-file-type",
+                "trust-store-provider",
+                "use-alpn");
+        List<String> expectedDeprecated = new java.util.ArrayList<>();
+        for (String leaf : legacyTlsLeafKeys) {
+            properties.put("quarkus.oidc.tls." + leaf, "val");
+            properties.put("quarkus.oidc.\"corp\".tls." + leaf, "val");
+            properties.put("quarkus.oidc-client.tls." + leaf, "val");
+            properties.put("quarkus.oidc-client.\"billing\".tls." + leaf, "val");
+            expectedDeprecated.add("quarkus.oidc.tls." + leaf);
+            expectedDeprecated.add("quarkus.oidc.\"corp\".tls." + leaf);
+            expectedDeprecated.add("quarkus.oidc-client.tls." + leaf);
+            expectedDeprecated.add("quarkus.oidc-client.\"billing\".tls." + leaf);
+        }
+        properties.put("quarkus.oidc.authentication.pkce-secret", "thirty-two-characters-secret-key");
+        properties.put("%prod.quarkus.oidc.\"corp\".authentication.pkce-secret", "thirty-two-characters-secret-key");
+        properties.put("quarkus.http.ssl.certificate.key-store-key-alias", "server");
+        properties.put("quarkus.hibernate-orm.globally-quoted-identifiers", "true");
+        properties.put("quarkus.hibernate-orm.\"orders\".globally-quoted-identifiers", "true");
+        properties.put("quarkus.hibernate-orm.sql-load-script", "import.sql");
+        properties.put("%prod.quarkus.hibernate-orm.\"orders\".sql-load-script", "no-file");
+        properties.put("quarkus.datasource.jdbc.enable-metrics", "true");
+        properties.put("quarkus.datasource.\"orders\".jdbc.enable-metrics", "true");
+        properties.put("quarkus.datasource.jdbc.tracing", "true");
+        properties.put("%prod.quarkus.datasource.\"orders\".jdbc.tracing", "true");
+        properties.put("quarkus.http.cors", "true");
+        properties.put("%prod.quarkus.http.cors", "true");
+        properties.put("quarkus.https.port", "8443");
+        properties.put("%prod.quarkus.https.port", "8443");
+        expectedDeprecated.addAll(List.of(
+                "%prod.quarkus.datasource.\"orders\".jdbc.tracing",
+                "%prod.quarkus.hibernate-orm.\"orders\".sql-load-script",
+                "%prod.quarkus.http.cors",
+                "%prod.quarkus.https.port",
+                "%prod.quarkus.oidc.\"corp\".authentication.pkce-secret",
+                "quarkus.datasource.\"orders\".jdbc.enable-metrics",
+                "quarkus.datasource.jdbc.enable-metrics",
+                "quarkus.datasource.jdbc.tracing",
+                "quarkus.hibernate-orm.\"orders\".globally-quoted-identifiers",
+                "quarkus.hibernate-orm.globally-quoted-identifiers",
+                "quarkus.hibernate-orm.sql-load-script",
+                "quarkus.http.cors",
+                "quarkus.http.ssl.certificate.key-store-key-alias",
+                "quarkus.https.port",
+                "quarkus.oidc.authentication.pkce-secret"));
+
+        // Valid replacements that MUST NEVER be flagged:
+        properties.put("quarkus.oidc.tls.tls-configuration-name", "oidc-tls");
+        properties.put("quarkus.oidc.\"corp\".tls.tls-configuration-name", "corp-tls");
+        properties.put("quarkus.oidc-client.tls.tls-configuration-name", "client-tls");
+        properties.put("quarkus.oidc-client.\"billing\".tls.tls-configuration-name", "billing-tls");
+        properties.put("quarkus.tls.\"oidc-tls\".trust-store.p12.path", "truststore.p12");
+        properties.put("quarkus.oidc.authentication.state-secret", "thirty-two-characters-secret-key");
+        properties.put("quarkus.oidc.\"corp\".authentication.state-secret", "thirty-two-characters-secret-key");
+        properties.put("quarkus.http.ssl.certificate.key-store-alias", "server");
+        properties.put("quarkus.hibernate-orm.quote-identifiers.strategy", "all");
+        properties.put("quarkus.hibernate-orm.\"orders\".quote-identifiers.strategy", "all");
+        properties.put("quarkus.hibernate-orm.schema-management.init-script", "schema.sql");
+        properties.put("quarkus.hibernate-orm.data-management.init-script", "data.sql");
+        properties.put("quarkus.hibernate-orm.\"orders\".data-management.init-script", "orders.sql");
+        properties.put("quarkus.datasource.jdbc.metrics.enabled", "true");
+        properties.put("quarkus.datasource.\"orders\".jdbc.metrics.enabled", "true");
+        properties.put("quarkus.datasource.jdbc.telemetry", "true");
+        properties.put("quarkus.datasource.jdbc.telemetry.enabled", "true");
+        properties.put("quarkus.datasource.\"orders\".jdbc.telemetry", "true");
+        properties.put("quarkus.http.cors.enabled", "true");
+        properties.put("quarkus.http.cors.origins", "http://localhost:3000");
+        properties.put("quarkus.http.cors.methods", "GET,POST");
+        properties.put("quarkus.http.cors.headers", "accept,authorization");
+        properties.put("quarkus.http.ssl-port", "8443");
+
+        QuarkusAppSnapshot snapshot = snapshot("dev", properties);
+        assertThat(snapshot.settings())
+                .filteredOn(s -> s.ruleId().equals("QA-CFG-006"))
+                .extracting(QuarkusAppSnapshot.Setting::target)
+                .containsExactlyInAnyOrderElementsOf(expectedDeprecated)
+                .doesNotContain(
+                        "quarkus.oidc.tls.tls-configuration-name",
+                        "quarkus.oidc.\"corp\".tls.tls-configuration-name",
+                        "quarkus.oidc-client.tls.tls-configuration-name",
+                        "quarkus.oidc-client.\"billing\".tls.tls-configuration-name",
+                        "quarkus.oidc.authentication.state-secret",
+                        "quarkus.http.ssl.certificate.key-store-alias",
+                        "quarkus.hibernate-orm.quote-identifiers.strategy",
+                        "quarkus.hibernate-orm.schema-management.init-script",
+                        "quarkus.hibernate-orm.data-management.init-script",
+                        "quarkus.datasource.jdbc.metrics.enabled",
+                        "quarkus.datasource.jdbc.telemetry",
+                        "quarkus.http.cors.enabled",
+                        "quarkus.http.cors.origins",
+                        "quarkus.http.ssl-port");
+        assertThat(snapshot.toString()).doesNotContain("thirty-two-characters-secret-key");
+
+        QuarkusAppSnapshot secretSegments = snapshot(
+                "dev",
+                Map.of(
+                        "quarkus.oidc.\"tenant-secret\".tls.verification", "required",
+                        "quarkus.oidc-client.\"client-password\".tls.verification", "required",
+                        "quarkus.datasource.\"db-secret\".jdbc.tracing", "true"));
+        assertThat(secretSegments.settings())
+                .filteredOn(s -> s.ruleId().equals("QA-CFG-006"))
+                .extracting(QuarkusAppSnapshot.Setting::target)
+                .containsExactly("******", "******", "******");
+    }
+
+    @Test
+    void retiredAgroalPoolRuleEmitsNoSettingsOrEvaluation() {
         QuarkusAppSnapshot disabled = snapshot(
                 "prod",
                 Map.of(
                         "quarkus.datasource.jdbc.pooling-enabled", "false",
                         "quarkus.datasource.\"orders\".jdbc.background-validation-interval", "0"));
-        assertThat(values(disabled, "QA-DB-002")).containsExactlyInAnyOrder("pooling-disabled", "validation-disabled");
-
-        QuarkusAppSnapshot borrowValidated = snapshot(
-                "prod",
-                Map.of(
-                        "quarkus.datasource.jdbc.background-validation-interval", "0",
-                        "quarkus.datasource.jdbc.validate-on-borrow", "true"));
-        assertThat(values(borrowValidated, "QA-DB-002")).containsExactly("enabled");
-
-        QuarkusAppSnapshot foregroundValidated = snapshot(
-                "prod",
-                Map.of(
-                        "quarkus.datasource.jdbc.background-validation-interval", "0S",
-                        "quarkus.datasource.jdbc.foreground-validation-interval", "30S"));
-        assertThat(values(foregroundValidated, "QA-DB-002")).containsExactly("enabled");
+        assertThat(values(disabled, "QA-DB-002")).isEmpty();
+        assertThat(disabled.evaluatedConfigurationRules()).doesNotContain("QA-DB-002");
     }
 
     @Test

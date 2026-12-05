@@ -13,16 +13,20 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -51,6 +55,11 @@ class RestApiFrameworkSemanticsTests {
         mvc.perform(patch("/configuration.txt").contentType("text/plain").content("patch"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("patch"));
+        mvc.perform(MockMvcRequestBuilders.request(HttpMethod.valueOf("QUERY"), "/search")
+                        .contentType("application/json")
+                        .content("{\"q\":\"bootui\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("bootui"));
         mvc.perform(get("/error"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string("mapped"));
@@ -119,6 +128,15 @@ class RestApiFrameworkSemanticsTests {
                 .isOk()
                 .expectBody(String.class)
                 .isEqualTo("patch");
+        client.method(HttpMethod.valueOf("QUERY"))
+                .uri("/search")
+                .header("Content-Type", "application/json")
+                .bodyValue(Map.of("q", "bootui"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .isEqualTo("bootui");
         client.get()
                 .uri("/error")
                 .exchange()
@@ -172,6 +190,15 @@ class RestApiFrameworkSemanticsTests {
         @PatchMapping(value = "/configuration.txt", consumes = "text/plain", produces = "text/plain")
         String patchText(@RequestBody String patch) {
             return patch;
+        }
+
+        @RequestMapping(
+                path = "/search",
+                method = RequestMethod.QUERY,
+                consumes = "application/json",
+                produces = "text/plain")
+        String querySearch(@RequestBody Map<String, String> filter) {
+            return filter.getOrDefault("q", "");
         }
 
         @GetMapping("/error")

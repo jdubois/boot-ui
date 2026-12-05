@@ -1757,7 +1757,7 @@ class ReactiveSecurityScannerTests {
     @Test
     void ruleCountMatchesRegistry() {
         assertThat(ReactiveSecurityRuleRegistry.activeRules()).hasSize(RULE_COUNT);
-        assertThat(RULE_COUNT).isEqualTo(32);
+        assertThat(RULE_COUNT).isEqualTo(39);
     }
 
     @Test
@@ -1773,12 +1773,16 @@ class ReactiveSecurityScannerTests {
                 .map(r -> r.definition().id())
                 .toList();
         assertThat(ids).doesNotHaveDuplicates();
-        assertThat(ids).hasSize(32);
+        assertThat(ids).hasSize(39);
         assertThat(ids)
                 .contains(
                         "SEC-RXF-AUTH-001",
                         "SEC-RXF-AUTH-002",
                         "SEC-RXF-AUTH-003",
+                        "SEC-RXF-AUTH-004",
+                        "SEC-RXF-AUTH-005",
+                        "SEC-RXF-AUTHZ-004",
+                        "SEC-RXF-AUTHZ-006",
                         "SEC-RXF-HEAD-007",
                         "SEC-RXF-METHOD-001",
                         "SEC-RXF-ACT-005",
@@ -1786,7 +1790,10 @@ class ReactiveSecurityScannerTests {
                         "SEC-RXF-OAUTH2-005",
                         "SEC-RXF-OAUTH2-006",
                         "SEC-RXF-CORS-003",
-                        "SEC-RXF-AUTHZ-004")
+                        "SEC-RXF-PROXY-001",
+                        "SEC-RXF-SESSION-002",
+                        "SEC-RXF-SESSION-003",
+                        "SEC-RXF-SESSION-004")
                 .doesNotContain("SEC-RXF-CONFIG-001", "SEC-RXF-OAUTH2-001", "SEC-RXF-AUTHZ-002", "SEC-RXF-AUTHZ-003");
         List<String> sorted = ids.stream().sorted().toList();
         // Registry order need not be alphabetical, but must be stable/deterministic across calls.
@@ -2084,6 +2091,222 @@ class ReactiveSecurityScannerTests {
                         "SEC-RXF-AUTH-003",
                         "SEC-RXF-METHOD-001",
                         "SEC-RXF-OAUTH2-006");
+    }
+
+    @Test
+    void reactiveParityRulesAndAlignedSeveritiesMatchServletCounterparts() {
+        assertThat(new ReactiveFrameOptionsRule().definition().severity()).isEqualTo("LOW");
+        assertThat(new ReactiveHttpsEnforcementRule().definition().severity()).isEqualTo("LOW");
+        assertThat(new ReactiveActuatorSensitiveExposureRule().definition().severity())
+                .isEqualTo("HIGH");
+
+        WebFilterChainObservation loginChain = new WebFilterChainObservation(
+                0,
+                "any request",
+                List.of("AuthenticationWebFilter", "AuthorizationWebFilter", "CsrfWebFilter"),
+                false,
+                false,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                true,
+                true,
+                false,
+                true,
+                true,
+                List.of(),
+                false,
+                null,
+                true,
+                Boolean.TRUE,
+                "an unconditional grant",
+                true);
+        ReactiveSecurityEnvironmentSnapshot parityEnv = new ReactiveSecurityEnvironmentSnapshot(
+                false,
+                "env",
+                null,
+                false,
+                List.of("prod"),
+                false,
+                false,
+                false,
+                false,
+                null,
+                Set.of(),
+                false,
+                false,
+                false,
+                true,
+                false,
+                Set.of("env"),
+                true,
+                Map.of(),
+                Set.of(),
+                true,
+                Set.of(),
+                false,
+                false,
+                Boolean.FALSE,
+                Boolean.FALSE,
+                "none",
+                "web-server",
+                true);
+        ReactiveSecurityObservation generatedProdObs = new ReactiveSecurityObservation(
+                List.of(loginChain),
+                List.of(),
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                parityEnv,
+                List.of(),
+                true,
+                List.of(),
+                true,
+                Set.of(),
+                Set.of(),
+                true,
+                true);
+        SecurityReport report =
+                ReactiveSecurityScanner.using(() -> generatedProdObs, CLOCK).scan();
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-AUTH-005"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("HIGH");
+        assertThat(report.results()).extracting(SecurityRuleResultDto::id).doesNotContain("SEC-RXF-AUTH-004");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-AUTHZ-006"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("HIGH");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-ACT-002"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("HIGH");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-CONFIG-002"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("LOW");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-PROXY-001"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("MEDIUM");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-SESSION-002"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("MEDIUM");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-SESSION-003"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("MEDIUM");
+        assertThat(report.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-SESSION-004"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("MEDIUM");
+
+        // Property-backed default user outside prod triggers SEC-RXF-AUTH-004 (MEDIUM) and session cookie secure=false
+        // at LOW.
+        ReactiveSecurityEnvironmentSnapshot devConfiguredUser = new ReactiveSecurityEnvironmentSnapshot(
+                false,
+                null,
+                null,
+                false,
+                List.of("dev"),
+                false,
+                false,
+                false,
+                false,
+                null,
+                Set.of(),
+                false,
+                false,
+                false,
+                false,
+                false,
+                Set.of(),
+                true,
+                Map.of(),
+                Set.of(),
+                true,
+                Set.of(),
+                false,
+                true,
+                Boolean.FALSE,
+                Boolean.TRUE,
+                "none",
+                "framework",
+                false);
+        WebFilterChainObservation infoShadowChain = new WebFilterChainObservation(
+                0,
+                "any request",
+                List.of("AuthenticationWebFilter", "AuthorizationWebFilter", "CsrfWebFilter"),
+                false,
+                false,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                true,
+                true,
+                false,
+                true,
+                true,
+                List.of(),
+                false,
+                null,
+                true,
+                Boolean.TRUE,
+                "an authenticated or authority restriction",
+                false);
+        ReactiveSecurityObservation devObs = new ReactiveSecurityObservation(
+                List.of(infoShadowChain),
+                List.of(),
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                devConfiguredUser,
+                List.of(),
+                true,
+                List.of(),
+                true,
+                Set.of(),
+                Set.of(),
+                true,
+                true);
+        SecurityReport devReport =
+                ReactiveSecurityScanner.using(() -> devObs, CLOCK).scan();
+        assertThat(devReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-AUTH-004"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("MEDIUM");
+        assertThat(devReport.results()).extracting(SecurityRuleResultDto::id).doesNotContain("SEC-RXF-AUTH-005");
+        assertThat(devReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-AUTHZ-006"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("INFO");
+        assertThat(devReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-SESSION-002"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("LOW");
+        assertThat(devReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-PROXY-001"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("LOW");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────

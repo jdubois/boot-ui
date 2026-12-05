@@ -30,7 +30,7 @@ entity is still scanned); Envers' generated `*_AUD` entities are map-based and n
 mapped only in `.hbm.xml` is discovered, but its XML mapping is not read, so rules that look for missing annotations
 may report columns the XML configures.
 
-The active catalog contains 78 rules. Twelve retired identifiers stay documented below so old links and persisted
+The active catalog contains 80 rules. Twelve retired identifiers stay documented below so old links and persisted
 dismissals keep their meaning. Retired identifiers are never reused.
 
 ### Evidence and incomplete scans
@@ -310,8 +310,12 @@ eliminate Cartesian multiplication when multiple collections are fetched togethe
 ### HIB-ID-001 - Review IDENTITY insert-generation trade-offs
 
 - **Severity**: MEDIUM
-- **Inspects**: mapped attributes annotated with `@GeneratedValue`.
-- **Fires when**: the generator strategy is `GenerationType.IDENTITY`.
+- **Inspects**: mapped attributes annotated with `@GeneratedValue` and the persistence unit dialect's sequence support
+  (`Dialect#getSequenceSupport().supportsSequences()`).
+- **Fires when**: the generator strategy is `GenerationType.IDENTITY` and the dialect supports sequences (for example
+  PostgreSQL, Oracle, H2, or MariaDB 10.3+). Skipped as not applicable when the dialect does not support sequences (such
+  as Oracle MySQL, where `IDENTITY` / `AUTO_INCREMENT` is native). When dialect sequence support cannot be observed, the
+  rule skips with a missing factory-setting diagnostic rather than guessing.
 - **Why it matters**: identity columns require the insert to execute immediately so Hibernate can read the generated key,
   which disables JDBC batch inserts for those entities.
 - **Recommendation**: prefer `SEQUENCE` with an allocation size and Hibernate pooled optimizer when the database supports
@@ -383,9 +387,12 @@ eliminate Cartesian multiplication when multiple collections are fetched togethe
 ### HIB-ID-006 - GenerationType.IDENTITY disables JDBC batch inserts
 
 - **Severity**: HIGH
-- **Inspects**: the owning factory's effective JDBC batch size and identifier attributes
-  annotated with `@GeneratedValue`.
-- **Fires when**: the effective JDBC batch size is greater than 1 and an identifier uses `GenerationType.IDENTITY`.
+- **Inspects**: the owning factory's effective JDBC batch size, dialect sequence support
+  (`Dialect#getSequenceSupport().supportsSequences()`), and identifier attributes annotated with `@GeneratedValue`.
+- **Fires when**: the effective JDBC batch size is greater than 1, the dialect supports sequences (including MariaDB
+  10.3+), and an identifier uses `GenerationType.IDENTITY`. Skipped as not applicable on dialects without sequence
+  support (such as Oracle MySQL), where `IDENTITY` is native and `hibernate.jdbc.batch_size` still batches `UPDATE` and
+  `DELETE` statements.
 - **Why it matters**: Hibernate must execute each identity insert immediately so it can read back the generated key,
   preventing JDBC insert batching for those entities despite the configured batch size.
 - **Recommendation**: switch IDENTITY identifiers to `SEQUENCE` with a pooled `allocationSize` so Hibernate can batch
@@ -711,6 +718,17 @@ upgrade.
   [8.0.0.CR2 annotation](https://github.com/hibernate/hibernate-orm/blob/8.0.0.CR2/hibernate-core/src/main/java/org/hibernate/annotations/GenericGenerator.java)
   managed by the Quarkus 4.0.1 platform.
 
+### HIB-MAP-028 - Deprecated @Cascade annotation should be replaced
+
+- **Severity**: LOW
+- **Inspects**: attribute-level `@org.hibernate.annotations.Cascade` declarations.
+- **Fires when**: a mapped attribute declares `@org.hibernate.annotations.Cascade`.
+- **Why it matters**: `@org.hibernate.annotations.Cascade` is `@Deprecated(forRemoval = true)` since Hibernate ORM 7.0 in
+  favor of standard Jakarta Persistence cascade attributes and `@OnDelete`.
+- **Recommendation**: replace `@org.hibernate.annotations.Cascade` with standard JPA `cascade = CascadeType.*` on the
+  association annotation (`@OneToMany`, `@ManyToOne`, `@OneToOne`, `@ManyToMany`), or
+  `@OnDelete(action = OnDeleteAction.CASCADE)` for database-level foreign-key cascade.
+
 ## Entity design
 
 ### HIB-ENTITY-001 - Entities should override equals and hashCode consistently
@@ -798,8 +816,10 @@ proves lazy loading here; safe ID-only implementations must not receive this fin
 ### HIB-ENTITY-008 - Mutable entities should declare @Version for optimistic locking
 
 - **Severity**: INFO
-- **Inspects**: mapped entities that carry non-identifier persistent state (at least one attribute that is not an `@Id`,
-  `@EmbeddedId`, `@Version`, association, or `@Transient`).
+- **Inspects**: mapped entities that carry updatable non-identifier persistent state (at least one persistent attribute
+  that is not an `@Id`, `@EmbeddedId`, `@Version`, association, `@Transient`, or effectively non-updatable via
+  `@Column(updatable = false)`, `@JoinColumn(updatable = false)`, or `@CreationTimestamp`). Java `record` entities and
+  Quarkus Data `RecordEntity` types are also excluded.
 - **Fires when**: the entity declares no `@Version` attribute and has not opted into versionless optimistic locking
   (`@OptimisticLocking(DIRTY|ALL)`) or `@org.hibernate.annotations.Immutable`.
 - **Why it matters**: without optimistic version checks, concurrent read/modify/write operations can overwrite changes.
@@ -931,9 +951,9 @@ Named and dynamic queries outside the observed metadata remain outside coverage.
   `JOIN FETCH` the eager to-one association.
 - **Why it matters**: JPQL can require secondary loads to satisfy eager mappings. Repeated targets, caches and actual
   fetch plans determine the query count; this does not prove a SELECT for every row.
-- **Recommendation**: `JOIN FETCH` the eager association in the query, or map it `FetchType.LAZY` (see HIB-FETCH-001) and
-  fetch it explicitly only where the use case needs it. Complements HIB-FETCH-001 by pinpointing the specific finders
-  affected.
+- **Recommendation**: prefer changing the association to `fetch = FetchType.LAZY` (`HIB-FETCH-001`) unless every caller
+  needs it; only add `JOIN FETCH` here if eager loading is intentional. Complements HIB-FETCH-001 by pinpointing the
+  specific finders affected.
 
 ### HIB-QUERY-006 - Paged or streamed reads should prefer DTO projections over whole entities
 
@@ -1052,7 +1072,9 @@ activation with richer registration evidence. Keeping both counted one observati
 - **Inspects**: the owning factory's effective JDBC batch size.
 - **Fires when**: the observed size is less than 2. A batch size of 1 cannot combine multiple statements; an unreadable
   size is unknown, not disabled batching.
-- **Why it matters**: write-heavy code otherwise sends insert/update/delete statements one at a time.
+- **Why it matters**: write-heavy code otherwise sends insert/update/delete statements one at a time. Even when all
+  writable entities use `GenerationType.IDENTITY` (leaving inserts unbatched), a positive `hibernate.jdbc.batch_size`
+  still batches `UPDATE` and `DELETE` statements.
 - **Recommendation**: benchmark a bounded batch size against representative writes. Read-mostly workloads may not
   benefit; no single range is optimal for every driver or statement shape.
 - **Quarkus**: absence of `quarkus.hibernate-orm.jdbc.statement-batch-size` does not establish disabled batching.
@@ -1321,6 +1343,22 @@ mode this rule could never emit a finding and only forced scans of applications 
   rather than reporting a contradiction against Agroal's auto-commit default.
 - **Limit**: only HikariCP and Agroal pools are read, and a pool configured to disable auto-commit by other means (for
   example a connection initialization statement) is read as the pool reports it.
+
+### HIB-CONFIG-022 - Unnecessary explicit standard hibernate.dialect configuration
+
+- **Severity**: INFO
+- **Inspects**: explicit `hibernate.dialect` / `spring.jpa.database-platform` configuration and JDBC metadata access
+  flags (`hibernate.boot.allow_jdbc_metadata_access` and `hibernate.temp.use_jdbc_metadata_defaults`).
+- **Fires when**: a built-in `org.hibernate.dialect.*` class is configured explicitly while startup JDBC metadata access
+  is enabled. Skipped or passed when `hibernate.boot.allow_jdbc_metadata_access` (or
+  `hibernate.temp.use_jdbc_metadata_defaults`) is `false`/`disallow`, or when a custom or community dialect is used.
+- **Why it matters**: Hibernate ORM 6 and 7 automatically resolve the appropriate built-in dialect and live database
+  server version from JDBC metadata at startup. Hardcoding a standard dialect class is redundant and can blind Hibernate
+  to live database version capabilities.
+- **Recommendation**: remove explicit `hibernate.dialect` / `spring.jpa.database-platform` settings for built-in
+  `org.hibernate.dialect.*` dialects unless startup JDBC metadata access is intentionally disabled.
+- **Quarkus**: Quarkus resolves its dialect at build time and sets `hibernate.boot.allow_jdbc_metadata_access=false`, so
+  standard Quarkus persistence units are exempt and do not fire.
 
 ## Caching
 

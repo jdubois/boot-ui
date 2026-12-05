@@ -279,13 +279,18 @@ Remove the production declaration and enable bind logging only temporarily outsi
 
 - **Severity**: LOW
 
-A nonblank application configuration declaration uses a deprecated Quarkus 3.x property name (the Quarkus counterpart to
-`SPRING-CONFIG-003`), including:
+A nonblank application configuration declaration uses a deprecated or legacy Quarkus 3.x property name (the Quarkus
+counterpart to `SPRING-CONFIG-003`), including:
 
 - `quarkus.vertx.worker-pool-size` (migrate to `quarkus.thread-pool.max-threads`)
-- `quarkus.hibernate-orm.[<unit>.]{batch-fetch-size,max-fetch-depth,validation.enabled,database.globally-quoted-identifiers,log.bind-param}` (migrate to `fetch.batch-size`, `fetch.max-depth`, `validation.mode`, `quote-identifiers.strategy`, and `log.bind-parameters`)
+- `quarkus.http.cors` (exact bare key; migrate to `quarkus.http.cors.enabled`), `quarkus.https.port` (migrate to `quarkus.http.ssl-port`), and `quarkus.http.ssl.certificate.key-store-key-alias` (migrate to `quarkus.http.ssl.certificate.key-store-alias`)
+- `quarkus.datasource.[<ds>.]jdbc.enable-metrics` (migrate to `quarkus.datasource.[<ds>.]jdbc.metrics.enabled`) and `quarkus.datasource.[<ds>.]jdbc.tracing` (migrate to `quarkus.datasource.[<ds>.]jdbc.telemetry`)
+- `quarkus.hibernate-orm.[<unit>.]{batch-fetch-size,max-fetch-depth,validation.enabled,globally-quoted-identifiers,database.globally-quoted-identifiers,log.bind-param}` (migrate to `fetch.batch-size`, `fetch.max-depth`, `validation.mode`, `quote-identifiers.strategy`, and `log.bind-parameters`)
+- `quarkus.hibernate-orm.[<unit>.]sql-load-script` (supported in Quarkus 3.x and slated for Quarkus 4.0 migration to `schema-management.init-script` or `data-management.init-script`)
 - `quarkus.log.{console,file,syslog,socket}.{enable,async,async.enable}` and `quarkus.log.handler.{console,file,syslog,socket}."<name>".{enable,async,async.enable}` (migrate to `.enabled` and `.async.enabled`)
 - `quarkus.smallrye-health.ui.enable`, `quarkus.smallrye-openapi.enable`, and `quarkus.swagger-ui.enable` (migrate to `.enabled`)
+- `quarkus.oidc.[<tenant>.]authentication.pkce-secret` (migrate to `quarkus.oidc.[<tenant>.]authentication.state-secret`)
+- `quarkus.oidc.[<tenant>.]tls.<leaf>` and `quarkus.oidc-client.[<client>.]tls.<leaf>` for the legacy 3.16 inline TLS leaf keys (`verification`, `key-store-file`, `key-store-file-type`, `key-store-provider`, `key-store-password`, `key-store-key-alias`, `key-store-key-password`, `trust-store-file`, `trust-store-password`, `trust-store-cert-alias`, `trust-store-file-type`, `trust-store-provider`, `use-alpn`; migrate to `tls-configuration-name` with `quarkus.tls.<name>.*` — `tls-configuration-name` itself is never flagged)
 - `quarkus.oidc.[<tenant>.]proxy.{host,port,username,password}` and `quarkus.rest-client.[<client>.]{proxy-address,proxy-user,proxy-password,proxy-connect-timeout,non-proxy-hosts}` (migrate to named `quarkus.proxy.*` configurations)
 
 ### QA-CFG-007 - Config mapping unknown-property validation disabled or config value logging enabled
@@ -333,16 +338,11 @@ process. The raw JDBC URL is never included in the report.
 
 ### QA-DB-002 - Agroal connection pooling or background validation is disabled
 
-- **Severity**: MEDIUM
-
-Agroal JDBC capability is present and a default or named datasource (`quarkus.datasource.[<ds>.]jdbc.*`) explicitly sets
-`pooling-enabled=false` (disabling connection pooling and opening a physical JDBC connection per operation) or sets
-`background-validation-interval=0` without enabling `validate-on-borrow=true` or a positive
-`foreground-validation-interval` (disabling stale-connection validation). Note that `acquisition-timeout=0` is covered
-by the Database advisor's `DB-POOL-005`.
-
-Keep `pooling-enabled=true` and configure a positive `background-validation-interval` (default `2M`) or
-`foreground-validation-interval`.
+**Retired.** Replaced by the cross-stack Database advisor rule `DB-POOL-006` (`MEDIUM`), which checks disabled Agroal
+connection pooling (`pooling-enabled=false`) and disabled connection validation (`background-validation-interval=0`
+without borrow or foreground validation) alongside HikariCP so datasource pool checks live in one advisor (matching how
+`QA-DB-001` moved to `DB-POOL-005`). The ID remains reserved in `RETIRED_RULES` so existing `.bootui/boot-ui.yml`
+dismissals do not target an unrelated rule.
 
 Sources: [profile and source precedence](https://quarkus.io/guides/config-reference#profiles),
 [Quarkus schema-action wiring and legacy precedence](https://github.com/quarkusio/quarkus/blob/3.33.3.1/extensions/hibernate-orm/runtime/src/main/java/io/quarkus/hibernate/orm/runtime/FastBootHibernatePersistenceProvider.java#L497-L499),
@@ -479,7 +479,31 @@ Configured worker thread pool settings under `quarkus.thread-pool.*` violate `En
 Ensure `max-threads` is positive and at least `core-threads`, and keep `shutdown-interrupt` strictly shorter than
 `shutdown-timeout`.
 
-Sources: [Quarkus dispatch decisions](https://github.com/quarkusio/quarkus/blob/3.33.3.1/independent-projects/resteasy-reactive/common/processor/src/main/java/org/jboss/resteasy/reactive/common/processor/EndpointIndexer.java#L881-L960),
+### QA-PERF-006 - @Transactional reactive REST endpoint dispatched on the event loop
+
+- **Severity**: HIGH
+
+Imperative Hibernate ORM or Agroal JDBC capability is present and a registered Quarkus REST endpoint returning a
+reactive or asynchronous type (`Uni`, `Multi`, `CompletionStage`, `CompletableFuture`, or `Publisher`, including when
+wrapped in `RestResponse`) carries `@jakarta.transaction.Transactional` — directly, via a CDI `@Stereotype`, via ArC
+annotation transformation, or inherited from its resource class hierarchy — with an active JTA transaction type
+(`REQUIRED`, `REQUIRES_NEW`, `MANDATORY`, or `SUPPORTS`) while Quarkus REST's resolved `ResourceMethod.isBlocking()` is
+`false` (and `@RunOnVirtualThread` is not enabled).
+
+Starting in Quarkus 3.35 (and in Quarkus 3.40 LTS), `@jakarta.transaction.Transactional` no longer implies `@Blocking`
+on Quarkus REST endpoints. When a reactive endpoint is dispatched on the Vert.x I/O event loop under JTA
+`@Transactional`, Narayana transaction boundaries and synchronous JDBC enlistment/commit operations either block the
+event loop or detach from the thread-bound JTA transaction across asynchronous Mutiny stages. Checking Quarkus REST's
+resolved `ResourceMethod.isBlocking()` preserves zero false positives on Quarkus 3.33 LTS (where unannotated
+`@Transactional` endpoints still resolve `isBlocking() == true`) and on endpoints explicitly annotated `@Blocking`,
+while also excluding pure Hibernate Reactive applications without imperative ORM/JDBC (which use `@WithTransaction` /
+`Mutiny.SessionFactory#withTransaction` rather than `@jakarta.transaction.Transactional`).
+
+Return a synchronous result or add `@io.smallrye.common.annotation.Blocking` (or `@RunOnVirtualThread` with a
+synchronous return type) when using imperative JTA `@Transactional`, or migrate reactive persistence endpoints away from
+thread-bound `@jakarta.transaction.Transactional`.
+
+Sources: [Quarkus dispatch decisions](https://github.com/quarkusio/quarkus/blob/3.40.1.2/independent-projects/resteasy-reactive/common/processor/src/main/java/org/jboss/resteasy/reactive/common/processor/EndpointIndexer.java),
 [framework-interpreted annotation contract](https://github.com/smallrye/smallrye-common/blob/2.16.0/annotation/src/main/java/io/smallrye/common/annotation/RunOnVirtualThread.java#L8-L22),
 and [Quarkus virtual-thread guide](https://quarkus.io/guides/virtual-threads).
 
@@ -518,8 +542,8 @@ and [Agroal default maximum](https://github.com/quarkusio/quarkus/blob/3.33.3.1/
 
 ## Second audit disposition
 
-Subsequent audits re-checked every surviving rule against Quarkus 3.x sources and CDI 4.1. Thirty-one IDs are now
-accounted for: 23 active and 8 retired. Each added rule and severity change was reviewed independently by three
+Subsequent audits re-checked every surviving rule against Quarkus 3.x sources and CDI 4.1. Thirty-two IDs are now
+accounted for: 23 active and 9 retired. Each added rule and severity change was reviewed independently by three
 models before implementation.
 
 | Rule | Disposition | Reason |
@@ -533,9 +557,9 @@ models before implementation.
 | QA-CDI-007 | Added | ArC build-time safety validation disabled (`fail-on-intercepted-private-method=false` or `detect-wrong-annotations=false`). |
 | QA-CFG-004 | Updated | Also detects the deprecated `create-schemas` and `halt-on-error` keys, names each replacement and reports once per unit. |
 | QA-CFG-005 | Added | Build-time bind-parameter logging in the production view; complements HIB-CONFIG-018, which reads only an active production profile. |
-| QA-CFG-006 | Added | Deprecated Quarkus 3.x configuration properties across Vert.x, Hibernate ORM, core logging, SmallRye Health/OpenAPI/Swagger UI, OIDC proxy, and REST Client proxy (parity with `SPRING-CONFIG-003`). |
+| QA-CFG-006 | Updated | Deprecated/legacy Quarkus 3.x configuration properties across Vert.x, HTTP/HTTPS, Agroal JDBC, Hibernate ORM, core logging, SmallRye Health/OpenAPI/Swagger UI, OIDC / OIDC Client TLS, authentication or proxy, and REST Client proxy (parity with `SPRING-CONFIG-003`). |
 | QA-CFG-007 | Added | `@ConfigMapping` unknown-property validation disabled (`validate-unknown=false`) or production config-value logging enabled (`quarkus.config.log.values=true`). |
-| QA-DB-002 | Added | Agroal `pooling-enabled=false` or `background-validation-interval=0` without borrow or foreground validation. |
+| QA-DB-002 | Retired | Replaced by cross-stack Database advisor rule `DB-POOL-006` (`MEDIUM`) covering disabled Agroal pooling and connection validation alongside HikariCP, matching `QA-DB-001` -> `DB-POOL-005`. |
 | QA-WEB-001 | Updated | Explicit `false` suppresses the prompt; a visible `%prod.` declaration is preferred in development mode. |
 | QA-WEB-002 | Retired | Folded into QA-WEB-004 (`INFO`): `quarkus.shutdown.timeout=0` and sub-millisecond durations (`timeout.toMillis() <= 0L`) behave identically to the absent default (`ShutdownConfig.isTimeoutEnabled()`). |
 | QA-WEB-004 | Updated | Covers both absent and non-positive (`timeout.toMillis() <= 0L`) shutdown timeouts; `%prod.quarkus.shutdown.timeout` preferred in development mode. |
@@ -543,13 +567,15 @@ models before implementation.
 | QA-PERF-003 | Added | `@RunOnVirtualThread` on reactive (`Uni`/`Multi`/`CompletionStage`/`CompletableFuture`/`Publisher`) methods. |
 | QA-PERF-004 | Added | `@RunOnVirtualThread` on JDK 21–23 before JEP 491 (parity with `SPRING-PERF-007`). |
 | QA-PERF-005 | Added | Core worker thread pool misconfiguration (`core-threads > max-threads` or `shutdown-interrupt >= shutdown-timeout`). |
+| QA-PERF-006 | Added | `@jakarta.transaction.Transactional` reactive REST endpoints dispatched on the Vert.x event loop (`ResourceMethod.isBlocking() == false`) with imperative Hibernate ORM or Agroal JDBC persistence (`HIGH`, Quarkus 3.35+ / 3.40 LTS; zero false positives on Quarkus 3.33 LTS). |
 | Others | Retained | QA-CFG-002, QA-CFG-003, QA-PROD-002, QA-PROD-003, QA-WEB-003 and QA-PERF-002 were re-verified. |
 
 Not added: a REST client without a URL (Quarkus already fails with a precise message on first use), a log category
 below `quarkus.log.min-level` and `@RunOnVirtualThread` on JDK 17 (Quarkus warns at startup), and scheduled-job overlap
 (the default `PROCEED` policy is legitimate).
 
-The source audit targets Quarkus **3.33.3.1**. Pinned supporting JDK, Hibernate, SmallRye
+The source audit targets Quarkus **3.40.1.2** while preserving compatibility with Quarkus **3.33 LTS**. Pinned
+supporting JDK, Hibernate, SmallRye
 and database references explain specific semantics; they do not claim every application
 uses the same dependency patch. Floating guides are reading aids, not stronger evidence
 than the version-pinned implementation.

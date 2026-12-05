@@ -58,6 +58,7 @@ class BootUiQuarkusSpringResourceTest {
                         "QA-PROD-001",
                         "QA-PROF-001",
                         "QA-DB-001",
+                        "QA-DB-002",
                         "QA-WEB-002");
 
         Response cached = probe().get("/bootui/api/spring");

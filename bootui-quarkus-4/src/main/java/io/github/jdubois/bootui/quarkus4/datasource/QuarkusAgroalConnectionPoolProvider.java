@@ -154,6 +154,16 @@ public final class QuarkusAgroalConnectionPoolProvider implements ConnectionPool
         Long idleTimeout = millis(poolConfig.reapTimeout());
         Long maxLifetime = millis(poolConfig.maxLifetime());
         boolean autoCommit = factoryConfig.autoCommit();
+        Boolean poolingEnabled = config.dataSourceImplementation() == null
+                ? null
+                : config.dataSourceImplementation()
+                        != AgroalDataSourceConfiguration.DataSourceImplementation.AGROAL_POOLLESS;
+        Long backgroundValidation = millis(poolConfig.validationTimeout());
+        Long foregroundValidation = millis(poolConfig.idleValidationTimeout());
+        Boolean validateOnBorrow = poolConfig.validateOnBorrow();
+        String transactionRequirement = poolConfig.transactionRequirement() == null
+                ? null
+                : poolConfig.transactionRequirement().name();
 
         ConnectionPoolSnapshot snapshot = snapshotOf(config, dataSource);
         boolean available = snapshot != null;
@@ -177,7 +187,13 @@ public final class QuarkusAgroalConnectionPoolProvider implements ConnectionPool
                 autoCommit,
                 available,
                 unavailableReason,
-                snapshot);
+                snapshot,
+                poolingEnabled,
+                backgroundValidation,
+                foregroundValidation,
+                validateOnBorrow,
+                null,
+                transactionRequirement);
     }
 
     private ConnectionPoolSnapshot snapshotOf(AgroalDataSourceConfiguration config, AgroalDataSource dataSource) {

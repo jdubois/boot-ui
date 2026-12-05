@@ -93,6 +93,17 @@ public abstract class AbstractCliConformanceTest {
     }
 
     @Test
+    void testCliRestApiReportReturnsTheCachedExposureInventory() {
+        assertThat(invoke("rest_api_scan", "{}").status()).isEqualTo(200);
+        Response cached = invoke("get_rest_api_report", "{}");
+        assertThat(cached.status()).isEqualTo(200);
+        JsonNode exposure = cached.json().path("exposure");
+        assertThat(exposure.path("status").asText()).isIn("AVAILABLE", "PARTIAL");
+        assertThat(exposure.path("endpoints").isArray()).isTrue();
+        assertThat(probe().get("/bootui/api/rest-api").json().path("exposure")).isEqualTo(exposure);
+    }
+
+    @Test
     void testCliIgnoredSecurityRuleRegistrationMatchesTheNativePlatform() {
         String platform =
                 probe().get("/bootui/api/panels").json().path("platform").asText();

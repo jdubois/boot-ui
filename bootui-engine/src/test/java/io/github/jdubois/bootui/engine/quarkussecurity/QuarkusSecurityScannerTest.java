@@ -347,6 +347,9 @@ class QuarkusSecurityScannerTest {
         List<String> invalidProdPermissionPaths = List.of();
         List<String> ignoredManagementAuthPolicies = List.of();
         boolean formSessionEncryptionKeyShort = false;
+        boolean formSameSiteLax = false;
+        List<String> tlsTrustAllDeclarations = List.of();
+        List<String> oidcMissingTokenEncryptionSecrets = List.of();
         QuarkusSecurityEvidence evidence = QuarkusSecurityEvidence.LEGACY;
 
         QuarkusSecuritySnapshot build() {
@@ -426,6 +429,9 @@ class QuarkusSecurityScannerTest {
                     invalidProdPermissionPaths,
                     ignoredManagementAuthPolicies,
                     formSessionEncryptionKeyShort,
+                    formSameSiteLax,
+                    tlsTrustAllDeclarations,
+                    oidcMissingTokenEncryptionSecrets,
                     evidence);
         }
     }
@@ -591,12 +597,26 @@ class QuarkusSecurityScannerTest {
     }
 
     @Test
-    void formAuthWithoutCsrfFlagsAuth003() {
+    void formAuthWithoutCsrfFlagsAuth003AndEscalatesWhenSameSiteRelaxed() {
         Snap s = new Snap();
         s.form = true;
         s.csrf = false;
-        SecurityReport r = scan(s);
-        assertThat(find(r, "QS-AUTH-003").severity()).isEqualTo("LOW");
+        SecurityReport strictReport = scan(s);
+        assertThat(find(strictReport, "QS-AUTH-003").severity()).isEqualTo("LOW");
+
+        s.formSameSiteLax = true;
+        SecurityReport laxReport = scan(s);
+        assertThat(find(laxReport, "QS-AUTH-003").severity()).isEqualTo("MEDIUM");
+        assertThat(find(laxReport, "QS-AUTH-003").sampleViolations())
+                .containsExactly("quarkus.http.auth.form.enabled=true, cookie-same-site=lax, quarkus-rest-csrf absent");
+
+        s.formSameSiteLax = false;
+        s.formSameSiteNone = true;
+        SecurityReport noneReport = scan(s);
+        assertThat(find(noneReport, "QS-AUTH-003").severity()).isEqualTo("MEDIUM");
+        assertThat(find(noneReport, "QS-AUTH-003").sampleViolations())
+                .containsExactly(
+                        "quarkus.http.auth.form.enabled=true, cookie-same-site=none, quarkus-rest-csrf absent");
     }
 
     @Test
@@ -708,6 +728,93 @@ class QuarkusSecurityScannerTest {
     }
 
     @Test
+    void uncoveredEndpointsAreNeverLeftSilentWithoutAuthMechanismAndNeverDuplicateWholeAppAbsence() {
+        List<QuarkusSecurityEndpoint> endpoints = List.of(
+                new QuarkusSecurityEndpoint("/admin/users", "GET", QuarkusSecurityEndpoint.Access.UNANNOTATED, false),
+                new QuarkusSecurityEndpoint("/api/items", "GET", QuarkusSecurityEndpoint.Access.UNANNOTATED, false));
+
+        // 1. No auth mechanism + no policies + unannotated endpoints -> QS-AUTH-001 fires, QS-AUTHZ-004 does not
+        // duplicate.
+        Snap openWithoutAuth = new Snap();
+        openWithoutAuth.basic = false;
+        openWithoutAuth.authenticated = 0;
+        openWithoutAuth.denyUnannotated = false;
+        openWithoutAuth.endpoints = 2;
+        openWithoutAuth.secured = 0;
+        openWithoutAuth.evidence = new QuarkusSecurityEvidence(Set.of(), List.of(), List.of(), endpoints, true);
+        SecurityReport openWithoutAuthReport = scan(openWithoutAuth);
+        assertThat(find(openWithoutAuthReport, "QS-AUTH-001")).isNotNull();
+        assertThat(find(openWithoutAuthReport, "QS-AUTHZ-001")).isNull();
+        assertThat(find(openWithoutAuthReport, "QS-AUTHZ-004")).isNull();
+
+        // 1b. Auth mechanism present + no policies + no annotations -> both QS-AUTHZ-001 and endpoint-level
+        // QS-AUTHZ-004 fire.
+        Snap openWithAuth = new Snap();
+        openWithAuth.basic = true;
+        openWithAuth.authenticated = 0;
+        openWithAuth.denyUnannotated = false;
+        openWithAuth.endpoints = 2;
+        openWithAuth.secured = 0;
+        openWithAuth.evidence = new QuarkusSecurityEvidence(Set.of(), List.of(), List.of(), endpoints, true);
+        SecurityReport openWithAuthReport = scan(openWithAuth);
+        assertThat(find(openWithAuthReport, "QS-AUTH-001")).isNull();
+        assertThat(find(openWithAuthReport, "QS-AUTHZ-001")).isNotNull();
+        assertThat(find(openWithAuthReport, "QS-AUTHZ-004")).isNotNull();
+
+        // 2. No auth mechanism + narrow /admin/* policy + uncovered /api/items -> QS-AUTHZ-004 fires on /api/items!
+        Snap narrowWithoutAuth = new Snap();
+        narrowWithoutAuth.basic = false;
+        narrowWithoutAuth.authenticated = 0;
+        narrowWithoutAuth.denyUnannotated = false;
+        narrowWithoutAuth.endpoints = 2;
+        narrowWithoutAuth.secured = 0;
+        narrowWithoutAuth.permissions =
+                List.of(new QuarkusSecurityPermission("admin", "/admin/*", "authenticated", null));
+        narrowWithoutAuth.evidence = new QuarkusSecurityEvidence(Set.of(), List.of(), List.of(), endpoints, true);
+        QuarkusSecurityScanner narrowWithoutAuthScanner =
+                QuarkusSecurityScanner.usingSnapshot(narrowWithoutAuth::build, CLOCK);
+        SecurityReport narrowWithoutAuthReport = narrowWithoutAuthScanner.scan();
+        assertThat(find(narrowWithoutAuthReport, "QS-AUTH-001")).isNull();
+        assertThat(find(narrowWithoutAuthReport, "QS-AUTHZ-001")).isNull();
+        assertThat(find(narrowWithoutAuthReport, "QS-AUTHZ-004")).isNotNull().satisfies(result -> {
+            assertThat(result.severity()).isEqualTo("MEDIUM");
+            assertThat(result.violationCount()).isEqualTo(1);
+        });
+        assertThat(narrowWithoutAuthScanner
+                        .ruleViolations(
+                                "QS-AUTHZ-004",
+                                narrowWithoutAuthReport.violationDetails().scanId(),
+                                0,
+                                null)
+                        .violations())
+                .containsExactly("GET /api/items — declared endpoint without a supported restriction");
+
+        // 3. Auth mechanism present + narrow /admin/* policy + uncovered /api/items -> QS-AUTHZ-004 fires as before.
+        Snap narrowWithAuth = new Snap();
+        narrowWithAuth.basic = true;
+        narrowWithAuth.authenticated = 0;
+        narrowWithAuth.denyUnannotated = false;
+        narrowWithAuth.endpoints = 2;
+        narrowWithAuth.secured = 0;
+        narrowWithAuth.permissions = List.of(new QuarkusSecurityPermission("admin", "/admin/*", "authenticated", null));
+        narrowWithAuth.evidence = new QuarkusSecurityEvidence(Set.of(), List.of(), List.of(), endpoints, true);
+        QuarkusSecurityScanner narrowWithAuthScanner =
+                QuarkusSecurityScanner.usingSnapshot(narrowWithAuth::build, CLOCK);
+        SecurityReport narrowWithAuthReport = narrowWithAuthScanner.scan();
+        assertThat(find(narrowWithAuthReport, "QS-AUTH-001")).isNull();
+        assertThat(find(narrowWithAuthReport, "QS-AUTHZ-001")).isNull();
+        assertThat(find(narrowWithAuthReport, "QS-AUTHZ-004").violationCount()).isEqualTo(1);
+        assertThat(narrowWithAuthScanner
+                        .ruleViolations(
+                                "QS-AUTHZ-004",
+                                narrowWithAuthReport.violationDetails().scanId(),
+                                0,
+                                null)
+                        .violations())
+                .containsExactly("GET /api/items — declared endpoint without a supported restriction");
+    }
+
+    @Test
     void insecureRequestsFlagsTls001EvenWhenForwardedHeadersAreTrusted() {
         Snap fires = new Snap();
         fires.insecure = "enabled";
@@ -776,11 +883,25 @@ class QuarkusSecurityScannerTest {
     }
 
     @Test
-    void trustAllFlagsTls003() {
+    void trustAllFlagsTls003AndDowngradesUnreferencedNamedBucketsToMedium() {
         Snap s = new Snap();
         s.tlsTrustAll = true;
         SecurityReport r = scan(s);
         assertThat(find(r, "QS-TLS-003").severity()).isEqualTo("HIGH");
+
+        String unreferenced =
+                "quarkus.tls.unused.trust-all=true" + QuarkusSecuritySnapshot.UNREFERENCED_TLS_BUCKET_SUFFIX;
+        s.tlsTrustAllDeclarations = List.of(unreferenced);
+        SecurityRuleResultDto unreferencedResult = find(scan(s), "QS-TLS-003");
+        assertThat(unreferencedResult.severity()).isEqualTo("MEDIUM");
+        assertThat(unreferencedResult.description()).contains("TlsConfigurationRegistry");
+        assertThat(unreferencedResult.sampleViolations()).containsExactly(unreferenced);
+
+        String referenced = "quarkus.tls.partner.trust-all=true (referenced by tls-configuration-name)";
+        s.tlsTrustAllDeclarations = List.of(referenced, unreferenced);
+        SecurityRuleResultDto mixedResult = find(scan(s), "QS-TLS-003");
+        assertThat(mixedResult.severity()).isEqualTo("HIGH");
+        assertThat(mixedResult.violationCount()).isEqualTo(2);
     }
 
     @Test
@@ -856,7 +977,7 @@ class QuarkusSecurityScannerTest {
         s.hsts = false;
         s.csp = false;
         SecurityReport r = scan(s);
-        assertThat(find(r, "QS-HDR-003").severity()).isEqualTo("LOW");
+        assertThat(find(r, "QS-HDR-003").severity()).isEqualTo("MEDIUM");
         assertThat(find(r, "QS-HDR-004").severity()).isEqualTo("LOW");
     }
 
@@ -952,7 +1073,7 @@ class QuarkusSecurityScannerTest {
         s.oidc = true;
         s.oidcAudience = false;
         SecurityReport r = scan(s);
-        assertThat(find(r, "QS-OIDC-001").severity()).isEqualTo("HIGH");
+        assertThat(find(r, "QS-OIDC-001").severity()).isEqualTo("MEDIUM");
     }
 
     @Test
@@ -1006,7 +1127,7 @@ class QuarkusSecurityScannerTest {
         Snap s = new Snap();
         s.secrets = List.of("app.api.password");
         SecurityReport r = scan(s);
-        assertThat(find(r, "QS-CFG-001").severity()).isEqualTo("MEDIUM");
+        assertThat(find(r, "QS-CFG-001").severity()).isEqualTo("HIGH");
     }
 
     @Test
@@ -1114,13 +1235,21 @@ class QuarkusSecurityScannerTest {
     }
 
     @Test
-    void disabledTlsHostnameVerificationFlagsTls005() {
+    void disabledTlsHostnameVerificationFlagsTls005AndDowngradesUnreferencedNamedBucketsToMedium() {
         Snap s = new Snap();
         s.tlsHostnameVerificationDisabled = List.of("default TLS registry bucket", "OIDC tenant partner");
         SecurityRuleResultDto finding = find(scan(s), "QS-TLS-005");
         assertThat(finding.severity()).isEqualTo("HIGH");
         assertThat(finding.violationCount()).isEqualTo(2);
         assertThat(finding.sampleViolations()).containsExactly("default TLS registry bucket", "OIDC tenant partner");
+
+        String unreferenced = "quarkus.tls.unused.hostname-verification-algorithm=NONE"
+                + QuarkusSecuritySnapshot.UNREFERENCED_TLS_BUCKET_SUFFIX;
+        s.tlsHostnameVerificationDisabled = List.of(unreferenced);
+        SecurityRuleResultDto unreferencedFinding = find(scan(s), "QS-TLS-005");
+        assertThat(unreferencedFinding.severity()).isEqualTo("MEDIUM");
+        assertThat(unreferencedFinding.description()).contains("TlsConfigurationRegistry");
+        assertThat(unreferencedFinding.sampleViolations()).containsExactly(unreferenced);
     }
 
     @Test
@@ -1558,7 +1687,7 @@ class QuarkusSecurityScannerTest {
         s.secured = 0;
         SecurityReport r = scan(s);
         assertThat(r.results()).allSatisfy(x -> assertThat(x.id()).startsWith("QS-"));
-        assertThat(r.scan().rulesEvaluated()).isEqualTo(48);
+        assertThat(r.scan().rulesEvaluated()).isEqualTo(49);
     }
 
     @Test
@@ -1610,6 +1739,113 @@ class QuarkusSecurityScannerTest {
         assertThat(find(scan(s), "QS-OIDC-005")).isNotNull();
         s.oidcTokenEncryptionDisabled = false;
         assertThat(find(scan(s), "QS-OIDC-005")).isNull();
+    }
+
+    @Test
+    void missingOidcTokenEncryptionSecretFlagsOidc007ForWebTenantsWithEnabledEncryption() {
+        Snap s = new Snap();
+        s.oidc = true;
+        s.oidcAppType = "web-app";
+        s.oidcServiceTokenConsumer = false;
+        s.oidcMissingTokenEncryptionSecrets = List.of("quarkus.oidc.token-state-manager.encryption-secret absent");
+        SecurityRuleResultDto result = find(scan(s), "QS-OIDC-007");
+        assertThat(result).isNotNull();
+        assertThat(result.severity()).isEqualTo("MEDIUM");
+        assertThat(result.learnMoreUrl())
+                .isEqualTo(
+                        "https://quarkus.io/version/3.33/guides/security-oidc-code-flow-authentication#token-state-manager");
+
+        s.oidcAppType = "service";
+        s.oidcServiceTokenConsumer = true;
+        assertThat(find(scan(s), "QS-OIDC-007")).isNull();
+
+        s.oidcAppType = "hybrid";
+        s.oidcTokenEncryptionDisabled = true;
+        assertThat(find(scan(s), "QS-OIDC-007")).isNull();
+    }
+
+    @Test
+    void backwardCompatibleSnapshotConstructorOverloadPreservesDefaults() {
+        QuarkusSecuritySnapshot legacy75 = new QuarkusSecuritySnapshot(
+                false,
+                false,
+                true,
+                false,
+                false,
+                "redirect",
+                true,
+                false,
+                "https://app.example",
+                false,
+                true,
+                true,
+                false,
+                false,
+                false,
+                true,
+                List.of(),
+                0,
+                0,
+                0,
+                1,
+                4,
+                4,
+                List.of(),
+                false,
+                true,
+                false,
+                true,
+                "service",
+                true,
+                false,
+                "GET,POST",
+                "Content-Type",
+                "max-age=31536000",
+                "default-src 'self'",
+                true,
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                true,
+                true,
+                "q",
+                false,
+                false,
+                true,
+                false,
+                List.of(),
+                true,
+                false,
+                false,
+                true,
+                true,
+                false,
+                false,
+                false,
+                true,
+                false,
+                List.of(),
+                false,
+                0,
+                false,
+                List.of(),
+                false,
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                false,
+                QuarkusSecurityEvidence.LEGACY);
+        assertThat(legacy75.formCookieSameSiteLax()).isFalse();
+        assertThat(legacy75.tlsTrustAllDeclarations()).isEmpty();
+        assertThat(legacy75.oidcMissingTokenEncryptionSecrets()).isEmpty();
     }
 
     @Test
@@ -1710,6 +1946,7 @@ class QuarkusSecurityScannerTest {
                 "QS-OIDC-004",
                 "QS-OIDC-005",
                 "QS-OIDC-006",
+                "QS-OIDC-007",
                 "QS-MGMT-001",
                 "QS-MGMT-003",
                 "QS-MGMT-004",

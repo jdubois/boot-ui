@@ -380,7 +380,8 @@ class DatabaseAdvisorPoolRulesTests {
         assertThat(idle.evaluate(context).status()).isEqualTo("SKIPPED");
         DatabaseAdvisorRuleResultDto result = lifetime.evaluate(context);
         assertThat(result.status()).isEqualTo("VIOLATION");
-        assertThat(reason(result)).contains("Agroal default", "quarkus.datasource.jdbc.max-lifetime");
+        assertThat(reason(result))
+                .contains("Agroal default", "quarkus.datasource.jdbc.max-lifetime", "idle-removal-interval");
     }
 
     @Test
@@ -505,5 +506,148 @@ class DatabaseAdvisorPoolRulesTests {
 
         PoolSettings unreadable = new PoolSettings("HikariCP", 10, 10, 600_000L, 1_800_000L, 120_000L, null);
         assertThat(acquisition.evaluate(with(schema, unreadable)).status()).isEqualTo("SKIPPED");
+    }
+
+    // --- DB-POOL-006 -----------------------------------------------------------------------------------------------
+
+    @Test
+    void poolValidationDisabledRuleFlagsAgroalPoolingAndValidationAndHikariMisconfigurations() {
+        DatabaseAdvisorRule validation = new PoolValidationDisabledRule();
+        SchemaSnapshot schema = mysql("600", "151");
+
+        PoolSettings agroalPoolless =
+                new PoolSettings("Agroal", 10, 0, 0L, 0L, null, 5_000L, null, false, 120_000L, 0L, false, null, "OFF");
+        DatabaseAdvisorRuleResultDto poollessResult = validation.evaluate(with(schema, agroalPoolless));
+        assertThat(poollessResult.status()).isEqualTo("VIOLATION");
+        assertThat(poollessResult.id()).isEqualTo("DB-POOL-006");
+        assertThat(poollessResult.severity()).isEqualTo("MEDIUM");
+        assertThat(reason(poollessResult)).contains("pooling-enabled=false", "Evidence: effective.");
+
+        PoolSettings agroalNoValidation =
+                new PoolSettings("Agroal", 10, 0, 0L, 0L, null, 5_000L, null, true, 0L, 0L, false, null, "OFF");
+        assertThat(validation.evaluate(with(schema, agroalNoValidation)).status())
+                .isEqualTo("VIOLATION");
+
+        PoolSettings agroalBorrowValidated =
+                new PoolSettings("Agroal", 10, 0, 0L, 0L, null, 5_000L, null, true, 0L, 0L, true, null, "OFF");
+        assertThat(validation.evaluate(with(schema, agroalBorrowValidated)).status())
+                .isEqualTo("PASS");
+
+        PoolSettings agroalForegroundValidated =
+                new PoolSettings("Agroal", 10, 0, 0L, 0L, null, 5_000L, null, true, 0L, 30_000L, false, null, "OFF");
+        assertThat(validation.evaluate(with(schema, agroalForegroundValidated)).status())
+                .isEqualTo("PASS");
+
+        PoolSettings hikariInvalidTimeout = new PoolSettings(
+                "HikariCP", 10, 10, 600_000L, 1_800_000L, 120_000L, 30_000L, 0L, true, null, null, null, false, null);
+        assertThat(validation.evaluate(with(schema, hikariInvalidTimeout)).status())
+                .isEqualTo("VIOLATION");
+
+        PoolSettings hikariBlankQuery = new PoolSettings(
+                "HikariCP",
+                10,
+                10,
+                600_000L,
+                1_800_000L,
+                120_000L,
+                30_000L,
+                5_000L,
+                true,
+                null,
+                null,
+                null,
+                true,
+                null);
+        assertThat(validation.evaluate(with(schema, hikariBlankQuery)).status()).isEqualTo("VIOLATION");
+
+        PoolSettings hikariValid = new PoolSettings(
+                "HikariCP",
+                10,
+                10,
+                600_000L,
+                1_800_000L,
+                120_000L,
+                30_000L,
+                5_000L,
+                true,
+                null,
+                null,
+                null,
+                false,
+                null);
+        assertThat(validation.evaluate(with(schema, hikariValid)).status()).isEqualTo("PASS");
+    }
+
+    // --- DB-POOL-007 -----------------------------------------------------------------------------------------------
+
+    @Test
+    void quarkusTransactionRequirementRuleFiresOnlyForAgroalInProdWhenOff() {
+        DatabaseAdvisorRule txRequirement = new QuarkusTransactionRequirementRule();
+        SchemaSnapshot schema = mysql("600", "151");
+        PoolSettings agroalOff =
+                new PoolSettings("Agroal", 10, 0, 0L, 0L, null, 5_000L, null, true, 120_000L, 0L, false, null, "OFF");
+        PoolSettings agroalStrict = new PoolSettings(
+                "Agroal", 10, 0, 0L, 0L, null, 5_000L, null, true, 120_000L, 0L, false, null, "STRICT");
+
+        DatabaseAdvisorContext prodOff = new DatabaseAdvisorContext(
+                List.of(schema),
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                Map.of(),
+                Map.of("ordersDb", agroalOff),
+                Map.of(),
+                List.of("prod"));
+        DatabaseAdvisorRuleResultDto fired = txRequirement.evaluate(prodOff);
+        assertThat(fired.status()).isEqualTo("VIOLATION");
+        assertThat(fired.id()).isEqualTo("DB-POOL-007");
+        assertThat(fired.severity()).isEqualTo("INFO");
+        assertThat(reason(fired)).contains("transaction-requirement", "OFF", "warn", "strict");
+
+        DatabaseAdvisorContext prodStrict = new DatabaseAdvisorContext(
+                List.of(schema),
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                Map.of(),
+                Map.of("ordersDb", agroalStrict),
+                Map.of(),
+                List.of("prod"));
+        assertThat(txRequirement.evaluate(prodStrict).status()).isEqualTo("PASS");
+
+        // Non-prod Quarkus profile skips cleanly without recording a coverage gap
+        DatabaseAdvisorContext devOff = new DatabaseAdvisorContext(
+                List.of(schema),
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                Map.of(),
+                Map.of("ordersDb", agroalOff),
+                Map.of(),
+                List.of("dev"));
+        assertThat(txRequirement.evaluate(devOff).status()).isEqualTo("SKIPPED");
+        assertThat(devOff.evaluationDiagnostics()).isEmpty();
+
+        // Spring HikariCP is skipped as not applicable even in prod
+        DatabaseAdvisorContext springProd = new DatabaseAdvisorContext(
+                List.of(schema),
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                Map.of(),
+                Map.of("ordersDb", hikari(10, 10, 600_000L, 1_800_000L, 120_000L)),
+                Map.of(),
+                List.of("prod"));
+        DatabaseAdvisorRuleResultDto springResult = txRequirement.evaluate(springProd);
+        assertThat(springResult.status()).isEqualTo("SKIPPED");
+        assertThat(reason(springResult)).startsWith("Not applicable:");
     }
 }

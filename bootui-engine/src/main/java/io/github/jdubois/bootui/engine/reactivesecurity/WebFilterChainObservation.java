@@ -53,7 +53,55 @@ public record WebFilterChainObservation(
         List<CspObservation> cspPolicies,
         boolean unconditionalHttpsRedirect,
         String analysisFailure,
-        boolean csrfProtectionMatcherObserved) {
+        boolean csrfProtectionMatcherObserved,
+        Boolean authorizationRuleShadowed,
+        String authorizationShadowDecision,
+        boolean permissiveAuthorizationShadow) {
+
+    public WebFilterChainObservation(
+            int index,
+            String matcher,
+            List<String> webFilterNames,
+            Boolean permitsAllAnonymous,
+            boolean bearerTokenAuthentication,
+            List<String> headerWriterNames,
+            Long hstsMaxAgeSeconds,
+            Boolean hstsIncludeSubdomains,
+            String cspPolicyDirectives,
+            Boolean cspReportOnly,
+            boolean headerWritersObserved,
+            boolean formLoginAuthentication,
+            boolean basicAuthentication,
+            boolean authenticationObserved,
+            Boolean unconditionalMatcher,
+            List<CspObservation> cspPolicies,
+            boolean unconditionalHttpsRedirect,
+            String analysisFailure,
+            boolean csrfProtectionMatcherObserved) {
+        this(
+                index,
+                matcher,
+                webFilterNames,
+                permitsAllAnonymous,
+                bearerTokenAuthentication,
+                headerWriterNames,
+                hstsMaxAgeSeconds,
+                hstsIncludeSubdomains,
+                cspPolicyDirectives,
+                cspReportOnly,
+                headerWritersObserved,
+                formLoginAuthentication,
+                basicAuthentication,
+                authenticationObserved,
+                unconditionalMatcher,
+                cspPolicies,
+                unconditionalHttpsRedirect,
+                analysisFailure,
+                csrfProtectionMatcherObserved,
+                Boolean.FALSE.equals(permitsAllAnonymous) && analysisFailure == null ? Boolean.FALSE : null,
+                null,
+                false);
+    }
 
     /** Compatibility constructor; a filter-name inventory does not establish its CSRF matcher. */
     public WebFilterChainObservation(
