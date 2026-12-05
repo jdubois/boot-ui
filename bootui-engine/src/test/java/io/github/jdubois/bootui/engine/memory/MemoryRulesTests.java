@@ -8,6 +8,8 @@ import io.github.jdubois.bootui.core.dto.MemoryRuleResultDto;
 import io.github.jdubois.bootui.core.dto.MemorySeverityCountDto;
 import io.github.jdubois.bootui.core.dto.ThreadInfoDto;
 import io.github.jdubois.bootui.core.dto.ThreadStateCountDto;
+import io.github.jdubois.bootui.engine.advisor.AdvisorRuleRefusals;
+import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
 import io.github.jdubois.bootui.engine.memory.BootUiDiagnosticGcTracker.Accounting;
 import io.github.jdubois.bootui.engine.memory.MemoryContext.ClassLoadingData;
 import io.github.jdubois.bootui.engine.memory.MemoryContext.GcEvent;
@@ -801,7 +803,31 @@ class MemoryRulesTests {
                 PostGcHeapData.unavailable(),
                 liveCompactHeaders);
         assertThat(find(scan(fromLiveOption), "MEM-POOL-005").sampleViolations().get(0))
-                .contains("UseCompactObjectHeaders");
+                .contains("UseCompactObjectHeaders")
+                .contains("JEP 450")
+                .contains("JEP 519")
+                .contains("JEP 534");
+
+        // On JDK 27+, JEP 534 enables Compact Object Headers by default unless explicitly disabled
+        MemoryContext jdk27Default = context(
+                        memory(256 * MB, 2 * GB, List.of(ccs), null, List.of()),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime())
+                .withJavaFeatureVersion(27);
+        assertThat(find(scan(jdk27Default), "MEM-POOL-005").sampleViolations().get(0))
+                .contains("JEP 534");
+
+        MemoryContext jdk27ExplicitlyDisabled = context(
+                        memory(256 * MB, 2 * GB, List.of(ccs), null, List.of("-XX:-UseCompactObjectHeaders")),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime())
+                .withJavaFeatureVersion(27);
+        assertThat(find(scan(jdk27ExplicitlyDisabled), "MEM-POOL-005")
+                        .sampleViolations()
+                        .get(0))
+                .doesNotContain("UseCompactObjectHeaders");
     }
 
     // --- MEM-FOOTPRINT-003: container memory current usage ----------------------------------
@@ -958,7 +984,15 @@ class MemoryRulesTests {
         MemoryRuleResultDto result = find(scan(context), "MEM-POOL-001");
 
         assertThat(result).isNotNull();
-        assertThat(result.sampleViolations().get(0)).contains("90% full");
+        assertThat(result.sampleViolations().get(0)).contains("90% full").contains("JVM uptime 5m");
+
+        MemoryContext unknownUptime =
+                context(memory, ThreadData.empty(), PostGcHeapData.unavailable(), RuntimeData.empty());
+        assertThat(new MetaspaceSaturationRule().evaluate(unknownUptime).sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("90% full")
+                .doesNotContain("JVM uptime");
     }
 
     @Test
@@ -971,12 +1005,27 @@ class MemoryRulesTests {
     }
 
     @Test
-    void metaspaceWithoutConfiguredMaxIsSkipped() {
-        MemoryPoolSnapshot metaspace = new MemoryPoolSnapshot("Metaspace", 90 * MB, 95 * MB, -1);
-        MemoryData memory = memory(256 * MB, 2 * GB, List.of(metaspace), null, List.of());
+    void metaspaceWithoutConfiguredMaxIsInapplicableWhileNegativeUsageIsUnknownEvidence() {
+        MemoryPoolSnapshot unboundedMetaspace = new MemoryPoolSnapshot("Metaspace", 90 * MB, 95 * MB, -1);
+        MemoryData memory = memory(256 * MB, 2 * GB, List.of(unboundedMetaspace), null, List.of());
         MemoryContext context = context(memory, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime());
 
+        MemoryEvaluation inapplicable = new MetaspaceSaturationRule().evaluateWithEvidence(context);
+        assertThat(inapplicable.result().status()).isEqualTo("SKIPPED");
+        assertThat(inapplicable.usable()).isFalse();
+        assertThat(inapplicable.requiredUnknown()).isFalse();
         assertThat(find(scan(context), "MEM-POOL-001")).isNull();
+
+        MemoryPoolSnapshot unknownUsed = new MemoryPoolSnapshot("Metaspace", -1, 95 * MB, 100 * MB);
+        MemoryEvaluation unknown = new MetaspaceSaturationRule()
+                .evaluateWithEvidence(context(
+                        memory(256 * MB, 2 * GB, List.of(unknownUsed), null, List.of()),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime()));
+        assertThat(unknown.result().status()).isEqualTo("SKIPPED");
+        assertThat(unknown.usable()).isFalse();
+        assertThat(unknown.requiredUnknown()).isTrue();
     }
 
     // --- MEM-POOL-002: code cache saturation (test coverage gap) -----------------------------
@@ -1219,11 +1268,47 @@ class MemoryRulesTests {
     }
 
     @Test
-    void containerLimitWithMaxRamFractionIsNotFlagged() {
-        MemoryData memory = memory(256 * MB, 2 * GB, List.of(), 4 * GB, List.of("-XX:MaxRAMFraction=2"));
-        MemoryContext context = context(memory, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime());
+    void containerLimitWithMaxRamFractionOnlyCountsBeforeJdk24AndMaxRamAloneNeverCounts() {
+        MemoryData fractionMemory = memory(256 * MB, 2 * GB, List.of(), 4 * GB, List.of("-XX:MaxRAMFraction=2"));
+        MemoryContext jdk21Fraction = context(
+                        fractionMemory, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime())
+                .withJavaFeatureVersion(21);
+        assertThat(find(scan(jdk21Fraction), "MEM-GC-001")).isNull();
 
-        assertThat(find(scan(context), "MEM-GC-001")).isNull();
+        for (int jdk : List.of(24, 25, 26, 27)) {
+            MemoryRuleResultDto expiredFraction = find(scan(jdk21Fraction.withJavaFeatureVersion(jdk)), "MEM-GC-001");
+            assertThat(expiredFraction).as("JDK %d", jdk).isNotNull();
+            assertThat(expiredFraction.sampleViolations().get(0)).contains("expired in JDK 24");
+        }
+
+        for (int jdk : List.of(21, 25, 26, 27)) {
+            MemoryData maxRamOnly = memory(256 * MB, 2 * GB, List.of(), 4 * GB, List.of("-XX:MaxRAM=4g"))
+                    .withJavaFeatureVersion(jdk);
+            MemoryRuleResultDto maxRamFlagged = find(
+                    scan(context(maxRamOnly, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime())),
+                    "MEM-GC-001");
+            assertThat(maxRamFlagged).as("MaxRAM alone on JDK %d", jdk).isNotNull();
+            assertThat(maxRamFlagged.sampleViolations().get(0))
+                    .contains(jdk >= 27 ? "removed in JDK 27" : "JVM-visible RAM");
+        }
+
+        MemoryData pairedPercentages = memory(
+                256 * MB, 2 * GB, List.of(), 4 * GB, List.of("-XX:MaxRAMPercentage=75.0", "-XX:MinRAMPercentage=75.0"));
+        assertThat(find(
+                        scan(context(
+                                pairedPercentages, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime())),
+                        "MEM-GC-001"))
+                .isNull();
+
+        for (String malformed :
+                List.of("-Xmx", "-XX:MaxHeapSize=", "-XX:MaxRAMPercentage=", "-XX:MaxRAMPercentageX=75")) {
+            MemoryData invalid = memory(256 * MB, 2 * GB, List.of(), 4 * GB, List.of(malformed));
+            assertThat(find(
+                            scan(context(invalid, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime())),
+                            "MEM-GC-001"))
+                    .as(malformed)
+                    .isNotNull();
+        }
     }
 
     @Test
@@ -1411,8 +1496,17 @@ class MemoryRulesTests {
         MemoryContext context = context(memory, ThreadData.empty(), PostGcHeapData.unavailable(), runtime);
 
         assertThat(find(scan(context), "MEM-GC-008").sampleViolations().get(0))
+                .contains("-XX:-ZGenerational keeps the legacy mode");
+        assertThat(find(scan(context.withJavaFeatureVersion(23)), "MEM-GC-008")
+                        .sampleViolations()
+                        .get(0))
                 .contains("-XX:-ZGenerational keeps the legacy mode")
-                .contains("removed in JDK 24");
+                .contains("removed in JDK 24")
+                .contains("JDK-8369983");
+        assertThat(new NonGenerationalZgcRule().definition().recommendation())
+                .contains("JDK 21-22")
+                .contains("JDK-8369983")
+                .contains("fails JVM startup");
     }
 
     @Test
@@ -2242,6 +2336,241 @@ class MemoryRulesTests {
         assertThat(cacheHeavyResult).isNotNull();
         assertThat(cacheHeavyResult.severity()).isEqualTo("MEDIUM");
         assertThat(cacheHeavyResult.sampleViolations().get(0)).contains("excluding inactive file cache");
+    }
+
+    @Test
+    void codeCacheWarmupUptimeFormattingAndCgroupPartialEventsAndLeafFallbackAreHandledAccurately() {
+        assertThat(MemoryFormat.uptime(450)).isEqualTo("450 ms");
+        assertThat(MemoryFormat.uptime(45_000)).isEqualTo("45s");
+        assertThat(MemoryFormat.uptime(300_000)).isEqualTo("5m");
+        assertThat(MemoryFormat.uptime(3_905_000)).isEqualTo("1h 5m 5s");
+        assertThat(MemoryFormat.uptime(90_000_000)).isEqualTo("1d 1h");
+
+        MemoryPoolSnapshot fullCache = new MemoryPoolSnapshot("CodeCache", 95 * MB, 100 * MB, 100 * MB);
+        MemoryData codeCacheMem = memory(256 * MB, 2 * GB, List.of(fullCache), null, List.of());
+        MemoryContext earlyWarmup = context(
+                codeCacheMem,
+                ThreadData.empty(),
+                PostGcHeapData.unavailable(),
+                new RuntimeData(45_000, 500, 5, 0, -1, MB, 4, -1, -1, null));
+        assertThat(new CodeCacheSaturationRule().evaluate(earlyWarmup).sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("JVM uptime 45s");
+
+        // Partial memory.events with all present keys zero skips instead of falsely passing
+        MemoryData partialEventsNoBreach = new MemoryData(
+                256 * MB,
+                512 * MB,
+                512 * MB,
+                64 * MB,
+                80 * MB,
+                256 * MB,
+                List.of(),
+                0,
+                0,
+                0,
+                -1,
+                List.of("-Xmx512m"),
+                List.of("G1 Young Generation"),
+                1 * GB,
+                400 * MB,
+                380 * MB,
+                List.of(),
+                null,
+                new MemoryContext.CgroupMemoryEvents(0L, 0L, null, null));
+        MemoryEvaluation partialSkip = new ContainerCgroupThrottlingAndOomRule()
+                .evaluateWithEvidence(context(
+                        partialEventsNoBreach, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime()));
+        assertThat(partialSkip.result().status()).isEqualTo("SKIPPED");
+        assertThat(partialSkip.usable()).isFalse();
+        assertThat(partialSkip.requiredUnknown()).isTrue();
+        assertThat(partialSkip.result().sampleViolations().get(0)).contains("oom, oom_kill");
+
+        // Ancestor limit with leaf-only fallback: below threshold skips; above threshold qualifies scope;
+        // and MEM-FOOTPRINT-001 does not downgrade to LOW on leaf-only working-set readings.
+        MemoryData leafBelowLimit = memoryWithWorkingSet(256 * MB, 512 * MB, 1 * GB, 500 * MB, 400 * MB)
+                .withContainerLeafUsageFallback(true, false);
+        MemoryEvaluation footprint003Skip = new ContainerMemoryPressureRule()
+                .evaluateWithEvidence(
+                        context(leafBelowLimit, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime()));
+        assertThat(footprint003Skip.result().status()).isEqualTo("SKIPPED");
+        assertThat(footprint003Skip.requiredUnknown()).isTrue();
+
+        MemoryData leafAboveLimit = memoryWithWorkingSet(256 * MB, 512 * MB, 1 * GB, 960 * MB, 940 * MB)
+                .withContainerLeafUsageFallback(true, false);
+        MemoryEvaluation footprint003Breach = new ContainerMemoryPressureRule()
+                .evaluateWithEvidence(
+                        context(leafAboveLimit, ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime()));
+        assertThat(footprint003Breach.result().status()).isEqualTo("VIOLATION");
+        assertThat(footprint003Breach.usable()).isTrue();
+        assertThat(footprint003Breach.requiredUnknown()).isTrue();
+        assertThat(footprint003Breach.result().sampleViolations().get(0)).contains("shared ancestor memory.max");
+
+        MemoryData footprint001LeafFallback = new MemoryData(
+                        256 * MB,
+                        512 * MB,
+                        512 * MB,
+                        100 * MB,
+                        120 * MB,
+                        -1,
+                        List.of(),
+                        0,
+                        0,
+                        0,
+                        -1,
+                        List.of("-Xmx512m"),
+                        List.of("G1 Young Generation"),
+                        1 * GB,
+                        500 * MB,
+                        400 * MB,
+                        List.of())
+                .withContainerLeafUsageFallback(true, false);
+        assertThat(new CommittedFootprintNearContainerLimitRule()
+                        .evaluate(context(
+                                footprint001LeafFallback, threads(300), PostGcHeapData.unavailable(), healthyRuntime()))
+                        .severity())
+                .isEqualTo("MEDIUM");
+    }
+
+    // --- MEM-GC-010: ignored or obsolete JVM flags across JDK 21-27 -------------------------
+
+    @Test
+    void memGc010EvaluatesObsoleteAndIgnoredFlagsDeterministicallyAcrossJdkVersionsWithoutLeakingValues() {
+        List<String> allLegacyFlags = List.of(
+                "-XX:+ZGenerational",
+                "-XX:MaxRAM=4g",
+                "-XX:MaxRAMFraction=2",
+                "-XX:MinRAMFraction=2",
+                "-XX:InitialRAMFraction=64",
+                "-Djdk.tracePinnedThreads=full");
+
+        // JDK 21: all of these flags are active and honored
+        MemoryContext jdk21 = context(
+                        memory(256 * MB, 2 * GB, List.of(), null, allLegacyFlags),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime())
+                .withJavaFeatureVersion(21);
+        assertThat(new IgnoredOrObsoleteJvmFlagsRule().evaluate(jdk21).status()).isEqualTo("PASS");
+
+        // JDK 23: -XX:+ZGenerational is a deprecated/redundant no-op that breaks JDK 26+, while -XX:-ZGenerational is
+        // still active (covered by MEM-GC-008)
+        MemoryRuleResultDto jdk23PlusZGen =
+                new IgnoredOrObsoleteJvmFlagsRule().evaluate(jdk21.withJavaFeatureVersion(23));
+        assertThat(jdk23PlusZGen.status()).isEqualTo("VIOLATION");
+        assertThat(jdk23PlusZGen.severity()).isEqualTo("LOW");
+        assertThat(jdk23PlusZGen.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("-XX:+ZGenerational")
+                .contains("JDK 26+");
+
+        MemoryContext jdk23MinusZGen = context(
+                        memory(256 * MB, 2 * GB, List.of(), null, List.of("-XX:-ZGenerational")),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime())
+                .withJavaFeatureVersion(23);
+        assertThat(new IgnoredOrObsoleteJvmFlagsRule().evaluate(jdk23MinusZGen).status())
+                .isEqualTo("PASS");
+
+        // JDK 24 & 25: -XX:-ZGenerational silently runs Generational ZGC anyway; RAMFraction & tracePinnedThreads are
+        // ignored; -XX:MaxRAM is still active until JDK 26
+        for (int jdk : List.of(24, 25)) {
+            MemoryContext minusZGen = context(
+                            memory(
+                                    256 * MB,
+                                    2 * GB,
+                                    List.of(),
+                                    null,
+                                    List.of(
+                                            "-XX:-ZGenerational",
+                                            "-XX:MaxRAM=4g",
+                                            "-XX:MaxRAMFraction=2",
+                                            "-XX:MinRAMFraction=2",
+                                            "-XX:InitialRAMFraction=64",
+                                            "-Djdk.tracePinnedThreads")),
+                            ThreadData.empty(),
+                            PostGcHeapData.unavailable(),
+                            healthyRuntime())
+                    .withJavaFeatureVersion(jdk);
+            MemoryRuleResultDto result = new IgnoredOrObsoleteJvmFlagsRule().evaluate(minusZGen);
+            assertThat(result.status()).as("JDK %d", jdk).isEqualTo("VIOLATION");
+            assertThat(result.severity()).isEqualTo("LOW");
+            assertThat(result.violationCount()).isEqualTo(5);
+            assertThat(result.sampleViolations())
+                    .anyMatch(d -> d.contains("-XX:-ZGenerational") && d.contains("Generational ZGC anyway"))
+                    .anyMatch(d -> d.contains("-XX:MaxRAMFraction"))
+                    .anyMatch(d -> d.contains("-XX:MinRAMFraction"))
+                    .anyMatch(d -> d.contains("-XX:InitialRAMFraction"))
+                    .anyMatch(d -> d.contains("-Djdk.tracePinnedThreads") && d.contains("jdk.VirtualThreadPinned"))
+                    .noneMatch(d -> d.contains("-XX:MaxRAM "));
+        }
+
+        // JDK 26: -XX:MaxRAM is deprecated
+        MemoryContext jdk26MaxRam = context(
+                        memory(256 * MB, 2 * GB, List.of(), null, List.of("-XX:MaxRAM=4g")),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime())
+                .withJavaFeatureVersion(26);
+        assertThat(new IgnoredOrObsoleteJvmFlagsRule().evaluate(jdk26MaxRam).sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("-XX:MaxRAM is deprecated on JDK 26 and removed in JDK 27");
+
+        // JDK 27: -XX:MaxRAM is removed & ignored; secret-like raw values and lookalike property prefixes never leak
+        MemoryContext jdk27Secrets = context(
+                        memory(
+                                256 * MB,
+                                2 * GB,
+                                List.of(),
+                                null,
+                                List.of(
+                                        "-XX:MaxRAM=secret-ram-token",
+                                        "-XX:MaxRAMFraction=secret-fraction-token",
+                                        "-Djdk.tracePinnedThreads=eyJhbGciOiJIUzI1NiJ9.secret.payload",
+                                        "-Djdk.tracePinnedThreadsCustom=keep-quiet")),
+                        ThreadData.empty(),
+                        PostGcHeapData.unavailable(),
+                        healthyRuntime())
+                .withJavaFeatureVersion(27);
+        MemoryScanner scanner = new MemoryScanner(() -> jdk27Secrets, CLOCK);
+        MemoryReport report = scanner.scan();
+        AdvisorRuleRefusals.assertKnownAndUnknownRulesAreToldApart(
+                AdvisorScanState.ruleIds(
+                        MemoryRuleRegistry.activeRules(),
+                        rule -> rule.definition().id()),
+                report.results().stream().map(MemoryRuleResultDto::id).toList(),
+                report.violationDetails().scanId(),
+                (asked, scanId) -> scanner.ruleViolations(asked, scanId, 0, 10));
+        var pagedViolations =
+                scanner.ruleViolations("MEM-GC-010", report.violationDetails().scanId(), 0, 10);
+        assertThat(pagedViolations.violations())
+                .hasSize(3)
+                .noneMatch(d -> d.contains("secret-ram-token")
+                        || d.contains("secret-fraction-token")
+                        || d.contains("eyJhbGciOiJIUzI1NiJ9"));
+        MemoryRuleResultDto jdk27Result = find(report, "MEM-GC-010");
+        assertThat(jdk27Result).isNotNull();
+        assertThat(jdk27Result.violationCount()).isEqualTo(3);
+        assertThat(jdk27Result.sampleViolations())
+                .anyMatch(d -> d.contains("-XX:MaxRAM was removed in JDK 27"))
+                .anyMatch(d -> d.contains("-XX:MaxRAMFraction"))
+                .anyMatch(d -> d.contains("-Djdk.tracePinnedThreads"))
+                .noneMatch(d -> d.contains("secret-ram-token")
+                        || d.contains("secret-fraction-token")
+                        || d.contains("eyJhbGciOiJIUzI1NiJ9")
+                        || d.contains("tracePinnedThreadsCustom"));
+
+        // Unknown Java feature version (e.g. MemoryData.empty()) skips as unknown evidence
+        MemoryEvaluation unknownJdk = new IgnoredOrObsoleteJvmFlagsRule()
+                .evaluateWithEvidence(context(
+                        MemoryData.empty(), ThreadData.empty(), PostGcHeapData.unavailable(), healthyRuntime()));
+        assertThat(unknownJdk.result().status()).isEqualTo("SKIPPED");
+        assertThat(unknownJdk.usable()).isFalse();
+        assertThat(unknownJdk.requiredUnknown()).isTrue();
     }
 
     // --- helpers -----------------------------------------------------------------------------

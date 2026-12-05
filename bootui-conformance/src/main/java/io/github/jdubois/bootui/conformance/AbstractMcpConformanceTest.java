@@ -872,6 +872,26 @@ public abstract class AbstractMcpConformanceTest {
     }
 
     @Test
+    void testMcpRestApiReportReturnsTheCachedExposureInventory() throws Exception {
+        assertThat(enableMcp()).isTrue();
+        try {
+            JsonNode scan = callAdvisorTool("rest_api_scan", Map.of());
+            assertThat(scan.path("isError").asBoolean()).isFalse();
+            JsonNode cached = callAdvisorTool("get_rest_api_report", Map.of());
+            assertThat(cached.path("isError").asBoolean()).isFalse();
+            JsonNode report = new ObjectMapper()
+                    .readTree(cached.path("content").get(0).path("text").asText());
+            JsonNode exposure = report.path("exposure");
+            assertThat(exposure.path("status").asText()).isIn("AVAILABLE", "PARTIAL");
+            assertThat(exposure.path("endpoints").isArray()).isTrue();
+            assertThat(probe().get("/bootui/api/rest-api").json().path("exposure"))
+                    .isEqualTo(exposure);
+        } finally {
+            disableMcp();
+        }
+    }
+
+    @Test
     void testMcpIgnoredSecurityRuleRegistrationMatchesTheNativePlatform() throws Exception {
         assertThat(enableMcp()).isTrue();
         try {

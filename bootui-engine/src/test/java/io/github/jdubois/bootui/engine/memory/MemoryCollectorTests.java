@@ -185,6 +185,7 @@ class MemoryCollectorTests {
         assertThat(sample.limit()).isEqualTo(OptionalLong.of(1_073_741_824L));
         assertThat(sample.current()).isEqualTo(OptionalLong.of(805_306_368L));
         assertThat(sample.workingSet()).isEqualTo(OptionalLong.of(536_870_912L));
+        assertThat(sample.leafUsageFallback()).isFalse();
     }
 
     @Test
@@ -209,6 +210,7 @@ class MemoryCollectorTests {
         assertThat(sample.limit()).isEqualTo(OptionalLong.of(1_073_741_824L));
         assertThat(sample.current()).isEqualTo(OptionalLong.of(536_870_912L));
         assertThat(sample.workingSet()).isEqualTo(OptionalLong.of(402_653_184L));
+        assertThat(sample.leafUsageFallback()).isTrue();
     }
 
     @Test
@@ -429,5 +431,46 @@ class MemoryCollectorTests {
         assertThat(context.heapContent().dynamicClassLoaderInstances()).isEqualTo(55L);
         assertThat(new ClassLoaderAndProxyBloatRule().evaluate(context).status())
                 .isEqualTo("VIOLATION");
+    }
+
+    @Test
+    void partialMemoryEventsPreservesNullForMissingKeysAndRecordsUnreadableAncestorUsageFallback() throws Exception {
+        Path mountPoint = tempDir.resolve("cgroup2-partial");
+        Path parentCgroup = mountPoint.resolve("kubepods");
+        Path processCgroup = parentCgroup.resolve("pod-partial");
+        Files.createDirectories(processCgroup);
+        Files.writeString(parentCgroup.resolve("memory.max"), "1073741824\n");
+        Files.writeString(parentCgroup.resolve("memory.high"), "805306368\n");
+        // Empty/unparseable ancestor memory.current forces leaf fallback even though the regular file exists
+        Files.writeString(parentCgroup.resolve("memory.current"), "\n");
+        Files.writeString(processCgroup.resolve("memory.max"), "max\n");
+        Files.writeString(processCgroup.resolve("memory.current"), "268435456\n");
+        Files.writeString(processCgroup.resolve("memory.events"), "low 0\nhigh 7\noom 0\n");
+        Path selfCgroup = tempDir.resolve("self-partial.cgroup");
+        Path mountInfo = tempDir.resolve("partial.mountinfo");
+        Files.writeString(selfCgroup, "0::/kubepods/pod-partial\n");
+        Files.writeString(mountInfo, "29 23 0:26 / " + mountPoint + " rw - cgroup2 cgroup rw\n");
+
+        ContainerMemoryLimitDetector detector = ContainerMemoryLimitDetector.fromProcFiles(selfCgroup, mountInfo);
+        ContainerMemoryLimitDetector.CgroupMemorySample sample = detector.detect();
+
+        assertThat(sample.leafUsageFallback()).isTrue();
+        assertThat(sample.highLeafUsageFallback()).isTrue();
+        assertThat(sample.events()).isEqualTo(new MemoryContext.CgroupMemoryEvents(7L, null, 0L, null));
+        assertThat(sample.events().isComplete()).isFalse();
+        assertThat(sample.events().missingKeys()).containsExactly("max", "oom_kill");
+
+        MemoryContext context = new MemoryCollector(() -> null, () -> null, detector, () -> 27).collect();
+        assertThat(context.memory().javaFeatureVersion()).isEqualTo(27);
+        assertThat(context.memory().containerMemoryUsageFromLeafFallback()).isTrue();
+        assertThat(context.memory().containerMemoryHighUsageFromLeafFallback()).isTrue();
+        MemoryEvaluation maxEval = new ContainerMemoryPressureRule().evaluateWithEvidence(context);
+        assertThat(maxEval.result().status()).isEqualTo("SKIPPED");
+        assertThat(maxEval.requiredUnknown()).isTrue();
+        MemoryEvaluation highEval = new ContainerCgroupThrottlingAndOomRule().evaluateWithEvidence(context);
+        assertThat(highEval.result().status()).isEqualTo("VIOLATION");
+        assertThat(highEval.result().sampleViolations().get(0)).contains("high=7, max=unknown");
+        assertThat(highEval.usable()).isTrue();
+        assertThat(highEval.requiredUnknown()).isTrue();
     }
 }

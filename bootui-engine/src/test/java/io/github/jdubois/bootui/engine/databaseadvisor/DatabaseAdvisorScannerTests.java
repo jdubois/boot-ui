@@ -1154,7 +1154,7 @@ class DatabaseAdvisorScannerTests {
                         "DB-POOL-004",
                         "DB-SERVER-002",
                         "DB-SERVER-006");
-        assertThat(DatabaseAdvisorRuleRegistry.activeRules()).hasSize(56);
+        assertThat(DatabaseAdvisorRuleRegistry.activeRules()).hasSize(59);
         assertThat(DatabaseAdvisorRuleRegistry.activeRules())
                 .extracting(rule -> rule.definition().id())
                 .doesNotContainAnyElementsOf(DatabaseAdvisorRuleRegistry.RETIRED_RULE_IDS);

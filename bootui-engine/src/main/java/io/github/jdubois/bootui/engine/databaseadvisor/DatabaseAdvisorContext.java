@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.spi.DatabaseAdvisorEvidenceProvider.JdbcBatching
 import io.github.jdubois.bootui.spi.DatabaseAdvisorEvidenceProvider.PoolSettings;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -38,7 +39,8 @@ record DatabaseAdvisorContext(
         AdvisorViolationCollector violationCollector,
         Map<String, JdbcBatching> jdbcBatching,
         Map<String, PoolSettings> pools,
-        Map<String, String> entityDataSources) {
+        Map<String, String> entityDataSources,
+        List<String> activeProfiles) {
 
     private static final int MAX_EVALUATION_DIAGNOSTICS = 100;
 
@@ -50,6 +52,30 @@ record DatabaseAdvisorContext(
         jdbcBatching = jdbcBatching == null ? Map.of() : Map.copyOf(jdbcBatching);
         pools = pools == null ? Map.of() : Map.copyOf(pools);
         entityDataSources = entityDataSources == null ? Map.of() : Map.copyOf(entityDataSources);
+        activeProfiles = activeProfiles == null ? List.of() : List.copyOf(activeProfiles);
+    }
+
+    DatabaseAdvisorContext(
+            List<SchemaSnapshot> schemas,
+            boolean hibernateAvailable,
+            List<MappedEntityFacts> hibernateEntities,
+            List<SqlTraceEntryDto> observedStatements,
+            List<SchemaDiagnostic> evaluationDiagnostics,
+            AdvisorViolationCollector violationCollector,
+            Map<String, JdbcBatching> jdbcBatching,
+            Map<String, PoolSettings> pools,
+            Map<String, String> entityDataSources) {
+        this(
+                schemas,
+                hibernateAvailable,
+                hibernateEntities,
+                observedStatements,
+                evaluationDiagnostics,
+                violationCollector,
+                jdbcBatching,
+                pools,
+                entityDataSources,
+                List.of());
     }
 
     DatabaseAdvisorContext(
@@ -146,6 +172,24 @@ record DatabaseAdvisorContext(
     /** The pool settings known for {@code dataSourceName}, or {@code null} when its pool is unknown. */
     PoolSettings poolOf(String dataSourceName) {
         return pools.get(dataSourceName);
+    }
+
+    boolean isProductionProfileActive() {
+        for (String profile : activeProfiles) {
+            if (profile == null) {
+                continue;
+            }
+            String normalized = profile.trim().toLowerCase(Locale.ROOT);
+            if (normalized.equals("prod")
+                    || normalized.equals("production")
+                    || normalized.equals("staging")
+                    || normalized.startsWith("prod-")
+                    || normalized.endsWith("-prod")
+                    || normalized.endsWith("-production")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The provider's batching observation for {@code dataSourceName}, or {@code null} when it has no entry. */

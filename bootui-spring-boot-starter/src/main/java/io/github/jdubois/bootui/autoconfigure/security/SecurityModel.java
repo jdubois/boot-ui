@@ -600,6 +600,10 @@ final class SecurityModel {
             if ("path".equals(kind)) {
                 if (method != null && !method.equals(requestMethod)) return false;
                 if ("/**".equals(path)) return true;
+                int firstCapture = requestPath == null ? -1 : requestPath.indexOf('{');
+                if (firstCapture >= 0 && (firstCapture == 0 || requestPath.charAt(firstCapture - 1) != '/')) {
+                    return null;
+                }
                 if (path != null
                         && !path.contains("*")
                         && !path.contains("{")

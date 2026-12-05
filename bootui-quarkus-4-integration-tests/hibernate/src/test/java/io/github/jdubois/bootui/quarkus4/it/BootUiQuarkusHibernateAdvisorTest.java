@@ -147,7 +147,7 @@ class BootUiQuarkusHibernateAdvisorTest {
                 .isGreaterThanOrEqualTo(3);
         assertThat(scanned.path("rulesEvaluated").asInt())
                 .as("the shared curated rule registry must have run")
-                .isEqualTo(78);
+                .isEqualTo(80);
 
         List<String> violationIds = ruleIds(scanned.path("results"));
         assertThat(violationIds)

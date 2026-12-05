@@ -47,7 +47,41 @@ public record ReactiveSecurityObservation(
         boolean passwordEncodersObserved,
         Set<String> enabledMethodFamilies,
         Set<String> usedMethodFamilies,
-        boolean methodFamiliesKnown) {
+        boolean methodFamiliesKnown,
+        boolean generatedUserDetailsServicePresent) {
+
+    public ReactiveSecurityObservation(
+            List<WebFilterChainObservation> chains,
+            List<CorsConfigObservation> corsConfigs,
+            boolean corsSourcePresent,
+            List<String> reactiveJwtDecoderTypes,
+            List<String> oauth2TokenValidatorTypes,
+            List<String> opaqueTokenIntrospectorTypes,
+            ReactiveSecurityEnvironmentSnapshot environment,
+            List<String> errors,
+            boolean corsObservationComplete,
+            List<PasswordEncoderObservation> passwordEncoders,
+            boolean passwordEncodersObserved,
+            Set<String> enabledMethodFamilies,
+            Set<String> usedMethodFamilies,
+            boolean methodFamiliesKnown) {
+        this(
+                chains,
+                corsConfigs,
+                corsSourcePresent,
+                reactiveJwtDecoderTypes,
+                oauth2TokenValidatorTypes,
+                opaqueTokenIntrospectorTypes,
+                environment,
+                errors,
+                corsObservationComplete,
+                passwordEncoders,
+                passwordEncodersObserved,
+                enabledMethodFamilies,
+                usedMethodFamilies,
+                methodFamiliesKnown,
+                false);
+    }
 
     /**
      * One resolved {@code PasswordEncoder} on an active {@code

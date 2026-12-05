@@ -50,7 +50,10 @@ record SpringObservations(
         BEAN_INDEX_INCOMPLETE,
         TASK_EXECUTION_PROPERTIES,
         BOOT_VIRTUAL_TASK_EXECUTOR,
-        BOOT_VIRTUAL_TASK_SCHEDULER
+        BOOT_VIRTUAL_TASK_SCHEDULER,
+        SPRING_BOOT_VERSION,
+        HIKARI_DATASOURCE,
+        HIKARI_VERSION
     }
 
     enum AsyncSelection {

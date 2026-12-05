@@ -1,6 +1,6 @@
 # Quarkus security checks
 
-The Security panel, on Quarkus, runs a fixed, on-demand **48-rule** ruleset against the host application's
+The Security panel, on Quarkus, runs a fixed, on-demand **49-rule** ruleset against the host application's
 **Quarkus security configuration** — not Spring Security. It reads the effective `quarkus.http.*`,
 `quarkus.oidc.*`, `quarkus.smallrye-jwt.*`, `quarkus.tls.*`, `quarkus.management.*`, `quarkus.http.proxy.*`,
 `quarkus.security.users.embedded.*`, `quarkus.rest-csrf.*` (the CSRF extension), `quarkus.grpc.server.*`,
@@ -71,7 +71,7 @@ observations are distinct: invalid or unreadable evidence is not silently treate
 Known findings survive unrelated incomplete collection. Unsupported analysis produces a partial scan;
 genuine failures use sanitized analysis errors. Values that Dev Services provisions for the dev or test runtime are
 not application declarations: a provisioned identity provider keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004
-unknown. A provisioned OIDC tenant also stops QS-OIDC-001 to QS-OIDC-005, QS-TLS-004 and, on Quarkus 3, QS-DEV-001
+unknown. A provisioned OIDC tenant also stops QS-OIDC-001 to QS-OIDC-005, QS-OIDC-007, QS-TLS-004 and, on Quarkus 3, QS-DEV-001
 and QS-TLS-005 from passing: a violation that the declared configuration proves, including an insecure setting such
 as `token.issuer=any` declared for the provisioned tenant itself, is still reported, and the rule is otherwise unknown.
 
@@ -146,6 +146,9 @@ Dismissed rules remove all of their findings from the score.
   extension, or with `quarkus.rest-csrf.enabled=false` or `quarkus.rest-csrf.verify-token=false`. This is a review of the
   standard defense, not proof that custom CSRF defenses are absent. Extension presence alone does not establish
   verification or coverage of every path, method, or media type.
+- **Calibration**: Defaults to `LOW` when Quarkus form authentication's `cookie-same-site=strict` default holds, and
+  escalates to **`MEDIUM`** when `quarkus.http.auth.form.cookie-same-site` is weakened to `lax` or `none` while
+  `quarkus-rest-csrf` is absent or disabled.
 - **Recommendation**: Verify coverage of state-changing browser requests; use `quarkus-rest-csrf` and embed its token
   in forms where appropriate.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-csrf-prevention>
@@ -268,8 +271,13 @@ Dismissed rules remove all of their findings from the score.
 ### QS-AUTHZ-004 - No deny-by-default for unannotated endpoints
 
 - **Severity**: MEDIUM
-- **Detects**: Authentication is active, deny-unannotated and default roles are absent in the current runtime, and a
-  directly declared unannotated REST endpoint has no supported matching restriction. The bounded analysis distinguishes
+- **Detects**: Authentication is active or partial authorization controls (a non-`permit` HTTP permission policy,
+  restrictive endpoint annotations, or unknown per-endpoint authorization) exist while `deny-unannotated-endpoints` and
+  default roles are absent in the current runtime, and a directly declared unannotated REST endpoint has no supported
+  matching restriction. Evaluating partial authorization even without an explicit authentication mechanism ensures a
+  narrow path policy (such as `/admin/* = authenticated`) cannot silence `QS-AUTH-001` while leaving unannotated `/api/*`
+  endpoints unreported; completely open applications with zero authentication or authorization controls continue to report
+  `QS-AUTH-001` or `QS-AUTHZ-001` without duplicating `QS-AUTHZ-004`. The bounded analysis distinguishes
   exact `/` from `/*`, longest-path and exact-path precedence, method-specific mappings, same-path restrictions, and
   shared policies. HTTP (`all`) and REST (`jaxrs`) scopes choose their matching policies independently, then intersect
   restrictions: a more-specific permit in one phase cannot override denial in the other.
@@ -312,7 +320,12 @@ Dismissed rules remove all of their findings from the score.
 - **Severity**: HIGH
 - **Detects**: `trust-all=true` is set on the default TLS registry bucket (`quarkus.tls.trust-all`) **or any named
   bucket** (`quarkus.tls.<name>.trust-all`), disabling peer certificate validation wherever that bucket is used and
-  creating a transport-validation risk. The scan does not establish whether every named bucket is consumed.
+  creating a transport-validation risk.
+- **Calibration**: Reported at `HIGH` when the default bucket or a statically referenced named bucket (via an active
+  `*.tls-configuration-name` property across HTTP, management, OIDC, OIDC client, REST client, gRPC, or messaging) sets
+  `trust-all=true`. When only unreferenced named buckets set `trust-all=true`, the finding is reported at **`MEDIUM`**
+  and explicitly notes that the bucket is not referenced by static configuration (may still be selected programmatically
+  via `TlsConfigurationRegistry`).
 - **Recommendation**: Remove `trust-all`; import the peer's CA into a trust-store instead.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/tls-registry-reference#trusting-all-certificates-and-hostname-verification>
 
@@ -334,6 +347,10 @@ Dismissed rules remove all of their findings from the score.
   the certificate belongs to the requested host. A named OIDC TLS configuration supersedes the legacy OIDC setting and
   avoids a duplicate/obsolete finding on Quarkus 3. Quarkus 4 ignores that removed OIDC key; current TLS-registry
   observations remain eligible.
+- **Calibration**: Reported at `HIGH` for the default TLS registry bucket, legacy OIDC tenant setting, or a named bucket
+  statically referenced via an active `*.tls-configuration-name` property. When only unreferenced named buckets set
+  `hostname-verification-algorithm=NONE`, the finding is reported at **`MEDIUM`** and explicitly notes that the bucket is
+  not referenced by static configuration (may still be selected programmatically via `TlsConfigurationRegistry`).
 - **Recommendation**: Enable hostname verification for each applicable consumer. TLS-registry defaults depend on the
   consumer; the presence of a bucket alone does not establish a connection using it.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/tls-registry-reference#trusting-all-certificates-and-hostname-verification>
@@ -408,7 +425,8 @@ Dismissed rules remove all of their findings from the score.
 - **Severity**: LOW
 - **Detects**: A supported global HSTS declaration has an invalid lifetime, disables HSTS with `max-age=0`, or uses a
   lifetime shorter than one year. Zero disables the policy; a short nonzero lifetime may be an intentional rollout.
-  Multiple or scoped declarations are not combined into an effective delivered policy.
+  Multiple declarations, path/method-scoped declarations, and custom JAX-RS response filters remain incomplete rather
+  than assuming the configured header reaches responses unchanged.
 - **Recommendation**: Review the lifetime and rollout plan. One year is a review baseline, not a protocol minimum.
   `includeSubDomains` is optional and should be enabled only when every subdomain is HTTPS-ready.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/http-reference#additional-http-headers>
@@ -429,10 +447,11 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-HDR-003 - Missing Strict-Transport-Security header
 
-- **Severity**: LOW
+- **Severity**: MEDIUM
 - **Detects**: Declared document endpoints and supported listener TLS configuration are present, but no global HSTS
-  declaration is observed. This is configuration review, not proof of missing delivered headers. Custom filters,
-  proxies, and uncertain header scope prevent an absence conclusion.
+  declaration is observed. Matches Spring `SEC-HEAD-001` / `SEC-RXF-HEAD-001` when TLS is active. This is configuration
+  review, not proof of missing delivered headers. Custom filters, proxies, and uncertain header scope prevent an absence
+  conclusion.
 - **Recommendation**: Add `quarkus.http.header."Strict-Transport-Security".value=max-age=31536000`; add
   `includeSubDomains` only after every subdomain is HTTPS-ready.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/http-reference#additional-http-headers>
@@ -511,7 +530,7 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-OIDC-001 - OIDC without token audience validation
 
-- **Severity**: HIGH
+- **Severity**: MEDIUM
 - **Detects**: OIDC is configured for a default or named `service`/`hybrid` token-consuming tenant without that tenant's
   expected `quarkus.oidc[.<tenant>].token.audience`, or with the exact singleton `any`, which disables audience
   validation. Scalar and supported indexed lists are recognized; `any,service` is not the singleton sentinel.
@@ -519,8 +538,9 @@ Dismissed rules remove all of their findings from the score.
   Pure `web-app` authorization-code clients are excluded because their primary authentication
   artifact is an OIDC ID token whose audience is validated against the client id by the protocol implementation;
   applying this resource-server rule to them would be a false positive.
-- **Why it matters**: The severity is HIGH for service/M2M flows because RFC 8725 requires each JWT application to
-  validate that the token was issued for it.
+- **Why it matters**: RFC 8725 requires each JWT resource server to validate that the token was issued for its audience
+  so tokens minted for another client sharing the same trusted issuer cannot be replayed (`MEDIUM`, aligned with
+  `QS-AUTH-008`).
 - **Recommendation**: Set the tenant's token audience to this resource server's expected audience.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-oidc-bearer-token-authentication#bearer-token-jwt-claim-verification>
 
@@ -575,6 +595,23 @@ Dismissed rules remove all of their findings from the score.
 - **Detects**: An active default or named `quarkus.oidc-client[.<id>]` configuration (`quarkus.oidc-client.enabled=true` and `client-enabled=true`) uses plain HTTP (`http://`) for `auth-server-url`, `token-path`, or `revoke-path`, or, on Quarkus 3, disables certificate validation with `tls.verification=none` without an overriding `tls.tls-configuration-name`. Quarkus 4 ignores that removed verification key; HTTP endpoints still trigger this rule, while current TLS-registry observations remain assessed by the TLS checks. Client credentials and access tokens cross these endpoints; only bounded property names are reported.
 - **Recommendation**: Use HTTPS for all `quarkus.oidc-client` endpoints and keep TLS certificate verification enabled.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-openid-connect-client-reference>
+
+### QS-OIDC-007 - OIDC web-app session token encryption lacks an explicit secret
+
+- **Severity**: MEDIUM
+- **Detects**: An active default or named `web-app`/`hybrid` OIDC tenant keeps session-cookie token encryption enabled
+  (`quarkus.oidc[.<tenant>].token-state-manager.encryption-required` not `false`), declares no shared symmetric client
+  secret (`credentials.secret`, `credentials.client-secret.*`, or `credentials.jwt.secret*`) and no explicit
+  `quarkus.oidc[.<tenant>].token-state-manager.encryption-secret`, while JWT client assertion (`credentials.jwt.*`),
+  mTLS client certificate material, or OIDC discovery/code-flow endpoints are active. Service tenants, disabled tenants,
+  and tenants with `token-state-manager.encryption-required=false` (reviewed by `QS-OIDC-005`) are excluded; incomplete
+  multi-profile or custom-source credential metadata remains unknown.
+- **Why it matters**: Without `token-state-manager.encryption-secret` or a shared symmetric client secret, Quarkus
+  auto-generates an ephemeral random AES key per JVM instance (or derives from non-shared client key material),
+  invalidating encrypted session cookies across restarts and multi-instance load-balanced deployments.
+- **Recommendation**: Configure `quarkus.oidc.token-state-manager.encryption-secret` (at least 32 characters from an
+  external secret store or environment variable) for every `web-app`/`hybrid` tenant without a shared client secret.
+- **Learn more**: <https://quarkus.io/version/3.33/guides/security-oidc-code-flow-authentication#token-state-manager>
 
 ## Management
 
@@ -637,7 +674,7 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-CFG-001 - Possible secret in configuration
 
-- **Severity**: MEDIUM
+- **Severity**: HIGH
 - **Detects**: A config key's terminal segment identifies a password, secret, API key, private key, token,
   access/refresh token, or symmetric key (`encryption-key`, `signature-key`, `signing-key`, `secretkey`) set to a
   literal value (not an externalized `${...}` reference). Inline private keys whose terminal segment is the generic

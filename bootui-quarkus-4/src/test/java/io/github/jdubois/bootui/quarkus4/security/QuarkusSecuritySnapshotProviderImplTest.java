@@ -453,7 +453,49 @@ class QuarkusSecuritySnapshotProviderImplTest {
                 "certificate-validation"));
 
         assertThat(snapshot.tlsHostnameVerificationDisabled())
-                .containsExactlyInAnyOrder("default TLS registry bucket", "named TLS registry declaration");
+                .containsExactlyInAnyOrder(
+                        "default TLS registry bucket",
+                        "quarkus.tls.client.hostname-verification-algorithm=NONE"
+                                + QuarkusSecuritySnapshot.UNREFERENCED_TLS_BUCKET_SUFFIX);
+    }
+
+    @Test
+    void distinguishesStaticallyReferencedAndUnreferencedNamedTlsBucketsForTls003AndTls005() {
+        var unreferencedOnly = snapshot(Map.of(
+                "quarkus.tls.unused.trust-all", "true",
+                "quarkus.tls.unused.hostname-verification-algorithm", "NONE",
+                "quarkus.oidc.disabled.auth-server-url", "https://identity.example/realms/disabled",
+                "quarkus.oidc.disabled.tenant-enabled", "false",
+                "quarkus.oidc.disabled.tls.tls-configuration-name", "unused"));
+        var unreferencedReport = QuarkusSecurityScanner.usingSnapshot(() -> unreferencedOnly, Clock.systemUTC())
+                .scan();
+        assertThat(unreferencedReport.results())
+                .filteredOn(result -> Set.of("QS-TLS-003", "QS-TLS-005").contains(result.id()))
+                .hasSize(2)
+                .allSatisfy(result -> {
+                    assertThat(result.severity()).isEqualTo("MEDIUM");
+                    assertThat(result.sampleViolations())
+                            .singleElement()
+                            .asString()
+                            .endsWith(QuarkusSecuritySnapshot.UNREFERENCED_TLS_BUCKET_SUFFIX);
+                });
+
+        var referencedByRestClient = snapshot(Map.of(
+                "quarkus.tls.partner.trust-all", "true",
+                "quarkus.tls.partner.hostname-verification-algorithm", "NONE",
+                "quarkus.rest-client.partner-api.tls-configuration-name", "partner"));
+        var referencedReport = QuarkusSecurityScanner.usingSnapshot(() -> referencedByRestClient, Clock.systemUTC())
+                .scan();
+        assertThat(referencedReport.results())
+                .filteredOn(result -> Set.of("QS-TLS-003", "QS-TLS-005").contains(result.id()))
+                .hasSize(2)
+                .allSatisfy(result -> {
+                    assertThat(result.severity()).isEqualTo("HIGH");
+                    assertThat(result.sampleViolations())
+                            .singleElement()
+                            .asString()
+                            .contains("(referenced by tls-configuration-name)");
+                });
     }
 
     @Test
@@ -493,7 +535,9 @@ class QuarkusSecuritySnapshotProviderImplTest {
         assertThat(snapshot.oidcTlsVerificationNone()).isFalse();
         assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
         assertThat(snapshot.tlsTrustAll()).isTrue();
-        assertThat(snapshot.tlsHostnameVerificationDisabled()).containsExactly("named TLS registry declaration");
+        assertThat(snapshot.tlsHostnameVerificationDisabled())
+                .containsExactly(
+                        "quarkus.tls.client.hostname-verification-algorithm=NONE (referenced by tls-configuration-name)");
         assertThat(QuarkusSecurityScanner.usingSnapshot(() -> snapshot, Clock.systemUTC())
                         .scan()
                         .results())
@@ -796,13 +840,16 @@ class QuarkusSecuritySnapshotProviderImplTest {
         var custom = snapshot(Map.of(
                 "bootui.internal.sec.custom-headers",
                 "true",
+                "quarkus.http.header.\"Strict-Transport-Security\".value",
+                "max-age=60",
                 "quarkus.http.header.\"Content-Security-Policy\".value",
                 "script-src *"));
-        assertThat(custom.evidence().unknownRules()).contains("QS-HDR-002");
+        assertThat(custom.evidence().unknownRules())
+                .contains("QS-HDR-001", "QS-HDR-002", "QS-HDR-003", "QS-HDR-004", "QS-HDR-005", "QS-HDR-006");
         assertThat(QuarkusSecurityScanner.usingSnapshot(() -> custom, Clock.systemUTC())
                         .scan()
                         .results())
-                .noneMatch(result -> result.id().equals("QS-HDR-002"));
+                .noneMatch(result -> Set.of("QS-HDR-001", "QS-HDR-002").contains(result.id()));
     }
 
     @Test
@@ -1090,8 +1137,8 @@ class QuarkusSecuritySnapshotProviderImplTest {
         }
     }
 
-    private static final List<String> DEV_SERVICES_TENANT_RULES =
-            List.of("QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-TLS-004");
+    private static final List<String> DEV_SERVICES_TENANT_RULES = List.of(
+            "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-OIDC-005", "QS-OIDC-007", "QS-TLS-004");
 
     @Test
     void devServicesProvisionedTenantKeepsViolationsProvenByDeclaredTenants() {
@@ -1260,24 +1307,32 @@ class QuarkusSecuritySnapshotProviderImplTest {
     void devServicesProvisionedValueCompletingADeclarationLeavesItsRuleUnknown() {
         var devServices = new io.quarkus.devservice.runtime.config.DevServicesConfigSource();
         var application = new PropertiesConfigSource(
-                Map.of("quarkus.oidc-client.client-id", "backend"), "application.properties", 250);
+                Map.of(
+                        "quarkus.oidc-client.client-id", "backend",
+                        "quarkus.http.auth.form.enabled", "true"),
+                "application.properties",
+                250);
         try {
-            // Keycloak Dev Services supplies the URL the application leaves undeclared, always over plain HTTP.
+            // Keycloak Dev Services supplies the URL the application leaves undeclared, always over plain HTTP; no Dev
+            // Service supplies a session key, but the guard is shared.
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of(
                     "quarkus.oidc-client.auth-server-url", "http://localhost:32768/realms/quarkus",
-                    "quarkus.oidc-client.credentials.secret", "secret"));
+                    "quarkus.oidc-client.credentials.secret", "secret",
+                    "quarkus.http.auth.session.encryption-key", "short-secret"));
             var snapshot = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
                             .withSources(flags(), application, devServices)
                             .build())
                     .snapshot();
             assertThat(snapshot.insecureOidcClientEndpoints()).isEmpty();
+            assertThat(snapshot.formSessionEncryptionKeyShort()).isFalse();
             assertThat(snapshot.evidence().unknownRules())
-                    .contains("QS-OIDC-006")
+                    .contains("QS-OIDC-006", "QS-SESSION-004")
                     .doesNotContain("QS-OIDC-004", "QS-TLS-004", "QS-AUTH-001", "QS-AUTHZ-001", "QS-AUTHZ-004");
             assertThat(snapshot.evidence().violationOnlyRules()).isEmpty();
             assertThat(snapshot.evidence().incomplete())
                     .contains("Dev Services provisioned value")
                     .doesNotContain("Dev Services identity provider provisioning");
+            assertThat(snapshot.toString()).doesNotContain("short-secret");
         } finally {
             io.quarkus.devservice.runtime.config.DevServicesConfigSource.setConfig(Map.of());
         }
@@ -1719,6 +1774,83 @@ class QuarkusSecuritySnapshotProviderImplTest {
                 "%prod.quarkus.management.auth.permission.ops.policy", "authenticated",
                 "%prod.quarkus.management.auth.enabled", "true"));
         assertThat(prodScopedMgmt.ignoredManagementAuthPolicies()).isEmpty();
+    }
+
+    @Test
+    void formAuthCsrfSeverityTracksCookieSameSiteSetting() {
+        var defaultStrict = snapshot(Map.of(
+                "quarkus.http.auth.form.enabled", "true",
+                "bootui.internal.sec.csrf-present", "false"));
+        assertThat(defaultStrict.formCookieSameSiteLax()).isFalse();
+        assertThat(defaultStrict.formCookieSameSiteNone()).isFalse();
+        assertThat(QuarkusSecurityScanner.usingSnapshot(() -> defaultStrict, Clock.systemUTC())
+                        .scan()
+                        .results())
+                .filteredOn(result -> result.id().equals("QS-AUTH-003"))
+                .singleElement()
+                .satisfies(result -> assertThat(result.severity()).isEqualTo("LOW"));
+
+        for (String relaxed : java.util.List.of("lax", "none")) {
+            var weakened = snapshot(Map.of(
+                    "quarkus.http.auth.form.enabled", "true",
+                    "quarkus.http.auth.form.cookie-same-site", relaxed,
+                    "bootui.internal.sec.csrf-present", "false"));
+            assertThat(QuarkusSecurityScanner.usingSnapshot(() -> weakened, Clock.systemUTC())
+                            .scan()
+                            .results())
+                    .filteredOn(result -> result.id().equals("QS-AUTH-003"))
+                    .singleElement()
+                    .satisfies(result -> assertThat(result.severity()).isEqualTo("MEDIUM"));
+        }
+    }
+
+    @Test
+    void detectsWebAppTenantsWithoutExplicitTokenEncryptionSecretWhenSymmetricClientSecretIsAbsent() {
+        var jwtAndMtls = snapshot(Map.of(
+                "quarkus.oidc.auth-server-url", "https://idp.example/realms/app",
+                "quarkus.oidc.application-type", "web-app",
+                "quarkus.oidc.credentials.jwt.key-file", "privateKey.pem",
+                "quarkus.oidc.portal.auth-server-url", "https://idp.example/realms/portal",
+                "quarkus.oidc.portal.application-type", "hybrid",
+                "quarkus.oidc.portal.tls.tls-configuration-name", "mtls-client",
+                "quarkus.tls.mtls-client.key-store.p12.path", "client.p12"));
+        assertThat(jwtAndMtls.oidcMissingTokenEncryptionSecrets())
+                .containsExactly(
+                        "quarkus.oidc.portal.token-state-manager.encryption-secret absent",
+                        "quarkus.oidc.token-state-manager.encryption-secret absent");
+        assertThat(QuarkusSecurityScanner.usingSnapshot(() -> jwtAndMtls, Clock.systemUTC())
+                        .scan()
+                        .results())
+                .filteredOn(result -> result.id().equals("QS-OIDC-007"))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.severity()).isEqualTo("MEDIUM");
+                    assertThat(result.violationCount()).isEqualTo(2);
+                });
+
+        var withExplicitEncryptionSecret = snapshot(Map.of(
+                "quarkus.oidc.auth-server-url", "https://idp.example/realms/app",
+                "quarkus.oidc.application-type", "web-app",
+                "quarkus.oidc.credentials.jwt.key-file", "privateKey.pem",
+                "quarkus.oidc.token-state-manager.encryption-secret", "${OIDC_SESSION_ENCRYPTION_SECRET}"));
+        assertThat(withExplicitEncryptionSecret.oidcMissingTokenEncryptionSecrets())
+                .isEmpty();
+
+        var withSymmetricClientSecret = snapshot(Map.of(
+                "quarkus.oidc.auth-server-url", "https://idp.example/realms/app",
+                "quarkus.oidc.application-type", "web-app",
+                "quarkus.oidc.credentials.client-secret.provider.key", "oidc-client-secret"));
+        assertThat(withSymmetricClientSecret.oidcMissingTokenEncryptionSecrets())
+                .isEmpty();
+
+        var serviceAndEncryptionDisabled = snapshot(Map.of(
+                "quarkus.oidc.auth-server-url", "https://idp.example/realms/service",
+                "quarkus.oidc.application-type", "service",
+                "quarkus.oidc.portal.auth-server-url", "https://idp.example/realms/portal",
+                "quarkus.oidc.portal.application-type", "web-app",
+                "quarkus.oidc.portal.token-state-manager.encryption-required", "false"));
+        assertThat(serviceAndEncryptionDisabled.oidcMissingTokenEncryptionSecrets())
+                .isEmpty();
     }
 
     @ConfigMapping(prefix = "quarkus.http.auth")

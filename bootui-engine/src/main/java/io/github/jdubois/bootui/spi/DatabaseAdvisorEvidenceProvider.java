@@ -35,6 +35,11 @@ public interface DatabaseAdvisorEvidenceProvider {
         return Map.of();
     }
 
+    /** Active runtime profiles (for example {@code "prod"} on Quarkus) when supplied by the adapter. */
+    default List<String> activeProfiles() {
+        return List.of();
+    }
+
     /**
      * @param dataSourceName the datasource name, equal to {@link NamedDataSource#name()}
      * @param pool the sanitized pool settings, or {@code null} when no pool could be attributed
@@ -73,7 +78,40 @@ public interface DatabaseAdvisorEvidenceProvider {
             Long idleTimeoutMs,
             Long maxLifetimeMs,
             Long keepaliveTimeMs,
-            Long connectionTimeoutMs) {}
+            Long connectionTimeoutMs,
+            Long validationTimeoutMs,
+            Boolean poolingEnabled,
+            Long backgroundValidationMs,
+            Long foregroundValidationMs,
+            Boolean validateOnBorrow,
+            Boolean connectionTestQueryInvalid,
+            String transactionRequirement) {
+
+        public PoolSettings(
+                String implementation,
+                int maximumPoolSize,
+                int minimumIdle,
+                Long idleTimeoutMs,
+                Long maxLifetimeMs,
+                Long keepaliveTimeMs,
+                Long connectionTimeoutMs) {
+            this(
+                    implementation,
+                    maximumPoolSize,
+                    minimumIdle,
+                    idleTimeoutMs,
+                    maxLifetimeMs,
+                    keepaliveTimeMs,
+                    connectionTimeoutMs,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     /** {@code batchSize} is meaningful only when {@code status} is {@link Status#ENABLED}. */
     record JdbcBatching(Status status, int batchSize) {
