@@ -1,6 +1,8 @@
 package io.github.jdubois.bootui.autoconfigure;
 
 import io.github.jdubois.bootui.autoconfigure.compatibility.BootUiSecurityCompatibility;
+import io.github.jdubois.bootui.autoconfigure.security.SpringServletApiExposureObserver;
+import io.github.jdubois.bootui.spi.RestApiAuthenticationProvider;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -18,6 +21,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -42,6 +46,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class BootUiSpringSecurityAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(BootUiSpringSecurityAutoConfiguration.class);
+
+    @Bean
+    @ConditionalOnMissingBean
+    RestApiAuthenticationProvider bootUiRestApiAuthenticationProvider(
+            ConfigurableListableBeanFactory beanFactory, Environment environment) {
+        return new SpringServletApiExposureObserver(beanFactory, environment);
+    }
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)

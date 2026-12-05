@@ -87,7 +87,8 @@ final class SecurityRuleRegistry {
             new HttpsEnforcementRule(),
             new HardcodedSecretPropertyRule(),
             new StrictHttpFirewallWeakenedRule(),
-            new SecurityDebugLoggingProductionRule());
+            new SecurityDebugLoggingProductionRule(),
+            new ForwardedHeadersProxyTrustRule());
 
     private SecurityRuleRegistry() {}
 

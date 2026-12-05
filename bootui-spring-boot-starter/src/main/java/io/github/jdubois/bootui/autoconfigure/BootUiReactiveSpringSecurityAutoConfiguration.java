@@ -74,6 +74,16 @@ public class BootUiReactiveSpringSecurityAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    io.github.jdubois.bootui.spi.RestApiAuthenticationProvider bootUiReactiveRestApiAuthenticationProvider(
+            ObjectProvider<SecurityWebFilterChain> filterChains,
+            ObjectProvider<ListableBeanFactory> beanFactories,
+            org.springframework.core.env.Environment environment) {
+        var collector = new SpringReactiveSecurityObservationCollector(filterChains, beanFactories, environment);
+        return collector::exposureAuthentication;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     ReactiveSecurityAdvisorService bootUiReactiveSecurityAdvisorService(
             ObjectProvider<SecurityWebFilterChain> filterChains,
             ObjectProvider<ListableBeanFactory> beanFactories,

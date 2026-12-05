@@ -52,7 +52,7 @@ class MemoryAccuracyTests {
                         "MEM-CONTENT-004",
                         "MEM-CLASS-002");
         assertThat(ids)
-                .hasSize(31)
+                .hasSize(32)
                 .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(
                         "MEM-HEAP-001",
@@ -79,6 +79,7 @@ class MemoryAccuracyTests {
                         "MEM-GC-007",
                         "MEM-GC-008",
                         "MEM-GC-009",
+                        "MEM-GC-010",
                         "MEM-THREAD-001",
                         "MEM-THREAD-002",
                         "MEM-CONTENT-001",

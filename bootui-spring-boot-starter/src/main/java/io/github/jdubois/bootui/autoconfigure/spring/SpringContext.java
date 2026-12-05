@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.core.env.Environment;
 
@@ -49,7 +50,8 @@ record SpringContext(
         boolean applicationSecurityChainPresent,
         SpringObservations observations,
         AdvisorViolationCollector violationCollector,
-        SpringProperties properties) {
+        SpringProperties properties,
+        String springBootVersion) {
 
     SpringContext(
             Environment environment,
@@ -118,7 +120,8 @@ record SpringContext(
                 applicationSecurityChainPresent,
                 observations,
                 violationCollector,
-                properties);
+                properties,
+                defaultBootVersion(observations));
     }
 
     SpringContext(
@@ -185,7 +188,8 @@ record SpringContext(
                 observations != null && observations.yes(SpringObservations.Fact.APPLICATION_SECURITY_CHAIN),
                 observations,
                 null,
-                new SpringProperties(environment));
+                new SpringProperties(environment),
+                defaultBootVersion(observations));
     }
 
     SpringContext withViolationCollector(AdvisorViolationCollector collector) {
@@ -224,7 +228,15 @@ record SpringContext(
                 applicationSecurityChainPresent,
                 observations,
                 collector,
-                properties);
+                properties,
+                springBootVersion);
+    }
+
+    private static String defaultBootVersion(SpringObservations observations) {
+        if (observations != null && observations.known(SpringObservations.Fact.SPRING_BOOT_VERSION)) {
+            return observations.get(SpringObservations.Fact.SPRING_BOOT_VERSION, String.class);
+        }
+        return SpringBootVersion.getVersion();
     }
 
     SpringContext {
@@ -426,6 +438,8 @@ record SpringContext(
         private boolean taskExecutionPropertiesPresent;
         private boolean applicationSecurityChainPresent;
         private SpringObservations observations = SpringObservations.unknown();
+        private String springBootVersion = SpringBootVersion.getVersion();
+        private boolean springBootVersionOverridden;
 
         private Builder(Environment environment) {
             this.environment = environment;
@@ -433,6 +447,12 @@ record SpringContext(
 
         Builder observations(SpringObservations value) {
             this.observations = value;
+            return this;
+        }
+
+        Builder springBootVersion(String value) {
+            this.springBootVersion = value;
+            this.springBootVersionOverridden = true;
             return this;
         }
 
@@ -632,7 +652,8 @@ record SpringContext(
                     applicationSecurityChainPresent,
                     observations,
                     null,
-                    new SpringProperties(environment));
+                    new SpringProperties(environment),
+                    springBootVersionOverridden ? springBootVersion : defaultBootVersion(observations));
         }
     }
 }

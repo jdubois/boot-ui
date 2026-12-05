@@ -1,15 +1,17 @@
 package io.github.jdubois.bootui.autoconfigure.spring;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.boot.SpringBootVersion;
 
-/** Individually verified Boot 4 migrations; not a blanket deprecation-metadata import. */
+/** Individually verified Boot 4 migrations, gated by consumer Spring Boot (major, minor) version. */
 final class SpringMigrationProperties {
-    static final Map<String, String> ENTRIES = entries();
+    static final Map<String, String> ENTRIES = entriesFor(SpringBootVersion.getVersion());
 
     private SpringMigrationProperties() {}
 
-    private static Map<String, String> entries() {
+    static Map<String, String> entriesFor(String bootVersion) {
         Map<String, String> result = new LinkedHashMap<>();
         renamed(
                 result,
@@ -128,6 +130,9 @@ final class SpringMigrationProperties {
         result.put(
                 "spring.jackson.parser",
                 "removed with Jackson 3; JSON read features moved to spring.jackson.json.read, others need a JsonMapperBuilderCustomizer");
+        result.put(
+                "spring.jackson2",
+                "deprecated Jackson 2 migration bridge (removal planned for Boot 4.3); migrate to spring.jackson");
         for (String template : new String[] {"thymeleaf", "freemarker", "mustache", "groovy.template"})
             result.put(
                     "spring." + template + ".enabled",
@@ -136,10 +141,67 @@ final class SpringMigrationProperties {
                 "spring.neo4j.pool.metrics-enabled",
                 "removed; restrict metrics with management.metrics.enable instead");
         result.put(
-                "spring.data.redis.lettuce.cluster.refresh.adaptive",
-                "removed in Boot 4.1; all adaptive refresh triggers are enabled by default");
-        // JDBC still reads spring.dao.exceptiontranslation.enabled; Jackson stream read/write maps remain live.
-        return java.util.Collections.unmodifiableMap(result);
+                "spring.data.jpa.query.native.parser",
+                "removed in Spring Data JPA 4.0; configure a QueryEnhancerSelector bean instead");
+
+        if (isBootAtLeast(bootVersion, 4, 1)) {
+            result.put(
+                    "spring.data.redis.lettuce.cluster.refresh.adaptive",
+                    "removed in Boot 4.1; all adaptive refresh triggers are enabled by default");
+            result.put(
+                    "spring.devtools.livereload.enabled",
+                    "deprecated in Boot 4.1; DevTools LiveReload support is deprecated for removal");
+            result.put(
+                    "spring.devtools.livereload.port",
+                    "deprecated in Boot 4.1; DevTools LiveReload support is deprecated for removal");
+        }
+
+        if (isBootAtLeast(bootVersion, 4, 2)) {
+            result.put(
+                    "server.use-forward-headers",
+                    "replaced by server.request.header.forwarded.strategy (use web-server instead of native)");
+            result.put(
+                    "server.forward-headers-strategy",
+                    "deprecated in Boot 4.2; replaced by server.request.header.forwarded.strategy (use web-server instead of native)");
+            result.put(
+                    "spring.mvc.pathmatch.matching-strategy",
+                    "deprecated in Boot 4.2; path matching is no longer configurable");
+            result.put(
+                    "server.tomcat.use-relative-redirects", "renamed to server.tomcat.servlet.use-relative-redirects");
+            result.put(
+                    "spring.dao.exceptiontranslation.enabled",
+                    "replaced by spring.persistence.exceptiontranslation.enabled");
+        }
+        // On Boot < 4.2, JDBC still reads spring.dao.exceptiontranslation.enabled; Jackson stream read/write maps
+        // remain live.
+        return Collections.unmodifiableMap(result);
+    }
+
+    static boolean isBootAtLeast(String bootVersion, int major, int minor) {
+        if (bootVersion == null) {
+            return false;
+        }
+        String trimmed = bootVersion.trim();
+        int dot = trimmed.indexOf('.');
+        if (dot <= 0 || dot + 1 >= trimmed.length()) {
+            return false;
+        }
+        int minorEnd = dot + 1;
+        while (minorEnd < trimmed.length() && Character.isDigit(trimmed.charAt(minorEnd))) {
+            minorEnd++;
+        }
+        if (minorEnd == dot + 1) {
+            return false;
+        }
+        try {
+            int parsedMajor = Integer.parseInt(trimmed.substring(0, dot));
+            int parsedMinor = Integer.parseInt(trimmed.substring(dot + 1, minorEnd));
+            return parsedMajor >= 0
+                    && parsedMinor >= 0
+                    && (parsedMajor > major || (parsedMajor == major && parsedMinor >= minor));
+        } catch (NumberFormatException ex) {
+            return false;
+        }
     }
 
     private static void renamed(Map<String, String> result, String oldPrefix, String newPrefix, String... keys) {

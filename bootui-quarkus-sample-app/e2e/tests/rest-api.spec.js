@@ -11,9 +11,30 @@ import {expect, test} from './fixtures.js'
  */
 test.describe('REST API advisor (Quarkus)', () => {
   test('runs REST API checks and analyses the sample app resources', async ({openView, page}) => {
+    const scans = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/rest-api/scan')) scans.push(request)
+    })
     await openView('rest-api', 'REST API')
+    const inventory = page.getByRole('region', {name: 'API exposure inventory'})
+    await expect(inventory).toBeVisible()
+    expect(scans).toHaveLength(0)
 
+    const responsePromise = page.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().endsWith('/api/rest-api/scan')
+    )
     await page.getByRole('button', {name: 'Run REST API checks'}).click()
+    const response = await responsePromise
+    expect(response.ok()).toBe(true)
+    const report = await response.json()
+    expect(report.exposure.source).toBe('DECLARED')
+    expect(report.exposure.endpoints.some((endpoint) => endpoint.path === '/api/sample/hello')).toBe(true)
+    expect(report.exposure.endpoints.every((endpoint) => !endpoint.path.startsWith('/bootui/'))).toBe(true)
+    await expect(inventory).toContainText('Build-time declarations')
+    await expect(inventory).toContainText('not a complete live route table')
+    await expect(inventory.locator('tbody tr', {hasText: '/api/sample/hello'})).toContainText('Not available')
+    expect(scans).toHaveLength(1)
+
     await expect(page.locator('.advisor-summary__value')).toBeVisible({timeout: 20_000})
 
     const controllersMetric = page.locator('.advisor-summary__metric', {hasText: 'Controllers analysed'})

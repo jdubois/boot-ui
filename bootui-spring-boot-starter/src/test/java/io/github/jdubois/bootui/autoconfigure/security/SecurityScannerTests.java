@@ -109,7 +109,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 
 class SecurityScannerTests {
 
-    private static final int RULE_COUNT = 51;
+    private static final int RULE_COUNT = 52;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-04T10:00:00Z"), ZoneOffset.UTC);
 
     @TempDir
@@ -1988,6 +1988,79 @@ class SecurityScannerTests {
     }
 
     @Test
+    void exposureReadsServletAuthorizationWithoutInvokingCustomManagers() {
+        var manager = RequestMatcherDelegatingAuthorizationManager.builder()
+                .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/public"))
+                .permitAll()
+                .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/private"))
+                .authenticated()
+                .add(AnyRequestMatcher.INSTANCE, (authentication, request) -> {
+                    throw new AssertionError("Application authorization must not execute");
+                })
+                .build();
+        var scanner = scannerFor(filterChainProxy(manager), new DefaultListableBeanFactory());
+        var routes = List.of(
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/public", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/private", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/unknown", "example.Controller#post", null, null));
+        var access = scanner.exposureAuthentication(routes);
+
+        assertThat(access)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/public"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/private"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.RESTRICTED)
+                .doesNotContainKey(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/unknown"));
+    }
+
+    @Test
+    void exposureSkipsUnsupportedFiltersInAnUnmatchedChain() {
+        jakarta.servlet.Filter custom = (request, response, chain) -> {
+            throw new AssertionError("Application filters must not execute");
+        };
+        var unrelated = new DefaultSecurityFilterChain(PathPatternRequestMatcher.pathPattern("/special/**"), custom);
+        var application = new DefaultSecurityFilterChain(
+                AnyRequestMatcher.INSTANCE, new AuthorizationFilter(SingleResultAuthorizationManager.permitAll()));
+        var scanner =
+                scannerFor(new FilterChainProxy(List.of(unrelated, application)), new DefaultListableBeanFactory());
+        var routes = List.of(
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/public", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/special/item", "example.Controller#post", null, null));
+
+        assertThat(scanner.exposureAuthentication(routes))
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/public"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC)
+                .doesNotContainKey(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/special/item"));
+    }
+
+    @Test
+    void exposureDoesNotTreatEmbeddedPathTemplatesAsEntirelyPublic() {
+        var manager = RequestMatcherDelegatingAuthorizationManager.builder()
+                .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/items-admin/42"))
+                .authenticated()
+                .anyRequest()
+                .permitAll()
+                .build();
+        var scanner = scannerFor(filterChainProxy(manager), new DefaultListableBeanFactory());
+        var routes = List.of(new io.github.jdubois.bootui.core.dto.MappingDto(
+                "POST", "/items-{name}/{id}", "example.Controller#post", null, null));
+
+        assertThat(scanner.exposureAuthentication(routes))
+                .doesNotContainKey(new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation(
+                        "POST", "/items-{name}/{id}"));
+    }
+
+    @Test
     void blanketPermitAllRequiresEveryBoundedHttpMethodProbeToBeGranted() {
         AuthorizationManager<HttpServletRequest> getOnly = RequestMatcherDelegatingAuthorizationManager.builder()
                 .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/**"))
@@ -2093,6 +2166,38 @@ class SecurityScannerTests {
                     assertThat(result.violationCount()).isOne();
                 });
         assertThat(report.evidence().limitations()).noneMatch(value -> value.startsWith("SEC-CONFIG-008:"));
+    }
+
+    @Test
+    void defaultHttpFirewallProducesHighWhenWiredAndMediumWhenRegisteredAsBean() {
+        var wiredProxy = filterChainProxy(SingleResultAuthorizationManager.permitAll());
+        wiredProxy.setFirewall(new org.springframework.security.web.firewall.DefaultHttpFirewall());
+        SecurityReport wiredReport =
+                scannerFor(wiredProxy, new DefaultListableBeanFactory()).scan();
+        assertThat(wiredReport.results())
+                .filteredOn(result -> result.id().equals("SEC-CONFIG-008"))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+                    assertThat(result.severity()).isEqualTo("HIGH");
+                    assertThat(result.sampleViolations())
+                            .singleElement()
+                            .asString()
+                            .contains("DefaultHttpFirewall");
+                });
+
+        var strictProxy = filterChainProxy(SingleResultAuthorizationManager.permitAll());
+        var factory = new DefaultListableBeanFactory();
+        factory.registerSingleton(
+                "defaultFirewall", new org.springframework.security.web.firewall.DefaultHttpFirewall());
+        SecurityReport beanReport = scannerFor(strictProxy, factory).scan();
+        assertThat(beanReport.results())
+                .filteredOn(result -> result.id().equals("SEC-CONFIG-008"))
+                .singleElement()
+                .satisfies(result -> {
+                    assertThat(result.status()).isEqualTo(SecurityRuleSupport.VIOLATION);
+                    assertThat(result.severity()).isEqualTo("MEDIUM");
+                });
     }
 
     @Test

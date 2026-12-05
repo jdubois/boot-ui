@@ -273,6 +273,13 @@ public final class DefaultDatabaseAdvisorEvidenceProvider implements DatabaseAdv
                 pool.idleTimeoutMs(),
                 pool.maxLifetimeMs(),
                 pool.keepaliveTimeMs(),
-                pool.connectionTimeoutMs());
+                pool.connectionTimeoutMs(),
+                pool.validationTimeoutMs(),
+                pool.poolingEnabled(),
+                pool.backgroundValidationMs(),
+                pool.foregroundValidationMs(),
+                pool.validateOnBorrow(),
+                pool.connectionTestQueryInvalid(),
+                pool.transactionRequirement());
     }
 }

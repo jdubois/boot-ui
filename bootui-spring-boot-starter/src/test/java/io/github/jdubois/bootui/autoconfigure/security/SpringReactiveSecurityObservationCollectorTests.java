@@ -118,6 +118,89 @@ class SpringReactiveSecurityObservationCollectorTests {
     }
 
     @Test
+    void exposureReadsNativeReactiveRulesWithoutExecutingSecurityCallbacks() {
+        SecurityWebFilterChain configured = http().authorizeExchange(
+                        exchange -> exchange.pathMatchers(HttpMethod.POST, "/public")
+                                .permitAll()
+                                .pathMatchers(HttpMethod.POST, "/private")
+                                .authenticated()
+                                .anyExchange()
+                                .denyAll())
+                .build();
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("applicationChain", configured);
+        var routes = List.of(
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/public", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/private", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "DELETE", "/other", "example.Controller#delete", null, null));
+        var access = collector(factory, new MockEnvironment()).exposureAuthentication(routes);
+
+        assertThat(access)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/public"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/private"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.RESTRICTED)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("DELETE", "/other"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.RESTRICTED);
+    }
+
+    @Test
+    void exposureDoesNotTreatEmbeddedPathTemplatesAsEntirelyPublic() {
+        SecurityWebFilterChain configured = http().authorizeExchange(
+                        exchange -> exchange.pathMatchers(HttpMethod.POST, "/items-admin/42")
+                                .authenticated()
+                                .anyExchange()
+                                .permitAll())
+                .build();
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("applicationChain", configured);
+        var route = new io.github.jdubois.bootui.core.dto.MappingDto(
+                "POST", "/items-{name}/{id}", "example.Controller#post", null, null);
+
+        assertThat(collector(factory, new MockEnvironment()).exposureAuthentication(List.of(route)))
+                .doesNotContainKey(new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation(
+                        "POST", "/items-{name}/{id}"));
+    }
+
+    @Test
+    void exposureRefusesCustomCallbacksAndEnabledMethodSecurity() {
+        AtomicInteger callbacks = new AtomicInteger();
+        SecurityWebFilterChain custom = http().authorizeExchange(
+                        exchange -> exchange.anyExchange().access((authentication, context) -> {
+                            callbacks.incrementAndGet();
+                            throw new AssertionError("Application authorization must not execute");
+                        }))
+                .build();
+        SecurityWebFilterChain permit = http().authorizeExchange(
+                        exchange -> exchange.anyExchange().permitAll())
+                .build();
+        var route = new io.github.jdubois.bootui.core.dto.MappingDto(
+                "POST", "/public", "example.Controller#post", null, null);
+        var noMethodSecurity = new SpringReactiveSecurityObservationCollector.MethodSecurityState(
+                java.util.Set.of(), java.util.Set.of(), true);
+        var enabledMethodSecurity = new SpringReactiveSecurityObservationCollector.MethodSecurityState(
+                java.util.Set.of("pre-post"), java.util.Set.of(), true);
+
+        assertThat(SpringReactiveApiExposureObserver.observe(
+                        List.of(new SpringReactiveSecurityObservationCollector.ChainBean(custom, 0, true)),
+                        noMethodSecurity,
+                        List.of(route)))
+                .isEmpty();
+        assertThat(SpringReactiveApiExposureObserver.observe(
+                        List.of(new SpringReactiveSecurityObservationCollector.ChainBean(permit, 0, true)),
+                        enabledMethodSecurity,
+                        List.of(route)))
+                .isEmpty();
+        assertThat(callbacks).hasValue(0);
+    }
+
+    @Test
     void actualFrameworkBasicAndFormChainsHaveDistinctCredentialsAndDefaultCsrf() {
         SecurityWebFilterChain basic = http().httpBasic(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange.anyExchange().authenticated())
@@ -359,12 +442,128 @@ class SpringReactiveSecurityObservationCollectorTests {
         environment.setActiveProfiles("prod");
         ReactiveSecurityObservation observation = collect(environment, http().build());
         assertThat(observation.environment().oauth2ClientPlainHttpEndpoints())
-                .containsExactly("spring.security.oauth2.client.provider.corp.token-uri");
+                .containsExactlyInAnyOrder(
+                        "spring.security.oauth2.client.provider.corp.issuer-uri",
+                        "spring.security.oauth2.client.provider.corp.token-uri");
         assertThat(scan(observation).results())
                 .filteredOn(result -> result.id().equals("SEC-RXF-OAUTH2-005"))
                 .singleElement()
                 .satisfies(result ->
                         assertThat(String.join(" ", result.sampleViolations())).doesNotContain("idp.example.com"));
+    }
+
+    @Test
+    void collectorPassivelyObservesReactiveShadowingDefaultUsersSessionCookiesAndProxyTrust() {
+        // 1. PermitAll catch-all shadowing narrower denyAll escalates SEC-RXF-AUTHZ-006 to HIGH.
+        SecurityWebFilterChain permissiveShadow = ServerHttpSecurity.http()
+                .authorizeExchange(exchange -> exchange.pathMatchers("/**")
+                        .permitAll()
+                        .pathMatchers("/admin/**")
+                        .denyAll())
+                .build();
+        SecurityReport highShadowReport = scan(collect(new MockEnvironment(), permissiveShadow));
+        assertThat(highShadowReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-AUTHZ-006"))
+                .singleElement()
+                .satisfies(r -> assertThat(r.severity()).isEqualTo("HIGH"));
+
+        // 2. Authenticated catch-all shadowing narrower role rule reports SEC-RXF-AUTHZ-006 at INFO.
+        SecurityWebFilterChain infoShadow = ServerHttpSecurity.http()
+                .authorizeExchange(exchange -> exchange.pathMatchers("/**")
+                        .authenticated()
+                        .pathMatchers("/admin/**")
+                        .hasRole("ADMIN"))
+                .build();
+        SecurityReport infoShadowReport = scan(collect(new MockEnvironment(), infoShadow));
+        assertThat(infoShadowReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-AUTHZ-006"))
+                .singleElement()
+                .satisfies(r -> assertThat(r.severity()).isEqualTo("INFO"));
+
+        // 3. Custom ServerWebExchangeMatcher in authorizeExchange is never invoked and marks SEC-RXF-AUTHZ-006
+        // incomplete.
+        AtomicInteger matcherCalls = new AtomicInteger();
+        ServerWebExchangeMatcher opaqueMatcher = exchange -> {
+            matcherCalls.incrementAndGet();
+            throw new AssertionError("Custom ServerWebExchangeMatcher must never execute");
+        };
+        SecurityWebFilterChain customMatcherChain = ServerHttpSecurity.http()
+                .authorizeExchange(exchange -> exchange.matchers(opaqueMatcher)
+                        .permitAll()
+                        .pathMatchers("/admin/**")
+                        .denyAll())
+                .build();
+        ReactiveSecurityObservation opaqueObs = collect(new MockEnvironment(), customMatcherChain);
+        assertThat(matcherCalls).hasValue(0);
+        assertThat(opaqueObs.chains().get(0).authorizationRuleShadowed()).isNull();
+        SecurityReport opaqueReport = scan(opaqueObs);
+        assertThat(opaqueReport.scan().status()).isEqualTo("PARTIAL");
+        assertThat(opaqueReport.results()).extracting(SecurityRuleResultDto::id).doesNotContain("SEC-RXF-AUTHZ-006");
+
+        // 4. Reactive session cookies and Boot 4.2 forwarded-header proxy trust.
+        MockEnvironment sessionAndProxyEnv = new MockEnvironment()
+                .withProperty("server.reactive.session.cookie.secure", "false")
+                .withProperty("server.reactive.session.cookie.http-only", "false")
+                .withProperty("server.reactive.session.cookie.same-site", "none")
+                .withProperty("server.request.header.forwarded.strategy", "web-server")
+                .withProperty("server.tomcat.remoteip.internal-proxies", ".*");
+        SecurityWebFilterChain formLoginChain = ServerHttpSecurity.http()
+                .authenticationManager(NO_AUTH)
+                .formLogin(Customizer.withDefaults())
+                .authorizeExchange(exchange -> exchange.anyExchange().authenticated())
+                .build();
+        SecurityReport sessionProxyReport = scan(collect(sessionAndProxyEnv, formLoginChain));
+        assertThat(sessionProxyReport.results())
+                .extracting(SecurityRuleResultDto::id)
+                .contains("SEC-RXF-PROXY-001", "SEC-RXF-SESSION-002", "SEC-RXF-SESSION-003", "SEC-RXF-SESSION-004");
+        assertThat(sessionProxyReport.results())
+                .filteredOn(r -> r.id().equals("SEC-RXF-PROXY-001"))
+                .singleElement()
+                .extracting(SecurityRuleResultDto::severity)
+                .isEqualTo("MEDIUM");
+
+        // 5. Boot ReactiveUserDetailsServiceAutoConfiguration provenance drives SEC-RXF-AUTH-004 / SEC-RXF-AUTH-005.
+        var defaultUser = new org.springframework.security.core.userdetails.MapReactiveUserDetailsService(
+                org.springframework.security.core.userdetails.User.withUsername("user")
+                        .password("{noop}generated")
+                        .roles("USER")
+                        .build());
+        var activeManager =
+                new org.springframework.security.authentication.UserDetailsRepositoryReactiveAuthenticationManager(
+                        defaultUser);
+        SecurityWebFilterChain defaultUserChain = ServerHttpSecurity.http()
+                .authenticationManager(activeManager)
+                .httpBasic(Customizer.withDefaults())
+                .authorizeExchange(exchange -> exchange.anyExchange().authenticated())
+                .build();
+        DefaultListableBeanFactory bootUserFactory = new DefaultListableBeanFactory();
+        RootBeanDefinition userDef = new RootBeanDefinition(
+                org.springframework.security.core.userdetails.MapReactiveUserDetailsService.class);
+        userDef.setFactoryBeanName(
+                "org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration");
+        userDef.setFactoryMethodName("reactiveUserDetailsService");
+        bootUserFactory.registerBeanDefinition("reactiveUserDetailsService", userDef);
+        bootUserFactory.registerSingleton("reactiveUserDetailsService", defaultUser);
+        bootUserFactory.registerSingleton("defaultUserChain", defaultUserChain);
+
+        MockEnvironment prodGeneratedEnv = new MockEnvironment();
+        prodGeneratedEnv.setActiveProfiles("prod");
+        SecurityReport prodGeneratedReport =
+                scan(collector(bootUserFactory, prodGeneratedEnv).collect());
+        assertThat(prodGeneratedReport.results())
+                .extracting(SecurityRuleResultDto::id)
+                .contains("SEC-RXF-AUTH-005")
+                .doesNotContain("SEC-RXF-AUTH-004");
+
+        MockEnvironment explicitUserPasswordEnv =
+                new MockEnvironment().withProperty("spring.security.user.password", "explicit-secret");
+        SecurityReport explicitPasswordReport =
+                scan(collector(bootUserFactory, explicitUserPasswordEnv).collect());
+        assertThat(explicitPasswordReport.results())
+                .extracting(SecurityRuleResultDto::id)
+                .contains("SEC-RXF-AUTH-004")
+                .doesNotContain("SEC-RXF-AUTH-005");
+        assertThat(explicitPasswordReport.toString()).doesNotContain("explicit-secret");
     }
 
     @Test

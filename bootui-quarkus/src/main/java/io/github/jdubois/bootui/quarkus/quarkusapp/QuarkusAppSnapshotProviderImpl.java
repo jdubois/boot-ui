@@ -46,7 +46,6 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
             "QA-CFG-007",
             "QA-PROD-002",
             "QA-PROD-003",
-            "QA-DB-002",
             "QA-WEB-001",
             "QA-WEB-003",
             "QA-WEB-004",
@@ -141,7 +140,6 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
             inspect(Set.of("QA-CFG-006"), this::deprecatedProperties);
             inspect(Set.of("QA-CFG-007"), this::configHygiene);
             inspect(productionRules(), this::production);
-            inspect(Set.of("QA-DB-002"), this::agroalPool);
             inspect(Set.of("QA-WEB-001"), this::compression);
             inspect(Set.of("QA-WEB-004"), this::shutdown);
             inspect(Set.of("QA-WEB-003"), this::clientTimeouts);
@@ -693,102 +691,6 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
             });
         }
 
-        private void agroalPool() {
-            if (!metadata.available()) {
-                unavailable(Set.of("QA-DB-002"), "ORM and JDBC capability evidence is unavailable.");
-                return;
-            }
-            if (!metadata.jdbcDatasourceSupported()) {
-                return;
-            }
-            Set<String> datasources = new TreeSet<>();
-            datasources.add(DATASOURCE);
-            for (String name : names) {
-                String ds = namespace(unprofiled(name), "quarkus", "datasource");
-                if (ds != null) {
-                    datasources.add(ds);
-                }
-            }
-            for (String datasource : datasources) {
-                inspectAgroalDatasource(datasource, config, false, ACTIVE);
-                if (!activeProd) {
-                    inspectAgroalDatasource(datasource, productionDeclarations(), true, DECLARED_PROD);
-                }
-            }
-        }
-
-        private void inspectAgroalDatasource(
-                String datasource, Config source, boolean declarationOnly, String provenance) {
-            inspect(Set.of("QA-DB-002"), () -> {
-                String jdbcFlag = raw(source, datasource + "jdbc", declarationOnly);
-                if (jdbcFlag != null) {
-                    String classifiedJdbc = classifyBoolean(
-                            "QA-DB-002", jdbcFlag, "An Agroal pool setting could not be classified safely.");
-                    if ("false".equals(classifiedJdbc)) {
-                        return;
-                    }
-                }
-                String poolingKey = datasource + "jdbc.pooling-enabled";
-                if (declarationOnly ? hasExplicitProdProfileKey(poolingKey) : isExplicitlyConfigured(poolingKey)) {
-                    String poolingRaw = raw(source, poolingKey, declarationOnly);
-                    if (poolingRaw != null) {
-                        String classified = classifyBoolean(
-                                "QA-DB-002", poolingRaw, "An Agroal pool setting could not be classified safely.");
-                        if (classified != null) {
-                            add(
-                                    "QA-DB-002",
-                                    poolingKey,
-                                    classified.equals("false") ? "pooling-disabled" : "enabled",
-                                    provenance);
-                        }
-                    }
-                }
-                String bgKey = datasource + "jdbc.background-validation-interval";
-                if (declarationOnly ? hasExplicitProdProfileKey(bgKey) : isExplicitlyConfigured(bgKey)) {
-                    String bgRaw = raw(source, bgKey, declarationOnly);
-                    if (bgRaw != null) {
-                        Duration bg = parseDuration(
-                                "QA-DB-002", bgRaw, "An Agroal pool setting could not be classified safely.");
-                        if (bg == null) {
-                            return;
-                        }
-                        if (bg.toMillis() <= 0L) {
-                            boolean alternativeValidation = false;
-                            String borrowKey = datasource + "jdbc.validate-on-borrow";
-                            String borrowRaw = raw(source, borrowKey, declarationOnly);
-                            if (borrowRaw != null) {
-                                String borrowClassified = classifyBoolean(
-                                        "QA-DB-002",
-                                        borrowRaw,
-                                        "An Agroal pool setting could not be classified safely.");
-                                if (borrowClassified == null) {
-                                    return;
-                                }
-                                alternativeValidation |= borrowClassified.equals("true");
-                            }
-                            String fgKey = datasource + "jdbc.foreground-validation-interval";
-                            String fgRaw = raw(source, fgKey, declarationOnly);
-                            if (fgRaw != null) {
-                                Duration fg = parseDuration(
-                                        "QA-DB-002", fgRaw, "An Agroal pool setting could not be classified safely.");
-                                if (fg == null) {
-                                    return;
-                                }
-                                alternativeValidation |= fg.toMillis() > 0L;
-                            }
-                            add(
-                                    "QA-DB-002",
-                                    bgKey,
-                                    alternativeValidation ? "enabled" : "validation-disabled",
-                                    provenance);
-                        } else {
-                            add("QA-DB-002", bgKey, "enabled", provenance);
-                        }
-                    }
-                }
-            });
-        }
-
         private void httpLimits() {
             inspectHttpLimits(config, false, ACTIVE);
             if (!activeProd) {
@@ -1245,17 +1147,40 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
                     || name.equals(unit + "log.sql");
         }
         String datasource = namespace(name, "quarkus", "datasource");
-        return datasource != null
-                && (name.equals(datasource + "jdbc.url")
-                        || name.equals(datasource + "jdbc")
-                        || name.equals(datasource + "jdbc.pooling-enabled")
-                        || name.equals(datasource + "jdbc.background-validation-interval")
-                        || name.equals(datasource + "jdbc.foreground-validation-interval")
-                        || name.equals(datasource + "jdbc.validate-on-borrow"));
+        return datasource != null && name.equals(datasource + "jdbc.url");
     }
 
     private static final Set<String> LOG_HANDLERS = Set.of("console", "file", "syslog", "socket");
     private static final Set<String> OIDC_PROXY_KEYS = Set.of("host", "port", "username", "password");
+    private static final Set<String> OIDC_TLS_LEGACY_KEYS = Set.of(
+            "verification",
+            "key-store-file",
+            "key-store-file-type",
+            "key-store-provider",
+            "key-store-password",
+            "key-store-key-alias",
+            "key-store-key-password",
+            "trust-store-file",
+            "trust-store-password",
+            "trust-store-cert-alias",
+            "trust-store-file-type",
+            "trust-store-provider",
+            "use-alpn");
+    private static final Set<String> OIDC_RESERVED_SUBGROUPS = Set.of(
+            "proxy",
+            "tls",
+            "authentication",
+            "token",
+            "roles",
+            "logout",
+            "code-grant",
+            "token-state-manager",
+            "introspection-credentials",
+            "jwks");
+    private static final Set<String> OIDC_CLIENT_RESERVED_SUBGROUPS =
+            Set.of("tls", "grant", "credentials", "headers", "proxy");
+    private static final Set<String> DATASOURCE_RESERVED_SUBGROUPS =
+            Set.of("jdbc", "reactive", "devservices", "health", "metrics");
     private static final Set<String> REST_CLIENT_PROXY_KEYS =
             Set.of("proxy-address", "proxy-user", "proxy-password", "proxy-connect-timeout", "non-proxy-hosts");
 
@@ -1263,7 +1188,10 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
         if (name.equals("quarkus.vertx.worker-pool-size")
                 || name.equals("quarkus.smallrye-health.ui.enable")
                 || name.equals("quarkus.smallrye-openapi.enable")
-                || name.equals("quarkus.swagger-ui.enable")) {
+                || name.equals("quarkus.swagger-ui.enable")
+                || name.equals("quarkus.http.ssl.certificate.key-store-key-alias")
+                || name.equals("quarkus.http.cors")
+                || name.equals("quarkus.https.port")) {
             return true;
         }
         List<String> segments = segments(name, 7);
@@ -1274,8 +1202,10 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
         List<String> rest = segments.subList(2, segments.size());
         return switch (group) {
             case "hibernate-orm" -> isDeprecatedHibernateProperty(rest);
+            case "datasource" -> isDeprecatedDatasourceProperty(rest);
             case "log" -> isDeprecatedLogProperty(rest);
-            case "oidc" -> isDeprecatedOidcProxyProperty(rest);
+            case "oidc" -> isDeprecatedOidcProperty(rest);
+            case "oidc-client" -> isDeprecatedOidcClientProperty(rest);
             case "rest-client" -> isDeprecatedRestClientProxyProperty(rest);
             default -> false;
         };
@@ -1289,6 +1219,8 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
             List<String> tail = rest.subList(unit, rest.size());
             if (tail.equals(List.of("batch-fetch-size"))
                     || tail.equals(List.of("max-fetch-depth"))
+                    || tail.equals(List.of("globally-quoted-identifiers"))
+                    || tail.equals(List.of("sql-load-script"))
                     || tail.equals(List.of("validation", "enabled"))
                     || tail.equals(List.of("database", "globally-quoted-identifiers"))
                     || tail.equals(List.of("log", "bind-param"))) {
@@ -1296,6 +1228,16 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
             }
         }
         return false;
+    }
+
+    private static boolean isDeprecatedDatasourceProperty(List<String> rest) {
+        if (rest.size() == 2 && rest.get(0).equals("jdbc")) {
+            return rest.get(1).equals("enable-metrics") || rest.get(1).equals("tracing");
+        }
+        return rest.size() == 3
+                && !DATASOURCE_RESERVED_SUBGROUPS.contains(rest.get(0))
+                && rest.get(1).equals("jdbc")
+                && (rest.get(2).equals("enable-metrics") || rest.get(2).equals("tracing"));
     }
 
     private static boolean isDeprecatedLogProperty(List<String> rest) {
@@ -1314,14 +1256,27 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
         return false;
     }
 
-    private static boolean isDeprecatedOidcProxyProperty(List<String> rest) {
-        if (rest.size() == 2 && rest.get(0).equals("proxy")) {
-            return OIDC_PROXY_KEYS.contains(rest.get(1));
+    private static boolean isDeprecatedOidcProperty(List<String> rest) {
+        if (rest.size() == 2) {
+            return (rest.get(0).equals("proxy") && OIDC_PROXY_KEYS.contains(rest.get(1)))
+                    || (rest.get(0).equals("tls") && OIDC_TLS_LEGACY_KEYS.contains(rest.get(1)))
+                    || (rest.get(0).equals("authentication") && rest.get(1).equals("pkce-secret"));
         }
         return rest.size() == 3
-                && !rest.get(0).equals("proxy")
-                && rest.get(1).equals("proxy")
-                && OIDC_PROXY_KEYS.contains(rest.get(2));
+                && !OIDC_RESERVED_SUBGROUPS.contains(rest.get(0))
+                && ((rest.get(1).equals("proxy") && OIDC_PROXY_KEYS.contains(rest.get(2)))
+                        || (rest.get(1).equals("tls") && OIDC_TLS_LEGACY_KEYS.contains(rest.get(2)))
+                        || (rest.get(1).equals("authentication") && rest.get(2).equals("pkce-secret")));
+    }
+
+    private static boolean isDeprecatedOidcClientProperty(List<String> rest) {
+        if (rest.size() == 2 && rest.get(0).equals("tls")) {
+            return OIDC_TLS_LEGACY_KEYS.contains(rest.get(1));
+        }
+        return rest.size() == 3
+                && !OIDC_CLIENT_RESERVED_SUBGROUPS.contains(rest.get(0))
+                && rest.get(1).equals("tls")
+                && OIDC_TLS_LEGACY_KEYS.contains(rest.get(2));
     }
 
     private static boolean isDeprecatedRestClientProxyProperty(List<String> rest) {
@@ -1389,6 +1344,8 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
     private static final Set<String> RESERVED_SUBGROUPS = Set.of(
             "database",
             "schema-management",
+            "data-management",
+            "quote-identifiers",
             "log",
             "scripts",
             "mapping",
@@ -1498,9 +1455,8 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
         String candidate = null;
         if (group.equals("hibernate-orm") && segments.size() >= 4 && !RESERVED_SUBGROUPS.contains(segments.get(2))) {
             candidate = segments.get(2);
-        } else if (group.equals("oidc")
-                && segments.size() == 5
-                && segments.get(3).equals("proxy")) {
+        } else if ((group.equals("oidc") || group.equals("oidc-client") || group.equals("datasource"))
+                && segments.size() == 5) {
             candidate = segments.get(2);
         } else if (group.equals("rest-client") && segments.size() == 4) {
             candidate = segments.get(2);

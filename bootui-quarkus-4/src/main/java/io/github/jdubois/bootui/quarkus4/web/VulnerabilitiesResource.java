@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.engine.inventory.VulnerabilityReach;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
+import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
 import io.github.jdubois.bootui.quarkus4.OsvVulnerabilityScanner;
 import io.github.jdubois.bootui.quarkus4.QuarkusDependencyProvider;
 import io.github.jdubois.bootui.quarkus4.QuarkusPanelAvailability;
@@ -20,6 +21,8 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import java.util.Map;
+import java.util.Set;
 import org.eclipse.microprofile.config.Config;
 
 /**
@@ -64,7 +67,7 @@ public class VulnerabilitiesResource {
     private final Instance<QuarkusPanelAvailability> panels;
     private final SingleFlightAction singleFlight = new SingleFlightAction();
 
-    private volatile DependenciesReport lastScanReport;
+    private volatile VulnerabilityScanner.ScanResult lastScan;
 
     @Inject
     public VulnerabilitiesResource(
@@ -83,9 +86,9 @@ public class VulnerabilitiesResource {
     }
 
     /** The report as answered: dismissals marked, then runtime reach read now. */
-    private DependenciesReport answer(DependenciesReport report) {
+    private DependenciesReport answer(DependenciesReport report, Map<String, Set<String>> rawAliases) {
         return VulnerabilityReach.annotate(
-                DependencyReports.applyDismissals(report, dismissedRules.load()),
+                DependencyReports.applyDismissals(report, dismissedRules.load(), rawAliases),
                 () -> codeInventory.isResolvable() ? codeInventory.get() : null,
                 () -> panels.isResolvable() && panels.get().isPanelEnabled(BootUiPanels.CODE_INVENTORY));
     }
@@ -93,9 +96,9 @@ public class VulnerabilitiesResource {
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public DependenciesReport dependencies() {
-        DependenciesReport cached = this.lastScanReport;
+        VulnerabilityScanner.ScanResult cached = this.lastScan;
         if (cached != null) {
-            return answer(cached);
+            return answer(cached.report(), cached.rawAliases());
         }
         DependencyInventory inventory = dependencyProvider.inventory();
         DependenciesReport report = DependencyReports.report(
@@ -107,7 +110,7 @@ public class VulnerabilitiesResource {
                 0,
                 inventory.dependencies(),
                 inventory.coverage());
-        return answer(report);
+        return answer(report, null);
     }
 
     @POST
@@ -115,25 +118,27 @@ public class VulnerabilitiesResource {
     @Produces(MediaType.APPLICATION_JSON)
     public DependenciesReport scan() {
         DependencyInventory inventory = dependencyProvider.inventory();
-        DependenciesReport report;
+        VulnerabilityScanner.ScanResult scanResult;
         if (!osvEnabled()) {
-            report = DependencyReports.report(
-                    false,
-                    "DISABLED",
-                    "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
-                    null,
-                    0,
-                    0,
-                    inventory.dependencies(),
-                    inventory.coverage());
+            scanResult = new VulnerabilityScanner.ScanResult(
+                    DependencyReports.report(
+                            false,
+                            "DISABLED",
+                            "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
+                            null,
+                            0,
+                            0,
+                            inventory.dependencies(),
+                            inventory.coverage()),
+                    null);
         } else {
-            report =
-                    singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> vulnerabilityScanner.scan(inventory));
+            scanResult = singleFlight.run(
+                    ActionOperations.VULNERABILITIES_SCAN, () -> vulnerabilityScanner.scanWithMetadata(inventory));
         }
-        if (!"DISABLED".equals(report.status())) {
-            this.lastScanReport = report;
+        if (!"DISABLED".equals(scanResult.report().status())) {
+            this.lastScan = scanResult;
         }
-        return answer(report);
+        return answer(scanResult.report(), scanResult.rawAliases());
     }
 
     private boolean osvEnabled() {

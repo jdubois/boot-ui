@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.function.IntSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.management.MBeanServer;
@@ -55,6 +56,7 @@ final class MemoryCollector {
     private final ThreadDumpReportSupplier threadReportSupplier;
     private final HistogramSource histogramSource;
     private final ContainerMemoryLimitDetector containerMemoryDetector;
+    private final IntSupplier javaFeatureVersionSupplier;
 
     @FunctionalInterface
     interface ThreadDumpReportSupplier {
@@ -69,9 +71,22 @@ final class MemoryCollector {
             ThreadDumpReportSupplier threadReportSupplier,
             HistogramSource histogramSource,
             ContainerMemoryLimitDetector containerMemoryDetector) {
+        this(
+                threadReportSupplier,
+                histogramSource,
+                containerMemoryDetector,
+                () -> Runtime.version().feature());
+    }
+
+    MemoryCollector(
+            ThreadDumpReportSupplier threadReportSupplier,
+            HistogramSource histogramSource,
+            ContainerMemoryLimitDetector containerMemoryDetector,
+            IntSupplier javaFeatureVersionSupplier) {
         this.threadReportSupplier = threadReportSupplier;
         this.histogramSource = histogramSource;
         this.containerMemoryDetector = containerMemoryDetector;
+        this.javaFeatureVersionSupplier = javaFeatureVersionSupplier;
     }
 
     MemoryContext collect() {
@@ -236,7 +251,10 @@ final class MemoryCollector {
                 containerHigh,
                 containerMemory.events(),
                 containerHighCurrent,
-                containerHighWorkingSet);
+                containerHighWorkingSet,
+                containerMemory.leafUsageFallback(),
+                containerMemory.highLeafUsageFallback(),
+                javaFeatureVersionSupplier.getAsInt());
     }
 
     private ThreadData collectThreads() {

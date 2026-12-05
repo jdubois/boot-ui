@@ -46,7 +46,7 @@ class SpringRulesTests {
     static final List<BeanRef> TWO = List.of(new BeanRef("first", false), new BeanRef("second", false));
 
     @Test
-    void registryPinsAllFortyFiveRulesAndSevenRetirements() {
+    void registryPinsAllFortySixRulesAndSevenRetirements() {
         var ids = SpringRuleRegistry.activeRules().stream()
                 .map(rule -> rule.definition().id())
                 .toList();
@@ -62,7 +62,7 @@ class SpringRulesTests {
                         "SPRING-REACTIVE-002",
                         "SPRING-CONFIG-001");
         assertThat(ids)
-                .hasSize(45)
+                .hasSize(46)
                 .doesNotHaveDuplicates()
                 .contains(
                         "SPRING-WIRING-010",
@@ -75,6 +75,7 @@ class SpringRulesTests {
                         "SPRING-PERF-008",
                         "SPRING-PERF-009",
                         "SPRING-PERF-011",
+                        "SPRING-PERF-012",
                         "SPRING-WEB-008")
                 .doesNotContainAnyElementsOf(SpringRuleRegistry.RETIRED_RULE_IDS);
         assertThat(SpringRuleRegistry.activeRules().stream()
@@ -83,6 +84,7 @@ class SpringRulesTests {
                                         "SPRING-WIRING-004",
                                         "SPRING-WIRING-005",
                                         "SPRING-WIRING-006",
+                                        "SPRING-CONFIG-002",
                                         "SPRING-CONFIG-006",
                                         "SPRING-CONFIG-008",
                                         "SPRING-PROFILE-002",
@@ -96,6 +98,14 @@ class SpringRulesTests {
                                         "SPRING-WEB-005")
                                 .contains(r.definition().id())))
                 .allSatisfy(rule -> assertThat(rule.definition().severity()).isEqualTo("INFO"));
+        Map<String, Long> bySeverity = SpringRuleRegistry.activeRules().stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        rule -> rule.definition().severity(), java.util.stream.Collectors.counting()));
+        assertThat(bySeverity)
+                .containsEntry("HIGH", 3L)
+                .containsEntry("MEDIUM", 16L)
+                .containsEntry("LOW", 10L)
+                .containsEntry("INFO", 17L);
     }
 
     @Test
@@ -305,6 +315,7 @@ class SpringRulesTests {
                     .isEqualTo("VIOLATION");
         for (String key : List.of(
                 "spring.dao.exceptiontranslation.enabled",
+                "server.forward-headers-strategy",
                 "spring.jackson.read.accept-any-property-name",
                 "spring.jackson.write.write-nan-as-strings",
                 "server.servlet.encoding.mapping.fr",
@@ -320,7 +331,8 @@ class SpringRulesTests {
                 "spring.jackson.json.read.allow-java-comments",
                 "spring.thymeleaf.cache",
                 "spring.data.redis.lettuce.cluster.refresh.period"))
-            assertThat(evaluate(legacy, env(key, "true"), Map.of()).status())
+            assertThat(evaluate(legacy, env(key, "true"), Map.of(SPRING_BOOT_VERSION, "4.1.2"))
+                            .status())
                     .as(key)
                     .isEqualTo("PASS");
         assertThat(evaluate(legacy, env("spring.data.mongodb.additional-hosts[0]", "secret-host"), Map.of())
@@ -329,6 +341,7 @@ class SpringRulesTests {
         for (String child : List.of(
                 "management.wavefront.api-token",
                 "spring.jackson.parser.allow-comments",
+                "spring.jackson2.serialization.indent-output",
                 "management.otlp.tracing.headers.authorization")) {
             var result = evaluate(legacy, env(child, "secret-value"), Map.of());
             assertThat(result.status()).as(child).isEqualTo("VIOLATION");
@@ -364,22 +377,167 @@ class SpringRulesTests {
     }
 
     @Test
-    void loggingAndProfilesDoNotInventRuntimeOrDeploymentState() {
+    void migrationPropertyCatalogueIsGatedByConsumerSpringBootVersion() {
+        var rule = new RemovedOrRenamedPropertyRule();
+
+        // Boot 4.0.x: >= 4.0 entries fire; 4.1 and 4.2 additions stay silent.
+        for (String key : List.of("spring.data.jpa.query.native.parser", "spring.jackson2.default-property-inclusion"))
+            assertThat(evaluate(rule, env(key, "true"), Map.of(SPRING_BOOT_VERSION, "4.0.8"))
+                            .status())
+                    .as("4.0.8 " + key)
+                    .isEqualTo("VIOLATION");
+        var forwardOn40 =
+                evaluate(rule, env("server.use-forward-headers", "true"), Map.of(SPRING_BOOT_VERSION, "4.0.8"));
+        assertThat(forwardOn40.status()).isEqualTo("VIOLATION");
+        assertThat(forwardOn40.sampleViolations().get(0)).contains("server.forward-headers-strategy");
+        for (String notYetDeprecatedOn40 : List.of(
+                "spring.data.redis.lettuce.cluster.refresh.adaptive",
+                "spring.devtools.livereload.enabled",
+                "spring.devtools.livereload.port",
+                "server.forward-headers-strategy",
+                "spring.mvc.pathmatch.matching-strategy",
+                "server.tomcat.use-relative-redirects",
+                "spring.dao.exceptiontranslation.enabled"))
+            assertThat(evaluate(rule, env(notYetDeprecatedOn40, "true"), Map.of(SPRING_BOOT_VERSION, "4.0.8"))
+                            .status())
+                    .as("4.0.8 " + notYetDeprecatedOn40)
+                    .isEqualTo("PASS");
+
+        // Boot 4.1.x: 4.1 entries fire; 4.2 entries stay silent.
+        for (String boot41Key : List.of(
+                "spring.data.redis.lettuce.cluster.refresh.adaptive",
+                "spring.devtools.livereload.enabled",
+                "spring.devtools.livereload.port"))
+            assertThat(evaluate(rule, env(boot41Key, "true"), Map.of(SPRING_BOOT_VERSION, "4.1.2"))
+                            .status())
+                    .as("4.1.2 " + boot41Key)
+                    .isEqualTo("VIOLATION");
+        for (String boot42OnlyKey : List.of(
+                "server.forward-headers-strategy",
+                "spring.mvc.pathmatch.matching-strategy",
+                "server.tomcat.use-relative-redirects",
+                "spring.dao.exceptiontranslation.enabled"))
+            assertThat(evaluate(rule, env(boot42OnlyKey, "true"), Map.of(SPRING_BOOT_VERSION, "4.1.2"))
+                            .status())
+                    .as("4.1.2 " + boot42OnlyKey)
+                    .isEqualTo("PASS");
+
+        // Boot 4.2.x: 4.0, 4.1, and 4.2 entries all fire with updated replacement guidance.
+        for (String forwardedKey : List.of("server.use-forward-headers", "server.forward-headers-strategy")) {
+            var res = evaluate(rule, env(forwardedKey, "native"), Map.of(SPRING_BOOT_VERSION, "4.2.0"));
+            assertThat(res.status()).as("4.2.0 " + forwardedKey).isEqualTo("VIOLATION");
+            assertThat(res.sampleViolations().get(0))
+                    .contains("server.request.header.forwarded.strategy", "web-server");
+        }
+        assertThat(evaluate(
+                                rule,
+                                env("spring.mvc.pathmatch.matching-strategy", "ant"),
+                                Map.of(SPRING_BOOT_VERSION, "4.2.0"))
+                        .sampleViolations()
+                        .get(0))
+                .contains("deprecated in Boot 4.2; path matching is no longer configurable");
+        assertThat(evaluate(
+                                rule,
+                                env("server.tomcat.use-relative-redirects", "true"),
+                                Map.of(SPRING_BOOT_VERSION, "4.2.0"))
+                        .sampleViolations()
+                        .get(0))
+                .contains("server.tomcat.servlet.use-relative-redirects");
+        assertThat(evaluate(
+                                rule,
+                                env("spring.dao.exceptiontranslation.enabled", "true"),
+                                Map.of(SPRING_BOOT_VERSION, "4.2.0"))
+                        .sampleViolations()
+                        .get(0))
+                .contains("spring.persistence.exceptiontranslation.enabled");
+        for (String live42Key : List.of(
+                "server.request.header.forwarded.strategy",
+                "server.tomcat.servlet.use-relative-redirects",
+                "spring.persistence.exceptiontranslation.enabled",
+                "spring.jackson.use-jackson2-defaults"))
+            assertThat(evaluate(rule, env(live42Key, "true"), Map.of(SPRING_BOOT_VERSION, "4.2.0"))
+                            .status())
+                    .as("4.2.0 live " + live42Key)
+                    .isEqualTo("PASS");
+
+        // Null or unparseable runtime version evaluates >= 4.0 entries only (never false 4.1/4.2 warnings).
+        for (String unknownVersion : new String[] {null, "", "unknown"}) {
+            assertThat(rule.evaluate(context(env("spring.data.jpa.query.native.parser", "regex"), Map.of())
+                                    .springBootVersion(unknownVersion)
+                                    .build())
+                            .status())
+                    .as("unknownVersion=" + unknownVersion + " 4.0 key")
+                    .isEqualTo("VIOLATION");
+            for (String newerKey : List.of(
+                    "spring.data.redis.lettuce.cluster.refresh.adaptive",
+                    "server.forward-headers-strategy",
+                    "spring.dao.exceptiontranslation.enabled")) {
+                assertThat(rule.evaluate(context(env(newerKey, "true"), Map.of())
+                                        .springBootVersion(unknownVersion)
+                                        .build())
+                                .status())
+                        .as("unknownVersion=" + unknownVersion + " " + newerKey)
+                        .isEqualTo("PASS");
+            }
+        }
+    }
+
+    @Test
+    void loggingAndProfilesCalibrateSeverityAndAvoidDoubleChargingHibernateAndSecurityAdvisorsInProd() {
+        var logging = new DebugOrTraceLoggingRule();
+        assertThat(logging.definition().severity()).isEqualTo("INFO");
+
+        MockEnvironment dev = env("debug", "true");
+        dev.setActiveProfiles("dev");
+        var devResult = evaluate(logging, dev, Map.of());
+        assertThat(devResult.status()).isEqualTo("VIOLATION");
+        assertThat(devResult.severity()).isEqualTo("INFO");
+
         MockEnvironment prod = env("debug", "true");
         prod.setDefaultProfiles("production");
-        assertThat(evaluate(new DebugOrTraceLoggingRule(), prod, Map.of()).severity())
-                .isEqualTo("LOW");
-        for (String set : List.of("", "true", "off", "no", "FALSE", "pw:api"))
-            assertThat(evaluate(new DebugOrTraceLoggingRule(), env("debug", set), Map.of())
-                            .status())
-                    .as("debug=" + set)
-                    .isEqualTo("VIOLATION");
-        assertThat(evaluate(new DebugOrTraceLoggingRule(), env("trace", ""), Map.of())
-                        .status())
-                .isEqualTo("VIOLATION");
-        assertThat(evaluate(new DebugOrTraceLoggingRule(), env("debug", "false"), Map.of())
+        var prodResult = evaluate(logging, prod, Map.of());
+        assertThat(prodResult.status()).isEqualTo("VIOLATION");
+        assertThat(prodResult.severity()).isEqualTo("MEDIUM");
+
+        // In non-prod, sql and org.hibernate are informational prompts; in prod with JPA present, Hibernate Advisor
+        // owns SQL logging and Security Advisor owns org.springframework.security.
+        MockEnvironment verboseLoggers = env("logging.level.sql", "DEBUG")
+                .withProperty("logging.level.org.hibernate", "DEBUG")
+                .withProperty("logging.level.org.hibernate.SQL", "DEBUG")
+                .withProperty("logging.level.org.springframework.security", "DEBUG");
+        assertThat(evaluate(logging, verboseLoggers, Map.of()).violationCount()).isEqualTo(2);
+        assertThat(evaluate(logging, verboseLoggers, Map.of()).severity()).isEqualTo("INFO");
+
+        verboseLoggers.setActiveProfiles("prod");
+        assertThat(logging.evaluate(context(verboseLoggers, Map.of())
+                                .entityManagerFactoryPresent(true)
+                                .applicationSecurityChainPresent(true)
+                                .build())
                         .status())
                 .isEqualTo("PASS");
+
+        MockEnvironment prodCoreLoggers = env("logging.level.root", "DEBUG")
+                .withProperty("logging.level.web", "TRACE")
+                .withProperty("logging.level.org.springframework", "DEBUG")
+                .withProperty("logging.level.sql", "DEBUG")
+                .withProperty("logging.level.org.hibernate", "DEBUG");
+        prodCoreLoggers.setActiveProfiles("prod");
+        var prodJpaResult = logging.evaluate(context(prodCoreLoggers, Map.of())
+                .entityManagerFactoryPresent(true)
+                .build());
+        assertThat(prodJpaResult.status()).isEqualTo("VIOLATION");
+        assertThat(prodJpaResult.severity()).isEqualTo("MEDIUM");
+        assertThat(prodJpaResult.violationCount()).isEqualTo(3);
+        assertThat(prodJpaResult.sampleViolations())
+                .noneSatisfy(d -> assertThat(d).contains("for sql"))
+                .noneSatisfy(d -> assertThat(d).contains("for org.hibernate"));
+
+        for (String set : List.of("", "true", "off", "no", "FALSE", "pw:api"))
+            assertThat(evaluate(logging, env("debug", set), Map.of()).status())
+                    .as("debug=" + set)
+                    .isEqualTo("VIOLATION");
+        assertThat(evaluate(logging, env("trace", ""), Map.of()).status()).isEqualTo("VIOLATION");
+        assertThat(evaluate(logging, env("debug", "false"), Map.of()).status()).isEqualTo("PASS");
         assertThat(new DevToolsOnClasspathRule()
                         .evaluate(SpringContext.builder(prod)
                                 .devToolsPresent(true)
@@ -396,10 +554,10 @@ class SpringRulesTests {
                         .severity())
                 .isEqualTo("INFO");
         for (String level : List.of("DEBUG", "TRACE", "ALL"))
-            assertThat(evaluate(new DebugOrTraceLoggingRule(), env("logging.level.root", level), Map.of())
+            assertThat(evaluate(logging, env("logging.level.root", level), Map.of())
                             .status())
                     .isEqualTo("VIOLATION");
-        assertThat(evaluate(new DebugOrTraceLoggingRule(), env("logging.level.root", "INFO"), Map.of())
+        assertThat(evaluate(logging, env("logging.level.root", "INFO"), Map.of())
                         .status())
                 .isEqualTo("PASS");
     }
@@ -1021,14 +1179,20 @@ class SpringRulesTests {
     }
 
     @Test
-    void actuatorExposureRulesDeferWhenApplicationSecurityChainIsPresentWhileShowValuesAndErrorDetailsStayActive() {
+    void actuatorExposureRulesDeferWhenApplicationSecurityChainIsPresentWhileHealthAndErrorDetailsStayActive() {
         var wildcardEnv = env("management.endpoints.web.exposure.include", "*")
                 .withProperty("management.endpoint.heapdump.access", "read-only")
                 .withProperty("management.endpoint.shutdown.access", "unrestricted")
+                .withProperty("management.endpoint.env.show-values", "always")
+                .withProperty("management.endpoint.configprops.show-values", "always")
                 .withProperty("management.endpoint.health.show-details", "always")
                 .withProperty("spring.web.error.include-stacktrace", "always");
         Map<Fact, Object> evidence = new java.util.HashMap<>(ENDPOINT_EVIDENCE);
         evidence.put(BOOT_ERROR_HANDLING, true);
+
+        var unsecured = context(wildcardEnv, evidence).build();
+        assertThat(new ActuatorShowValuesAlwaysRule().evaluate(unsecured).violationCount())
+                .isEqualTo(3);
 
         var secured = context(wildcardEnv, evidence)
                 .applicationSecurityChainPresent(true)
@@ -1041,20 +1205,30 @@ class SpringRulesTests {
             assertThat(result.status()).as(result.id()).isEqualTo("SKIPPED");
             assertThat(result.sampleViolations()).containsExactly(ActuatorExposure.DEFERRED_TO_SECURITY_ADVISOR);
         }
-        assertThat(new ActuatorShowValuesAlwaysRule().evaluate(secured).status())
-                .isEqualTo("VIOLATION");
+        var securedShowValues = new ActuatorShowValuesAlwaysRule().evaluate(secured);
+        assertThat(securedShowValues.status()).isEqualTo("VIOLATION");
+        assertThat(securedShowValues.violationCount()).isOne();
+        assertThat(securedShowValues.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("management.endpoint.health.show-details=always")
+                .doesNotContain("env", "configprops");
         assertThat(new ErrorDetailsExposedRule().evaluate(secured).status()).isEqualTo("VIOLATION");
         assertThat(secured.observations().evaluation().evidence(List.of()).coverageComplete())
                 .isTrue();
 
-        var explicitSensitiveEnv = env("management.endpoints.web.exposure.include", "env,configprops");
+        var envAndConfigPropsOnly = env("management.endpoints.web.exposure.include", "env,configprops")
+                .withProperty("management.endpoint.env.show-values", "always")
+                .withProperty("management.endpoint.configprops.show-values", "always");
         Map<Fact, Object> factSecuredEvidence = new java.util.HashMap<>(ENDPOINT_EVIDENCE);
         factSecuredEvidence.put(APPLICATION_SECURITY_CHAIN, true);
-        var factSecured = context(explicitSensitiveEnv, factSecuredEvidence).build();
+        var factSecured = context(envAndConfigPropsOnly, factSecuredEvidence).build();
         assertThat(new SensitiveActuatorEndpointsExposedRule()
                         .evaluate(factSecured)
                         .status())
                 .isEqualTo("SKIPPED");
+        assertThat(new ActuatorShowValuesAlwaysRule().evaluate(factSecured).status())
+                .isEqualTo("PASS");
         assertThat(factSecured.observations().evaluation().evidence(List.of()).coverageComplete())
                 .isTrue();
     }
@@ -1312,5 +1486,70 @@ class SpringRulesTests {
         MockEnvironment invalidDuration =
                 env("spring.task.execution.shutdown.await-termination-period", "not-a-duration");
         assertThat(evaluate(rule, invalidDuration, Map.of()).status()).isEqualTo("ERROR");
+    }
+
+    @Test
+    void hikariVirtualThreadsVersionRuleFlagsPre710UnderVirtualThreadsAndSkipsMissingMetadata() {
+        var rule = new HikariVirtualThreadsVersionRule();
+        assertThat(rule.definition().id()).isEqualTo("SPRING-PERF-012");
+        assertThat(rule.definition().severity()).isEqualTo("MEDIUM");
+
+        MockEnvironment vtEnabled = env("spring.threads.virtual.enabled", "true");
+
+        for (String pre710 : List.of("7.0.2", "7.0.0", "6.3.0")) {
+            var res = rule.evaluate(context(vtEnabled, Map.of(HIKARI_DATASOURCE, true, HIKARI_VERSION, pre710))
+                    .virtualThreadsSupported(true)
+                    .build());
+            assertThat(res.status()).as(pre710).isEqualTo("VIOLATION");
+            assertThat(res.severity()).isEqualTo("MEDIUM");
+            assertThat(res.sampleViolations().get(0))
+                    .contains(pre710, "ConcurrentBag", "Thread.yield()", "HikariCP#2398", "7.1.0+");
+        }
+
+        for (String fixedVersion : List.of("7.1.0", "7.1.0-SNAPSHOT", "7.2.1", "8.0.0")) {
+            var okContext = context(vtEnabled, Map.of(HIKARI_DATASOURCE, true, HIKARI_VERSION, fixedVersion))
+                    .virtualThreadsSupported(true)
+                    .build();
+            assertThat(rule.evaluate(okContext).status()).as(fixedVersion).isEqualTo("PASS");
+            assertThat(SpringScanner.evidence(okContext).coverageComplete()).isTrue();
+            assertThat(SpringScanner.evidence(okContext).usable()).isTrue();
+        }
+
+        // Virtual threads disabled -> PASS even with pre-7.1.0 HikariCP or absent version metadata.
+        var vtDisabled = context(
+                        env("spring.threads.virtual.enabled", "false"),
+                        Map.of(HIKARI_DATASOURCE, true, HIKARI_VERSION, "7.0.2"))
+                .virtualThreadsSupported(true)
+                .build();
+        assertThat(rule.evaluate(vtDisabled).status()).isEqualTo("PASS");
+        assertThat(SpringScanner.evidence(vtDisabled).coverageComplete()).isTrue();
+
+        // No HikariDataSource -> neutral SKIPPED (coverage stays complete).
+        var noHikari = context(vtEnabled, Map.of(HIKARI_DATASOURCE, false))
+                .virtualThreadsSupported(true)
+                .build();
+        assertThat(rule.evaluate(noHikari).status()).isEqualTo("SKIPPED");
+        assertThat(SpringScanner.evidence(noHikari).coverageComplete()).isTrue();
+
+        // Java 17 -> SKIPPED.
+        assertThat(rule.evaluate(context(vtEnabled, Map.of(HIKARI_DATASOURCE, true, HIKARI_VERSION, "7.0.2"))
+                                .virtualThreadsSupported(false)
+                                .build())
+                        .status())
+                .isEqualTo("SKIPPED");
+
+        // Absent or unparseable HikariCP implementation version -> unknown (SKIPPED with limitation).
+        var missingVersion = context(vtEnabled, Map.of(HIKARI_DATASOURCE, true))
+                .virtualThreadsSupported(true)
+                .build();
+        assertThat(rule.evaluate(missingVersion).status()).isEqualTo("SKIPPED");
+        assertThat(SpringScanner.evidence(missingVersion).coverageComplete()).isFalse();
+
+        var unparseableVersion = context(vtEnabled, Map.of(HIKARI_DATASOURCE, true, HIKARI_VERSION, "custom-build"))
+                .virtualThreadsSupported(true)
+                .build();
+        assertThat(rule.evaluate(unparseableVersion).status()).isEqualTo("SKIPPED");
+        assertThat(SpringScanner.evidence(unparseableVersion).coverageComplete())
+                .isFalse();
     }
 }

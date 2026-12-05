@@ -57,6 +57,8 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     private static final Pattern NAMED_TLS_TRUST_ALL = Pattern.compile("^quarkus\\.tls\\.(.+)\\.trust-all$");
     private static final Pattern NAMED_TLS_HOSTNAME_VERIFICATION =
             Pattern.compile("^quarkus\\.tls\\.(.+)\\.hostname-verification-algorithm$");
+    private static final Pattern TLS_CONFIGURATION_NAME =
+            Pattern.compile("^(?:quarkus|mp\\.messaging)\\.(.+)\\.tls-configuration-name$");
     private static final Pattern NAMED_OIDC_TENANT = Pattern.compile(
             "^quarkus\\.oidc\\.([^.]+)\\.(?:auth-server-url|public-key|provider|certificate-chain\\..+)$");
     private static final Pattern NAMED_OIDC_CLIENT = Pattern.compile(
@@ -128,6 +130,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         if (bool("bootui.internal.sec.custom-headers", false)) {
             unknown(
                     "custom response filter ordering",
+                    "QS-HDR-001",
                     "QS-HDR-002",
                     "QS-HDR-003",
                     "QS-HDR-004",
@@ -213,7 +216,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 || oidcTenants.stream()
                         .filter(this::isWebOidcTenant)
                         .allMatch(prefix -> bool(prefix + ".authentication.cookie-force-secure", false));
-        boolean tlsTrustAll = bool("quarkus.tls.trust-all", false) || namedTlsBucketTrustAll();
+        Set<String> referencedTlsBuckets = referencedTlsBuckets();
+        List<String> tlsTrustAllDeclarations = tlsTrustAllDeclarations(referencedTlsBuckets);
+        boolean tlsTrustAll = !tlsTrustAllDeclarations.isEmpty();
         String corsMethods = csv("quarkus.http.cors.methods", null);
         String corsHeaders = csv("quarkus.http.cors.headers", null);
         String frameValue = header("X-Frame-Options", "QS-HDR-005");
@@ -260,6 +265,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             failed("quarkus.http.auth.form.cookie-same-site");
         }
         boolean formCookieSameSiteNone = "none".equalsIgnoreCase(sameSite);
+        boolean formCookieSameSiteLax = "lax".equalsIgnoreCase(sameSite);
         boolean formSessionTimeoutExcessive = formSessionTimeoutExcessive();
         boolean oidcHasClientSecret = !oidcWebApp
                 || oidcTenants.stream().filter(this::isWebOidcTenant).allMatch(this::oidcTenantHasClientSecret);
@@ -298,19 +304,26 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 .filter(this::isWebOidcTenant)
                 .anyMatch(prefix -> !bool(prefix + ".token-state-manager.encryption-required", true));
         boolean forwardedHeadersTrustAnyProxy = forwardedHeadersTrustAnyProxy();
-        List<String> tlsHostnameVerificationDisabled = tlsHostnameVerificationDisabled();
+        List<String> tlsHostnameVerificationDisabled = tlsHostnameVerificationDisabled(referencedTlsBuckets);
         List<String> insecureOidcClientEndpoints = insecureOidcClientEndpoints();
         List<String> invalidProdPermissionPaths = invalidProdPermissionPaths();
         List<String> ignoredManagementAuthPolicies = ignoredManagementAuthPolicies();
         boolean formSessionEncryptionKeyShort = formSessionEncryptionKeyShort(form);
+        List<String> oidcMissingTokenEncryptionSecrets = oidcMissingTokenEncryptionSecrets(oidcTenants);
 
         List<QuarkusSecurityPermission> permissions = permissions();
         List<String> secrets = suspectedSecrets();
         if (tlsTrustAll) {
             unknownRules.remove("QS-TLS-003");
         }
+        if (!tlsHostnameVerificationDisabled.isEmpty()) {
+            unknownRules.remove("QS-TLS-005");
+        }
         if (oidcIssuerAny) {
             unknownRules.remove("QS-OIDC-004");
+        }
+        if (!oidcMissingTokenEncryptionSecrets.isEmpty()) {
+            unknownRules.remove("QS-OIDC-007");
         }
         if (insecureIdentityProviderUrl) {
             unknownRules.remove("QS-TLS-004");
@@ -400,6 +413,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 invalidProdPermissionPaths,
                 ignoredManagementAuthPolicies,
                 formSessionEncryptionKeyShort,
+                formCookieSameSiteLax,
+                tlsTrustAllDeclarations,
+                oidcMissingTokenEncryptionSecrets,
                 new QuarkusSecurityEvidence(
                         unknownRules,
                         violationOnlyRules,
@@ -491,17 +507,73 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
     }
 
     private boolean oidcTenantHasClientSecret(String prefix) {
+        return oidcTenantHasSymmetricSecret(prefix) || oidcTenantHasJwtAssertionCredentials(prefix);
+    }
+
+    private boolean oidcTenantHasSymmetricSecret(String prefix) {
         return declared(prefix + ".credentials.secret")
                 || declared(prefix + ".credentials.client-secret.value")
                 || declared(prefix + ".credentials.client-secret.provider.key")
                 || declared(prefix + ".credentials.client-secret.provider.name")
                 || declared(prefix + ".credentials.jwt.secret")
                 || declared(prefix + ".credentials.jwt.secret-provider.key")
-                || declared(prefix + ".credentials.jwt.key")
+                || declared(prefix + ".credentials.jwt.secret-provider.name");
+    }
+
+    private boolean oidcTenantHasJwtAssertionCredentials(String prefix) {
+        return declared(prefix + ".credentials.jwt.key")
                 || declared(prefix + ".credentials.jwt.key-file")
                 || declared(prefix + ".credentials.jwt.key-store-file")
                 || declared(prefix + ".credentials.jwt.source")
+                || declared(prefix + ".credentials.jwt.token-path")
                 || "apple".equals(str(prefix + ".provider", ""));
+    }
+
+    private boolean oidcTenantHasMtlsCredentials(String prefix) {
+        String selectedBucket = str(prefix + ".tls.tls-configuration-name", null);
+        if (nonBlank(selectedBucket)) {
+            return tlsBucketHasKeyStore("quarkus.tls." + unquoteKeySegment(selectedBucket) + ".key-store.", false);
+        }
+        return false;
+    }
+
+    private boolean oidcTenantCodeFlowEndpointsActive(String prefix) {
+        if ((has(prefix + ".auth-server-url") || has(prefix + ".provider"))
+                && bool(prefix + ".discovery-enabled", true)) {
+            return true;
+        }
+        return has(prefix + ".authorization-path") && has(prefix + ".token-path");
+    }
+
+    private List<String> oidcMissingTokenEncryptionSecrets(Set<String> oidcTenants) {
+        Set<String> findings = new java.util.TreeSet<>();
+        for (String prefix : oidcTenants) {
+            if (!isWebOidcTenant(prefix) || !bool(prefix + ".token-state-manager.encryption-required", true)) {
+                continue;
+            }
+            if (declared(prefix + ".token-state-manager.encryption-secret") || oidcTenantHasSymmetricSecret(prefix)) {
+                continue;
+            }
+            if (!oidcTenantHasJwtAssertionCredentials(prefix)
+                    && !oidcTenantHasMtlsCredentials(prefix)
+                    && !oidcTenantCodeFlowEndpointsActive(prefix)) {
+                continue;
+            }
+            if (!credentialMetadataComplete || devServicesCredentialTenants.contains(prefix)) {
+                unknown("client authentication metadata is incomplete", "QS-OIDC-007");
+                continue;
+            }
+            findings.add(oidcTenantLabel(prefix) + ".token-state-manager.encryption-secret absent");
+        }
+        return List.copyOf(findings);
+    }
+
+    private static String oidcTenantLabel(String prefix) {
+        if ("quarkus.oidc".equals(prefix)) {
+            return prefix;
+        }
+        String tenantId = prefix.substring("quarkus.oidc.".length());
+        return tenantId.length() <= 64 && tenantId.matches("[A-Za-z0-9_-]+") ? prefix : "quarkus.oidc.<named>";
     }
 
     private boolean httpServerTlsConfigured() {
@@ -520,10 +592,10 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         String keyStorePrefix = selectedBucket == null || selectedBucket.isBlank()
                 ? "quarkus.tls.key-store."
                 : "quarkus.tls." + selectedBucket + ".key-store.";
-        return tlsBucketHasKeyStore(keyStorePrefix);
+        return tlsBucketHasKeyStore(keyStorePrefix, true);
     }
 
-    private boolean tlsBucketHasKeyStore(String keyStorePrefix) {
+    private boolean tlsBucketHasKeyStore(String keyStorePrefix, boolean reportIncompleteListenerMaterial) {
         if (has(keyStorePrefix + "p12.path") || has(keyStorePrefix + "jks.path")) {
             return true;
         }
@@ -547,34 +619,136 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             }
             incompleteMaterial = true;
         }
-        if (incompleteMaterial) {
+        if (incompleteMaterial && reportIncompleteListenerMaterial) {
             unknown("incomplete TLS registry material", "QS-HDR-003");
         }
         return false;
     }
 
-    /** Raw-scans for any named TLS registry bucket ({@code quarkus.tls.<name>.trust-all}) set to {@code true}. */
-    private boolean namedTlsBucketTrustAll() {
+    private Set<String> referencedTlsBuckets() {
+        Set<String> buckets = new LinkedHashSet<>();
         for (String name : names) {
-            if (NAMED_TLS_TRUST_ALL.matcher(name).matches() && bool(name, false)) {
-                return true;
+            var matcher = TLS_CONFIGURATION_NAME.matcher(name);
+            if (!matcher.matches() || !isTlsSelectorActive(name)) {
+                continue;
+            }
+            String runtime = str(name, null);
+            if (nonBlank(runtime)) {
+                buckets.add(unquoteKeySegment(runtime));
+            }
+            String prod = literalPropertyValue("%prod." + name);
+            if (nonBlank(prod)) {
+                buckets.add(unquoteKeySegment(prod));
             }
         }
-        return false;
+        return buckets;
     }
 
-    private List<String> tlsHostnameVerificationDisabled() {
-        Set<String> disabled = new LinkedHashSet<>();
+    private boolean isTlsSelectorActive(String selectorKey) {
+        if (selectorKey.startsWith("quarkus.oidc.")) {
+            if ((isConfigured("bootui.internal.sec.oidc-present") && !bool("bootui.internal.sec.oidc-present", true))
+                    || !bool("quarkus.oidc.enabled", true)) {
+                return false;
+            }
+            if ("quarkus.oidc.tls.tls-configuration-name".equals(selectorKey)) {
+                return bool("quarkus.oidc.tenant-enabled", true);
+            }
+            String suffix = selectorKey.substring("quarkus.oidc.".length());
+            int dot = suffix.indexOf(".tls.tls-configuration-name");
+            if (dot > 0) {
+                String tenant = suffix.substring(0, dot);
+                return bool("quarkus.oidc." + tenant + ".tenant-enabled", true);
+            }
+            return true;
+        }
+        if (selectorKey.startsWith("quarkus.oidc-client.")) {
+            if ((isConfigured("bootui.internal.sec.oidc-client-present")
+                            && !bool("bootui.internal.sec.oidc-client-present", true))
+                    || !bool("quarkus.oidc-client.enabled", true)) {
+                return false;
+            }
+            if ("quarkus.oidc-client.tls.tls-configuration-name".equals(selectorKey)) {
+                return bool("quarkus.oidc-client.client-enabled", true);
+            }
+            String suffix = selectorKey.substring("quarkus.oidc-client.".length());
+            int dot = suffix.indexOf(".tls.tls-configuration-name");
+            if (dot > 0) {
+                String client = suffix.substring(0, dot);
+                return bool("quarkus.oidc-client." + client + ".client-enabled", true);
+            }
+            return true;
+        }
+        if ("quarkus.management.tls-configuration-name".equals(selectorKey)) {
+            return !isConfigured("quarkus.management.enabled")
+                    || bool("quarkus.management.enabled", false)
+                    || prodAwareBoolean("quarkus.management.enabled");
+        }
+        return true;
+    }
+
+    private static String unquoteKeySegment(String segment) {
+        if (segment == null) {
+            return "";
+        }
+        String trimmed = segment.trim();
+        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    private static String tlsBucketLabel(String bucket) {
+        return bucket != null && !bucket.isEmpty() && bucket.length() <= 96 && bucket.matches("[A-Za-z0-9_.-]+")
+                ? bucket
+                : "<named>";
+    }
+
+    /** Collects default and named TLS registry buckets ({@code quarkus.tls[.<name>].trust-all=true}). */
+    private List<String> tlsTrustAllDeclarations(Set<String> referencedTlsBuckets) {
+        Set<String> declarations = new LinkedHashSet<>();
+        if (bool("quarkus.tls.trust-all", false)) {
+            declarations.add("quarkus.tls.trust-all=true (default TLS registry bucket)");
+        }
+        Set<String> activeNamed = new java.util.TreeSet<>();
+        Set<String> unreferencedNamed = new java.util.TreeSet<>();
+        for (String name : names) {
+            var matcher = NAMED_TLS_TRUST_ALL.matcher(name);
+            if (matcher.matches() && bool(name, false)) {
+                String bucket = unquoteKeySegment(matcher.group(1));
+                String prefix = "quarkus.tls." + tlsBucketLabel(bucket) + ".trust-all=true";
+                if (referencedTlsBuckets.contains(bucket)) {
+                    activeNamed.add(prefix + " (referenced by tls-configuration-name)");
+                } else {
+                    unreferencedNamed.add(prefix + QuarkusSecuritySnapshot.UNREFERENCED_TLS_BUCKET_SUFFIX);
+                }
+            }
+        }
+        declarations.addAll(activeNamed);
+        declarations.addAll(unreferencedNamed);
+        return List.copyOf(declarations);
+    }
+
+    private List<String> tlsHostnameVerificationDisabled(Set<String> referencedTlsBuckets) {
+        Set<String> active = new java.util.TreeSet<>();
+        Set<String> unreferencedNamed = new java.util.TreeSet<>();
         if ("none".equalsIgnoreCase(str("quarkus.tls.hostname-verification-algorithm", ""))) {
-            disabled.add("default TLS registry bucket");
+            active.add("default TLS registry bucket");
         }
         for (String name : names) {
             var matcher = NAMED_TLS_HOSTNAME_VERIFICATION.matcher(name);
             if (matcher.matches() && "none".equalsIgnoreCase(str(name, ""))) {
-                disabled.add("named TLS registry declaration");
+                String bucket = unquoteKeySegment(matcher.group(1));
+                String prefix = "quarkus.tls." + tlsBucketLabel(bucket) + ".hostname-verification-algorithm=NONE";
+                if (referencedTlsBuckets.contains(bucket)) {
+                    active.add(prefix + " (referenced by tls-configuration-name)");
+                } else {
+                    unreferencedNamed.add(prefix + QuarkusSecuritySnapshot.UNREFERENCED_TLS_BUCKET_SUFFIX);
+                }
             }
         }
-        return disabled.stream().sorted().toList();
+        List<String> combined = new ArrayList<>(active);
+        combined.addAll(unreferencedNamed);
+        return List.copyOf(combined);
     }
 
     /**
@@ -653,7 +827,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
             declarations.putIfAbsent(key, label);
         }
         boolean registryOwnsListener =
-                has("quarkus.http.tls-configuration-name") || tlsBucketHasKeyStore("quarkus.tls.key-store.");
+                has("quarkus.http.tls-configuration-name") || tlsBucketHasKeyStore("quarkus.tls.key-store.", false);
         Set<String> legacy = new java.util.TreeSet<>();
         declarations.forEach((key, label) -> {
             if (key.startsWith("quarkus.http.") && registryOwnsListener) {
@@ -1289,6 +1463,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                                     "QS-OIDC-003",
                                     "QS-OIDC-004",
                                     "QS-OIDC-005",
+                                    "QS-OIDC-007",
                                     "QS-TLS-004");
                         }
                         continue;
@@ -1346,6 +1521,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                                     .replaceFirst("\\.client\\.id$", ".client-id")
                                     .replaceFirst("\\.client\\.enabled$", ".client-enabled")
                                     .replaceFirst("\\.tls\\.tls\\.configuration\\.name$", ".tls.tls-configuration-name")
+                                    .replaceFirst("\\.tls\\.configuration\\.name$", ".tls-configuration-name")
                                     .replaceFirst("\\.public\\.key$", ".public-key")
                                     .replaceFirst("\\.certificate\\.chain\\.", ".certificate-chain."));
                         }
@@ -1496,7 +1672,13 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         }
         // A declared type that cannot be read, such as one derived from Dev Services, is not the service default.
         if (failedKeys.contains(key)) {
-            unknown("unreadable OIDC application type", "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-005");
+            unknown(
+                    "unreadable OIDC application type",
+                    "QS-OIDC-001",
+                    "QS-OIDC-002",
+                    "QS-OIDC-003",
+                    "QS-OIDC-005",
+                    "QS-OIDC-007");
             return "";
         }
         // KnownOidcProviders builds web-app presets. Unknown presets are never executed here.
@@ -1520,7 +1702,7 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                     .contains(provider)) {
                 return "web-app";
             }
-            unknown("unsupported OIDC provider preset", "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003");
+            unknown("unsupported OIDC provider preset", "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-007");
             return "";
         }
         return "service";
@@ -1648,13 +1830,20 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
                 return new String[] {"QS-OIDC-002"};
             }
             if (key.contains("pkce") || key.contains("credentials")) {
-                return new String[] {"QS-OIDC-003"};
+                return new String[] {"QS-OIDC-003", "QS-OIDC-007"};
             }
             if (key.contains("token-state-manager")) {
-                return new String[] {"QS-OIDC-005"};
+                return new String[] {"QS-OIDC-005", "QS-OIDC-007"};
             }
             return new String[] {
-                "QS-AUTH-001", "QS-OIDC-001", "QS-OIDC-002", "QS-OIDC-003", "QS-OIDC-004", "QS-DEV-001", "QS-TLS-004"
+                "QS-AUTH-001",
+                "QS-OIDC-001",
+                "QS-OIDC-002",
+                "QS-OIDC-003",
+                "QS-OIDC-004",
+                "QS-OIDC-007",
+                "QS-DEV-001",
+                "QS-TLS-004"
             };
         }
         if (key.contains("jwt")) {
@@ -1668,6 +1857,9 @@ public class QuarkusSecuritySnapshotProviderImpl implements QuarkusSecuritySnaps
         }
         if (key.contains("timeout")) {
             return new String[] {"QS-SESSION-003"};
+        }
+        if (key.contains("cookie-same-site")) {
+            return new String[] {"QS-SESSION-002", "QS-AUTH-003"};
         }
         if (key.contains("cookie")) {
             return new String[] {"QS-SESSION-001", "QS-SESSION-002"};

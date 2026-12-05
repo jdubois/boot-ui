@@ -1,9 +1,11 @@
 package io.github.jdubois.bootui.autoconfigure.reactive;
 
+import io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.boot.SpringBootVersion;
 import org.springframework.http.server.reactive.AbstractServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
@@ -32,15 +34,20 @@ public final class ReactivePeerAddress {
         }
         if (nativeForwarding) {
             if (WARNED.compareAndSet(false, true)) {
-                org.slf4j.LoggerFactory.getLogger(ReactivePeerAddress.class)
-                        .warn("BootUI cannot establish the raw socket peer with native forwarded-header processing; "
-                                + "access is denied. Use Reactor Netty or server.forward-headers-strategy=FRAMEWORK.");
+                LOG.warn(warningMessage(SpringBootVersion.getVersion()));
             }
             return null;
         }
         InetSocketAddress remote = current.getRemoteAddress();
         InetAddress address = remote == null ? null : remote.getAddress();
         return address == null ? null : address.getHostAddress();
+    }
+
+    static String warningMessage(String bootVersion) {
+        return "BootUI cannot establish the raw socket peer with native forwarded-header processing; "
+                + "access is denied. Use Reactor Netty or "
+                + NativeForwarding.frameworkStrategySetting(bootVersion)
+                + ".";
     }
 
     public static String hostAuthority(ServerHttpRequest request) {

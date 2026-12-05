@@ -27,6 +27,7 @@ final class QuarkusAppChecks {
             "QA-PROD-001",
             "QA-PROF-001",
             "QA-DB-001",
+            "QA-DB-002",
             "QA-WEB-002");
     private static final String GUIDE = "https://quarkus.io/guides/";
     private static final int MAX_SAMPLES = 20;
@@ -67,10 +68,10 @@ final class QuarkusAppChecks {
                     "MEDIUM",
                     "Resolved normal-scoped beans (application, request, session or custom normal scope) declare"
                             + " non-static public fields. CDI treats this as a definition error that ArC does not enforce."
-                            + " Injected references are one shared client proxy with its own copy of each field, so"
-                            + " direct field access through them does not reach the current contextual instance and,"
-                            + " for request or session scope, can expose writes across requests. Field accesses"
-                            + " have not been observed.",
+                            + " Injected references are one shared client proxy with its own copy of each field, so direct"
+                            + " field access through them does not reach the current contextual instance and, for request"
+                            + " or session scope, can expose writes across requests. Field accesses have not been"
+                            + " observed.",
                     "Make the field private and access the state through methods of the bean, which the client proxy"
                             + " delegates to the current contextual instance. Package-private visibility alone still"
                             + " permits direct proxy-field access from the same package.",
@@ -133,7 +134,8 @@ final class QuarkusAppChecks {
                     "Configuration",
                     "MEDIUM",
                     "Observed production configuration enables SQL logging. SQL literals can contain application data;"
-                            + " this does not establish that bind-parameter logging is enabled or prove a deployed setting.",
+                            + " this does not establish that bind-parameter logging is enabled or prove a deployed"
+                            + " setting.",
                     "Review whether SQL logging is appropriate for production and its log handling requirements.",
                     "hibernate-orm",
                     Set.of("true", "false"),
@@ -143,8 +145,8 @@ final class QuarkusAppChecks {
                     "Verbose root logging in observed production configuration",
                     "Configuration",
                     "MEDIUM",
-                    "Observed production configuration selects verbose root logging. This increases verbosity;"
-                            + " it does not prove a leak, measured overhead, or a future deployment's effective setting.",
+                    "Observed production configuration selects verbose root logging. This increases verbosity; it does"
+                            + " not prove a leak, measured overhead, or a future deployment's effective setting.",
                     "Review the root logging level for the intended production workload and log handling policy.",
                     "logging",
                     Set.of("verbose", "normal"),
@@ -172,11 +174,12 @@ final class QuarkusAppChecks {
                     "A visible production declaration enables Hibernate ORM bind-parameter logging, which can write"
                             + " every bound value, including personal data, credentials or tokens, to the logs. ORM flags"
                             + " and category minimum levels are build-time settings; the category level is"
-                            + " runtime-overridable. These declarations do not prove a future deployment's effective logging"
-                            + " or that any data was emitted or exposed.",
-                    "Remove the production declaration of quarkus.hibernate-orm.log.bind-parameters (and the deprecated"
-                            + " log.bind-param); for explicit category logging, restrict the org.hibernate.orm.jdbc.bind"
-                            + " level or minimum. Enable bind logging only temporarily outside production.",
+                            + " runtime-overridable. These declarations do not prove a future deployment's effective"
+                            + " logging or that any data was emitted or exposed.",
+                    "Remove the production declaration of quarkus.hibernate-orm.log.bind-parameters (and the"
+                            + " deprecated log.bind-param); for explicit category logging, restrict the"
+                            + " org.hibernate.orm.jdbc.bind level or minimum. Enable bind logging only temporarily outside"
+                            + " production.",
                     "hibernate-orm#quarkus-hibernate-orm_quarkus-hibernate-orm-log-bind-parameters",
                     Set.of("true", "false"),
                     Set.of("true")),
@@ -185,14 +188,20 @@ final class QuarkusAppChecks {
                     "Deprecated Quarkus 3.x configuration property",
                     "Configuration",
                     "LOW",
-                    "An observed nonblank configuration declaration uses a deprecated Quarkus 3.x property name across"
-                            + " Vert.x worker pool, Hibernate ORM, core logging, SmallRye Health/OpenAPI/Swagger UI,"
-                            + " OIDC proxy, or REST Client proxy configuration.",
-                    "Migrate each deprecated property to its current Quarkus 3.x replacement (such as"
-                            + " quarkus.thread-pool.max-threads, quarkus.hibernate-orm.fetch.batch-size /"
-                            + " fetch.max-depth / validation.mode / quote-identifiers.strategy /"
-                            + " log.bind-parameters, *.enabled, or named quarkus.proxy.* configurations) and remove"
-                            + " the legacy declaration.",
+                    "An observed nonblank configuration declaration uses a deprecated or legacy Quarkus 3.x property"
+                            + " name across Vert.x worker pool, HTTP/HTTPS server, Agroal JDBC datasource, Hibernate"
+                            + " ORM, core logging, SmallRye Health/OpenAPI/Swagger UI, OIDC / OIDC Client TLS,"
+                            + " authentication or proxy, or REST Client proxy configuration.",
+                    "Migrate each deprecated property to its current Quarkus replacement (such as"
+                            + " quarkus.thread-pool.max-threads, quarkus.http.cors.enabled, quarkus.http.ssl-port,"
+                            + " quarkus.http.ssl.certificate.key-store-alias,"
+                            + " quarkus.datasource.[<ds>.]jdbc.metrics.enabled / jdbc.telemetry,"
+                            + " quarkus.hibernate-orm.[<unit>.]fetch.batch-size / fetch.max-depth /"
+                            + " validation.mode / quote-identifiers.strategy / log.bind-parameters (or"
+                            + " schema-management.init-script / data-management.init-script ahead of Quarkus 4.0),"
+                            + " *.enabled, quarkus.oidc.authentication.state-secret, tls-configuration-name with"
+                            + " quarkus.tls.<name>.*, or named quarkus.proxy.* configurations) and remove the legacy"
+                            + " declaration.",
                     "config-reference",
                     Set.of("deprecated", "clean"),
                     Set.of("deprecated")),
@@ -233,29 +242,13 @@ final class QuarkusAppChecks {
                     "In-memory storage in observed production configuration",
                     "Production",
                     "MEDIUM",
-                    "An allowlisted in-memory JDBC URL form was observed in production configuration."
-                            + " Transient storage may be intentional; database kind alone does not prove volatile storage,"
-                            + " and network-accessible in-memory databases may be shared.",
+                    "An allowlisted in-memory JDBC URL form was observed in production configuration. Transient"
+                            + " storage may be intentional; database kind alone does not prove volatile storage, and"
+                            + " network-accessible in-memory databases may be shared.",
                     "Confirm that transient storage matches the intended durability requirements.",
                     "datasource",
                     Set.of("in-memory", "persistent-or-unclassified"),
                     Set.of("in-memory")),
-            new Check(
-                    "QA-DB-002",
-                    "Agroal connection pooling or background validation is disabled",
-                    "Production",
-                    "MEDIUM",
-                    "An observed Agroal JDBC datasource disables connection pooling"
-                            + " (quarkus.datasource.[<ds>.]jdbc.pooling-enabled=false), opening and closing a physical"
-                            + " connection per operation, or disables background connection validation"
-                            + " (background-validation-interval=0) without enabling borrow or idle validation"
-                            + " (validate-on-borrow=true or a positive foreground-validation-interval).",
-                    "Keep quarkus.datasource.[<ds>.]jdbc.pooling-enabled=true and configure a positive"
-                            + " background-validation-interval (the Quarkus default is 2M) or"
-                            + " foreground-validation-interval so stale connections are evicted.",
-                    "datasource",
-                    Set.of("pooling-disabled", "validation-disabled", "enabled"),
-                    Set.of("pooling-disabled", "validation-disabled")),
             new Check(
                     "QA-WEB-001",
                     "Application-server compression is disabled",
@@ -275,9 +268,10 @@ final class QuarkusAppChecks {
                     "Web",
                     "MEDIUM",
                     "An effective connect or read timer is explicitly zero for an observed registered REST client."
-                            + " That timer is disabled; other application deadlines and custom transports are not assessed.",
-                    "Use a positive finite timer appropriate for the remote service, or restore the standard"
-                            + " Quarkus defaults (15s connect / 30s read). Long finite timers are not inherently invalid.",
+                            + " That timer is disabled; other application deadlines and custom transports are not"
+                            + " assessed.",
+                    "Use a positive finite timer appropriate for the remote service, or restore the standard Quarkus"
+                            + " defaults (15s connect / 30s read). Long finite timers are not inherently invalid.",
                     "rest-client",
                     Set.of("connect-zero", "read-zero", "positive"),
                     Set.of("connect-zero", "read-zero")),
@@ -380,7 +374,26 @@ final class QuarkusAppChecks {
                             + " quarkus.thread-pool.shutdown-timeout.",
                     "all-config#quarkus-core_quarkus-thread-pool",
                     Set.of("core-exceeds-max", "max-non-positive", "interrupt-not-before-timeout", "valid"),
-                    Set.of("core-exceeds-max", "max-non-positive", "interrupt-not-before-timeout")));
+                    Set.of("core-exceeds-max", "max-non-positive", "interrupt-not-before-timeout")),
+            new Check(
+                    "QA-PERF-006",
+                    "@Transactional reactive REST endpoint dispatched on the event loop",
+                    "Performance",
+                    "HIGH",
+                    "A registered Quarkus REST endpoint returning a reactive or asynchronous type (Uni, Multi,"
+                            + " CompletionStage, CompletableFuture or Publisher) is annotated with"
+                            + " @jakarta.transaction.Transactional while resolved as non-blocking on the Vert.x I/O"
+                            + " event loop in an application with imperative Hibernate ORM or Agroal JDBC persistence."
+                            + " Starting in Quarkus 3.35, @Transactional no longer implies @Blocking on Quarkus REST"
+                            + " endpoints, so synchronous JTA transaction boundaries and JDBC operations execute on"
+                            + " the event loop or detach from the thread-bound transaction across reactive stages.",
+                    "Return a synchronous type or annotate the endpoint with @io.smallrye.common.annotation.Blocking"
+                            + " (or @RunOnVirtualThread with a synchronous return type) when using imperative"
+                            + " @jakarta.transaction.Transactional persistence, or migrate reactive persistence"
+                            + " pipelines away from thread-bound JTA @Transactional.",
+                    "rest",
+                    Set.of(),
+                    Set.of()));
 
     private QuarkusAppChecks() {}
 
@@ -451,8 +464,6 @@ final class QuarkusAppChecks {
                 }
                 if (snapshot != null && metadata != null && metadata.available()) {
                     if (check.id().equals("QA-CFG-004") && metadata.hibernateOrmSupported()) {
-                        applicableObservation = true;
-                    } else if (check.id().equals("QA-DB-002") && metadata.jdbcDatasourceSupported()) {
                         applicableObservation = true;
                     } else if (check.id().equals("QA-WEB-003")
                             && metadata.restClientSupported()
@@ -525,6 +536,14 @@ final class QuarkusAppChecks {
                             applicableObservation = metadata.endpointCount() > 0
                                     || !metadata.virtualThreadMethods().isEmpty()
                                     || !metadata.reactiveVirtualThreadMethods().isEmpty();
+                        }
+                        case "QA-PERF-006" -> {
+                            if (metadata.hibernateOrmSupported() || metadata.jdbcDatasourceSupported()) {
+                                samples.addAll(metadata.transactionalEventLoopMethods());
+                                applicableObservation = metadata.endpointCount() > 0
+                                        || !metadata.transactionalEventLoopMethods()
+                                                .isEmpty();
+                            }
                         }
                         case "QA-CDI-005" -> {
                             samples.addAll(metadata.unproxyableNormalScopedBeans());

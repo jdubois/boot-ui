@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringBootVersion;
 
 /** Socket provenance shared by guard, authentication and request-id admission. */
 public final class ServletPeerAddress {
@@ -28,13 +29,18 @@ public final class ServletPeerAddress {
         }
         if (nativeForwarding) {
             if (warned.compareAndSet(false, true)) {
-                LOG.warn(
-                        "BootUI cannot establish the raw socket peer with native forwarded-header processing; "
-                                + "access is denied. Use a supported raw-peer server binding or server.forward-headers-strategy=FRAMEWORK.");
+                LOG.warn(warningMessage(SpringBootVersion.getVersion()));
             }
             return null;
         }
         return current.getRemoteAddr();
+    }
+
+    static String warningMessage(String bootVersion) {
+        return "BootUI cannot establish the raw socket peer with native forwarded-header processing; "
+                + "access is denied. Use a supported raw-peer server binding or "
+                + NativeForwarding.frameworkStrategySetting(bootVersion)
+                + ".";
     }
 
     public static HttpServletRequest rawRequest(HttpServletRequest request) {

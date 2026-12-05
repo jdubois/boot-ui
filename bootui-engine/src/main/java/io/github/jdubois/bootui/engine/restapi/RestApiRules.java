@@ -135,6 +135,7 @@ final class RestApiRuleHelp {
             "https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/";
     static final String DEPRECATION_DOCS = "https://www.rfc-editor.org/rfc/rfc9745.html";
     static final String RETRY_AFTER_DOCS = "https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3";
+    static final String QUERY_METHOD_DOCS = "https://www.rfc-editor.org/rfc/rfc10008.html";
 
     private static final Pattern VERSION_SEGMENT = Pattern.compile("v\\d+", Pattern.CASE_INSENSITIVE);
     private static final Pattern PATH_VARIABLE_REGEX_TOKEN = Pattern.compile("\\{[^}/:]+:([^}]+)\\}");
@@ -735,28 +736,6 @@ final class StateChangingHandlersNotOnGetRule extends AbstractRestApiRule {
     }
 }
 
-final class PreferClassLevelBasePathRule extends AbstractRestApiRule {
-    PreferClassLevelBasePathRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-MAP-004",
-                "Prefer a class-level base path",
-                RestApiCategory.ROUTING,
-                "LOW",
-                "Retired heuristic: repeating a leading path segment across methods is a code-layout preference"
-                        + " that does not affect the HTTP contract.",
-                "Choose class-level or method-level path declarations by project convention.",
-                RestApiRuleHelp.REQUEST_MAPPING_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: class-level base paths are a code-layout preference, not an HTTP contract"
-                        + " requirement.");
-    }
-}
-
 final class ConsistentPathStyleRule extends AbstractRestApiRule {
     ConsistentPathStyleRule() {
         super(new RestApiRuleDefinition(
@@ -935,29 +914,6 @@ final class ResourcePathsAreNounsRule extends AbstractRestApiRule {
     }
 }
 
-final class CollectionsUsePluralNounsRule extends AbstractRestApiRule {
-    CollectionsUsePluralNounsRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-NAME-002",
-                "Consider plural collection names",
-                RestApiCategory.NAMING,
-                "INFO",
-                "Retired heuristic: an English-language suffix check on the last path segment cannot distinguish"
-                        + " resource collections from sub-resource filters, streams, version segments, or"
-                        + " uncountable nouns.",
-                "Choose collection and sub-resource path names according to the API's domain vocabulary.",
-                RestApiRuleHelp.RESOURCES_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: English plural-suffix heuristics cannot establish resource cardinality or"
-                        + " naming defects.");
-    }
-}
-
 final class PathSegmentsAreKebabCaseRule extends AbstractRestApiRule {
     PathSegmentsAreKebabCaseRule() {
         super(new RestApiRuleDefinition(
@@ -1088,25 +1044,6 @@ final class NoUntypedResponseEntityRule extends AbstractRestApiRule {
     }
 }
 
-final class ReadEndpointsReturnRepresentationRule extends AbstractRestApiRule {
-    ReadEndpointsReturnRepresentationRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-RESP-004",
-                "Consider structured read representations",
-                RestApiCategory.RESPONSES,
-                "INFO",
-                "Retired heuristic: scalar GET responses are valid RFC 9110 representations.",
-                "Use scalar or structured representations according to the endpoint's contract.",
-                RestApiRuleHelp.REPRESENTATIONS_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(), "Retired heuristic: scalar GET responses are valid HTTP representations.");
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Input validation & binding — RAPI-VALID
 // ---------------------------------------------------------------------------------------------
@@ -1115,28 +1052,42 @@ final class VoidReadEndpointsReturnContentRule extends AbstractRestApiRule {
     VoidReadEndpointsReturnContentRule() {
         super(new RestApiRuleDefinition(
                 "RAPI-RESP-005",
-                "Review default no-body GET declarations",
+                "Review default no-body GET and QUERY declarations",
                 RestApiCategory.RESPONSES,
                 "LOW",
-                "A no-body GET declaration with no explicit status or imperative response argument warrants a"
+                "A no-body GET or QUERY declaration with no explicit status or imperative response argument warrants a"
                         + " representation review. Its actual status and content are not observed.",
-                "Return the resource representation from GET handlers (or use a more precise status when no body is"
-                        + " expected).",
+                "Return the resource representation from GET and QUERY handlers (or use a more precise status when no"
+                        + " body is expected).",
                 RestApiRuleHelp.RETURN_TYPES_DOCS));
     }
 
     @Override
     RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return handlersMatching(
-                context,
-                handler -> handler.httpMethods().contains("GET") && handler.serializesBody(),
-                handler -> handler.httpMethods().contains("GET")
-                        && handler.returnsVoid()
-                        && handler.serializesBody()
-                        && !handler.returnsResponseEntity()
-                        && !handler.hasResponseParam()
-                        && !handler.hasResponseStatus(),
-                "GET declares no body and no explicit status or imperative response argument");
+        AdvisorFindings violations = new AdvisorFindings();
+        for (HandlerMethodModel handler : context.targets(
+                context.handlers(), candidate -> isReadMethod(candidate) && candidate.serializesBody())) {
+            if (isReadMethod(handler)
+                    && handler.returnsVoid()
+                    && handler.serializesBody()
+                    && !handler.returnsResponseEntity()
+                    && !handler.hasResponseParam()
+                    && !handler.hasResponseStatus()) {
+                String verb = handler.httpMethods().contains("QUERY")
+                                && !handler.httpMethods().contains("GET")
+                        ? "QUERY"
+                        : "GET";
+                violations.add(
+                        handler.describe() + " — " + verb
+                                + " declares no body and no explicit status or imperative response argument",
+                        context.location(handler));
+            }
+        }
+        return RestApiRuleSupport.fromViolations(context, definition(), violations);
+    }
+
+    private static boolean isReadMethod(HandlerMethodModel handler) {
+        return handler.httpMethods().contains("GET") || handler.httpMethods().contains("QUERY");
     }
 }
 
@@ -1346,27 +1297,6 @@ final class NoUntypedResponseBodiesRule extends AbstractRestApiRule {
     }
 }
 
-final class DtosAreImmutableRule extends AbstractRestApiRule {
-    DtosAreImmutableRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-DTO-004",
-                "Response DTOs are immutable",
-                RestApiCategory.PAYLOADS,
-                "INFO",
-                "Retired heuristic: public setters on a response type do not change the serialized HTTP contract;"
-                        + " DTO mutability is general code style.",
-                "Choose records or mutable DTOs by code convention; mutability is not a REST contract concern.",
-                RestApiRuleHelp.JAVA_RECORD_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: response DTO setters do not affect the HTTP contract; mutability is code style.");
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Pagination & collections — RAPI-PAGE
 // ---------------------------------------------------------------------------------------------
@@ -1487,14 +1417,15 @@ final class ApiIsVersionedRule extends AbstractRestApiRule {
     ApiIsVersionedRule() {
         super(new RestApiRuleDefinition(
                 "RAPI-VER-001",
-                "Review absent or uneven version signals",
+                "Review uneven version signals",
                 RestApiCategory.VERSIONING,
                 "INFO",
-                "No version signal (no /vN path segment, version header/param, or versioned media type) was found, or"
-                        + " only some handlers are versioned, which makes breaking changes hard to roll out"
-                        + " consistently.",
-                "Review the API's compatibility policy; versioning is optional. If needed, choose a documented"
-                        + " path, header, query or media-type strategy.",
+                "Some body-producing API handlers declare a version signal (/vN path segment, version header/param,"
+                        + " versioned media type, or Spring version condition) while others in the same application"
+                        + " do not. Unversioned APIs that intentionally omit version signals everywhere are not"
+                        + " reported.",
+                "Apply the chosen versioning strategy consistently across API handlers, or remove accidental"
+                        + " partial version markers if the API is intentionally unversioned.",
                 RestApiRuleHelp.API_VERSIONING_DOCS));
     }
 
@@ -1519,15 +1450,8 @@ final class ApiIsVersionedRule extends AbstractRestApiRule {
                 unversioned.add(handler);
             }
         }
-        if (versionable.isEmpty() || unversioned.isEmpty()) {
+        if (versionable.isEmpty() || unversioned.isEmpty() || unversioned.size() == versionable.size()) {
             return RestApiRuleSupport.pass(definition());
-        }
-        if (unversioned.size() == versionable.size()) {
-            return RestApiRuleSupport.fromViolations(
-                    context,
-                    definition(),
-                    List.of("No API version signal (no /vN path, version header/param, or versioned media type) was"
-                            + " detected across " + versionable.size() + " handler(s)."));
         }
         List<String> examples =
                 unversioned.stream().limit(5).map(HandlerMethodModel::describe).toList();
@@ -1537,29 +1461,6 @@ final class ApiIsVersionedRule extends AbstractRestApiRule {
                 List.of("Versioning is applied inconsistently: " + unversioned.size() + " of " + versionable.size()
                         + " API handler(s) have no version signal while others do. Unversioned example(s): "
                         + String.join("; ", examples)));
-    }
-}
-
-final class MutatingEndpointsDeclareMediaTypesRule extends AbstractRestApiRule {
-    MutatingEndpointsDeclareMediaTypesRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-VER-002",
-                "Consider explicit consumes declarations",
-                RestApiCategory.VERSIONING,
-                "INFO",
-                "Retired heuristic: framework message converters and entity readers already constrain readable"
-                        + " media types without an explicit mapping-level consumes attribute.",
-                "Declare consumes only when a handler needs to narrow accepted media types beyond the configured"
-                        + " converters or disambiguate routes.",
-                RestApiRuleHelp.CONSUMES_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: omitting mapping-level consumes on standard JSON endpoints is idiomatic and"
-                        + " still constrained by framework message converters.");
     }
 }
 
@@ -1590,13 +1491,15 @@ final class PatchUsesPatchMediaTypeRule extends AbstractRestApiRule {
     PatchUsesPatchMediaTypeRule() {
         super(new RestApiRuleDefinition(
                 "RAPI-VER-004",
-                "State the PATCH document format",
+                "State the PATCH document format for untyped payloads",
                 RestApiCategory.VERSIONING,
                 "INFO",
-                "A PATCH without a positive concrete consumes declaration leaves the patch format unspecified by"
-                        + " the mapping. RFC 5789 does not mandate JSON or any single patch format.",
-                "Declare and document the accepted patch format: JSON, XML, vendor and binary formats can all be"
-                        + " valid.",
+                "A PATCH handler accepting an untyped or raw payload (String, byte[], Map, Object, or JsonNode/"
+                        + "ObjectNode) without a positive concrete consumes declaration leaves the patch document"
+                        + " format unspecified. Bodyless PATCH handlers and strongly typed DTOs are not reported.",
+                "Declare a concrete consumes media type (such as application/merge-patch+json,"
+                        + " application/json-patch+json, application/json, text/plain, or application/octet-stream)"
+                        + " or bind a strongly typed request DTO.",
                 RestApiRuleHelp.PATCH_DOCS));
     }
 
@@ -1604,13 +1507,16 @@ final class PatchUsesPatchMediaTypeRule extends AbstractRestApiRule {
     RestApiRuleResultDto doEvaluate(RestApiContext context) {
         AdvisorFindings violations = new AdvisorFindings();
         for (HandlerMethodModel handler : context.targets(
-                context.handlers(), candidate -> candidate.httpMethods().contains("PATCH"))) {
-            if (!handler.httpMethods().contains("PATCH")) {
+                context.handlers(),
+                candidate -> candidate.httpMethods().contains("PATCH") && candidate.requestBodyIsUntypedOrRaw())) {
+            if (!handler.httpMethods().contains("PATCH") || !handler.requestBodyIsUntypedOrRaw()) {
                 continue;
             }
             if (handler.effectiveConsumes().stream().noneMatch(PatchUsesPatchMediaTypeRule::isConcreteMediaType)) {
                 violations.add(
-                        handler.describe() + " — PATCH declares no positive concrete consumes media type",
+                        handler.describe()
+                                + " — PATCH accepts an untyped/raw request body without a positive concrete consumes"
+                                + " media type",
                         context.location(handler));
             }
         }
@@ -1676,69 +1582,68 @@ final class CentralizedExceptionHandlingRule extends AbstractRestApiRule {
     }
 }
 
-final class NoBroadThrowsOnHandlersRule extends AbstractRestApiRule {
-    NoBroadThrowsOnHandlersRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-ERR-002",
-                "No broad throws on handlers",
-                RestApiCategory.ERROR_HANDLING,
-                "LOW",
-                "Retired heuristic: a throws clause does not influence Spring or Jakarta REST exception resolution or"
-                        + " the HTTP error contract; broad declarations are general Java style.",
-                "Map failures through exception handlers or mappers; the Java throws clause is not part of the REST"
-                        + " contract.",
-                RestApiRuleHelp.JAVA_THROWS_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: throws clauses do not affect exception resolution or the HTTP contract.");
-    }
-}
-
 final class PreferProblemDetailRule extends AbstractRestApiRule {
     PreferProblemDetailRule() {
         super(new RestApiRuleDefinition(
                 "RAPI-ERR-003",
-                "Consider Spring ProblemDetail convenience types",
+                "Consider RFC 9457 Problem Details error representations",
                 RestApiCategory.ERROR_HANDLING,
                 "INFO",
-                "Spring's ProblemDetail/ErrorResponse types can simplify optional RFC 9457 adoption. A custom error"
-                        + " DTO may already implement that contract; declarations alone do not prove nonconformance.",
-                "Consider Spring ProblemDetail/ErrorResponse if RFC 9457 fits the error policy; custom contracts"
-                        + " remain valid.",
-                RestApiRuleHelp.REST_EXCEPTIONS_DOCS));
+                "Structured error-handler bodies do not declare RFC 9457 Problem Details (Spring ProblemDetail/"
+                        + "ErrorResponse, Quarkus/Jakarta REST HttpProblem/ProblemDetail, or"
+                        + " application/problem+json). Custom error DTOs remain valid; non-body and raw Response"
+                        + " mappers are skipped.",
+                "Consider RFC 9457 Problem Details (Spring ProblemDetail/ErrorResponse, HttpProblem, or"
+                        + " application/problem+json) if standardized error metadata fits the error policy; custom"
+                        + " contracts remain valid.",
+                RestApiRuleHelp.PROBLEM_DETAIL_DOCS));
     }
 
     @Override
     RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        if (context.jaxRs()) return RestApiRuleSupport.springProblemDetails(definition());
         if (context.exceptionHandlers().isEmpty()) {
             return RestApiRuleSupport.pass(definition());
         }
         AdvisorFindings violations = new AdvisorFindings();
         for (ExceptionHandlerModel handler : context.targets(
                 context.exceptionHandlers(),
-                candidate -> !candidate.jaxRs()
-                        && candidate.rendersBody()
+                candidate -> candidate.rendersBody()
                         && !candidate.returnsVoid()
-                        && !candidate.hasResponseParam())) {
-            if (RestApiRuleHelp.hasUnknownBody(handler)) context.evidence().markRequiredUnknown();
-            if (!handler.jaxRs()
-                    && !handler.returnsProblemType()
+                        && !candidate.hasResponseParam()
+                        && !isRawScalarErrorBody(candidate))) {
+            if (RestApiRuleHelp.hasUnknownBody(handler)) {
+                context.evidence().markRequiredUnknown();
+                continue;
+            }
+            if (!declaresProblemDetails(handler)
                     && handler.rendersBody()
                     && !handler.returnsVoid()
                     && !handler.hasResponseParam()
-                    && !RestApiRuleHelp.hasUnknownBody(handler)) {
+                    && !isRawScalarErrorBody(handler)) {
+                String suffix = handler.jaxRs()
+                        ? " without RFC 9457 ProblemDetail/HttpProblem or application/problem+json"
+                        : " instead of ProblemDetail";
                 violations.add(
                         simpleName(handler.declaringClassName()) + "#" + handler.methodName() + " returns '"
-                                + simpleName(handler.bodyTypeName()) + "' instead of ProblemDetail",
+                                + simpleName(handler.bodyTypeName()) + "'" + suffix,
                         context.location(handler));
             }
         }
         return RestApiRuleSupport.fromViolations(context, definition(), violations);
+    }
+
+    private static boolean declaresProblemDetails(ExceptionHandlerModel handler) {
+        if (handler.returnsProblemType()) {
+            return true;
+        }
+        return handler.produces().stream()
+                .map(RestApiRuleHelp::normalizeMediaType)
+                .anyMatch(media -> "application/problem+json".equals(media) || "application/problem+xml".equals(media));
+    }
+
+    private static boolean isRawScalarErrorBody(ExceptionHandlerModel handler) {
+        return ErrorBodyCategory.STRING.equals(
+                ErrorBodyCategory.classify(null, handler.bodyTypeName(), handler.returnsResponseEntity()));
     }
 
     private static String simpleName(String fullName) {
@@ -1795,123 +1700,6 @@ final class ExceptionHandlersSetErrorStatusRule extends AbstractRestApiRule {
     private static String simpleName(String fullName) {
         int lastDot = fullName.lastIndexOf('.');
         return lastDot >= 0 ? fullName.substring(lastDot + 1) : fullName;
-    }
-}
-
-final class EndpointsAreDocumentedRule extends AbstractRestApiRule {
-    EndpointsAreDocumentedRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-DOC-001",
-                "Consider explicit operation documentation",
-                RestApiCategory.ERROR_HANDLING,
-                "INFO",
-                "Retired heuristic: OpenAPI generators derive operations from controller signatures without requiring"
-                        + " explicit @Operation annotations.",
-                "Consider @Operation summaries/descriptions only where they add information beyond generated"
-                        + " documentation.",
-                RestApiRuleHelp.OPENAPI_OPERATION_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: OpenAPI generators derive operations from controller signatures without requiring"
-                        + " explicit @Operation annotations.");
-    }
-}
-
-final class ControllersAreTaggedRule extends AbstractRestApiRule {
-    ControllersAreTaggedRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-DOC-002",
-                "Consider explicit operation grouping",
-                RestApiCategory.ERROR_HANDLING,
-                "INFO",
-                "Retired heuristic: OpenAPI generators group operations by controller or resource automatically"
-                        + " without requiring explicit @Tag annotations.",
-                "Consider explicit tags only when custom grouping is needed beyond the generator's default.",
-                RestApiRuleHelp.OPENAPI_OPERATION_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: OpenAPI generators group operations automatically without requiring explicit @Tag"
-                        + " annotations.");
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Phase 2 additions
-// ---------------------------------------------------------------------------------------------
-
-final class MutatingItemMethodsTargetResourceRule extends AbstractRestApiRule {
-    MutatingItemMethodsTargetResourceRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-MAP-008",
-                "Mutating item methods target an identified resource",
-                RestApiCategory.ROUTING,
-                "LOW",
-                "Retired heuristic: a literal URI can identify a resource without a template variable.",
-                "Choose URI templates according to the resource model; a literal mutation target is valid.",
-                RestApiRuleHelp.REST_GUIDELINES));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: literal URIs identify resources; missing template variables do not establish a"
-                        + " defect.");
-    }
-}
-
-final class CreatedResponsesExposeLocationRule extends AbstractRestApiRule {
-    CreatedResponsesExposeLocationRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-RESP-008",
-                "Consider discoverability for declared 201 responses",
-                RestApiCategory.RESPONSES,
-                "INFO",
-                "Retired heuristic: Spring has no declarative response-header annotation on @ResponseStatus(CREATED)"
-                        + " handlers, and RFC 9110 identifies the created resource by the target URI when Location"
-                        + " is absent.",
-                "Include a Location header when the created resource is identified by a URI distinct from the"
-                        + " request target.",
-                RestApiRuleHelp.CREATED_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: @ResponseStatus(CREATED) declarations cannot express response headers on"
-                        + " Spring, and Location is not universally required by RFC 9110.");
-    }
-}
-
-final class ResponseProducingEndpointsDeclareProducesRule extends AbstractRestApiRule {
-    ResponseProducingEndpointsDeclareProducesRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-VER-005",
-                "Review inconsistent produces declarations",
-                RestApiCategory.VERSIONING,
-                "LOW",
-                "Retired heuristic: declaring produces on a specialized sibling handler (such as SSE, CSV, or PDF)"
-                        + " does not make default JSON handlers in the same controller inconsistent.",
-                "Declare produces on handlers that need an explicit media constraint without requiring redundant"
-                        + " declarations on sibling handlers.",
-                RestApiRuleHelp.PRODUCES_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: method-specific produces declarations on specialized endpoints do not require"
-                        + " redundant produces attributes on sibling handlers.");
     }
 }
 
@@ -2047,29 +1835,6 @@ final class DeepResourceNestingRule extends AbstractRestApiRule {
             }
         }
         return depth;
-    }
-}
-
-final class FormatSuffixInPathRule extends AbstractRestApiRule {
-    FormatSuffixInPathRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-NAME-004",
-                "No format-extension suffixes in path segments",
-                RestApiCategory.NAMING,
-                "LOW",
-                "Retired heuristic: explicitly mapped dotted paths are valid and do not depend on implicit suffix"
-                        + " matching.",
-                "Keep intentional literal suffixes; choose Accept negotiation only when it suits the representation"
-                        + " contract.",
-                RestApiRuleHelp.SPRING_WEB_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: literal dotted mappings remain valid independently of implicit suffix"
-                        + " negotiation.");
     }
 }
 
@@ -2270,53 +2035,6 @@ final class LegacyDateInDtoRule extends AbstractRestApiRule {
                 handler -> !handler.returnsVoid() && handler.serializesBody(),
                 handler -> handler.bodyHasLegacyDateField() && !handler.returnsVoid() && handler.serializesBody(),
                 "response DTO contains java.util.Date/Calendar fields — prefer java.time types");
-    }
-}
-
-final class IdempotencyKeyOnCreationEndpointsRule extends AbstractRestApiRule {
-    IdempotencyKeyOnCreationEndpointsRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-VALID-005",
-                "Consider an Idempotency-Key header on creation endpoints",
-                RestApiCategory.VALIDATION,
-                "INFO",
-                "Retired heuristic: a creation-like method name without an Idempotency-Key binding cannot establish"
-                        + " unsafe retries; filters, gateways, natural keys and application logic deduplicate"
-                        + " invisibly.",
-                "Review retry deduplication in the API design where duplicate creation matters.",
-                RestApiRuleHelp.IDEMPOTENCY_KEY_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: method names and header bindings cannot establish missing retry deduplication.");
-    }
-}
-
-final class DeprecatedEndpointsSignalDeprecationRule extends AbstractRestApiRule {
-    DeprecatedEndpointsSignalDeprecationRule() {
-        super(new RestApiRuleDefinition(
-                "RAPI-DOC-003",
-                "Deprecated endpoints signal deprecation to HTTP clients",
-                RestApiCategory.ERROR_HANDLING,
-                "INFO",
-                "Retired heuristic: generators can infer Java/Kotlin deprecation; static documents and filters can"
-                        + " also supply it without an Operation annotation.",
-                "Review generated documentation and optionally use Deprecation/Sunset response headers for lifecycle"
-                        + " policy.",
-                RestApiRuleHelp.DEPRECATION_DOCS));
-    }
-
-    @Override
-    RestApiRuleResultDto doEvaluate(RestApiContext context) {
-        if (!context.evidence().openApiKnown())
-            return missingEvidence(context, "Required framework evidence could not be read.");
-        return RestApiRuleSupport.skipped(
-                definition(),
-                "Retired heuristic: missing explicit OpenAPI deprecation annotations do not prove missing client"
-                        + " signals.");
     }
 }
 
@@ -2620,5 +2338,126 @@ final class AvoidDirectSpringDataPageSerializationRule extends AbstractRestApiRu
                         && !context.evidence().springDataPageViaDtoConfigured(),
                 "returns org.springframework.data.domain.Page directly without"
                         + " @EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO) or PagedModel");
+    }
+}
+
+final class QueryHandlersDeclareRequestBodyRule extends AbstractRestApiRule {
+    QueryHandlersDeclareRequestBodyRule() {
+        super(new RestApiRuleDefinition(
+                "RAPI-MAP-014",
+                "QUERY handlers should declare a request body",
+                RestApiCategory.ROUTING,
+                "MEDIUM",
+                "An HTTP QUERY handler declares no request-body parameter. RFC 10008 defines QUERY specifically for"
+                        + " safe, idempotent read operations carrying a request payload; a QUERY mapping without a"
+                        + " request payload has no advantage over GET.",
+                "Bind a request payload on the QUERY handler (e.g. @RequestBody or a Jakarta REST entity parameter),"
+                        + " or map the endpoint to GET instead.",
+                RestApiRuleHelp.QUERY_METHOD_DOCS));
+    }
+
+    @Override
+    RestApiRuleResultDto doEvaluate(RestApiContext context) {
+        return handlersMatching(
+                context,
+                handler -> handler.httpMethods().contains("QUERY"),
+                handler -> handler.httpMethods().contains("QUERY")
+                        && !handler.hasRequestBody()
+                        && !handler.hasBodyAccessParam(),
+                "QUERY handler declares no request body; use GET when no request payload is needed");
+    }
+}
+
+final class KotlinConstructorParameterConstraintTargetRule extends AbstractRestApiRule {
+    KotlinConstructorParameterConstraintTargetRule() {
+        super(new RestApiRuleDefinition(
+                "RAPI-VALID-008",
+                "Kotlin request DTO constructor-parameter constraints must target fields or getters",
+                RestApiCategory.VALIDATION,
+                "HIGH",
+                "A @Valid/@Validated Kotlin request-body DTO declares Jakarta Bean Validation constraints (or @Valid)"
+                        + " on a primary-constructor parameter (@param:) without the corresponding backing field or"
+                        + " getter carrying the constraint. Bean Validation on a deserialized DTO instance inspects"
+                        + " properties (fields and getters), not constructor parameters, so @param:-only constraints"
+                        + " are silently skipped.",
+                "Annotate Kotlin DTO constructor properties with @field: (or @get:), or enable Kotlin's"
+                        + " -Xannotation-default-target=param-property compiler option so constraints are emitted on"
+                        + " backing fields.",
+                RestApiRuleHelp.VALIDATION_DOCS));
+    }
+
+    @Override
+    RestApiRuleResultDto doEvaluate(RestApiContext context) {
+        AdvisorFindings violations = new AdvisorFindings();
+        for (HandlerMethodModel handler : context.targets(
+                context.handlers(), candidate -> candidate.hasRequestBody() && candidate.requestBodyValidated())) {
+            List<String> skipped = handler.kotlinParamOnlyConstraints().stream()
+                    .filter(item -> inBasePackages(item.dtoTypeName(), context.basePackages()))
+                    .map(item -> item.propertyPath() + " (@" + item.constraintSimpleName() + ")")
+                    .distinct()
+                    .toList();
+            if (!skipped.isEmpty()) {
+                violations.add(
+                        handler.describe()
+                                + " — Kotlin request DTO constructor-parameter constraint(s) omit @field:/@get:"
+                                + " target and are skipped during property validation: "
+                                + String.join(", ", skipped),
+                        context.location(handler));
+            }
+        }
+        return RestApiRuleSupport.fromViolations(context, definition(), violations);
+    }
+
+    private static boolean inBasePackages(String className, List<String> basePackages) {
+        if (basePackages.isEmpty()) {
+            return true;
+        }
+        for (String basePackage : basePackages) {
+            if (className.equals(basePackage) || className.startsWith(basePackage + ".")) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+final class BoundedPageSizeParameterRule extends AbstractRestApiRule {
+    BoundedPageSizeParameterRule() {
+        super(new RestApiRuleDefinition(
+                "RAPI-PAGE-005",
+                "Raw page-size parameters should declare an upper bound",
+                RestApiCategory.PAGINATION,
+                "LOW",
+                "A collection-returning GET or QUERY handler takes an explicit scalar numeric size, pageSize, or"
+                        + " limit query parameter (@RequestParam, @QueryParam, or @RestQuery) without @Max,"
+                        + " @DecimalMax, or @Range. Unlike Spring Data Pageable (which Spring Boot caps via"
+                        + " spring.data.web.pageable.max-page-size), raw numeric size parameters allow unbounded page"
+                        + " requests unless constrained.",
+                "Annotate the parameter with @Max (e.g. @Max(100)), @DecimalMax, or @Range, or use Spring Data"
+                        + " Pageable so spring.data.web.pageable.max-page-size enforces a ceiling.",
+                RestApiRuleHelp.PAGINATION_VOCABULARY_DOCS));
+    }
+
+    @Override
+    RestApiRuleResultDto doEvaluate(RestApiContext context) {
+        AdvisorFindings violations = new AdvisorFindings();
+        for (HandlerMethodModel handler :
+                context.targets(context.handlers(), BoundedPageSizeParameterRule::isCollectionReadWithPageSizeParam)) {
+            if (isCollectionReadWithPageSizeParam(handler)) {
+                violations.add(
+                        handler.describe() + " — unbounded page-size query parameter(s) "
+                                + handler.unboundedPageSizeParams()
+                                + " declare no @Max, @DecimalMax, or @Range upper bound",
+                        context.location(handler));
+            }
+        }
+        return RestApiRuleSupport.fromViolations(context, definition(), violations);
+    }
+
+    private static boolean isCollectionReadWithPageSizeParam(HandlerMethodModel handler) {
+        return (handler.httpMethods().contains("GET") || handler.httpMethods().contains("QUERY"))
+                && (handler.returnsCollection() || handler.returnsPageOrSlice())
+                && handler.serializesBody()
+                && !handler.unboundedPageSizeParams().isEmpty();
     }
 }

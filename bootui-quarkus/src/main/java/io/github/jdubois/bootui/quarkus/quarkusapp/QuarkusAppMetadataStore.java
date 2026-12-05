@@ -35,7 +35,7 @@ public final class QuarkusAppMetadataStore {
     public static final String INVALID_RESOURCE = "Application declaration resource is invalid or unreadable.";
 
     private static final int MAGIC = 0x42554150;
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private static final List<String> RULES = List.of(
             "QA-CDI-002",
             "QA-CDI-003",
@@ -45,6 +45,7 @@ public final class QuarkusAppMetadataStore {
             "QA-PERF-002",
             "QA-PERF-003",
             "QA-PERF-004",
+            "QA-PERF-006",
             "QA-WEB-003");
     private static final Set<String> SCOPES = Set.of("APPLICATION", "NORMAL", "SINGLETON");
     private static final Set<String> MESSAGES = Set.of(INCOMPLETE, UNRESOLVED, INVALID_RESOURCE);
@@ -126,6 +127,7 @@ public final class QuarkusAppMetadataStore {
             List<String> defaultPackageBeans = readStrings(input);
             List<String> reactiveVirtualThreadMethods = readStrings(input);
             List<String> virtualThreadMethods = readStrings(input);
+            List<String> transactionalEventLoopMethods = readStrings(input);
             List<QuarkusAppEvidenceProblem> problems = new ArrayList<>();
             for (int remaining = count(input, RULES.size() * MESSAGES.size()); remaining > 0; remaining--) {
                 String rule = string(input);
@@ -155,7 +157,8 @@ public final class QuarkusAppMetadataStore {
                     unproxyableBeans,
                     defaultPackageBeans,
                     reactiveVirtualThreadMethods,
-                    virtualThreadMethods);
+                    virtualThreadMethods,
+                    transactionalEventLoopMethods);
         } catch (IOException | RuntimeException exception) {
             return invalid();
         }
@@ -233,6 +236,8 @@ public final class QuarkusAppMetadataStore {
                 boundStrings(source.reactiveVirtualThreadMethods(), "QA-PERF-003", problems, budgetRef);
         List<String> virtualThreadMethods =
                 boundStrings(source.virtualThreadMethods(), "QA-PERF-004", problems, budgetRef);
+        List<String> transactionalEventLoopMethods =
+                boundStrings(source.transactionalEventLoopMethods(), "QA-PERF-006", problems, budgetRef);
         if (source.beanCount() < 0
                 || source.beanCount() > MAX_CLASSES
                 || source.endpointCount() < 0
@@ -262,7 +267,8 @@ public final class QuarkusAppMetadataStore {
                 unproxyableBeans,
                 defaultPackageBeans,
                 reactiveVirtualThreadMethods,
-                virtualThreadMethods);
+                virtualThreadMethods,
+                transactionalEventLoopMethods);
     }
 
     private static List<String> boundStrings(
@@ -350,6 +356,7 @@ public final class QuarkusAppMetadataStore {
             writeStrings(output, metadata.defaultPackageBeans());
             writeStrings(output, metadata.reactiveVirtualThreadMethods());
             writeStrings(output, metadata.virtualThreadMethods());
+            writeStrings(output, metadata.transactionalEventLoopMethods());
             output.writeInt(metadata.problems().size());
             for (QuarkusAppEvidenceProblem problem : metadata.problems()) {
                 string(output, problem.ruleId());
