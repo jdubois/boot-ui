@@ -61,9 +61,13 @@ embedded metadata or an SBOM remain unknown; BootUI does not interpret raw licen
 repositories for a separate POM.
 
 `license.entries` contains the bounded reported `value`, nullable `spdxId`, `category`, and `source`. Known
-unambiguous IDs/names use a curated mapping; compound expressions and unrecognized values remain
-`OTHER_UNKNOWN`. At most eight entries and 160 characters per value are retained, with control characters removed and
-credentials masked; `license.incomplete` is set when evidence is shortened, masked, or unavailable. The MCP/CLI preview
+unambiguous IDs, names, and canonical licence URLs use a curated mapping, including Eclipse Distribution License 1.0
+as `BSD-3-Clause` and MIT No Attribution as `MIT-0`. `GPL2 w/ CPE` and the GNU Classpath licence URL are grouped as weak
+copyleft to retain the Classpath exception; the observed GPL v2 with Universal FOSS Exception label remains strong
+copyleft. These family-level classifications do not invent an SPDX ID or determine compatibility. Compound SPDX
+expressions and unrecognized values remain `OTHER_UNKNOWN`. At most eight entries and 160 characters per value are
+retained, with control characters removed and credentials masked; `license.incomplete` is set when evidence is shortened,
+masked, or unavailable. The MCP/CLI preview
 retains one entry with at most 40 characters per value and omits SPDX IDs over 40 characters, marking truncation
 incomplete. The table's source tooltip and keyboard-accessible disclosure explain how each entry was found. Multiple
 categories are counted nonexclusively; incomplete evidence also contributes to other/unknown.

@@ -131,9 +131,9 @@ public final class LocalLicenseEvidence {
             boolean conflicting = explicitId != null
                     && ((valueKnown != null
                                     && (known == null || !valueKnown.id().equals(known.id())))
-                            || (known != null
+                            || (valueKnown == null
                                     && !OTHER_UNKNOWN.equals(valueCategory)
-                                    && !known.category().equals(valueCategory)));
+                                    && (known == null || !matchesFamilyId(value, known.id()))));
             if (conflicting) {
                 incomplete = true;
             }
@@ -507,8 +507,19 @@ public final class LocalLicenseEvidence {
 
     private static String familyCategory(String value) {
         return switch (value.strip().toLowerCase(Locale.ROOT)) {
-            case "gnu general public license", "gnu general public licence", "gpl" -> STRONG_COPYLEFT;
-            case "gnu lesser general public license", "gnu lesser general public licence", "lgpl" -> WEAK_COPYLEFT;
+            case "bsd", "the bsd license", "the bsd licence", "public domain, per creative commons cc0" -> PERMISSIVE;
+            case "gnu general public license",
+                    "gnu general public licence",
+                    "gpl",
+                    "the gnu general public license, v2 with universal foss exception, v1.0" -> STRONG_COPYLEFT;
+            case "gnu lesser general public license",
+                    "gnu lesser general public licence",
+                    "lgpl",
+                    "http://www.gnu.org/licenses/old-licenses/lgpl-2.1.html",
+                    "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html",
+                    "gpl2 w/ cpe",
+                    "http://www.gnu.org/software/classpath/license.html",
+                    "https://www.gnu.org/software/classpath/license.html" -> WEAK_COPYLEFT;
             case "gnu affero general public license",
                     "gnu affero general public licence",
                     "agpl",
@@ -516,6 +527,27 @@ public final class LocalLicenseEvidence {
                     "server side public licence",
                     "sspl" -> NETWORK_COPYLEFT;
             default -> OTHER_UNKNOWN;
+        };
+    }
+
+    private static boolean matchesFamilyId(String value, String id) {
+        return switch (value.strip().toLowerCase(Locale.ROOT)) {
+            case "bsd", "the bsd license", "the bsd licence" -> id.startsWith("BSD-") || id.equals("0BSD");
+            case "public domain, per creative commons cc0" -> id.equals("CC0-1.0");
+            case "gnu general public license", "gnu general public licence", "gpl" -> id.startsWith("GPL-");
+            case "gnu lesser general public license", "gnu lesser general public licence", "lgpl" ->
+                id.startsWith("LGPL-");
+            case "http://www.gnu.org/licenses/old-licenses/lgpl-2.1.html",
+                    "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html" ->
+                id.equals("LGPL-2.1") || id.startsWith("LGPL-2.1-");
+            case "gpl2 w/ cpe",
+                    "http://www.gnu.org/software/classpath/license.html",
+                    "https://www.gnu.org/software/classpath/license.html" ->
+                id.equals("GPL-2.0-with-classpath-exception");
+            case "gnu affero general public license", "gnu affero general public licence", "agpl" ->
+                id.startsWith("AGPL-");
+            case "server side public license", "server side public licence", "sspl" -> id.startsWith("SSPL-");
+            default -> false;
         };
     }
 
@@ -529,15 +561,46 @@ public final class LocalLicenseEvidence {
                 "The Apache License, Version 2.0",
                 "The Apache Software License, Version 2.0",
                 "Apache License 2.0",
+                "Apache License Version 2.0",
+                "Apache 2",
                 "Apache 2.0",
                 "https://www.apache.org/licenses/LICENSE-2.0",
                 "http://www.apache.org/licenses/LICENSE-2.0",
                 "https://www.apache.org/licenses/LICENSE-2.0.txt",
                 "http://www.apache.org/licenses/LICENSE-2.0.txt");
         add(known, "Apache-1.1", PERMISSIVE, "Apache Software License, Version 1.1");
-        add(known, "MIT", PERMISSIVE, "MIT License", "The MIT License");
-        add(known, "BSD-2-Clause", PERMISSIVE, "BSD 2-Clause License", "The BSD 2-Clause License");
-        add(known, "BSD-3-Clause", PERMISSIVE, "BSD 3-Clause License", "The BSD 3-Clause License");
+        add(
+                known,
+                "MIT",
+                PERMISSIVE,
+                "MIT License",
+                "The MIT License",
+                "https://opensource.org/license/mit",
+                "http://opensource.org/license/mit",
+                "https://opensource.org/licenses/MIT",
+                "http://opensource.org/licenses/MIT");
+        add(known, "MIT-0", PERMISSIVE, "MIT No Attribution");
+        add(
+                known,
+                "BSD-2-Clause",
+                PERMISSIVE,
+                "BSD 2-Clause License",
+                "The BSD 2-Clause License",
+                "https://opensource.org/licenses/BSD-2-Clause",
+                "http://opensource.org/licenses/BSD-2-Clause");
+        add(
+                known,
+                "BSD-3-Clause",
+                PERMISSIVE,
+                "BSD 3-Clause License",
+                "The BSD 3-Clause License",
+                "https://opensource.org/licenses/BSD-3-Clause",
+                "http://opensource.org/licenses/BSD-3-Clause",
+                "EDL 1.0",
+                "Eclipse Distribution License v. 1.0",
+                "Eclipse Distribution License - v 1.0",
+                "https://www.eclipse.org/org/documents/edl-v10.php",
+                "http://www.eclipse.org/org/documents/edl-v10.php");
         add(known, "ISC", PERMISSIVE, "ISC License");
         add(known, "0BSD", PERMISSIVE);
         add(known, "Zlib", PERMISSIVE, "zlib License");
@@ -545,8 +608,26 @@ public final class LocalLicenseEvidence {
         add(known, "CC0-1.0", PERMISSIVE);
         add(known, "MPL-2.0", WEAK_COPYLEFT, "Mozilla Public License 2.0", "Mozilla Public License Version 2.0");
         add(known, "MPL-1.1", WEAK_COPYLEFT, "Mozilla Public License 1.1");
-        add(known, "EPL-2.0", WEAK_COPYLEFT, "Eclipse Public License - v 2.0", "Eclipse Public License 2.0");
-        add(known, "EPL-1.0", WEAK_COPYLEFT, "Eclipse Public License - v 1.0", "Eclipse Public License 1.0");
+        add(
+                known,
+                "EPL-2.0",
+                WEAK_COPYLEFT,
+                "Eclipse Public License - v 2.0",
+                "Eclipse Public License v. 2.0",
+                "Eclipse Public License 2.0",
+                "EPL 2.0",
+                "https://www.eclipse.org/legal/epl-v20.html",
+                "http://www.eclipse.org/legal/epl-v20.html",
+                "https://www.eclipse.org/legal/epl-2.0",
+                "http://www.eclipse.org/legal/epl-2.0");
+        add(
+                known,
+                "EPL-1.0",
+                WEAK_COPYLEFT,
+                "Eclipse Public License - v 1.0",
+                "Eclipse Public License v. 1.0",
+                "Eclipse Public License 1.0",
+                "EPL 1.0");
         add(known, "CDDL-1.0", WEAK_COPYLEFT);
         add(known, "CDDL-1.1", WEAK_COPYLEFT);
         for (String version : List.of("2.0", "2.1", "3.0")) {
@@ -559,6 +640,7 @@ public final class LocalLicenseEvidence {
             add(known, "GPL-" + version + "-or-later", STRONG_COPYLEFT);
             add(known, "GPL-" + version, STRONG_COPYLEFT);
         }
+        add(known, "GPL-2.0-with-classpath-exception", WEAK_COPYLEFT);
         for (String version : List.of("1.0", "3.0")) {
             add(known, "AGPL-" + version + "-only", NETWORK_COPYLEFT);
             add(known, "AGPL-" + version + "-or-later", NETWORK_COPYLEFT);

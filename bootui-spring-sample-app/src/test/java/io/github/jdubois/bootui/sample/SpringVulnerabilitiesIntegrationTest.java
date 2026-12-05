@@ -102,6 +102,10 @@ class SpringVulnerabilitiesIntegrationTest {
                     .as("Apache licence for %s comes from its local matching POM", packageName)
                     .contains("Adjacent Maven POM");
         }
+        assertLicense(inventory, "jakarta.annotation:jakarta.annotation-api", "EPL 2.0", "EPL-2.0", "WEAK_COPYLEFT");
+        assertLicense(inventory, "jakarta.annotation:jakarta.annotation-api", "GPL2 w/ CPE", null, "WEAK_COPYLEFT");
+        assertLicense(inventory, "org.slf4j:slf4j-api", "https://opensource.org/license/mit", "MIT", "PERMISSIVE");
+        assertLicense(inventory, "org.reactivestreams:reactive-streams", "MIT-0", "MIT-0", "PERMISSIVE");
 
         JsonNode scanned = write("POST", "/bootui/api/vulnerabilities/scan").json();
 
@@ -190,6 +194,29 @@ class SpringVulnerabilitiesIntegrationTest {
             }
         }
         throw new AssertionError("Dependency not found: " + packageName);
+    }
+
+    private static void assertLicense(
+            JsonNode inventory, String packageName, String value, String id, String category) {
+        for (JsonNode entry :
+                findDependency(inventory, packageName).path("license").path("entries")) {
+            if (value.equals(entry.path("value").asText())) {
+                assertThat(entry.path("category").asText())
+                        .as(packageName + " " + value)
+                        .isEqualTo(category);
+                if (id == null) {
+                    assertThat(entry.path("spdxId").isNull())
+                            .as(packageName + " " + value)
+                            .isTrue();
+                } else {
+                    assertThat(entry.path("spdxId").asText())
+                            .as(packageName + " " + value)
+                            .isEqualTo(id);
+                }
+                return;
+            }
+        }
+        throw new AssertionError("Licence not found for " + packageName + ": " + value);
     }
 
     private static void startOsvStub() {

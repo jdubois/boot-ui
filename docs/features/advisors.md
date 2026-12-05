@@ -810,15 +810,16 @@ Spring reads licence declarations from the embedded CycloneDX SBOM first, then a
 Maven POM or manifest, then a coordinate-matched POM alongside an ordinary unclassified JAR. Quarkus captures the same
 local evidence from resolved runtime JARs at build time. Entries retain their reported value, a normalized SPDX ID when
 unambiguous, a category, and their source; the source tooltip and keyboard-accessible disclosure explain where it was
-found. Permissive, weak copyleft, strong copyleft, network copyleft, and other/unknown are informational groupings, not
-legal advice or compatibility analysis. A dependency can count in several categories; incomplete evidence also counts
-as other/unknown.
+found. Common Eclipse, MIT, GPL, and other licence names and URLs are recognized without contacting them. The
+`GPL2 w/ CPE` label is grouped as weak copyleft; the original declaration remains visible. Permissive, weak copyleft,
+strong copyleft, network copyleft, and other/unknown are informational groupings, not legal advice or compatibility
+analysis. A dependency can count in several categories; incomplete evidence also counts as other/unknown.
 
-**Unknown** means no supported local licence declaration was found or metadata could not be read. BootUI does not
-interpret raw licence text files, resolve parent POMs, download metadata, or guess from a filename or compound SPDX
-expression. An unreadable or truncated source is marked incomplete. Packaged JARs without embedded evidence or an SBOM
-can remain unknown; the adjacent POM is not proof of the JAR's contents. Licence evidence does not change vulnerability
-severity, advisor score, or Scorecard penalty.
+**Other / unknown** includes unrecognized declarations and cases where no supported local metadata was found or it
+could not be read. BootUI does not interpret raw licence text files, resolve parent POMs, download metadata, or guess
+from a filename or compound SPDX expression. An unreadable or truncated source is marked incomplete. Packaged JARs
+without embedded evidence or an SBOM can remain unknown; the adjacent POM is not proof of the JAR's contents. Licence
+evidence does not change vulnerability severity, advisor score, or Scorecard penalty.
 The REST report carries each dependency's `license.entries` and `license.incomplete`; MCP and
 `bootui vulnerabilities report` retain a bounded preview.
 

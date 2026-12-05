@@ -17,8 +17,12 @@ import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class LocalLicenseEvidenceTests {
 
@@ -48,6 +52,112 @@ class LocalLicenseEvidenceTests {
                         tuple("Custom licence", null, "OTHER_UNKNOWN"),
                         tuple("BlueOak-1.0.0", "BlueOak-1.0.0", "OTHER_UNKNOWN"));
         assertThat(result.entries()).allMatch(entry -> entry.source().equals("CycloneDX SBOM"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("springSampleLicenseAliases")
+    void recognizesLicenceNamesAndUrlsSeenInTheSpringSample(String value, String id, String category) {
+        DependencyLicensesDto evidence =
+                LocalLicenseEvidence.fromCandidates(List.of(new Candidate(value, null)), LocalLicenseEvidence.POM);
+
+        assertThat(evidence.incomplete()).isFalse();
+        assertThat(evidence.entries())
+                .extracting(
+                        DependencyLicenseDto::value,
+                        DependencyLicenseDto::spdxId,
+                        DependencyLicenseDto::category,
+                        DependencyLicenseDto::source)
+                .containsExactly(tuple(value, id, category, "Maven POM"));
+    }
+
+    private static Stream<Arguments> springSampleLicenseAliases() {
+        return Stream.of(
+                Arguments.of("EPL 2.0", "EPL-2.0", "WEAK_COPYLEFT"),
+                Arguments.of("Eclipse Public License v. 2.0", "EPL-2.0", "WEAK_COPYLEFT"),
+                Arguments.of("https://www.eclipse.org/legal/epl-v20.html", "EPL-2.0", "WEAK_COPYLEFT"),
+                Arguments.of("http://www.eclipse.org/legal/epl-2.0", "EPL-2.0", "WEAK_COPYLEFT"),
+                Arguments.of("EDL 1.0", "BSD-3-Clause", "PERMISSIVE"),
+                Arguments.of("Eclipse Distribution License v. 1.0", "BSD-3-Clause", "PERMISSIVE"),
+                Arguments.of("http://www.eclipse.org/org/documents/edl-v10.php", "BSD-3-Clause", "PERMISSIVE"),
+                Arguments.of("https://opensource.org/license/mit", "MIT", "PERMISSIVE"),
+                Arguments.of("MIT-0", "MIT-0", "PERMISSIVE"),
+                Arguments.of("GPL2 w/ CPE", null, "WEAK_COPYLEFT"),
+                Arguments.of("https://www.gnu.org/software/classpath/license.html", null, "WEAK_COPYLEFT"),
+                Arguments.of("https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html", null, "WEAK_COPYLEFT"),
+                Arguments.of(
+                        "The GNU General Public License, v2 with Universal FOSS Exception, v1.0",
+                        null,
+                        "STRONG_COPYLEFT"),
+                Arguments.of("Apache License Version 2.0", "Apache-2.0", "PERMISSIVE"),
+                Arguments.of("Apache 2", "Apache-2.0", "PERMISSIVE"),
+                Arguments.of("BSD", null, "PERMISSIVE"),
+                Arguments.of("The BSD License", null, "PERMISSIVE"),
+                Arguments.of("Public Domain, per Creative Commons CC0", null, "PERMISSIVE"),
+                Arguments.of("https://opensource.org/licenses/BSD-2-Clause", "BSD-2-Clause", "PERMISSIVE"),
+                Arguments.of("https://opensource.org/licenses/BSD-3-Clause", "BSD-3-Clause", "PERMISSIVE"));
+    }
+
+    @Test
+    void classifiesManifestUrlsWithoutLosingTheirReportedValues() throws Exception {
+        Path jar = jar(
+                null,
+                "https://www.eclipse.org/legal/epl-v20.html,"
+                        + "https://opensource.org/license/mit,"
+                        + "https://opensource.org/licenses/BSD-2-Clause;description=BSD 2-Clause License");
+
+        DependencyLicensesDto result = LocalLicenseEvidence.readJar(jar, "org.example", "widget");
+
+        assertThat(result.incomplete()).isFalse();
+        assertThat(result.entries())
+                .extracting(
+                        DependencyLicenseDto::value,
+                        DependencyLicenseDto::spdxId,
+                        DependencyLicenseDto::category,
+                        DependencyLicenseDto::source)
+                .containsExactly(
+                        tuple("https://www.eclipse.org/legal/epl-v20.html", "EPL-2.0", "WEAK_COPYLEFT", "JAR manifest"),
+                        tuple("https://opensource.org/license/mit", "MIT", "PERMISSIVE", "JAR manifest"),
+                        tuple(
+                                "https://opensource.org/licenses/BSD-2-Clause;description=BSD 2-Clause License",
+                                "BSD-2-Clause",
+                                "PERMISSIVE",
+                                "JAR manifest"));
+    }
+
+    @Test
+    void doesNotFlattenCompoundExpressionsOrConflictingFamilyEvidence() {
+        DependencyLicensesDto result = LocalLicenseEvidence.fromCandidates(
+                List.of(
+                        new Candidate("GPL-2.0-only WITH Classpath-exception-2.0", null),
+                        new Candidate("https://oss.oracle.com/licenses/CDDL+GPL-1.1", null),
+                        new Candidate("GPL2 w/ CPE", "MIT"),
+                        new Candidate("GPL2 w/ CPE", "Unknown-License"),
+                        new Candidate("GPL2 w/ CPE", "EPL-2.0"),
+                        new Candidate("BSD", "MIT")),
+                LocalLicenseEvidence.SBOM);
+
+        assertThat(result.incomplete()).isTrue();
+        assertThat(result.entries())
+                .extracting(DependencyLicenseDto::value, DependencyLicenseDto::spdxId, DependencyLicenseDto::category)
+                .containsExactly(
+                        tuple("GPL-2.0-only WITH Classpath-exception-2.0", null, "OTHER_UNKNOWN"),
+                        tuple("https://oss.oracle.com/licenses/CDDL+GPL-1.1", null, "OTHER_UNKNOWN"),
+                        tuple("GPL2 w/ CPE", "MIT", "OTHER_UNKNOWN"),
+                        tuple("GPL2 w/ CPE", "Unknown-License", "OTHER_UNKNOWN"),
+                        tuple("GPL2 w/ CPE", "EPL-2.0", "OTHER_UNKNOWN"),
+                        tuple("BSD", "MIT", "OTHER_UNKNOWN"));
+    }
+
+    @Test
+    void acceptsAnExplicitClasspathExceptionIdForTheGplFamily() {
+        DependencyLicensesDto result = LocalLicenseEvidence.fromCandidates(
+                List.of(new Candidate("GNU General Public License", "GPL-2.0-with-classpath-exception")),
+                LocalLicenseEvidence.SBOM);
+
+        assertThat(result.incomplete()).isFalse();
+        assertThat(result.entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::category)
+                .containsExactly(tuple("GPL-2.0-with-classpath-exception", "WEAK_COPYLEFT"));
     }
 
     @Test

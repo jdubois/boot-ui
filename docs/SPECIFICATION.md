@@ -1281,6 +1281,8 @@ Features:
   embedded POM or manifest, then a coordinate-matched local POM alongside the ordinary unclassified JAR. Quarkus captures
   the same local evidence from resolved runtime JARs at build time. A matching POM is not proof of JAR contents.
   Missing evidence is unknown; malformed, unreadable, mismatched, truncated, or partially merged evidence is incomplete.
+  Recognize curated licence names and URLs; group `GPL2 w/ CPE` and the GNU Classpath licence URL as weak copyleft
+  without discarding the reported exception or inventing a version-specific SPDX ID.
   Never resolve a parent POM, contact a network service, infer an ambiguous expression, or treat a category as legal advice.
 - Show licence provenance with a tooltip and keyboard-accessible disclosure, a category filter, and nonexclusive category
   counts, including incomplete evidence in other/unknown. Preserve the field through scans, dismissal, EPSS, and reach
