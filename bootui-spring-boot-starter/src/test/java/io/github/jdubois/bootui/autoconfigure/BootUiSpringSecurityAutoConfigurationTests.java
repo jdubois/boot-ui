@@ -3,11 +3,16 @@ package io.github.jdubois.bootui.autoconfigure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.config.Customizer.withDefaults;
 
+import io.github.jdubois.bootui.core.dto.MappingDto;
+import io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication;
+import io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation;
 import jakarta.servlet.DispatcherType;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,10 +25,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.web.DefaultSecurityFilterChain;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.access.intercept.RequestMatcherDelegatingAuthorizationManager;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
@@ -43,6 +54,25 @@ class BootUiSpringSecurityAutoConfigurationTests {
     private SecurityFilterChain bootUiSecurityFilterChain;
 
     private RestClient client;
+
+    @Test
+    void observesAuthenticationWithoutInitializingTheSecurityAdvisorController() {
+        var factory = new DefaultListableBeanFactory();
+        var manager = RequestMatcherDelegatingAuthorizationManager.builder()
+                .anyRequest()
+                .authenticated()
+                .build();
+        factory.registerSingleton(
+                "springSecurityFilterChain",
+                new FilterChainProxy(
+                        new DefaultSecurityFilterChain(AnyRequestMatcher.INSTANCE, new AuthorizationFilter(manager))));
+        var provider = new BootUiSpringSecurityAutoConfiguration()
+                .bootUiRestApiAuthenticationProvider(factory, new MockEnvironment());
+        var route = new MappingDto("GET", "/protected", "example.Controller#get", null, null);
+
+        assertThat(provider.observe(List.of(route)))
+                .containsEntry(new Operation("GET", "/protected"), Authentication.RESTRICTED);
+    }
 
     @Test
     void permitsBootUiRouteWhenApplicationSecurityRequiresAuthentication() {

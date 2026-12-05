@@ -1321,10 +1321,17 @@ public class BootUiEngineProducer {
      */
     @Produces
     @Singleton
-    public RestApiScanner restApiScanner(QuarkusBasePackageProvider basePackages, Config config) {
+    public RestApiScanner restApiScanner(
+            QuarkusBasePackageProvider basePackages,
+            Config config,
+            Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider> mappings) {
         RestApiScanner scanner =
                 RestApiScanner.usingClasspath(basePackages::basePackages, () -> MP_OPENAPI_PRESENT, Clock.systemUTC());
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
+        scanner.setExposureService(new io.github.jdubois.bootui.engine.restapi.RestApiExposureService(
+                () -> mappings.isResolvable() ? mappings.get() : null,
+                new io.github.jdubois.bootui.quarkus4.restapi.QuarkusApiExposureProvider(config),
+                "DECLARED"));
         return scanner;
     }
 

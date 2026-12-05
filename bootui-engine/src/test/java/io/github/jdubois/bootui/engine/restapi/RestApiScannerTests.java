@@ -123,7 +123,37 @@ class RestApiScannerTests {
         assertThat(report.rulesEvaluated()).isZero();
         assertThat(report.controllersAnalyzed()).isZero();
         assertThat(report.results()).isEmpty();
+        assertThat(report.exposure().status()).isEqualTo("NOT_SCANNED");
         assertThat(report.basePackages()).containsExactly(FIXTURES);
+    }
+
+    @Test
+    void exposureIsCollectedOnlyOnScanAndSurvivesDismissalAndDetailProjection() {
+        AtomicInteger observations = new AtomicInteger();
+        RestApiScanner scanner = scanner(List.of(FIXTURES), false);
+        scanner.setExposureService(new RestApiExposureService(
+                new io.github.jdubois.bootui.spi.MappingProvider() {
+                    public boolean available() {
+                        return true;
+                    }
+
+                    public List<io.github.jdubois.bootui.core.dto.MappingDto> mappings() {
+                        observations.incrementAndGet();
+                        return List.of();
+                    }
+                },
+                routes -> io.github.jdubois.bootui.spi.RestApiExposureProvider.Observation.unavailable("No model."),
+                "LIVE"));
+        assertThat(scanner.lastReport().exposure().status()).isEqualTo("NOT_SCANNED");
+        assertThat(observations).hasValue(0);
+        RestApiReport scanned = scanner.scan();
+        assertThat(observations).hasValue(1);
+        assertThat(scanner.lastReport().exposure()).isEqualTo(scanned.exposure());
+        assertThat(scanner.applyDismissals(scanned, Set.of("RAPI-DTO-001")).exposure())
+                .isEqualTo(scanned.exposure());
+        assertThat(scanned.withViolationDetails(scanned.violationDetails()).exposure())
+                .isEqualTo(scanned.exposure());
+        assertThat(observations).hasValue(1);
     }
 
     @Test

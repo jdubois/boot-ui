@@ -11,6 +11,7 @@ import io.github.jdubois.bootui.autoconfigure.security.SecurityModel.MatcherFact
 import io.github.jdubois.bootui.autoconfigure.security.SecurityModel.PasswordEncoderModel;
 import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
+import io.github.jdubois.bootui.core.dto.MappingDto;
 import io.github.jdubois.bootui.core.dto.SecurityReport;
 import io.github.jdubois.bootui.core.dto.SecurityRuleResultDto;
 import io.github.jdubois.bootui.core.dto.SecurityScanStatusDto;
@@ -26,6 +27,8 @@ import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAdvisorServi
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisDetector;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisRule;
 import io.github.jdubois.bootui.engine.support.SeverityOrder;
+import io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication;
+import io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Field;
@@ -36,6 +39,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -167,6 +171,10 @@ final class SecurityScanner {
         this(() -> discover(filterChainProxies, beanFactories, environment), clock, projectRootSupplier);
     }
 
+    SecurityScanner(ListableBeanFactory beanFactory, Environment environment, Clock clock) {
+        this(() -> discover(beanFactory, environment), clock, () -> null);
+    }
+
     SecurityScanner(SecurityContext context, Clock clock) {
         this(() -> new SecurityDiscovery(context, List.of()), clock, () -> null);
     }
@@ -215,6 +223,37 @@ final class SecurityScanner {
 
     void setViolationRetentionLimit(IntSupplier limit) {
         scanState.setRetentionLimit(limit);
+    }
+
+    Map<Operation, Authentication> exposureAuthentication(List<MappingDto> routes) {
+        SecurityDiscovery discovery = discoverySupplier.get();
+        SecurityContext context = discovery == null ? null : discovery.context();
+        if (context == null || context.chains().isEmpty()) return Map.of();
+        String servletPath = context.environment().getProperty("spring.mvc.servlet.path");
+        if (servletPath != null && !servletPath.isBlank() && !"/".equals(servletPath)) return Map.of();
+        Map<Operation, Authentication> result = new LinkedHashMap<>();
+        for (var route : routes) {
+            var key = new Operation(route.method(), route.pattern());
+            for (FilterChainModel chain : context.chains()) {
+                var details = chain.details();
+                if (!details.chainSupported() || details.matcher() == null) break;
+                Boolean matches = details.matcher().matches(route.method(), route.pattern());
+                if (matches == null) break;
+                if (!matches) continue;
+                if (!details.filtersKnown()) break;
+                Boolean grant = grantFor(details.mappings(), route.method(), route.pattern());
+                if (Boolean.FALSE.equals(grant)) {
+                    result.put(key, Authentication.RESTRICTED);
+                } else if (Boolean.TRUE.equals(grant)
+                        && context.evidence().methodFamiliesKnown()
+                        && context.evidence().enabledMethodFamilies().isEmpty()
+                        && !context.globalMethodSecurityLegacyPresent()) {
+                    result.put(key, Authentication.PUBLIC);
+                }
+                break;
+            }
+        }
+        return Map.copyOf(result);
     }
 
     private SecurityReport doScan(AdvisorViolationCollector collector) {
@@ -459,13 +498,17 @@ final class SecurityScanner {
             ObjectProvider<FilterChainProxy> filterChainProxies,
             ObjectProvider<ListableBeanFactory> beanFactories,
             Environment environment) {
-        environment = SecurityEnvironmentSnapshot.capture(environment);
         ListableBeanFactory beanFactory;
         try {
             beanFactory = beanFactories.getIfAvailable();
         } catch (RuntimeException | LinkageError ex) {
             return SecurityDiscovery.empty(safeMessage(ex));
         }
+        return discover(beanFactory, environment);
+    }
+
+    private static SecurityDiscovery discover(ListableBeanFactory beanFactory, Environment environment) {
+        environment = SecurityEnvironmentSnapshot.capture(environment);
         FilterChainProxy proxy = null;
         boolean securityDebugFilterPresent = false;
         if (beanFactory instanceof SingletonBeanRegistry singletons) {

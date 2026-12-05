@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **API exposure inventory** highlights undocumented and apparently unauthenticated state-changing endpoints after an
+  explicit REST API scan ([#1828](https://github.com/jdubois/boot-ui/issues/1828)).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
 - **Expanded advisor rules and CVSS provenance** add proxy-trust, WebFlux security parity, Quarkus `@Transactional`
