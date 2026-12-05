@@ -3439,6 +3439,25 @@ Normal nonempty `permitAll` chains are not SEC-AUTHZ-006 targets. The new ID doe
 or reuse retired SEC-CONFIG-004. WebFlux and Quarkus retain their own catalogues; no DTO, generic scoring, strict CI
 eligibility, or whole-sample completeness contract changes.
 
+#### REST API exposure inventory
+
+The REST API advisor report includes `exposure: {status, source, message, undocumentedCount,
+unauthenticatedMutationCount, unclassifiedRoutes, truncated, endpoints}`. Each endpoint contains `method`, masked
+`path`, `documentation` (`DOCUMENTED`, `UNDOCUMENTED`, `UNAVAILABLE`, or `UNKNOWN`), `authentication` (`PUBLIC`,
+`RESTRICTED`, or `UNKNOWN`), and the independent booleans `undocumented` and `unauthenticatedMutation`. The counts
+cover retained endpoints, not uninspected routes, and do not enter advisor severity or score. Before a scan, status is
+`NOT_SCANNED`; unavailable route evidence is `UNAVAILABLE`, and incomplete evidence is `PARTIAL`.
+
+Only an explicit REST API scan captures the bounded inventory. Spring uses Actuator runtime mappings (`LIVE`), while
+Quarkus uses build-time JAX-RS declarations (`DECLARED`) and always reports their live-route limitation. Framework
+and BootUI handlers are excluded; unknown ownership is counted, with at most 10,000 route rows inspected and 1,000
+retained. In-process Springdoc and SmallRye documents are read only when already cached or materialized: absent models
+are unavailable, and incomplete models cannot prove a missing operation undocumented. Supported ordered security
+metadata can identify an apparently public or restricted operation; custom callbacks, request-dependent decisions and
+unresolved policy remain unknown. No self-request, OpenAPI generation, or authorization callback is made. The cached
+report is shared by REST, MCP `get_rest_api_report`, and CLI `bootui rest-api report`; panel and read-only policy
+remain unchanged.
+
 #### Advisor violation pages
 
 The seven compact rule advisors (`architecture`, `hibernate`, `spring`, `rest-api`, `memory`, `security`,

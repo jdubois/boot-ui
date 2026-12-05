@@ -1988,6 +1988,79 @@ class SecurityScannerTests {
     }
 
     @Test
+    void exposureReadsServletAuthorizationWithoutInvokingCustomManagers() {
+        var manager = RequestMatcherDelegatingAuthorizationManager.builder()
+                .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/public"))
+                .permitAll()
+                .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/private"))
+                .authenticated()
+                .add(AnyRequestMatcher.INSTANCE, (authentication, request) -> {
+                    throw new AssertionError("Application authorization must not execute");
+                })
+                .build();
+        var scanner = scannerFor(filterChainProxy(manager), new DefaultListableBeanFactory());
+        var routes = List.of(
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/public", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/private", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/unknown", "example.Controller#post", null, null));
+        var access = scanner.exposureAuthentication(routes);
+
+        assertThat(access)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/public"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/private"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.RESTRICTED)
+                .doesNotContainKey(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/unknown"));
+    }
+
+    @Test
+    void exposureSkipsUnsupportedFiltersInAnUnmatchedChain() {
+        jakarta.servlet.Filter custom = (request, response, chain) -> {
+            throw new AssertionError("Application filters must not execute");
+        };
+        var unrelated = new DefaultSecurityFilterChain(PathPatternRequestMatcher.pathPattern("/special/**"), custom);
+        var application = new DefaultSecurityFilterChain(
+                AnyRequestMatcher.INSTANCE, new AuthorizationFilter(SingleResultAuthorizationManager.permitAll()));
+        var scanner =
+                scannerFor(new FilterChainProxy(List.of(unrelated, application)), new DefaultListableBeanFactory());
+        var routes = List.of(
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/public", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/special/item", "example.Controller#post", null, null));
+
+        assertThat(scanner.exposureAuthentication(routes))
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/public"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC)
+                .doesNotContainKey(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/special/item"));
+    }
+
+    @Test
+    void exposureDoesNotTreatEmbeddedPathTemplatesAsEntirelyPublic() {
+        var manager = RequestMatcherDelegatingAuthorizationManager.builder()
+                .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/items-admin/42"))
+                .authenticated()
+                .anyRequest()
+                .permitAll()
+                .build();
+        var scanner = scannerFor(filterChainProxy(manager), new DefaultListableBeanFactory());
+        var routes = List.of(new io.github.jdubois.bootui.core.dto.MappingDto(
+                "POST", "/items-{name}/{id}", "example.Controller#post", null, null));
+
+        assertThat(scanner.exposureAuthentication(routes))
+                .doesNotContainKey(new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation(
+                        "POST", "/items-{name}/{id}"));
+    }
+
+    @Test
     void blanketPermitAllRequiresEveryBoundedHttpMethodProbeToBeGranted() {
         AuthorizationManager<HttpServletRequest> getOnly = RequestMatcherDelegatingAuthorizationManager.builder()
                 .requestMatchers(PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/**"))

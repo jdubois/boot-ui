@@ -4,6 +4,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.AdvisorViolationLocationDto;
+import io.github.jdubois.bootui.core.dto.RestApiExposureDto;
 import io.github.jdubois.bootui.core.dto.RestApiReport;
 import io.github.jdubois.bootui.core.dto.RestApiRuleResultDto;
 import io.github.jdubois.bootui.core.dto.RestApiScanStatusDto;
@@ -76,6 +77,7 @@ public final class RestApiScanner {
     private volatile Supplier<SpringWebStack> springWebStack = () -> SpringWebStack.UNKNOWN;
     private volatile BooleanSupplier springDataPageViaDtoConfigured = () -> false;
     private volatile Supplier<RestApiActionVocabulary> actionVocabulary = RestApiActionVocabulary::none;
+    private volatile RestApiExposureService exposureService;
     private final AdvisorScanState<RestApiReport> state =
             new AdvisorScanState<>(RestApiReport::withViolationDetails, this::ruleCatalog);
 
@@ -181,7 +183,16 @@ public final class RestApiScanner {
     public RestApiReport scan() {
         return singleFlight.run(ActionOperations.REST_API_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
-            return state.publish(doScan(collector), collector);
+            RestApiReport report = doScan(collector);
+            RestApiExposureDto exposure;
+            try {
+                exposure = exposureService == null
+                        ? RestApiExposureDto.unavailable("API exposure observations are not available.")
+                        : exposureService.scan(report.basePackages());
+            } catch (RuntimeException | LinkageError ex) {
+                exposure = RestApiExposureDto.unavailable("API exposure observations could not be collected.");
+            }
+            return state.publish(report.withExposure(exposure), collector);
         });
     }
 
@@ -195,6 +206,11 @@ public final class RestApiScanner {
 
     public void setViolationRetentionLimit(IntSupplier limit) {
         state.setRetentionLimit(limit);
+    }
+
+    /** Supplies passive runtime exposure observations, collected only during an explicit scan. */
+    public void setExposureService(RestApiExposureService exposureService) {
+        this.exposureService = exposureService;
     }
 
     /** Supplies the Spring request stack (Spring MVC or WebFlux) that serves the scanned controllers. */
@@ -507,7 +523,8 @@ public final class RestApiScanner {
                 updatedScan,
                 marked,
                 report.evidence(),
-                report.violationDetails());
+                report.violationDetails(),
+                report.exposure());
     }
 
     private List<RestApiSeverityCountDto> severityCounts(List<RestApiRuleResultDto> results) {
