@@ -192,19 +192,25 @@ public final class RestApiRuleAccuracyFixtures {
         }
 
         @PatchMapping(value = "/xml", consumes = "application/xml;charset=UTF-8")
-        public void xmlPatch() {}
+        public void xmlPatch(@RequestBody String patch) {}
 
         @PatchMapping(value = "/vendor", consumes = "application/vnd.example.patch")
-        public void vendorPatch() {}
+        public void vendorPatch(@RequestBody Map<String, Object> patch) {}
 
         @PatchMapping(value = "/binary", consumes = "application/octet-stream")
-        public void binaryPatch() {}
+        public void binaryPatch(@RequestBody byte[] patch) {}
+
+        @PatchMapping("/bodyless")
+        public void bodylessPatch() {}
+
+        @PatchMapping("/typed-dto")
+        public void typedDtoPatch(@RequestBody Payload patch) {}
 
         @PatchMapping("/unspecified")
-        public void unspecifiedPatch() {}
+        public void unspecifiedPatch(@RequestBody Map<String, Object> patch) {}
 
         @PatchMapping(value = "/broad", consumes = "application/*")
-        public void broadPatch() {}
+        public void broadPatch(@RequestBody String patch) {}
 
         @GetMapping("/entities")
         public PersistentPayload[] entityArray() {

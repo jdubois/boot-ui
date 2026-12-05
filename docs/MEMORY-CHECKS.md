@@ -1,6 +1,6 @@
 # Memory checks
 
-The Memory advisor evaluates **31 stable rules** against explicit, on-demand JVM observations. Spring MVC,
+The Memory advisor evaluates **32 stable rules** against explicit, on-demand JVM observations. Spring MVC,
 Spring WebFlux, and Quarkus use the same framework-neutral collector, rules, report, and dismissal IDs. MCP and
 the CLI expose that same report. Reading the cached report does not scan, collect a histogram, or start a recording.
 
@@ -138,16 +138,17 @@ and high direct-buffer capacity relative to the effective cap stays covered by `
 
 | JVM/collector scope | Interpretation |
 | --- | --- |
-| JDK 17 through 26 management APIs | Snapshot, undefined-max, approximate-counter and resettable-thread-peak semantics remain relevant throughout. Implementation details are not promises for every vendor/update build. |
+| JDK 17 through 27 management APIs | Snapshot, undefined-max, approximate-counter and resettable-thread-peak semantics remain relevant throughout. Implementation details are not promises for every vendor/update build. |
 | Serial / Parallel | Old and young collectors/pools differ. A young collection is not a full old-generation live-set refresh. |
 | G1 | Reclamation is incremental. `G1 Old Gen` is a pool; `G1 Old Generation` is the full-GC manager. A full-GC count does not reveal its cause. Explicit GC and diagnostic requests can contribute. |
-| ZGC | Non-generational ZGC exposes one heap. Generational ZGC arrived in 21, became default ZGC in 23, and replaced non-generational ZGC in 24. JDK 26's old-pool committed equals used; that ratio must not be called cap pressure. Generation maxima are not independent capacities to add together. |
+| ZGC | Non-generational ZGC exposes one heap. Generational ZGC arrived in 21, became default ZGC in 23, and replaced non-generational ZGC in 24 (`ZGenerational` became obsolete in 24-25 and expired/was removed in 26 via `JDK-8369983`). JDK 26+ old-pool committed equals used; that ratio must not be called cap pressure. Generation maxima are not independent capacities to add together. |
 | Shenandoah | Generational mode was experimental in 24 and productized in 25; non-generational remains default through 26. Exposed pools and collection boundaries depend on the actual mode. |
-| Virtual threads | Previewed in 19/20, finalized in 21. Their heap-backed stacks are not one native `-Xss` reservation each. Scheduler estimates available in newer JDKs are not a full thread census and are not collected by this advisor. |
+| Virtual threads | Previewed in 19/20, finalized in 21, with `synchronized` monitor unpinning in 24 (JEP 491, which removed `-Djdk.tracePinnedThreads`). Their heap-backed stacks are not one native `-Xss` reservation each. Scheduler estimates available in newer JDKs are not a full thread census and are not collected by this advisor. |
 
 Sources: [GC event timing][gc-info], [G1 manager implementation][g1-manager], [Generational ZGC][jep439],
 [ZGC default change][jep474], [non-generational ZGC removal][jep490], [ZGC pool accounting][zgc-source],
-[Generational Shenandoah experiment][jep404], [Shenandoah productization][jep521], and [virtual threads][jep444].
+[Generational Shenandoah experiment][jep404], [Shenandoah productization][jep521], [virtual threads][jep444],
+and [virtual-thread monitor unpinning][jep491].
 
 ## Native and container limits
 
@@ -161,8 +162,10 @@ Do not add all stack reservations to cgroup current usage: touched stack pages a
 Container observations come from Linux cgroups. The detector resolves the process cgroup, finds the most
 restrictive finite ancestor limit (`memory.max`/`memory.limit_in_bytes`, and `memory.high` on cgroup v2), and reads
 `memory.current`/`memory.usage_in_bytes`, `memory.stat`, and cgroup v2 `memory.events` (`high`, `max`, `oom`,
-`oom_kill`) from the cgroup hierarchy (falling back to the leaf cgroup when the limit directory does not expose a
-usage file). Finite zero-limit detection remains a detector limitation outside this rule audit. An inactive-file
+`oom_kill`, tracking per-key presence so missing keys stay unknown rather than zero) from the cgroup hierarchy. When
+an ancestor directory supplies the effective limit while its usage file is absent or unreadable, usage falls back to
+the leaf cgroup and records that scope mismatch rather than treating leaf-only usage against a shared ancestor limit
+as silently exact. Finite zero-limit detection remains a detector limitation outside this rule audit. An inactive-file
 subtraction is a working-set approximation, not guaranteed reclaimability. Current usage includes the cgroup and
 descendants, not just this JVM.
 
@@ -178,11 +181,11 @@ See [NMT][nmt], [OS MXBean][os-bean], [Linux cgroups][cgroups], and [Linux proce
 ## Complete rule audit and current behavior
 
 The September 2026 audit retained all 36 IDs. The October 2026 and follow-up 2026 audits (JDK 17-27 HotSpot sources,
-Oracle JDK 21/26 documentation, and JEPs 421, 439, 474 and 490) **retired nine noisy rules, fixed five, and added
-four**, leaving **31 active IDs**. Each removal, fix and addition was critiqued independently by three different
-review models; a new rule shipped only with at least two of three in favor. `Update` means behavior, measurement
-handling, severity, or diagnostic text changed; `Retain` means the existing basic heuristic remains; `New` is an
-audited addition. Retired IDs are listed in [Retired rules](#retired-rules) and are never reused.
+Oracle JDK 21/26 documentation, and JEPs 421, 439, 450, 474, 490, 491, 519 and 534) **retired nine noisy rules, fixed
+five, and added five**, leaving **32 active IDs**. Each removal, fix and addition was critiqued independently by three
+different review models; a new rule shipped only with at least two of three in favor. `Update` means behavior,
+measurement handling, severity, or diagnostic text changed; `Retain` means the existing basic heuristic remains; `New`
+is an audited addition. Retired IDs are listed in [Retired rules](#retired-rules) and are never reused.
 
 ### Heap pressure
 
@@ -204,8 +207,8 @@ Evidence: [snapshot contracts][memory-usage], [pool semantics][memory-pool], [le
 | --- | --- | --- |
 | MEM-FOOTPRINT-001 | Update | **HIGH** when known max heap itself meets/exceeds the container limit; **LOW** when the 90% threshold is crossed only by adding `threads * -Xss` virtual reservations while cgroup working-set usage is below 75%; otherwise **MEDIUM** at 90% for the incomplete mixed configured-envelope estimate. Unknown components/overflow cannot become zero. A reservation estimate is not committed or resident pressure. |
 | MEM-FOOTPRINT-002 | Update | **LOW** (was MEDIUM) for approximate platform-stack reservations of at least 1 GiB or 20% of a known container limit, preferring the live `ThreadStackSize` VM option and last-wins `-Xss`/`-XX:ThreadStackSize=` input arguments. Threads times `-Xss` is reserved address space; only touched pages are charged to RSS or the cgroup, which MEM-FOOTPRINT-003 measures. Review pool bounds before changing `-Xss`. |
-| MEM-FOOTPRINT-003 | Update | **HIGH** at 90% of the known cgroup limit using current usage or its inactive-file-adjusted working-set estimate read from the same ancestor cgroup directory that supplied the effective limit. Valid zero usage is not missing. Corroborate hierarchy scope and reclaimability; this is not process RSS. |
-| MEM-FOOTPRINT-005 | New | **MEDIUM** when cgroup v2 usage (working set or current) reaches 90% of a finite `memory.high` throttle limit or when `memory.events` records positive `high`, `max`, or `oom` counts; **HIGH** when usage meets/exceeds `memory.high` or `memory.events` records `oom_kill > 0`. Cgroup v2 `memory.high` throttles allocating threads before `memory.max` is reached, explaining latency spikes that do not appear in JVM GC counters. |
+| MEM-FOOTPRINT-003 | Update | **HIGH** at 90% of the known cgroup limit using current usage or its inactive-file-adjusted working-set estimate read from the same ancestor cgroup directory that supplied the effective limit. When ancestor usage is absent or unreadable and usage falls back to the leaf cgroup, breaches qualify that sibling cgroups are excluded (with incomplete evidence) and non-breaching readings skip rather than claiming a clean pass. Valid zero usage is not missing. Corroborate hierarchy scope and reclaimability; this is not process RSS. |
+| MEM-FOOTPRINT-005 | Update | **MEDIUM** when cgroup v2 usage (working set or current) reaches 90% of a finite `memory.high` throttle limit or when `memory.events` records positive `high`, `max`, or `oom` counts; **HIGH** when usage meets/exceeds `memory.high` or `memory.events` records `oom_kill > 0`. Missing keys in `memory.events` stay `null` (unknown) rather than `0`, so partial files mark incomplete evidence or skip when no breach is observed; ancestor `memory.high` fallback to leaf usage applies the same scope qualification as `MEM-FOOTPRINT-003`. |
 
 Evidence: [native accounting][nmt], [OS MXBean scope][os-bean], [cgroup semantics][cgroups], and [process residency][proc].
 
@@ -213,34 +216,35 @@ Evidence: [native accounting][nmt], [OS MXBean scope][os-bean], [cgroup semantic
 
 | ID | Disposition | Current trigger, severity, and appropriate action |
 | --- | --- | --- |
-| MEM-POOL-001 | Retain | **MEDIUM** at 85% of known Metaspace maximum. Undefined maximum/usage is skipped. Pressure can motivate classloader investigation but is not a diagnosed leak. |
-| MEM-POOL-002 | Update | **MEDIUM** at 90% of the whole code cache (unsegmented `CodeCache` or the sum of all `CodeHeap` segments), or of the combined profiled + non-profiled nmethod segments. A single full segment is no longer reported: HotSpot falls back non-nmethods → non-profiled → profiled when a segment cannot expand, while nmethods never fall back into non-nmethods. Any undefined segment maximum means not assessed. Saturation constrains new compilation; fragmentation is not measured. |
+| MEM-POOL-001 | Update | **MEDIUM** at 85% of a reported Metaspace maximum, surfacing formatted JVM uptime when known so startup classloading warmup can be distinguished from steady-state saturation. Inapplicable (`SKIPPED` without an evidence limitation) when no Metaspace pool or maximum is reported (`max <= 0`, such as when `-XX:MaxMetaspaceSize` is unset); skipped as unknown evidence when usage is unavailable (`< 0`). Pressure can motivate classloader investigation but is not a diagnosed leak. |
+| MEM-POOL-002 | Update | **MEDIUM** at 90% of the whole code cache (unsegmented `CodeCache` or the sum of all `CodeHeap` segments), or of the combined profiled + non-profiled nmethod segments, surfacing formatted JVM uptime when known to distinguish early JIT compilation warmup from steady-state saturation. A single full segment is no longer reported: HotSpot falls back non-nmethods → non-profiled → profiled when a segment cannot expand, while nmethods never fall back into non-nmethods. Any undefined segment maximum means not assessed. Saturation constrains new compilation; fragmentation is not measured. |
 | MEM-POOL-003 | Update | **LOW** at 80% of a known effective NIO direct-buffer capacity cap, **MEDIUM** when the effective (last) argument is `-XX:+DisableExplicitGC`: before throwing `OutOfMemoryError` for direct memory, `java.nio.Bits.reserveMemory` calls `System.gc()` so cleaners of unreachable buffers run, and that flag makes the call a no-op. Resolve a live HotSpot zero/default option to max heap; otherwise use a known explicit cap or skip. No unknown-to-unlimited inference, mapped-buffer aggregation, or substitution of used bytes for capacity. |
 | MEM-POOL-004 | Update | **LOW** for at least 128 MiB Metaspace with no reported maximum inside a detected memory-limited container. Undefined maximum is not proof of a missing effective cap; setting one can cause Metaspace OOM and cannot guarantee graceful failure. |
-| MEM-POOL-005 | Update | **MEDIUM** at 85% of reported Compressed Class Space maximum. Compressed class pointers are distinct from ordinary object pointers; no universal 1 GiB default is asserted across versions/header modes, and JEP 450/519 `-XX:+UseCompactObjectHeaders` (22-bit narrow class pointers) is surfaced when active. |
+| MEM-POOL-005 | Update | **MEDIUM** at 85% of reported Compressed Class Space maximum. Compressed class pointers are distinct from ordinary object pointers; no universal 1 GiB default is asserted across versions/header modes, and compact object headers (`UseCompactObjectHeaders`: experimental in JDK 24 via [JEP 450][jep450], product opt-in in JDK 25-26 via [JEP 519][jep519], and enabled by default in JDK 27+ via [JEP 534][jep534], using 22-bit narrow class pointers) are surfaced when active. |
 
 Evidence: [pool contracts][memory-pool], [buffer estimates][buffers], [OpenJDK capacity enforcement][direct-cap],
 [OpenJDK default resolution][direct-default], [direct-memory reclamation][direct-reserve],
-[code-heap fallback][codecache-fallback], and [VM options][java-options].
+[code-heap fallback][codecache-fallback], [VM options][java-options], and [JEP 450][jep450]/[JEP 519][jep519]/[JEP 534][jep534].
 
 ### GC configuration and activity
 
 | ID | Disposition | Current trigger, severity, and appropriate action |
 | --- | --- | --- |
-| MEM-GC-001 | Retain | **INFO** for a detected container without explicit maximum-heap/RAM sizing. HotSpot's approximately 25% default and small-heap ergonomics are context, not a requirement to override them. Recognize `-Xmx`, `MaxHeapSize`, `MaxRAM`, percentage and fraction options. |
+| MEM-GC-001 | Update | **INFO** for a detected container without explicit maximum-heap/RAM sizing (`-Xmx<size>`, `-XX:MaxHeapSize=<size>`, `-XX:MaxRAMPercentage=<pct>` including when paired with `-XX:MinRAMPercentage=<pct>`, or `-XX:MaxRAMFraction=<n>` on JDK `< 24`). `-XX:MaxRAM=` alone is only a JVM-visible RAM ceiling input (deprecated in JDK 26 and removed in JDK 27), `-XX:MinRAMPercentage=` alone applies only to small-RAM ergonomics, and `-XX:MaxRAMFraction=` expired in JDK 24, so none of them satisfy explicit container heap sizing on modern JDKs. |
 | MEM-GC-002 | Update | **MEDIUM** for approximate lifetime collection time at least 10% of uptime after 10 minutes, sampling before `GC.class_histogram` and subtracting cumulative advisor histogram and BootUI offload/heap-dump GC pauses. Preserve unknown totals/counts independently. Startup and external diagnostic collections remain included; do not call this CPU utilization or exact paused time. |
 | MEM-GC-003 | Update | **MEDIUM** at 10% recent approximate collection-time ratio, **HIGH** at 25%, after a valid interval of at least 10 seconds, excluding BootUI offload/low-footprint/heap-dump GCs. Reset/incomparable/unknown endpoints do not yield healthy zero deltas. Corroborate collections crossing the interval boundary. |
 | MEM-GC-004 | Update | **LOW** for Serial GC with at least two processors and roughly 2 GiB of known memory. Unknown memory is not proven server-class capacity; small environments skip. Review workload tradeoffs rather than claiming Serial necessarily wastes resources or causes long pauses. |
 | MEM-GC-005 | Update | **INFO** for a positive comparable `G1 Old Generation` count delta outside histogram request intervals and BootUI offload/low-footprint/heap-dump GCs. A Full GC can be explicit/diagnostic, not necessarily allocation failure. Inspect GC cause/logs before tuning G1. |
 | MEM-GC-006 | Update | **MEDIUM** when the most recently completed event lasted at least 1,000 ms. Select by completion time, not historical maximum duration; suppress events from prior histograms and BootUI offload/low-footprint/heap-dump actions. Concurrent-cycle beans (ZGC/Shenandoah `Cycles`, legacy ConcurrentMarkSweep) are now excluded **before** selecting the latest event: their duration spans a whole concurrent cycle and routinely exceeded 1 s, a structural false positive. `G1 Concurrent GC` stays because it times remark/cleanup pauses. |
 | MEM-GC-007 | Update | **HIGH** when container awareness remains explicitly disabled despite a visible cgroup limit. Respect a later re-enable option. Keep supported-HotSpot and deliberate-override caveats; no automatic sizing changes. |
-| MEM-GC-008 | New | **INFO** when ZGC runs in non-generational mode (`ZGC Cycles`/`ZGC Pauses` beans) and the live `ZGenerational` option is readable and false. That combination exists only on JDK 21-22 (default) or JDK 23 with the deprecated `-XX:-ZGenerational`; the option is absent on 17-20 and obsolete from 24, so the rule cannot fire there. Generational ZGC (JEP 439) usually needs less heap headroom, became the default in JDK 23 (JEP 474), and replaced non-generational ZGC in JDK 24 (JEP 490). Some workloads deliberately prefer the old mode, hence INFO. The JVM Tuning calculator does not emit `ZGenerational` because it is not portable; this is a runtime observation. |
+| MEM-GC-008 | Update | **INFO** when ZGC runs in non-generational mode (`ZGC Cycles`/`ZGC Pauses` beans) and the live `ZGenerational` option is readable and false. That combination exists only on JDK 21-22 (default) or JDK 23 with the deprecated `-XX:-ZGenerational`; `-XX:+ZGenerational` applies only to JDK 21-22 (default in JDK 23 via JEP 474, obsolete in JDK 24-25 via JEP 490, and expired/removed in JDK 26 via `JDK-8369983` where passing `-XX:+ZGenerational` fails JVM startup). Some workloads on JDK 21-23 deliberately prefer the old mode, hence INFO. |
 | MEM-GC-009 | Update | **LOW** for external stop-the-world `System.gc()` full collections (`G1 Old Generation`, `PS MarkSweep`, `MarkSweepCompact`) ending within the [current scan observation interval](#time-and-collector-boundaries), observed via GC cause notifications (excluding `"Heap Inspection Initiated GC"`, `"Heap Dump Initiated GC"`, and BootUI's own memory actions); **MEDIUM** when at least 3 pauses occurred or the longest pause lasted at least 500 ms **within that interval**. Later scans without new pauses clear the finding. Missing/evicted notification evidence stays unknown alongside known findings. Skips when `-XX:+DisableExplicitGC` or `-XX:+ExplicitGCInvokesConcurrent` is active, or on concurrent collectors (ZGC/Shenandoah). |
+| MEM-GC-010 | New | **LOW** when JVM input arguments contain memory or concurrency flags that are deprecated, obsolete, expired, or silently ignored on the running JDK: `-XX:-ZGenerational` on JDK 24-25 (obsolete warning; silently runs Generational ZGC anyway despite explicit opt-out), `-XX:+ZGenerational` on JDK 23-25 (deprecated/obsolete no-op that fails JVM startup on JDK 26+ via `JDK-8369983`), `-XX:MaxRAM=` on JDK 26 (deprecated) and JDK 27+ (removed and ignored), `-XX:MaxRAMFraction=` / `-XX:MinRAMFraction=` / `-XX:InitialRAMFraction=` on JDK 24+ (expired and ignored), and `-Djdk.tracePinnedThreads` on JDK 24+ (removed by [JEP 491][jep491]; silently does nothing — record JFR `jdk.VirtualThreadPinned` instead). Reports only recognized flag names, never raw argument values. |
 | MEM-HEAP-005 | Retain | **INFO** for smaller initial than maximum heap with ZGC/Shenandoah. The collector uses the JVM's reported initial capacity rather than assuming an earlier argument is effective. Equal initial/max may suit latency-sensitive workloads but trades away footprint/uncommit flexibility. |
 
 Evidence: [GC counters][gc-bean], [event timing][gc-info], [G1 full-GC manager][g1-manager],
 [diagnostic full-GC causes][gc-causes], [collector tradeoffs][collectors], [ZGC tuning][zgc-tuning],
-[VM options][java-options], and [JEP 439][jep439]/[JEP 474][jep474]/[JEP 490][jep490].
+[VM options][java-options], and [JEP 439][jep439]/[JEP 474][jep474]/[JEP 490][jep490]/[JEP 491][jep491].
 
 ### Threads
 
@@ -314,7 +318,7 @@ event-loop threads and JIT compiler threads.
 - **`-XX:+DisableExplicitGC` with direct buffers at 50% of their cap (proposed MEM-POOL-008).** Two of three reviewers
   opposed a separate rule: 50% is a normal pooled-buffer steady state and the flag is common, so it would duplicate
   MEM-POOL-003. The mechanism is instead folded into MEM-POOL-003 as a MEDIUM escalation at its existing 80% threshold.
-- **Single-snapshot `VirtualThreadSchedulerMXBean` queue depth (proposed MEM-THREAD-005), mapped `ByteBuffer` count/capacity (proposed MEM-POOL-009), and `-XX:+UseCompactObjectHeaders` prompt (proposed MEM-GC-010).** Rejected during the 3-model rubber-duck review to avoid single-snapshot burst false positives, alerts on intentional memory-mapped file workloads, and unrequested JVM-flag suggestions.
+- **Single-snapshot `VirtualThreadSchedulerMXBean` queue depth (proposed MEM-THREAD-005), mapped `ByteBuffer` count/capacity (proposed MEM-POOL-009), and unrequested `-XX:+UseCompactObjectHeaders` prompt.** Rejected during the 3-model rubber-duck review to avoid single-snapshot burst false positives, alerts on intentional memory-mapped file workloads, and unrequested JVM-flag suggestions (active `MEM-GC-010` instead checks only deprecated, obsolete, or ignored flags already present on the command line).
 
 ## Confirmation work remains explicit
 
@@ -343,10 +347,14 @@ continue to target the same rule IDs. Shared score calculation and incomplete-re
 [codecache-fallback]: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/hotspot/share/code/codeCache.cpp#L530-L560
 [oops-limit]: https://github.com/openjdk/jdk/blob/jdk-21-ga/src/hotspot/share/runtime/arguments.cpp#L1451-L1482
 [jep439]: https://openjdk.org/jeps/439
+[jep450]: https://openjdk.org/jeps/450
 [jep474]: https://openjdk.org/jeps/474
 [jep490]: https://openjdk.org/jeps/490
+[jep491]: https://openjdk.org/jeps/491
 [jep404]: https://openjdk.org/jeps/404
+[jep519]: https://openjdk.org/jeps/519
 [jep521]: https://openjdk.org/jeps/521
+[jep534]: https://openjdk.org/jeps/534
 [jep444]: https://openjdk.org/jeps/444
 [jep421]: https://openjdk.org/jeps/421
 [nmt]: https://docs.oracle.com/en/java/javase/26/vm/native-memory-tracking.html

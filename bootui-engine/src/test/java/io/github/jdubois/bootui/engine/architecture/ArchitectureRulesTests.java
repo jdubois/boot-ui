@@ -1313,6 +1313,69 @@ class ArchitectureRulesTests {
     }
 
     @Test
+    void noSystemExitRejectsInstanceMainOnManagedBeansWhileKeepingStaticMainExempt() {
+        ArchitectureRuleResultDto violation = evaluate(
+                new NoSystemExitRule(),
+                ComponentInstanceMainBean.class,
+                ServiceInstanceMainBean.class,
+                RestControllerInstanceMainBean.class,
+                ConfigurationInstanceMainBean.class,
+                ApplicationScopedInstanceMainBean.class,
+                RequestScopedInstanceMainBean.class,
+                SingletonInstanceMainBean.class,
+                DependentInstanceMainBean.class,
+                JaxRsPathInstanceMainResource.class,
+                JaxRsProviderInstanceMainBean.class);
+
+        assertThat(violation.status()).isEqualTo(ArchitectureRuleSupport.VIOLATION);
+        assertThat(violation.id()).isEqualTo("ARCH-CODE-006");
+        assertThat(violation.violationCount()).isEqualTo(10);
+
+        ArchitectureRuleResultDto staticMainOnBeans = evaluate(
+                new NoSystemExitRule(),
+                SpringBootAppStaticMainLauncher.class,
+                ApplicationScopedStaticMainLauncher.class);
+        assertThat(staticMainOnBeans.status()).isEqualTo(ArchitectureRuleSupport.PASS);
+    }
+
+    @Test
+    void asyncCdiObserversRuleFlagsReactiveAndCompletionStageReturnTypesOnly() {
+        ArchitectureRuleResultDto violation =
+                evaluate(new AsyncCdiObserversShouldNotReturnReactiveTypesRule(), InvalidAsyncCdiObservers.class);
+
+        assertThat(violation.status()).isEqualTo(ArchitectureRuleSupport.VIOLATION);
+        assertThat(violation.id()).isEqualTo("ARCH-CODE-020");
+        assertThat(violation.severity()).isEqualTo("MEDIUM");
+        assertThat(violation.violationCount()).isEqualTo(6);
+        assertThat(violation.sampleViolations())
+                .anySatisfy(sample -> assertThat(sample).contains("uniObserver").contains("io.smallrye.mutiny.Uni"))
+                .anySatisfy(
+                        sample -> assertThat(sample).contains("multiObserver").contains("io.smallrye.mutiny.Multi"))
+                .anySatisfy(
+                        sample -> assertThat(sample).contains("monoObserver").contains("reactor.core.publisher.Mono"))
+                .anySatisfy(
+                        sample -> assertThat(sample).contains("fluxObserver").contains("reactor.core.publisher.Flux"))
+                .anySatisfy(sample ->
+                        assertThat(sample).contains("stageObserver").contains("java.util.concurrent.CompletionStage"))
+                .anySatisfy(sample -> assertThat(sample)
+                        .contains("futureObserver")
+                        .contains("java.util.concurrent.CompletableFuture"));
+
+        JavaClasses quarkusClasses = new ClassFileImporter().importClasses(InvalidAsyncCdiObservers.class);
+        ArchitectureRuleResultDto quarkusResult = new AsyncCdiObserversShouldNotReturnReactiveTypesRule()
+                .evaluate(new ArchitectureContext(
+                        quarkusClasses,
+                        List.of(ArchitectureRulesTests.class.getPackageName()),
+                        ArchitecturePlatform.QUARKUS));
+        assertThat(quarkusResult.status()).isEqualTo(ArchitectureRuleSupport.VIOLATION);
+        assertThat(quarkusResult.violationCount()).isEqualTo(6);
+
+        ArchitectureRuleResultDto pass =
+                evaluate(new AsyncCdiObserversShouldNotReturnReactiveTypesRule(), ValidCdiObservers.class);
+        assertThat(pass.status()).isEqualTo(ArchitectureRuleSupport.PASS);
+    }
+
+    @Test
     void cacheableAndCachePutRuleFlagsVoidAndBoxedVoidAndExemptsEvictAndValuedMethods() {
         ArchitectureRuleResultDto violation = evaluate(
                 new CacheableAndCachePutMethodsShouldNotReturnVoidRule(),
@@ -2675,6 +2738,122 @@ class ArchitectureRulesTests {
     private static class PlainUnmanagedFormatterDto {
 
         private java.text.SimpleDateFormat dateFormat;
+    }
+
+    @Component
+    private static class ComponentInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @Service
+    private static class ServiceInstanceMainBean {
+        public void main(String[] args) {
+            System.exit(1);
+        }
+    }
+
+    @RestController
+    private static class RestControllerInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @Configuration
+    private static class ConfigurationInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @jakarta.enterprise.context.ApplicationScoped
+    private static class ApplicationScopedInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @jakarta.enterprise.context.RequestScoped
+    private static class RequestScopedInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @jakarta.inject.Singleton
+    private static class SingletonInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @jakarta.enterprise.context.Dependent
+    private static class DependentInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @jakarta.ws.rs.Path("/cli")
+    private static class JaxRsPathInstanceMainResource {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @jakarta.ws.rs.ext.Provider
+    private static class JaxRsProviderInstanceMainBean {
+        void main() {
+            System.exit(1);
+        }
+    }
+
+    @SpringBootApplication
+    private static class SpringBootAppStaticMainLauncher {
+        public static void main(String[] args) {
+            System.exit(0);
+        }
+    }
+
+    @jakarta.enterprise.context.ApplicationScoped
+    private static class ApplicationScopedStaticMainLauncher {
+        static void main() {
+            System.exit(0);
+        }
+    }
+
+    private static class InvalidAsyncCdiObservers {
+        io.smallrye.mutiny.Uni<Void> uniObserver(@jakarta.enterprise.event.ObservesAsync String event) {
+            return null;
+        }
+
+        io.smallrye.mutiny.Multi<String> multiObserver(@jakarta.enterprise.event.ObservesAsync String event) {
+            return null;
+        }
+
+        reactor.core.publisher.Mono<Void> monoObserver(@jakarta.enterprise.event.ObservesAsync String event) {
+            return null;
+        }
+
+        reactor.core.publisher.Flux<String> fluxObserver(@jakarta.enterprise.event.ObservesAsync String event) {
+            return null;
+        }
+
+        java.util.concurrent.CompletionStage<Void> stageObserver(@jakarta.enterprise.event.ObservesAsync String event) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        CompletableFuture<String> futureObserver(@jakarta.enterprise.event.ObservesAsync String event) {
+            return CompletableFuture.completedFuture(event);
+        }
+    }
+
+    private static class ValidCdiObservers {
+        void voidAsyncObserver(@jakarta.enterprise.event.ObservesAsync String event) {}
+
+        void syncObserver(@jakarta.enterprise.event.Observes String event) {}
     }
 }
 

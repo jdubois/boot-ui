@@ -14,14 +14,14 @@ import org.springframework.core.env.PropertySource;
 /**
  * Passive discovery of OAuth2 client provider endpoints configured with plain HTTP. Provider and
  * registration ids are discovered only from bounded native map-backed property sources; no custom
- * source, converter or registration repository is invoked. {@code issuer-uri} is deliberately out of
- * scope because the Pentesting advisor owns it (PT-A07-006). Only property names leave this class.
+ * source, converter or registration repository is invoked. Only property names leave this class.
  */
 final class OAuth2ClientEndpoints {
 
     private static final String PROVIDER = "spring.security.oauth2.client.provider.";
     private static final String REGISTRATION = "spring.security.oauth2.client.registration.";
-    private static final Set<String> ENDPOINTS = Set.of("authorizationuri", "tokenuri", "jwkseturi", "userinfouri");
+    private static final Set<String> ENDPOINTS =
+            Set.of("authorizationuri", "tokenuri", "jwkseturi", "userinfouri", "issueruri");
     private static final Set<String> MAP_SOURCES = Set.of(
             "org.springframework.core.env.MapPropertySource",
             "org.springframework.core.env.PropertiesPropertySource",

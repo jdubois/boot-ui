@@ -108,6 +108,8 @@ class SpringConnectionPoolProviderTests {
         assertThat(pool.maximumPoolSize()).isEqualTo(10);
         assertThat(pool.validationTimeoutMs()).isEqualTo(5000L);
         assertThat(pool.keepaliveTimeMs()).isZero();
+        assertThat(pool.poolingEnabled()).isTrue();
+        assertThat(pool.connectionTestQueryInvalid()).isFalse();
         assertThat(pool.available()).isTrue();
         assertThat(pool.snapshot().active()).isEqualTo(3);
         assertThat(pool.snapshot().idle()).isEqualTo(2);

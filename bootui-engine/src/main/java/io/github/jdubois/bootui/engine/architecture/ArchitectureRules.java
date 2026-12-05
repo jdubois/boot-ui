@@ -28,6 +28,8 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.domain.JavaParameter;
+import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
@@ -51,6 +53,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 /**
  * Base class for curated architecture rules backed by a single ArchUnit {@link ArchRule}.
@@ -281,7 +284,8 @@ final class ContainerBeans {
     /** Whether the class carries a Spring stereotype or a CDI bean-defining annotation, directly or composed. */
     static boolean isAnnotatedBean(JavaClass javaClass) {
         if (javaClass.isAnnotatedWith(SpringStereotypes.COMPONENT)
-                || javaClass.isMetaAnnotatedWith(SpringStereotypes.COMPONENT)) {
+                || javaClass.isMetaAnnotatedWith(SpringStereotypes.COMPONENT)
+                || javaClass.isMetaAnnotatedWith(SpringStereotypes.CONFIGURATION)) {
             return true;
         }
         for (JavaAnnotation<?> annotation : javaClass.getAnnotations()) {
@@ -562,6 +566,16 @@ final class NoJavaUtilLoggingRule extends AbstractArchitectureRule {
  * <p>{@code System.exit(int)} is exempt when called directly from a static {@code main} method: this
  * is Spring Boot's own officially documented pattern for propagating an {@code ExitCodeGenerator}
  * result from CLI/batch applications, {@code System.exit(SpringApplication.exit(context, ...))}. See
+ * /**
+ * Flags calls that forcibly terminate the JVM ({@code System.exit(int)}, {@code Runtime.exit(int)},
+ * or {@code Runtime.halt(int)}), which bypass orderly application and container shutdown.
+ *
+ * <p>{@code System.exit(int)} is exempt when called directly from a {@code main} entry point — a
+ * static {@code void main(String[])} / {@code void main()} (or Kotlin file-facade {@code fun main}),
+ * or a JDK 25 / JEP 512 non-static instance {@code void main()} / {@code void main(String[])} on a
+ * class that is not a container-managed bean or endpoint: this
+ * is Spring Boot's own officially documented pattern for propagating an {@code ExitCodeGenerator}
+ * result from CLI/batch applications, {@code System.exit(SpringApplication.exit(context, ...))}. See
  * the Spring Boot reference docs, "Application Exit":
  * https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.application-exit
  * . A {@code System.exit} call from anywhere else &mdash; a service, controller, or other
@@ -578,7 +592,8 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
                 "HIGH",
                 "Detects calls to System.exit(int), Runtime.exit(int), or Runtime.halt(int), which abruptly"
                         + " terminate the JVM and bypass orderly shutdown. Exempts System.exit(int) called directly"
-                        + " from a main entry point, which is Spring Boot's documented"
+                        + " from a static main entry point (or a JEP 512 instance main entry point on an unmanaged"
+                        + " class), which is Spring Boot's documented"
                         + " System.exit(SpringApplication.exit(context, ...)) exit-code idiom for CLI/batch apps.",
                 "Let the container or application framework manage the lifecycle instead of calling System.exit() or"
                         + " Runtime.exit()/halt(). If you do need to propagate a process exit code from a CLI/batch"
@@ -594,10 +609,10 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
                 .should()
                 .callMethodWhere(
                         new DescribedPredicate<JavaMethodCall>(
-                                "System.exit(int) is called from a method other than a static main entry point") {
+                                "System.exit(int) is called from a method other than a main entry point") {
                             @Override
                             public boolean test(JavaMethodCall call) {
-                                return isSystemExit(call.getTarget()) && !isStaticMainMethod(call.getOrigin());
+                                return isSystemExit(call.getTarget()) && !isMainEntryPoint(call.getOrigin());
                             }
                         })
                 .orShould()
@@ -614,7 +629,7 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
                 && target.getRawParameterTypes().get(0).isEquivalentTo(int.class);
     }
 
-    private static boolean isStaticMainMethod(JavaCodeUnit origin) {
+    private static boolean isMainEntryPoint(JavaCodeUnit origin) {
         if (!(origin instanceof JavaMethod method) || !method.getName().equals("main")) {
             return false;
         }
@@ -625,8 +640,15 @@ final class NoSystemExitRule extends AbstractArchitectureRule {
             return false;
         }
         List<JavaClass> parameters = method.getRawParameterTypes();
-        return parameters.isEmpty()
+        boolean validParameters = parameters.isEmpty()
                 || (parameters.size() == 1 && parameters.get(0).isEquivalentTo(String[].class));
+        if (!validParameters) {
+            return false;
+        }
+        if (modifiers.contains(JavaModifier.STATIC)) {
+            return true;
+        }
+        return !ContainerBeans.isAnnotatedBean(method.getOwner());
     }
 }
 
@@ -3855,6 +3877,348 @@ final class NoSharedStatefulJdkFormattersAndParsersRule extends AbstractArchitec
             Object raw = scopeAnnotation.get(attribute).orElse(null);
             if (raw instanceof String scopeName && !scopeName.isBlank()) {
                 return NON_SHARED_SPRING_SCOPE_NAMES.contains(scopeName);
+            }
+        }
+        return false;
+    }
+}
+
+/**
+ * Flags asynchronous CDI observer methods ({@code @ObservesAsync}) that return reactive types
+ * ({@code Uni}, {@code Multi}, {@code Mono}, {@code Flux}) or {@code CompletionStage} /
+ * {@code CompletableFuture}. In CDI and Quarkus ArC, {@code @ObservesAsync} ignores the observer
+ * method's return value: a returned {@code Uni} or {@code Mono} is never subscribed to (silently
+ * dropping all work), and a returned {@code CompletionStage} is never awaited by {@code fireAsync()}.
+ */
+final class AsyncCdiObserversShouldNotReturnReactiveTypesRule extends AbstractArchitectureRule {
+
+    private static final String OBSERVES_ASYNC = "jakarta.enterprise.event.ObservesAsync";
+
+    private static final Set<String> UNSUPPORTED_RETURN_TYPES = Set.of(
+            "io.smallrye.mutiny.Uni",
+            "io.smallrye.mutiny.Multi",
+            "reactor.core.publisher.Mono",
+            "reactor.core.publisher.Flux",
+            "java.util.concurrent.CompletionStage",
+            "java.util.concurrent.CompletableFuture");
+
+    AsyncCdiObserversShouldNotReturnReactiveTypesRule() {
+        super(new ArchitectureRuleDefinition(
+                "ARCH-CODE-020",
+                "Asynchronous CDI observers should not return reactive types",
+                ArchitectureCategory.CODING_PRACTICES,
+                "MEDIUM",
+                "Detects methods with a @jakarta.enterprise.event.ObservesAsync parameter whose return type is"
+                        + " Mutiny Uni/Multi, Reactor Mono/Flux, or CompletionStage/CompletableFuture. CDI and"
+                        + " Quarkus ArC ignore the return value of @ObservesAsync methods, so reactive pipelines"
+                        + " are never subscribed to and returned stages are never awaited.",
+                "Declare @ObservesAsync observer methods with a void return type and perform the work inside the"
+                        + " observer body, or use Quarkus @ConsumeEvent on the Vert.x event bus when reactive Uni"
+                        + " handling is intended.",
+                "https://quarkus.io/guides/cdi-reference#events-and-observers"));
+    }
+
+    @Override
+    ArchRule rule(ArchitectureContext context) {
+        return classes()
+                .should(new ArchCondition<JavaClass>("declare void-returning @ObservesAsync observer methods") {
+                    @Override
+                    public void check(JavaClass javaClass, ConditionEvents events) {
+                        for (JavaMethod method : ArchitectureRuleSupport.declaredMethods(javaClass)) {
+                            if (!hasObservesAsyncParameter(method)) {
+                                continue;
+                            }
+                            context.evidence().observed();
+                            JavaClass returnType = declaredReturnType(method);
+                            if (isUnsupportedAsyncObserverReturnType(returnType)) {
+                                events.add(SimpleConditionEvent.violated(
+                                        method,
+                                        "Asynchronous CDI observer " + method.getFullName()
+                                                + " returns " + returnType.getName()
+                                                + "; @ObservesAsync ignores reactive and CompletionStage return"
+                                                + " values, so return void instead"));
+                            }
+                        }
+                    }
+                })
+                .as("Asynchronous CDI observers should not return reactive types");
+    }
+
+    private static boolean hasObservesAsyncParameter(JavaMethod method) {
+        for (JavaParameter parameter : KotlinBytecode.declaredParameters(method)) {
+            if (parameter.isAnnotatedWith(OBSERVES_ASYNC) || parameter.isMetaAnnotatedWith(OBSERVES_ASYNC)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static JavaClass declaredReturnType(JavaMethod method) {
+        if (KotlinBytecode.isSuspendFunction(method)) {
+            return KotlinBytecode.suspendResultType(method)
+                    .map(JavaType::toErasure)
+                    .orElseGet(method::getRawReturnType);
+        }
+        return method.getRawReturnType();
+    }
+
+    private static boolean isUnsupportedAsyncObserverReturnType(JavaClass returnType) {
+        return UNSUPPORTED_RETURN_TYPES.contains(returnType.getName())
+                || UNSUPPORTED_RETURN_TYPES.stream().anyMatch(returnType::isAssignableTo);
+    }
+}
+
+/**
+ * Flags {@code @Bean} factory methods in Spring {@code @Configuration} or stereotype classes that
+ * return legacy Jackson 2 {@code com.fasterxml.jackson.databind.ObjectMapper} or
+ * {@code Jackson2ObjectMapperBuilderCustomizer} on Spring Boot 4 without an explicit Jackson 2
+ * opt-in or intentional dual-mapper configuration.
+ */
+final class LegacyJackson2ObjectMapperBeanRule extends AbstractArchitectureRule {
+
+    static final String SPRING_BOOT_4_JACKSON_MARKER =
+            "org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer";
+    static final String SPRING_BOOT_4_JACKSON2_MARKER =
+            "org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration";
+    static final String JACKSON_2_OBJECT_MAPPER = "com.fasterxml.jackson.databind.ObjectMapper";
+    static final String JACKSON_2_JSON_MAPPER = "com.fasterxml.jackson.databind.json.JsonMapper";
+    static final String BOOT_3_JACKSON_2_CUSTOMIZER =
+            "org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer";
+    static final String BOOT_4_JACKSON_2_CUSTOMIZER =
+            "org.springframework.boot.jackson2.autoconfigure.Jackson2ObjectMapperBuilderCustomizer";
+
+    private static final String JACKSON_3_JSON_MAPPER = "tools.jackson.databind.json.JsonMapper";
+    private static final String JACKSON_3_OBJECT_MAPPER = "tools.jackson.databind.ObjectMapper";
+    private static final String JACKSON_2_BUILDER =
+            "org.springframework.http.converter.json.Jackson2ObjectMapperBuilder";
+    private static final String JACKSON_2_HTTP_CONVERTER =
+            "org.springframework.http.converter.json.MappingJackson2HttpMessageConverter";
+    private static final String JACKSON_2_JSON_ENCODER = "org.springframework.http.codec.json.Jackson2JsonEncoder";
+    private static final String JACKSON_2_JSON_DECODER = "org.springframework.http.codec.json.Jackson2JsonDecoder";
+    private static final String IMPORT = "org.springframework.context.annotation.Import";
+    private static final String KOTLIN_DEPRECATED = "kotlin.Deprecated";
+
+    private static final Set<String> SPRING_STEREOTYPE_NAMES = Set.of(
+            SpringStereotypes.COMPONENT,
+            SpringStereotypes.SERVICE,
+            SpringStereotypes.REPOSITORY,
+            SpringStereotypes.CONTROLLER,
+            SpringStereotypes.REST_CONTROLLER,
+            SpringStereotypes.CONFIGURATION,
+            SpringStereotypes.SPRING_BOOT_APPLICATION,
+            SpringStereotypes.SPRING_BOOT_CONFIGURATION,
+            SpringStereotypes.AUTO_CONFIGURATION);
+
+    private final Predicate<String> classPresent;
+
+    LegacyJackson2ObjectMapperBeanRule() {
+        this(LegacyJackson2ObjectMapperBeanRule::isClassPresent);
+    }
+
+    LegacyJackson2ObjectMapperBeanRule(Predicate<String> classPresent) {
+        super(new ArchitectureRuleDefinition(
+                "ARCH-SPRING-033",
+                "Legacy Jackson 2 ObjectMapper @Bean does not configure Spring Boot 4's Jackson 3 JsonMapper",
+                ArchitectureCategory.SPRING_STEREOTYPES,
+                "MEDIUM",
+                "Detects @Bean factory methods in @Configuration or stereotype classes returning legacy Jackson 2"
+                        + " com.fasterxml.jackson.databind.ObjectMapper or Jackson2ObjectMapperBuilderCustomizer"
+                        + " when Spring Boot 4's Jackson 3 JsonMapper auto-configuration is active and no explicit"
+                        + " Jackson 2 opt-in or companion Jackson 3 JsonMapper/JsonMapperBuilderCustomizer @Bean is"
+                        + " present.",
+                "Migrate JSON customization to Spring Boot 4's Jackson 3 JsonMapperBuilderCustomizer or"
+                        + " tools.jackson.databind.json.JsonMapper @Bean (or mark transitional legacy Jackson 2"
+                        + " @Bean methods @Deprecated alongside the primary JsonMapper @Bean).",
+                "https://docs.spring.io/spring-boot/reference/features/json.html"));
+        this.classPresent = classPresent;
+    }
+
+    @Override
+    ArchRule rule(ArchitectureContext context) {
+        if (context.platform() != ArchitecturePlatform.SPRING || !classPresent.test(SPRING_BOOT_4_JACKSON_MARKER)) {
+            return null;
+        }
+        JacksonWiringSummary wiring =
+                inspectWiring(context.classes(), classPresent.test(SPRING_BOOT_4_JACKSON2_MARKER));
+        return classes()
+                .should(
+                        new ArchCondition<JavaClass>(
+                                "configure Spring Boot 4's Jackson 3 JsonMapper rather than an orphaned Jackson 2 @Bean") {
+                            @Override
+                            public void check(JavaClass javaClass, ConditionEvents events) {
+                                if (!isSpringConfigurationOrStereotype(javaClass)) {
+                                    return;
+                                }
+                                boolean classDeprecated = isDeprecated(javaClass);
+                                for (JavaMethod method : ArchitectureRuleSupport.declaredMethods(javaClass)) {
+                                    if (!isBeanMethod(method)) {
+                                        continue;
+                                    }
+                                    context.evidence().observed();
+                                    if (classDeprecated || isDeprecated(method)) {
+                                        continue;
+                                    }
+                                    JavaClass returnType = method.getRawReturnType();
+                                    String returnTypeName = returnType.getName();
+                                    if (JACKSON_2_OBJECT_MAPPER.equals(returnTypeName)
+                                            || JACKSON_2_JSON_MAPPER.equals(returnTypeName)) {
+                                        if (wiring.hasJackson3Bean() || wiring.hasExplicitJackson2OptIn()) {
+                                            continue;
+                                        }
+                                        events.add(
+                                                SimpleConditionEvent.violated(
+                                                        method,
+                                                        "@Bean method " + method.getFullName()
+                                                                + " returns legacy Jackson 2 " + returnTypeName
+                                                                + ", which does not configure Spring Boot 4's auto-configured"
+                                                                + " Jackson 3 JsonMapper (tools.jackson.databind.json.JsonMapper)"));
+                                    } else if (BOOT_3_JACKSON_2_CUSTOMIZER.equals(returnTypeName)
+                                            || returnType.isAssignableTo(BOOT_3_JACKSON_2_CUSTOMIZER)) {
+                                        if (wiring.jackson2BuilderBeanPresent()) {
+                                            continue;
+                                        }
+                                        events.add(SimpleConditionEvent.violated(
+                                                method,
+                                                "@Bean method " + method.getFullName()
+                                                        + " returns legacy " + returnTypeName
+                                                        + ", which Spring Boot 4 does not apply to its Jackson 3"
+                                                        + " JsonMapper; use JsonMapperBuilderCustomizer instead"));
+                                    } else if (BOOT_4_JACKSON_2_CUSTOMIZER.equals(returnTypeName)
+                                            || returnType.isAssignableTo(BOOT_4_JACKSON_2_CUSTOMIZER)) {
+                                        if (wiring.hasExplicitJackson2OptIn()) {
+                                            continue;
+                                        }
+                                        events.add(SimpleConditionEvent.violated(
+                                                method,
+                                                "@Bean method " + method.getFullName()
+                                                        + " returns " + returnTypeName
+                                                        + " without Jackson 2 auto-configuration opt-in, so Spring"
+                                                        + " Boot 4's Jackson 3 JsonMapper ignores it; use"
+                                                        + " JsonMapperBuilderCustomizer instead"));
+                                    }
+                                }
+                            }
+                        })
+                .as("Legacy Jackson 2 ObjectMapper @Bean does not configure Spring Boot 4's Jackson 3 JsonMapper");
+    }
+
+    private record JacksonWiringSummary(
+            boolean hasJackson3Bean, boolean hasExplicitJackson2OptIn, boolean jackson2BuilderBeanPresent) {}
+
+    private static JacksonWiringSummary inspectWiring(JavaClasses classes, boolean jackson2AutoConfigPresent) {
+        boolean hasJackson3Bean = false;
+        boolean jackson2AutoConfigImported = jackson2AutoConfigPresent;
+        boolean jackson2BuilderBeanPresent = false;
+        boolean jackson2TransportWired = false;
+
+        for (JavaClass javaClass : classes) {
+            if (!jackson2AutoConfigImported
+                    && importsJackson2AutoConfiguration(javaClass.getAnnotations(), new HashSet<>())) {
+                jackson2AutoConfigImported = true;
+            }
+            for (JavaConstructorCall call : javaClass.getConstructorCallsFromSelf()) {
+                JavaClass constructed = call.getTargetOwner();
+                if (isJackson2TransportType(constructed)) {
+                    jackson2TransportWired = true;
+                }
+            }
+            for (JavaMethod method : ArchitectureRuleSupport.declaredMethods(javaClass)) {
+                if (!isBeanMethod(method)) {
+                    continue;
+                }
+                JavaClass returnType = method.getRawReturnType();
+                String name = returnType.getName();
+                if (JACKSON_3_JSON_MAPPER.equals(name)
+                        || JACKSON_3_OBJECT_MAPPER.equals(name)
+                        || SPRING_BOOT_4_JACKSON_MARKER.equals(name)
+                        || returnType.isAssignableTo(JACKSON_3_OBJECT_MAPPER)
+                        || returnType.isAssignableTo(SPRING_BOOT_4_JACKSON_MARKER)) {
+                    hasJackson3Bean = true;
+                }
+                if (JACKSON_2_BUILDER.equals(name) || returnType.isAssignableTo(JACKSON_2_BUILDER)) {
+                    jackson2BuilderBeanPresent = true;
+                }
+                if (isJackson2TransportType(returnType)) {
+                    jackson2TransportWired = true;
+                }
+            }
+        }
+        return new JacksonWiringSummary(
+                hasJackson3Bean,
+                jackson2AutoConfigImported || jackson2BuilderBeanPresent || jackson2TransportWired,
+                jackson2BuilderBeanPresent);
+    }
+
+    private static boolean isJackson2TransportType(JavaClass type) {
+        String name = type.getName();
+        return JACKSON_2_HTTP_CONVERTER.equals(name)
+                || JACKSON_2_JSON_ENCODER.equals(name)
+                || JACKSON_2_JSON_DECODER.equals(name)
+                || type.isAssignableTo(JACKSON_2_HTTP_CONVERTER)
+                || type.isAssignableTo(JACKSON_2_JSON_ENCODER)
+                || type.isAssignableTo(JACKSON_2_JSON_DECODER);
+    }
+
+    private static boolean importsJackson2AutoConfiguration(
+            Iterable<? extends JavaAnnotation<?>> annotations, Set<String> visited) {
+        for (JavaAnnotation<?> annotation : annotations) {
+            String name = annotation.getRawType().getName();
+            if (IMPORT.equals(name)) {
+                Object value = annotation.get("value").orElse(null);
+                if (value instanceof Object[] array) {
+                    for (Object element : array) {
+                        if (element instanceof JavaClass imported
+                                && SPRING_BOOT_4_JACKSON2_MARKER.equals(imported.getName())) {
+                            return true;
+                        }
+                    }
+                } else if (value instanceof JavaClass imported
+                        && SPRING_BOOT_4_JACKSON2_MARKER.equals(imported.getName())) {
+                    return true;
+                }
+            }
+            if (visited.add(name)
+                    && importsJackson2AutoConfiguration(annotation.getRawType().getAnnotations(), visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSpringConfigurationOrStereotype(JavaClass javaClass) {
+        if (SPRING_STEREOTYPE_NAMES.stream().anyMatch(javaClass::isAnnotatedWith)
+                || javaClass.isMetaAnnotatedWith(SpringStereotypes.COMPONENT)
+                || javaClass.isMetaAnnotatedWith(SpringStereotypes.CONFIGURATION)) {
+            return true;
+        }
+        for (JavaAnnotation<?> annotation : javaClass.getAnnotations()) {
+            if (SPRING_STEREOTYPE_NAMES.contains(annotation.getRawType().getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isBeanMethod(JavaMethod method) {
+        return SpringStereotypes.BEAN_ANNOTATED.test(method) || method.isMetaAnnotatedWith(SpringStereotypes.BEAN);
+    }
+
+    private static boolean isDeprecated(CanBeAnnotated annotated) {
+        return annotated.isAnnotatedWith(Deprecated.class) || annotated.isAnnotatedWith(KOTLIN_DEPRECATED);
+    }
+
+    private static boolean isClassPresent(String name) {
+        ClassLoader[] loaders = {
+            LegacyJackson2ObjectMapperBeanRule.class.getClassLoader(),
+            Thread.currentThread().getContextClassLoader()
+        };
+        for (ClassLoader loader : loaders) {
+            if (loader == null) continue;
+            try {
+                Class.forName(name, false, loader);
+                return true;
+            } catch (ClassNotFoundException | LinkageError ex) {
+                // Absent from this loader; try the next one.
             }
         }
         return false;

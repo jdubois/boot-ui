@@ -161,6 +161,8 @@ class BootUiQuarkusHibernateCacheDisabledTest {
                 s.postgresql(),
                 s.providerDisablesAutoCommit(),
                 s.transactionMode(),
-                s.defaultToOneFetchType());
+                s.defaultToOneFetchType(),
+                s.supportsSequences(),
+                s.explicitStandardDialect());
     }
 }

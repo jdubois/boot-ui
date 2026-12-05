@@ -274,9 +274,9 @@ public final class SecurityActuatorObservation {
 
     private static int access(String value, int fallback, List<String> errors) {
         if (value == null) return fallback;
-        return switch (value.toLowerCase(Locale.ROOT).replace('_', '-')) {
+        return switch (canonicalEnumName(value)) {
             case "none" -> 0;
-            case "read-only" -> 1;
+            case "readonly" -> 1;
             case "unrestricted" -> 2;
             default -> {
                 errors.add("Invalid Actuator access setting.");
@@ -286,10 +286,20 @@ public final class SecurityActuatorObservation {
     }
 
     private static int enabled(String value, List<String> errors) {
-        if ("true".equalsIgnoreCase(value)) return 2;
-        if ("false".equalsIgnoreCase(value)) return 0;
+        String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        if (Set.of("true", "on", "yes", "1").contains(normalized)) return 2;
+        if (Set.of("false", "off", "no", "0").contains(normalized)) return 0;
         errors.add("Invalid Actuator enabled setting.");
         return -1;
+    }
+
+    private static String canonicalEnumName(String value) {
+        StringBuilder canonical = new StringBuilder(value.length());
+        value.chars()
+                .filter(Character::isLetterOrDigit)
+                .map(Character::toLowerCase)
+                .forEach(ch -> canonical.append((char) ch));
+        return canonical.toString();
     }
 
     public static final class ObservationLimitException extends RuntimeException {

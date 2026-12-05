@@ -76,7 +76,24 @@ class MavenVersionComparatorTests {
                 "1.0-vendor",
                 "1.0-vendor1",
                 "1.0-20240101.120000-1",
-                "2.0");
+                "2.0",
+                "1.0-RC1",
+                "1.0.RC1",
+                "1.0.CR1",
+                "1.0.Final",
+                "1.0.GA",
+                "1.0.Release",
+                "1.0.SP1",
+                "1.0.SP2",
+                "7.4.5-RC1",
+                "7.4.5.Final",
+                "7.4.5.SP1",
+                "31.1-android",
+                "31.1-jre",
+                "32.0.0-android",
+                "32.0.0-jre",
+                "32.0.1-android",
+                "32.0.1-jre");
 
         for (String left : versions) {
             for (String right : versions) {
@@ -86,5 +103,16 @@ class MavenVersionComparatorTests {
                         .isEqualTo(expected);
             }
         }
+    }
+
+    @Test
+    void matchesMavenOracleOnDotQualifiersAndGuavaPlatformFlavors() {
+        assertThat(MavenVersionComparator.compare("7.4.5.Final", "7.4.5")).isZero();
+        assertThat(MavenVersionComparator.compare("7.4.5-RC1", "7.4.5.Final")).isNegative();
+        assertThat(MavenVersionComparator.compare("7.4.5.Final", "7.4.5.SP1")).isNegative();
+        assertThat(MavenVersionComparator.compare("7.4.5.SP1", "7.4.5-sp1")).isZero();
+        assertThat(MavenVersionComparator.compare("32.0.1-android", "32.0.1-jre"))
+                .isNegative();
+        assertThat(MavenVersionComparator.compare("31.1-jre", "32.0.0-android")).isNegative();
     }
 }

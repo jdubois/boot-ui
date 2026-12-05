@@ -1890,11 +1890,39 @@ public abstract class AbstractBootUiApiConformanceTest {
                         .as("$.dependencies[].runtimeReach without reach")
                         .isTrue();
             }
+            assertThat(dependency.path("vulnerabilities").isArray())
+                    .as("$.dependencies[].vulnerabilities must be an array")
+                    .isTrue();
+            for (JsonNode vulnerability : dependency.path("vulnerabilities")) {
+                assertVulnerabilityContract(vulnerability);
+            }
         }
         if (!reach.path("available").asBoolean()) {
             assertThat(reach.path("unavailableReason").asText())
                     .as("$.runtimeReach.unavailableReason")
                     .isNotBlank();
+        }
+    }
+
+    /** Validates the shared HTTP JSON contract of a serialized {@code DependencyVulnerabilityDto}. */
+    public static void assertVulnerabilityContract(JsonNode vulnerability) {
+        assertThat(vulnerability.has("cvssVersion"))
+                .as("$.dependencies[].vulnerabilities[].cvssVersion must be present on the JSON contract")
+                .isTrue();
+        JsonNode cvssVersion = vulnerability.get("cvssVersion");
+        JsonNode score = vulnerability.path("score");
+        String id = vulnerability.path("id").asText("");
+        if (score.isNull() || score.isMissingNode() || id.startsWith("MAL-")) {
+            assertThat(cvssVersion.isNull())
+                    .as("cvssVersion must be null when score is null or advisory is MAL-*")
+                    .isTrue();
+        } else if (!cvssVersion.isNull()) {
+            assertThat(score.isNumber())
+                    .as("score must be numeric when cvssVersion is populated")
+                    .isTrue();
+            assertThat(cvssVersion.asText())
+                    .as("cvssVersion must be an exact supported CVSS specification version")
+                    .isIn("4.0", "3.1", "3.0");
         }
     }
 

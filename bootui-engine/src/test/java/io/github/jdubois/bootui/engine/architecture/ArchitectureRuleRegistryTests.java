@@ -12,7 +12,7 @@ class ArchitectureRuleRegistryTests {
     void everyRuleHasACompleteAndUniqueDefinition() {
         List<ArchitectureRule> rules = ArchitectureRuleRegistry.activeRules();
 
-        assertThat(rules).hasSize(42);
+        assertThat(rules).hasSize(44);
         assertThat(rules).extracting(rule -> rule.definition().id()).doesNotHaveDuplicates();
         assertThat(rules).allSatisfy(rule -> {
             ArchitectureRuleDefinition definition = rule.definition();
@@ -61,8 +61,10 @@ class ArchitectureRuleRegistryTests {
                         "ARCH-SPRING-025",
                         "ARCH-SPRING-027",
                         "ARCH-SPRING-031",
+                        "ARCH-SPRING-033",
                         "ARCH-CODE-017",
                         "ARCH-CODE-019",
+                        "ARCH-CODE-020",
                         "ARCH-MOD-001");
     }
 
@@ -88,13 +90,15 @@ class ArchitectureRuleRegistryTests {
                 Map.entry("ARCH-CODE-010", "INFO"),
                 Map.entry("ARCH-CODE-016", "MEDIUM"),
                 Map.entry("ARCH-CODE-019", "MEDIUM"),
+                Map.entry("ARCH-CODE-020", "MEDIUM"),
                 Map.entry("ARCH-SPRING-002", "LOW"),
                 Map.entry("ARCH-SPRING-011", "HIGH"),
                 Map.entry("ARCH-SPRING-023", "HIGH"),
                 Map.entry("ARCH-SPRING-024", "HIGH"),
                 Map.entry("ARCH-SPRING-025", "LOW"),
                 Map.entry("ARCH-SPRING-027", "HIGH"),
-                Map.entry("ARCH-SPRING-031", "MEDIUM"));
+                Map.entry("ARCH-SPRING-031", "MEDIUM"),
+                Map.entry("ARCH-SPRING-033", "MEDIUM"));
         assertThat(ArchitectureRuleRegistry.activeRules())
                 .filteredOn(rule -> expected.containsKey(rule.definition().id()))
                 .hasSize(expected.size())

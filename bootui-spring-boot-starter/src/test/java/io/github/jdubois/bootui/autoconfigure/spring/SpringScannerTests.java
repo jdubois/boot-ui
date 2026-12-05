@@ -28,7 +28,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 class SpringScannerTests {
 
-    private static final int RULE_COUNT = 45;
+    private static final int RULE_COUNT = 46;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-06T10:00:00Z"), ZoneOffset.UTC);
     private final ApplicationContextRunner taskRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(TaskExecutionAutoConfiguration.class));
@@ -114,7 +114,7 @@ class SpringScannerTests {
         environment.withProperty("server.shutdown", "graceful");
         environment.withProperty("server.http2.enabled", "true");
         environment.withProperty("spring.application.name", "sample");
-        environment.withProperty("server.forward-headers-strategy", "framework");
+        environment.withProperty("server.request.header.forwarded.strategy", "framework");
         SpringContext context = cleanContext(environment);
         SpringScanner scanner = new SpringScanner(context, CLOCK);
 
@@ -425,6 +425,55 @@ class SpringScannerTests {
         });
         assertThat(scanner.applyDismissals(first, Set.of("SPRING-CONFIG-004")).evidence())
                 .isEqualTo(first.evidence());
+    }
+
+    @Test
+    void dynamicLoggingSeverityAlignsReportHistogramAndRetainedViolationDetails() {
+        MockEnvironment devEnv = new MockEnvironment()
+                .withProperty("spring.application.name", "sample")
+                .withProperty("debug", "true")
+                .withProperty("logging.level.root", "DEBUG");
+        devEnv.setActiveProfiles("dev");
+        SpringScanner devScanner = new SpringScanner(cleanContext(devEnv), CLOCK);
+        SpringReport devReport = devScanner.scan();
+        assertThat(devReport.results())
+                .filteredOn(r -> r.id().equals("SPRING-CONFIG-002"))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.severity()).isEqualTo("INFO");
+                    assertThat(r.violationCount()).isEqualTo(2);
+                });
+        assertThat(devReport.severityCounts())
+                .filteredOn(c -> c.severity().equals("INFO"))
+                .singleElement()
+                .satisfies(c -> assertThat(c.count()).isEqualTo(2));
+        assertThat(devScanner
+                        .ruleViolations(
+                                "SPRING-CONFIG-002",
+                                devReport.violationDetails().scanId(),
+                                0,
+                                10)
+                        .violations())
+                .hasSize(2);
+
+        MockEnvironment prodEnv = new MockEnvironment()
+                .withProperty("spring.application.name", "sample")
+                .withProperty("debug", "true")
+                .withProperty("logging.level.root", "DEBUG");
+        prodEnv.setActiveProfiles("prod");
+        SpringScanner prodScanner = new SpringScanner(cleanContext(prodEnv), CLOCK);
+        SpringReport prodReport = prodScanner.scan();
+        assertThat(prodReport.results())
+                .filteredOn(r -> r.id().equals("SPRING-CONFIG-002"))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.severity()).isEqualTo("MEDIUM");
+                    assertThat(r.violationCount()).isEqualTo(2);
+                });
+        assertThat(prodReport.severityCounts())
+                .filteredOn(c -> c.severity().equals("MEDIUM"))
+                .singleElement()
+                .satisfies(c -> assertThat(c.count()).isEqualTo(2));
     }
 
     @Test
