@@ -1130,7 +1130,7 @@
         "SPRING_WEBFLUX"
       ],
       "summary": "Return the last completed REST API advisor report without starting a new endpoint scan.",
-      "description": "Return the last completed REST API advisor report without starting a new endpoint scan. Use this cached evidence before deciding whether an active rest_api_scan is necessary. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_rest_api_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code. sampleLocations aligns index-for-index with sampleViolations when non-empty (a null entry has no location): className, memberName, kind, sourceFile, line, sourcePath and precision (LINE, MEMBER or CLASS). Open sourcePath at line to go straight to the code; violationDetails.locationNotes says why a path is missing.",
+      "description": "Return the last completed REST API advisor report without starting a new endpoint scan. Use this cached evidence before deciding whether an active rest_api_scan is necessary. Its exposure inventory reports undocumented and apparently unauthenticated routes; unknown evidence is not a finding and Quarkus routes are partial build-time declarations. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_rest_api_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code. sampleLocations aligns index-for-index with sampleViolations when non-empty (a null entry has no location): className, memberName, kind, sourceFile, line, sourcePath and precision (LINE, MEMBER or CLASS). Open sourcePath at line to go straight to the code; violationDetails.locationNotes says why a path is missing.",
       "example": "bootui rest-api report"
     },
     {
@@ -1144,8 +1144,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Actively inspect Spring REST controllers and API design for correctness and maintainability risks.",
-      "description": "Actively inspect Spring REST controllers and API design for correctness and maintainability risks. Verify recommendations against the public API contract. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_rest_api_report and page a rule's retained violations with get_rest_api_rule_violations, without scanning again.",
+      "summary": "Actively inspect REST endpoints and API design for correctness and maintainability risks.",
+      "description": "Actively inspect REST endpoints and API design for correctness and maintainability risks. Capture the bounded API exposure inventory without making network requests. Read get_rest_api_report for details and verify recommendations against the public API contract. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_rest_api_report and page a rule's retained violations with get_rest_api_rule_violations, without scanning again.",
       "example": "bootui rest-api scan"
     },
     {

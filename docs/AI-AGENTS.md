@@ -356,7 +356,9 @@ user; BootUI's own panel and read-only gates still apply.
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
-  completed report without starting another scan. With the BootUI agent, the vulnerabilities report's `runtimeReach`
+  completed report without starting another scan. The REST API report includes the bounded `exposure` inventory from
+  the last `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are
+  build-time declarations rather than a complete live inventory. With the BootUI agent, the vulnerabilities report's `runtimeReach`
   says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
   never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
   ([Runtime reach](features/advisors.md#runtime-reach)).

@@ -1190,6 +1190,58 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void restApiExposureInventoryIsBoundedAndCachedAcrossReads() {
+        assumeTrue(isPanelUsableInLiveManifest("rest-api"));
+        BootUiHttpProbe probe = probe();
+        Response scanned = probe.request("POST", api("/rest-api/scan"), stateChangingHeaders(probe), "");
+        assertThat(scanned.status()).isEqualTo(200);
+        JsonNode exposure = scanned.json().path("exposure");
+        assertThat(exposure.path("status").asText()).isIn("AVAILABLE", "PARTIAL");
+        assertThat(exposure.path("source").asText()).isEqualTo(runtime() == Runtime.QUARKUS ? "DECLARED" : "LIVE");
+        if (runtime() == Runtime.QUARKUS) {
+            assertThat(exposure.path("status").asText()).isEqualTo("PARTIAL");
+        }
+        assertThat(exposure.path("message").isTextual()).isTrue();
+        assertThat(exposure.path("truncated").isBoolean()).isTrue();
+        assertThat(exposure.path("unclassifiedRoutes").asInt()).isGreaterThanOrEqualTo(0);
+        JsonNode endpoints = exposure.path("endpoints");
+        assertThat(endpoints.isArray()).isTrue();
+        assertThat(endpoints.size()).isBetween(1, 1000);
+        String witness =
+                applicationPath() + (runtime() == Runtime.QUARKUS ? "/widgets/create" : "/api/errors/not-found");
+        boolean foundWitness = false;
+        int undocumented = 0;
+        int publicMutations = 0;
+        for (JsonNode endpoint : endpoints) {
+            String method = endpoint.path("method").asText();
+            String path = endpoint.path("path").asText();
+            assertThat(method).isIn("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "ANY");
+            assertThat(path).startsWith("/").doesNotContain("/bootui/", "/actuator/");
+            assertThat(endpoint.path("documentation").asText())
+                    .isIn("DOCUMENTED", "UNDOCUMENTED", "UNAVAILABLE", "UNKNOWN");
+            assertThat(endpoint.path("authentication").asText()).isIn("PUBLIC", "RESTRICTED", "UNKNOWN");
+            assertThat(endpoint.path("undocumented").isBoolean()).isTrue();
+            assertThat(endpoint.path("unauthenticatedMutation").isBoolean()).isTrue();
+            assertThat(endpoint.path("undocumented").asBoolean())
+                    .isEqualTo(
+                            "UNDOCUMENTED".equals(endpoint.path("documentation").asText()));
+            boolean mutation = Set.of("POST", "PUT", "PATCH", "DELETE").contains(method);
+            assertThat(endpoint.path("unauthenticatedMutation").asBoolean())
+                    .isEqualTo(mutation
+                            && "PUBLIC".equals(endpoint.path("authentication").asText()));
+            undocumented += endpoint.path("undocumented").asBoolean() ? 1 : 0;
+            publicMutations += endpoint.path("unauthenticatedMutation").asBoolean() ? 1 : 0;
+            foundWitness |= method.equals("GET") && path.equals(witness);
+        }
+        assertThat(foundWitness)
+                .as("an application route must be observed: %s", witness)
+                .isTrue();
+        assertThat(exposure.path("undocumentedCount").asInt()).isEqualTo(undocumented);
+        assertThat(exposure.path("unauthenticatedMutationCount").asInt()).isEqualTo(publicMutations);
+        assertThat(probe.get(api("/rest-api")).json().path("exposure")).isEqualTo(exposure);
+    }
+
+    @Test
     void advisorViolationPagesStayBoundToTheCountedSnapshot() {
         for (String panel :
                 List.of("architecture", "hibernate", "spring", "rest-api", "memory", "security", "database-advisor")) {
