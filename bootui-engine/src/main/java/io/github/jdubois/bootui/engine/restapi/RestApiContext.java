@@ -25,7 +25,39 @@ record RestApiContext(
         RestApiModel.Framework framework,
         RestApiEvaluationEvidence evidence,
         AdvisorViolationCollector violationCollector,
-        RestApiLocations locations) {
+        RestApiLocations locations,
+        RestApiNamingJudgments naming) {
+
+    RestApiContext(
+            List<String> basePackages,
+            List<ControllerModel> controllers,
+            List<HandlerMethodModel> handlers,
+            List<ExceptionHandlerModel> exceptionHandlers,
+            boolean openApiAnnotationsPresent,
+            boolean globalVersioningConfigured,
+            boolean hasExceptionHandling,
+            List<String> responseStatusExceptionClasses,
+            List<ThrownExceptionModel> thrownExceptions,
+            RestApiModel.Framework framework,
+            RestApiEvaluationEvidence evidence,
+            AdvisorViolationCollector violationCollector,
+            RestApiLocations locations) {
+        this(
+                basePackages,
+                controllers,
+                handlers,
+                exceptionHandlers,
+                openApiAnnotationsPresent,
+                globalVersioningConfigured,
+                hasExceptionHandling,
+                responseStatusExceptionClasses,
+                thrownExceptions,
+                framework,
+                evidence,
+                violationCollector,
+                locations,
+                null);
+    }
 
     RestApiContext(
             List<String> basePackages,
@@ -90,6 +122,7 @@ record RestApiContext(
         responseStatusExceptionClasses = List.copyOf(responseStatusExceptionClasses);
         thrownExceptions = List.copyOf(thrownExceptions);
         locations = locations == null ? RestApiLocations.none() : locations;
+        naming = naming == null ? RestApiNamingJudgments.local() : naming;
     }
 
     /** Where {@code model} (a controller, handler, exception handler, or throwing endpoint) was declared. */
