@@ -160,6 +160,12 @@ final class RestApiModel {
     record MissingNestedValidField(String fieldPath, String parentTypeName, String childTypeName) {}
 
     /**
+     * A primary-constructor parameter on a Kotlin request-body DTO that carries a Jakarta Bean Validation
+     * constraint (or {@code @Valid}) without the corresponding backing field or getter carrying it.
+     */
+    record KotlinParamOnlyConstraint(String propertyPath, String constraintSimpleName, String dtoTypeName) {}
+
+    /**
      * A controller class (annotated {@code @Controller} or {@code @RestController}) or a JAX-RS resource.
      *
      * @param declaredOnInterface whether the mappings were declared on an interface rather than on a
@@ -263,7 +269,10 @@ final class RestApiModel {
             boolean hasMultipartOrFormParam,
             boolean returnsSpringDataPage,
             boolean springDataPageViaDtoConfigured,
-            ValidationConstraints requestBodyConstraints) {
+            ValidationConstraints requestBodyConstraints,
+            boolean requestBodyIsUntypedOrRaw,
+            List<KotlinParamOnlyConstraint> kotlinParamOnlyConstraints,
+            List<String> unboundedPageSizeParams) {
 
         HandlerMethodModel {
             declaredResponseHeaders = List.copyOf(declaredResponseHeaders);
@@ -282,6 +291,8 @@ final class RestApiModel {
             methodLevelHttpMethods = List.copyOf(methodLevelHttpMethods);
             typeLevelHttpMethods = List.copyOf(typeLevelHttpMethods);
             missingNestedValidFields = List.copyOf(missingNestedValidFields);
+            kotlinParamOnlyConstraints = List.copyOf(kotlinParamOnlyConstraints);
+            unboundedPageSizeParams = List.copyOf(unboundedPageSizeParams);
         }
 
         boolean jaxRs() {
@@ -358,7 +369,10 @@ final class RestApiModel {
                     hasMultipartOrFormParam,
                     returnsSpringDataPage,
                     configured,
-                    requestBodyConstraints);
+                    requestBodyConstraints,
+                    requestBodyIsUntypedOrRaw,
+                    kotlinParamOnlyConstraints,
+                    unboundedPageSizeParams);
         }
 
         /** Whether a response header (case-insensitive) is declared on the method, e.g. Quarkus {@code @ResponseHeader}. */

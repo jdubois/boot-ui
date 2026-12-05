@@ -3061,6 +3061,193 @@ class HibernateRulesTests {
         assertThat(skipped.status()).isEqualTo(HibernateRuleSupport.SKIPPED);
     }
 
+    // --- HIB-ID-001 / HIB-ID-006 / HIB-CONFIG-004 sequence support gating ---
+
+    @Test
+    void identityRulesSkipOnMysqlWithoutSequencesButStillFlagMariaDbAndPostgres() {
+        TestEnvironment mysqlEnv = new TestEnvironment()
+                .withProperty("spring.datasource.url", "jdbc:mysql://localhost:3306/app")
+                .withProperty("hibernate.jdbc.batch_size", "25");
+        assertThat(new IdentityDisablesBatchingRule()
+                        .evaluate(context(mysqlEnv, IdentityEntity.class))
+                        .status())
+                .isEqualTo(HibernateRuleSupport.SKIPPED);
+        assertThat(new IdentityIdentifierRule()
+                        .evaluate(context(
+                                new TestEnvironment()
+                                        .withProperty("hibernate.dialect", "org.hibernate.dialect.MySQLDialect"),
+                                IdentityEntity.class))
+                        .status())
+                .isEqualTo(HibernateRuleSupport.SKIPPED);
+
+        TestEnvironment mariaDbEnv = new TestEnvironment()
+                .withProperty("spring.datasource.url", "jdbc:mariadb://localhost:3306/app")
+                .withProperty("hibernate.jdbc.batch_size", "25");
+        assertThat(new IdentityDisablesBatchingRule()
+                        .evaluate(context(mariaDbEnv, IdentityEntity.class))
+                        .status())
+                .isEqualTo(HibernateRuleSupport.VIOLATION);
+        assertThat(new IdentityIdentifierRule()
+                        .evaluate(context(
+                                new TestEnvironment()
+                                        .withProperty("hibernate.dialect", "org.hibernate.dialect.MariaDBDialect"),
+                                IdentityEntity.class))
+                        .status())
+                .isEqualTo(HibernateRuleSupport.VIOLATION);
+
+        HibernateContext observedMysql = HibernateContext.observed(
+                new HibernatePersistenceUnitObservation(
+                        "orders",
+                        "orders",
+                        List.of(HibernateEntityModel.fromClass(IdentityEntity.class)),
+                        List.of(),
+                        "7.4.5.Final",
+                        HibernateObservationFixtures.settings(new TestEnvironment()
+                                .withProperty("bootui.test.dialect", "mysql")
+                                .withProperty("hibernate.jdbc.batch_size", "25")),
+                        false),
+                HibernateObservationFixtures.application(new TestEnvironment()));
+        assertThat(new IdentityDisablesBatchingRule().evaluate(observedMysql).status())
+                .isEqualTo(HibernateRuleSupport.SKIPPED);
+        assertThat(observedMysql.evidence().requiredUnknown()).isFalse();
+    }
+
+    @Test
+    void jdbcBatchSizeRuleClarifiesUpdateAndDeleteBatchingWhenAllWritableEntitiesUseIdentity() {
+        HibernateRuleResultDto result =
+                new JdbcBatchSizeRule().evaluate(context(new TestEnvironment(), IdentityEntity.class));
+
+        assertThat(result.status()).isEqualTo(HibernateRuleSupport.VIOLATION);
+        assertThat(result.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("GenerationType.IDENTITY", "UPDATE and DELETE");
+    }
+
+    // --- HIB-ENTITY-008 non-updatable append-only entities ------------------
+
+    @Test
+    void missingVersionRuleSkipsAppendOnlyNonUpdatableEntitiesAndJavaRecords() {
+        HibernateRuleResultDto result = new MissingVersionRule()
+                .evaluate(context(
+                        new TestEnvironment(),
+                        AppendOnlyAuditEntity.class,
+                        JavaRecordEntity.class,
+                        PartiallyMutableAuditEntity.class));
+
+        assertThat(result.status()).isEqualTo(HibernateRuleSupport.VIOLATION);
+        assertThat(result.violationCount()).isEqualTo(1);
+        assertThat(result.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("PartiallyMutableAuditEntity")
+                .doesNotContain("AppendOnlyAuditEntity", "JavaRecordEntity");
+    }
+
+    // --- HIB-MAP-028 deprecated @Cascade ------------------------------------
+
+    @Test
+    void deprecatedCascadeRuleFlagsHibernateCascadeWithCanonicalIdentityAndPassesStandardJpaCascade() {
+        io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector collector =
+                new io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector(10);
+        HibernateContext evaluated = context(new TestEnvironment(), DeprecatedCascadeEntity.class, SequenceEntity.class)
+                .withViolationCollector(collector, "orders");
+
+        HibernateRuleResultDto result = new DeprecatedCascadeRule().evaluate(evaluated);
+
+        assertThat(result.status()).isEqualTo(HibernateRuleSupport.VIOLATION);
+        assertThat(result.id()).isEqualTo("HIB-MAP-028");
+        assertThat(result.severity()).isEqualTo(HibernateRuleSupport.LOW);
+        assertThat(result.violationCount()).isEqualTo(1);
+        assertThat(result.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("DeprecatedCascadeEntity#items", "@org.hibernate.annotations.Cascade");
+        assertThat(collector.retained("HIB-MAP-028"))
+                .extracting(io.github.jdubois.bootui.engine.advisor.AdvisorViolation::identity)
+                .containsExactly("v1:unit=orders|entity=" + DeprecatedCascadeEntity.class.getName() + "|member=items");
+    }
+
+    // --- Quarkus Data ManagedEntity / RecordEntity & HIB-QUERY-005 ----------
+
+    @Test
+    void quarkusDataManagedAndRecordEntitiesAndJavaRecordsDoNotTriggerFalsePositives() throws NoSuchFieldException {
+        assertThat(JpaMetamodelReader.isFrameworkProvided(SequenceEntity.class)).isFalse();
+
+        HibernateAttributeModel templateId =
+                HibernateAttributeModel.from(AutoGeneratedValueEntity.class.getDeclaredField("id"));
+        HibernateAttributeModel quarkusDataAutoLongId =
+                withEntityName(templateId, "io.quarkus.data.hibernate.WithId$AutoLong");
+        HibernateAttributeModel publicName = new HibernateAttributeModel(
+                "com.example.CatRecord", "name", String.class, String.class, "BASIC", true, true, List.of(), "name");
+
+        HibernateEntityModel managedCat =
+                new HibernateEntityModel("com.example.Cat", null, List.of(quarkusDataAutoLongId, publicName));
+        HibernateEntityModel recordCat = new HibernateEntityModel(
+                "com.example.CatRecord",
+                null,
+                List.of(withEntityName(templateId, "io.quarkus.data.hibernate.RecordEntity"), publicName));
+        HibernateEntityModel javaRecord = HibernateEntityModel.fromClass(JavaRecordEntity.class);
+
+        HibernateContext quarkusContext = new HibernateContext(
+                List.of(managedCat, recordCat, javaRecord),
+                List.of(),
+                new TestEnvironment().lookup(),
+                List.of(),
+                "7.4.5.Final");
+
+        assertThat(new FinalEntityRule().evaluate(quarkusContext).status()).isEqualTo(HibernateRuleSupport.PASS);
+        assertThat(new PanacheEntityIdShadowingRule().evaluate(quarkusContext).status())
+                .isEqualTo(HibernateRuleSupport.PASS);
+        assertThat(new GeneratedValueWithoutStrategyRule()
+                        .evaluate(quarkusContext)
+                        .status())
+                .isEqualTo(HibernateRuleSupport.PASS);
+        assertThat(new PublicPersistentFieldRule().evaluate(quarkusContext).status())
+                .isEqualTo(HibernateRuleSupport.PASS);
+
+        assertThat(new EagerToOneFetchJoinRule().definition().recommendation())
+                .startsWith("Prefer changing the association to fetch = FetchType.LAZY (HIB-FETCH-001) unless every"
+                        + " caller needs it; only add JOIN FETCH here if eager loading is intentional.");
+    }
+
+    // --- HIB-CONFIG-022 unnecessary explicit standard hibernate.dialect -----
+
+    @Test
+    void explicitStandardDialectRuleFlagsBuiltInDialectsUnlessMetadataAccessIsDisabled() {
+        io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector collector =
+                new io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector(10);
+        HibernateContext flaggedContext = context(
+                        new TestEnvironment()
+                                .withProperty(
+                                        "spring.jpa.database-platform", "org.hibernate.dialect.PostgreSQLDialect"),
+                        SequenceEntity.class)
+                .withViolationCollector(collector, "orders");
+
+        HibernateRuleResultDto flagged = new ExplicitStandardDialectRule().evaluate(flaggedContext);
+        assertThat(flagged.status()).isEqualTo(HibernateRuleSupport.VIOLATION);
+        assertThat(flagged.id()).isEqualTo("HIB-CONFIG-022");
+        assertThat(flagged.severity()).isEqualTo(HibernateRuleSupport.INFO);
+        assertThat(collector.retained("HIB-CONFIG-022"))
+                .extracting(io.github.jdubois.bootui.engine.advisor.AdvisorViolation::identity)
+                .containsExactly("v1:unit=orders|setting=hibernate.dialect");
+
+        TestEnvironment metadataDisabled = new TestEnvironment()
+                .withProperty("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect")
+                .withProperty("hibernate.boot.allow_jdbc_metadata_access", "false");
+        assertThat(new ExplicitStandardDialectRule()
+                        .evaluate(context(metadataDisabled, SequenceEntity.class))
+                        .status())
+                .isEqualTo(HibernateRuleSupport.SKIPPED);
+
+        TestEnvironment communityDialect = new TestEnvironment()
+                .withProperty("hibernate.dialect", "org.hibernate.community.dialect.SQLiteDialect");
+        assertThat(new ExplicitStandardDialectRule()
+                        .evaluate(context(communityDialect, SequenceEntity.class))
+                        .status())
+                .isEqualTo(HibernateRuleSupport.PASS);
+    }
+
     @jakarta.persistence.MappedSuperclass
     abstract static class FieldAccessMappedSuperclass {
         @Id
@@ -3324,5 +3511,56 @@ class HibernateRulesTests {
 
         @NaturalId
         String code;
+    }
+
+    @jakarta.persistence.Embeddable
+    static class ImmutableAuditStamp {
+        @Column(updatable = false)
+        String actor;
+    }
+
+    @Entity
+    static class AppendOnlyAuditEntity {
+        @Id
+        @GeneratedValue(strategy = GenerationType.IDENTITY)
+        Long id;
+
+        @Column(updatable = false)
+        String payload;
+
+        @org.hibernate.annotations.CreationTimestamp
+        Instant createdAt;
+
+        @ManyToOne(fetch = FetchType.LAZY)
+        @JoinColumn(updatable = false)
+        SequenceEntity target;
+
+        @jakarta.persistence.Embedded
+        ImmutableAuditStamp stamp;
+    }
+
+    @Entity
+    static class PartiallyMutableAuditEntity {
+        @Id
+        Long id;
+
+        @org.hibernate.annotations.CreationTimestamp
+        Instant createdAt;
+
+        String mutableNote;
+    }
+
+    @Entity
+    record JavaRecordEntity(@Id Long id, String title) {}
+
+    @Entity
+    @SuppressWarnings("removal")
+    static class DeprecatedCascadeEntity {
+        @Id
+        Long id;
+
+        @OneToMany(mappedBy = "id")
+        @org.hibernate.annotations.Cascade(org.hibernate.annotations.CascadeType.PERSIST)
+        List<SequenceEntity> items;
     }
 }

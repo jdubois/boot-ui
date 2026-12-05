@@ -138,7 +138,8 @@ public final class McpCompactAnswerContract {
                         false,
                         List.of(),
                         null,
-                        null));
+                        null,
+                        j % 2 == 0 ? "4.0" : "3.1"));
             }
             List<String> candidates = new ArrayList<>();
             for (int candidate = 0; candidate < 100; candidate++) {

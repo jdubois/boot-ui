@@ -832,4 +832,147 @@ class DependencyReportsTests {
         assertThat(DependencyReports.orderFixedVersions(List.of("1.0-sp1", "1.0", "1.0-rc1", "1.0", "2.0"), 4))
                 .containsExactly("1.0-rc1", "1.0", "1.0-sp1", "2.0");
     }
+
+    @Test
+    void parseCvssVersionReturnsExactSpecificationVersionOnlyWhenVectorIsValid() {
+        assertThat(DependencyReports.parseCvssVersion(
+                        "CVSS_V4", "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N"))
+                .isEqualTo("4.0");
+        assertThat(DependencyReports.parseCvssVersion("CVSS_V3", "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"))
+                .isEqualTo("3.1");
+        assertThat(DependencyReports.parseCvssVersion("CVSS_V3", "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"))
+                .isEqualTo("3.0");
+        assertThat(DependencyReports.parseCvssVersion("CVSS_V4", "CVSS:4.0/AV:N"))
+                .isNull();
+        assertThat(DependencyReports.parseCvssVersion("CVSS_V3", "7.5")).isNull();
+        assertThat(DependencyReports.parseCvssVersion("CVSS_V2", "AV:N/AC:L/Au:N/C:P/I:P/A:P"))
+                .isNull();
+    }
+
+    @Test
+    void clustersDuplicateAliasAdvisoriesPerDependencyWithoutMergingUpstreamOrCrossArtifactFindings() {
+        DependencyVulnerabilityDto ghsa = new DependencyVulnerabilityDto(
+                "GHSA-aaaa-bbbb-cccc",
+                "GHSA summary",
+                null,
+                "MEDIUM",
+                6.3,
+                List.of("CVE-2026-1111"),
+                List.of(),
+                List.of());
+        DependencyVulnerabilityDto cve = new DependencyVulnerabilityDto(
+                "CVE-2026-1111",
+                "CVE summary",
+                null,
+                "HIGH",
+                7.5,
+                List.of("GHSA-aaaa-bbbb-cccc"),
+                List.of(),
+                List.of());
+        DependencyVulnerabilityDto transitiveVendor = new DependencyVulnerabilityDto(
+                "CGA-9999-1111", "Vendor alias", null, "LOW", 3.1, List.of("CVE-2026-1111"), List.of(), List.of());
+        // Supply-chain upstream shares CVE-2026-1111 in its display aliases, but its raw OSV aliases are empty.
+        DependencyVulnerabilityDto downstreamWithUpstream = new DependencyVulnerabilityDto(
+                "BIT-widget-2026-9999",
+                "Supply-chain child",
+                null,
+                "CRITICAL",
+                9.8,
+                List.of("CVE-2026-1111"),
+                List.of(),
+                List.of());
+        Map<String, Set<String>> rawAliases = Map.of(
+                "GHSA-aaaa-bbbb-cccc", Set.of("CVE-2026-1111"),
+                "CVE-2026-1111", Set.of(),
+                "CGA-9999-1111", Set.of("cve-2026-1111"),
+                "BIT-widget-2026-9999", Set.of());
+
+        List<DependencyVulnerabilityDto> widgetAdvisories =
+                List.of(downstreamWithUpstream, cve, ghsa, transitiveVendor);
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.POM);
+        DependencyDto widget = new DependencyDto(
+                        "org.acme",
+                        "widget",
+                        "1.0.0",
+                        "org.acme:widget",
+                        "test",
+                        widgetAdvisories.size(),
+                        "CRITICAL",
+                        widgetAdvisories,
+                        new DependencyAssessmentDto(true, true))
+                .withLicense(license);
+        DependencyDto otherArtifactSameCve = new DependencyDto(
+                "org.acme",
+                "other",
+                "1.0.0",
+                "org.acme:other",
+                "test",
+                1,
+                "HIGH",
+                List.of(cve),
+                new DependencyAssessmentDto(true, true));
+
+        DependenciesReport report = DependencyReports.report(
+                true,
+                "SCANNED",
+                "done",
+                1L,
+                2,
+                0,
+                List.of(widget, otherArtifactSameCve),
+                DependencyCoverageDto.complete(2),
+                rawAliases);
+
+        // widget has 2 clusters: {BIT-widget-2026-9999 -> CRITICAL} and {GHSA, CVE, CGA -> HIGH}; other has {CVE ->
+        // HIGH}.
+        assertThat(report.vulnerable()).isEqualTo(2);
+        assertThat(report.scan().vulnerabilitiesFound()).isEqualTo(3);
+        assertThat(report.dependencies())
+                .filteredOn(d -> d.artifactId().equals("widget"))
+                .singleElement()
+                .satisfies(d -> {
+                    assertThat(d.vulnerabilityCount()).isEqualTo(2);
+                    assertThat(d.vulnerabilities()).hasSize(4);
+                    assertThat(d.license()).isEqualTo(license);
+                });
+        assertThat(report.severityCounts())
+                .containsExactly(
+                        new DependencySeverityCountDto("CRITICAL", 1),
+                        new DependencySeverityCountDto("HIGH", 2),
+                        new DependencySeverityCountDto("MEDIUM", 0),
+                        new DependencySeverityCountDto("LOW", 0),
+                        new DependencySeverityCountDto("UNKNOWN", 0),
+                        new DependencySeverityCountDto("NONE", 0));
+
+        // Dismissing CVE-2026-1111 on widget lowers that cluster's active severity from HIGH to MEDIUM (GHSA).
+        DependenciesReport cveDismissed = DependencyReports.applyDismissals(
+                report, Set.of(DependencyReports.dismissalKey("CVE-2026-1111", "org.acme:widget")), rawAliases);
+        assertThat(cveDismissed.scan().vulnerabilitiesFound()).isEqualTo(3);
+        assertThat(cveDismissed.severityCounts())
+                .containsExactly(
+                        new DependencySeverityCountDto("CRITICAL", 1),
+                        new DependencySeverityCountDto("HIGH", 1),
+                        new DependencySeverityCountDto("MEDIUM", 1),
+                        new DependencySeverityCountDto("LOW", 0),
+                        new DependencySeverityCountDto("UNKNOWN", 0),
+                        new DependencySeverityCountDto("NONE", 0));
+
+        // Dismissing all three members of the alias cluster drops widget's cluster count to 1 (BIT-widget only).
+        DependenciesReport wholeClusterDismissed = DependencyReports.applyDismissals(
+                report,
+                Set.of(
+                        DependencyReports.dismissalKey("CVE-2026-1111", "org.acme:widget"),
+                        DependencyReports.dismissalKey("GHSA-aaaa-bbbb-cccc", "org.acme:widget"),
+                        DependencyReports.dismissalKey("CGA-9999-1111", "org.acme:widget")),
+                rawAliases);
+        assertThat(wholeClusterDismissed.scan().vulnerabilitiesFound()).isEqualTo(2);
+        assertThat(wholeClusterDismissed.dependencies())
+                .filteredOn(d -> d.artifactId().equals("widget"))
+                .singleElement()
+                .satisfies(d -> {
+                    assertThat(d.vulnerabilityCount()).isEqualTo(1);
+                    assertThat(d.license()).isEqualTo(license);
+                });
+    }
 }

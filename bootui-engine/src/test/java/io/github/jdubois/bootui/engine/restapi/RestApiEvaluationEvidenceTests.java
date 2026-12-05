@@ -48,12 +48,12 @@ class RestApiEvaluationEvidenceTests {
         RestApiScanner scanner = new RestApiScanner(
                 () -> List.of(getClass().getPackageName()),
                 packages -> new ClassFileImporter().importClasses(HeadController.class),
+                () -> false,
                 () -> {
                     throw new IllegalStateException("unavailable");
                 },
-                () -> false,
                 Clock.systemUTC(),
-                List.of(new HeadHandlersDoNotReturnBodiesRule(), new EndpointsAreDocumentedRule()));
+                List.of(new HeadHandlersDoNotReturnBodiesRule(), new ApiIsVersionedRule()));
         var report = scanner.scan();
         assertThat(report.scan().status()).isEqualTo("PARTIAL");
         assertThat(report.evidence().usable()).isTrue();

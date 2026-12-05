@@ -1,6 +1,6 @@
 # Database checks
 
-The Database advisor runs **56 fixed, on-demand checks** over the physical schema reported by the application's
+The Database advisor runs **59 fixed, on-demand checks** over the physical schema reported by the application's
 JDBC datasources, supplemented by vendor catalogs, available JPA declarations, already-retained SQL Trace
 observations, the JDBC driver settings configured in the URL and the connection pool, the connection pool compared with
 the server's limits, and a few of the database server's own settings. It never executes DDL, advances a sequence, queries application rows or starts work on page load.
@@ -86,8 +86,8 @@ percent-encoded parts joined with `|`, derived from the physical object and neve
 | A mapped entity with no table or sequence | `ds=<datasource>`, then `entity=<entity>`, then `relation=`, `secondary=` or `attribute=` + `sequence=` |
 | A runtime SQL shape (DB-RUNTIME-001) | `shape=<digest of the normalized statement>`                                                  |
 | A JDBC driver setting (DB-DRIVER-001..010) | `ds=<datasource>`, then `setting=<setting name>` (`setting=cachePrepStmts` for DB-DRIVER-004); never a value |
-| A connection-pool setting (DB-POOL-001..003, 005) | `ds=<datasource>`, then `pool=idle-limit`, `pool=maximum-size`, `pool=max-lifetime` or `pool=connection-timeout`; never a value |
-| A database-server setting (DB-SERVER-001, 003..005, 007..008) | `ds=<datasource>`, then `server=<setting name>` (`server=pg_stat_statements` for DB-SERVER-004); never a value |
+| A connection-pool setting (DB-POOL-001..003, 005..007) | `ds=<datasource>`, then `pool=idle-limit`, `pool=maximum-size`, `pool=max-lifetime`, `pool=connection-timeout`, `pool=validation` or `pool=transaction-requirement`; never a value |
+| A database-server setting or version (DB-SERVER-001, 003..005, 007..009) | `ds=<datasource>`, then `server=<setting name>` (`server=pg_stat_statements` for DB-SERVER-004, `server=version` for DB-SERVER-009); never a value |
 
 Catalog, schema and table are separate parts, so a table named `a.b` cannot alias table `b` of schema `a`. A comparison
 never claims a finding is resolved for DB-RUNTIME-001, because its evidence is the SQL Trace window, or for a rule or
@@ -100,7 +100,8 @@ datasource the scan could not fully read. The same identity is what a
 | -------- | ------- |
 | **HIGH** | A concrete integrity or availability concern, such as an explicitly invalid index, a generator frontier near its effective bound, or missing declared uniqueness. |
 | **MEDIUM** | A structural discrepancy that needs contextual review. |
-| **LOW** | A limited-evidence or lower-impact review prompt, such as exact index-definition overlap or observed SQL text variation. |
+| **LOW** | A limited-evidence or lower-impact review prompt, such as exact index-definition overlap, observed SQL text variation, or an end-of-life server release. |
+| **INFO** | An informational production-hardening prompt where applicability depends on framework extensions or workflow (such as Quarkus `jdbc.transaction-requirement`). |
 
 Severity does not predict that the application is broken.
 
@@ -586,11 +587,12 @@ See [Jakarta Persistence 3.2](https://jakarta.ee/specifications/persistence/3.2/
 
 ### DB-HIB-013 - Enum constant name exceeds observed character column length
 
-**HIGH.** Compares the longest constant `.name().length()` of an explicit `@Enumerated(EnumType.STRING)` attribute
-(without `@EnumeratedValue`, `@Convert` or a native column definition) against a bounded physical `VARCHAR(n)` or
-`CHAR(n)` column size, even when `@Column(length)` was left at its 255 default. An enum constant longer than the
-physical column is guaranteed to fail or truncate when persisted. Unbounded text columns and MySQL/MariaDB native
-`ENUM`/`SET` columns are excluded.
+**HIGH.** Compares the longest constant `.name().length()` of an explicit `@Enumerated(EnumType.STRING)` attribute — or
+the longest `String` `@EnumeratedValue` field across the enum's constants (Jakarta Persistence 3.2) — against a bounded
+physical `VARCHAR(n)` or `CHAR(n)` column size, even when `@Column(length)` was left at its 255 default. `String`
+`@EnumeratedValue` fields are read reflectively when accessible; if JPMS encapsulation prevents reading the field, the
+attribute is reported as incomplete/skipped rather than guessed. Non-`String` `@EnumeratedValue` fields, `@Convert`,
+native column definitions, unbounded text columns and MySQL/MariaDB native `ENUM`/`SET` columns are excluded.
 See [Jakarta Persistence 3.2](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2.html).
 
 ### DB-HIB-014 - Declared JPA sequence generator name not found in the observed schema
@@ -741,7 +743,8 @@ See [Connector/J debugging and profiling properties](https://dev.mysql.com/doc/c
 
 **LOW.** Applies to MySQL Connector/J and pgjdbc. Fires when the driver property `socketTimeout` is absent or `0`
 (the default of both drivers, meaning no timeout) in the URL and the pool's driver properties, so a thread can wait
-indefinitely on a connection that was silently dropped. The unit differs and is normalised before comparing:
+indefinitely on a connection that was silently dropped. On PostgreSQL, also consider `tcpKeepAlive=true` alongside
+`socketTimeout` (`pgjdbc` defaults `tcpKeepAlive` to `false`). The unit differs and is normalised before comparing:
 pgjdbc counts **seconds**, Connector/J **milliseconds**; a pgjdbc value of `0` or below is no timeout (the driver
 applies only positive values), and a value a driver would refuse (a fraction for pgjdbc, a negative number for
 Connector/J) is `SKIPPED`. The rule judges only the configured driver property and deliberately never calls
@@ -805,6 +808,8 @@ application, and changes the meaning of both server limits; dismiss the rule whe
 | `DB-POOL-002` | MEDIUM | the pool's maximum size exceeds the connections the server lets an ordinary role hold |
 | `DB-POOL-003` | LOW | `maxLifetime` is `0` (no limit) and `DB-POOL-001` does not report the datasource |
 | `DB-POOL-005` | MEDIUM | the pool's connection acquisition timeout is disabled (`0` on Agroal, `Integer.MAX_VALUE` on HikariCP) or exceeds 5 minutes |
+| `DB-POOL-006` | MEDIUM | connection pooling is disabled (`pooling-enabled=false` on Agroal) or stale-connection validation is disabled/misconfigured |
+| `DB-POOL-007` | INFO | Quarkus Agroal `quarkus.datasource.jdbc.transaction-requirement` is `OFF` under a production profile |
 
 ### DB-POOL-001 - Connection pool can keep a connection idle longer than the server allows
 
@@ -848,8 +853,9 @@ lifetime several seconds shorter than any limit the database or the infrastructu
 see. It needs no server evidence and still runs when the server could not be read, with one exception: when whether
 `DB-POOL-001` owns a HikariCP datasource is **unsettled** (the server limit, or a pool setting that decides it, could not be read) the rule is
 `SKIPPED` rather than guess, so that the next scan cannot present a replaced finding as resolved. On Agroal `0` is the
-default unless `quarkus.datasource.jdbc.max-lifetime` is set, and Agroal's background validation is not observable here,
-so the finding is a review prompt there.
+default unless `quarkus.datasource.jdbc.max-lifetime` is set, and `quarkus.datasource.jdbc.idle-removal-interval` only
+retires idle connections rather than continuously borrowed ones, so setting `max-lifetime` is still needed when aging
+active connections must be recycled.
 
 **Ownership.** `DB-POOL-001` owns a datasource whenever it fires, because its finding already includes the unlimited
 `maxLifetime`; `DB-POOL-003` stays quiet, so one problem is never counted twice. Both use the same pure function, so the
@@ -870,6 +876,26 @@ pool whose maximum size exceeds the server's usable connections.
 database then block for minutes or indefinitely instead of failing fast. Stock HikariCP (`30` s) and Quarkus Agroal
 (`5` s) defaults pass.
 See [HikariCP configuration](https://github.com/brettwooldridge/HikariCP#gear-configuration-knobs-baby).
+
+### DB-POOL-006 - Connection pool or connection validation is disabled
+
+**MEDIUM.** Keyed per datasource as `ds=<datasource>|pool=validation`. Migrated and generalized from the former Quarkus
+advisor check `QA-DB-002`. Fires on Agroal when `quarkus.datasource.jdbc.pooling-enabled=false` (`AGROAL_POOLLESS`,
+opening a physical JDBC connection per operation) or when `background-validation-interval=0` without
+`validate-on-borrow=true` or a positive `foreground-validation-interval` (disabling stale-connection validation). Fires
+on HikariCP when `validationTimeout` is below its 250 ms minimum (`0` or invalid), exceeds `connectionTimeout`, or when
+`connectionTestQuery` is configured as a blank string.
+See [Quarkus datasource configuration](https://quarkus.io/guides/datasource/#jdbc-configuration-reference).
+
+### DB-POOL-007 - Quarkus jdbc.transaction-requirement is not enabled in production
+
+**INFO.** Keyed per datasource as `ds=<datasource>|pool=transaction-requirement`. Evaluated only for Quarkus Agroal
+datasources when a production profile (`prod`, `production`, `staging`, `prod-*`, `*-prod`, `*-production`) is active;
+skipped as not applicable on Spring and skipped without a coverage gap in non-production Quarkus profiles. Fires when
+`quarkus.datasource.jdbc.transaction-requirement` is `OFF` (the default), recommending `warn` or `strict` so accidental
+non-transactional connection acquisitions are caught. Note that `strict` rejects non-transactional startup schema
+migrations or validation tools that borrow connections outside JTA; use `warn` when such extensions share the datasource.
+See [Quarkus `transaction-requirement`](https://quarkus.io/guides/datasource/#quarkus-agroal_quarkus.datasource.jdbc.transaction-requirement).
 
 ## Server
 
@@ -893,18 +919,22 @@ the datasource and the setting, never on the value.
 
 | Rule | Server | Severity | Fires when |
 | ---- | ------ | -------- | ---------- |
-| `DB-SERVER-001` | PostgreSQL | LOW | `idle_in_transaction_session_timeout = 0` |
+| `DB-SERVER-001` | PostgreSQL | LOW | `idle_in_transaction_session_timeout = 0` (and `transaction_timeout` not positive on PG 17+) |
 | `DB-SERVER-003` | PostgreSQL | MEDIUM | `autovacuum = off` |
 | `DB-SERVER-004` | PostgreSQL | LOW | `pg_stat_statements` is not in `shared_preload_libraries`, or its extension is not created in the connected database |
 | `DB-SERVER-005` | PostgreSQL | LOW | `track_io_timing = off` |
 | `DB-SERVER-007` | MySQL | LOW | `performance_schema = OFF` |
 | `DB-SERVER-008` | MySQL / MariaDB | MEDIUM | session `sql_mode` includes neither `STRICT_TRANS_TABLES` nor `STRICT_ALL_TABLES` |
+| `DB-SERVER-009` | PostgreSQL / MySQL / MariaDB / Oracle | LOW | database server version has reached upstream end of life |
 
 ### DB-SERVER-001 - PostgreSQL does not end sessions that are idle in a transaction
 
-**LOW.** Fires when `idle_in_transaction_session_timeout` is `0` (the default). A session left idle inside an open
-transaction is then never terminated, so it keeps its locks, and the PostgreSQL manual notes that an open transaction
-prevents vacuuming away recently dead tuples. The setting exists from PostgreSQL 9.6; a server that does not report it is
+**LOW.** Fires when `idle_in_transaction_session_timeout` is `0` (the default) and, on PostgreSQL 17 or later,
+`transaction_timeout` is not positive (`> 0`). On PostgreSQL 17+, a positive `transaction_timeout` bounds total
+transaction duration including idle-in-transaction pauses, satisfying this check even when
+`idle_in_transaction_session_timeout` remains `0`. Otherwise, a session left idle inside an open
+transaction is never terminated, so it keeps its locks, and the PostgreSQL manual notes that an open transaction
+prevents vacuuming away recently dead tuples. `idle_in_transaction_session_timeout` exists from PostgreSQL 9.6; a server that does not report it is
 `SKIPPED` as "no such setting" below that version and as unknown from it. A review prompt, not a defect: a server that only
 runs short, trusted transactions can keep `0`. The PostgreSQL panel's Sessions section shows the sessions idle in a
 transaction right now. See
@@ -973,6 +1003,16 @@ default; without a strict mode, out-of-range numbers, truncated strings and omit
 to implicit placeholders instead of raising an error.
 See [MySQL strict SQL mode](https://dev.mysql.com/doc/refman/8.4/en/sql-mode.html#sql-mode-strict).
 
+### DB-SERVER-009 - Database server major version has reached end of life
+
+**LOW.** Keyed per datasource as `ds=<datasource>|server=version`, using the `DatabaseVersion` already captured from
+`DatabaseMetaData` with zero extra SQL queries. Fires on PostgreSQL `< 15` (PostgreSQL 14 reached community EOL in
+November 2026), Oracle MySQL `< 8.4` (MySQL 8.0 reached EOL in April 2026; MariaDB is evaluated separately and never
+judged against MySQL 8.4), MariaDB `< 10.11` (pre-10.11 releases reached community EOL), and Oracle Database `< 19c`.
+Vendor extended-support contracts and wire-compatible managed database engines (such as Amazon Aurora) can intentionally
+report older engine or protocol versions; dismiss the finding per datasource when that applies.
+See [PostgreSQL versioning policy](https://www.postgresql.org/support/versioning/).
+
 ## Retired rules
 
 These IDs (along with `DB-POOL-004`, `DB-SERVER-002`, and `DB-SERVER-006` above) remain reserved so old dismissals stay
@@ -1009,8 +1049,8 @@ bare names. See the matching
 No capacity-tuning verdicts on factory defaults: `shared_buffers`, `effective_cache_size`, `random_page_cost`, `work_mem`,
 `innodb_buffer_pool_size` and the redo log size are permanently "default" on a developer's local database, so a rule would
 only add noise, and the right value depends on a workload and a machine the advisor cannot see. The PostgreSQL and MySQL
-panels show them without a verdict. No aggregation of several pools onto one server, no DBCP2, Tomcat JDBC, c3p0 or Oracle UCP pools, no validation-query
-checks, no application row counts, index cardinality/usage, bloat, cache-size tuning, sequence gaps, blanket
+panels show them without a verdict. No aggregation of several pools onto one server, no DBCP2, Tomcat JDBC, c3p0 or Oracle UCP pools, no arbitrary SQL validation-query
+execution, no application row counts, index cardinality/usage, bloat, cache-size tuning, sequence gaps, blanket
 NOT NULL policy, automatic sequence restart, arbitrary query plans or production workload predictions.
 PostgreSQL data-type preferences from the community "Don't Do This" list (`money`, `json` versus `jsonb`,
 `char(n)`, `timetz`) were reviewed and not added: each has intentional uses, and one rule-level dismissal would

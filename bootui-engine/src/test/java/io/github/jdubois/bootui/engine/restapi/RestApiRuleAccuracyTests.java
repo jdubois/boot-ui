@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import io.github.jdubois.bootui.core.dto.RestApiRuleResultDto;
 import io.github.jdubois.bootui.engine.restapi.ruleaccuracy.RestApiRuleAccuracyFixtures;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -77,8 +76,6 @@ class RestApiRuleAccuracyTests {
                 "untypedEnvelope",
                 "untypedHttpEntity",
                 "nestedUntypedHttpEntity");
-        assertThat(new CreatedResponsesExposeLocationRule().evaluate(context).status())
-                .isEqualTo("SKIPPED");
         violations(new RetryAfterOnThrottlingResponsesRule(), context, "retry");
         assertThat(new ResponseStatusIgnoredWithResponseEntityRule()
                         .definition()
@@ -154,19 +151,7 @@ class RestApiRuleAccuracyTests {
     }
 
     @Test
-    void repeatedPrefixRuleIsRetired() {
-        assertThat(new PreferClassLevelBasePathRule()
-                        .evaluate(context(RestApiRuleAccuracyFixtures.PrefixAliases.class))
-                        .status())
-                .isEqualTo("SKIPPED");
-        var result =
-                new PreferClassLevelBasePathRule().evaluate(context(RestApiRuleAccuracyFixtures.RepeatedPrefix.class));
-        assertThat(result.status()).isEqualTo("SKIPPED");
-        assertThat(result.violationCount()).isZero();
-    }
-
-    @Test
-    void versionSignalsRequirePositiveVersionHintsNotVendorBranding() {
+    void versionSignalsRequirePositiveVersionHintsAndOnlyUnevenApisFire() {
         RestApiContext context = context(RestApiRuleAccuracyFixtures.Versions.class);
         for (var handler : context.handlers()) {
             assertThat(RestApiRuleHelp.hasVersionSignal(handler))
@@ -174,9 +159,20 @@ class RestApiRuleAccuracyTests {
                     .isEqualTo(!Set.of("vendorOnly", "negated").contains(handler.methodName()));
         }
         violations(new ApiIsVersionedRule(), onlyHandlers(context, false, "header", "mediaVersion", "nativeVersion"));
-        var negative = new ApiIsVersionedRule().evaluate(onlyHandlers(context, false, "vendorOnly", "negated"));
-        assertThat(negative.status()).isEqualTo("VIOLATION");
-        assertThat(negative.sampleViolations()).singleElement().asString().contains("No API version signal");
+        // Zero version signals everywhere intentionally passes.
+        assertThat(new ApiIsVersionedRule()
+                        .evaluate(onlyHandlers(context, false, "vendorOnly", "negated"))
+                        .status())
+                .isEqualTo("PASS");
+        // Mixing a positive version signal with vendor-only/negated handlers is uneven and fires.
+        var uneven = new ApiIsVersionedRule().evaluate(onlyHandlers(context, false, "header", "vendorOnly", "negated"));
+        assertThat(uneven.status()).isEqualTo("VIOLATION");
+        assertThat(uneven.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("2 of 3 API handler(s)")
+                .contains("#vendorOnly")
+                .contains("#negated");
         var bound = context.handlers().stream()
                 .filter(handler -> handler.methodName().equals("springVersionBindings"))
                 .findFirst()
@@ -213,13 +209,13 @@ class RestApiRuleAccuracyTests {
     }
 
     @Test
-    void jaxRsVoidDynamicResponseAndNativeMappersDoNotAcquireSpringConclusions() {
+    void jaxRsVoidDynamicResponseDoNotAcquireSpringConclusionsWhileStructuredMappersCheckProblemDetail() {
         RestApiContext context = context(RestApiRuleAccuracyFixtures.JaxResource.class);
         violations(new VoidDeleteReturns204Rule(), context);
         violations(new NoUntypedResponseEntityRule(), context);
         violations(new ExceptionHandlersSetErrorStatusRule(), context);
-        assertThat(new PreferProblemDetailRule().evaluate(context).status()).isEqualTo("SKIPPED");
-        assertThat(context.evidence().usable()).isFalse();
+        violations(new PreferProblemDetailRule(), context, "nativeError");
+        assertThat(context.evidence().usable()).isTrue();
         violations(new BroadExceptionHandlerRule(), context);
         violations(new CollectionReadsArePaginatedRule(), context);
     }
@@ -381,7 +377,7 @@ class RestApiRuleAccuracyTests {
     }
 
     @Test
-    void documentationRecognizesTagContainersAndOperationTagsAndRetiresOpenApiRules() {
+    void documentationRecognizesTagContainersAndOperationTagsInModel() {
         RestApiContext context = context(
                 RestApiRuleAccuracyFixtures.ContainerTags.class,
                 RestApiRuleAccuracyFixtures.OperationTags.class,
@@ -392,36 +388,17 @@ class RestApiRuleAccuracyTests {
                                 .anyMatch(
                                         handler -> handler.controllerClassName().equals(controller.className())
                                                 && handler.hasTag()));
-        assertThat(new ControllersAreTaggedRule().evaluate(context).status()).isEqualTo("SKIPPED");
-        var operations = new EndpointsAreDocumentedRule().evaluate(context);
-        assertThat(operations.status()).isEqualTo("SKIPPED");
-        assertThat(operations.violationCount()).isZero();
     }
 
     @Test
-    void retiredSignalsNeverEmitEvenWhenTheOldPredicatesWouldMatch() {
-        RestApiContext context = context(RestApiRuleAccuracyFixtures.RetiredSignals.class);
-        for (RestApiRule rule : Arrays.asList(
-                new PreferClassLevelBasePathRule(),
-                new MutatingItemMethodsTargetResourceRule(),
-                new CollectionsUsePluralNounsRule(),
-                new FormatSuffixInPathRule(),
-                new ReadEndpointsReturnRepresentationRule(),
-                new CreatedResponsesExposeLocationRule(),
-                new DtosAreImmutableRule(),
-                new MutatingEndpointsDeclareMediaTypesRule(),
-                new ResponseProducingEndpointsDeclareProducesRule(),
-                new NoBroadThrowsOnHandlersRule(),
-                new ExceptionHandlersDoNotExposeStackTracesRule(),
-                new IdempotencyKeyOnCreationEndpointsRule(),
-                new EndpointsAreDocumentedRule(),
-                new ControllersAreTaggedRule(),
-                new DeprecatedEndpointsSignalDeprecationRule())) {
+    void retiredSignalsAreExcludedFromTheActiveRegistry() {
+        RestApiContext context = context(
+                RestApiRuleAccuracyFixtures.RetiredSignals.class,
+                RestApiRuleAccuracyFixtures.PrefixAliases.class,
+                RestApiRuleAccuracyFixtures.RepeatedPrefix.class);
+        for (RestApiRule rule : RestApiRuleRegistry.activeRules()) {
             var result = rule.evaluate(context);
-            assertThat(result.status()).as(result.id()).isEqualTo("SKIPPED");
-            assertThat(result.violationCount()).isZero();
-            assertThat(result.withDismissed(true).id()).isEqualTo(result.id());
-            assertThat(result.withDismissed(true).dismissed()).isTrue();
+            assertThat(RestApiRuleRegistry.RETIRED_RULE_IDS).doesNotContain(result.id());
         }
     }
 }

@@ -122,7 +122,31 @@ record SecurityContext(
             Set<String> usedMethodFamilies,
             boolean methodFamiliesKnown,
             boolean legacyMethodConfigurationKnown,
+            boolean defaultHttpFirewallWired,
+            boolean defaultHttpFirewallBeanPresent,
             SecurityEvaluation evaluation) {
+        Evidence(
+                List<Operation> operations,
+                boolean operationsKnown,
+                boolean bootManagedJwt,
+                Set<String> enabledMethodFamilies,
+                Set<String> usedMethodFamilies,
+                boolean methodFamiliesKnown,
+                boolean legacyMethodConfigurationKnown,
+                SecurityEvaluation evaluation) {
+            this(
+                    operations,
+                    operationsKnown,
+                    bootManagedJwt,
+                    enabledMethodFamilies,
+                    usedMethodFamilies,
+                    methodFamiliesKnown,
+                    legacyMethodConfigurationKnown,
+                    false,
+                    false,
+                    evaluation);
+        }
+
         Evidence(
                 List<Operation> operations,
                 boolean operationsKnown,
@@ -138,6 +162,8 @@ record SecurityContext(
                     usedMethodFamilies,
                     methodFamiliesKnown,
                     methodFamiliesKnown,
+                    false,
+                    false,
                     new SecurityEvaluation());
         }
 
@@ -157,6 +183,31 @@ record SecurityContext(
                     usedMethodFamilies,
                     methodFamiliesKnown,
                     legacyMethodConfigurationKnown,
+                    false,
+                    false,
+                    new SecurityEvaluation());
+        }
+
+        Evidence(
+                List<Operation> operations,
+                boolean operationsKnown,
+                boolean bootManagedJwt,
+                Set<String> enabledMethodFamilies,
+                Set<String> usedMethodFamilies,
+                boolean methodFamiliesKnown,
+                boolean legacyMethodConfigurationKnown,
+                boolean defaultHttpFirewallWired,
+                boolean defaultHttpFirewallBeanPresent) {
+            this(
+                    operations,
+                    operationsKnown,
+                    bootManagedJwt,
+                    enabledMethodFamilies,
+                    usedMethodFamilies,
+                    methodFamiliesKnown,
+                    legacyMethodConfigurationKnown,
+                    defaultHttpFirewallWired,
+                    defaultHttpFirewallBeanPresent,
                     new SecurityEvaluation());
         }
 
@@ -440,6 +491,49 @@ record SecurityContext(
     String firstHostProperty(String... keys) {
         return SecurityEnvironmentSnapshot.supportedText(
                 BootUiContributedProperties.firstHostProperty(environment, keys));
+    }
+
+    String forwardedHeadersStrategy() {
+        String raw = firstHostProperty("server.request.header.forwarded.strategy");
+        if (raw == null || raw.isBlank()) {
+            raw = firstHostProperty("server.forward-headers-strategy");
+        }
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if ("webserver".equals(normalized)) {
+            normalized = "web-server";
+        }
+        return Set.of("framework", "web-server", "native").contains(normalized) ? normalized : null;
+    }
+
+    boolean trustedProxiesMatchAllIps() {
+        return matchesAllIps(firstHostProperty("server.tomcat.remoteip.internal-proxies"))
+                || matchesAllIps(firstHostProperty("server.tomcat.remoteip.trusted-proxies"));
+    }
+
+    static boolean matchesAllIps(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        String trimmed = value.trim();
+        for (String token : trimmed.split(",")) {
+            String candidate = token.trim();
+            if ("*".equals(candidate) || "0.0.0.0/0".equals(candidate) || "::/0".equals(candidate)) {
+                return true;
+            }
+        }
+        if (trimmed.length() > 512) {
+            return false;
+        }
+        try {
+            Pattern pattern = Pattern.compile(trimmed);
+            return pattern.matcher("203.0.113.1").matches()
+                    && pattern.matcher("198.51.100.1").matches();
+        } catch (java.util.regex.PatternSyntaxException ex) {
+            return false;
+        }
     }
 
     String[] activeProfiles() {

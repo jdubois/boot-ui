@@ -93,6 +93,7 @@ import io.quarkus.arc.deployment.ExcludedTypeBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
 import io.quarkus.arc.processor.BeanInfo;
+import io.quarkus.arc.processor.BuildExtension;
 import io.quarkus.arc.processor.InjectionPointInfo;
 import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
 import io.quarkus.builder.Version;
@@ -874,7 +875,8 @@ class BootUiQuarkusProcessor {
                 validationPhase.getContext().getInjectionPoints(),
                 resourceMethods,
                 endpoints,
-                capabilities);
+                capabilities,
+                validationPhase.getContext().get(BuildExtension.Key.ANNOTATION_STORE));
         generatedResources.produce(new GeneratedResourceBuildItem(
                 QuarkusAppMetadataStore.RESOURCE_NAME, QuarkusAppMetadataStore.encode(metadata)));
     }

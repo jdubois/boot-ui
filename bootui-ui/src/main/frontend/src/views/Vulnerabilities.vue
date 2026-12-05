@@ -383,6 +383,21 @@ function formatScore(score) {
   return score != null ? score.toFixed(1) : null
 }
 
+function cvssVersionText(vulnerability) {
+  if (formatScore(vulnerability.score) == null) return null
+  const version = typeof vulnerability.cvssVersion === 'string' ? vulnerability.cvssVersion.trim() : ''
+  return version ? `CVSS v${version}` : null
+}
+
+function cvssTooltip(vulnerability) {
+  const score = formatScore(vulnerability.score)
+  const versionLabel = cvssVersionText(vulnerability)
+  if (!score || !versionLabel) return undefined
+  return versionLabel === 'CVSS v4.0'
+    ? `Scored from ${versionLabel} vector (${score}).`
+    : `Scored from ${versionLabel} Base vector (${score}).`
+}
+
 function formatEpssPercent(score) {
   return score != null ? `${(score * 100).toFixed(1)}%` : null
 }
@@ -779,10 +794,19 @@ onMounted(loadDependencies)
                       class="mb-2"
                     >
                       <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span :class="severityClass(vulnerability.severity)" class="badge">
+                        <span
+                          :class="severityClass(vulnerability.severity)"
+                          :title="cvssTooltip(vulnerability)"
+                          class="badge"
+                        >
                           {{ vulnerability.severity
                           }}<template v-if="formatScore(vulnerability.score)">
-                            · {{ formatScore(vulnerability.score) }}</template
+                            · <span class="cvss-score">{{ formatScore(vulnerability.score) }}</span><span
+                              v-if="cvssVersionText(vulnerability)"
+                              class="cvss-version"
+                            >
+                              · {{ cvssVersionText(vulnerability) }}</span
+                            ></template
                           >
                         </span>
                         <span
@@ -925,6 +949,15 @@ onMounted(loadDependencies)
 .license-source__detail {
   display: block;
   padding-top: 0.25rem;
+}
+
+.cvss-score,
+.cvss-version {
+  font-family: var(--bs-font-monospace);
+}
+
+.cvss-version {
+  font-weight: 500;
 }
 
 .unassessed-candidates {

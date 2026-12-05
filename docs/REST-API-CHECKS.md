@@ -5,11 +5,12 @@ Spring MVC and Spring WebFlux controllers, or JAX-RS/Quarkus REST resource metho
 and conditional design-review prompts, not a verdict on the application's runtime HTTP behavior. Its separate
 API exposure inventory adds bounded route, OpenAPI and authentication observations.
 
-There are **65 stable rule definitions across 8 categories, with 50 potentially emitting rules**. Fifteen definitions
-(`RAPI-MAP-004`, `RAPI-MAP-008`, `RAPI-NAME-002`, `RAPI-NAME-004`, `RAPI-RESP-004`, `RAPI-RESP-008`, `RAPI-VALID-005`,
-`RAPI-DTO-004`, `RAPI-VER-002`, `RAPI-VER-005`, `RAPI-ERR-002`, `RAPI-ERR-011`, `RAPI-DOC-001`, `RAPI-DOC-002`, and
-`RAPI-DOC-003`) retain their IDs but always return `SKIPPED`: their evidence cannot establish an HTTP contract defect.
-Retired IDs are never reused, so saved dismissals keep their identity. The
+There are **53 active rules across 8 categories**, plus **15 retired rule IDs** reserved in
+`RestApiRuleRegistry.RETIRED_RULE_IDS` (`RAPI-MAP-004`, `RAPI-MAP-008`, `RAPI-NAME-002`, `RAPI-NAME-004`,
+`RAPI-RESP-004`, `RAPI-RESP-008`, `RAPI-VALID-005`, `RAPI-DTO-004`, `RAPI-VER-002`, `RAPI-VER-005`, `RAPI-ERR-002`,
+`RAPI-ERR-011`, `RAPI-DOC-001`, `RAPI-DOC-002`, and `RAPI-DOC-003`). Retired IDs are removed from active scan
+evaluation because their declaration evidence cannot establish an HTTP contract defect, and they are never reused so
+saved dismissals keep their identity. The
 [complete audit disposition ledger](#complete-audit-disposition-ledger) records the original 56 decisions, and the
 [contract-defect audit](#contract-defect-audit-2026) records the later removals, fixes, and additions.
 
@@ -187,10 +188,11 @@ confidence: a mutation-like method name is weaker evidence than a conflicting re
 
 | Scope | HIGH | MEDIUM | LOW | INFO | Total |
 | --- | --- | --- | --- | --- | --- |
-| Stable definitions, including retired emissions | 13 | 7 | 21 | 24 | 65 |
-| Potentially emitting rules | 12 | 7 | 16 | 15 | 50 |
+| Active rules (`RestApiRuleRegistry.activeRules()`) | 13 | 9 | 16 | 15 | 53 |
+| Retired IDs (`RestApiRuleRegistry.RETIRED_RULE_IDS`) | 1 | 0 | 4 | 10 | 15 |
 
-The `RAPI-DOC-*` documentation rules are retired and always return `SKIPPED`: Swagger/springdoc on Spring and
+The `RAPI-DOC-*` documentation rules (`RAPI-DOC-001`, `RAPI-DOC-002`, `RAPI-DOC-003`) and 12 other non-contract
+heuristics are retired in `RETIRED_RULE_IDS` and are not evaluated during scans: Swagger/springdoc on Spring and
 MicroProfile OpenAPI on Quarkus generate OpenAPI documents from controller signatures without requiring explicit
 `@Operation` or `@Tag` annotations.
 
@@ -239,8 +241,8 @@ scope remains unscored. Coverage gaps remain in scan notes; the penalty formula 
 
 ### RAPI-MAP-004 - Prefer a class-level base path
 
-**Retired.** Always `SKIPPED` (`LOW` metadata retained). Repeating a full path on each handler method for greppability
-is a code-layout preference with zero effect on the HTTP contract. The dismissal ID remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Repeating a full path on each handler method for greppability is a
+code-layout preference with zero effect on the HTTP contract. The dismissal ID remains reserved.
 - **Learn more**: [Spring mapping declarations][spring-mapping].
 
 ### RAPI-MAP-005 - Review trailing and doubled slashes
@@ -272,11 +274,8 @@ is a code-layout preference with zero effect on the HTTP contract. The dismissal
 
 ### RAPI-MAP-008 - Mutating item methods target an identified resource
 
-- **Severity**: LOW (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. A literal URI such as `/configuration` already identifies a
-  resource. Absence of `{id}` cannot establish accidental collection-wide mutation.
-- **Recommendation**: Review resource semantics in the API contract, not through an English singleton/bulk allowlist.
-  The rule and dismissal ID remain reserved for this original concern.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. A literal URI such as `/configuration` already identifies a resource;
+absence of `{id}` cannot establish accidental collection-wide mutation.
 - **Learn more**: [RFC 5789's literal-URI PATCH example][patch-example].
 
 ### RAPI-MAP-009 - No duplicate Spring path-variable tokens
@@ -332,6 +331,18 @@ is a code-layout preference with zero effect on the HTTP contract. The dismissal
   handler methods only.
 - **Learn more**: [Spring method-condition union][spring-methods].
 
+### RAPI-MAP-014 - QUERY handlers should declare a request body
+
+- **Severity**: MEDIUM
+- **Detects**: An HTTP `QUERY` handler (Spring Framework 7.1 `RequestMethod.QUERY` or JAX-RS `@HttpMethod("QUERY")`)
+  that declares neither a request-body parameter (`@RequestBody` or Jakarta REST entity parameter) nor a raw body-access
+  parameter (`HttpEntity`, `RequestEntity`, `InputStream`, `Reader`, or multipart/form input).
+- **Why**: RFC 10008 defines the HTTP `QUERY` method specifically for safe, idempotent read operations whose query
+  criteria are carried in the request payload; a `QUERY` endpoint with no request payload has no advantage over `GET` and
+  forfeits standard `GET` caching and link semantics without reason.
+- **Recommendation**: Declare the query payload parameter on the `QUERY` handler, or map the endpoint to `GET` instead.
+- **Learn more**: [RFC 10008 HTTP QUERY][http-query].
+
 ## Naming & resource design
 
 ### RAPI-NAME-001 - Consider noun-oriented resource paths
@@ -345,9 +356,9 @@ is a code-layout preference with zero effect on the HTTP contract. The dismissal
 
 ### RAPI-NAME-002 - Consider plural collection names
 
-**Retired.** Always `SKIPPED` (`INFO` metadata retained). An English suffix check on the last static path segment cannot
-distinguish resource collections from sub-resource filters (`/orders/active`), streams (`/orders/stream`), version
-segments (`/orders/v1`), or uncountable domain nouns. The dismissal ID remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. An English suffix check on the last static path segment cannot distinguish
+resource collections from sub-resource filters (`/orders/active`), streams (`/orders/stream`), version segments
+(`/orders/v1`), or uncountable domain nouns. The dismissal ID remains reserved.
 - **Learn more**: [RFC 9110 resource identification][http-resources] (pluralization is optional style).
 
 ### RAPI-NAME-003 - Consider lowercase kebab-case paths
@@ -360,12 +371,9 @@ segments (`/orders/v1`), or uncountable domain nouns. The dismissal ID remains r
 
 ### RAPI-NAME-004 - No format-extension suffixes in path segments
 
-- **Severity**: LOW (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. Explicit `/export.json` and `/schema.xml` mappings are valid.
-  Removal of implicit suffix matching does not invalidate literal dotted routes.
-- **Recommendation**: Choose explicit representations or negotiated media types deliberately; no migration is
-  inferred merely from a filename suffix. The dismissal ID remains unchanged.
-- **Learn more**: [Spring 7.0.9 literal dotted-path tests][spring-dotted].
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Explicit `/export.json` and `/schema.xml` mappings are valid; removal of
+implicit suffix matching does not invalidate literal dotted routes.
+- **Learn more**: [Spring 7.1.0 literal dotted-path tests][spring-dotted].
 
 ## Status codes & responses
 
@@ -399,18 +407,19 @@ segments (`/orders/v1`), or uncountable domain nouns. The dismissal ID remains r
 
 ### RAPI-RESP-004 - Consider structured read representations
 
-**Retired.** Always `SKIPPED` (`INFO` metadata retained). Scalar `GET` responses (`/count`, `/exists`, `/ping`) are valid
-HTTP representations, and a structured wrapper is optional. The dismissal ID remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Scalar `GET` responses (`/count`, `/exists`, `/ping`) are valid HTTP
+representations, and a structured wrapper is optional. The dismissal ID remains reserved.
 - **Learn more**: [RFC 9110 representations][http-representations].
 
-### RAPI-RESP-005 - Review default no-body GET declarations
+### RAPI-RESP-005 - Review default no-body GET and QUERY declarations
 
 - **Severity**: LOW
-- **Detects**: A Spring GET with a resolvable no-body result and apparent default status. Explicit statuses,
-  dynamic envelopes, and imperative response arguments are excluded; nested single-value Void/Unit is recognized.
+- **Detects**: A Spring `GET` or `QUERY` handler with a resolvable no-body result and apparent default status. Explicit
+  statuses, dynamic envelopes, and imperative response arguments are excluded; nested single-value `Void`/`Unit` is
+  recognized.
 - **Recommendation**: Confirm that a bodyless read is intended, and declare the desired status or representation.
-  This does not prove an empty wire response. JAX-RS void's default 204 is not reported as Spring's default 200.
-- **Learn more**: [Spring return handling][spring-returns]; [Jakarta REST return semantics][jaxrs-return].
+  This does not prove an empty wire response. JAX-RS `void`'s default 204 is not reported as Spring's default 200.
+- **Learn more**: [Spring return handling][spring-returns]; [RFC 10008 HTTP QUERY][http-query]; [Jakarta REST return semantics][jaxrs-return].
 
 ### RAPI-RESP-006 - 204 declarations must not promise content
 
@@ -436,7 +445,7 @@ HTTP representations, and a structured wrapper is optional. The dismissal ID rem
 
 ### RAPI-RESP-008 - Consider discoverability for declared 201 responses
 
-**Retired.** Always `SKIPPED` (`INFO` metadata retained). Spring has no response-header annotation for
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Spring has no response-header annotation for
 `@ResponseStatus(HttpStatus.CREATED)` handlers, and RFC 9110 uses the target URI when `Location` is absent. The
 dismissal ID remains reserved.
 - **Learn more**: [RFC 9110 §15.3.2][http-created].
@@ -533,12 +542,9 @@ dismissal ID remains reserved.
 
 ### RAPI-VALID-005 - Consider retry deduplication for creation-like POSTs
 
-- **Severity**: INFO (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. A creation-like method name without an `Idempotency-Key`
-  binding cannot establish unsafe retries: filters, gateways, natural keys, and application logic deduplicate where the
-  scanner cannot see. The finding fired on almost every creation endpoint, so it was noise rather than a review aid.
-- **Recommendation**: Review retry deduplication in the API design where duplicate creation matters. The dismissal ID
-  remains unchanged.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. A creation-like method name without an `Idempotency-Key` binding cannot
+establish unsafe retries: filters, gateways, natural keys, and application logic deduplicate where the scanner cannot
+see. The dismissal ID remains reserved.
 - **Learn more**: [Idempotency-Key draft history][idempotency-draft].
 
 ### RAPI-VALID-006 - Bind at most one @RequestBody per handler
@@ -570,6 +576,23 @@ dismissal ID remains reserved.
   with `@Valid` so nested constraints execute during request validation.
 - **Learn more**: [Spring validation][spring-validation]; [Jakarta REST entity validation][jaxrs-validation].
 
+### RAPI-VALID-008 - Kotlin request DTO constructor-parameter constraints must target fields or getters
+
+- **Severity**: HIGH
+- **Detects**: A `@Valid` or `@Validated` request-body payload (or `@Valid`-cascaded nested DTO up to bounded depth 3)
+  in the application's base packages is a Kotlin class (`@kotlin.Metadata`) whose primary-constructor parameter carries a
+  Jakarta Bean Validation constraint (`jakarta.validation.constraints.*`, a custom `@Constraint`, or `@Valid`) on the
+  constructor parameter (`@param:`) without a matching constraint on the corresponding backing field or getter. Class-level
+  `@Validated` on Spring controllers is not required.
+- **Why**: Jackson instantiates Kotlin request DTOs directly through the constructor without invoking Bean Validation's
+  `ExecutableValidator`, and Spring MVC, Spring WebFlux, and Quarkus REST validate the deserialized object's properties
+  (fields and getters). Unless `@field:`/`@get:` is specified or Kotlin's `-Xannotation-default-target=param-property`
+  option is enabled, constraints whose `@Target` includes `PARAMETER` land only on the constructor parameter and are
+  silently skipped at runtime.
+- **Recommendation**: Annotate Kotlin request DTO constructor properties with `@field:` (or `@get:`), or enable
+  `-Xannotation-default-target=param-property` in the Kotlin compiler configuration.
+- **Learn more**: [Spring validation][spring-validation]; [Jakarta REST entity validation][jaxrs-validation].
+
 ## DTO & payload contracts
 
 ### RAPI-DTO-001 - Avoid persistence entities in responses
@@ -591,11 +614,8 @@ dismissal ID remains reserved.
 
 ### RAPI-DTO-004 - Consider immutable response DTOs
 
-- **Severity**: INFO (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. Public setters on a response type do not change the serialized
-  HTTP contract; DTO mutability is general code style, which belongs to code-hygiene review such as the Architecture
-  advisor rather than to REST API design.
-- **Recommendation**: Choose records or mutable DTOs by code convention. The dismissal ID remains unchanged.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Public setters on a response type do not change the serialized HTTP
+contract; DTO mutability is general code style rather than REST API design. The dismissal ID remains reserved.
 - **Learn more**: [Java record classes][java-record].
 
 ### RAPI-DTO-005 - Consider java.time in response DTOs
@@ -652,35 +672,50 @@ dismissal ID remains reserved.
   `spring.data.web.pageable.serialization-mode=via_dto`.
 - **Learn more**: [Spring Data stable page representations][spring-paging].
 
+### RAPI-PAGE-005 - Raw page-size parameters should declare an upper bound
+
+- **Severity**: LOW
+- **Detects**: A collection- or page-returning `GET` or `QUERY` handler that binds an explicit scalar numeric `size`,
+  `pageSize` (including `page_size` / `page-size`), or `limit` query parameter (`@RequestParam`, `@QueryParam`, or
+  `@RestQuery`) without `@Max`, `@DecimalMax`, or `@Range` (directly, through a composed constraint annotation, or on
+  `Optional<@Max(...) Integer>`). Spring Data `Pageable` parameters are excluded because Spring Boot caps them globally
+  through `spring.data.web.pageable.max-page-size`.
+- **Recommendation**: Add `@Max` (for example `@Max(100)`), `@DecimalMax`, or `@Range` to raw page-size parameters, or
+  bind `Pageable` so `spring.data.web.pageable.max-page-size` enforces an upper bound.
+- **Learn more**: [Pagination design guidance][pagination-style].
+
 ## Versioning & content negotiation
 
-### RAPI-VER-001 - Review absent or uneven version signals
+### RAPI-VER-001 - Review uneven version signals
 
 - **Severity**: INFO
-- **Detects**: No recognized version signal, or signals on only some handlers. Signals include `/vN`, positive
-  version-header/query declarations, genuinely versioned media types, and Spring version conditions.
-  An unversioned vendor media type or a negated condition is not evidence of versioning.
-- **Recommendation**: Choose a versioning policy if the API needs one. The Spring integration also considers supported
-  versioning configuration for the **actual active MVC or WebFlux application context**; inactive-stack properties,
-  arbitrary `use.*` keys, and configuration presence alone are not proof of a working resolver. JAX-RS bindings
-  are version hints, not dispatch constraints. Operational, authentication, and generated-documentation endpoints
-  (`/actuator`, `/login`, any `api-docs` or `swagger-ui` segment, and similar) are excluded; a leading `/v3` is an ordinary
-  version segment, not documentation.
+- **Detects**: Uneven version signals across body-producing API handlers — at least one handler carries a recognized
+  version signal (`/vN` path segment, positive version-header/query declaration, genuinely versioned media type, or
+  Spring version condition) while at least one sibling API handler in the same application carries none. Applications
+  that intentionally omit version signals across all handlers are **not** flagged. An unversioned vendor media type or a
+  negated condition is not evidence of versioning.
+- **Recommendation**: Apply the chosen versioning strategy consistently across API handlers, or remove stray partial
+  version markers if the API is intentionally unversioned. The Spring integration also considers supported versioning
+  configuration for the **actual active MVC or WebFlux application context**; inactive-stack properties, arbitrary
+  `use.*` keys, and configuration presence alone are not proof of a working resolver. JAX-RS bindings are version hints,
+  not dispatch constraints. Operational, authentication, and generated-documentation endpoints (`/actuator`, `/login`,
+  any `api-docs` or `swagger-ui` segment, and similar) are excluded; a leading `/v3` is an ordinary version segment, not
+  documentation.
 - **Learn more**: [Boot MVC version properties][boot-mvc]; [Boot WebFlux version properties][boot-webflux].
 
-Boot 4.1.1 declares separate `spring.mvc.apiversion` and `spring.webflux.apiversion` namespaces. The integration selects
+Boot 4.2.0 declares separate `spring.mvc.apiversion` and `spring.webflux.apiversion` namespaces. The integration selects
 the latter for an active `ReactiveWebApplicationContext`, not merely because WebFlux classes or properties exist.
 Within the selected namespace, `supported` is a list of strings, `default`, `use.header`, and `use.query-parameter` are
 strings, `use.path-segment` is an integer, and `use.media-type-parameter` maps media types to parameter names.
 For example, `spring.webflux.apiversion.use.media-type-parameter[application/json]=v` declares a media-type-parameter
-resolver input. `use.path` and `use.media-type` are not the Boot 4.1.1 property names. These configuration facts are
+resolver input. `use.path` and `use.media-type` are not the Boot 4.2.0 property names. These configuration facts are
 bounded versioning hints, not a runtime request proving that version selection works.
 
 ### RAPI-VER-002 - Consider explicit consumes declarations
 
-**Retired.** Always `SKIPPED` (`INFO` metadata retained). Framework message converters and entity readers already
-constrain readable media types on idiomatic JSON endpoints, and hoisting `consumes` to the class level causes 415 errors
-on bodyless `GET`/`HEAD`/`DELETE` handlers (`RAPI-VER-007`). The dismissal ID remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Framework message converters and entity readers already constrain readable
+media types on idiomatic JSON endpoints, and hoisting `consumes` to the class level causes 415 errors on bodyless
+`GET`/`HEAD`/`DELETE` handlers (`RAPI-VER-007`). The dismissal ID remains reserved.
 - **Learn more**: [Spring media mapping][spring-mapping]; [Jakarta REST media declarations][jaxrs-media].
 
 ### RAPI-VER-003 - Review wildcard media ranges
@@ -691,20 +726,23 @@ on bodyless `GET`/`HEAD`/`DELETE` handlers (`RAPI-VER-007`). The dismissal ID re
   ranges where supported, are legitimate negotiation behavior, not disabled negotiation.
 - **Learn more**: [RFC 9110 Accept][http-accept]; [Jakarta REST media declarations][jaxrs-media].
 
-### RAPI-VER-004 - State the PATCH document format
+### RAPI-VER-004 - State the PATCH document format for untyped payloads
 
 - **Severity**: INFO
-- **Detects**: Missing or broad PATCH consumes declarations, not merely a non-JSON format.
-- **Recommendation**: State a concrete supported format and its semantics. JSON Patch, Merge Patch, documented plain
-  JSON, XML, vendor, binary, and parameterized concrete media types can all be intentional. RFC 5789 requires no
-  single default patch format.
+- **Detects**: A `PATCH` handler accepting an untyped or raw request body (`String`, `CharSequence`, `byte[]`, `Map`,
+  `Object`, or Jackson 2/3 `JsonNode`/`ObjectNode`/`ArrayNode`) without a positive concrete `consumes` media type.
+  Bodyless `PATCH` handlers and strongly typed application DTOs (where standard `application/json` binding is
+  unambiguous) are skipped.
+- **Recommendation**: Declare a concrete `consumes` media type (`application/merge-patch+json`,
+  `application/json-patch+json`, `application/json`, `text/plain`, `application/octet-stream`, etc.) or bind a strongly
+  typed request DTO.
 - **Learn more**: [RFC 5789 §2][patch] and [its non-JSON example][patch-example].
 
 ### RAPI-VER-005 - Review inconsistent produces declarations
 
-**Retired.** Always `SKIPPED` (`LOW` metadata retained). Declaring `produces` on a single specialized sibling handler
-(such as `text/event-stream`, `text/csv`, or `application/pdf`) does not make default JSON handlers in the same
-controller inconsistent. The dismissal ID remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Declaring `produces` on a single specialized sibling handler (such as
+`text/event-stream`, `text/csv`, or `application/pdf`) does not make default JSON handlers in the same controller
+inconsistent. The dismissal ID remains reserved.
 - **Learn more**: [Spring media mapping][spring-mapping]; [Jakarta REST media declarations][jaxrs-media].
 
 ### RAPI-VER-006 - Review mixed versioning strategies
@@ -767,21 +805,22 @@ controller inconsistent. The dismissal ID remains reserved.
 
 ### RAPI-ERR-002 - Prefer informative throws declarations
 
-- **Severity**: LOW (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. A Java `throws` clause influences neither Spring nor Jakarta
-  REST exception resolution nor the HTTP error contract, so `throws Exception` is general Java style rather than an API
-  finding. The declared exception types are still modeled for RAPI-ERR-009.
-- **Recommendation**: Map failures through exception handlers or mappers. The dismissal ID remains unchanged.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. A Java `throws` clause influences neither Spring nor Jakarta REST exception
+resolution nor the HTTP error contract, so `throws Exception` is general Java style rather than an API finding. Declared
+exception types are still modeled for RAPI-ERR-009.
 - **Learn more**: [Java throws clauses][java-throws].
 
-### RAPI-ERR-003 - Consider Spring ProblemDetail convenience types
+### RAPI-ERR-003 - Consider RFC 9457 Problem Details error representations
 
 - **Severity**: INFO
-- **Detects**: Informative Spring error-body declarations use alternative shapes rather than known
-  ProblemDetail/ErrorResponse types. View, no-body, dynamic, and unknown returns do not establish this comparison;
-  JAX-RS is skipped because arbitrary DTO schema compliance is not observable.
-- **Recommendation**: Consider Spring's convenience types if adopting RFC 9457. Problem Details is optional, and a
-  custom DTO can implement it; neither type choice nor a return signature proves wire conformance.
+- **Detects**: Structured error-handler bodies on Spring (`@ExceptionHandler`) and JAX-RS / Quarkus
+  (`@ServerExceptionMapper` or `ExceptionMapper`) that neither return a known problem representation (`ProblemDetail`,
+  `ErrorResponse`, or `HttpProblem`) nor declare `application/problem+json` (or `application/problem+xml`). View names,
+  no-body returns, raw scalar strings/bytes (covered by `RAPI-ERR-008`), and dynamic/raw `Response` or `RestResponse`
+  mappers whose payload shape cannot be proven are skipped.
+- **Recommendation**: Consider RFC 9457 Problem Details (`ProblemDetail`, `ErrorResponse`, `HttpProblem`, or
+  `application/problem+json`) if standardized error metadata fits the API policy; custom error DTO contracts remain
+  valid.
 - **Learn more**: [RFC 9457][problem-details].
 
 ### RAPI-ERR-004 - Make error-handler status ownership explicit
@@ -860,33 +899,28 @@ controller inconsistent. The dismissal ID remains reserved.
 
 ### RAPI-ERR-011 - Exception handlers do not expose stack traces
 
-- **Severity**: HIGH (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. Calling `printStackTrace` or `getStackTrace` may support server
-  logging and does not prove a trace reaches the HTTP response. The bounded call graph has no return-value data flow.
-- **Recommendation**: Keep response diagnostics non-revealing and log details safely, but do not infer a leak from an
-  accessor call. No response capture or new security rule is introduced; the dismissal ID is preserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Calling `printStackTrace` or `getStackTrace` may support server logging and
+does not prove a trace reaches the HTTP response. The dismissal ID remains reserved.
 - **Learn more**: [RFC 9457 security considerations][problem-security].
 
 ### RAPI-DOC-001 - Consider explicit operation documentation
 
-**Retired.** Always `SKIPPED` (`INFO` metadata retained). `springdoc-openapi` and `quarkus-smallrye-openapi` generate
-OpenAPI operations directly from controller signatures without requiring `@Operation` on every handler. The dismissal ID
-remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. `springdoc-openapi` and `quarkus-smallrye-openapi` generate OpenAPI
+operations directly from controller signatures without requiring `@Operation` on every handler. The dismissal ID remains
+reserved.
 - **Learn more**: [MicroProfile OpenAPI generation][mp-generation]; [OpenAPI Operation Object][openapi-operation].
 
 ### RAPI-DOC-002 - Consider explicit operation grouping
 
-**Retired.** Always `SKIPPED` (`INFO` metadata retained). OpenAPI generators group operations by controller or resource
-automatically without requiring explicit `@Tag` annotations. The dismissal ID remains reserved.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. OpenAPI generators group operations by controller or resource automatically
+without requiring explicit `@Tag` annotations. The dismissal ID remains reserved.
 - **Learn more**: [OpenAPI Operation Object][openapi-operation]; [MicroProfile OpenAPI processing][mp-processing].
 
 ### RAPI-DOC-003 - Deprecated endpoints signal deprecation to HTTP clients
 
-- **Severity**: INFO (retained metadata)
-- **Disposition**: Always `SKIPPED`; emissions retired. Missing `@Operation(deprecated = true)` cannot prove missing
-  client signals: SmallRye recognizes Java/Kotlin deprecation, and static documents or filters can also supply it.
-- **Recommendation**: Review generated documentation and, where useful, Deprecation/Sunset response headers rather
-  than requiring a redundant annotation. The dismissal ID remains unchanged.
+**Retired.** Reserved in `RETIRED_RULE_IDS`. Missing `@Operation(deprecated = true)` cannot prove missing client
+signals: SmallRye recognizes Java/Kotlin deprecation, and static documents or filters can also supply it. The dismissal
+ID remains reserved.
 - **Learn more**: [SmallRye 4.2.4 deprecation handling][smallrye-deprecation]; [RFC 9745][http-deprecation]; [RFC 8594][http-sunset].
 
 ## Complete audit disposition ledger
@@ -897,12 +931,14 @@ retained unchanged. No IDs were added or repurposed. "Retire" below means keep t
 
 ### Sources and version applicability
 
-The audit baseline is Spring Boot **4.1.1 → Spring Framework 7.0.9**
-([Boot release properties][boot-versions]) and Quarkus **3.33.3.1 → SmallRye OpenAPI 4.2.4**
-([Quarkus BOM][quarkus-bom]), absent application overrides. Spring 7.0.9 mapping/response sources and SmallRye 4.2.4
+The current baseline is Spring Boot **4.2.0 → Spring Framework 7.1.0**
+([Boot release properties][boot-versions]), Kotlin **2.4.20**, and Quarkus **3.33.3.1 → SmallRye OpenAPI 4.2.4**
+([Quarkus BOM][quarkus-bom]), absent application overrides. Numeric status normalization maps `422` to RFC 9110 /
+Spring Framework 7 `UNPROCESSABLE_CONTENT`, and HTTP `QUERY` (RFC 10008 / Spring Framework 7.1 `RequestMethod.QUERY`)
+is modeled alongside standard HTTP verbs. Spring 7.1.0 mapping/response sources and SmallRye 4.2.4
 sources are pinned below. Some resolver/annotation references are the generic **Spring 7.0.0** documentation/source
 baseline; they explain the semantic boundary, not a claim that 7.0.0 is the shipped dependency. Applicability must be
-pinned by tests against the actual 7.0.9 dependency. This ledger does not claim those tests were run.
+pinned by tests against the shipped dependency. This ledger does not claim those tests were run.
 
 Jakarta REST references cover the relevant 3.1/4.0 return, binding, matching, and mapper semantics, not an assertion that
 every framework implements every optional feature identically. OpenAPI 3.1.1 and MicroProfile OpenAPI 4.0 references
@@ -987,8 +1023,16 @@ declarations that break requests deterministically. No ID was reused or repurpos
 | RAPI-VALID-007 | **Added**, HIGH | Missing `@Valid` on constrained nested DTO fields inside `@Valid`/`@Validated` request payloads silently skips nested Bean Validation ([Spring validation][spring-validation]). |
 | RAPI-VER-008 | **Added**, HIGH | Multipart/form parameters combined with an incompatible `consumes` media type (such as `application/json`) fail every request with 415 ([Spring consumable media types][spring-consumes]). |
 | RAPI-PAGE-004 | **Added**, LOW | Returning `org.springframework.data.domain.Page` directly without `VIA_DTO` or `PagedModel` exposes `PageImpl`'s unstable JSON structure ([Spring Data paging][spring-paging]). |
+| RAPI-MAP-014 | **Added**, MEDIUM | RFC 10008 HTTP `QUERY` handlers without a request body have no advantage over `GET` ([RFC 10008][http-query]). |
+| RAPI-VALID-008 | **Added**, HIGH | Kotlin `@Valid`/`@Validated` request DTO primary-constructor parameter constraints (`@param:`) without `@field:`/`@get:` or `param-property` are skipped by Bean Validation ([Spring validation][spring-validation]). |
+| RAPI-PAGE-005 | **Added**, LOW | Raw scalar numeric `size`/`pageSize`/`limit` query parameters on collection `GET`/`QUERY` handlers lack `@Max`/`@DecimalMax`/`@Range` upper bounds ([Pagination guidance][pagination-style]). |
 | RAPI-MAP-002 | Narrowed; HIGH retained | Identical Spring mappings fail startup, so they only appear for inactive alternatives and are no longer reported; partial overlaps fail at request time and still are ([handler registration][spring-handler-mapping]). |
+| RAPI-RESP-005 | Expanded; LOW retained | Includes RFC 10008 `QUERY` alongside `GET` for default no-body read declarations ([RFC 10008][http-query]). |
 | RAPI-RESP-006 | HIGH → MEDIUM | Servers drop 204 content, so clients see a consistent 204; the defect is a contradictory declaration ([RFC 9110 §15.3.5][http-no-content]). |
+| RAPI-VER-001 | Narrowed; INFO retained | Fires only when version signals are uneven across body-producing API handlers; intentionally unversioned APIs pass ([Spring versioning][spring-versioning]). |
+| RAPI-VER-004 | Narrowed; INFO retained | Fires only when `PATCH` accepts an untyped/raw body (`String`, `byte[]`, `Map`, `Object`, `JsonNode`) without concrete `consumes`; bodyless and typed DTO `PATCH` handlers pass ([RFC 5789][patch]). |
+| RAPI-ERR-003 | Expanded; INFO retained | Extended to JAX-RS/Quarkus structured-body exception mappers lacking `HttpProblem`/`ProblemDetail` or `application/problem+json`, skipping raw `Response` mappers ([RFC 9457][problem-details]). |
+| 15 retired IDs | Moved to `RETIRED_RULE_IDS` | Removed from `RestApiRuleRegistry.activeRules()` (`53` active rules evaluated; `15` retired IDs reserved for dismissal stability). |
 | RAPI-VER-002 | Retired | Framework converters/readers already constrain readable media types; class-level `consumes` triggers RAPI-VER-007. |
 | RAPI-MAP-004 | Retired | Repeating full paths on methods is a code-layout preference with zero HTTP contract effect. |
 | RAPI-NAME-002 | Retired | English suffix check false-positives on sub-resource filters, streams, version segments, and uncountable nouns. |
@@ -1023,8 +1067,9 @@ evidence to explicit `@RequestBody` declarations.
 - New IDs for additional no-content statuses or additional declaration conflicts are deferred until their evidence
   can be distinguished from dynamic/null responses and framework suppression.
 
-[boot-versions]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/gradle.properties#L23-L27
+[boot-versions]: https://github.com/spring-projects/spring-boot/blob/v4.2.0/gradle.properties
 [quarkus-bom]: https://github.com/quarkusio/quarkus/blob/3.33.3.1/bom/application/pom.xml#L48-L52
+[http-query]: https://www.rfc-editor.org/rfc/rfc10008.html
 [http-resources]: https://www.rfc-editor.org/rfc/rfc9110.html#section-3.1
 [http-representations]: https://www.rfc-editor.org/rfc/rfc9110.html#section-3.2
 [http-safe]: https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.1
@@ -1074,8 +1119,8 @@ evidence to explicit `@RequestBody` declarations.
 [spring-responsebody]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/framework-docs/modules/ROOT/pages/web/webmvc/mvc-controller/ann-methods/responsebody.adoc
 [spring-paging]: https://docs.spring.io/spring-data/commons/reference/repositories/core-extensions.html
 [spring-versioning]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/framework-docs/modules/ROOT/pages/web/webmvc-versioning.adoc
-[boot-mvc]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/module/spring-boot-webmvc/src/main/java/org/springframework/boot/webmvc/autoconfigure/WebMvcProperties.java
-[boot-webflux]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/module/spring-boot-webflux/src/main/java/org/springframework/boot/webflux/autoconfigure/WebFluxProperties.java
+[boot-mvc]: https://github.com/spring-projects/spring-boot/blob/v4.2.0/module/spring-boot-webmvc/src/main/java/org/springframework/boot/webmvc/autoconfigure/WebMvcProperties.java
+[boot-webflux]: https://github.com/spring-projects/spring-boot/blob/v4.2.0/module/spring-boot-webflux/src/main/java/org/springframework/boot/webflux/autoconfigure/WebFluxProperties.java
 [spring-reactive-advice]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/result/method/annotation/ResponseEntityExceptionHandler.java#L94-L143
 [spring-single-response]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/result/method/annotation/ResponseEntityResultHandler.java#L134-L144
 [spring-exceptions]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/framework-docs/modules/ROOT/pages/web/webmvc/mvc-controller/ann-exceptionhandler.adoc

@@ -19,15 +19,16 @@ final class DriverSocketTimeoutRule extends AbstractDriverRule {
                         "Detects a datasource using MySQL Connector/J or the PostgreSQL JDBC driver (pgjdbc) whose"
                                 + " driver property socketTimeout is absent or 0 in the JDBC URL and the pool's driver"
                                 + " properties. The default of both drivers is 0, which means no timeout, so a thread"
-                                + " can wait indefinitely on a connection that was silently dropped. pgjdbc counts the"
-                                + " value in seconds and Connector/J in milliseconds. Only the configured driver"
-                                + " property is judged: settings supplied through other driver mechanisms (a service"
-                                + " or configuration file, a data-source class) are not visible, and the JDBC"
-                                + " network-timeout state of a live connection is not read. MariaDB Connector/J is not"
-                                + " evaluated.",
+                                + " can wait indefinitely on a connection that was silently dropped (pgjdbc also"
+                                + " defaults tcpKeepAlive to false). pgjdbc counts the value in seconds and"
+                                + " Connector/J in milliseconds. Only the configured driver property is judged:"
+                                + " settings supplied through other driver mechanisms (a service or configuration file,"
+                                + " a data-source class) are not visible, and the JDBC network-timeout state of a live"
+                                + " connection is not read. MariaDB Connector/J is not evaluated.",
                         "Evaluate a socketTimeout in the JDBC URL or in the pool's data-source properties that is"
                                 + " longer than your slowest legitimate statement (pgjdbc: seconds; Connector/J:"
-                                + " milliseconds), so a dead connection fails instead of blocking, and measure.",
+                                + " milliseconds), so a dead connection fails instead of blocking; on PostgreSQL also"
+                                + " consider tcpKeepAlive=true (pgjdbc defaults tcpKeepAlive to false), and measure.",
                         "https://jdbc.postgresql.org/documentation/use/"),
                 "No datasource using MySQL Connector/J or the PostgreSQL JDBC driver (pgjdbc) was detected.");
     }
