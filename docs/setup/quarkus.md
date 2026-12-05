@@ -11,7 +11,7 @@ the shared Vue UI, DTO, REST, MCP, and CLI contracts and the platform discrimina
 
 | Application | Java minimum | BootUI runtime artifact | Build baseline / declared range |
 | --- | --- | --- | --- |
-| Quarkus 3 | 17 | `bootui-quarkus` | `quarkus.platform.version=3.40.1.2` LTS; core 3.33+ within 3.x |
+| Quarkus 3 | 17 | `bootui-quarkus` | `quarkus.platform.version=3.40.2` LTS; core 3.33+ within 3.x |
 | Quarkus 4 | 21 | `bootui-quarkus-4` | `quarkus4.platform.version=4.0.1`; core 4.0.0+ within 4.x |
 
 - Maven or Gradle (or their local wrappers)

@@ -873,7 +873,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Runtime / deployment | `bootui-quarkus` / `bootui-quarkus-deployment` | `bootui-quarkus-4` / `bootui-quarkus-4-deployment` |
 | Java class-file minimum | 17 | 21 |
 | Independent root property | `quarkus.platform.version` | `quarkus4.platform.version` |
-| Build baseline | 3.40.1.2 LTS | 4.0.1, initially non-LTS |
+| Build baseline | 3.40.2 LTS | 4.0.1, initially non-LTS |
 | Declared core range | 3.33+ within 3.x | 4.0.0+ within 4.x |
 
 The new runtime/deployment coordinates remain under `com.julien-dubois.bootui` and use the same BootUI release train.
