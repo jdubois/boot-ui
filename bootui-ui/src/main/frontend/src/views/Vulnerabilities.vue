@@ -151,41 +151,24 @@ async function openTriage(dependency, vulnerability, event) {
     return
   }
   triageTrigger = event.currentTarget
-  const key = dismissalKey(vulnerability.id, dependency.packageName)
   triageEditor.value = {
     row,
-    key,
+    key: dismissalKey(vulnerability.id, dependency.packageName),
     state: vulnerability.triage?.state === 'DISMISSED' ? '' : vulnerability.triage?.state || '',
     justification: vulnerability.triage?.justification || '',
-    note: '',
-    loading: true,
-    noteLoadFailed: false,
     error: null
   }
   const editor = triageEditor.value
-  try {
-    const result = await getJson(`api/vulnerabilities/triage?key=${encodeURIComponent(key)}`, {cache: 'no-store'})
-    if (triageEditor.value === editor) editor.note = result.note || ''
-  } catch (e) {
-    if (triageEditor.value === editor) {
-      editor.noteLoadFailed = true
-      editor.error = describeLoadError(e, 'Unable to load the local triage note')
-    }
-  } finally {
-    if (triageEditor.value === editor) {
-      editor.loading = false
-      await nextTick()
-      if (triageEditor.value === editor && !editor.noteLoadFailed && document.activeElement === triageTrigger) {
-        const decision = document.getElementById(triageFormId(dependency, vulnerability))?.querySelector('select')
-        decision?.focus()
-        decision?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
-      }
-    }
+  await nextTick()
+  if (triageEditor.value === editor && document.activeElement === triageTrigger) {
+    const decision = document.getElementById(triageFormId(dependency, vulnerability))?.querySelector('select')
+    decision?.focus()
+    decision?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
   }
 }
 
 async function mutateTriage(method, editor) {
-  if (triageSaving.value || !editor || editor.loading || editor.noteLoadFailed) return
+  if (triageSaving.value || !editor) return
   if (readOnly.value) {
     showReadOnlyMessage()
     return
@@ -197,8 +180,7 @@ async function mutateTriage(method, editor) {
       ? {
           key: editor.key,
           state: editor.state,
-          justification: editor.state === 'NOT_AFFECTED' ? editor.justification : null,
-          note: editor.note
+          justification: editor.state === 'NOT_AFFECTED' ? editor.justification : null
         }
       : {key: editor.key}
   try {
@@ -918,20 +900,10 @@ onMounted(loadDependencies)
                         class="triage-editor mt-2"
                         @submit.prevent="mutateTriage('POST', triageEditor)"
                       >
-                        <p v-if="triageEditor.loading" class="small text-muted mb-2" role="status">
-                          Loading local note…
-                        </p>
                         <p v-if="triageEditor.error" class="small text-danger mb-2" role="alert">
-                          {{ triageEditor.error }}.
-                          {{
-                            triageEditor.noteLoadFailed
-                              ? 'Close and reopen to try again.'
-                              : 'Your draft is unchanged; try again.'
-                          }}
+                          {{ triageEditor.error }}. Your draft is unchanged; try again.
                         </p>
-                        <fieldset
-                          :disabled="triageEditor.loading || triageEditor.noteLoadFailed || triageSaving || readOnly"
-                        >
+                        <fieldset :disabled="triageSaving || readOnly">
                           <label class="form-label small fw-semibold mb-1">
                             Decision
                             <select v-model="triageEditor.state" class="form-select form-select-sm" required>
@@ -971,15 +943,10 @@ onMounted(loadDependencies)
                             No classes from this JAR have loaded yet. Consider investigating code not reachable; load
                             evidence alone does not prove it.
                           </p>
-                          <label class="form-label small fw-semibold mb-1 d-block">
-                            Local note <span class="fw-normal text-muted">(optional; not shared with agents)</span>
-                            <textarea
-                              v-model="triageEditor.note"
-                              class="form-control form-control-sm"
-                              maxlength="200"
-                              rows="2"
-                            ></textarea>
-                          </label>
+                          <p class="small text-muted mb-2">
+                            Saved as a CycloneDX <abbr :title="vexExplanation">VEX</abbr> statement in the project's VEX
+                            file, <code>bootui-vex.cdx.json</code> by default, which you can commit and share.
+                          </p>
                           <div class="d-flex flex-wrap gap-2 mt-2">
                             <button
                               class="btn btn-sm btn-primary"
@@ -1004,14 +971,6 @@ onMounted(loadDependencies)
                             </button>
                           </div>
                         </fieldset>
-                        <button
-                          v-if="triageEditor.loading || triageEditor.noteLoadFailed"
-                          class="btn btn-sm btn-outline-secondary"
-                          type="button"
-                          @click="closeTriage"
-                        >
-                          Close
-                        </button>
                       </form>
                     </div>
                   </div>

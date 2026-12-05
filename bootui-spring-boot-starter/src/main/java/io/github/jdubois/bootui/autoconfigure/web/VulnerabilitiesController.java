@@ -2,7 +2,6 @@ package io.github.jdubois.bootui.autoconfigure.web;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
-import io.github.jdubois.bootui.core.dto.VulnerabilityTriageNoteDto;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
@@ -14,7 +13,6 @@ import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyProvider;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
 import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
-import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityTriage;
 import io.github.jdubois.bootui.spi.BasePackageProvider;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,7 +24,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,7 +31,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -119,22 +115,13 @@ public class VulnerabilitiesController {
                 () -> properties.isPanelEnabled(BootUiPanels.CODE_INVENTORY));
     }
 
-    @GetMapping("/triage")
-    public ResponseEntity<VulnerabilityTriageNoteDto> triageNote(@RequestParam("key") String key) {
-        VulnerabilityTriage decision = dismissedRules.vulnerabilityTriage(key);
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(new VulnerabilityTriageNoteDto(decision == null ? null : decision.note()));
-    }
-
     @PostMapping(value = "/triage", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> triage(@RequestBody(required = false) Resource body) {
         JsonNode request = parseTriage(body);
         dismissedRules.triageVulnerability(
                 triageText(request, "key", false),
                 triageText(request, "state", false),
-                triageText(request, "justification", true),
-                triageText(request, "note", true));
+                triageText(request, "justification", true));
         return ResponseEntity.noContent().build();
     }
 
@@ -198,7 +185,6 @@ public class VulnerabilitiesController {
         if (body == null) {
             throw invalidTriage();
         }
-        // Resource decoding logs only a description/byte count, not the note or its encoded bytes.
         try (InputStream input = body.getInputStream()) {
             node = TRIAGE_MAPPER.readTree(input);
         } catch (IOException | tools.jackson.core.JacksonException e) {

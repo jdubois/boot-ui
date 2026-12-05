@@ -76,6 +76,7 @@ import io.github.jdubois.bootui.autoconfigure.transactions.BootUiTransactionExec
 import io.github.jdubois.bootui.autoconfigure.transactions.BootUiTransactionManagerListenerRegistrar;
 import io.github.jdubois.bootui.autoconfigure.web.*;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
 import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
 import io.github.jdubois.bootui.engine.cli.CliService;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
@@ -794,7 +795,10 @@ public class BootUiReactiveAutoConfiguration {
                 ? Paths.get(overridesFile).getParent()
                 : null;
         String dir = (parent != null) ? parent.toString() : ".bootui";
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"));
+        String vexFile = properties.getVulnerabilities().getVexFile();
+        return new DismissedRulesStore(
+                Paths.get(dir, "boot-ui.yml"),
+                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile));
     }
 
     /**

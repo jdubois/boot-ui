@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.engine.activity.ActivityPersistenceSettings;
 import io.github.jdubois.bootui.engine.activity.ActivityStoreFactory;
 import io.github.jdubois.bootui.engine.activity.SwitchableActivityStore;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
 import io.github.jdubois.bootui.engine.architecture.ArchitecturePlatform;
 import io.github.jdubois.bootui.engine.architecture.ArchitectureScanner;
 import io.github.jdubois.bootui.engine.beans.BeansService;
@@ -1411,7 +1412,10 @@ public class BootUiEngineProducer {
                 ? Paths.get(overridesFile).getParent()
                 : null;
         String dir = (parent != null) ? parent.toString() : ".bootui";
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"));
+        String vexFile = config.getOptionalValue("bootui.vulnerabilities.vex-file", String.class)
+                .filter(value -> !value.isBlank())
+                .orElse(CycloneDxVexFile.DEFAULT_FILE);
+        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile));
     }
 
     /**

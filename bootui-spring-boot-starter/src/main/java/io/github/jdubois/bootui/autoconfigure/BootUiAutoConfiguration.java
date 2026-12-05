@@ -73,6 +73,7 @@ import io.github.jdubois.bootui.autoconfigure.websocket.BootUiWebSocketSessionRe
 import io.github.jdubois.bootui.autoconfigure.websocket.SpringWebSocketMetadataProvider;
 import io.github.jdubois.bootui.autoconfigure.websocket.WebSocketController;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
 import io.github.jdubois.bootui.engine.cli.CliService;
 import io.github.jdubois.bootui.engine.correlation.RequestPhases;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
@@ -686,7 +687,10 @@ public class BootUiAutoConfiguration {
                 ? Paths.get(overridesFile).getParent()
                 : null;
         String dir = (parent != null) ? parent.toString() : ".bootui";
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"));
+        String vexFile = properties.getVulnerabilities().getVexFile();
+        return new DismissedRulesStore(
+                Paths.get(dir, "boot-ui.yml"),
+                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile));
     }
 
     @Bean

@@ -1175,7 +1175,6 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       })
       await page.route(`**${apiPath}/vulnerabilities/triage*`, async (route) => {
         const method = route.request().method()
-        if (method === 'GET') return route.fulfill({json: {note: null}})
         mutations.push(method)
         dismissed = method === 'POST'
         if (dismissed) expect(route.request().postDataJSON().state).toBe('FALSE_POSITIVE')

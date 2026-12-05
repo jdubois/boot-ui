@@ -294,7 +294,7 @@ class McpAgentViewsTests {
     @Test
     @SuppressWarnings("unchecked")
     void compactVulnerabilityViewsKeepThePublicTriageDecision() {
-        var triage = new io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto("ACCEPTED_RISK", "in_triage", null);
+        var triage = new io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto("ACCEPTED_RISK", "exploitable", null);
         var finding =
                 vulnerability("GHSA-1", "CVE-2026-1").withCvssVersion("4.0").withTriage(triage, true);
         var report = new DependenciesReport(

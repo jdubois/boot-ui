@@ -886,19 +886,19 @@ advisories is active, even if another advisory in the group is triaged.
 The decision is scoped to `<vulnerability id>::<package name>`, for example
 `GHSA-xxxx-xxxx-xxxx::org.example:sample`. It never hides the same advisory on another package, and survives a
 patch-version bump of a still-vulnerable dependency. Existing dismissals remain **Dismissed**, with no inferred reason.
-Opening the editor reads its optional local note; notes are not included in the report, MCP, or CLI.
+Decisions are saved as CycloneDX VEX statements in `bootui-vex.cdx.json` in the application's working directory
+(configurable with `bootui.vulnerabilities.vex-file`), so they can be committed, reviewed, and shared with other
+VEX-aware tools. Fields BootUI does not manage are preserved when it updates a statement.
 
 | BootUI decision | CycloneDX `analysis.state` | `analysis.justification` |
 |---|---|---|
 | Not affected | `not_affected` | Required: one of the CycloneDX justification values |
 | False positive | `false_positive` | None |
-| Accepted risk | `in_triage` | None |
+| Accepted risk | `exploitable`, with `response: ["will_not_fix"]` | None |
 | Confirmed | `exploitable` | None |
 | Legacy dismissed | None | None |
 
-`in_triage` means investigation in CycloneDX, not risk acceptance. BootUI therefore keeps the original `ACCEPTED_RISK`
-state alongside this projection; a future VEX export must retain that state in an extension/property to avoid losing the
-decision. A `NOT_LOADED` runtime observation may suggest investigating `code_not_reachable`, but it is load evidence,
+A `NOT_LOADED` runtime observation may suggest investigating `code_not_reachable`, but it is load evidence,
 not proof, and never selects a decision or justification.
 
 ::: details How Spring discovers dependencies

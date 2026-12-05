@@ -497,8 +497,8 @@ changes penalties, not safety. Backend evidence alone establishes eligibility; m
 For vulnerabilities UNKNOWN cannot establish usability and remains a limitation even after dismissal; genuine INFO/NONE
 findings can establish usability. Inspect dependency details for the explanation, not a second scoring calculation.
 An advisory's `triage` is a developer decision, not an automated reachability verdict: accepted risk is not a fix,
-confirmed findings stay counted, and a legacy dismissal has no inferred VEX state. The `in_triage` VEX projection
-does not itself encode risk acceptance, so retain the original state; local notes are not exposed to agents.
+confirmed findings stay counted, and a legacy dismissal has no inferred VEX state. Accepted risk projects to VEX `exploitable`
+with `will_not_fix`; decisions live in the project's CycloneDX VEX file (`bootui-vex.cdx.json` by default).
 The Scorecard panel averages eligible visible advisor scores and GitHub's eligible security-alert score, showing the
 contributing count. Missing or unscored reports never supply fake zeros or hundreds. These browser-calculated scores
 are not returned by `get_overview` or `bootui overview`.

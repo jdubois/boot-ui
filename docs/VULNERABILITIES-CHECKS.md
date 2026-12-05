@@ -68,7 +68,7 @@ same dependency across connected components of `{advisory.id} ∪ rawAliases` (s
 supply-chain `upstream` and `related` identifiers). Each active alias cluster counts once at its highest active
 severity, so triaging one advisory leaves the cluster active while another member remains active.
 
-## Local triage and VEX projection
+## Triage stored as CycloneDX VEX
 
 The developer explicitly chooses `NOT_AFFECTED`, `FALSE_POSITIVE`, `ACCEPTED_RISK`, or `CONFIRMED`; the first three
 are excluded from active counts and score, while confirmed findings remain active. `NOT_AFFECTED` alone requires one
@@ -76,15 +76,26 @@ CycloneDX justification: `code_not_present`, `code_not_reachable`, `requires_con
 `requires_environment`, `protected_by_compiler`, `protected_at_runtime`, `protected_at_perimeter`, or
 `protected_by_mitigating_control`. Existing binary dismissals are `DISMISSED` without an inferred VEX state.
 
-The report's note-free `triage` contains the original `state`, `vexState`, and `justification`. The respective VEX
-states are `not_affected`, `false_positive`, `in_triage`, and `exploitable`. CycloneDX `in_triage` is an investigation,
-not risk acceptance: preserving `ACCEPTED_RISK` alongside it is necessary for a non-lossy future export.
-No export is performed. The [feature guide](features/advisors.md#dismissing-a-vulnerability) describes the workflow.
+The report's `triage` contains the original `state`, `vexState`, and `justification`. Decisions are stored as
+CycloneDX 1.6 VEX statements in `bootui-vex.cdx.json`, resolved against the application's working directory and
+configurable with `bootui.vulnerabilities.vex-file`. The file can be committed and consumed by other VEX-aware tools.
 
-Decisions and optional notes live in the developer-local `.bootui/boot-ui.yml` file; notes are encoded, not encrypted.
-They are read only when the editor opens, never in the report, MCP, or CLI. Legacy suppression keys remain synchronized
-for older readers; unknown stored decisions are preserved rather than overwritten. Runtime `NOT_LOADED` suggests an
-investigation only, never a decision or proof of unreachable code.
+| BootUI state | CycloneDX `analysis` |
+|---|---|
+| `NOT_AFFECTED` | `state: not_affected` with the required `justification` |
+| `FALSE_POSITIVE` | `state: false_positive` |
+| `ACCEPTED_RISK` | `state: exploitable` with `response: ["will_not_fix"]` |
+| `CONFIRMED` | `state: exploitable` without `will_not_fix` |
+
+BootUI manages a statement whose `id` is the advisory id and whose single `affects` entry is the version-less
+`pkg:maven/<group>/<artifact>` purl. Updates change only `analysis.state`, `justification`, and the `will_not_fix`
+response, preserve every other field, increment the document `version`, and are written atomically. Statements BootUI
+cannot map, or several statements for the same advisory and package, are left unchanged: they apply no decision and
+editing that finding answers 409. An unreadable or oversized file (over 1,000 statements or 4 MiB) is never rewritten,
+applies no decisions, and logs a warning. No notes are stored. Legacy dismissals in `.bootui/boot-ui.yml` still apply
+as `DISMISSED` until a VEX decision replaces them. Runtime `NOT_LOADED` suggests an investigation only, never a
+decision or proof of unreachable code. The [feature guide](features/advisors.md#dismissing-a-vulnerability) describes
+the workflow.
 
 ## Package and affected-version interpretation
 

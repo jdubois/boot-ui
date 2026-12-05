@@ -517,7 +517,7 @@ public final class DependencyReports {
         return applyTriage(report, dismissedIds, Map.of(), rawAliasesByAdvisoryId);
     }
 
-    /** Projects legacy dismissals and explicit triage without copying local notes into the report. */
+    /** Projects legacy dismissals and CycloneDX VEX triage decisions into the report. */
     public static DependenciesReport applyTriage(
             DependenciesReport report, Set<String> dismissedIds, Map<String, VulnerabilityTriage> triage) {
         return applyTriage(report, dismissedIds, triage, null);

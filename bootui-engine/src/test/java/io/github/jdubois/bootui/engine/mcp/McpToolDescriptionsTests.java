@@ -247,9 +247,9 @@ class McpToolDescriptionsTests {
                         .contains(
                                 "CONFIRMED stays active",
                                 "ACCEPTED_RISK is not resolved",
-                                "original state",
-                                "legacy DISMISSED has no inferred VEX state",
-                                "local notes are not exposed"));
+                                "exploitable with will_not_fix",
+                                "CycloneDX VEX statements",
+                                "legacy DISMISSED has no inferred VEX state"));
     }
 
     @Test

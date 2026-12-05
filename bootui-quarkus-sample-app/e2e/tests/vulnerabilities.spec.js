@@ -64,7 +64,6 @@ test.describe('Vulnerabilities (Quarkus)', () => {
       await vulnerableRow.getByRole('button', {name: `Triage ${CRITICAL_ADVISORY_ID} in ${packageName}`}).click()
       const form = page.getByRole('form', {name: `Triage ${CRITICAL_ADVISORY_ID} in ${packageName}`})
       await form.getByLabel('Decision').selectOption('ACCEPTED_RISK')
-      await form.getByLabel(/Local note/).fill('Local Quarkus triage note')
       await form.getByRole('button', {name: 'Save decision'}).click()
       await expect(vulnerableRow.getByText('Accepted risk', {exact: true})).toBeVisible()
       await expect(page.locator('[aria-label="CRITICAL vulnerabilities: 0"]')).toBeVisible()
@@ -72,11 +71,9 @@ test.describe('Vulnerabilities (Quarkus)', () => {
       await expect(page.locator('.advisor-summary__value')).toHaveText('99')
 
       const response = await page.request.get('/bootui/api/vulnerabilities')
-      const text = await response.text()
-      expect(text).not.toContain('Local Quarkus triage note')
-      const dependency = JSON.parse(text).dependencies.find((item) => item.packageName === packageName)
+      const dependency = (await response.json()).dependencies.find((item) => item.packageName === packageName)
       const advisory = dependency.vulnerabilities.find((item) => item.id === CRITICAL_ADVISORY_ID)
-      expect(advisory.triage).toMatchObject({state: 'ACCEPTED_RISK', vexState: 'in_triage'})
+      expect(advisory.triage).toMatchObject({state: 'ACCEPTED_RISK', vexState: 'exploitable'})
       expect(advisory.dismissed).toBe(true)
     } finally {
       const xsrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value

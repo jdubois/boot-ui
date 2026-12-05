@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
-import io.github.jdubois.bootui.core.dto.VulnerabilityTriageNoteDto;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
@@ -15,7 +14,6 @@ import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
 import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
-import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityTriage;
 import io.github.jdubois.bootui.quarkus.OsvVulnerabilityScanner;
 import io.github.jdubois.bootui.quarkus.QuarkusDependencyProvider;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
@@ -28,7 +26,6 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.Map;
@@ -107,16 +104,6 @@ public class VulnerabilitiesResource {
                 () -> panels.isResolvable() && panels.get().isPanelEnabled(BootUiPanels.CODE_INVENTORY));
     }
 
-    @GET
-    @Path("/triage")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response triageNote(@QueryParam("key") String key) {
-        VulnerabilityTriage decision = dismissedRules.vulnerabilityTriage(key);
-        return Response.ok(new VulnerabilityTriageNoteDto(decision == null ? null : decision.note()))
-                .header("Cache-Control", "no-store")
-                .build();
-    }
-
     @POST
     @Path("/triage")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -125,8 +112,7 @@ public class VulnerabilitiesResource {
         dismissedRules.triageVulnerability(
                 triageText(request, "key", false),
                 triageText(request, "state", false),
-                triageText(request, "justification", true),
-                triageText(request, "note", true));
+                triageText(request, "justification", true));
         return Response.noContent().build();
     }
 

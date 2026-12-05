@@ -89,7 +89,7 @@ function report(
 /**
  * Stubs global fetch so GET api/vulnerabilities serves successive entries of `reports` (the last
  * entry repeats once exhausted, so a reload after the fixture list runs out still resolves), while
- * The triage editor reads its local note on demand and mutations are acknowledged without changing
+ * triage mutations are acknowledged without changing
  * the fixture. Each test supplies the next report to represent the server-side result.
  */
 async function mountWithReports(reports, props = {}) {
@@ -98,9 +98,7 @@ async function mountWithReports(reports, props = {}) {
     const url = typeof input === 'string' ? input : input.toString()
     const method = (init?.method || 'GET').toUpperCase()
     if (url.startsWith('api/vulnerabilities/triage')) {
-      return Promise.resolve(
-        method === 'GET' ? new Response(JSON.stringify({note: null}), {status: 200}) : new Response(null, {status: 204})
-      )
+      return Promise.resolve(new Response(null, {status: 204}))
     }
     if (url === 'api/vulnerabilities' && method === 'GET') {
       const nextReport = reports[Math.min(callIndex, reports.length - 1)]
@@ -197,12 +195,11 @@ describe('Vulnerabilities', () => {
     const {wrapper, fetchMock} = await mountWithReports([report([current])])
     const editor = await openTriage(wrapper)
     await editor.get('select').setValue('ACCEPTED_RISK')
-    await editor.get('textarea').setValue('Review after upgrade')
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await editor.trigger('submit')
     await flushPromises()
     expect(editor.get('[role="alert"]').text()).toContain('Server unreachable')
-    expect(editor.get('textarea').element.value).toBe('Review after upgrade')
+    expect(editor.get('select').element.value).toBe('ACCEPTED_RISK')
     expect(wrapper.text()).toContain('org.example:sample')
     await editor.trigger('submit')
     await flushPromises()
@@ -212,16 +209,13 @@ describe('Vulnerabilities', () => {
     ).toHaveLength(2)
   })
 
-  it('does not overwrite a note when loading it fails', async () => {
+  it('says where triage decisions are stored', async () => {
     const current = dependency('org.example:sample', '1.0', [vulnerability('GHSA-test', 'HIGH')], 'HIGH')
-    const {wrapper, fetchMock} = await mountWithReports([report([current])])
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const {wrapper} = await mountWithReports([report([current])])
     const editor = await openTriage(wrapper)
-    expect(editor.get('[role="alert"]').text()).toContain('Close and reopen')
-    expect(editor.get('fieldset').element.disabled).toBe(true)
-    expect(
-      fetchMock.mock.calls.filter(([url, init]) => url === 'api/vulnerabilities/triage' && init?.method === 'POST')
-    ).toHaveLength(0)
+    expect(editor.text()).toContain('CycloneDX VEX statement')
+    expect(editor.text()).toContain('bootui-vex.cdx.json')
+    expect(editor.find('textarea').exists()).toBe(false)
   })
 
   it('retains dependency results and shows a warning when an OSV scan is already active', async () => {
@@ -501,7 +495,9 @@ describe('Vulnerabilities', () => {
     const afterDismiss = dependency(
       'org.example:sample',
       '1.0.0',
-      [vulnerability('GHSA-active-0001', 'CRITICAL', true, {triage: {state: 'ACCEPTED_RISK', vexState: 'in_triage'}})],
+      [
+        vulnerability('GHSA-active-0001', 'CRITICAL', true, {triage: {state: 'ACCEPTED_RISK', vexState: 'exploitable'}})
+      ],
       'NONE'
     )
     const {wrapper, fetchMock} = await mountWithReports([report([beforeDismiss]), report([afterDismiss], 0)])
@@ -510,7 +506,6 @@ describe('Vulnerabilities', () => {
     expect(fetchMock.mock.calls.some(([url]) => url.startsWith('api/vulnerabilities/triage'))).toBe(false)
     const editor = await openTriage(wrapper)
     await editor.get('select').setValue('ACCEPTED_RISK')
-    await editor.get('textarea').setValue('Deferred locally')
     await editor.trigger('submit')
     await flushPromises()
 
@@ -521,8 +516,7 @@ describe('Vulnerabilities', () => {
         body: JSON.stringify({
           key: 'GHSA-active-0001::org.example:sample',
           state: 'ACCEPTED_RISK',
-          justification: null,
-          note: 'Deferred locally'
+          justification: null
         })
       })
     )
