@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.inventory.VulnerabilityReach;
@@ -13,17 +14,27 @@ import io.github.jdubois.bootui.engine.vulnerabilities.DependencyProvider;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
 import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
 import io.github.jdubois.bootui.spi.BasePackageProvider;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Serves the Vulnerabilities panel.
@@ -40,6 +51,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${bootui.api-path:${bootui.path:/bootui}/api}/vulnerabilities")
 public class VulnerabilitiesController {
+
+    private static final JsonMapper TRIAGE_MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
 
     private final BootUiProperties properties;
 
@@ -93,10 +108,27 @@ public class VulnerabilitiesController {
 
     /** The report as answered: dismissals marked, then runtime reach read now. */
     private DependenciesReport answer(DependenciesReport report, Map<String, Set<String>> rawAliases) {
+        DismissedRulesStore.VulnerabilitySnapshot snapshot = dismissedRules.vulnerabilitySnapshot();
         return VulnerabilityReach.annotate(
-                DependencyReports.applyDismissals(report, dismissedRules.load(), rawAliases),
+                DependencyReports.applyTriage(report, snapshot.rules(), snapshot.triage(), rawAliases),
                 codeInventory,
                 () -> properties.isPanelEnabled(BootUiPanels.CODE_INVENTORY));
+    }
+
+    @PostMapping(value = "/triage", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> triage(@RequestBody(required = false) Resource body) {
+        JsonNode request = parseTriage(body);
+        dismissedRules.triageVulnerability(
+                triageText(request, "key", false),
+                triageText(request, "state", false),
+                triageText(request, "justification", true));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping(value = "/triage", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> clearTriage(@RequestBody(required = false) Resource body) {
+        dismissedRules.clearVulnerabilityTriage(triageText(parseTriage(body), "key", false));
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping
@@ -146,5 +178,39 @@ public class VulnerabilitiesController {
             this.lastScan = scanResult;
         }
         return answer(scanResult.report(), scanResult.rawAliases());
+    }
+
+    private static JsonNode parseTriage(Resource body) {
+        JsonNode node;
+        if (body == null) {
+            throw invalidTriage();
+        }
+        try (InputStream input = body.getInputStream()) {
+            node = TRIAGE_MAPPER.readTree(input);
+        } catch (IOException | tools.jackson.core.JacksonException e) {
+            node = null;
+        }
+        if (node == null || !node.isObject()) {
+            throw invalidTriage();
+        }
+        return node;
+    }
+
+    private static String triageText(JsonNode request, String name, boolean optional) {
+        JsonNode value = request.get(name);
+        if (value == null || value.isNull()) {
+            if (optional) {
+                return null;
+            }
+            throw invalidTriage();
+        }
+        if (!value.isString()) {
+            throw invalidTriage();
+        }
+        return value.asString();
+    }
+
+    private static AdvisorViolationException invalidTriage() {
+        return new AdvisorViolationException(400, "Vulnerability triage requires a JSON object with string fields.");
     }
 }

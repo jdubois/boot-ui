@@ -1,8 +1,10 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityTriageTests} from '../scenarios/vulnerability-triage.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityTriageTests(test, expect)
 
 const inventoryReport = {
   scanningEnabled: true,

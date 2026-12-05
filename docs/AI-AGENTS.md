@@ -362,6 +362,10 @@ user; BootUI's own panel and read-only gates still apply.
   says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
   never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
   ([Runtime reach](features/advisors.md#runtime-reach)).
+  Each advisory's `triage` exposes the developer's decision, VEX state, and optional justification, as stored
+  in the project's CycloneDX VEX file. Accepted risk is distinct from a fix, confirmed remains counted, and a legacy dismissal has no inferred VEX
+  state. Triage changes are UI/REST actions, not MCP or CLI mutations
+  ([Vulnerability triage](features/advisors.md#dismissing-a-vulnerability)).
   Dependency `assessment.unassessedAdvisoryIds` is a bounded preview of query-only candidates whose details were not
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;

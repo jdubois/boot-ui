@@ -680,7 +680,9 @@ public final class McpAgentViews {
                 advisory.dismissed(),
                 first(advisory.advisorySymbols()),
                 advisory.advisorySymbolSource(),
-                advisory.runtimeReach());
+                advisory.runtimeReach(),
+                advisory.cvssVersion(),
+                advisory.triage());
     }
 
     private static List<String> first(List<String> values) {

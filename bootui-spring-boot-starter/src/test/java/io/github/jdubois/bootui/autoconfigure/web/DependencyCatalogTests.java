@@ -458,7 +458,8 @@ class DependencyCatalogTests {
         @Bean
         VulnerabilitiesController vulnerabilitiesController(ApplicationContext context) {
             DismissedRulesStore dismissed = mock(DismissedRulesStore.class);
-            when(dismissed.load()).thenReturn(Set.of());
+            when(dismissed.vulnerabilitySnapshot())
+                    .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(), Map.of()));
             return new VulnerabilitiesController(
                     new BootUiProperties(),
                     DependencyCatalog.forApplication(List::of, context.getClassLoader()),

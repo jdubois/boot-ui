@@ -28,6 +28,8 @@ target/
 *.ear
 *.log
 hs_err_pid*
+# Vulnerability triage decisions written by BootUI while running the sample apps and tests.
+bootui-vex.cdx.json
 
 # Node / Vue
 node/

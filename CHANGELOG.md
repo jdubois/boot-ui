@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Vulnerability triage** saves decisions as CycloneDX VEX statements in a shareable `bootui-vex.cdx.json` file
+  ([#1829](https://github.com/jdubois/boot-ui/issues/1829)).
 - **API exposure inventory** highlights undocumented and apparently unauthenticated state-changing endpoints after an
   explicit REST API scan ([#1828](https://github.com/jdubois/boot-ui/issues/1828)).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy

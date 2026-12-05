@@ -292,6 +292,30 @@ class McpAgentViewsTests {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void compactVulnerabilityViewsKeepThePublicTriageDecision() {
+        var triage = new io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto("ACCEPTED_RISK", "exploitable", null);
+        var finding =
+                vulnerability("GHSA-1", "CVE-2026-1").withCvssVersion("4.0").withTriage(triage, true);
+        var report = new DependenciesReport(
+                true,
+                1,
+                0,
+                List.of(),
+                null,
+                null,
+                List.of(dependency("org.example", "risky", List.of(finding))),
+                null,
+                null);
+
+        var view = McpAgentViews.vulnerabilities(report, null, 10);
+        var listed = ((List<DependencyDto>) view.get("dependencies")).get(0);
+        assertThat(listed.vulnerabilities().get(0).triage()).isEqualTo(triage);
+        assertThat(listed.vulnerabilities().get(0).cvssVersion()).isEqualTo("4.0");
+        assertThat(listed.vulnerabilities().get(0).dismissed()).isTrue();
+    }
+
+    @Test
     void vulnerabilitiesListVulnerableDependenciesFirstAndMatchAdvisoryIds() {
         DependenciesReport report = new DependenciesReport(
                 true,

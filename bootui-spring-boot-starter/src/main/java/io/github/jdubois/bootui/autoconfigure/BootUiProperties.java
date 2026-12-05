@@ -957,6 +957,12 @@ public class BootUiProperties {
          */
         private String epssBaseUri = "https://api.first.org";
 
+        /**
+         * CycloneDX VEX JSON file holding vulnerability triage decisions, resolved against the working directory.
+         * It is meant to be committed with the project so the team and VEX-aware tools share the decisions.
+         */
+        private String vexFile = "bootui-vex.cdx.json";
+
         public boolean isOsvEnabled() {
             return osvEnabled;
         }
@@ -1021,6 +1027,14 @@ public class BootUiProperties {
 
         public void setEpssBaseUri(String epssBaseUri) {
             this.epssBaseUri = epssBaseUri;
+        }
+
+        public String getVexFile() {
+            return vexFile;
+        }
+
+        public void setVexFile(String vexFile) {
+            this.vexFile = vexFile;
         }
     }
 

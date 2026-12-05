@@ -1927,6 +1927,37 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void vulnerabilityTriageValidatesInputAndRejectsCrossSiteWrites() {
+        assumeTrue(isPanelUsableInLiveManifest("vulnerabilities"));
+        BootUiHttpProbe probe = probe();
+        Map<String, String> headers = stateChangingHeaders(probe);
+        String key = "GHSA-conformance::org.example:library";
+        String path = api("/vulnerabilities/triage");
+        String body = "{\"key\":\"" + key + "\",\"state\":\"ACCEPTED_RISK\"}";
+        String clear = "{\"key\":\"" + key + "\"}";
+        try {
+            for (String invalid : List.of(
+                    "{\"key\":",
+                    body + " {}",
+                    "{\"key\":\"" + key + "\",\"state\":\"NOT_AFFECTED\"}",
+                    "{\"key\":\"" + key + "\",\"state\":\"UNKNOWN\"}")) {
+                assertThat(probe.request("POST", path, headers, invalid).status())
+                        .as("invalid triage body %s", invalid)
+                        .isEqualTo(400);
+            }
+            assertThat(probe.request("POST", path, headers, body).status()).isEqualTo(204);
+            Map<String, String> crossSite = Map.of(
+                    "Origin", "http://evil.example.com",
+                    "Sec-Fetch-Site", "cross-site",
+                    "Content-Type", "application/json");
+            assertThat(probe.request("DELETE", path, crossSite, clear).status()).isEqualTo(403);
+            assertThat(probe.request("POST", path, crossSite, body).status()).isEqualTo(403);
+        } finally {
+            assertThat(probe.request("DELETE", path, headers, clear).status()).isEqualTo(204);
+        }
+    }
+
+    @Test
     void beansEndpointSupportsPaginationAndFilter() {
         // Beans pagination and filter are shared cross-adapter concerns owned by the engine BeansService;
         // divergence in offset/limit handling or query filtering could break the SPA's infinite-scroll
