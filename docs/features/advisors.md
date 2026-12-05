@@ -373,10 +373,22 @@ The REST API panel runs a curated, zero-config ruleset against the host applicat
 `@Controller` handlers on Spring, or JAX-RS resources on Quarkus. It derives a read-only model (methods, paths,
 parameters, return types, validation, declared throws) and evaluates 65 stable rule definitions across eight categories,
 of which 50 can emit a finding: routing, naming, status codes, validation, DTO contracts, pagination, versioning, and
-error handling and documentation. Security concerns belong to the Security panel.
+error handling and documentation. Detailed security assessment belongs to the Security panel.
 
 The scan runs on demand and caches its last report; the list shows only flagged rules. See
 [REST API checks](../REST-API-CHECKS.md) for the full catalogue.
+
+### API exposure inventory
+
+The same explicit scan shows application methods and paths alongside available OpenAPI and authentication evidence.
+It highlights undocumented operations and state-changing operations that appear not to require authentication, without
+changing rule scores. Unknown security is never treated as public, and an absent or not-yet-generated OpenAPI model is
+not treated as an undocumented API. Spring reads Actuator runtime mappings; Quarkus reports build-time JAX-RS
+declarations as partial evidence, not a complete live route table. The report discloses unclassified routes and
+truncation. It never requests the application's OpenAPI endpoint or executes authorization callbacks.
+
+The inventory is cached in the REST API report and is also available through `get_rest_api_report` and
+`bootui rest-api report`; opening the panel does not start a scan.
 
 ### Declared error contract
 

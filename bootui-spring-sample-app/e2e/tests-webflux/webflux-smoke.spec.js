@@ -12,6 +12,7 @@ import {registerVulnerabilityLicenseTests} from '../scenarios/vulnerability-lice
 import {registerHomeGuideTests} from '../scenarios/home-guide.js'
 import {registerFeedbackPopoverTests} from '../scenarios/feedback-popover.js'
 import {registerArchivedRouteBreakdownTest} from '../scenarios/archived-route-breakdown.js'
+import {registerApiExposureTest} from '../scenarios/api-exposure.js'
 
 registerThreadAnalysisTests(test, expect, acceptConfirm)
 registerActionPolicyTests(test, expect)
@@ -24,6 +25,7 @@ registerVulnerabilityLicenseTests(test, expect)
 registerHomeGuideTests(test, expect)
 registerFeedbackPopoverTests(test, expect)
 registerArchivedRouteBreakdownTest(test, expect)
+registerApiExposureTest(test, expect)
 
 async function expandAllSidebarGroups(page) {
   const toggles = page.locator('aside .bootui-nav-group__toggle')

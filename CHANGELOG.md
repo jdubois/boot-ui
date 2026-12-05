@@ -11,6 +11,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Dependency licence evidence** shows local licence categories and source details in Vulnerabilities without affecting
   scores ([#1827](https://github.com/jdubois/boot-ui/issues/1827)).
+- **API exposure inventory** highlights undocumented and apparently unauthenticated state-changing endpoints after an
+  explicit REST API scan ([#1828](https://github.com/jdubois/boot-ui/issues/1828)).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
   coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
 

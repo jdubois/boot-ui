@@ -287,6 +287,10 @@ Reports differ in how they name their finding array — `pentest report` has `fi
 `results` — so check the shape with `bootui <command> --json | jq keys` before filtering one. What every scan and
 report shares is `severityCounts`, which is what the [CI](#in-ci) gate below uses.
 
+`bootui rest-api report --json` includes the cached `exposure` inventory from the last explicit REST API scan.
+Unknown authentication and unavailable OpenAPI are not findings; Quarkus routes are partial build-time declarations.
+The inventory does not change the advisor score.
+
 The capture controls (`sql pause`, `tx clear`, `rest-client resume`, `exceptions clear`, `traces clear`, ...)
 answer with a one-line acknowledgement — `action`, `available`, `unavailableReason`, `capturing`, `retained`,
 `capacity`, and `totalCaptured`, the entries recorded since startup, which a clear does not reset — and the

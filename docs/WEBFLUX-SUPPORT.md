@@ -340,6 +340,10 @@ just to build the catalogue.
 
 :::
 
+The REST API exposure inventory reads WebFlux Actuator mappings and already-cached Springdoc models during an
+explicit scan. Supported reactive Spring Security chains are interpreted from held metadata without subscribing to
+matchers or authorization callbacks; unsupported decisions remain unknown.
+
 ::: details One REST API rule depends on the active request stack
 
 The Spring adapter tells the REST API scanner whether the running context is servlet or reactive. Only `RAPI-RESP-010`

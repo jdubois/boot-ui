@@ -2,7 +2,8 @@
 
 The REST API panel runs a fixed, zero-config ruleset against the host application's compiled web declarations:
 Spring MVC and Spring WebFlux controllers, or JAX-RS/Quarkus REST resource methods. It reports declaration conflicts
-and conditional design-review prompts, not a verdict on the application's runtime HTTP behavior.
+and conditional design-review prompts, not a verdict on the application's runtime HTTP behavior. Its separate
+API exposure inventory adds bounded route, OpenAPI and authentication observations.
 
 There are **65 stable rule definitions across 8 categories, with 50 potentially emitting rules**. Fifteen definitions
 (`RAPI-MAP-004`, `RAPI-MAP-008`, `RAPI-NAME-002`, `RAPI-NAME-004`, `RAPI-RESP-004`, `RAPI-RESP-008`, `RAPI-VALID-005`,
@@ -41,6 +42,31 @@ to application packages, never an unbounded classpath scan.
 Scanning is explicit and on demand. Reading the panel does not invoke application handlers, send requests, or start
 network work. The last report is cached. ArchUnit and resolvable application base packages are required for availability;
 the Spring starter supplies ArchUnit transitively.
+
+### API exposure inventory
+
+The explicit REST API scan also captures an **API exposure inventory**, without changing the existing rule scores or
+dismissals. Spring MVC and WebFlux read the available Actuator mappings; Quarkus reads its build-time JAX-RS
+declarations, which are not a complete live route table. BootUI and framework handlers are excluded. Routes whose
+application ownership cannot be established are counted separately rather than claimed as application endpoints.
+The inventory inspects at most 10,000 rows and retains at most 1,000 method/path entries; truncation is disclosed.
+
+An endpoint is **documented** when its method and path occur in an already-generated, in-process Springdoc or
+SmallRye OpenAPI model. BootUI does not request an API-docs URL, generate a document, or invoke application
+customizers or filters. If no model is cached or materialized, documentation is **not available**; missing operations
+in a partially readable model are **unknown**, not undocumented. Template parameter names do not affect a supported
+path match. Unsupported route patterns and mappings with no specific method remain unknown.
+
+Authentication is a best-effort interpretation of supported Spring Security filter-chain metadata or Quarkus HTTP
+permission and endpoint annotations. Custom filters, unresolved ordering, method security, request-dependent
+authorization and other unsupported evidence can make it **unknown**. An undocumented operation and a POST, PUT,
+PATCH or DELETE operation observed without authentication are listed as separate observations; neither is inferred
+from unknown evidence. An apparent public endpoint is a review prompt, not proof that the endpoint is reachable or
+unprotected. Paths are masked before the snapshot is cached.
+
+`GET <api>/rest-api`, `get_rest_api_report` and `bootui rest-api report` return the same cached `exposure` object.
+Only `POST <api>/rest-api/scan`, `rest_api_scan` or `bootui rest-api scan` collects a new snapshot; the existing
+panel availability and read-only policies apply.
 
 ### Response, binding, and exception evidence
 
@@ -137,12 +163,15 @@ counts, and status never depend on it.
 ## What BootUI does not do
 
 - It does not modify, compile, instrument, or execute application code during a scan.
-- It does not check authentication, authorization, or CORS; these remain Security panel concerns.
+- The declaration-based rules do not check authentication, authorization, or CORS. The separate exposure inventory
+  observes supported authentication metadata as described above; deeper analysis remains a Security panel concern.
 - It excludes MicroProfile `@RegisterRestClient` interfaces, which represent outbound clients rather than inbound resources.
-- It does not inspect actual response content, validation execution, database result limits, caching policy, retry
-  deduplication, generated OpenAPI documents, or headers supplied elsewhere.
-- It does not enumerate functional endpoints, runtime route registration, arbitrary generic hierarchies, or dynamic
-  JAX-RS subresource locator graphs. Spring mapping/annotation ancestry is bounded to ten levels and cycle-safe.
+- The declaration-based rules do not inspect actual response content, validation execution, database result limits,
+  caching policy, retry deduplication, generated OpenAPI documents, or headers supplied elsewhere. The exposure
+  inventory separately reads already-materialized OpenAPI metadata.
+- The declaration-based rules do not enumerate functional endpoints, runtime route registration, arbitrary generic
+  hierarchies, or dynamic JAX-RS subresource locator graphs. Spring mapping/annotation ancestry is bounded to ten
+  levels and cycle-safe.
   Unsupported inherited parameter annotation merges or generic signature substitutions, conflicting mapping aliases,
   unresolved cross-package package-private dispatch, and exceeded discovery bounds produce incomplete extraction,
   not a confirmed empty handler set. A method-local discovery failure retains independently resolved sibling handlers.

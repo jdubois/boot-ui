@@ -118,6 +118,89 @@ class SpringReactiveSecurityObservationCollectorTests {
     }
 
     @Test
+    void exposureReadsNativeReactiveRulesWithoutExecutingSecurityCallbacks() {
+        SecurityWebFilterChain configured = http().authorizeExchange(
+                        exchange -> exchange.pathMatchers(HttpMethod.POST, "/public")
+                                .permitAll()
+                                .pathMatchers(HttpMethod.POST, "/private")
+                                .authenticated()
+                                .anyExchange()
+                                .denyAll())
+                .build();
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("applicationChain", configured);
+        var routes = List.of(
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/public", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "POST", "/private", "example.Controller#post", null, null),
+                new io.github.jdubois.bootui.core.dto.MappingDto(
+                        "DELETE", "/other", "example.Controller#delete", null, null));
+        var access = collector(factory, new MockEnvironment()).exposureAuthentication(routes);
+
+        assertThat(access)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/public"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("POST", "/private"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.RESTRICTED)
+                .containsEntry(
+                        new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation("DELETE", "/other"),
+                        io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.RESTRICTED);
+    }
+
+    @Test
+    void exposureDoesNotTreatEmbeddedPathTemplatesAsEntirelyPublic() {
+        SecurityWebFilterChain configured = http().authorizeExchange(
+                        exchange -> exchange.pathMatchers(HttpMethod.POST, "/items-admin/42")
+                                .authenticated()
+                                .anyExchange()
+                                .permitAll())
+                .build();
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("applicationChain", configured);
+        var route = new io.github.jdubois.bootui.core.dto.MappingDto(
+                "POST", "/items-{name}/{id}", "example.Controller#post", null, null);
+
+        assertThat(collector(factory, new MockEnvironment()).exposureAuthentication(List.of(route)))
+                .doesNotContainKey(new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation(
+                        "POST", "/items-{name}/{id}"));
+    }
+
+    @Test
+    void exposureRefusesCustomCallbacksAndEnabledMethodSecurity() {
+        AtomicInteger callbacks = new AtomicInteger();
+        SecurityWebFilterChain custom = http().authorizeExchange(
+                        exchange -> exchange.anyExchange().access((authentication, context) -> {
+                            callbacks.incrementAndGet();
+                            throw new AssertionError("Application authorization must not execute");
+                        }))
+                .build();
+        SecurityWebFilterChain permit = http().authorizeExchange(
+                        exchange -> exchange.anyExchange().permitAll())
+                .build();
+        var route = new io.github.jdubois.bootui.core.dto.MappingDto(
+                "POST", "/public", "example.Controller#post", null, null);
+        var noMethodSecurity = new SpringReactiveSecurityObservationCollector.MethodSecurityState(
+                java.util.Set.of(), java.util.Set.of(), true);
+        var enabledMethodSecurity = new SpringReactiveSecurityObservationCollector.MethodSecurityState(
+                java.util.Set.of("pre-post"), java.util.Set.of(), true);
+
+        assertThat(SpringReactiveApiExposureObserver.observe(
+                        List.of(new SpringReactiveSecurityObservationCollector.ChainBean(custom, 0, true)),
+                        noMethodSecurity,
+                        List.of(route)))
+                .isEmpty();
+        assertThat(SpringReactiveApiExposureObserver.observe(
+                        List.of(new SpringReactiveSecurityObservationCollector.ChainBean(permit, 0, true)),
+                        enabledMethodSecurity,
+                        List.of(route)))
+                .isEmpty();
+        assertThat(callbacks).hasValue(0);
+    }
+
+    @Test
     void actualFrameworkBasicAndFormChainsHaveDistinctCredentialsAndDefaultCsrf() {
         SecurityWebFilterChain basic = http().httpBasic(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange.anyExchange().authenticated())
