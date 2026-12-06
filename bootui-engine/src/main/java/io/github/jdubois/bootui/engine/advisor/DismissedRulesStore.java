@@ -209,7 +209,14 @@ public class DismissedRulesStore {
     /** Clears a vulnerability decision from the VEX file and any legacy dismissal of the same key. */
     public synchronized void clearVulnerabilityTriage(String key) {
         VulnerabilityTriage.validateKey(key);
-        vex.clear(key);
+        boolean hasLegacyDismissal = read().rules.contains(key);
+        try {
+            vex.clear(key);
+        } catch (AdvisorViolationException e) {
+            if (e.status() != 409 || !hasLegacyDismissal || vex.decisions().containsKey(key)) {
+                throw e;
+            }
+        }
         removeLegacyRule(key);
     }
 

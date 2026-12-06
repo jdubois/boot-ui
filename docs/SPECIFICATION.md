@@ -1430,10 +1430,15 @@ Features:
   reach. When `NOT_LOADED`, the editor may suggest investigating `code_not_reachable`, without selecting it.
 - Store decisions as CycloneDX 1.6 VEX statements in `bootui.vulnerabilities.vex-file` (default
   `bootui-vex.cdx.json`, relative to the working directory). A managed statement has the advisory `id` and one
-  `affects` entry whose `ref` is the version-less `pkg:maven/<group>/<artifact>` purl. Updates change only the analysis
-  state, justification, and `will_not_fix` response, preserve all other fields, increment `version`, and write
-  atomically. Unmappable or duplicate statements apply nothing and their edits answer 409; an unreadable or oversized
-  file is never rewritten. No free-text notes are accepted or stored.
+  `affects` entry referencing a CycloneDX component by `bom-ref`; the component carries a version-less
+  `pkg:maven/<group>/<artifact>` purl. Updates change the analysis state, justification, and `will_not_fix` response,
+  preserve other fields while updating, ensure the reference resolves, increment `version`, and write atomically.
+  Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise it answers 409
+  and leaves the file unchanged. Unmappable or duplicate statements apply nothing and their edits answer 409; files
+  over 4 MiB are unreadable and never rewritten. BootUI refuses to add a new decision at 1,000 managed statements but
+  continues to read or update existing decisions. Legacy dismissals can be cleared even when the VEX file is
+  unreadable. The file can be committed and reviewed; downstream interoperability depends on matching BootUI's
+  version-less Maven PURLs and advisory identifiers. No free-text notes are accepted or stored.
 - `POST {api}/vulnerabilities/triage` takes `{key, state, justification}` and `DELETE {api}/vulnerabilities/triage`
   takes `{key}`; successful mutations answer 204. A VEX decision replaces a legacy dismissal key for the same finding.
 - Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count active

@@ -24,23 +24,30 @@ import java.util.UUID;
 /**
  * Reads and writes vulnerability triage decisions as statements of a standalone CycloneDX VEX JSON document.
  *
- * <p>The file is meant to be committed with the project, so that the team and VEX-aware tools share the same
- * decisions. BootUI manages a statement that has exactly one {@code affects} entry whose {@code ref} is a
- * version-less Maven package URL, such as:</p>
+ * <p>The file is meant to be committed with the project so the team can review and share decisions. BootUI records
+ * the Maven package as a CycloneDX component and references its {@code bom-ref} from the vulnerability statement:</p>
  *
  * <pre>
  * {
- *   "id": "GHSA-xxxx-xxxx-xxxx",
- *   "analysis": { "state": "not_affected", "justification": "code_not_reachable" },
- *   "affects": [ { "ref": "pkg:maven/org.example/library" } ]
+ *   "components": [{
+ *     "type": "library", "bom-ref": "urn:uuid:...", "group": "org.example",
+ *     "name": "library", "purl": "pkg:maven/org.example/library"
+ *   }],
+ *   "vulnerabilities": [{
+ *     "id": "GHSA-xxxx-xxxx-xxxx",
+ *     "analysis": { "state": "not_affected", "justification": "code_not_reachable" },
+ *     "affects": [ { "ref": "urn:uuid:..." } ]
+ *   }]
  * }
  * </pre>
  *
  * <p>A decision applies to every version of the package, matching BootUI's version-agnostic dismissal key. BootUI only
  * changes the {@code analysis} state, its justification, and the {@code will_not_fix} response of a managed
- * statement; every other field and statement is preserved. A statement BootUI cannot map exactly, or several
- * statements for the same advisory and package, are neither applied nor overwritten. An unreadable document leaves
- * every finding active and is never rewritten.</p>
+ * statement; other fields are preserved when updating it. When needed, BootUI adds a component and updates the managed
+ * statement's {@code affects.ref} to a resolvable {@code bom-ref}. Clearing removes a statement only when it has no
+ * additional fields that BootUI does not manage. A statement BootUI cannot map exactly, or several statements for the
+ * same advisory and package, are neither applied nor overwritten. An unreadable document leaves every finding active
+ * and is never rewritten.</p>
  */
 public final class CycloneDxVexFile {
 
@@ -83,7 +90,7 @@ public final class CycloneDxVexFile {
             return Map.of();
         }
         lastWarning = null;
-        Statements statements = Statements.of(document.vulnerabilities);
+        Statements statements = Statements.of(document.vulnerabilities, componentPurls(document.root));
         Map<String, VulnerabilityTriage> decisions = new LinkedHashMap<>();
         statements.managed.forEach((key, statement) -> {
             if (!statements.conflicting.contains(key)) {
@@ -98,19 +105,25 @@ public final class CycloneDxVexFile {
         VulnerabilityTriage.validateKey(key);
         Objects.requireNonNull(triage, "triage");
         Document document = loadForWrite();
-        Statements statements = Statements.of(document.vulnerabilities);
+        Statements statements = Statements.of(document.vulnerabilities, componentPurls(document.root));
         rejectConflict(statements, key);
         Statement existing = statements.managed.get(key);
+        int separator = key.indexOf("::");
+        String packageName = key.substring(separator + 2);
+        String previousRef = existing == null ? null : (String) existing.affected.get("ref");
+        String affectedRef = ensureAffectedComponent(document, packageName, previousRef);
         if (existing != null) {
-            if (existing.triage.equals(triage)) {
+            boolean refChanged = !Objects.equals(previousRef, affectedRef);
+            if (existing.triage.equals(triage) && !refChanged) {
                 return;
             }
+            existing.affected.put("ref", affectedRef);
             writeAnalysis(existing.analysis, triage);
         } else {
             if (statements.managed.size() >= MAX_STATEMENTS) {
                 throw new AdvisorViolationException(409, "Too many vulnerability triage decisions: clear some first.");
             }
-            document.vulnerabilities.add(newStatement(key, triage));
+            document.vulnerabilities.add(newStatement(key, affectedRef, triage));
         }
         save(document);
     }
@@ -119,15 +132,47 @@ public final class CycloneDxVexFile {
     public synchronized boolean clear(String key) {
         VulnerabilityTriage.validateKey(key);
         Document document = loadForWrite();
-        Statements statements = Statements.of(document.vulnerabilities);
+        Statements statements = Statements.of(document.vulnerabilities, componentPurls(document.root));
         rejectConflict(statements, key);
         Statement existing = statements.managed.get(key);
         if (existing == null) {
             return false;
         }
+        Object value = document.vulnerabilities.get(existing.index);
+        if (!hasOnlyBootUiFields(value)) {
+            throw new AdvisorViolationException(
+                    409,
+                    "The VEX file " + file
+                            + " has fields on this statement that BootUI does not manage; clearing it would remove"
+                            + " them, so the file was left unchanged.");
+        }
         document.vulnerabilities.remove(existing.index);
         save(document);
         return true;
+    }
+
+    private static boolean hasOnlyBootUiFields(Object value) {
+        if (!(value instanceof Map<?, ?> statement)
+                || statement.size() != 3
+                || !statement.containsKey("id")
+                || !statement.containsKey("analysis")
+                || !statement.containsKey("affects")) {
+            return false;
+        }
+        if (!(statement.get("analysis") instanceof Map<?, ?> analysis)
+                || !Set.of("state", "justification", "response").containsAll(analysis.keySet())) {
+            return false;
+        }
+        if (analysis.containsKey("response")
+                && !(analysis.get("response") instanceof List<?> responses
+                        && responses.equals(List.of(VulnerabilityTriage.WILL_NOT_FIX)))) {
+            return false;
+        }
+        return statement.get("affects") instanceof List<?> affects
+                && affects.size() == 1
+                && affects.get(0) instanceof Map<?, ?> affected
+                && affected.size() == 1
+                && affected.containsKey("ref");
     }
 
     private void rejectConflict(Statements statements, String key) {
@@ -157,7 +202,7 @@ public final class CycloneDxVexFile {
         } catch (NoSuchFileException e) {
             return Document.create();
         } catch (IOException e) {
-            throw new IllegalStateException("Unable to read the VEX file: " + file, e);
+            throw unreadable("it could not be read: " + e.getMessage());
         }
         String text;
         try {
@@ -181,6 +226,10 @@ public final class CycloneDxVexFile {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> root = (Map<String, Object>) map;
+        Object components = root.get("components");
+        if (components != null && !(components instanceof List<?>)) {
+            throw unreadable("its components field is not an array");
+        }
         Object vulnerabilities = root.get("vulnerabilities");
         if (vulnerabilities == null) {
             vulnerabilities = new ArrayList<>();
@@ -203,13 +252,18 @@ public final class CycloneDxVexFile {
         if (version instanceof VexJson.JsonNumber number && number.text().matches("[0-9]{1,18}")) {
             document.root.put("version", new VexJson.JsonNumber(Long.toString(Long.parseLong(number.text()) + 1)));
         }
+        byte[] serialized = VexJson.write(document.root).getBytes(StandardCharsets.UTF_8);
+        if (serialized.length > MAX_BYTES) {
+            throw new AdvisorViolationException(
+                    409, "The VEX file " + file + " would exceed the 4 MiB limit; BootUI left it unchanged.");
+        }
         Path target = file.toAbsolutePath();
         Path parent = target.getParent();
         Path temporary = null;
         try {
             Files.createDirectories(parent);
             temporary = Files.createTempFile(parent, ".bootui-vex", ".tmp");
-            Files.writeString(temporary, VexJson.write(document.root), StandardCharsets.UTF_8);
+            Files.write(temporary, serialized);
             try {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (IOException atomicFailure) {
@@ -229,19 +283,87 @@ public final class CycloneDxVexFile {
         }
     }
 
-    private static Map<String, Object> newStatement(String key, VulnerabilityTriage triage) {
+    private static Map<String, Object> newStatement(String key, String affectedRef, VulnerabilityTriage triage) {
         int separator = key.indexOf("::");
-        String packageName = key.substring(separator + 2);
-        int colon = packageName.indexOf(':');
         Map<String, Object> analysis = new LinkedHashMap<>();
         writeAnalysis(analysis, triage);
         Map<String, Object> affected = new LinkedHashMap<>();
-        affected.put("ref", purl(packageName.substring(0, colon), packageName.substring(colon + 1)));
+        affected.put("ref", affectedRef);
         Map<String, Object> statement = new LinkedHashMap<>();
         statement.put("id", key.substring(0, separator));
         statement.put("analysis", analysis);
         statement.put("affects", new ArrayList<>(List.of(affected)));
         return statement;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String ensureAffectedComponent(Document document, String packageName, String preferredRef) {
+        int colon = packageName.indexOf(':');
+        String group = packageName.substring(0, colon);
+        String artifact = packageName.substring(colon + 1);
+        String packageUrl = purl(group, artifact);
+        Map<String, String> refs = componentPurls(document.root);
+        if (preferredRef != null && packageUrl.equals(refs.get(preferredRef))) {
+            return preferredRef;
+        }
+        for (Map.Entry<String, String> entry : refs.entrySet()) {
+            if (packageUrl.equals(entry.getValue())) {
+                return entry.getKey();
+            }
+        }
+
+        Object existing = document.root.get("components");
+        List<Object> components;
+        if (existing == null) {
+            components = new ArrayList<>();
+            document.root.put("components", components);
+        } else if (existing instanceof List<?> list) {
+            components = (List<Object>) list;
+        } else {
+            throw new AdvisorViolationException(
+                    409,
+                    "The VEX file " + file + " has a components field that is not an array; BootUI left it unchanged.");
+        }
+        String bomRef = "urn:uuid:" + UUID.randomUUID();
+        Map<String, Object> component = new LinkedHashMap<>();
+        component.put("type", "library");
+        component.put("bom-ref", bomRef);
+        component.put("group", group);
+        component.put("name", artifact);
+        component.put("purl", packageUrl);
+        components.add(component);
+        return bomRef;
+    }
+
+    private static Map<String, String> componentPurls(Map<String, Object> root) {
+        Map<String, String> purls = new HashMap<>();
+        Set<String> seen = new HashSet<>();
+        Set<String> duplicates = new HashSet<>();
+        collectComponentPurls(root.get("components"), purls, seen, duplicates);
+        collectComponentPurls(root.get("services"), purls, seen, duplicates);
+        if (root.get("metadata") instanceof Map<?, ?> metadata) {
+            collectComponentPurls(metadata.get("component"), purls, seen, duplicates);
+            collectComponentPurls(metadata.get("tools"), purls, seen, duplicates);
+        }
+        duplicates.forEach(purls::remove);
+        return purls;
+    }
+
+    private static void collectComponentPurls(
+            Object value, Map<String, String> purls, Set<String> seen, Set<String> duplicates) {
+        if (value instanceof List<?> values) {
+            values.forEach(item -> collectComponentPurls(item, purls, seen, duplicates));
+        } else if (value instanceof Map<?, ?> component) {
+            if (component.get("bom-ref") instanceof String bomRef) {
+                if (!seen.add(bomRef)) {
+                    duplicates.add(bomRef);
+                } else if (component.get("purl") instanceof String packageUrl) {
+                    purls.put(bomRef, packageUrl);
+                }
+            }
+            collectComponentPurls(component.get("components"), purls, seen, duplicates);
+            collectComponentPurls(component.get("services"), purls, seen, duplicates);
+        }
     }
 
     private static void writeAnalysis(Map<String, Object> analysis, VulnerabilityTriage triage) {
@@ -351,7 +473,15 @@ public final class CycloneDxVexFile {
     }
 
     /** The {@code group:artifact} a Maven package URL names, or {@code null}; {@code exact} rejects any version. */
-    private static String packageName(Object ref, boolean exact) {
+    private static String packageName(Object ref, boolean exact, Map<String, String> componentPurls) {
+        String direct = packageNameFromPurl(ref, exact);
+        if (direct != null) {
+            return direct;
+        }
+        return ref instanceof String bomRef ? packageNameFromPurl(componentPurls.get(bomRef), exact) : null;
+    }
+
+    private static String packageNameFromPurl(Object ref, boolean exact) {
         if (!(ref instanceof String text)
                 || text.length() < PURL_PREFIX.length()
                 || !text.regionMatches(!exact, 0, PURL_PREFIX, 0, PURL_PREFIX.length())) {
@@ -407,13 +537,14 @@ public final class CycloneDxVexFile {
         }
     }
 
-    private record Statement(int index, Map<String, Object> analysis, VulnerabilityTriage triage) {}
+    private record Statement(
+            int index, Map<String, Object> analysis, Map<String, Object> affected, VulnerabilityTriage triage) {}
 
     /** The statements BootUI manages, and the keys it must neither apply nor edit. */
     private record Statements(Map<String, Statement> managed, Set<String> conflicting) {
 
         @SuppressWarnings("unchecked")
-        static Statements of(List<Object> vulnerabilities) {
+        static Statements of(List<Object> vulnerabilities, Map<String, String> componentPurls) {
             Map<String, Statement> managed = new HashMap<>();
             Set<String> conflicting = new HashSet<>();
             for (int index = 0; index < vulnerabilities.size(); index++) {
@@ -425,7 +556,7 @@ public final class CycloneDxVexFile {
                 Set<String> mentioned = new HashSet<>();
                 for (Object affected : affects) {
                     if (affected instanceof Map<?, ?> target) {
-                        String packageName = packageName(target.get("ref"), false);
+                        String packageName = packageName(target.get("ref"), false, componentPurls);
                         String key = packageName == null ? null : key(id, packageName);
                         if (key != null) {
                             mentioned.add(key);
@@ -438,7 +569,7 @@ public final class CycloneDxVexFile {
                         && affects.size() == 1
                         && affects.get(0) instanceof Map<?, ?> target
                         && target.size() == 1) {
-                    String packageName = packageName(target.get("ref"), true);
+                    String packageName = packageName(target.get("ref"), true, componentPurls);
                     managedKey = packageName == null ? null : key(id, packageName);
                 }
                 for (String key : mentioned) {
@@ -448,7 +579,12 @@ public final class CycloneDxVexFile {
                 }
                 if (managedKey != null && !conflicting.contains(managedKey)) {
                     managed.put(
-                            managedKey, new Statement(index, (Map<String, Object>) statement.get("analysis"), triage));
+                            managedKey,
+                            new Statement(
+                                    index,
+                                    (Map<String, Object>) statement.get("analysis"),
+                                    (Map<String, Object>) affects.get(0),
+                                    triage));
                 }
             }
             return new Statements(managed, conflicting);

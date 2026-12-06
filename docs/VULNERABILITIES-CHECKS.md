@@ -78,7 +78,10 @@ CycloneDX justification: `code_not_present`, `code_not_reachable`, `requires_con
 
 The report's `triage` contains the original `state`, `vexState`, and `justification`. Decisions are stored as
 CycloneDX 1.6 VEX statements in `bootui-vex.cdx.json`, resolved against the application's working directory and
-configurable with `bootui.vulnerabilities.vex-file`. The file can be committed and consumed by other VEX-aware tools.
+configurable with `bootui.vulnerabilities.vex-file`. The file can be committed and reviewed. BootUI writes each
+affected artifact as a CycloneDX component with a version-less Maven PURL, then references its `bom-ref` from
+`affects.ref`. Existing statements that use a direct PURL remain readable; downstream tools still need to match
+BootUI's advisory identifiers and version-less package identity.
 
 | BootUI state | CycloneDX `analysis` |
 |---|---|
@@ -87,15 +90,19 @@ configurable with `bootui.vulnerabilities.vex-file`. The file can be committed a
 | `ACCEPTED_RISK` | `state: exploitable` with `response: ["will_not_fix"]` |
 | `CONFIRMED` | `state: exploitable` without `will_not_fix` |
 
-BootUI manages a statement whose `id` is the advisory id and whose single `affects` entry is the version-less
-`pkg:maven/<group>/<artifact>` purl. Updates change only `analysis.state`, `justification`, and the `will_not_fix`
-response, preserve every other field, increment the document `version`, and are written atomically. Statements BootUI
-cannot map, or several statements for the same advisory and package, are left unchanged: they apply no decision and
-editing that finding answers 409. An unreadable or oversized file (over 1,000 statements or 4 MiB) is never rewritten,
-applies no decisions, and logs a warning. No notes are stored. Legacy dismissals in `.bootui/boot-ui.yml` still apply
-as `DISMISSED` until a VEX decision replaces them. Runtime `NOT_LOADED` suggests an investigation only, never a
-decision or proof of unreachable code. The [feature guide](features/advisors.md#dismissing-a-vulnerability) describes
-the workflow.
+BootUI manages a statement whose `id` is the advisory id and whose single `affects` entry references the matching
+component through `bom-ref`. The component's `purl` is the version-less `pkg:maven/<group>/<artifact>` identifier.
+Updates change `analysis.state`, `justification`, and the `will_not_fix` response, preserve every other field while
+updating, ensure the reference resolves to a component, increment the document `version`, and are written atomically.
+Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise the request
+answers 409 and leaves the file unchanged. Statements BootUI cannot map, or several statements for the same advisory
+and package, are left unchanged: they apply no decision and editing that finding answers 409. A file over 4 MiB is
+unreadable, applies no decisions, and is never rewritten. BootUI refuses to add a new decision when it already manages
+1,000 statements, but this does not prevent reading or updating an existing decision. No notes are stored. Legacy
+dismissals in `.bootui/boot-ui.yml` still apply as `DISMISSED` until a VEX decision replaces them, and remain
+clearable when the VEX file is unreadable. Runtime
+`NOT_LOADED` suggests an investigation only, never a decision or proof of unreachable code. The
+[feature guide](features/advisors.md#dismissing-a-vulnerability) describes the workflow.
 
 ## Package and affected-version interpretation
 

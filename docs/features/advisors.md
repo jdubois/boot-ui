@@ -887,8 +887,12 @@ The decision is scoped to `<vulnerability id>::<package name>`, for example
 `GHSA-xxxx-xxxx-xxxx::org.example:sample`. It never hides the same advisory on another package, and survives a
 patch-version bump of a still-vulnerable dependency. Existing dismissals remain **Dismissed**, with no inferred reason.
 Decisions are saved as CycloneDX VEX statements in `bootui-vex.cdx.json` in the application's working directory
-(configurable with `bootui.vulnerabilities.vex-file`), so they can be committed, reviewed, and shared with other
-VEX-aware tools. Fields BootUI does not manage are preserved when it updates a statement.
+(configurable with `bootui.vulnerabilities.vex-file`), so they can be committed and reviewed. BootUI writes each
+affected artifact as a CycloneDX component with a version-less Maven PURL and references it by `bom-ref` from
+`affects.ref`; existing statements that use a direct PURL remain readable. Downstream tools still need to match
+BootUI's advisory identifiers and version-less package identity. Fields BootUI does not manage are preserved when it
+updates a statement. Clearing a statement with extra fields BootUI does not manage returns 409 and leaves the file
+unchanged. A legacy dismissal can still be cleared when the VEX file is unreadable.
 
 | BootUI decision | CycloneDX `analysis.state` | `analysis.justification` |
 |---|---|---|
