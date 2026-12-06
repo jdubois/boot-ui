@@ -62,6 +62,50 @@ PLUGIN_VERSION_UPDATE = "plugin.version = process.argv[1];"
 PLUGIN_VERSION_CHECK = "if (plugin.version !== process.argv[1]) {"
 
 
+class ConsumerSmokeResponseTests(unittest.TestCase):
+    def run_smoke(self, body):
+        source = SMOKE.read_text(encoding="utf-8")
+        start = source.index("wait_for_bootui() {")
+        end = source.index("\n}\n", start) + len("\n}\n")
+        harness = """
+set -euo pipefail
+""" + source[start:end] + """
+curl() {
+  if [[ " $* " == *" -o "* ]]; then return 0; fi
+  cat "$SMOKE_FIXTURE"
+}
+sleep() { :; }
+APP_PID=$$
+BOOTUI_SMOKE_TIMEOUT=0
+wait_for_bootui fixture http://127.0.0.1:8080/bootui/ /dev/null
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "index.html"
+            fixture.write_text(body, encoding="utf-8")
+            return subprocess.run(
+                ["bash", "-c", harness],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                env={**os.environ, "SMOKE_FIXTURE": str(fixture)},
+            )
+
+    def test_large_valid_html_does_not_fail_on_a_broken_pipe(self):
+        body = '<title>BootUI</title>\n<div id="app"></div>\n<script src="assets/main.js"></script>\n'
+        result = self.run_smoke(body + "x" * (1024 * 1024))
+        self.assertEqual(result.returncode, 0, result.stderr[-2048:])
+
+    def test_missing_title_is_rejected(self):
+        result = self.run_smoke('<div id="app"></div><script src="assets/main.js"></script>')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing <title>BootUI</title>", result.stdout)
+
+    def test_missing_app_is_rejected(self):
+        result = self.run_smoke('<title>BootUI</title><script src="assets/main.js"></script>')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("BootUI did not serve its UI", result.stdout)
+
+
 class ReleaseIntegrityTests(unittest.TestCase):
     def test_quarkus_4_runtime_and_deployment_are_both_polled(self):
         for artifact in ("bootui-quarkus-4", "bootui-quarkus-4-deployment"):
