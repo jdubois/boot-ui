@@ -76,6 +76,7 @@ public final class RestApiScanner {
     private final SingleFlightAction singleFlight = new SingleFlightAction();
     private volatile Supplier<SpringWebStack> springWebStack = () -> SpringWebStack.UNKNOWN;
     private volatile BooleanSupplier springDataPageViaDtoConfigured = () -> false;
+    private volatile Supplier<RestApiActionVocabulary> actionVocabulary = RestApiActionVocabulary::none;
     private volatile RestApiExposureService exposureService;
     private final AdvisorScanState<RestApiReport> state =
             new AdvisorScanState<>(RestApiReport::withViolationDetails, this::ruleCatalog);
@@ -222,6 +223,14 @@ public final class RestApiScanner {
         this.springDataPageViaDtoConfigured = configured == null ? () -> false : configured;
     }
 
+    /**
+     * Supplies the user-configured naming vocabulary for {@code RAPI-NAME-001}, read on every scan. A supplier that
+     * rejects its configuration marks the scan partial and the rule falls back to the built-in lexicon.
+     */
+    public void setActionVocabulary(Supplier<RestApiActionVocabulary> vocabulary) {
+        this.actionVocabulary = vocabulary == null ? RestApiActionVocabulary::none : vocabulary;
+    }
+
     private RestApiReport doScan(AdvisorViolationCollector collector) {
         Set<String> failures = new LinkedHashSet<>();
         List<String> basePackages = basePackages(failures);
@@ -309,7 +318,12 @@ public final class RestApiScanner {
                 model.framework(),
                 new RestApiEvaluationEvidence(),
                 collector,
-                model.locations());
+                model.locations(),
+                RestApiNamingJudgments.of(readEvidence(
+                        actionVocabulary,
+                        RestApiActionVocabulary.none(),
+                        failures,
+                        "REST API naming vocabulary configuration")));
         context.evidence().observations(!model.incomplete(), openApi != null, versioning != null);
         context.evidence().springWebStack(readSpringWebStack());
         context.evidence().springDataPageViaDtoConfigured(readSpringDataPageViaDtoConfigured());

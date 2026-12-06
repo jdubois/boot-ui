@@ -946,6 +946,7 @@ public class BootUiEngineConfiguration {
         scanner.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         scanner.setSpringWebStack(() -> springWebStack(applicationContext));
         scanner.setSpringDataPageViaDtoConfigured(() -> isSpringDataPageViaDtoConfigured(environment));
+        scanner.setActionVocabulary(properties.getRestApi().getNaming()::vocabulary);
         scanner.setExposureService(new io.github.jdubois.bootui.engine.restapi.RestApiExposureService(
                 mappingProviders::getIfAvailable,
                 new io.github.jdubois.bootui.autoconfigure.restapi.SpringApiExposureProvider(beanFactory),

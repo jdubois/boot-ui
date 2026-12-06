@@ -114,3 +114,37 @@ test('back restores the reading position after navigating to another page', asyn
   await expect(page).toHaveURL(/\/workshop\/participant-worksheet$/)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(position, 0)
 })
+
+test('CI headings retain their permalinks and legacy anchors', async ({page}) => {
+  const headings = [
+    ['add-bootui-to-github-actions', 'quick-start-github-actions'],
+    ['what-appears-in-github-actions', 'results'],
+    ['optional-complete-sample', 'try-a-complete-sample']
+  ]
+
+  await page.goto('/ci')
+  await page.getByRole('button', {name: 'Decline', exact: true}).click()
+  for (const [id, legacyId] of headings) {
+    const heading = page.locator(`h2#${id}`)
+    await expect(heading.locator('.header-anchor')).toHaveAttribute('href', `#${id}`)
+    await expect(heading.locator(`#${legacyId}`)).toHaveCount(1)
+    await page.goto(`/ci#${legacyId}`)
+    await expect(heading).toBeInViewport()
+  }
+})
+
+test('malformed same-page fragments do not break navigation', async ({page}) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/privacy')
+  await page.getByRole('button', {name: 'Decline', exact: true}).click()
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        window.addEventListener('hashchange', () => requestAnimationFrame(resolve), {once: true})
+        window.location.hash = '#invalid%ZZ'
+      })
+  )
+  expect(errors).toEqual([])
+  await expect(page.locator('h1')).toBeVisible()
+})
