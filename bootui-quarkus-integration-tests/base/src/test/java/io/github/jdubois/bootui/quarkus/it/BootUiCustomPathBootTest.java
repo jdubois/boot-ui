@@ -200,6 +200,7 @@ class BootUiCustomPathBootTest extends AbstractBootUiApiConformanceTest {
                     "bootui.path", "/dev-console/",
                     "bootui.api-path", "/internal/bootui-api/",
                     "bootui.overrides-file", "target/custom-path-conformance/application-bootui.properties",
+                    "bootui.vulnerabilities.vex-file", "target/custom-path-conformance/bootui-vex.cdx.json",
                     "bootui.panels.copilot.enabled", "false",
                     "bootui.panels.heap-dump.read-only", "true",
                     "bootui.heap-dump.capture-enabled", "false",
