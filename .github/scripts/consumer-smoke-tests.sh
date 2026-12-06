@@ -201,14 +201,14 @@ wait_for_bootui() {
       cat "$log"; return 1
     fi
     body="$(curl -fsSL -H 'X-Forwarded-For: 127.0.0.1' "$base_url" 2>/dev/null || true)"
-    if printf '%s' "$body" | grep -q 'id="app"'; then ready=1; break; fi
+    if [[ "$body" == *'id="app"'* ]]; then ready=1; break; fi
     sleep 5
   done
   if [[ -z "$ready" ]]; then
     echo "::error::${label}: BootUI did not serve its UI at ${base_url} within the timeout."
     cat "$log"; return 1
   fi
-  if ! printf '%s' "$body" | grep -q '<title>BootUI</title>'; then
+  if [[ "$body" != *'<title>BootUI</title>'* ]]; then
     echo "::error::${label}: BootUI index.html at ${base_url} is missing <title>BootUI</title>."
     printf '%s\n' "$body"; return 1
   fi
