@@ -209,12 +209,17 @@ describe('Vulnerabilities', () => {
     ).toHaveLength(2)
   })
 
-  it('says where triage decisions are stored', async () => {
+  it('explains where triage decisions are read and stored before opening the editor', async () => {
     const current = dependency('org.example:sample', '1.0', [vulnerability('GHSA-test', 'HIGH')], 'HIGH')
     const {wrapper} = await mountWithReports([report([current])])
+    expect(wrapper.text()).toContain('Triage storage.')
+    expect(wrapper.text()).toContain(
+      'BootUI reads saved decisions from and writes changes to the CycloneDX 1.6 VEX file'
+    )
+    expect(wrapper.text()).toContain('bootui-vex.cdx.json')
+    expect(wrapper.text()).toContain('bootui.vulnerabilities.vex-file')
+
     const editor = await openTriage(wrapper)
-    expect(editor.text()).toContain('CycloneDX VEX statement')
-    expect(editor.text()).toContain('bootui-vex.cdx.json')
     expect(editor.find('textarea').exists()).toBe(false)
   })
 

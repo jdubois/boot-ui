@@ -585,6 +585,12 @@ onMounted(loadDependencies)
         BootUI only sends dependency package names and versions to OSV.dev when you click Scan.
         <span v-if="readOnly">Scanning is read-only. {{ readOnlyReason }}</span>
         <span v-if="data.scanningEnabled === false">Scanning is disabled by configuration.</span>
+        <p class="mb-0 mt-2">
+          <strong>Triage storage.</strong>
+          BootUI reads saved decisions from and writes changes to the CycloneDX 1.6 VEX file
+          <code>bootui-vex.cdx.json</code> by default. Set <code>bootui.vulnerabilities.vex-file</code> to use another
+          path; commit the file to share these decisions.
+        </p>
       </div>
 
       <AdvisorSummary
@@ -942,10 +948,6 @@ onMounted(loadDependencies)
                           >
                             No classes from this JAR have loaded yet. Consider investigating code not reachable; load
                             evidence alone does not prove it.
-                          </p>
-                          <p class="small text-muted mb-2">
-                            Saved as a CycloneDX <abbr :title="vexExplanation">VEX</abbr> statement in the project's VEX
-                            file, <code>bootui-vex.cdx.json</code> by default, which you can commit and share.
                           </p>
                           <div class="d-flex flex-wrap gap-2 mt-2">
                             <button
