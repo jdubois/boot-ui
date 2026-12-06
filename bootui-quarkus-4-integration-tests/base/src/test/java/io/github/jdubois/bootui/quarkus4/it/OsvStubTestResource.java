@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * Starts a loopback {@code com.sun.net.httpserver} stub standing in for OSV.dev and points the Quarkus
- * scanner at it via {@code bootui.vulnerabilities.osv-base-uri}, so the Vulnerabilities scan IT exercises
+ * scanner at it via {@code bootui.vulnerabilities.osv-base-uri}, so the Dependencies scan IT exercises
  * the real {@code OsvVulnerabilityScanner} HTTP/JSON path <strong>without ever touching the public OSV.dev
  * API</strong> (the standing rule for these tests).
  *

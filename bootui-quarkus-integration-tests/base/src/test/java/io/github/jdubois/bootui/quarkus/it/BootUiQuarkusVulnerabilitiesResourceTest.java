@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 
 /**
- * Real-boot ground-truth checks for the Quarkus Vulnerabilities panel ({@code VulnerabilitiesResource} over
+ * Real-boot ground-truth checks for the Quarkus Dependencies advisor ({@code VulnerabilitiesResource} over
  * the build-time {@code QuarkusDependencyProvider} inventory + the {@code OsvVulnerabilityScanner}). The
  * shared conformance contract deliberately excludes {@code vulnerabilities} from its auto-asserted GETs, so
  * this IT is the panel's GET safety net as well as its scan proof.

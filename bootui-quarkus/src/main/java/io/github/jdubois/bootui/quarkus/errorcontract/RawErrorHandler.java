@@ -10,7 +10,7 @@ import java.util.List;
  *
  * <p>Build-time capture is used because Quarkus exposes no reliable runtime enumeration of resolved
  * Jakarta REST {@code ExceptionMapper} providers and Quarkus REST {@code @ServerExceptionMapper} methods —
- * the same strategy the Mappings, Scheduled Tasks and Vulnerabilities panels use. BootUI's own components
+ * the same strategy the Mappings, Scheduled Tasks and Dependencies panels use. BootUI's own components
  * are already excluded from the captured list, so this carrier only ever holds host-application
  * declarations.</p>
  *

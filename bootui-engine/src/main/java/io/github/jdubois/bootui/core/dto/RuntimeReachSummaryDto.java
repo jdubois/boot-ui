@@ -1,7 +1,7 @@
 package io.github.jdubois.bootui.core.dto;
 
 /**
- * Whether the Vulnerabilities panel can show each dependency's runtime reach ({@code docs/PLAN-v2.md} §5.15, M5-9a),
+ * Whether the Dependencies advisor can show each dependency's runtime reach ({@code docs/PLAN-v2.md} §5.15, M5-9a),
  * read from the BootUI agent's inventory sensor through Code Inventory.
  *
  * @param available whether rows carry a reach; without it they carry none

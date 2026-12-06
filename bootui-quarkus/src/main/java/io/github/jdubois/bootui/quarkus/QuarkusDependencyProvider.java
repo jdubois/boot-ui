@@ -33,7 +33,7 @@ import org.eclipse.microprofile.config.Config;
  * ({@code QuarkusBasePackageProvider} reading {@code bootui.internal.base-packages}) exactly.</p>
  *
  * <p>Like every build-time-populated provider it fails soft: a missing or blank key yields an empty list,
- * so the Vulnerabilities panel renders an empty inventory rather than failing. The model is complete only
+ * so the Dependencies advisor renders an empty inventory rather than failing. The model is complete only
  * when it was captured and decoded whole: a missing key (the build step never ran; a real Quarkus
  * application always has runtime JARs), a malformed entry, or a coordinate the build step had to skip
  * ({@link #SKIPPED_KEY}) reports {@code UNAVAILABLE} coverage instead of a false {@code COMPLETE}. Entries

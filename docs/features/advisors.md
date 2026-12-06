@@ -19,7 +19,7 @@ dismissal/source actions. **View violations** remains the explicit way to reques
 
 Rule links carry `?rule=<rule-id>` within the console route and open the named row, including when a previous filter
 would hide it. Unknown or absent rules receive an explanation; linking never scans or restores a dismissed rule.
-Pentesting, Vulnerabilities, GraalVM, and CRaC retain their specialized presentations.
+Pentesting, Dependencies, GraalVM, and CRaC retain their specialized presentations.
 
 **Copy for AI** previews one rule. **Copy visible findings** previews the filtered rendered finding set, not every
 retained occurrence and not just the browser viewport. The Markdown identifies sample/page scope, scan metadata when
@@ -118,7 +118,7 @@ Invalid, blank, negative, fractional, or overflowing arguments are rejected. An 
 error, not an empty page: retry the same scan ID and offset with a smaller limit. A missing or replaced snapshot returns
 **409**; choose **Refresh cached report** (it never starts a scan), then **View violations** again. A rule id outside the
 advisor's catalogue answers `Unknown advisor rule` (REST **404**, CLI-facade **400**). Dismissed findings remain
-retrievable by ID. GraalVM/CRaC occurrences, Pentesting, and Vulnerabilities use different report models and are not
+retrievable by ID. GraalVM/CRaC occurrences, Pentesting, and Dependencies use different report models and are not
 covered.
 :::
 
@@ -784,17 +784,17 @@ by exact `PT-*` ID; dismissal does not dismiss an equivalent Security advisor fi
 Unsupported checks never become a false clean result.
 :::
 
-## Vulnerabilities
+## Dependencies
 
-![BootUI Vulnerabilities panel](../images/bootui-vulnerabilities.webp)
+![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)
 
-The Vulnerabilities panel shows the locally discovered dependency inventory and explicit [OSV.dev](https://osv.dev/)
+The Dependencies advisor shows the locally discovered dependency inventory and explicit [OSV.dev](https://osv.dev/)
 lookup results, to identify known-vulnerable dependencies in the running project. Findings are ordered by severity
 (dismissed findings sink to the bottom), then alphabetically. OSV is contacted only on the user-initiated scan.
 `bootui.vulnerabilities.osv-enabled=false` disables scanning and `bootui.vulnerabilities.epss-enabled=false` disables
 EPSS enrichment, on both adapters.
 
-The [Vulnerabilities checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
+The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the
 [evidence-based eligibility](#score-eligibility).
 

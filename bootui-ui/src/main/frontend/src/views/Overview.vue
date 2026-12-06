@@ -49,7 +49,7 @@ function displayTitle(def) {
 // Severity-based scanners share the same {severityCounts, scan.status} contract.
 // GitHub renders as the first grid card, so the scanner order below lays out the
 // remaining cards into a 3-column grid: Architecture, Memory, REST API / Spring,
-// Database, Hibernate, Security / Pentesting, Vulnerabilities.
+// Database, Hibernate, Security / Pentesting, Dependencies.
 const scannerDefs = [
   {
     id: 'architecture',
@@ -126,10 +126,10 @@ const scannerDefs = [
   },
   {
     id: 'vulnerabilities',
-    title: 'Vulnerabilities',
-    icon: 'bi-bug',
+    title: 'Dependencies',
+    icon: 'bi-stack',
     tone: 'danger',
-    to: '/vulnerabilities',
+    to: '/dependencies',
     endpoint: 'api/vulnerabilities/scan',
     reportEndpoint: 'api/vulnerabilities'
   }

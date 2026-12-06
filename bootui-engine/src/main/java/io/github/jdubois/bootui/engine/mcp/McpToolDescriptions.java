@@ -221,9 +221,10 @@ public final class McpToolDescriptions {
                             + "name as the query when locating an endpoint."),
             Map.entry(
                     "vulnerabilities_scan",
-                    "Actively query OSV.dev for known vulnerabilities in this application's dependencies and return "
-                            + "severity-ranked findings. This sends package names/versions to OSV and, when enabled, CVE "
-                            + "ids to FIRST for optional EPSS enrichment; run only with approval. Check `scan.status`, "
+                    "Run the Dependencies advisor's explicit OSV.dev scan for known vulnerabilities in this "
+                            + "application's dependencies and return severity-ranked findings. This sends package "
+                            + "names/versions to OSV and, when enabled, CVE ids to FIRST for optional EPSS enrichment; "
+                            + "run only with approval. Check `scan.status`, "
                             + "`scan.message`, `coverage` and `scan.packagesSkipped`: partial or unknown evidence is "
                             + "not a clean result, and inventory coverage does not prove reachability. Fixed versions are "
                             + "supported affected-interval candidates, not verified installable upgrades. Verify compatibility "
@@ -324,8 +325,9 @@ public final class McpToolDescriptions {
                             + "not a finding and Quarkus routes are partial build-time declarations."),
             Map.entry(
                     "get_vulnerabilities_report",
-                    "Return the cached vulnerability report, or the local dependency inventory before the first scan, "
-                            + "without contacting OSV.dev or any other network service. Inspect `scan.status`, `scan.message`, "
+                    "Return the Dependencies advisor's cached vulnerability report, or the local dependency inventory "
+                            + "before the first scan, without contacting OSV.dev or any other network service. Inspect "
+                            + "`scan.status`, `scan.message`, "
                             + "`coverage` and `scan.packagesSkipped` before interpreting absent findings. Partial results "
                             + "retain available evidence; UNKNOWN severity is not zero risk. Coverage describes the "
                             + "inventory provider's accounting, not shaded-library discovery or exploitability. With the "

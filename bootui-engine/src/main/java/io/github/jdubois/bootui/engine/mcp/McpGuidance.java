@@ -194,7 +194,8 @@ public final class McpGuidance {
                 Account for relevant capabilities without calling every tool or treating every panel as an advisor.
                 Before fresh scans, name the applicable scans and obtain approval for that scope unless it was
                 already explicitly approved. Request separate approval for memory_scan (may trigger a full GC),
-                pentest_scan (bounded loopback probes), vulnerabilities_scan (outbound OSV.dev queries),
+                pentest_scan (bounded loopback probes), the Dependencies advisor's vulnerabilities_scan (outbound
+                OSV.dev queries),
                 database_advisor_scan (contacts the configured database for metadata), and start_method_probe
                 (retransforms one method of the running application for at most 20 invocations or 60 seconds,
                 recording metadata only; read-only policy refuses it). Do not run controls,

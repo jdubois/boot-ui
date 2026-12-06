@@ -1,7 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import Vulnerabilities from './Vulnerabilities.vue'
+import Dependencies from './Dependencies.vue'
 
 function vulnerability(id, severity, dismissed = false, overrides = {}) {
   return {
@@ -111,12 +111,12 @@ async function mountWithReports(reports, props = {}) {
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  const wrapper = mount(Vulnerabilities, {props})
+  const wrapper = mount(Dependencies, {props})
   await flushPromises()
   return {wrapper, fetchMock}
 }
 
-describe('Vulnerabilities', () => {
+describe('Dependencies', () => {
   afterEach(() => {
     document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
     vi.unstubAllGlobals()
@@ -299,12 +299,12 @@ describe('Vulnerabilities', () => {
       return Promise.resolve(new Response(JSON.stringify(existing), {status: 200}))
     })
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mount(Vulnerabilities)
+    const wrapper = mount(Dependencies)
     await flushPromises()
 
     await wrapper
       .findAll('button')
-      .find((button) => button.text().includes('Scan with OSV.dev'))
+      .find((button) => button.text().includes('Scan dependencies with OSV.dev'))
       .trigger('click')
     await flushPromises()
 

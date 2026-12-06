@@ -312,7 +312,8 @@ Large reads answer with a short first page when no `--limit` is given, such as t
 `--query` or raise `--limit`. [Agent-sized defaults](AI-AGENTS.md#agent-sized-defaults) lists each command's default.
 An older CLI keeps calling existing commands, without the newer options, and gets the same short first page.
 
-`bootui vulnerabilities report --query` also matches local licence values, SPDX IDs, and categories. Each dependency
+The Dependencies advisor's `bootui vulnerabilities report --query` command also matches local licence values, SPDX IDs,
+and categories. The command keeps its published name for compatibility. Each dependency
 retains at most one licence entry in this compact view; `license.incomplete` flags truncated or unavailable evidence.
 An empty list is unknown, not clearance, and licence categories do not change vulnerability scoring.
 

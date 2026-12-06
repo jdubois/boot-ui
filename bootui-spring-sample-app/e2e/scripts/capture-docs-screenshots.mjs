@@ -1608,7 +1608,7 @@ const pentesting = {
     {
       category: 'A03:2025',
       title: 'Software Supply Chain Failures',
-      description: 'Use the Vulnerabilities panel for explicit OSV dependency scanning.',
+      description: 'Use the Dependencies advisor for explicit OSV dependency scanning.',
       status: 'HANDOFF'
     },
     {
@@ -6474,8 +6474,8 @@ const screenshots = [
     }
   ],
   [
-    'vulnerabilities',
-    'Vulnerabilities',
+    'dependencies',
+    'Dependencies',
     'bootui-vulnerabilities.webp',
     async (page) => {
       await page.getByText('GHSA-example-001').waitFor()

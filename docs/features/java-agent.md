@@ -316,7 +316,7 @@ transformer with the [`code-paths` sensor](#the-code-paths-sensor).
 - Each claim admits its context class loader and ancestors, so old objects from earlier runs cannot mark a changed method
   executed. An application claiming with an unrelated or null context loader must supply the application loader as its
   thread context loader.
-- For the Vulnerabilities panel's [runtime reach](advisors.md#runtime-reach), each jar keeps a bounded set of hashes of the
+- For the Dependencies advisor's [runtime reach](advisors.md#runtime-reach), each jar keeps a bounded set of hashes of the
   class names it defined.
 - Hooks: `method entry` (every non-abstract, non-native method and constructor of the claimed packages) and `class load`.
   The report carries the counters as `methodsTracked`, `executedThisRun`, `methodOverflow`, `transformFailures`,
@@ -727,7 +727,7 @@ runtime journal events. The same rules apply to them as to journal events:
 ## Privacy and dependency inventory
 
 The agent is local-only. It does not export telemetry, open a network connection, or record anything until a running
-BootUI instance claims it. The dependency catalog, the Vulnerabilities panel, and the GraalVM readiness dependency scan
+BootUI instance claims it. The dependency catalog, the Dependencies advisor, and the GraalVM readiness dependency scan
 ignore the BootUI agent jar as an application library when its manifest contains `BootUI-Agent-Protocol`.
 
 ## Configuration

@@ -940,7 +940,7 @@ class BootUiQuarkusProcessor {
      * Captures the host application's resolved Maven dependency inventory at build time and exposes it to
      * runtime config as {@code bootui.internal.dependencies} (a comma-separated list of
      * {@code groupId:artifactId:version} coordinates) so {@link QuarkusDependencyProvider} can feed the
-     * Vulnerabilities panel — the Quarkus analogue of the Spring adapter's {@code DependencyCatalog}
+     * Dependencies advisor — the Quarkus analogue of the Spring adapter's {@code DependencyCatalog}
      * classpath scan, which is unreliable under the Quarkus runtime classloader.
      *
      * <p>The coordinates are read from {@link CurateOutcomeBuildItem#getApplicationModel()}'s
@@ -1556,7 +1556,7 @@ class BootUiQuarkusProcessor {
      * panel needs has no clean Quarkus <em>runtime</em> enumeration API, so the routes are read from the
      * {@link BeanArchiveIndexBuildItem} Jandex index (the bean archives, which span the application's own
      * {@code @Path} resources) — the same build-time-capture strategy the Scheduled Tasks, Architecture and
-     * Vulnerabilities panels use. {@code quarkus-rest} is a hard dependency of the BootUI extension, so the
+     * Dependencies panels use. {@code quarkus-rest} is a hard dependency of the BootUI extension, so the
      * Mappings panel is statically available (see {@code QuarkusPanelAvailability}); no capability gate or
      * present-key is needed.
      *

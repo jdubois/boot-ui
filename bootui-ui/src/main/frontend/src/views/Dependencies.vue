@@ -510,9 +510,9 @@ onMounted(loadDependencies)
 <template>
   <div>
     <PanelHeader
-      icon="bi-bug"
-      title="Vulnerabilities"
-      subtitle="Inspect runtime Maven JARs and scan them for known dependency vulnerabilities."
+      icon="bi-stack"
+      title="Dependencies"
+      subtitle="Review the local dependency inventory, licence evidence, and known vulnerabilities."
       :loading="loading"
       :error="error"
     >
@@ -522,7 +522,7 @@ onMounted(loadDependencies)
           :disabled="loading || readOnly || data?.scanningEnabled === false"
           class="btn btn-primary"
           type="button"
-          label="Scan with OSV.dev"
+          label="Scan dependencies with OSV.dev"
           @click="scanDependencies"
         />
       </template>
@@ -636,7 +636,7 @@ onMounted(loadDependencies)
           <div v-if="!hasScanData" class="text-center text-muted py-4">
             <i class="bi bi-search fs-2 d-block mb-2"></i>
             <div class="fw-semibold text-body">No vulnerability scan data yet</div>
-            <div>Run <strong>Scan with OSV.dev</strong> to populate the severity breakdown.</div>
+            <div>Run the dependency scan with OSV.dev to populate the severity breakdown.</div>
           </div>
           <div v-for="item in data.severityCounts" v-else :key="item.severity" class="row align-items-center g-2 mb-2">
             <div class="col-3 col-md-2">

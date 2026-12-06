@@ -21,6 +21,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Dependencies advisor name** replaces Vulnerabilities across the console and MCP descriptions while keeping
+  existing API identifiers ([#1827](https://github.com/jdubois/boot-ui/issues/1827)).
 - **Cross-advisor ownership and severities** align Spring, WebFlux, and Quarkus security severities, version-gate
   Spring Boot 4.0–4.2 and Quarkus 3.x migrations, and move `QA-DB-002` pool validation to `DB-POOL-006` without
   copying old dismissals ([Database checks](docs/DATABASE-ADVISOR-CHECKS.md)).

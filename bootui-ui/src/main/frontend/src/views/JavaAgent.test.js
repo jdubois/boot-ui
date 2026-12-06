@@ -130,7 +130,7 @@ describe('Java Agent panel', () => {
       'Side Effects',
       'Caught exceptions',
       'Thread pools',
-      'Vulnerabilities',
+      'Dependencies',
       'Runtime Insights'
     ]) {
       expect(about.findAll('dt').map((term) => term.text())).toContain(feature)

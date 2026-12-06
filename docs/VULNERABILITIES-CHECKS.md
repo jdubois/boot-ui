@@ -1,6 +1,6 @@
-# Vulnerabilities checks
+# Dependencies checks
 
-The Vulnerabilities advisor looks up known advisories for locally discovered Maven coordinates. It does not probe the
+The Dependencies advisor looks up known advisories for locally discovered Maven coordinates. It does not probe the
 application for exploitability. Spring MVC, Spring WebFlux, and Quarkus share the report contract and neutral evidence
 interpretation; Spring and Quarkus retain their native HTTP/JSON adapters.
 
@@ -302,7 +302,7 @@ With the BootUI agent's inventory sensor recording and the Code Inventory panel 
 agent's in-memory class-load evidence when the report is answered, never cached with the scan, and `NOT_LOADED` is said
 only when the evidence could have shown a load; otherwise the status is `UNKNOWN` with a reason. Runtime reach is load
 evidence, not static reachability analysis, and it never changes a finding's severity, score, counts, dismissals, or
-Scorecard penalty. See the [specification](SPECIFICATION.md#_5-11-vulnerabilities-panel) for the field contract.
+Scorecard penalty. See the [specification](SPECIFICATION.md#_5-11-dependencies-advisor) for the field contract.
 
 ## Inventory limitations: explicitly deferred
 
@@ -571,5 +571,5 @@ Considered and deliberately not added:
 | CycloneDX `scope: excluded` filtering | `cyclonedx-maven-plugin` emits `excluded` only with the non-default `detectUnusedForOptionalScope`; SBOM scope attribution stays deferred as INV-05. Superseded by #1177: the CycloneDX Gradle plugin lists test-classpath libraries by default, so `excluded` and test-only components are now filtered unless their JAR is found. |
 | Version provenance for `score` | Originally deferred in the initial audit; subsequently addressed by adding `DependencyVulnerabilityDto.cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`), while full vector string and source provenance stay deferred. |
 
-See the [feature guide](features/advisors.md#vulnerabilities) for the user workflow and
-[specification](SPECIFICATION.md#_5-11-vulnerabilities-panel) for the stable panel contract.
+See the [feature guide](features/advisors.md#dependencies) for the user workflow and
+[specification](SPECIFICATION.md#_5-11-dependencies-advisor) for the stable panel contract.

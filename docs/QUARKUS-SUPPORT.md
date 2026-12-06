@@ -196,7 +196,7 @@ those fields so the same UI build renders the correct sidebar and status on each
 > current per-platform detail.
 >
 > Expensive advisor actions also share Spring's per-scanner single-flight contract: overlapping Architecture,
-> Quarkus-application, Hibernate, Memory, Security, Pentesting, REST API, and Vulnerabilities/OSV scans fail fast with
+> Quarkus-application, Hibernate, Memory, Security, Pentesting, REST API, and Dependencies/OSV scans fail fast with
 > the canonical JSON `409` response, while Heap Dump capture/analyze/delete share one mutation-domain admission. MCP
 > returns the same busy message in-band, and passive reads continue serving the last completed report.
 
@@ -235,7 +235,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Database` advisor                                    | Shared rule engine over application JDBC datasources discovered by `QuarkusDatabaseAdvisorDataSourceProvider`, with reflected Agroal names and positional fallback (see the appendix). See [DATABASE-ADVISOR-CHECKS.md](DATABASE-ADVISOR-CHECKS.md) |
 | `PostgreSQL`                                          | Read-only runtime view of the application's own PostgreSQL database (live `pg_stat_activity` sessions plus the `pg_stat_*`/`pg_catalog` statistics tables) via the shared `PostgresInsightService`; the Quarkus adapter adds only the same `DataSource` discovery supplier the Database advisor uses. Available only when a PostgreSQL datasource is configured (an Agroal datasource plus a `postgresql` `db-kind` or a PostgreSQL JDBC URL, read from configuration without opening a connection); any other database reports SKIPPED/empty if reached. The read is user-triggered (`POST /bootui/api/postgresql/read`), single-flighted, row- and wall-clock-bounded, and never runs on page load |
 | `MySQL`                                              | Shared JDBC operational engine and sanitized cache; default/named MySQL datasource required. Explicit blocking read only, no SQL during discovery or cached GET. See [MySQL](features/database.md#mysql). |
-| `Vulnerabilities`                                     | Build-time dependency model and local JAR/POM licence evidence + explicit OSV lookup |
+| `Dependencies`                                        | Build-time dependency model and local JAR/POM licence evidence + explicit OSV lookup |
 | `HTTP Probe`                                          | Local HTTP probing                                                                |
 | `AI Framework`                                        | —                                                                                 |
 | `Traces`                                              | OTLP — a standard; Quarkus/LangChain4j export it                                  |
@@ -727,7 +727,7 @@ counterpart; ingredients for dropped/replaced panels are swapped or omitted.
 | `spring-boot-starter-actuator`                                                     | Health, Metrics, Loggers               | `quarkus-smallrye-health`, `quarkus-micrometer`                          |
 | `crac`, `NativeHintsConfiguration`                                                 | CRaC, GraalVM                          | omitted (panels dropped on Quarkus)                                      |
 
-Pure-JVM panels (Memory, Threads, Heap Dump, …) and host-level panels (GitHub, Copilot, Claude Code, Vulnerabilities,
+Pure-JVM panels (Memory, Threads, Heap Dump, …) and host-level panels (GitHub, Copilot, Claude Code, Dependencies,
 Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work against any running Quarkus dev app.
 
 ### 8.2 Dev loop & CI
@@ -807,7 +807,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Database            | as-is       | Port    | Database advisor rule engine     | `QuarkusDatabaseAdvisorDataSourceProvider` (Agroal qualifier names read reflectively, positional fallback; SQL Trace wrapper de-duplicated to its physical pool; the JDK `javax.sql.DataSource` needs no capability gate) |
 | PostgreSQL          | as-is       | Port    | `PostgresInsightService`         | Reuses Database Advisor datasource discovery; requires a PostgreSQL declaration (`db-kind=postgresql` or a PostgreSQL JDBC URL) alongside JDBC capability |
 | MySQL               | as-is       | Port    | `MySqlInsightService`            | Reused JDBC datasource discovery; MySQL declaration plus JDBC capability, not a reactive client alone. Shared cached report and explicit blocking read. |
-| Vulnerabilities     | as-is       | Port    | OSV scanner + dependency catalog | —                                           |
+| Dependencies        | as-is       | Port    | OSV scanner + dependency catalog | —                                           |
 | Pentesting          | as-is       | Port    | Pentesting engine                | Synthetic probes only; QS-* owns Quarkus config; Spring inventory unavailable |
 | HTTP Probe          | as-is       | Port    | HTTP probe service               | —                                           |
 | AI Framework        | as-is       | Port    | TelemetryStore (OTLP)            | —                                           |
@@ -1020,7 +1020,7 @@ listener binding. The [setup guide](setup/quarkus.md#quarkus-4-local-native-cons
 A native capability is declared available only after its positive contract executes; JVM availability and a shell
 returning 200 are insufficient. Nineteen panels have that evidence: Overview, Health, Configuration, Profile Diff,
 Loggers, Beans, Mappings, connection pools, Traces, Log Tail, Exceptions, HTTP Exchanges, HTTP Probe, SQL Trace,
-MCP Server, CLI, Activity, AI, and Vulnerabilities. Their ordinary capability and panel policies still apply. Six
+MCP Server, CLI, Activity, AI, and Dependencies. Their ordinary capability and panel policies still apply. Six
 JVM diagnostics (Threads, Heap Dump, Live Memory, JVM Tuning, Memory, and Runtime Insights) are unsupported, the
 four Java agent panels are not applicable, and every other panel, including Hibernate, reports that it is not yet
 supported natively.

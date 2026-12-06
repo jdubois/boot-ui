@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Serves the Vulnerabilities panel.
+ * Serves the Dependencies advisor.
  *
  * <p>{@code GET} returns the last scan (initially the local dependency inventory, unscanned);
  * {@code POST /scan} queries OSV.dev. Per-vulnerability dismissals (a developer acknowledging a finding they

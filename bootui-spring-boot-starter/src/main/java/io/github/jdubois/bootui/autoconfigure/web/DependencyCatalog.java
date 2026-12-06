@@ -186,7 +186,7 @@ public final class DependencyCatalog implements DependencyProvider {
     }
 
     /**
-     * The application's dependency catalogue, as the Vulnerabilities panel reads it, for another panel: Code
+     * The application's dependency catalogue, as the Dependencies advisor reads it, for another panel: Code
      * Inventory matches it to the jars the BootUI agent saw define classes ({@code docs/PLAN-v2.md} §5.15).
      *
      * @param basePackages the application's base packages, read live on every inventory

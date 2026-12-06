@@ -765,7 +765,7 @@ Data sources:
   method over its resolved instructions without debug attributes, bounded by `bootui.code-inventory.max-classes` and
   `bootui.code-inventory.scan-timeout`.
 - The previous run's method hashes, kept across DevTools restarts and Quarkus live reloads in the same JVM.
-- The application's declared dependencies from the Vulnerabilities panel's inventory.
+- The application's declared dependencies from the Dependencies advisor's inventory.
 
 Features:
 
@@ -1235,20 +1235,24 @@ Acceptance criteria:
 - Suggested options are clearly presented as recommendations, not automatic changes.
 - JVM argument disclosure is reviewed as part of release hardening.
 
-### 5.11 Vulnerabilities Panel
+### 5.11 Dependencies Advisor
 
 Purpose: answer "Which Maven dependencies can the local provider identify, and do any have known vulnerabilities?"
 
-The [Vulnerabilities checks catalogue](VULNERABILITIES-CHECKS.md) defines the supported evidence interpretation,
+The [Dependencies checks catalogue](VULNERABILITIES-CHECKS.md) defines the supported evidence interpretation,
 official sources/version caveats, full audit disposition, and deferred limitations. All nine severity-scored advisors
 (Architecture, Memory, REST API, Spring/Quarkus application, Database, Hibernate, Security, Pentesting, and
-Vulnerabilities) use the same browser-only [evidence-based scoring policy](features/advisors.md#score-eligibility).
+Dependencies) use the same browser-only [evidence-based scoring policy](features/advisors.md#score-eligibility).
 Their additive annotation-free `evidence` contract contains boolean `usable`, boolean `coverageComplete`, and an
 immutable, bounded, sanitized `limitations` list. Usability means at least one applicable check completed or a genuine
 known-severity finding was observed, before filtering or dismissal. Missing-evidence INFO notices and UNKNOWN-only
 vulnerability data cannot establish usability; genuine INFO/NONE findings can. Existing counters, status vocabulary,
 severities, and dismissal identities remain unchanged. Security scan status follows applicable coverage: unknowns
 produce `PARTIAL`; inapplicable checks alone do not make coverage incomplete or establish usability.
+
+The browser advisor is named **Dependencies** at `/#/dependencies`; `/#/vulnerabilities` redirects to it. The
+`/api/vulnerabilities` REST paths, `vulnerabilities` panel id, configuration keys, and MCP/CLI tool identifiers remain
+stable for existing integrations.
 
 Data sources:
 
@@ -1435,7 +1439,7 @@ Features:
 - Allow dismissing/restoring an individual vulnerability finding for a specific dependency, excluding it from the
   vulnerable count and severity rollups until restored, consistent with the dismiss/restore workflow shared by every
   other advisor. Recompute dependency ordering from active severity after every dismissal change, and disable the
-  Vulnerabilities panel's dismissal controls under panel read-only policy.
+  Dependencies advisor's dismissal controls under panel read-only policy.
 - Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count advisory
   occurrences per dependency, not unique CVEs; alias-cluster merging is deferred. REST, MCP, and CLI use the same
   interpretation and unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
@@ -1592,7 +1596,7 @@ Features:
   disabled under panel read-only policy. Refresh after dismissal with a cached read, never another scan.
 - Preserve scan time/status, check counts, coverage, and evidence when applying dismissals. Equivalent Security and
   Pentesting findings remain independently dismissible; accepting a finding does not imply a completed or passing check.
-- Hand off dependency vulnerability coverage to the Vulnerabilities panel.
+- Hand off dependency vulnerability coverage to the Dependencies advisor.
 - Clearly mark injection payloads and endpoint access-control probing as skipped.
 
 Acceptance criteria:
@@ -3526,7 +3530,7 @@ The same contract is exposed by the seven `get_*_rule_violations` MCP tools with
 optional `offset`/`limit`; CLI paths are `<advisor> violations <ruleId> --scan-id ... --offset ... --limit ...`, using
 `db` for Database Advisor. Transport result/response-byte budgets still apply. See
 [advisor retrieval](features/advisors.md#rest-mcp-and-cli-retrieval) for exact names and REST/MCP/CLI examples.
-GraalVM/CRaC, Pentesting, and Vulnerabilities retain their separate models.
+GraalVM/CRaC, Pentesting, and Dependencies retain their separate models.
 
 Initial endpoints:
 
@@ -4210,7 +4214,7 @@ collapsible:
   - Memory.
   - Security.
   - Pentesting.
-  - Vulnerabilities.
+  - Dependencies.
 - Runtime:
   - Health.
   - HTTP Sessions.
