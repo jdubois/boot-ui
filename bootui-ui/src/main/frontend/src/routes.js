@@ -309,29 +309,9 @@ export const routes = [
         'headers',
         'hardening',
         'password',
-        'filter chain'
-      ]
-    }
-  },
-  {
-    path: '/pentesting',
-    name: 'pentesting',
-    component: Pentesting,
-    meta: {
-      group: groups.advisors,
-      icon: 'bi-shield-exclamation',
-      title: 'Pentesting',
-      shortcut: 'pt',
-      keywords: [
+        'filter chain',
         'owasp',
-        'top 10',
-        'attack',
-        'exploit',
-        'penetration',
-        'security headers',
-        'cookies',
-        'h2 console',
-        'hardening'
+        'top 10'
       ]
     }
   },
@@ -735,6 +715,28 @@ export const routes = [
         'authentication failures',
         'access denied',
         'denials'
+      ]
+    }
+  },
+  {
+    path: '/pentesting',
+    name: 'pentesting',
+    component: Pentesting,
+    meta: {
+      group: groups.security,
+      icon: 'bi-shield-exclamation',
+      title: 'Pentesting',
+      shortcut: 'pt',
+      keywords: [
+        'pentest',
+        'penetration',
+        'attack surface',
+        'bola',
+        'idor',
+        'personas',
+        'active security',
+        'exploit',
+        'owasp'
       ]
     }
   },

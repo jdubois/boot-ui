@@ -1060,41 +1060,63 @@ public final class SecuritySinks {
     }
 
     private static boolean xmlExternalEntitiesDisabled(Object factory) {
+        if (factory == null) {
+            return true;
+        }
         try {
-            Class<?> type = factory.getClass();
-            try {
-                java.lang.reflect.Method getFeature = type.getMethod("getFeature", String.class);
-                Object disallowDoctype =
-                        getFeature.invoke(factory, "http://apache.org/xml/features/disallow-doctype-decl");
-                if (Boolean.TRUE.equals(disallowDoctype)) {
+            Class<?> domType = Class.forName("javax.xml.parsers.DocumentBuilderFactory", false, null);
+            if (domType.isInstance(factory)) {
+                java.lang.reflect.Method getFeature = domType.getMethod("getFeature", String.class);
+                if (Boolean.TRUE.equals(
+                        getFeature.invoke(factory, "http://apache.org/xml/features/disallow-doctype-decl"))) {
                     return true;
                 }
-            } catch (Exception ignored) {
-                // Not a DOM/SAX factory or feature unsupported; check StAX properties next.
+                if (Boolean.FALSE.equals(
+                                getFeature.invoke(factory, "http://xml.org/sax/features/external-general-entities"))
+                        && Boolean.FALSE.equals(
+                                getFeature.invoke(factory, "http://xml.org/sax/features/external-parameter-entities"))
+                        && Boolean.FALSE.equals(getFeature.invoke(
+                                factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd"))) {
+                    return true;
+                }
+                java.lang.reflect.Method getAttr = domType.getMethod("getAttribute", String.class);
+                return "".equals(getAttr.invoke(factory, "http://javax.xml.XMLConstants/property/accessExternalDTD"));
             }
-            try {
-                java.lang.reflect.Method getProperty = type.getMethod("getProperty", String.class);
+            Class<?> saxType = Class.forName("javax.xml.parsers.SAXParserFactory", false, null);
+            if (saxType.isInstance(factory)) {
+                java.lang.reflect.Method getFeature = saxType.getMethod("getFeature", String.class);
+                if (Boolean.TRUE.equals(
+                        getFeature.invoke(factory, "http://apache.org/xml/features/disallow-doctype-decl"))) {
+                    return true;
+                }
+                return Boolean.FALSE.equals(
+                                getFeature.invoke(factory, "http://xml.org/sax/features/external-general-entities"))
+                        && Boolean.FALSE.equals(
+                                getFeature.invoke(factory, "http://xml.org/sax/features/external-parameter-entities"));
+            }
+            Class<?> staxType = Class.forName("javax.xml.stream.XMLInputFactory", false, null);
+            if (staxType.isInstance(factory)) {
+                java.lang.reflect.Method getProperty = staxType.getMethod("getProperty", String.class);
                 Object supportDtd = getProperty.invoke(factory, "javax.xml.stream.supportDTD");
                 Object externalEntities = getProperty.invoke(factory, "javax.xml.stream.isSupportingExternalEntities");
                 if (Boolean.FALSE.equals(supportDtd) || Boolean.FALSE.equals(externalEntities)) {
                     return true;
                 }
-            } catch (Exception ignored) {
-                // Fall through: external entities were not proven disabled.
-            }
-            try {
-                java.lang.reflect.Method getAttr = type.getMethod("getAttribute", String.class);
-                Object dtd = getAttr.invoke(factory, "http://javax.xml.XMLConstants/property/accessExternalDTD");
-                if ("".equals(dtd)) {
-                    return true;
+                try {
+                    Object dtd =
+                            getProperty.invoke(factory, "http://javax.xml.XMLConstants/property/accessExternalDTD");
+                    if ("".equals(dtd)) {
+                        return true;
+                    }
+                } catch (Exception ignored) {
+                    // Property unsupported on this StAX implementation.
                 }
-            } catch (Exception ignored) {
-                // Fall through.
+                return false;
             }
         } catch (Throwable ignored) {
             return true;
         }
-        return false;
+        return true;
     }
 
     private static void record(

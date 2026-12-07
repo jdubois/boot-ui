@@ -234,6 +234,10 @@ public class ReactiveBootUiMcpTools {
                     "get_pentest_report",
                     McpToolDescriptions.spring("get_pentest_report"),
                     args -> pentestingBean.pentesting()));
+            registry.add(tool(
+                    "get_pentest_surface",
+                    McpToolDescriptions.spring("get_pentest_surface"),
+                    args -> pentestingBean.surface(args.query(), args.limit())));
         }
         if (restApiBean != null) {
             registry.add(tool(

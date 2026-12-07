@@ -116,15 +116,6 @@ const scannerDefs = [
     reportEndpoint: 'api/security'
   },
   {
-    id: 'pentesting',
-    title: 'Pentesting',
-    icon: 'bi-shield-exclamation',
-    tone: 'warning',
-    to: '/pentesting',
-    endpoint: 'api/pentesting/scan',
-    reportEndpoint: 'api/pentesting'
-  },
-  {
     id: 'vulnerabilities',
     title: 'Dependencies',
     icon: 'bi-stack',

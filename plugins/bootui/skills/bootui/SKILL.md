@@ -21,6 +21,7 @@ For a guided investigation, load the [shared playbook contract](references/playb
 | Diagnose exceptions or errors behind successful responses | [Errors and hidden failures](references/playbooks/errors-and-hidden-failures.md) |
 | Check that a fix ran and changed the intended behavior | [Verify my changes](references/playbooks/verify-my-changes.md) |
 | Investigate CPU, GC, retention, hangs, or thread growth | [JVM performance and memory](references/playbooks/jvm-performance-and-memory.md) |
+| Map the attack surface, verify authorization/sink boundaries, and retest fixes | [Security & pentest verification](references/playbooks/security-pentest.md) |
 
 These are instructions for the external coding agent, not new BootUI tools. Install the entire skill directory,
 including references. Load other guides only when evidence justifies a handoff, preserving the same budget and baseline.

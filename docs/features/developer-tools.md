@@ -155,7 +155,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 100 tools against Spring MVC's 116, before runtime capability filtering, and withholds tools behind Spring-only
+declares 101 tools against Spring MVC's 117, before runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
 The additive Quarkus 4 adapter retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's

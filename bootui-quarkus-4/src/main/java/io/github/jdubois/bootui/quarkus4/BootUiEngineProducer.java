@@ -1267,24 +1267,48 @@ public class BootUiEngineProducer {
             QuarkusServerPortSupplier serverPort,
             Config config,
             Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappings> mappings) {
-        QuarkusPentestingObservationCollector collector = new QuarkusPentestingObservationCollector(
-                config,
-                serverPort,
-                () -> mappings != null && mappings.isResolvable()
-                        ? mappings.get().mappings().stream()
-                                .map(io.github.jdubois.bootui.quarkus4.mappings.RawMapping::pattern)
-                                .toList()
-                        : List.of());
+        QuarkusPentestingObservationCollector collector =
+                new QuarkusPentestingObservationCollector(config, serverPort, () -> {
+                    if (mappings == null || !mappings.isResolvable()) {
+                        return List.of();
+                    }
+                    String mountPrefix = DeclaredRouteTemplates.mountPrefix();
+                    String normalizedMount = mountPrefix == null || "/".equals(mountPrefix) ? "" : mountPrefix;
+                    return mappings.get().mappings().stream()
+                            .map(m -> normalizedMount + m.pattern())
+                            .toList();
+                });
         return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService pentestSurfaceService(
+            Config config,
+            Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider> mappings,
+            Instance<io.github.jdubois.bootui.engine.model.RuntimeModelService> runtimeModel) {
+        QuarkusSecuritySnapshotProviderImpl snapshotProvider = new QuarkusSecuritySnapshotProviderImpl(config);
+        var agentic = new io.github.jdubois.bootui.quarkus4.security.QuarkusAgenticSecurityCollector(
+                config, snapshotProvider::snapshot);
+        return new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
+                () -> mappings != null && mappings.isResolvable() ? mappings.get() : null,
+                () -> new io.github.jdubois.bootui.quarkus4.restapi.QuarkusApiExposureProvider(config),
+                () -> runtimeModel != null && runtimeModel.isResolvable() ? runtimeModel.get() : null,
+                agentic::collect);
     }
 
     /**
      * The Quarkus-native Security advisor scanner over a config-driven {@link QuarkusSecuritySnapshotProviderImpl}.
      * Evaluates a Quarkus ruleset (Elytron/OIDC/HTTP auth, TLS, CORS, headers) into the shared report.
      */
+    QuarkusSecurityScanner quarkusSecurityScanner(Config config, QuarkusWebSocketMetadataProvider webSockets) {
+        return quarkusSecurityScanner(config, webSockets, null);
+    }
+
     @Produces
     @Singleton
-    public QuarkusSecurityScanner quarkusSecurityScanner(Config config, QuarkusWebSocketMetadataProvider webSockets) {
+    public QuarkusSecurityScanner quarkusSecurityScanner(
+            Config config, QuarkusWebSocketMetadataProvider webSockets, PentestingScanner pentestingScanner) {
         QuarkusSecuritySnapshotProviderImpl snapshotProvider = new QuarkusSecuritySnapshotProviderImpl(config);
         QuarkusSecurityScanner scanner = QuarkusSecurityScanner.usingSnapshot(
                 snapshotProvider::snapshot, Clock.systemUTC(), () -> Path.of(System.getProperty("user.dir", ".")));
@@ -1295,6 +1319,11 @@ public class BootUiEngineProducer {
         scanner.setAgenticSecuritySupplier(
                 new io.github.jdubois.bootui.quarkus4.security.QuarkusAgenticSecurityCollector(
                         config, snapshotProvider::snapshot)::collect);
+        if (pentestingScanner != null) {
+            scanner.setPentestingHygieneSupplier(() -> new QuarkusPanelAccessConfig(config).isPanelEnabled("pentesting")
+                    ? pentestingScanner.scanPassiveAndCached()
+                    : null);
+        }
         return scanner;
     }
 

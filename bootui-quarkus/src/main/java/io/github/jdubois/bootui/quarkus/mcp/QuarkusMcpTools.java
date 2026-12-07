@@ -336,6 +336,13 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_pentest_surface",
+                        McpToolDescriptions.quarkus("get_pentest_surface"),
+                        args -> pentesting.surface(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "rest_api_scan",
                         McpToolDescriptions.quarkus("rest_api_scan"),
                         args -> McpScanSummaries.restApi(restApi.scan())));

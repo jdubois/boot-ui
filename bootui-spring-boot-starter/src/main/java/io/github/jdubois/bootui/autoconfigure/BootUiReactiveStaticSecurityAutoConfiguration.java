@@ -37,6 +37,15 @@ public class BootUiReactiveStaticSecurityAutoConfiguration {
         staticAdvisor.setAgenticSecuritySupplier(
                 new io.github.jdubois.bootui.autoconfigure.security.SpringAgenticSecurityCollector(
                         applicationContext, properties)::collect);
+        staticAdvisor.setPentestingHygieneSupplier(() -> {
+            if (!properties.isPanelEnabled("pentesting")) {
+                return null;
+            }
+            var pt = applicationContext
+                    .getBeanProvider(io.github.jdubois.bootui.engine.pentesting.PentestingScanner.class)
+                    .getIfAvailable();
+            return pt == null ? null : pt.scanPassiveAndCached();
+        });
         ReactiveSecurityAdvisorService advisor = new ReactiveSecurityAdvisorService(staticAdvisor, dismissedRules);
         advisor.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         return advisor;

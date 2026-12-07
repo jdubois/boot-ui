@@ -63,13 +63,7 @@ final class SecurityRuleSupport {
             List<String> details,
             AdvisorViolationCollector collector) {
         if (collector != null && details != null && !details.isEmpty()) {
-            String identity = io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of(
-                    "v1", "scope=app", "rule=" + definition.id());
-            List<io.github.jdubois.bootui.engine.advisor.AdvisorViolation> violations = details.stream()
-                    .map(text -> io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(text, identity))
-                    .toList();
-            collector.record(
-                    definition.id(), details.size(), violations, SecurityRuleSupport::detail, MAX_SAMPLE_VIOLATIONS);
+            collector.record(definition.id(), details.size(), details, SecurityRuleSupport::detail);
         }
         return violation(definition, severityOverride, details);
     }

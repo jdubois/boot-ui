@@ -63,36 +63,57 @@ public final class SpringAgenticSecurityCollector {
             boolean complete = true;
 
             List<ExposedAiRoute> publicRoutes = new ArrayList<>();
-            boolean hasAiRoutes = collectPublicAiRoutes(publicRoutes);
+            RouteScan routeScan = collectPublicAiRoutes(publicRoutes);
 
             List<UnprotectedTool> unprotectedTools = new ArrayList<>();
             ToolScan toolScan = collectUnprotectedTools(unprotectedTools);
             complete &= toolScan.complete();
 
             List<String> unboundedConfigs = new ArrayList<>();
+            boolean configsComplete = true;
             if (springAi || langChain4j) {
-                complete &= collectUnboundedModelConfigs(applicationContext.getEnvironment(), unboundedConfigs);
+                configsComplete = collectUnboundedModelConfigs(applicationContext.getEnvironment(), unboundedConfigs);
+                complete &= configsComplete;
             }
 
-            List<String> anonymousToolRoutes = collectAnonymousRuntimeToolRoutes();
+            RuntimeInsightsService insights = applicationContext
+                    .getBeanProvider(RuntimeInsightsService.class)
+                    .getIfAvailable();
+            List<String> anonymousToolRoutes = collectAnonymousRuntimeToolRoutes(insights);
 
-            boolean aiSurface =
-                    springAi || langChain4j || hasAiRoutes || toolScan.toolsFound() || !anonymousToolRoutes.isEmpty();
+            boolean aiSurface = springAi
+                    || langChain4j
+                    || routeScan.hasAiRoutes()
+                    || toolScan.toolsFound()
+                    || !anonymousToolRoutes.isEmpty();
             if (!aiSurface) {
                 return AgenticSecurityObservation.notApplicable();
             }
             return new AgenticSecurityObservation(
-                    true, publicRoutes, unprotectedTools, unboundedConfigs, anonymousToolRoutes, complete, false);
+                    true,
+                    publicRoutes,
+                    unprotectedTools,
+                    unboundedConfigs,
+                    anonymousToolRoutes,
+                    complete && routeScan.allAuthKnown(),
+                    false,
+                    routeScan.assessed(),
+                    toolScan.assessed(),
+                    (springAi || langChain4j) && configsComplete,
+                    insights != null);
         } catch (RuntimeException | LinkageError ex) {
-            return new AgenticSecurityObservation(true, List.of(), List.of(), List.of(), List.of(), false, true);
+            return new AgenticSecurityObservation(
+                    true, List.of(), List.of(), List.of(), List.of(), false, true, false, false, false, false);
         }
     }
 
-    private boolean collectPublicAiRoutes(List<ExposedAiRoute> out) {
+    private record RouteScan(boolean hasAiRoutes, boolean allAuthKnown, boolean assessed) {}
+
+    private RouteScan collectPublicAiRoutes(List<ExposedAiRoute> out) {
         MappingProvider mappingProvider =
                 applicationContext.getBeanProvider(MappingProvider.class).getIfAvailable();
         if (mappingProvider == null || !mappingProvider.available()) {
-            return false;
+            return new RouteScan(false, true, false);
         }
         List<MappingDto> mappings = mappingProvider.mappings();
         List<MappingDto> aiCandidates = new ArrayList<>();
@@ -109,17 +130,18 @@ public final class SpringAgenticSecurityCollector {
             }
         }
         if (aiCandidates.isEmpty()) {
-            return false;
+            return new RouteScan(false, true, true);
         }
-        RestApiExposureProvider exposure = applicationContext
-                .getBeanProvider(RestApiExposureProvider.class)
-                .getIfAvailable();
-        Map<Operation, Authentication> authMap =
-                exposure == null ? Map.of() : exposure.observe(aiCandidates).authentication();
+        RestApiExposureProvider exposure = new io.github.jdubois.bootui.autoconfigure.restapi.SpringApiExposureProvider(
+                applicationContext instanceof ConfigurableApplicationContext cfg ? cfg.getBeanFactory() : null);
+        Map<Operation, Authentication> authMap = exposure.observe(aiCandidates).authentication();
+        boolean allAuthKnown = true;
         Set<String> seen = new LinkedHashSet<>();
         for (MappingDto candidate : aiCandidates) {
             Authentication auth = authMap.get(new Operation(candidate.method(), candidate.pattern()));
-            if (auth == Authentication.PUBLIC) {
+            if (auth == null || auth == Authentication.UNKNOWN) {
+                allAuthKnown = false;
+            } else if (auth == Authentication.PUBLIC) {
                 String method = candidate.method() == null || candidate.method().isBlank() ? "ANY" : candidate.method();
                 String key = method + " " + candidate.pattern();
                 if (seen.add(key)) {
@@ -127,7 +149,7 @@ public final class SpringAgenticSecurityCollector {
                 }
             }
         }
-        return true;
+        return new RouteScan(true, allAuthKnown, allAuthKnown);
     }
 
     static String classifyAiRoute(String pattern) {
@@ -160,16 +182,16 @@ public final class SpringAgenticSecurityCollector {
         return apiPath != null && !apiPath.isBlank() && (pattern.equals(apiPath) || pattern.startsWith(apiPath + "/"));
     }
 
-    private record ToolScan(boolean toolsFound, boolean complete) {}
+    private record ToolScan(boolean toolsFound, boolean complete, boolean assessed) {}
 
     private ToolScan collectUnprotectedTools(List<UnprotectedTool> out) {
         if (!(applicationContext instanceof ConfigurableApplicationContext configurable)) {
-            return new ToolScan(false, true);
+            return new ToolScan(false, true, false);
         }
         ConfigurableListableBeanFactory factory = configurable.getBeanFactory();
         String[] names = factory.getSingletonNames();
         if (names.length > MAX_SINGLETONS) {
-            return new ToolScan(false, false);
+            return new ToolScan(false, false, false);
         }
         boolean foundAnyTool = false;
         Set<String> seenSignatures = new LinkedHashSet<>();
@@ -212,7 +234,7 @@ public final class SpringAgenticSecurityCollector {
                 }
             }
         }
-        return new ToolScan(foundAnyTool, true);
+        return new ToolScan(foundAnyTool, true, true);
     }
 
     private static boolean hasToolAnnotation(Annotation[] annotations) {
@@ -285,7 +307,7 @@ public final class SpringAgenticSecurityCollector {
                     String prefix = extractSpringAiProvider(lower);
                     if (prefix != null) {
                         configuredProviders.add(prefix);
-                        if (lower.endsWith(".max-tokens") || lower.endsWith(".max-completion-tokens")) {
+                        if (isTokenLimitProperty(lower)) {
                             String val = env.getProperty(key);
                             if (val != null && !val.isBlank()) {
                                 boundedProviders.add(prefix);
@@ -303,19 +325,51 @@ public final class SpringAgenticSecurityCollector {
         return true;
     }
 
-    private static String extractSpringAiProvider(String lowerKey) {
-        // e.g. spring.ai.openai.chat.options.model -> spring.ai.openai.chat
-        int thirdDot = lowerKey.indexOf('.', "spring.ai.".length());
-        if (thirdDot < 0) {
-            return null;
-        }
-        String provider = lowerKey.substring(0, thirdDot);
-        return provider + ".chat";
+    private static final Set<String> NON_PROVIDER_AI_SEGMENTS = Set.of(
+            "chat",
+            "model",
+            "models",
+            "retry",
+            "vectorstore",
+            "mcp",
+            "advisor",
+            "advisors",
+            "observation",
+            "observations",
+            "image",
+            "audio",
+            "embedding");
+
+    private static boolean isTokenLimitProperty(String lower) {
+        return lower.endsWith(".max-tokens")
+                || lower.endsWith(".maxtokens")
+                || lower.endsWith(".max-completion-tokens")
+                || lower.endsWith(".maxcompletiontokens")
+                || lower.endsWith(".max-output-tokens")
+                || lower.endsWith(".maxoutputtokens")
+                || lower.endsWith(".num-predict")
+                || lower.endsWith(".numpredict");
     }
 
-    private List<String> collectAnonymousRuntimeToolRoutes() {
-        RuntimeInsightsService insights =
-                applicationContext.getBeanProvider(RuntimeInsightsService.class).getIfAvailable();
+    private static String extractSpringAiProvider(String lowerKey) {
+        // e.g. spring.ai.openai.chat.options.model -> spring.ai.openai.chat
+        int start = "spring.ai.".length();
+        int thirdDot = lowerKey.indexOf('.', start);
+        if (thirdDot <= start) {
+            return null;
+        }
+        String segment = lowerKey.substring(start, thirdDot);
+        if (NON_PROVIDER_AI_SEGMENTS.contains(segment)) {
+            return null;
+        }
+        String rest = lowerKey.substring(thirdDot);
+        if (!rest.startsWith(".chat.")) {
+            return null;
+        }
+        return "spring.ai." + segment + ".chat";
+    }
+
+    private static List<String> collectAnonymousRuntimeToolRoutes(RuntimeInsightsService insights) {
         if (insights == null) {
             return List.of();
         }

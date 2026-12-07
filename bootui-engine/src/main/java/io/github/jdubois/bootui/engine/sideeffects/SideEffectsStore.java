@@ -1189,6 +1189,10 @@ final class SideEffectsStore {
                     return;
                 }
                 perSensor = rowsPerSensor.getOrDefault(sensor, 0);
+                if (perSensor >= maxRowsPerSensor || rows.size() >= maxRows) {
+                    unconfirmedPastCap += observation.record().count();
+                    return;
+                }
             }
             if (perSensor >= maxRowsPerSensor || rows.size() >= maxRows) {
                 Key other = new Key(

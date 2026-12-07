@@ -147,9 +147,32 @@ public final class AgenticSecurityRules {
                     violations);
         }
 
-        if (complete && collector != null) {
-            for (String ruleId : RULE_IDS) {
-                collector.markConcluded(ruleId, AdvisorViolationCollector.ALL_SCOPES);
+        int rulesAssessedNow = 0;
+        if (observation.routesAssessed() || !observation.publicAiRoutes().isEmpty()) {
+            rulesAssessedNow++;
+            if (complete && observation.routesAssessed() && collector != null) {
+                collector.markConcluded(RULE_PUBLIC_ENDPOINT, AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
+        if (observation.toolsAssessed()
+                || !observation.unprotectedSideEffectTools().isEmpty()) {
+            rulesAssessedNow++;
+            if (complete && observation.toolsAssessed() && collector != null) {
+                collector.markConcluded(RULE_UNPROTECTED_TOOL, AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
+        if (observation.configsAssessed()
+                || !observation.unboundedModelConfigs().isEmpty()) {
+            rulesAssessedNow++;
+            if (complete && observation.configsAssessed() && collector != null) {
+                collector.markConcluded(RULE_UNBOUNDED_MODEL, AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
+        if (observation.runtimeAssessed()
+                || !observation.anonymousRuntimeToolRoutes().isEmpty()) {
+            rulesAssessedNow++;
+            if (complete && observation.runtimeAssessed() && collector != null) {
+                collector.markConcluded(RULE_ANONYMOUS_TOOL_RUNTIME, AdvisorViolationCollector.ALL_SCOPES);
             }
         }
 
@@ -181,7 +204,7 @@ public final class AgenticSecurityRules {
         boolean usable = report.evidence().usable() || observation.aiSurfacePresent() || hasFindings;
         AdvisorEvidenceDto evidence =
                 new AdvisorEvidenceDto(usable, report.evidence().coverageComplete() && complete, limitations);
-        int evaluated = report.rulesEvaluated() + RULE_IDS.size();
+        int evaluated = report.rulesEvaluated() + rulesAssessedNow;
         int activeRuleRows = (int) results.stream().filter(r -> !r.dismissed()).count();
         var old = report.scan();
         String status = old.status();

@@ -6287,7 +6287,7 @@ const screenshots = [
     'bootui-overview.webp',
     async (page) => {
       await page.getByRole('button', {name: /Re-run all scanners/}).click()
-      await page.getByText('9 of 9 advisors assessed').waitFor()
+      await page.getByText('8 of 8 advisors assessed').waitFor()
       await page.getByText('Code scanning alerts: 1 open').waitFor()
       await page.getByRole('img', {name: /Overall score: \d+ out of 100 — Average of 10 scores/}).waitFor()
       await page.locator('.overall-gauge').waitFor()

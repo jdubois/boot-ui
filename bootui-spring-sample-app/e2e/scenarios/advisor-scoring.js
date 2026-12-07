@@ -8,7 +8,6 @@ const scannerIds = [
   'database-advisor',
   'hibernate',
   'security',
-  'pentesting',
   'vulnerabilities',
   'github'
 ]
@@ -388,9 +387,9 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
         await expect(cards).toHaveCount(ids.length)
         expect(scans).toEqual([])
         await page.getByRole('button', {name: 'Run all scanners', exact: true}).click()
-        await expect(page.locator('.overall-card')).toContainText('9 of 9 advisors assessed')
+        await expect(page.locator('.overall-card')).toContainText('8 of 8 advisors assessed')
         await expect(page.locator('.overall-card').getByRole('img')).toHaveCount(0)
-        await expect(page.locator('.assessment-summary')).toContainText('9 advisors have scan notes')
+        await expect(page.locator('.assessment-summary')).toContainText('8 advisors have scan notes')
         expect([...scans].sort()).toEqual([...ids].sort())
         for (const card of await cards.all()) {
           await expect(card.locator('.scanner-status')).toHaveText('Incomplete')
@@ -638,15 +637,6 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
           path: testInfo.outputPath(`pentesting-severity-${theme}-${width}.png`),
           animations: 'disabled'
         })
-        if (Number(width) < 992) await page.getByRole('button', {name: 'Open navigation menu'}).click()
-        await page.locator('a[href$="#/scorecard"]').first().click()
-        const card = page.locator('.scanner-card').filter({hasText: 'Pentesting'})
-        await expect(
-          card.getByRole('img', {name: /Pentesting known-findings score: 90.*Scan notes available/})
-        ).toHaveCount(1)
-        await expect(card).not.toContainText('Probe headers truncated.')
-        await expect(page.locator('.assessment-summary')).toContainText('1 advisor has scan notes')
-        await expect(page.locator('.overall-card')).toContainText('1 of 1 advisors assessed')
       })
     }
 

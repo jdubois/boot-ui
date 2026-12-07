@@ -90,7 +90,6 @@ const allPanels = {
     {id: 'spring', available: true, readOnly: false},
     {id: 'security', available: true, readOnly: false},
     {id: 'vulnerabilities', available: true, readOnly: false},
-    {id: 'pentesting', available: true, readOnly: false},
     {id: 'architecture', available: true, readOnly: false},
     {id: 'hibernate', available: true, readOnly: false},
     {id: 'database-advisor', available: true, readOnly: false},
@@ -108,7 +107,6 @@ function onlyPanels(...available) {
       'database-advisor',
       'hibernate',
       'security',
-      'pentesting',
       'vulnerabilities',
       'github'
     ].map((id) => ({id, available: available.includes(id), readOnly: false}))
@@ -201,7 +199,7 @@ describe('Overview', () => {
     await flushPromises()
 
     expect(architectureScore(wrapper)).toBe('90')
-    expect(wrapper.findAllComponents(ScannerScoreCard)).toHaveLength(10)
+    expect(wrapper.findAllComponents(ScannerScoreCard)).toHaveLength(9)
     const runAll = runAllButton(wrapper)
     expect(runAll.element.disabled).toBe(true)
     expect(wrapper.get(`[id="${runAll.attributes('aria-describedby').split(' ')[0]}"]`).text()).toContain(
@@ -369,8 +367,8 @@ describe('Overview', () => {
       expect(card.text()).not.toContain('No usable assessment evidence')
       for (const reason of limitations) expect(card.text()).not.toContain(reason)
     }
-    expect(wrapper.get('.overall-card').text()).toContain('9 of 9 advisors assessed')
-    expect(wrapper.get('.assessment-summary').text()).toContain('9 advisors have scan notes')
+    expect(wrapper.get('.overall-card').text()).toContain('8 of 8 advisors assessed')
+    expect(wrapper.get('.assessment-summary').text()).toContain('8 advisors have scan notes')
     expect(wrapper.find('.overall-gauge').exists()).toBe(false)
   })
 
@@ -605,7 +603,7 @@ describe('Overview', () => {
         .sort()
     )
     expect(fetch.mock.calls.every(([, init]) => !init?.method)).toBe(true)
-    expect(wrapper.text()).toContain('9 of 9 advisors assessed')
+    expect(wrapper.text()).toContain('8 of 8 advisors assessed')
   })
 
   it.each(['SCANNED', 'PARTIAL', 'ERROR', 'DISABLED', 'NOT_SCANNED'])(
@@ -920,9 +918,9 @@ describe('Overview', () => {
 
     expect(scannerCard(wrapper, 'Dependencies').find('.scanner-score').text()).toBe('75')
     expect(wrapper.get('.overall-score').attributes('aria-label')).toBe(
-      'Overall score: 98 out of 100 — Average of 10 scores'
+      'Overall score: 97 out of 100 — Average of 9 scores'
     )
-    expect(wrapper.text()).toContain('9 of 9 advisors assessed')
+    expect(wrapper.text()).toContain('8 of 8 advisors assessed')
     expect(scannerCard(wrapper, 'GitHub').get('.scanner-score').text()).toBe('100')
   })
 
@@ -1033,54 +1031,51 @@ describe('Overview', () => {
     ['SCANNED', true],
     ['PARTIAL', true],
     ['PARTIAL', false]
-  ])(
-    'refreshes Pentesting dismissals from cached GETs without changing %s eligibility (%s)',
-    async (status, usable) => {
-      let dismissed = false
-      const fetchMock = vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              severityCounts: [
-                {severity: 'HIGH', count: dismissed ? 0 : 1},
-                {severity: 'MEDIUM', count: 1}
-              ],
-              scan: {status, scannedAt: 1700000000000, findingsFound: dismissed ? 1 : 2},
-              evidence: {
-                usable,
-                coverageComplete: status === 'SCANNED',
-                limitations: status === 'PARTIAL' ? ['Bounded inspection.'] : []
-              },
-              findingsFound: dismissed ? 1 : 2,
-              findings: [
-                {id: 'PT-A07-006', severity: 'HIGH', dismissed},
-                {id: 'PT-A05-040', severity: 'MEDIUM', dismissed: false}
-              ]
-            })
-          )
+  ])('refreshes Security dismissals from cached GETs without changing %s eligibility (%s)', async (status, usable) => {
+    let dismissed = false
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            severityCounts: [
+              {severity: 'HIGH', count: dismissed ? 0 : 1},
+              {severity: 'MEDIUM', count: 1}
+            ],
+            scan: {status, scannedAt: 1700000000000, violationsFound: dismissed ? 1 : 2},
+            evidence: {
+              usable,
+              coverageComplete: status === 'SCANNED',
+              limitations: status === 'PARTIAL' ? ['Bounded inspection.'] : []
+            },
+            violationsFound: dismissed ? 1 : 2,
+            results: [
+              {id: 'PT-A07-006', severity: 'HIGH', status: 'VIOLATION', violationCount: 1, dismissed},
+              {id: 'PT-A05-040', severity: 'MEDIUM', status: 'VIOLATION', violationCount: 1, dismissed: false}
+            ]
+          })
         )
       )
-      vi.stubGlobal('fetch', fetchMock)
-      const {wrapper, show} = mountKeptAlive(onlyPanels('pentesting'))
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const {wrapper, show} = mountKeptAlive(onlyPanels('security'))
+    await flushPromises()
+    for (const next of [false, true, false]) {
+      show.value = false
       await flushPromises()
-      for (const next of [false, true, false]) {
-        show.value = false
-        await flushPromises()
-        dismissed = next
-        show.value = true
-        await flushPromises()
-        const card = scannerCard(wrapper, 'Pentesting')
-        expect(card.find('.scanner-score').exists()).toBe(usable)
-        if (usable) expect(card.get('.scanner-score').text()).toBe(next ? '97' : '87')
-        else expect(card.text()).toContain('Not scored')
-        expect(card.text().includes('1 high')).toBe(!next)
-        expect(card.text()).toContain('1 medium')
-        if (status === 'PARTIAL') expect(wrapper.text()).toContain('1 advisor has scan notes')
-      }
-      expect(fetchMock.mock.calls.every(([url, init]) => url === 'api/pentesting' && !init?.method)).toBe(true)
-      wrapper.unmount()
+      dismissed = next
+      show.value = true
+      await flushPromises()
+      const card = scannerCard(wrapper, 'Security')
+      expect(card.find('.scanner-score').exists()).toBe(usable)
+      if (usable) expect(card.get('.scanner-score').text()).toBe(next ? '97' : '87')
+      else expect(card.text()).toContain('Not scored')
+      expect(card.text().includes('1 high')).toBe(!next)
+      expect(card.text()).toContain('1 medium')
+      if (status === 'PARTIAL') expect(wrapper.text()).toContain('1 advisor has scan notes')
     }
-  )
+    expect(fetchMock.mock.calls.every(([url, init]) => url === 'api/security' && !init?.method)).toBe(true)
+    wrapper.unmount()
+  })
 
   it('runs GitHub alone and displays actual counts and unknown signals without scoring them', async () => {
     stubFetch({

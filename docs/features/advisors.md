@@ -755,35 +755,6 @@ The Quarkus 4 adapter ignores removed OIDC/OIDC-client `tls.verification` declar
 plain-HTTP OIDC endpoints and current TLS-registry findings remain assessed. Quarkus 3's legacy semantics are unchanged.
 :::
 
-## Pentesting
-
-![BootUI Pentesting panel](../images/bootui-pentesting.webp)
-
-The Pentesting panel runs explicit, local-only OWASP Top 10 2025 hygiene checks against the host application, not
-BootUI's `/bootui` routes. A scan combines bounded framework metadata with at most one `GET` and one `OPTIONS` request to
-literal `127.0.0.1` under the application context path; the client never follows redirects or uses proxies. Checks cover
-browser-document headers, CORS, cookie flags, verbose errors, Spring Security wiring, actuator exposure, and common
-Spring Boot hardening gaps. Quarkus CORS, OIDC, and TLS are reviewed by the Security panel instead.
-
-It never crawls endpoints, sends SQL/XSS/destructive payloads, contacts external hosts, or includes raw response bodies,
-cookie values, credentials, or full issuer URLs. Findings are heuristic review prompts, not proof of exploitability.
-
-The 63 active checks each carry a stable `PT-*` identifier, OWASP 2025 category, evidence source, and recommendation.
-The panel shows **Findings by severity**. Failed or bounded-away evidence produces a `PARTIAL` scan. See
-[PENTEST-CHECKS.md](../PENTEST-CHECKS.md). Pentesting supports the shared [dismiss/restore workflow](#dismissing-findings)
-by exact `PT-*` ID; dismissal does not dismiss an equivalent Security advisor finding.
-
-::: details Per-stack coverage
-
-- **Spring MVC** is the complete reference collector.
-- **Spring WebFlux** contributes Spring configuration and OAuth metadata, but reports MVC mapping and servlet-filter
-  evidence unavailable. Its reactive Security advisor owns `SecurityWebFilterChain` route policy.
-- **Quarkus** runs the same scanner and supplies its port, root path, CORS, OIDC, and HTTP-listener TLS configuration,
-  while marking Spring endpoint metadata unavailable. Local HTTP does not assess proxy-edge HTTPS.
-
-Unsupported checks never become a false clean result.
-:::
-
 ## Dependencies
 
 ![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)

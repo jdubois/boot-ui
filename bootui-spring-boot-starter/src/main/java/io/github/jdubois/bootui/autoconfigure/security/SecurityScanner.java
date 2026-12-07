@@ -147,6 +147,7 @@ final class SecurityScanner {
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
     private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
             io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
+    private Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> hygieneScan = null;
 
     void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
@@ -157,10 +158,13 @@ final class SecurityScanner {
         this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
     }
 
+    void setPentestingHygieneSupplier(Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> supplier) {
+        this.hygieneScan = supplier;
+    }
+
     private final SingleFlightAction singleFlight = new SingleFlightAction();
-    private final AdvisorScanState<SecurityReport> scanState = new AdvisorScanState<>(
-                    SecurityReport::withViolationDetails, SecurityScanner::ruleCatalog)
-            .trackingChanges();
+    private final AdvisorScanState<SecurityReport> scanState =
+            new AdvisorScanState<>(SecurityReport::withViolationDetails, SecurityScanner::ruleCatalog);
 
     SecurityScanner(
             ObjectProvider<FilterChainProxy> filterChainProxies,
@@ -217,9 +221,11 @@ final class SecurityScanner {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = scanState.collector();
             SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
+            SecurityReport withAi = io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                    withWs, agenticSecurity, collector);
             return scanState.publish(
-                    io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
-                            withWs, agenticSecurity, collector),
+                    io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
+                            withAi, hygieneScan, collector),
                     collector);
         });
     }
@@ -375,6 +381,7 @@ final class SecurityScanner {
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
         ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
+        ids.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
         return List.copyOf(ids);
     }
 

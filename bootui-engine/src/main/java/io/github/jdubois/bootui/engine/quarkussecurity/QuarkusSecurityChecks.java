@@ -1102,13 +1102,7 @@ final class QuarkusSecurityChecks {
         }
         // Unknown-evidence results are removed from the report and must not consume the detail budget.
         if (collector != null && !unknownRules.contains(id) && count > 0) {
-            String identity =
-                    io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of("v1", "scope=app", "rule=" + id);
-            List<io.github.jdubois.bootui.engine.advisor.AdvisorViolation> violations = details.stream()
-                    .map(text -> io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(text, identity))
-                    .toList();
-            collector.record(
-                    id, count, violations, value -> DetailText.sanitize(CredentialRedaction.redact(value)), 20);
+            collector.record(id, count, details, value -> DetailText.sanitize(CredentialRedaction.redact(value)));
         }
         return new SecurityRuleResultDto(
                 id,

@@ -1018,20 +1018,20 @@ final class SideEffectsSensor {
                         Advice.to(SideEffectsAdvice.JndiLookup.class)
                                 .on(ElementMatchers.named("lookup")
                                         .and(ElementMatchers.takesArguments(String.class)))));
-        types.add("javax.xml.parsers.DocumentBuilderFactory");
+        types.add("com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl");
         visits.add(new ExecutorSensor.Visit(left)
                 .and(
                         null,
                         Advice.to(SideEffectsAdvice.XmlParserCreate.class)
                                 .on(ElementMatchers.named("newDocumentBuilder")
                                         .and(ElementMatchers.takesArguments(0)))));
-        types.add("javax.xml.parsers.SAXParserFactory");
+        types.add("com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl");
         visits.add(new ExecutorSensor.Visit(left)
                 .and(
                         null,
                         Advice.to(SideEffectsAdvice.XmlParserCreate.class)
                                 .on(ElementMatchers.named("newSAXParser").and(ElementMatchers.takesArguments(0)))));
-        types.add("javax.xml.stream.XMLInputFactory");
+        types.add("com.sun.xml.internal.stream.XMLInputFactoryImpl");
         visits.add(new ExecutorSensor.Visit(left)
                 .and(
                         null,
@@ -1050,8 +1050,7 @@ final class SideEffectsSensor {
                 .and(
                         null,
                         Advice.to(SideEffectsAdvice.TemplateParseArg0.class)
-                                .on(ElementMatchers.named("parse")
-                                        .and(ElementMatchers.takesArgument(0, String.class)))));
+                                .on(ElementMatchers.named("parse").and(ElementMatchers.takesArguments(String.class)))));
         types.add("freemarker.template.Template");
         visits.add(new ExecutorSensor.Visit(left)
                 .and(
@@ -1060,13 +1059,6 @@ final class SideEffectsSensor {
                                 .on(ElementMatchers.isConstructor()
                                         .and(ElementMatchers.takesArgument(0, String.class))
                                         .and(ElementMatchers.takesArgument(1, String.class)))));
-        types.add("org.thymeleaf.TemplateEngine");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.TemplateParseArg0.class)
-                                .on(ElementMatchers.named("process")
-                                        .and(ElementMatchers.takesArgument(0, String.class)))));
     }
 
     // ---- self-test -----------------------------------------------------------------------------------------------

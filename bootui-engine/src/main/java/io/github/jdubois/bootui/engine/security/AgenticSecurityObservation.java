@@ -13,7 +13,33 @@ public record AgenticSecurityObservation(
         List<String> unboundedModelConfigs,
         List<String> anonymousRuntimeToolRoutes,
         boolean complete,
-        boolean failed) {
+        boolean failed,
+        boolean routesAssessed,
+        boolean toolsAssessed,
+        boolean configsAssessed,
+        boolean runtimeAssessed) {
+
+    public AgenticSecurityObservation(
+            boolean aiSurfacePresent,
+            List<ExposedAiRoute> publicAiRoutes,
+            List<UnprotectedTool> unprotectedSideEffectTools,
+            List<String> unboundedModelConfigs,
+            List<String> anonymousRuntimeToolRoutes,
+            boolean complete,
+            boolean failed) {
+        this(
+                aiSurfacePresent,
+                publicAiRoutes,
+                unprotectedSideEffectTools,
+                unboundedModelConfigs,
+                anonymousRuntimeToolRoutes,
+                complete,
+                failed,
+                complete && !failed,
+                complete && !failed,
+                complete && !failed,
+                complete && !failed);
+    }
 
     public AgenticSecurityObservation {
         publicAiRoutes = publicAiRoutes == null ? List.of() : List.copyOf(publicAiRoutes);
@@ -25,7 +51,8 @@ public record AgenticSecurityObservation(
     }
 
     public static AgenticSecurityObservation notApplicable() {
-        return new AgenticSecurityObservation(false, List.of(), List.of(), List.of(), List.of(), true, false);
+        return new AgenticSecurityObservation(
+                false, List.of(), List.of(), List.of(), List.of(), true, false, false, false, false, false);
     }
 
     public record ExposedAiRoute(String method, String pattern, String surfaceKind) {}

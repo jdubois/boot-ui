@@ -270,14 +270,13 @@ public final class AgentRequestValues {
                 "tracestate");
 
         /**
-         * Adds a value under {@code name}, which may be {@code null}; skips sensitive credential/cookie/token names and
-         * ignores entries past {@value #MAX_PAIRS} pairs.
+         * Adds a value under {@code name}, which may be {@code null}; ignores entries past {@value #MAX_PAIRS} pairs.
+         * Exact credential names are filtered in {@code RequestValues}; broader {@code SensitiveNames} filtering applies
+         * at header and structured-body ingestion boundaries so query/path names like {@code keyword}, {@code author},
+         * or {@code sortKey} remain eligible for sink matching.
          */
         public Values add(String name, String value) {
             if (value == null || values.size() >= MAX_PAIRS) {
-                return this;
-            }
-            if (name != null && io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(name)) {
                 return this;
             }
             names.add(name);
@@ -417,24 +416,57 @@ public final class AgentRequestValues {
                 int cursor = skipJsonWhitespace(json, q2 + 1);
                 if (cursor < n && json.charAt(cursor) == ':') {
                     int valStart = skipJsonWhitespace(json, cursor + 1);
+                    boolean sensitiveKey = token == null
+                            || token.isEmpty()
+                            || io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(token);
                     if (valStart < n && json.charAt(valStart) == '"') {
                         int valEnd = nextUnescapedQuote(json, valStart + 1);
                         if (valEnd < 0) {
                             break;
                         }
-                        if (token != null
-                                && !token.isEmpty()
-                                && !io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(token)) {
+                        if (!sensitiveKey) {
                             String strVal = unescapeJson(json.substring(valStart + 1, valEnd));
                             add("json:" + token, strVal);
                         }
                         i = valEnd + 1;
                         continue;
                     }
+                    if (sensitiveKey
+                            && valStart < n
+                            && (json.charAt(valStart) == '{' || json.charAt(valStart) == '[')) {
+                        int subtreeEnd = skipBalancedJsonContainer(json, valStart);
+                        if (subtreeEnd < 0) {
+                            break;
+                        }
+                        i = subtreeEnd;
+                        continue;
+                    }
                 }
                 i = q2 + 1;
             }
             return this;
+        }
+
+        private static int skipBalancedJsonContainer(String s, int openIdx) {
+            int depth = 0;
+            for (int i = openIdx; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '"') {
+                    int endQuote = nextUnescapedQuote(s, i + 1);
+                    if (endQuote < 0) {
+                        return -1;
+                    }
+                    i = endQuote;
+                } else if (c == '{' || c == '[') {
+                    depth++;
+                } else if (c == '}' || c == ']') {
+                    depth--;
+                    if (depth == 0) {
+                        return i + 1;
+                    }
+                }
+            }
+            return -1;
         }
 
         private static int skipJsonWhitespace(String s, int idx) {
@@ -471,9 +503,22 @@ public final class AgentRequestValues {
                     char next = s.charAt(++i);
                     switch (next) {
                         case '"', '\\', '/' -> out.append(next);
+                        case 'b' -> out.append('\b');
+                        case 'f' -> out.append('\f');
                         case 'n' -> out.append('\n');
                         case 'r' -> out.append('\r');
                         case 't' -> out.append('\t');
+                        case 'u' -> {
+                            if (i + 4 < s.length()) {
+                                int hex = parseHex4(s, i + 1);
+                                if (hex >= 0) {
+                                    out.append((char) hex);
+                                    i += 4;
+                                    break;
+                                }
+                            }
+                            out.append("\\u");
+                        }
                         default -> out.append(next);
                     }
                 } else {
@@ -481,6 +526,18 @@ public final class AgentRequestValues {
                 }
             }
             return out.toString();
+        }
+
+        private static int parseHex4(String s, int offset) {
+            int value = 0;
+            for (int k = 0; k < 4; k++) {
+                int digit = Character.digit(s.charAt(offset + k), 16);
+                if (digit < 0) {
+                    return -1;
+                }
+                value = (value << 4) | digit;
+            }
+            return value;
         }
 
         /** Adds every value of a multi-valued map's entries. */

@@ -99,6 +99,7 @@ public final class CliCommandPaths {
             Map.entry("get_metrics", "metrics"),
             Map.entry("get_overview", "overview"),
             Map.entry("get_pentest_report", "pentest report"),
+            Map.entry("get_pentest_surface", "pentest surface"),
             Map.entry("get_profile_diff", "profile diff"),
             Map.entry("get_rabbitmq_activity", "rabbitmq"),
             Map.entry("get_request_profile", "request-profile"),

@@ -619,6 +619,36 @@ class SecuritySinksTests {
         assertThat(SideEffects.bit(SideEffects.SECURITY_SINKS)).isEqualTo(SideEffects.MASK_SECURITY_SINKS);
     }
 
+    @Test
+    void xmlFactoriesRecordXxeOnlyWhenExternalEntitiesRemainEnabled() throws Exception {
+        long token = enabledClaim(SecuritySinks.GROUPS);
+
+        var hardenedDom = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        hardenedDom.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        Shop.xml(hardenedDom);
+
+        var hardenedEntityDom = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        hardenedEntityDom.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        hardenedEntityDom.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        hardenedEntityDom.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        Shop.xml(hardenedEntityDom);
+
+        var hardenedStax = javax.xml.stream.XMLInputFactory.newInstance();
+        hardenedStax.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        Shop.xml(hardenedStax);
+
+        assertThat(drain(token))
+                .as("hardened XML factories must not be flagged")
+                .isEmpty();
+
+        var unhardenedDom = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        Shop.xml(unhardenedDom);
+
+        List<long[]> records = drain(token);
+        assertThat(records).hasSize(1);
+        assertThat(records.get(0)[SideEffects.R_KIND]).isEqualTo(SecuritySinks.KIND_XXE);
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
 
     private long enabledToken;

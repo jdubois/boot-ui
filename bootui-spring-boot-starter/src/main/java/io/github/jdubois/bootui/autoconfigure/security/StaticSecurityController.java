@@ -35,6 +35,15 @@ public class StaticSecurityController implements SecurityAdvisorOperations {
         advisor.setWebSocketOriginsSupplier(
                 new SpringWebSocketOriginCollector(applicationContext, properties)::collect);
         advisor.setAgenticSecuritySupplier(new SpringAgenticSecurityCollector(applicationContext, properties)::collect);
+        advisor.setPentestingHygieneSupplier(() -> {
+            if (!properties.isPanelEnabled("pentesting")) {
+                return null;
+            }
+            var pt = applicationContext
+                    .getBeanProvider(io.github.jdubois.bootui.engine.pentesting.PentestingScanner.class)
+                    .getIfAvailable();
+            return pt == null ? null : pt.scanPassiveAndCached();
+        });
     }
 
     StaticSecurityController(

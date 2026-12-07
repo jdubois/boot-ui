@@ -57,3 +57,16 @@ Coverage is partial. Only authentication success, authentication failure, and au
 because Quarkus has no logout or session equivalent. Filtering, the type summary, masking, and the
 `bootui.security-logs.max-logs` cap are identical to Spring.
 :::
+
+## Pentesting
+
+![BootUI Pentesting panel](../images/bootui-pentesting.webp)
+
+The Pentesting panel lives under the **Security** group and maps the running application's attack surface (routes,
+authentication posture, AI/MCP endpoints, `@Tool` methods, runtime-model database and outbound-host reach, and
+unexercised routes) alongside explicit local OWASP verification checks (`PT-*`, also folded into the unified
+[Security advisor](advisors.md) when wire checks are enabled).
+
+Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
+Explicit checks target literal `127.0.0.1` only, never BootUI's `/bootui` paths, and retain no raw response bodies,
+cookie values, or credentials. See [PENTEST-CHECKS.md](../PENTEST-CHECKS.md) for the `PT-*` rule reference.

@@ -524,7 +524,7 @@ public final class RequestValues {
 
     /** Adds one value to {@code entry}, under its lock, if it is within the caps and not already held. */
     private static void add(Entry entry, String name, String value) {
-        if (value == null) {
+        if (value == null || bridgeSensitiveName(name)) {
             return;
         }
         int length = value.length();
@@ -1123,18 +1123,42 @@ public final class RequestValues {
             if (request == 0L) {
                 return;
             }
-            String full = url.getProtocol()
-                    + "://"
-                    + (url.getAuthority() == null ? "" : url.getAuthority())
-                    + (path == null ? "" : path);
+            String host = url.getHost();
+            int port = url.getPort();
+            String safeAuthority = (host == null ? "" : host) + (port > 0 ? ":" + port : "");
+            String safePath = path == null ? "" : path;
+            String base = url.getProtocol() + "://" + safeAuthority + safePath;
+            String query = url.getQuery();
+            String full = query == null || query.isEmpty() ? base : base + "?" + query;
             int[] spans = new int[SPANS_LENGTH];
             String[] names = new String[MAX_VALUES];
             int mask = matchFor(claim, request, full, SINK_URL, spans, names);
             if (mask == 0 || (spans[S_FLAGS] & F_SEEN) != 0) {
                 return;
             }
-            String redacted = redact(full, spans, names);
-            String target = redacted != null && redacted.length() > 240 ? redacted.substring(0, 240) + "..." : redacted;
+            // Never retain raw query-string parameters (which may carry unrelated API keys or tokens); redact the
+            // scheme://host[:port]/path prefix and represent any query-string taint by placeholder name only.
+            int[] baseSpans = new int[SPANS_LENGTH];
+            String[] baseNames = new String[MAX_VALUES];
+            int baseMask = matchFor(claim, request, base, SINK_URL, baseSpans, baseNames);
+            String safeTarget = baseMask != 0 ? redact(base, baseSpans, baseNames) : base;
+            int queryMask = mask & ~baseMask;
+            if (safeTarget != null && queryMask != 0) {
+                StringBuilder qMarker = new StringBuilder(safeTarget).append('?');
+                boolean first = true;
+                for (int i = 0; i < MAX_VALUES; i++) {
+                    if ((queryMask & (1 << i)) != 0 && names[i] != null) {
+                        if (!first) {
+                            qMarker.append('&');
+                        }
+                        qMarker.append('{').append(names[i]).append('}');
+                        first = false;
+                    }
+                }
+                safeTarget = qMarker.toString();
+            }
+            String target =
+                    safeTarget != null && safeTarget.length() > 240 ? safeTarget.substring(0, 240) + "..." : safeTarget;
             long stamp = CodePaths.stamp();
             long frames = SideEffects.sinkFrames(claim);
             publishEach(claim, request, SINK_URL, 0, target, full, mask, spans, names, stamp, frames);
@@ -1165,14 +1189,41 @@ public final class RequestValues {
             if (mask == 0 || (spans[S_FLAGS] & F_SEEN) != 0) {
                 return;
             }
-            String redacted = redact(text, spans, names);
-            String target = redacted != null && redacted.length() > 240 ? redacted.substring(0, 240) + "..." : redacted;
+            // Never retain surrounding expression/template/JNDI text, which could contain literals or secrets; retain
+            // only the matched parameter placeholder(s).
+            StringBuilder marker = new StringBuilder();
+            for (int i = 0; i < MAX_VALUES; i++) {
+                if ((mask & (1 << i)) != 0 && names[i] != null) {
+                    if (marker.length() > 0) {
+                        marker.append(", ");
+                    }
+                    marker.append('{').append(names[i]).append('}');
+                }
+            }
+            String target = marker.length() > 0 ? marker.toString() : null;
             long stamp = CodePaths.stamp();
             long frames = SideEffects.sinkFrames(claim);
-            publishEach(claim, request, kind, 0, target, text, mask, spans, names, stamp, frames);
+            publishEach(claim, request, kind, POSITION_UNKNOWN, target, text, mask, spans, names, stamp, frames);
         } catch (Throwable ex) {
             ERRORS.increment();
         }
+    }
+
+    private static boolean bridgeSensitiveName(String name) {
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("password")
+                || lower.contains("passwd")
+                || lower.contains("secret")
+                || lower.contains("token")
+                || lower.contains("apikey")
+                || lower.contains("api-key")
+                || lower.contains("api_key")
+                || lower.contains("authorization")
+                || lower.contains("cookie")
+                || lower.contains("credential");
     }
 
     /** Whether {@code text}'s characters {@code start} to {@code end} are a number, as {@code 42}, {@code -33.8688}. */

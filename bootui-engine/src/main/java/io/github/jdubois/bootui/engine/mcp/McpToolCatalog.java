@@ -114,6 +114,7 @@ public final class McpToolCatalog {
                     ALL_STACKS),
             entry("pentest_scan", McpToolSchema.NONE, BootUiPanels.PENTESTING, true, ALL_STACKS),
             entry("get_pentest_report", McpToolSchema.NONE, BootUiPanels.PENTESTING, false, ALL_STACKS),
+            entry("get_pentest_surface", McpToolSchema.QUERY_LIMIT, BootUiPanels.PENTESTING, false, ALL_STACKS),
             entry("rest_api_scan", McpToolSchema.NONE, BootUiPanels.REST_API, true, ALL_STACKS),
             entry("get_rest_api_report", McpToolSchema.NONE, BootUiPanels.REST_API, false, ALL_STACKS),
             entry(
@@ -348,7 +349,8 @@ public final class McpToolCatalog {
             Map.entry("get_metrics", McpAgentViews.INVENTORY_DEFAULT_LIMIT),
             Map.entry("get_conditions", McpAgentViews.INVENTORY_DEFAULT_LIMIT),
             Map.entry("get_config", McpAgentViews.INVENTORY_DEFAULT_LIMIT),
-            Map.entry("get_threads", McpAgentViews.INVENTORY_DEFAULT_LIMIT));
+            Map.entry("get_threads", McpAgentViews.INVENTORY_DEFAULT_LIMIT),
+            Map.entry("get_pentest_surface", 50));
 
     /**
      * Tools whose operation reports measured phases through {@link

@@ -56,18 +56,8 @@ final class ReactiveSecuritySupport {
             String severityOverride,
             List<String> details) {
         if (context.violationCollector() != null && details != null && !details.isEmpty()) {
-            String identity = io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of(
-                    "v1", "scope=app", "rule=" + definition.id());
-            List<io.github.jdubois.bootui.engine.advisor.AdvisorViolation> violations = details.stream()
-                    .map(text -> io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(text, identity))
-                    .toList();
             context.violationCollector()
-                    .record(
-                            definition.id(),
-                            details.size(),
-                            violations,
-                            ReactiveSecuritySupport::detail,
-                            MAX_SAMPLE_VIOLATIONS);
+                    .record(definition.id(), details.size(), details, ReactiveSecuritySupport::detail);
         }
         return result(definition, VIOLATION, severityOverride, details.size(), samples(details));
     }

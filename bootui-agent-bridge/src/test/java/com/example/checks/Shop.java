@@ -52,6 +52,10 @@ public final class Shop {
         SecuritySinks.defaultFactory(factory);
     }
 
+    public static void xml(Object factory) {
+        SecuritySinks.xmlFactory(factory);
+    }
+
     public static void verifierThroughLibrary(Object verifier) {
         Digests.verifier(verifier);
     }

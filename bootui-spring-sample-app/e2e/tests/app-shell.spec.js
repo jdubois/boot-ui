@@ -437,11 +437,11 @@ test.describe('BootUI app shell', () => {
     await page.goto('/bootui/')
 
     const groups = [
-      {title: 'Advisors', count: 9},
+      {title: 'Advisors', count: 8},
       {title: 'Runtime', count: 10},
       {title: 'Configuration', count: 6},
       {title: 'Database', count: 9},
-      {title: 'Security', count: 2},
+      {title: 'Security', count: 3},
       {title: 'Services', count: 10},
       {title: 'Diagnostics', count: 5},
       {title: 'Instrumentation', count: 4},
@@ -462,7 +462,6 @@ test.describe('BootUI app shell', () => {
       'Hibernate',
       'Memory',
       'Security',
-      'Pentesting',
       'Dependencies'
     ])
 
@@ -479,10 +478,11 @@ test.describe('BootUI app shell', () => {
       'Liquibase'
     ])
 
-    await page.getByRole('button', {name: /Security\s+2/}).click()
+    await page.getByRole('button', {name: /Security\s+3/}).click()
     await expect(page.getByRole('group', {name: 'Security panels'}).locator('.bootui-nav-link__label')).toHaveText([
       'Spring Security',
-      'Security Logs'
+      'Security Logs',
+      'Pentesting'
     ])
 
     await page.getByRole('button', {name: /Services\s+10/}).click()

@@ -37,21 +37,27 @@ public final class QuarkusAgenticSecurityCollector {
             List<ExposedAiRoute> publicRoutes = new ArrayList<>();
             boolean hasAiRoutes = false;
             if (snap != null && snap.evidence() != null) {
+                List<io.github.jdubois.bootui.core.dto.MappingDto> candidates = new ArrayList<>();
                 for (QuarkusSecurityEndpoint ep : snap.evidence().endpoints()) {
                     if (ep.path() == null || isBootUiRoute(ep.path(), uiPath, apiPath)) {
                         continue;
                     }
-                    String kind = classifyAiRoute(ep.path());
-                    if (kind == null) {
-                        continue;
+                    if (classifyAiRoute(ep.path()) != null) {
+                        hasAiRoutes = true;
+                        candidates.add(new io.github.jdubois.bootui.core.dto.MappingDto(
+                                ep.method(), ep.path(), null, null, null));
                     }
-                    hasAiRoutes = true;
-                    boolean unauthenticated = ep.access() == QuarkusSecurityEndpoint.Access.PERMIT
-                            || (ep.access() == QuarkusSecurityEndpoint.Access.UNANNOTATED
-                                    && !snap.denyUnannotatedEndpoints()
-                                    && !snap.defaultRolesAllowed());
-                    if (unauthenticated) {
-                        publicRoutes.add(new ExposedAiRoute(ep.method(), ep.path(), kind));
+                }
+                if (!candidates.isEmpty()) {
+                    var authMap = io.github.jdubois.bootui.engine.quarkussecurity.QuarkusApiExposure.authentication(
+                            snap, candidates);
+                    for (var c : candidates) {
+                        var op = new io.github.jdubois.bootui.spi.RestApiExposureProvider.Operation(
+                                c.method(), c.pattern());
+                        if (authMap.get(op)
+                                == io.github.jdubois.bootui.spi.RestApiExposureProvider.Authentication.PUBLIC) {
+                            publicRoutes.add(new ExposedAiRoute(c.method(), c.pattern(), classifyAiRoute(c.pattern())));
+                        }
                     }
                 }
             }
@@ -66,7 +72,17 @@ public final class QuarkusAgenticSecurityCollector {
                 return AgenticSecurityObservation.notApplicable();
             }
             return new AgenticSecurityObservation(
-                    true, publicRoutes, List.of(), unboundedConfigs, List.of(), complete, false);
+                    true,
+                    publicRoutes,
+                    List.of(),
+                    unboundedConfigs,
+                    List.of(),
+                    complete,
+                    false,
+                    hasAiRoutes,
+                    false,
+                    langChain4j && complete,
+                    false);
         } catch (RuntimeException | LinkageError ex) {
             return new AgenticSecurityObservation(true, List.of(), List.of(), List.of(), List.of(), false, true);
         }

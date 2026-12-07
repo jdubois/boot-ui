@@ -354,6 +354,10 @@ user; BootUI's own panel and read-only gates still apply.
   Quarkus currently expose endpoint presence but not origin policy. Unknown policy limits coverage without an inferred
   pass or finding. No handshake is attempted; HTTP CORS is not handshake policy evidence. Review cookie-authenticated
   sockets for cross-site hijacking risk, without treating intentional public/token-authenticated sockets as vulnerabilities.
+  `security_scan` also evaluates passive OWASP agentic/MCP checks (`SEC-AI-001..004`) when AI/MCP surfaces are present
+  and passive OWASP Top 10:2025 configuration checks (`PT-*`, plus any wire findings already retained from `pentest_scan`).
+  Use `get_pentest_surface` (`bootui pentest surface`) for a read-only attack-surface map correlating routes, auth
+  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic.
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last

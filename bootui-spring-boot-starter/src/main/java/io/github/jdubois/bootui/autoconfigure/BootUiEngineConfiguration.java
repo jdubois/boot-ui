@@ -1043,6 +1043,23 @@ public class BootUiEngineConfiguration {
     @Bean
     @Lazy
     @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService bootUiPentestSurfaceService(
+            ApplicationContext applicationContext, BootUiProperties properties) {
+        var mappings = applicationContext.getBeanProvider(io.github.jdubois.bootui.spi.MappingProvider.class);
+        var exposure = new io.github.jdubois.bootui.autoconfigure.restapi.SpringApiExposureProvider(
+                applicationContext instanceof org.springframework.context.ConfigurableApplicationContext cfg
+                        ? cfg.getBeanFactory()
+                        : null);
+        var model = applicationContext.getBeanProvider(io.github.jdubois.bootui.engine.model.RuntimeModelService.class);
+        var agentic = new io.github.jdubois.bootui.autoconfigure.security.SpringAgenticSecurityCollector(
+                applicationContext, properties);
+        return new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
+                mappings::getIfAvailable, () -> exposure, model::getIfAvailable, agentic::collect);
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
     HeapDumpService bootUiHeapDumpService(BootUiProperties properties) {
         BootUiProperties.HeapDump heapDump = properties.getHeapDump();
         HeapDumpSettings settings = new HeapDumpSettings(

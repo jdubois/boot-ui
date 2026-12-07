@@ -4234,7 +4234,6 @@ collapsible:
   - Hibernate.
   - Memory.
   - Security.
-  - Pentesting.
   - Dependencies.
 - Runtime:
   - Health.
@@ -4267,6 +4266,7 @@ collapsible:
 - Security:
   - Spring Security.
   - Security Logs.
+  - Pentesting.
 - Services:
   - Scheduled Tasks.
   - REST Client.

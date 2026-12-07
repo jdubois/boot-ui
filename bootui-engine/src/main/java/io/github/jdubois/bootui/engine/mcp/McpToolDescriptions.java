@@ -315,8 +315,14 @@ public final class McpToolDescriptions {
                             + "WebSocket wildcard origins; local-analyzer-only advice does not assess runtime security."),
             Map.entry(
                     "get_pentest_report",
-                    "Return the last completed Pentesting advisor report without sending any HTTP probes. Use this "
+                    "Return the last completed Pentesting report without sending any HTTP probes. Use this "
                             + "cached evidence before deciding whether an active pentest_scan is necessary."),
+            Map.entry(
+                    "get_pentest_surface",
+                    "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication "
+                            + "posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, "
+                            + "and unexercised routes) with optional query filtering and bounded limit. Performs no "
+                            + "network calls or mutations."),
             Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "

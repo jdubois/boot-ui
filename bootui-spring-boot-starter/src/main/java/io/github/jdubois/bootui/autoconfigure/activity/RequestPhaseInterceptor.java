@@ -51,6 +51,7 @@ public final class RequestPhaseInterceptor implements HandlerInterceptor {
             if (correlation.bootUi() || correlation.requestId() == null) {
                 return;
             }
+            request.setAttribute(RequestCorrelationFilter.REQUEST_VALUES_ATTRIBUTE, Boolean.TRUE);
             AgentRequestValues.Values values = new AgentRequestValues.Values()
                     .addSingle((Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE))
                     .addQuery(request.getQueryString());

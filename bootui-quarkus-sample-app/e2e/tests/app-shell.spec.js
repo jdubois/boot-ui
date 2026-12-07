@@ -176,7 +176,6 @@ test.describe('BootUI app shell (Quarkus)', () => {
       'Hibernate',
       'Memory',
       'Security',
-      'Pentesting',
       'Dependencies'
     ])
   })

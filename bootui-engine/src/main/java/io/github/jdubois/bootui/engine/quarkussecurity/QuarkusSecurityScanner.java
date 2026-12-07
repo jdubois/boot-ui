@@ -52,6 +52,7 @@ public final class QuarkusSecurityScanner {
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
     private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
             io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
+    private Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> hygieneScan = null;
 
     public void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
@@ -62,13 +63,16 @@ public final class QuarkusSecurityScanner {
         this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
     }
 
+    public void setPentestingHygieneSupplier(Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> supplier) {
+        this.hygieneScan = supplier;
+    }
+
     private final SingleFlightAction singleFlight = new SingleFlightAction();
     /** The synthetic id of an analysisErrors entry when the observation itself failed. */
     static final String ANALYSIS_RULE_ID = "QS-ANALYSIS";
 
-    private final AdvisorScanState<SecurityReport> state = new AdvisorScanState<>(
-                    SecurityReport::withViolationDetails, QuarkusSecurityScanner::ruleCatalog)
-            .trackingChanges();
+    private final AdvisorScanState<SecurityReport> state =
+            new AdvisorScanState<>(SecurityReport::withViolationDetails, QuarkusSecurityScanner::ruleCatalog);
 
     private QuarkusSecurityScanner(
             Supplier<QuarkusSecuritySnapshot> snapshotSupplier, Clock clock, Supplier<Path> projectRootSupplier) {
@@ -100,9 +104,11 @@ public final class QuarkusSecurityScanner {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
             SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
+            SecurityReport withAi = io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                    withWs, agenticSecurity, collector);
             return state.publish(
-                    io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
-                            withWs, agenticSecurity, collector),
+                    io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
+                            withAi, hygieneScan, collector),
                     collector);
         });
     }
@@ -251,6 +257,7 @@ public final class QuarkusSecurityScanner {
         catalog.add(StaticSecurityAnalysisDetector.RULE_ID);
         catalog.add(WebSocketOriginRule.ID);
         catalog.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
+        catalog.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
         return catalog;
     }
 

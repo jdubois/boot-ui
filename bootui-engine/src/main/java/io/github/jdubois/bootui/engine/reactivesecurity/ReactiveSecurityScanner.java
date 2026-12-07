@@ -62,6 +62,7 @@ public final class ReactiveSecurityScanner {
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
     private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
             io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
+    private Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> hygieneScan = null;
 
     public void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
@@ -72,10 +73,13 @@ public final class ReactiveSecurityScanner {
         this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
     }
 
+    public void setPentestingHygieneSupplier(Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> supplier) {
+        this.hygieneScan = supplier;
+    }
+
     private final SingleFlightAction singleFlight = new SingleFlightAction();
-    private final AdvisorScanState<SecurityReport> state = new AdvisorScanState<>(
-                    SecurityReport::withViolationDetails, ReactiveSecurityScanner::ruleCatalog)
-            .trackingChanges();
+    private final AdvisorScanState<SecurityReport> state =
+            new AdvisorScanState<>(SecurityReport::withViolationDetails, ReactiveSecurityScanner::ruleCatalog);
 
     private ReactiveSecurityScanner(
             Supplier<ReactiveSecurityObservation> observationSupplier,
@@ -121,9 +125,11 @@ public final class ReactiveSecurityScanner {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
             SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
+            SecurityReport withAi = io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                    withWs, agenticSecurity, collector);
             return state.publish(
-                    io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
-                            withWs, agenticSecurity, collector),
+                    io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
+                            withAi, hygieneScan, collector),
                     collector);
         });
     }
@@ -255,6 +261,7 @@ public final class ReactiveSecurityScanner {
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
         ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
+        ids.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
         return List.copyOf(ids);
     }
 

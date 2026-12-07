@@ -100,10 +100,10 @@ public class QuarkusRequestPhaseFilter implements ContainerRequestFilter, Contai
                     .addAll(uri.getPathParameters())
                     .addAll(uri.getQueryParameters())
                     .addSafeCustomHeaders(request.getHeaders());
+            routing.addEndHandler(ended -> AgentRequestValues.end(requestId));
             if (values.isEmpty()) {
                 return;
             }
-            routing.addEndHandler(ended -> AgentRequestValues.end(requestId));
             AgentRequestValues.begin(requestId, values);
             HttpServerResponse response = routing.response();
             if (response != null && (response.ended() || response.closed())) {
