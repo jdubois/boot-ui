@@ -5,7 +5,8 @@ This page installs BootUI in a Spring Boot Spring MVC application. On WebFlux, t
 the same console and the same JSON contract.
 
 The Quarkus guide separates the generations' coordinates and Java minimums. Choose the adapter for your application's
-major version rather than substituting one Quarkus extension for another.
+major version rather than substituting one Quarkus extension for another. **Unreleased:** Quarkus 4 support was added
+after the latest release, which supports Quarkus 3 only.
 
 ## Prerequisites
 
@@ -94,12 +95,6 @@ In `application.yml`, `ON`, `OFF`, `yes`, `no`, `true`, and `false` are booleans
 ## Open the console
 
 BootUI is now available at <http://localhost:8080/bootui>.
-
-::: tip Unreleased source preview
-The Home guides, compact findings, copy previews and startup diagnostic below are unreleased. The published
-dependency above does not include them.
-[Build from source](https://github.com/jdubois/boot-ui/blob/main/CONTRIBUTING.md#build) to preview these changes.
-:::
 
 The [Home guides](features/README.md#home) help you choose a panel: understand the app, follow its behavior, or review
 the code. To start an assessment, follow **Review the code**, open an available advisor and choose its run action

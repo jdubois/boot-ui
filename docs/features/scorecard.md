@@ -7,6 +7,8 @@ application's homepage, and its centrepiece is an on-demand findings and coverag
 and the former `#/overview` route redirects there. Its panel id stays `overview`, so `bootui.panels.overview.enabled`
 still controls it.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 Nothing is scanned on load. The Scorecard reads the existing cached reports on first navigation and when you return from
 another panel, including scans started in an advisor panel or by a local agent. Those GET requests never start a scan,
 a probe, or an external query. Before any scan has run, the summary reports how many visible advisors have been
@@ -58,6 +60,9 @@ at 100:
 | Info     | 0       |
 
 Limited coverage never changes those penalties, even at 100.
+
+> **Unreleased change:** the Dependencies advisor was renamed; the latest release labels its card and
+> panel **Vulnerabilities**.
 
 A card shows its scan status as a badge — `Not scanned yet`, `Scan complete`, `Incomplete`, `Scan failed`, or
 `Scan disabled` — and, next to it, how the report was assessed:

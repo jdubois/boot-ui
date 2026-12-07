@@ -8,7 +8,7 @@
 
 ## Add BootUI to GitHub Actions <span id="quick-start-github-actions"></span>
 
-On a Linux runner, include BootUI in the started build for [Spring Boot](SETUP.md) or [Quarkus](setup/quarkus.md) ([2.4.0 profile setup](ci/reference.md#maven-and-gradle-profiles)),
+On a Linux runner, include BootUI in the started build for [Spring Boot](SETUP.md) or [Quarkus](setup/quarkus.md) ([Maven profile setup](ci/reference.md#maven-and-gradle-profiles)),
 then add this step after your usual checkout and Java setup:
 
 <!-- bootui-ci:source:snippets/action.yml.template:start -->
@@ -91,7 +91,8 @@ The Action detects these long-lived commands:
 | Gradle + Spring Boot | `./gradlew --no-daemon bootRun` |
 | Gradle + Quarkus | `./gradlew --no-daemon quarkusDev` |
 
-In 2.4.0, Maven projects with a `bootui-ci` profile get `-Pbootui-ci` automatically; [other profiles need an explicit command](ci/reference.md#maven-and-gradle-profiles).
+Maven projects get `-Pbootui-ci` when that profile declares BootUI, or a single unambiguous profile containing the
+BootUI dependency; [ambiguous profiles need an explicit command](ci/reference.md#maven-and-gradle-profiles).
 
 `spring-boot:run` or `quarkus:dev` **starts the app and keeps it running**. `mvn verify` **builds and tests, then
 exits**. Most advisors do not need `verify`, so the Action does not run it by default. Add `test-command` only when

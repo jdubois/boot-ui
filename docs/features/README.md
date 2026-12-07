@@ -3,9 +3,12 @@
 These groups match the console's own menu. Pick one to read its panels in detail, or use the search box to jump
 straight to a panel by name.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 Quarkus generations share these panel and client contracts but have different extension coordinates and Java minimums.
 See [Framework support](../FRAMEWORK-SUPPORT.md) for availability and the [Quarkus execution boundaries](../QUARKUS-SUPPORT.md#quarkus-4);
-JVM availability does not imply native availability.
+JVM availability does not imply native availability. **Unreleased:** Quarkus 4 support was added after the latest release,
+which supports Quarkus 3 only.
 
 Use **Help improve BootUI** at the bottom of the sidebar to open the user survey or contribute on GitHub.
 The popover stays closed until opened, works in the collapsed sidebar and mobile navigation, and opens both
@@ -24,9 +27,9 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 | [Instrumentation](./java-agent.md) | Java Agent · Code Paths · Code Inventory · Side Effects | Did my change run? Where does the handler's time go? What did my route start? |
 | [Developer tools](./developer-tools.md) | MCP Server · Command Line · Spring DevTools · Dev Services · Copilot · Claude Code · GitHub | What is my toolchain doing locally? |
 
-## Home
+**Unreleased change:** the Dependencies advisor is named **Vulnerabilities** in the latest release.
 
-The Home guide below is an **unreleased source preview**; see [setup](../SETUP.md#open-the-console).
+## Home
 
 ![BootUI Home offers three diagnostic guides and help from a coding agent](../images/bootui-home.webp)
 

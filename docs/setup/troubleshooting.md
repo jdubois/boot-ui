@@ -1,8 +1,5 @@
 # Troubleshooting
 
-Home guides, compact findings/copy previews, GitHub Connect/Stop and the inactive-install diagnostic below describe
-the **unreleased source preview**, not the published dependency. See [setup](../SETUP.md#open-the-console).
-
 | Symptom | Check |
 | ------- | ----- |
 | `/bootui` returns 404 | For an ordinary inactive Spring AUTO install, look for the startup activation diagnostic. Activate `dev` or `local`, add DevTools, or set `bootui.enabled=ON` for local development, then open the configured `bootui.path`. YAML `bootui.enabled: ON` is valid. Explicit OFF and disabled profiles log only at DEBUG. |

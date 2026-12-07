@@ -10,6 +10,8 @@ This page covers installing the agent [skill](#install-the-bootui-agent-skill), 
 that and the [CLI](CLI.md), a worked example that fixes Hibernate findings, and how BootUI pairs with
 [Coffilot](https://www.julien-dubois.com/coffilot/).
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 ## Why use BootUI from an agent
 
 An agent reading your source code can only guess at runtime behavior. BootUI gives it machine-readable context from
@@ -39,6 +41,9 @@ reflects a dismissal or restoration without rescanning, and scan evidence and co
 Both surfaces give the agent identical data: the same registry, the same panel policy, the same masked, bounded DTOs.
 The CLI can neither offer a diagnostic the MCP server lacks nor miss one it has, because its command table is generated
 from the tool registry at build time.
+
+> **Unreleased:** added after the latest release; the Quarkus 4 adapter is not published, and the latest release supports
+> Quarkus 3 only.
 
 Quarkus 3 and Quarkus 4 select different extension coordinates but retain the `quarkus` discriminator and the same
 BootUI tool/DTO contract. Check [generation-specific setup and release availability](setup/quarkus.md) before
@@ -332,6 +337,9 @@ comes from, the words a `query` understands, one example, and the `default` a ca
 compacted tool's short page, otherwise `bootui.mcp.max-results`). The hints help an agent host decide when to ask the
 user; BootUI's own panel and read-only gates still apply.
 
+> **Unreleased change:** the Vulnerabilities advisor was renamed Dependencies after the latest release, which still calls it
+> Vulnerabilities. Its `vulnerabilities_*` tool names and `bootui vulnerabilities` commands are unchanged.
+
 - **Advisor scans (actions):** `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
   `memory_scan`, `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and
   `vulnerabilities_scan` (the Dependencies advisor's explicit vulnerability lookup). Each runs the same scan as the
@@ -349,37 +357,41 @@ user; BootUI's own panel and read-only gates still apply.
   `security_scan` also checks local project configuration for declared SpotBugs/FindSecBugs, Semgrep, SonarQube, and
   CodeQL setup. It never runs those tools; a local-analyzer-only result does not assess runtime security. The check runs only
   on explicit scans and stays silent when no build file exists.
-  The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket origin wildcard once per endpoint,
-  even without Spring Security or a build file. MVC supports native handler/STOMP/SockJS declarations; WebFlux and
-  Quarkus currently expose endpoint presence but not origin policy. Unknown policy limits coverage without an inferred
-  pass or finding. No handshake is attempted; HTTP CORS is not handshake policy evidence. Review cookie-authenticated
-  sockets for cross-site hijacking risk, without treating intentional public/token-authenticated sockets as vulnerabilities.
+  **Unreleased:** added after the latest release. The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket
+  origin wildcard once per endpoint, even without Spring Security or a build file. MVC supports native
+  handler/STOMP/SockJS declarations; WebFlux and Quarkus currently expose endpoint presence but not origin policy.
+  Unknown policy limits coverage without an inferred pass or finding. No handshake is attempted; HTTP CORS is not
+  handshake policy evidence. Review cookie-authenticated sockets for cross-site hijacking risk, without treating
+  intentional public/token-authenticated sockets as vulnerabilities.
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
   completed report without starting another scan. The Dependencies advisor's cached report remains
-  `get_vulnerabilities_report`. The REST API report includes the bounded `exposure` inventory from
-  the last `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are
-  build-time declarations rather than a complete live inventory. With the BootUI agent, the vulnerabilities report's `runtimeReach`
-  says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
-  never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
-  ([Runtime reach](features/advisors.md#runtime-reach)).
-  Each advisory's `triage` exposes the developer's decision, VEX state, and optional justification, as stored
-  in the project's CycloneDX VEX file. Accepted risk is distinct from a fix, confirmed remains counted, and a legacy dismissal has no inferred VEX
+  `get_vulnerabilities_report`.
+  **Unreleased:** added after the latest release. The REST API report includes the bounded `exposure` inventory from the last
+  `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are build-time
+  declarations rather than a complete live inventory.
+  With the BootUI agent, the vulnerabilities report's `runtimeReach` says whether each dependency's classes, or a class
+  its advisory names, loaded in this JVM; it is read when answered, never changes a severity, and `NOT_LOADED` means not
+  loaded yet, not unreachable ([Runtime reach](features/advisors.md#runtime-reach)).
+  **Unreleased:** added; the latest release reports only a `dismissed` flag. Each advisory's `triage`
+  exposes the developer's decision, VEX state, and optional justification, as stored in the project's CycloneDX VEX
+  file. Accepted risk is distinct from a fix, confirmed remains counted, and a legacy dismissal has no inferred VEX
   state. Triage changes are UI/REST actions, not MCP or CLI mutations
   ([Vulnerability triage](features/advisors.md#dismissing-a-vulnerability)).
-  Each dependency's `license` contains locally observed licence entries and an `incomplete` flag. The compact view
-  retains one entry, prioritizing query matches, with a value of at most 40 characters. Its source distinguishes embedded
-  evidence from a coordinate-matched POM alongside a runtime JAR; neither verifies the JAR's contents. It omits SPDX IDs
-  over 40 characters and marks truncation incomplete; query can match the value, SPDX ID, or category. Empty entries are
-  unknown, not a licence clearance. These categories never change vulnerability scoring.
+  **Unreleased:** added after the latest release. Each dependency's `license` contains locally observed licence entries and an
+  `incomplete` flag. The compact view retains one entry, prioritizing query matches, with a value of at most 40
+  characters. Its source distinguishes embedded evidence from a coordinate-matched POM alongside a runtime JAR; neither
+  verifies the JAR's contents. It omits SPDX IDs over 40 characters and marks truncation incomplete; query can match the
+  value, SPDX ID, or category. Empty entries are unknown, not a licence clearance. These categories never change
+  vulnerability scoring.
   Dependency `assessment.unassessedAdvisoryIds` is a bounded preview of query-only candidates whose details were not
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;
   compact scan summaries count their associations separately as `unassessedAdvisoryCandidates`.
-  Report pages keep at most two candidate IDs per dependency, query matches first, without changing its original
-  candidate count or the full REST report's up-to-100-ID preview. Exact dependency queries keep this ID bound; query
-  a retained candidate ID to bring it into the preview.
+  **Unreleased change:** report pages keep at most two candidate IDs per dependency (the latest release keeps three), query
+  matches first, without changing its original candidate count or the full REST report's up-to-100-ID preview. Exact
+  dependency queries keep this ID bound; query a retained candidate ID to bring it into the preview.
   The existing `advisories` object adds whole-report `unassessedCandidates` (before filtering/paging) and page-row
   `candidateIdsListed`/`candidateIdsOmitted`; the totals describe candidates, not interpreted findings.
 - **Cached per-rule violations (reads):** `get_architecture_rule_violations`, `get_hibernate_rule_violations`,
@@ -936,7 +948,7 @@ They carry the `page` envelope above (Live Activity uses `pageInfo`):
 | `get_startup_timeline` (`bootui startup`) | 25 slowest steps; a parent includes its children | Step name or tag value, such as a bean name |
 | `get_log_tail` (`bootui logs tail`) | 50 newest lines | Level, logger, thread, or message |
 | `get_copilot_sessions`, `get_claude_code_sessions` | 10 sessions; the first read after startup parses the newest session files and can take seconds on a large session directory | Id, model, working directory, status, or last activity |
-| `get_vulnerabilities_report` (`bootui vulnerabilities report`) | 10 dependencies, vulnerable first, each with at most 5 advisories without details and 1 licence entry | Coordinates, severity, licence value/ID/category, or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
+| `get_vulnerabilities_report` (`bootui vulnerabilities report`) | **Unreleased change.** 10 dependencies, vulnerable first, each with at most 5 advisories without details and 1 licence entry (the latest release has no licence entry) | **Unreleased change.** Coordinates, severity, licence value/ID/category (the latest release does not match licences), or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
 | `get_live_activity` (`bootui activity`) | 25 newest entries | Type, severity, text, plus durable `namespace:`, `application:`, `run:`, `instance:`, and `route:` qualifiers |
 | `get_config`, `get_beans`, `get_metrics`, `get_conditions`, `get_threads` | 25 rows | As before; `get_conditions` pages positive then negative matches and also narrows `unconditionalClasses` and `exclusions` |
 | `get_thread_snapshots`, `get_thread_analysis`, `get_thread_observation` | bounded by configured `max-results` and engine limits | Passive retained evidence; explicit expired IDs never acquire or silently fall back |
@@ -1102,9 +1114,10 @@ advisory whole. The PostgreSQL and MySQL reports cap each section's rows and fla
 The MCP server inherits BootUI's full safety posture, so handing it to an agent stays safe by construction:
 
 - It is only ever live while BootUI itself is active. On Quarkus it is **absent from packaged JVM production builds**,
-  with no JVM activation override. Quarkus 3 native binaries also exclude it; Quarkus 4 native binaries serve it only
-  through the explicit [local native console](QUARKUS-SUPPORT.md#local-native-console) opt-in. On Spring the `prod` and `production` profiles disable BootUI, and only an explicit
-  `bootui.enabled=ON` overrides that.
+  with no JVM activation override. Quarkus 3 native binaries also exclude it. **Unreleased:** in the unpublished
+  Quarkus 4 adapter, native binaries serve it only through the explicit
+  [local native console](QUARKUS-SUPPORT.md#local-native-console) opt-in. On Spring the `prod` and `production`
+  profiles disable BootUI, and only an explicit `bootui.enabled=ON` overrides that.
 - Read tools require the backing panel to be enabled; all action tools are additionally refused when the panel is
   read-only or `bootui.read-only=true`, returning a clear tool error instead of running.
 - Values pass through the same secret masking and `bootui.expose-values` mode as the REST API, and paginated reads are

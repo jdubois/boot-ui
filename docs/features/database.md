@@ -3,6 +3,8 @@
 These panels read the database your application is already connected to. The rule-based scans live in the
 [Database and Hibernate advisors](advisors.md).
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 ## Database Connection Pools
 
 ![BootUI Database Connection Pools panel](../images/bootui-database-connection-pools.webp)
@@ -404,10 +406,10 @@ call-site capture, buffer size, the slow-query and N+1 thresholds, and truncatio
 carries no data, so masking and exposure rules still apply through the regular endpoint.
 
 ::: tip Spring Boot native SQL tracing
-The Spring Boot adapter registers the tracing proxies as native-image proxy metadata, so SQL Trace works in its native executable. If a
-proxy cannot be created, the `DataSource` is left untraced rather than breaking startup.
-This is not Quarkus native evidence. Quarkus 4's opt-in local native console has its own
-[SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
+The Spring Boot adapter registers the tracing proxies as native-image proxy metadata, so SQL Trace works in its native
+executable. If a proxy cannot be created, the `DataSource` is left untraced rather than breaking startup.
+This is not Quarkus native evidence. **Unreleased:** the unpublished Quarkus 4 adapter's opt-in local native console
+has its own [SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-console); it is not in the latest release.
 :::
 
 ::: details On Quarkus: JDBC executions and ORM preparations
@@ -471,7 +473,7 @@ physical ownership. The journal's historical root label `REQUIRED` means the sam
 neither proves what propagation was declared. Reactive and JTA capture do not infer a thread-bound parent hierarchy. Native nested work without a verified savepoint
 has `UNKNOWN` ownership rather than being presented as an independent commit or a savepoint.
 Released servers through 2.3.0 can still return the former `PARTICIPATING` label incorrectly for an independent
-physical child. This correction is not included in those releases.
+physical child. BootUI 2.4.0 and later include this correction.
 
 When the opt-in MCP Server is enabled on Spring MVC or WebFlux, `get_transactions` exposes the same bounded report.
 The CLI's `bootui tx list --json` preserves these values as returned by the server.

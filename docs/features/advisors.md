@@ -8,9 +8,9 @@ A usable assessment shows the same 0–100 **Known-findings score** in its own p
 weighted finding penalty. That number summarizes retained penalties. It is not a measure of application health or
 safety.
 
-### Find and share a rule
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
 
-This workflow is an **unreleased source preview**; see [setup](../SETUP.md#open-the-console).
+### Find and share a rule
 
 Architecture, REST API, Spring (Quarkus on Quarkus), Hibernate, Database, Memory, and Security use compact rule rows.
 Search rule metadata and cached sample text, or filter by severity. Match counts distinguish rules from violations:
@@ -335,7 +335,7 @@ See [Architecture checks](../ARCHITECTURE-CHECKS.md), [REST API checks](../REST-
 
 ![BootUI Architecture panel](../images/bootui-architecture.webp)
 
-_Source preview with illustrative sample data._
+_Illustrative sample data._
 
 The Architecture panel runs a curated, zero-config [ArchUnit](https://www.archunit.org/) ruleset against the host
 application's own compiled classes. It evaluates package cycles, general coding practices, and Spring stereotype and
@@ -375,10 +375,15 @@ parameters, return types, validation, declared throws) and evaluates 53 active r
 routing, naming, status codes, validation, DTO contracts, pagination, versioning, and error handling (15 retired IDs
 remain reserved). Detailed security assessment belongs to the Security panel.
 
+> **Unreleased change:** three rules were added and the 15 retired IDs left scan evaluation after the latest release;
+> The latest release evaluates 65 stable rule definitions, of which 50 can emit a finding.
+
 The scan runs on demand and caches its last report; the list shows only flagged rules. See
 [REST API checks](../REST-API-CHECKS.md) for the full catalogue.
 
 ### API exposure inventory
+
+> **Unreleased:** added after the latest release.
 
 The same explicit scan shows application methods and paths alongside available OpenAPI and authentication evidence.
 It highlights undocumented operations and state-changing operations that appear not to require authentication, without
@@ -557,6 +562,9 @@ session sees them.
 - A pool with pooling or connection validation disabled (`DB-POOL-006`, consolidating Quarkus Agroal and Spring HikariCP checks).
 - Quarkus datasource transaction-requirement review in production (`DB-POOL-007`).
 
+> **Unreleased change:** `DB-POOL-006` and `DB-POOL-007` were added; the latest release has four
+> pool rules and reports disabled Agroal pooling or validation as the Quarkus advisor's `QA-DB-002`.
+
 A pool that cannot be attributed, another pool library, or a server value that could not be read leaves the rule
 `SKIPPED` with the reason. See [DATABASE-ADVISOR-CHECKS.md](../DATABASE-ADVISOR-CHECKS.md#connection-pool).
 :::
@@ -573,6 +581,9 @@ and can be dismissed.
 - MySQL: `performance_schema` off (skipped on MariaDB).
 - MySQL and MariaDB: session `sql_mode` lacks both `STRICT_TRANS_TABLES` and `STRICT_ALL_TABLES`.
 - Upstream end-of-life major server versions (`DB-SERVER-009`).
+
+> **Unreleased change:** `DB-SERVER-009`, its Oracle version check, and the PostgreSQL 17+ `transaction_timeout`
+> handling were added; the latest release has six server rules.
 
 A setting the server did not report, one this version lacks, or a read that failed leaves the rule `SKIPPED` with the
 reason. Capacity-tuning values such as `shared_buffers` are deliberately not judged. See
@@ -621,6 +632,9 @@ findings, and the report's `diagnostics` (**Scan diagnostics** in the panel) nam
 rule. A finding whose rule was only partly evaluated carries a `coverageNote`. An empty findings list is not proof that
 every mapping or query was verified.
 
+> **Unreleased change:** HIB-CONFIG-022 and HIB-MAP-028 were added; the latest release has 78 active
+> rules on both Spring and Quarkus.
+
 HIB-QUERY-007 excludes only [narrowly proven static bulk statements](../HIBERNATE-CHECKS.md#hib-query-007-queries-should-not-join-fetch-more-than-one-collection)
 from its fetch-query obligations. Unsupported applicable queries remain incomplete; other rules still inspect bulk
 queries where relevant. Removing the last genuine gap can make existing findings eligible for unchanged strict CI gates.
@@ -666,6 +680,9 @@ precedence. Quarkus 4 removes that key and `quarkus.hibernate-orm.log.bind-param
 an effective fallback. Quarkus/Jakarta `create` is create-only, while Hibernate `hbm2ddl.auto=create` is destructive;
 the advisor preserves that difference.
 
+> **Unreleased:** the Quarkus 4 statements in the footnote above and the paragraph below apply to the unpublished
+> Quarkus 4 adapter, which is not part of the latest release.
+
 The Quarkus 4 source adapter uses the actual ORM 8 / Persistence 4 candidate metadata. Unit-specific to-one defaults
 and direct/repeated Jakarta fetch overrides are resolved only with verified metadata; missing defaults leave incomplete
 evidence. HIB-MAP-027's old `@GenericGenerator` deprecation advice is not applicable on ORM 8, not a conclusive pass.
@@ -685,6 +702,8 @@ thread deadlocks, and collection bloat. It complements the Live Memory and Threa
 expose. The scan is on demand and caches the last report. See [MEMORY-CHECKS.md](../MEMORY-CHECKS.md). The shared
 [Free BootUI memory](runtime.md#free-bootui-memory) header action drops BootUI's own buffers and requests a GC before
 you re-run the checks.
+
+> **Unreleased change:** MEM-GC-010 was added; the latest release has 31 active rules.
 
 External stop-the-world `System.gc()` findings cover only events ending since the previous successful scan boundary
 (since the listener started on the first scan), not lifetime activity. Rescanning without new events clears that
@@ -713,6 +732,10 @@ also remains available without Spring Security for bounded local static-analyzer
 WebSocket origins; static-analyzer advice alone is not a runtime security assessment. Unsupported evidence stays incomplete rather than becoming a
 verdict. See [SECURITY-CHECKS.md](../SECURITY-CHECKS.md).
 
+> **Unreleased change:** the `SEC-WS-001` WebSocket origin review was added; the latest release
+> evaluates a 51-rule servlet catalogue and, without Spring Security, reports only the static-analyzer configuration
+> check.
+
 The servlet missing-HTTP-authorization and blanket-`permitAll` findings remain visible at **MEDIUM** when metadata marked
 known for inspected beans shows at least one observed used method-annotation family and matching activation for every
 used family; otherwise they stay **HIGH**. MEDIUM calls for annotation, proxy and invocation coverage review, not a claim
@@ -739,6 +762,9 @@ not origin policy, so present endpoints limit coverage without a finding or infe
 need cross-site hijacking review; public or appropriately token-authenticated sockets may intentionally use broad origins.
 No handshake or HTTP CORS inference is performed. Cached reads do not recollect evidence.
 
+> **Unreleased change:** seven `SEC-RXF-*` rules and the `SEC-WS-001` review were added after the latest release;
+> The latest release evaluates a 32-rule `SEC-RXF-*` catalogue and has no WebSocket origin review on any stack.
+
 ::: details On Quarkus
 
 ![BootUI Security panel — Quarkus Security](../images/bootui-quarkus-security.webp)
@@ -749,6 +775,10 @@ forwarded-header proxy trust, CORS (including the wildcard-origin-with-credentia
 `@RolesAllowed`, `@PermissionsAllowed`, and `@AuthorizationPolicy`. The shared static analyzer configuration check
 also runs on explicit scans. The UI relabels metrics ("Permission policies" in place of "Filter chains"). See
 [QUARKUS-CHECKS.md](../QUARKUS-CHECKS.md).
+
+> **Unreleased change:** QS-OIDC-007 was added; the latest release runs a 48-rule ruleset.
+
+> **Unreleased:** the next paragraph applies to the unpublished Quarkus 4 adapter, which is not part of the latest release.
 
 The Quarkus 4 adapter ignores removed OIDC/OIDC-client `tls.verification` declarations and the old
 `quarkus.http.cors` enable alias. Only supported current settings establish effective TLS/CORS observations;
@@ -773,6 +803,9 @@ The panel shows **Findings by severity**. Failed or bounded-away evidence produc
 [PENTEST-CHECKS.md](../PENTEST-CHECKS.md). Pentesting supports the shared [dismiss/restore workflow](#dismissing-findings)
 by exact `PT-*` ID; dismissal does not dismiss an equivalent Security advisor finding.
 
+> **Unreleased change:** nine duplicate `PT-*` checks were retired after the latest release in favor of Security advisor
+> rules; the latest release runs 70 active checks.
+
 ::: details Per-stack coverage
 
 - **Spring MVC** is the complete reference collector.
@@ -785,6 +818,10 @@ Unsupported checks never become a false clean result.
 :::
 
 ## Dependencies
+
+> **Unreleased change:** renamed; the latest release names this advisor **Vulnerabilities**, at
+> `/#/vulnerabilities` with the `vu` shortcut. Its REST endpoint, MCP tools, and `bootui.vulnerabilities.*` settings
+> keep their names.
 
 ![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)
 
@@ -804,6 +841,8 @@ with at most 5 advisories without details; an exact `group:artifact` query lists
 an exact advisory id or alias returns that advisory whole.
 
 ### Dependency licences
+
+> **Unreleased:** added after the latest release.
 
 The **Licence evidence** summary, category filter, and table column use local metadata without starting a scan.
 Spring reads licence declarations from the embedded CycloneDX SBOM first, then an unambiguous runtime JAR's embedded
@@ -831,6 +870,9 @@ number as CVSS. CVSS `0.0` is `NONE`. An advisory with neither a parseable score
 as `UNKNOWN`. A malicious-package advisory (OSV `MAL-` ID) is always `CRITICAL`:
 removing the dependency, not upgrading it, remediates it, and both its summary and details lead with that removal
 guidance alongside a dedicated badge in the UI.
+
+> **Unreleased change:** `cvssVersion` and its CVSS version badge were added; the latest release does not
+> report which vector version was selected.
 
 ::: details How a CVSS score is selected and parsed
 
@@ -891,6 +933,10 @@ means no target was established, not that the dependency is safe or that no upst
 evidence, not guarantees of publication or compatibility; BootUI does not install them.
 
 ### Dismissing a vulnerability
+
+> **Unreleased change:** VEX triage, alias-grouped counts, and the `bootui-vex.cdx.json` file were added after
+> The latest release; the latest release offers only **Dismiss**, keyed by `<vulnerability id>::<package name>`, which dims the
+> row and leaves the vulnerable counts, and **Restore** to undo it.
 
 ![BootUI vulnerability triage editor](../images/bootui-vulnerabilities-triage.webp)
 
@@ -1032,3 +1078,6 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
 - **Evidence is bounded, not exhaustive.** Advisory occurrences linked through OSV `aliases` are clustered once per
   dependency for counts and scoring (without merging supply-chain `upstream` records), while unaliased advisories remain
   distinct. Browser version sorting is lexical for same-package rows.
+
+  > **Unreleased change:** alias clustering was added after the latest release; in the latest release, distinct advisory IDs
+  > can count the same CVE more than once.

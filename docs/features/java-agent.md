@@ -4,6 +4,8 @@ The Java Agent panel shows whether the optional BootUI `-javaagent` is attached 
 application has claimed it, and how to attach it when it is missing. Its sensor switches are available on Spring MVC,
 Spring WebFlux, and Quarkus.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 The panel opens the sidebar's **Instrumentation** group, the setup and status entry point for the panels that read the
 agent's sensors: [Code Paths](#code-paths), [Code Inventory](#code-inventory), and [Side Effects](#side-effects).
 Without the agent those three stay in the group, dimmed, with the reason they are unavailable.
@@ -130,7 +132,8 @@ otherwise to `dev`. DevTools restarts and Quarkus live reloads replace the same 
   `code-paths`, and `caught-exceptions` sensors and the `blocking` sensor's call-site rewriting, so classes loading
   after the claim are instrumented from their first call. Adding packages or bean classes once the Spring context
   started waits the same way. The other sensors finish installing in the background; a DevTools restart finds them
-  installed.
+  installed. **Unreleased change:** the bounded wait was added; the latest release returns from the claim
+  without waiting, so classes loading while the sensors install are instrumented late.
 - A `SpringApplication` run inside another one's, such as Spring Cloud's bootstrap context, neither claims nor releases.
 - Sensor removal runs off the caller's thread. A new claim supersedes a queued release. If restoring the application
   classes fails, the affected sensors stay disabled in that JVM.
@@ -316,8 +319,8 @@ transformer with the [`code-paths` sensor](#the-code-paths-sensor).
 - Each claim admits its context class loader and ancestors, so old objects from earlier runs cannot mark a changed method
   executed. An application claiming with an unrelated or null context loader must supply the application loader as its
   thread context loader.
-- For the Dependencies advisor's [runtime reach](advisors.md#runtime-reach), each jar keeps a bounded set of hashes of the
-  class names it defined.
+- For the Dependencies advisor's [runtime reach](advisors.md#runtime-reach), each jar keeps a bounded set of hashes of
+  the class names it defined. (**Unreleased change:** named **Vulnerabilities** in the latest release.)
 - Hooks: `method entry` (every non-abstract, non-native method and constructor of the claimed packages) and `class load`.
   The report carries the counters as `methodsTracked`, `executedThisRun`, `methodOverflow`, `transformFailures`,
   `codeSources`, `ringDropped`, `ringLost`, and `internOverflow`. Missing tracking evidence is unknown, never confidently
@@ -727,8 +730,9 @@ runtime journal events. The same rules apply to them as to journal events:
 ## Privacy and dependency inventory
 
 The agent is local-only. It does not export telemetry, open a network connection, or record anything until a running
-BootUI instance claims it. The dependency catalog, the Dependencies advisor, and the GraalVM readiness dependency scan
-ignore the BootUI agent jar as an application library when its manifest contains `BootUI-Agent-Protocol`.
+BootUI instance claims it. The dependency catalog, the Dependencies advisor (**Unreleased change:** named
+**Vulnerabilities** in the latest release), and the GraalVM readiness dependency scan ignore the BootUI agent jar as an
+application library when its manifest contains `BootUI-Agent-Protocol`.
 
 ## Configuration
 

@@ -43,7 +43,7 @@ const sidebarLabels = {
   'CI.md': 'CI/CD and GitHub Actions',
   'ci/framework-tests.md': 'Framework-managed CI tests',
   'ci/reference.md': 'CI reference',
-  'V2-EARLY-ADOPTERS.md': 'Try 2.0 early',
+  'V2-EARLY-ADOPTERS.md': '2.0 early-adopter record',
   'V2-VALIDATION-REPORT.md': 'v2 validation report',
   'V2-RELEASE.md': 'Releasing 2.0',
   'KNOWN-LIMITATIONS.md': 'Known limitations'

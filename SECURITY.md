@@ -2,12 +2,13 @@
 
 ## Supported versions
 
-BootUI's latest stable release line receives security fixes; older pre-1.0
-releases do not.
+BootUI's latest stable release line, currently 2.x, receives security fixes; the 1.x line and pre-1.0 releases do
+not.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.x.x   | ✅        |
+| 2.x.x   | ✅        |
+| 1.x.x   | ❌        |
 | < 1.0   | ❌        |
 
 ## Reporting a vulnerability

@@ -36,6 +36,13 @@ These override any instinct carried over from ordinary pull-request work, where 
      changelog ships without notes and cannot be corrected under the tag.
    - The release notes are short, following the release notes rules below. Condense `[Unreleased]` in the cut commit
      when feature pull requests left long entries; do not add detail of your own.
+   - The documentation is current for the release, in the same cut commit. The site follows `main`, so pages mark
+     post-release work **Unreleased**, **Unreleased change**, or with a **Release status** note. List them with
+     `python3 .github/scripts/docs-release-markers.py report`, remove every marker this release ships, rewrite each
+     removed **Unreleased change** note as the current behavior, and drop **Release status** notes from pages left
+     with no markers. Keep only markers for work that stays unreleased, and keep them version-free so that
+     `docs-release-markers.py check` passes. Keep `skills/bootui/SKILL.md` and `plugins/bootui/skills/bootui/SKILL.md`
+     identical. Do not edit `> **Next release:**` blocks or `NEXT_BOOTUI_RELEASE` tokens; the workflow rewrites them.
    - Nothing else is expected to land on the source branch during the run. The workflow aborts if the branch advances
      between preparation and tagging, and that abort is correct behavior, not a flake.
 3. Dispatch the **Release** workflow from the source branch with the target version. Leave `auto_publish` enabled

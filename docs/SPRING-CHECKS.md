@@ -5,6 +5,8 @@ It takes a read-only snapshot of selected bean groups — Jackson `ObjectMapper`
 `DataSource`s — plus feature flags, then evaluates a curated set of configuration and best-practice checks. It never
 mutates the context, intercepts live traffic, or surfaces secrets.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 This advisor complements the [Architecture](ARCHITECTURE-CHECKS.md) panel. Architecture statically analyzes compiled
 bytecode with ArchUnit, while this one inspects the live, wired runtime context.
 
@@ -29,16 +31,17 @@ Collection uses bounded, non-eager bean metadata. It does not create lazy beans,
 database connections, or probe remote services. Missing required evidence is unevaluated rather than a successful
 check, and inspection failures and invalid bindings are reported without raw exception messages or property values.
 
-Rules that mention *production-like* profile names (SPRING-CONFIG-002, SPRING-PROFILE-002, SPRING-DATA-001 and SPRING-DATA-002) match an
-effective profile named `prod`, `production` or `staging`, or one that starts with `prod-` or ends with `-prod` or
-`-production`, ignoring case. Configured default profiles apply when no profile is active.
+Rules that mention *production-like* profile names (SPRING-CONFIG-002, whose profile-aware severity is
+**Unreleased**, SPRING-PROFILE-002, SPRING-DATA-001 and SPRING-DATA-002) match an effective profile named `prod`,
+`production` or `staging`, or one that starts with `prod-` or ends with `-prod` or `-production`, ignoring case.
+Configured default profiles apply when no profile is active.
 
 Scheduler, cache-provider, and servlet OSIV gaps keep specific bounded explanations in both the inspected observations
 and the coverage limitations. A rule evaluation failure is identified separately from unavailable evidence, and
 neither exposes exception messages or raw settings. Independently observed findings survive incomplete registration or
 provider coverage.
 
-::: details Discovery efficiency (unreleased)
+::: details Discovery efficiency
 
 Repeated bean types share application-type inspection, and async discovery reuses inspected types and methods within
 one scan. Once default async executor applicability is established, it does not inspect unrelated declarations.
@@ -177,12 +180,21 @@ findings from the score.
 
 ### SPRING-CONFIG-002 - Review broad verbose logging configuration
 
+> **Unreleased change:** profile-aware severity (`INFO`, or `MEDIUM` with production-like profiles) and JPA-aware
+> omission of `sql` / `org.hibernate` were added; the latest release reports `LOW` regardless of profile
+> and always checks all five broad loggers.
+
 - **Severity**: INFO
 - **Detects**: Configured `debug`/`trace` flags (matching Boot's `LoggingApplicationListener.isSet` condition: any non-null value other than `"false"`, including CLI `--debug`/`--trace`), or a `DEBUG`, `TRACE` or `ALL` level on broad loggers (`root`, `web`, `sql`, `org.springframework` or `org.hibernate`). In non-production profiles, findings report at `INFO` (zero score penalty). When a production-like effective profile is active, findings escalate to `MEDIUM`, and `sql` / `org.hibernate` are omitted when JPA (`EntityManagerFactory`) is present so the Hibernate Advisor owns SQL logging without double-charging (`org.springframework.security` likewise remains owned by the Security Advisor). These are configuration observations, not a measurement of current logger state or sensitive log contents; Boot's `debug` flag does not set every logger to `DEBUG`.
 - **Recommendation**: Remove the debug/trace flags and configure logging levels only for narrow packages that need them.
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/features/logging.html>
 
 ### SPRING-CONFIG-003 - Review renamed or removed Boot 4 properties
+
+> **Unreleased change:** consumer-version gating, the Boot 4.1+ DevTools LiveReload and Boot 4.2+ entries,
+> `spring.jackson2.*`, and `spring.data.jpa.query.native.parser` were added; the latest release checks one
+> fixed list, flags `spring.data.redis.lettuce.cluster.refresh.adaptive` on every Boot 4 line, and leaves
+> `server.forward-headers-strategy` and `spring.dao.exceptiontranslation.enabled` unflagged.
 
 - **Severity**: MEDIUM
 - **Detects**: Source-verified renamed/removed properties gated by the consumer application's detected Spring Boot `(major, minor)` version (`SpringBootVersion.getVersion()`, falling back to `>= 4.0` entries when version metadata is absent so unknown runtimes never receive false 4.1/4.2 findings):
@@ -312,6 +324,8 @@ findings from the score.
 
 ### SPRING-PERF-012 - Upgrade HikariCP before 7.1.0 when virtual threads are enabled
 
+> **Unreleased:** added after the latest release.
+
 - **Severity**: MEDIUM
 - **Detects**: `spring.threads.virtual.enabled=true` on Java 21+ when a `HikariDataSource` bean (including wrapped singletons) is observed in the context and the detected HikariCP implementation version is earlier than `7.1.0` (such as `7.0.2` in Spring Boot `4.0.x` and `4.1.x`). Before `7.1.0`, `ConcurrentBag` spins with `Thread.yield()` under connection-pool contention, which can saturate virtual-thread carrier threads ([HikariCP#2398](https://github.com/brettwooldridge/HikariCP/issues/2398)). Absent or unparseable package version metadata is reported as unknown (`SKIPPED`) rather than guessed.
 - **Recommendation**: Upgrade to HikariCP `7.1.0` or later (shipped by default in Spring Boot `4.2.0+`), where `ConcurrentBag` avoids carrier-thread spin contention under virtual threads.
@@ -406,6 +420,9 @@ The access-aware rules follow Boot 4.x (`4.2.0` baseline): endpoint settings ove
 
 Host configuration is distinguished from BootUI's low-priority management defaults. When at least one non-BootUI application `SecurityFilterChain` or `SecurityWebFilterChain` bean is registered in the context (excluding BootUI's own `bootUiSecurityFilterChain` / `bootUiReactiveSecurityWebFilterChain`), `SPRING-MGMT-001`, `SPRING-MGMT-002` and `SPRING-MGMT-004` are deferred (`SKIPPED`) to the Security Advisor (`SEC-ACT-001/002/005` and `SEC-RXF-ACT-*`), and `SPRING-MGMT-003` omits its `env` and `configprops` `show-values=always` findings in favor of `SEC-ACT-007` / `SEC-RXF-ACT-005` while remaining active as the sole owner of `health.show-details=always` / `health.show-components=always` (like `SPRING-WEB-004` for fallback error details). When no application security filter chain is present, `SPRING-MGMT-001` ... `SPRING-MGMT-004` evaluate all applicable Actuator settings so exposure and unsanitized values are still reviewed. Exposure/access observations do not establish authorization or public reachability; a separate management port is not itself an access control, and disabling endpoint discovery does not disable routes.
 
+> **Unreleased change:** the `SPRING-MGMT-003` `env` / `configprops` deferral was added; the latest release
+> keeps every `SPRING-MGMT-003` check active whether or not an application security filter chain exists.
+
 ### SPRING-MGMT-001 - Review host wildcard Actuator exposure
 
 - **Severity**: MEDIUM
@@ -421,6 +438,10 @@ Host configuration is distinguished from BootUI's low-priority management defaul
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/actuator/endpoints.html>
 
 ### SPRING-MGMT-003 - Review Actuator values and health details
+
+> **Unreleased change:** deferring `env` and `configprops` `show-values=always` findings to the Security Advisor when an
+> application security filter chain exists was added; the latest release reports every applicable
+> `show-values=always` setting whether or not such a chain exists.
 
 - **Severity**: MEDIUM
 - **Detects**: Host-configured `show-values=always` (on `env` and `configprops` when no non-BootUI application security filter chain is present) or health `show-details=always` / `show-components=always` on applicable readable endpoints, in any spelling Boot's lenient enum binding accepts (for example `WHEN_AUTHORIZED` or `whenauthorized` are valid, not analysis errors). When a non-BootUI application `SecurityFilterChain` or `SecurityWebFilterChain` bean is registered, `env` and `configprops` `show-values=always` findings are omitted and deferred to the Security Advisor (`SEC-ACT-007` / `SEC-RXF-ACT-005`), while `health.show-details=always` and `health.show-components=always` stay active. These settings govern disclosure to callers allowed to access the endpoint, not authorization itself; health details and raw configuration values are distinct.
@@ -454,14 +475,18 @@ Active rules in this category are `SKIPPED` unconditionally on a servlet (Spring
 
 ## Rule summary
 
-The Spring Advisor ships **46 active rules** across eight categories. The 2026 audits retired SPRING-CONFIG-001, SPRING-WEB-003 and SPRING-REACTIVE-001, calibrated SPRING-CONFIG-002 (`INFO` in non-production profiles; `MEDIUM` with production-like profiles), made SPRING-CONFIG-003 consumer-version-aware across Spring Boot `4.0.x`–`4.2.x`, updated SPRING-WIRING-007, SPRING-WEB-004 and SPRING-MGMT-003, deferred SPRING-MGMT-001, SPRING-MGMT-002, SPRING-MGMT-004 and SPRING-MGMT-003's `env`/`configprops` `show-values` checks when application security filter chains exist, and added SPRING-WIRING-010, SPRING-WIRING-011, SPRING-WIRING-012, SPRING-CONFIG-007, SPRING-CONFIG-008, SPRING-PERF-007, SPRING-PERF-008, SPRING-PERF-009, SPRING-PERF-011, SPRING-PERF-012 and SPRING-WEB-008. Declared severities are **0 CRITICAL**, **3 HIGH**, **16 MEDIUM**, **10 LOW** and **17 INFO**. Only SPRING-CONFIG-002 escalates dynamically (`INFO` to `MEDIUM`) on production-like profile names; management-port equality never escalates severities.
+The Spring Advisor ships **46 active rules** (45 in the latest release) across eight categories. The 2026 audits retired SPRING-CONFIG-001, SPRING-WEB-003 and SPRING-REACTIVE-001, calibrated SPRING-CONFIG-002 (`INFO` in non-production profiles; `MEDIUM` with production-like profiles), made SPRING-CONFIG-003 consumer-version-aware across Spring Boot `4.0.x`–`4.2.x`, updated SPRING-WIRING-007, SPRING-WEB-004 and SPRING-MGMT-003, deferred SPRING-MGMT-001, SPRING-MGMT-002, SPRING-MGMT-004 and SPRING-MGMT-003's `env`/`configprops` `show-values` checks when application security filter chains exist, and added SPRING-WIRING-010, SPRING-WIRING-011, SPRING-WIRING-012, SPRING-CONFIG-007, SPRING-CONFIG-008, SPRING-PERF-007, SPRING-PERF-008, SPRING-PERF-009, SPRING-PERF-011, SPRING-PERF-012 and SPRING-WEB-008. Declared severities are **0 CRITICAL**, **3 HIGH**, **16 MEDIUM**, **10 LOW** and **17 INFO**. Only SPRING-CONFIG-002 escalates dynamically (`INFO` to `MEDIUM`) on production-like profile names; management-port equality never escalates severities.
+
+> **Unreleased change:** `SPRING-PERF-012`, the `SPRING-CONFIG-002` calibration, the `SPRING-CONFIG-003` version gating,
+> and the `SPRING-MGMT-003` `show-values` deferral were added; the latest release ships 45 active rules
+> (**15 MEDIUM**, **11 LOW** and **16 INFO**), and no Spring rule escalates on profile names.
 
 | Category | Rules |
 | --- | --- |
 | Bean wiring | SPRING-WIRING-001 ... SPRING-WIRING-012 |
 | Configuration | SPRING-CONFIG-002 ... SPRING-CONFIG-008 |
 | Profiles and environment | SPRING-PROFILE-002, SPRING-PROFILE-003 |
-| Performance and concurrency | SPRING-PERF-001 ... SPRING-PERF-003, SPRING-PERF-005 ... SPRING-PERF-009, SPRING-PERF-011, SPRING-PERF-012, SPRING-CACHE-001 |
+| Performance and concurrency | SPRING-PERF-001 ... SPRING-PERF-003, SPRING-PERF-005 ... SPRING-PERF-009, SPRING-PERF-011, SPRING-PERF-012 (**Unreleased**), SPRING-CACHE-001 |
 | Web and HTTP | SPRING-WEB-001, SPRING-WEB-002, SPRING-WEB-004, SPRING-WEB-005, SPRING-WEB-007, SPRING-WEB-008 |
 | Data and persistence | SPRING-JPA-001, SPRING-DATA-001, SPRING-DATA-002 |
 | Actuator and management | SPRING-MGMT-001 ... SPRING-MGMT-004 |

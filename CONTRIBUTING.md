@@ -988,15 +988,17 @@ on 2.x accepts `2.0.1`, `2.1.0`, or `3.0.0`, and `1.19.5` or a second `2.0.0` is
 rejected. `.github/scripts/release-version-policy.sh` holds this rule.
 
 Every branch also declares its release line, the major its contents belong to, in
-`.github/release-line`, and the workflow releases only versions of that line. `v2`
-declares `2` while it still carries a 1.x project version, so once it is merged,
-`main` releases 2.0.0 and never another 1.x version, and a `1.x` maintenance branch
-releases 1.x patches and never 2.0.0. The documentation site and the Docker Hub
+`.github/release-line`, and the workflow releases only versions of that line. `main`
+declares `2` and releases only 2.x versions; the `1.x` maintenance branch declares `1`
+and releases only 1.x patches. When the `v2` branch prepared 2.0.0, it declared `2`
+while still carrying a 1.x project version; it was merged into `main`, which released
+2.0.0 on 2026-10-12. A branch preparing the next major declares that major from its
+first commit. The documentation site and the Docker Hub
 sample images build from a branch rather than a tag, so they follow the same line:
 `.github/scripts/release-line-gate.sh` lets `pages.yml` and `docker-publish.yml`
 publish only when the branch's line has a release on Maven Central and no newer
-major does. [Releasing 2.0](docs/V2-RELEASE.md) is the runbook for the `v2` merge,
-its rehearsal, and the `1.x` maintenance branch.
+major does. [Releasing 2.0](docs/V2-RELEASE.md) is the historical runbook for the `v2`
+merge, its rehearsal, and the `1.x` maintenance branch.
 
 The workflow updates all Maven module versions and refreshes the documentation
 dependency examples in the working tree, including the workshop's matched sample tag, CLI installers,
@@ -1017,7 +1019,13 @@ Before dispatching, cut `CHANGELOG.md`'s `[Unreleased]` heading to
 as their own commit. Keep the notes short: a one- or two-sentence summary, then
 one- or two-line bullets for the main changes, with related small items merged
 and details left to the linked docs and pull requests. Use the intended release date and recheck it if publication
-is delayed. The exact source SHA must be green on `build.yml`; avoid merging other
+is delayed. In the same commit, remove the documentation's **Unreleased**, **Unreleased change**, and
+**Release status** markers for the changes this release ships (list them with
+`python3 .github/scripts/docs-release-markers.py report`), keeping only those for work that remains unreleased, and
+rewrite each removed **Unreleased change** note as the current behavior. Markers compare with "the latest release"
+rather than naming a version, so the ones that remain stay correct; CI's `docs-release-markers.py check` rejects a
+marker that names a BootUI version. Do not edit `> **Next release:**` blocks: the
+workflow rewrites them. The exact source SHA must be green on `build.yml`; avoid merging other
 changes during the release run. For preparation-only work, stop before dispatch:
 leave Maven/npm versions and install coordinates for the workflow, and do not
 create a tag or publish locally. The workflow checks release integrity, including
