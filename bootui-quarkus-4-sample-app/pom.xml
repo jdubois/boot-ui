@@ -32,7 +32,7 @@
         <maven.deploy.skip>true</maven.deploy.skip>
 
         <!-- Keep the provided core baseline in bootui-quarkus-4-parent aligned with this BOM. -->
-        <quarkus-langchain4j.version>2.0.0.CR1</quarkus-langchain4j.version>
+        <quarkus-langchain4j.version>2.0.0</quarkus-langchain4j.version>
     </properties>
 
     <dependencyManagement>
