@@ -333,6 +333,15 @@ public final class McpToolDescriptions {
                     "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight "
                             + "active probe run and returning the updated supervisor status."),
             Map.entry(
+                    "get_pentest_personas",
+                    "List configured (.bootui/personas.properties) and dev-minted pentesting personas (roles, tenant "
+                            + "tags, and credential-presence flags without exposing raw tokens or cookies)."),
+            Map.entry(
+                    "pentest_bola_scan",
+                    "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function "
+                            + "Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when "
+                            + "bootui.pentesting.active=ON, confirming leaks via an independent second replay."),
+            Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "
                             + "cached evidence before deciding whether an active rest_api_scan is necessary. Its exposure "

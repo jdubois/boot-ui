@@ -1380,6 +1380,27 @@ public class BootUiEngineProducer {
         return service;
     }
 
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor, Config config) {
+        return new io.github.jdubois.bootui.engine.pentesting.PersonaManager(
+                supervisor,
+                () -> Path.of(System.getProperty("user.dir", ".")),
+                () -> config.getOptionalValue("bootui.pentesting.personas-file", String.class)
+                        .orElse(".bootui/personas.properties"));
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaIdorProver(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService) {
+        return new io.github.jdubois.bootui.engine.pentesting.BolaIdorProver(
+                supervisor, personaManager, surfaceService, Clock.systemUTC());
+    }
+
     /**
      * The Quarkus-native Security advisor scanner over a config-driven {@link QuarkusSecuritySnapshotProviderImpl}.
      * Evaluates a Quarkus ruleset (Elytron/OIDC/HTTP auth, TLS, CORS, headers) into the shared report.

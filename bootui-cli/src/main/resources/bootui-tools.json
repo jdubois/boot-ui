@@ -1012,6 +1012,36 @@
       "example": "bootui pentest abort"
     },
     {
+      "name": "pentest_bola_scan",
+      "command": "pentest bola",
+      "schema": "QUERY_LIMIT",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
+      "description": "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
+      "example": "bootui pentest bola"
+    },
+    {
+      "name": "get_pentest_personas",
+      "command": "pentest personas",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "List configured (.bootui/personas.properties) and dev-minted pentesting personas (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
+      "description": "List configured (.bootui/personas.properties) and dev-minted pentesting personas (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
+      "example": "bootui pentest personas"
+    },
+    {
       "name": "get_pentest_report",
       "command": "pentest report",
       "schema": "NONE",

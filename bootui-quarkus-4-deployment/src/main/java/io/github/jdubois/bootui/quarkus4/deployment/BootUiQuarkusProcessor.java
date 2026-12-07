@@ -80,6 +80,7 @@ import io.github.jdubois.bootui.quarkus4.web.McpBridgeResource;
 import io.github.jdubois.bootui.quarkus4.web.McpServerResource;
 import io.github.jdubois.bootui.quarkus4.web.QuarkusExceptionCaptureFilter;
 import io.github.jdubois.bootui.quarkus4.web.QuarkusHttpExchangeCaptureFilter;
+import io.github.jdubois.bootui.quarkus4.web.QuarkusPentestPersonaFilter;
 import io.github.jdubois.bootui.quarkus4.web.RuntimeInsightsResource;
 import io.github.jdubois.bootui.quarkus4.web.SecurityLogsResource;
 import io.github.jdubois.bootui.quarkus4.web.SideEffectsResource;
@@ -491,6 +492,7 @@ class BootUiQuarkusProcessor {
                         QuarkusExceptionCaptureFilter.class,
                         ExceptionsResource.class,
                         QuarkusHttpExchangeCaptureFilter.class,
+                        QuarkusPentestPersonaFilter.class,
                         HttpExchangesResource.class,
                         LiveActivityResource.class,
                         LiveServiceMapResource.class,

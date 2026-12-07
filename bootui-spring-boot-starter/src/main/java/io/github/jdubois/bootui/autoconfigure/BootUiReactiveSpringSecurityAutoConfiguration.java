@@ -83,6 +83,15 @@ public class BootUiReactiveSpringSecurityAutoConfiguration {
     }
 
     @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 50)
+    io.github.jdubois.bootui.autoconfigure.reactive.ReactivePentestPersonaMintFilter
+            bootUiReactivePentestPersonaMintFilter(
+                    ObjectProvider<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisor) {
+        return new io.github.jdubois.bootui.autoconfigure.reactive.ReactivePentestPersonaMintFilter(
+                supervisor.getIfAvailable());
+    }
+
+    @Bean
     @ConditionalOnMissingBean
     ReactiveSecurityAdvisorService bootUiReactiveSecurityAdvisorService(
             ObjectProvider<SecurityWebFilterChain> filterChains,

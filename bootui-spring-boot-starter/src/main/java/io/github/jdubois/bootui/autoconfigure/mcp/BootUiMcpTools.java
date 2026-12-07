@@ -272,6 +272,14 @@ public class BootUiMcpTools {
                     args -> pentestingBean.status()));
             registry.add(
                     tool("pentest_abort", McpToolDescriptions.spring("pentest_abort"), args -> pentestingBean.abort()));
+            registry.add(tool(
+                    "get_pentest_personas",
+                    McpToolDescriptions.spring("get_pentest_personas"),
+                    args -> pentestingBean.personas()));
+            registry.add(tool(
+                    "pentest_bola_scan",
+                    McpToolDescriptions.spring("pentest_bola_scan"),
+                    args -> pentestingBean.runBola(args.query(), args.limit())));
         }
         if (restApiBean != null) {
             registry.add(tool(

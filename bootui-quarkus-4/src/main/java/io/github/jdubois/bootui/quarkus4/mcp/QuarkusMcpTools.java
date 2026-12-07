@@ -354,6 +354,20 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_pentest_personas",
+                        McpToolDescriptions.quarkus("get_pentest_personas"),
+                        args -> pentesting.personas()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pentest_bola_scan",
+                        McpToolDescriptions.quarkus("pentest_bola_scan"),
+                        args -> pentesting.runBola(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "rest_api_scan",
                         McpToolDescriptions.quarkus("rest_api_scan"),
                         args -> McpScanSummaries.restApi(restApi.scan())));

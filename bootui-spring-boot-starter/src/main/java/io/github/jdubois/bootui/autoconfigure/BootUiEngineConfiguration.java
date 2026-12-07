@@ -1172,6 +1172,28 @@ public class BootUiEngineConfiguration {
     @Bean
     @Lazy
     @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PersonaManager bootUiPersonaManager(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor, BootUiProperties properties) {
+        return new io.github.jdubois.bootui.engine.pentesting.PersonaManager(
+                supervisor,
+                () -> java.nio.file.Path.of(System.getProperty("user.dir", ".")),
+                () -> properties.getPentesting().getPersonasFile());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bootUiBolaIdorProver(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService) {
+        return new io.github.jdubois.bootui.engine.pentesting.BolaIdorProver(
+                supervisor, personaManager, surfaceService, Clock.systemUTC());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
     HeapDumpService bootUiHeapDumpService(BootUiProperties properties) {
         BootUiProperties.HeapDump heapDump = properties.getHeapDump();
         HeapDumpSettings settings = new HeapDumpSettings(
