@@ -75,6 +75,9 @@ public final class McpAgentViews {
     /** The references and the advisory symbols a listed advisory keeps, unless the query names it exactly. */
     public static final int ADVISORY_LIST_ITEMS = 3;
 
+    /** The candidate IDs a listed dependency keeps, including for an exact dependency query. */
+    public static final int CANDIDATE_PREVIEW_ITEMS = 2;
+
     /** Vulnerability severities, most severe first; {@code UNKNOWN} is not zero risk, so it ranks before none. */
     static final List<String> VULNERABILITY_SEVERITIES =
             List.of("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN", "NONE");
@@ -558,7 +561,7 @@ public final class McpAgentViews {
      * #ADVISORY_LIST_ITEMS} references and advisory symbols. A query that equals a dependency's {@code group:artifact}
      * (or {@code group:artifact:version}, or its package name) lists all its advisories, still without details, and a
      * query that equals an advisory's id or alias returns that advisory whole. The {@code advisories} object counts
-     * what was left out and says how to read it. Candidate IDs always keep at most {@value #ADVISORY_LIST_ITEMS}
+     * what was left out and says how to read it. Candidate IDs always keep at most {@value #CANDIDATE_PREVIEW_ITEMS}
      * entries, query matches first, with their original count; even full-length multi-byte IDs stay compact.
      */
     public static Map<String, Object> vulnerabilities(DependenciesReport report, String query, int limit) {
@@ -603,7 +606,7 @@ public final class McpAgentViews {
             List<String> candidates = assessment.unassessedAdvisoryIds().stream()
                     .sorted(Comparator.comparing(
                             id -> !needle.isEmpty() && PagedList.contains(id, needle), Comparator.reverseOrder()))
-                    .limit(ADVISORY_LIST_ITEMS)
+                    .limit(CANDIDATE_PREVIEW_ITEMS)
                     .toList();
             candidateIdsListed += candidates.size();
             candidateIdsOmitted += assessment.unassessedAdvisoryCount() - candidates.size();
@@ -652,7 +655,7 @@ public final class McpAgentViews {
                                 + "to read it whole. unassessedCandidates counts candidate associations across the full "
                                 + "report, before filtering or paging, not findings. candidateIdsListed and "
                                 + "candidateIdsOmitted describe the listed dependencies; each normally keeps at most "
-                                + ADVISORY_LIST_ITEMS + " candidate IDs, query matches first, even for an exact "
+                                + CANDIDATE_PREVIEW_ITEMS + " candidate IDs, query matches first, even for an exact "
                                 + "dependency query. Query a candidate ID to bring it into the preview.");
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("scanningEnabled", report.scanningEnabled());
@@ -689,7 +692,9 @@ public final class McpAgentViews {
                 advisory.dismissed(),
                 first(advisory.advisorySymbols()),
                 advisory.advisorySymbolSource(),
-                advisory.runtimeReach());
+                advisory.runtimeReach(),
+                advisory.cvssVersion(),
+                advisory.triage());
     }
 
     private static List<String> first(List<String> values) {

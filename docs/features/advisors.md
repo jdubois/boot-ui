@@ -892,11 +892,38 @@ evidence, not guarantees of publication or compatibility; BootUI does not instal
 
 ### Dismissing a vulnerability
 
-A vulnerability can be **dismissed** like any other finding (see [Dismissing findings](#dismissing-findings)). Because it
-is scoped to one dependency, the key is `<vulnerability id>::<package name>` (for example
-`GHSA-xxxx-xxxx-xxxx::org.example:sample`). Dismissing a finding for one dependency never hides the same advisory on
-another, and a dismissal survives a patch-version bump of the still-vulnerable dependency. Dismissed vulnerabilities stay
-visible (dimmed, with a _Restore_ button) and leave the vulnerable counts. Controls are disabled when read-only.
+![BootUI vulnerability triage editor](../images/bootui-vulnerabilities-triage.webp)
+
+Choose **Triage** on an advisory to record why it should or should not count. **Not affected** requires a CycloneDX
+justification; **False positive** says the advisory does not apply; **Accepted risk** records a deliberate deferral, not
+a fix. Those three leave the active counts and score. **Confirmed** stays counted and is highlighted. **Clear triage**
+returns the finding to the active, undecided state. Triaged findings remain visible in **Findings or unassessed
+candidates**. Controls are disabled when the panel is read-only.
+
+Counts group advisories sharing OSV aliases on the same dependency. A group remains active while any of its
+advisories is active, even if another advisory in the group is triaged.
+
+The decision is scoped to `<vulnerability id>::<package name>`, for example
+`GHSA-xxxx-xxxx-xxxx::org.example:sample`. It never hides the same advisory on another package, and survives a
+patch-version bump of a still-vulnerable dependency. Existing dismissals remain **Dismissed**, with no inferred reason.
+Decisions are saved as CycloneDX VEX statements in `bootui-vex.cdx.json` in the application's working directory
+(configurable with `bootui.vulnerabilities.vex-file`), so they can be committed and reviewed. BootUI writes each
+affected artifact as a CycloneDX component with a version-less Maven PURL and references it by `bom-ref` from
+`affects.ref`; existing statements that use a direct PURL remain readable. Downstream tools still need to match
+BootUI's advisory identifiers and version-less package identity. Fields BootUI does not manage are preserved when it
+updates a statement. Clearing a statement with extra fields BootUI does not manage returns 409 and leaves the file
+unchanged. A legacy dismissal can still be cleared when the VEX file is unreadable.
+
+| BootUI decision | CycloneDX `analysis.state` | `analysis.justification` |
+|---|---|---|
+| Not affected | `not_affected` | Required: one of the CycloneDX justification values |
+| False positive | `false_positive` | None |
+| Accepted risk | `exploitable`, with `response: ["will_not_fix"]` | None |
+| Confirmed | `exploitable` | None |
+| Legacy dismissed | None | None |
+
+A `NOT_LOADED` runtime observation may suggest investigating `code_not_reachable`, but it is load evidence,
+not proof, and never selects a decision or justification.
 
 ::: details How Spring discovers dependencies
 

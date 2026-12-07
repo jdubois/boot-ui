@@ -247,6 +247,11 @@ class McpToolDescriptionsTests {
                                 "Dependencies advisor's cached vulnerability report",
                                 "without contacting",
                                 "UNKNOWN severity is not zero risk",
+                                "CONFIRMED stays active",
+                                "ACCEPTED_RISK is not resolved",
+                                "exploitable with will_not_fix",
+                                "CycloneDX VEX statements",
+                                "legacy DISMISSED has no inferred VEX state",
                                 "Local licence evidence is informational",
                                 "SPDX"));
     }

@@ -34,7 +34,7 @@ finding. The preview keeps at most 100 distinct IDs per dependency; IDs over 240
 characters are omitted, not rewritten. `assessment.unassessedAdvisoryCount` counts every distinct unassessed
 association, including omitted IDs. The UI shows the preview's omissions, provides a separate candidate count, and
 keeps these dependencies in **Findings or unassessed candidates**, even with zero parsed findings. Candidates supply
-no severity, summary, fixed version, EPSS lookup, dismissal control, vulnerability count, or score eligibility.
+no severity, summary, fixed version, EPSS lookup, triage control, vulnerability count, or score eligibility.
 Known parsed severities and the neutral **Not assessed** badge on otherwise unassessed rows stay unchanged.
 Successful withdrawal excludes an ID from both findings and candidates; parsed unresolved findings retain their
 existing interpretation and `PARTIAL` behavior.
@@ -88,14 +88,49 @@ Keep three kinds of evidence separate:
 finding was retained in that partial result. Even a completed lookup does not prove the application safe, reachable code
 free of vulnerabilities, or the upstream database exhaustive.
 
-Existing immutable DTO fields, routes, MCP tools, CLI commands, configuration defaults, and
-`advisoryId::packageName` dismissal identities do not change; `cvssVersion`, [advisory symbols, and runtime
-reach](#advisory-symbols-and-runtime-reach) only add fields. While every returned advisory row remains individually
-inspectable and dismissible by `advisoryId::packageName`, active counts (`vulnerabilityCount`, `severityCounts`, and
-`scan.vulnerabilitiesFound`) deduplicate advisories on the same dependency across connected components of
-`{advisory.id} ∪ rawAliases` (strictly OSV `aliases` under OSV Schema v1.9.3, excluding supply-chain `upstream` and
-`related` identifiers), counting **one finding per active alias cluster at the cluster's highest active severity** so
-multi-database duplicate records (such as `GHSA-*` + `CVE-*`) never double-charge Scorecard penalties.
+Existing DTO fields, routes, MCP tools, CLI commands, configuration defaults, and `advisoryId::packageName` dismissal
+identities remain; `cvssVersion`, triage, and [runtime reach](#advisory-symbols-and-runtime-reach) add fields.
+While every returned advisory row remains individually inspectable and dismissible by `advisoryId::packageName`,
+active counts (`vulnerabilityCount`, `severityCounts`, and `scan.vulnerabilitiesFound`) deduplicate advisories on the
+same dependency across connected components of `{advisory.id} ∪ rawAliases` (strictly OSV `aliases`, excluding
+supply-chain `upstream` and `related` identifiers). Each active alias cluster counts once at its highest active
+severity, so triaging one advisory leaves the cluster active while another member remains active.
+
+## Triage stored as CycloneDX VEX
+
+The developer explicitly chooses `NOT_AFFECTED`, `FALSE_POSITIVE`, `ACCEPTED_RISK`, or `CONFIRMED`; the first three
+are excluded from active counts and score, while confirmed findings remain active. `NOT_AFFECTED` alone requires one
+CycloneDX justification: `code_not_present`, `code_not_reachable`, `requires_configuration`, `requires_dependency`,
+`requires_environment`, `protected_by_compiler`, `protected_at_runtime`, `protected_at_perimeter`, or
+`protected_by_mitigating_control`. Existing binary dismissals are `DISMISSED` without an inferred VEX state.
+
+The report's `triage` contains the original `state`, `vexState`, and `justification`. Decisions are stored as
+CycloneDX 1.6 VEX statements in `bootui-vex.cdx.json`, resolved against the application's working directory and
+configurable with `bootui.vulnerabilities.vex-file`. The file can be committed and reviewed. BootUI writes each
+affected artifact as a CycloneDX component with a version-less Maven PURL, then references its `bom-ref` from
+`affects.ref`. Existing statements that use a direct PURL remain readable; downstream tools still need to match
+BootUI's advisory identifiers and version-less package identity.
+
+| BootUI state | CycloneDX `analysis` |
+|---|---|
+| `NOT_AFFECTED` | `state: not_affected` with the required `justification` |
+| `FALSE_POSITIVE` | `state: false_positive` |
+| `ACCEPTED_RISK` | `state: exploitable` with `response: ["will_not_fix"]` |
+| `CONFIRMED` | `state: exploitable` without `will_not_fix` |
+
+BootUI manages a statement whose `id` is the advisory id and whose single `affects` entry references the matching
+component through `bom-ref`. The component's `purl` is the version-less `pkg:maven/<group>/<artifact>` identifier.
+Updates change `analysis.state`, `justification`, and the `will_not_fix` response, preserve every other field while
+updating, ensure the reference resolves to a component, increment the document `version`, and are written atomically.
+Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise the request
+answers 409 and leaves the file unchanged. Statements BootUI cannot map, or several statements for the same advisory
+and package, are left unchanged: they apply no decision and editing that finding answers 409. A file over 4 MiB is
+unreadable, applies no decisions, and is never rewritten. BootUI refuses to add a new decision when it already manages
+1,000 statements, but this does not prevent reading or updating an existing decision. No notes are stored. Legacy
+dismissals in `.bootui/boot-ui.yml` still apply as `DISMISSED` until a VEX decision replaces them, and remain
+clearable when the VEX file is unreadable. Runtime
+`NOT_LOADED` suggests an investigation only, never a decision or proof of unreachable code. The
+[feature guide](features/advisors.md#dismissing-a-vulnerability) describes the workflow.
 
 ## Package and affected-version interpretation
 

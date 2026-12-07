@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
             "bootui.api-path=/internal/bootui-api/",
             "bootui.show-banner=false",
             "bootui.overrides-file=target/custom-path-conformance/application-bootui.properties",
+            "bootui.vulnerabilities.vex-file=target/custom-path-conformance/bootui-vex.cdx.json",
             "bootui.panels.copilot.enabled=false",
             "bootui.panels.heap-dump.read-only=true",
             "bootui.heap-dump.capture-enabled=false",

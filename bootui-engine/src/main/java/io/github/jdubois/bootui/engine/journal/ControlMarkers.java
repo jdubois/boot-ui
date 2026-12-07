@@ -40,6 +40,7 @@ public final class ControlMarkers {
             "scan",
             "status",
             "stop",
+            "triage",
             "update");
 
     private ControlMarkers() {}

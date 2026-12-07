@@ -1436,13 +1436,32 @@ Features:
 - Report packages dropped by the `bootui.vulnerabilities.max-packages` bound as `scan.packagesSkipped` rather than
   letting `packagesScanned` present a truncated scan as a complete one.
 - Support disabling OSV scans with `bootui.vulnerabilities.osv-enabled=false`.
-- Allow dismissing/restoring an individual vulnerability finding for a specific dependency, excluding it from the
-  vulnerable count and severity rollups until restored, consistent with the dismiss/restore workflow shared by every
-  other advisor. Recompute dependency ordering from active severity after every dismissal change, and disable the
-  Dependencies advisor's dismissal controls under panel read-only policy.
-- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count advisory
-  occurrences per dependency, not unique CVEs; alias-cluster merging is deferred. REST, MCP, and CLI use the same
-  interpretation and unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
+- Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`, `FALSE_POSITIVE`, and
+  `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted. Clear returns a finding
+  to the active undecided state. Recompute dependency ordering from active severity; keep triaged findings visible
+  under the findings filter, and disable triage mutations when the panel is read-only.
+- Each advisory's additive `triage` is `null` or `{state, vexState, justification}`. The VEX projections are
+  `NOT_AFFECTED` → `not_affected` (with a required CycloneDX justification), `FALSE_POSITIVE` → `false_positive`,
+  `ACCEPTED_RISK` → `exploitable` with the `will_not_fix` response, and `CONFIRMED` → `exploitable` without it;
+  `DISMISSED` identifies an existing legacy dismissal without a VEX projection. Do not infer a decision from runtime
+  reach. When `NOT_LOADED`, the editor may suggest investigating `code_not_reachable`, without selecting it.
+- Store decisions as CycloneDX 1.6 VEX statements in `bootui.vulnerabilities.vex-file` (default
+  `bootui-vex.cdx.json`, relative to the working directory). A managed statement has the advisory `id` and one
+  `affects` entry referencing a CycloneDX component by `bom-ref`; the component carries a version-less
+  `pkg:maven/<group>/<artifact>` purl. Updates change the analysis state, justification, and `will_not_fix` response,
+  preserve other fields while updating, ensure the reference resolves, increment `version`, and write atomically.
+  Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise it answers 409
+  and leaves the file unchanged. Unmappable or duplicate statements apply nothing and their edits answer 409; files
+  over 4 MiB are unreadable and never rewritten. BootUI refuses to add a new decision at 1,000 managed statements but
+  continues to read or update existing decisions. Legacy dismissals can be cleared even when the VEX file is
+  unreadable. The file can be committed and reviewed; downstream interoperability depends on matching BootUI's
+  version-less Maven PURLs and advisory identifiers. No free-text notes are accepted or stored.
+- `POST {api}/vulnerabilities/triage` takes `{key, state, justification}` and `DELETE {api}/vulnerabilities/triage`
+  takes `{key}`; successful mutations answer 204. A VEX decision replaces a legacy dismissal key for the same finding.
+- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count active
+  alias clusters per dependency using raw OSV aliases, excluding `upstream` and `related`. A cluster remains active
+  while any member is active and uses its highest active severity. REST, MCP, and CLI use the same interpretation and
+  unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
 - Normalize each advisory to the classes or methods it names (`advisorySymbols`, Java binary names, at most 20) with
   their provenance (`advisorySymbolSource`): `OSV` from the matching `affected[]` entries' `ecosystem_specific` or
   `database_specific` `imports[].symbols`, `affected_functions`, or `symbols`; else `ADVISORY_TEXT` from fully qualified
@@ -3573,6 +3592,7 @@ Initial endpoints:
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
+| `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                    |
 | `/bootui/api/devtools`                       | GET    | Spring Boot DevTools status                                                            |
 | `/bootui/api/devtools/livereload`            | POST   | Trigger a DevTools LiveReload notification when available                              |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |
@@ -3794,6 +3814,7 @@ Initial properties:
 | `bootui.vulnerabilities.max-advisories`         | `200`                                   | Maximum advisory detail documents fetched after a query.                                          |
 | `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
+| `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory.     |
 | `bootui.github.api-enabled`                  | `true`                                  | Allow GitHub panel refresh calls to GitHub APIs.                                                  |
 | `bootui.github.request-timeout`              | `5s`                                    | Timeout for each GitHub API request and local `gh auth token` lookup.                             |
 | `bootui.github.max-pull-requests`            | `10`                                    | Maximum open pull requests returned in one GitHub refresh.                                        |

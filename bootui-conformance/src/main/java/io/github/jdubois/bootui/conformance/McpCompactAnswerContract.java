@@ -19,6 +19,7 @@ import io.github.jdubois.bootui.core.dto.HibernateSeverityCountDto;
 import io.github.jdubois.bootui.core.dto.SqlTraceEntryDto;
 import io.github.jdubois.bootui.core.dto.SqlTraceReport;
 import io.github.jdubois.bootui.core.dto.SqlTraceStatsDto;
+import io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto;
 import io.github.jdubois.bootui.engine.mcp.McpAgentViews;
 import io.github.jdubois.bootui.engine.mcp.McpControlAcks;
 import io.github.jdubois.bootui.engine.mcp.McpScanSummaries;
@@ -123,7 +124,7 @@ public final class McpCompactAnswerContract {
         for (int i = 0; i < VULNERABLE_DEPENDENCIES; i++) {
             List<DependencyVulnerabilityDto> advisories = new ArrayList<>();
             for (int j = 0; j < 8; j++) {
-                advisories.add(new DependencyVulnerabilityDto(
+                var advisory = new DependencyVulnerabilityDto(
                         "GHSA-" + i + "-" + j,
                         "Advisory " + j + " of dependency " + i,
                         "Details ".repeat(500),
@@ -139,7 +140,14 @@ public final class McpCompactAnswerContract {
                         List.of(),
                         null,
                         null,
-                        j % 2 == 0 ? "4.0" : "3.1"));
+                        j % 2 == 0 ? "4.0" : "3.1");
+                advisories.add(
+                        j == 0
+                                ? advisory
+                                : advisory.withTriage(
+                                        new VulnerabilityTriageDto(
+                                                "NOT_AFFECTED", "not_affected", "code_not_reachable"),
+                                        true));
             }
             List<String> candidates = new ArrayList<>();
             for (int candidate = 0; candidate < 100; candidate++) {
@@ -157,7 +165,7 @@ public final class McpCompactAnswerContract {
                             "1.0." + i,
                             null,
                             "maven",
-                            advisories.size(),
+                            1,
                             "CRITICAL",
                             advisories,
                             new DependencyAssessmentDto(true, false, candidates, candidates.size()),
@@ -176,7 +184,7 @@ public final class McpCompactAnswerContract {
                         1L,
                         dependencies.size(),
                         0,
-                        dependencies.size() * 8),
+                        dependencies.size()),
                 null,
                 dependencies,
                 new AdvisorEvidenceDto(true, false, List.of("Some advisory details were not assessed.")),

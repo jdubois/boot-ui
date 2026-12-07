@@ -194,12 +194,21 @@ class QuarkusMcpEnvelopeTest {
         assertThat(defaultPage.has("error")).isFalse();
         assertThat(defaultPageBytes).isLessThan(McpCompactAnswerContract.VULNERABILITY_PAGE_BYTES);
         JsonNode pageContent = defaultPage.path("result").path("structuredContent");
+        JsonNode firstDependency = pageContent.path("dependencies").get(0);
+        assertThat(firstDependency.path("license").path("entries").size()).isEqualTo(1);
+        assertThat(firstDependency
+                        .path("vulnerabilities")
+                        .get(1)
+                        .path("triage")
+                        .path("state")
+                        .asString())
+                .isEqualTo("NOT_AFFECTED");
         assertThat(pageContent.path("advisories").path("unassessedCandidates").asLong())
                 .isEqualTo(3000);
         assertThat(pageContent.path("advisories").path("candidateIdsListed").asInt())
-                .isEqualTo(30);
+                .isEqualTo(20);
         assertThat(pageContent.path("advisories").path("candidateIdsOmitted").asInt())
-                .isEqualTo(970);
+                .isEqualTo(980);
         assertThat(pageContent
                         .path("dependencies")
                         .get(0)
@@ -223,7 +232,7 @@ class QuarkusMcpEnvelopeTest {
             assertThat(content.path("page").path("matched").asInt()).isEqualTo(1);
             JsonNode ids =
                     content.path("dependencies").get(0).path("assessment").path("unassessedAdvisoryIds");
-            assertThat(ids.size()).isEqualTo(3);
+            assertThat(ids.size()).isEqualTo(2);
             if (!namedDependency) {
                 assertThat(ids.get(0).asString()).isEqualTo(query);
             }

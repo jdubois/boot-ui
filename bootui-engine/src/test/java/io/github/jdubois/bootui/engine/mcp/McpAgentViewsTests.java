@@ -271,25 +271,52 @@ class McpAgentViewsTests {
 
         var searched = McpAgentViews.vulnerabilities(report, "CANDIDATE-99-", 1);
         var projected = ((List<DependencyDto>) searched.get("dependencies")).get(0);
-        assertThat(projected.assessment().unassessedAdvisoryIds()).hasSize(3).startsWith(ids.get(99));
+        assertThat(projected.assessment().unassessedAdvisoryIds()).hasSize(2).startsWith(ids.get(99));
         assertThat(projected.assessment().unassessedAdvisoryCount()).isEqualTo(105);
         assertThat(projected.assessment().queryComplete()).isTrue();
         assertThat(projected.assessment().detailAssessmentComplete()).isFalse();
         assertThat(searched.get("page")).isEqualTo(new PageMetadata(12, 1, 0, 1, 1, false));
         assertThat((Map<String, Object>) searched.get("advisories"))
                 .containsEntry("unassessedCandidates", 107L)
-                .containsEntry("candidateIdsListed", 3L)
-                .containsEntry("candidateIdsOmitted", 102L);
+                .containsEntry("candidateIdsListed", 2L)
+                .containsEntry("candidateIdsOmitted", 103L);
         var named = McpAgentViews.vulnerabilities(report, "org.example:candidate", 1);
         assertThat(((List<DependencyDto>) named.get("dependencies"))
                         .get(0)
                         .assessment()
                         .unassessedAdvisoryIds())
-                .hasSize(3);
-        assertThat((Map<String, Object>) named.get("advisories")).containsEntry("candidateIdsOmitted", 102L);
+                .hasSize(2);
+        assertThat((Map<String, Object>) named.get("advisories")).containsEntry("candidateIdsOmitted", 103L);
         assertThat(candidate.assessment().unassessedAdvisoryIds()).hasSize(100);
         assertThat(report.vulnerable()).isEqualTo(10);
         assertThat(projected.vulnerabilities()).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void compactVulnerabilityViewsKeepThePublicTriageDecision() {
+        var triage = new io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto("ACCEPTED_RISK", "exploitable", null);
+        var finding =
+                vulnerability("GHSA-1", "CVE-2026-1").withCvssVersion("4.0").withTriage(triage, true);
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.POM);
+        var report = new DependenciesReport(
+                true,
+                1,
+                0,
+                List.of(),
+                null,
+                null,
+                List.of(dependency("org.example", "risky", List.of(finding)).withLicense(license)),
+                null,
+                null);
+
+        var view = McpAgentViews.vulnerabilities(report, null, 10);
+        var listed = ((List<DependencyDto>) view.get("dependencies")).get(0);
+        assertThat(listed.vulnerabilities().get(0).triage()).isEqualTo(triage);
+        assertThat(listed.vulnerabilities().get(0).cvssVersion()).isEqualTo("4.0");
+        assertThat(listed.vulnerabilities().get(0).dismissed()).isTrue();
+        assertThat(listed.license().entries()).isEqualTo(license.entries());
     }
 
     @Test

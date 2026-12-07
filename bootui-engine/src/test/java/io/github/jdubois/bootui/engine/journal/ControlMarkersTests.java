@@ -46,6 +46,10 @@ class ControlMarkersTests {
                         new LifecyclePayload(LifecyclePayload.ACTION, "cache: POST /cache/clear", null)))
                 .as("a verb names the action, not what it targeted")
                 .isNull();
+        assertThat(ControlMarkers.targetName(new LifecyclePayload(
+                        LifecyclePayload.ACTION, "vulnerabilities: POST /vulnerabilities/triage", null)))
+                .as("triage is an action, not the name of the resource it targeted")
+                .isNull();
     }
 
     @Test

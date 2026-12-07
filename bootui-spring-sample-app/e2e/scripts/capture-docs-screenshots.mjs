@@ -6483,6 +6483,17 @@ const screenshots = [
       await page.getByText('Dismissed').waitFor()
     }
   ],
+  [
+    'dependencies',
+    'Dependencies',
+    'bootui-vulnerabilities-triage.webp',
+    async (page) => {
+      await page.getByRole('button', {name: /Triage GHSA-example-002/}).click()
+      const form = page.getByRole('form', {name: /Triage GHSA-example-002/})
+      await form.getByLabel('Decision').selectOption('NOT_AFFECTED')
+      await form.getByLabel('VEX justification').selectOption('requires_configuration')
+    }
+  ],
   ['scheduled', 'Scheduled Tasks', 'bootui-scheduled-tasks.webp', waitForText('EchoScheduler.echo')],
   [
     'rest-client-trace',
@@ -7155,6 +7166,9 @@ try {
   await page.route('**/bootui/api/**', handleApiRoute)
 
   for (const [route, title, fileName, prepare, scenarioId] of selectedScreenshots) {
+    await page.setViewportSize(
+      fileName === 'bootui-vulnerabilities-triage.webp' ? {width: 3200, height: 1800} : viewport
+    )
     if (isWorkshopPlatform && scenarioId) {
       currentWorkshopScenario = scenarioId
     }
@@ -7177,6 +7191,12 @@ try {
     })
     await showActiveMenuItem(page, title)
     await page.waitForTimeout(250)
+    if (fileName === 'bootui-vulnerabilities-triage.webp') {
+      const form = await page.locator('.triage-editor').boundingBox()
+      if (!form || form.y < 0 || form.y + form.height > 1800) {
+        throw new Error('The vulnerability triage editor must fit in the documentation screenshot.')
+      }
+    }
     if (isWorkshopPlatform) {
       const unresolved = (await page.locator('main').innerText()).match(
         /.{0,60}(?:\bundefined\b|\bNaN\b|mean\s+—\s*ms\b).{0,80}/
@@ -7195,7 +7215,9 @@ try {
       fullPage: false,
       animations: 'disabled'
     })
-    const webpBuffer = await sharp(pngBuffer).webp({quality: 80, effort: 6}).toBuffer()
+    const image = sharp(pngBuffer)
+    if (fileName === 'bootui-vulnerabilities-triage.webp') image.resize(viewport.width, viewport.height)
+    const webpBuffer = await image.webp({quality: 80, effort: 6}).toBuffer()
     await fs.writeFile(path.join(imagesDir, fileName), webpBuffer)
     console.log(`Captured ${fileName}`)
   }

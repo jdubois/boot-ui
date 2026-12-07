@@ -364,6 +364,10 @@ user; BootUI's own panel and read-only gates still apply.
   says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
   never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
   ([Runtime reach](features/advisors.md#runtime-reach)).
+  Each advisory's `triage` exposes the developer's decision, VEX state, and optional justification, as stored
+  in the project's CycloneDX VEX file. Accepted risk is distinct from a fix, confirmed remains counted, and a legacy dismissal has no inferred VEX
+  state. Triage changes are UI/REST actions, not MCP or CLI mutations
+  ([Vulnerability triage](features/advisors.md#dismissing-a-vulnerability)).
   Each dependency's `license` contains locally observed licence entries and an `incomplete` flag. The compact view
   retains one entry, prioritizing query matches, with a value of at most 40 characters. Its source distinguishes embedded
   evidence from a coordinate-matched POM alongside a runtime JAR; neither verifies the JAR's contents. It omits SPDX IDs
@@ -373,7 +377,7 @@ user; BootUI's own panel and read-only gates still apply.
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;
   compact scan summaries count their associations separately as `unassessedAdvisoryCandidates`.
-  Report pages keep at most three candidate IDs per dependency, query matches first, without changing its original
+  Report pages keep at most two candidate IDs per dependency, query matches first, without changing its original
   candidate count or the full REST report's up-to-100-ID preview. Exact dependency queries keep this ID bound; query
   a retained candidate ID to bring it into the preview.
   The existing `advisories` object adds whole-report `unassessedCandidates` (before filtering/paging) and page-row

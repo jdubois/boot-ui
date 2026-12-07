@@ -107,6 +107,7 @@ import io.github.jdubois.bootui.engine.telemetry.SpanEnricher;
 import io.github.jdubois.bootui.engine.threads.ThreadAnalysisService;
 import io.github.jdubois.bootui.engine.threads.ThreadCaptureSettings;
 import io.github.jdubois.bootui.engine.threads.ThreadDumpService;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
 import io.github.jdubois.bootui.engine.web.HttpExchangeBuffer;
 import io.github.jdubois.bootui.engine.web.HttpProbeService;
 import io.github.jdubois.bootui.engine.web.RequestSlowThreshold;
@@ -1417,7 +1418,10 @@ public class BootUiEngineProducer {
                 ? Paths.get(overridesFile).getParent()
                 : null;
         String dir = (parent != null) ? parent.toString() : ".bootui";
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"));
+        String vexFile = config.getOptionalValue("bootui.vulnerabilities.vex-file", String.class)
+                .filter(value -> !value.isBlank())
+                .orElse(CycloneDxVexFile.DEFAULT_FILE);
+        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile));
     }
 
     /**
