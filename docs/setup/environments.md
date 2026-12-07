@@ -3,8 +3,6 @@
 BootUI assumes a locally reachable web application. Command-line applications and containers each need one small
 adjustment.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 ## Command-line (non-web) applications
 
 The starter brings no web stack. To serve BootUI from a command-line application, add
@@ -111,9 +109,8 @@ BootUI keeps two developer-local files under `.bootui/` in the application's wor
 | `application-bootui.properties` | Runtime overrides created from the Configuration panel.         |
 | `boot-ui.yml`                   | Advisor rules and findings you dismissed, under `dismissedRules:` and `dismissedFindings:` nodes. |
 
-> **Unreleased change:** vulnerability triage decisions are saved in a separate CycloneDX VEX file,
-> `bootui-vex.cdx.json` in the working directory (set with `bootui.vulnerabilities.vex-file`), which
-> `bootui.overrides-file` does not move; the latest release stores vulnerability dismissals in `boot-ui.yml`.
+Vulnerability triage decisions are saved separately in `bootui-vex.cdx.json` in the working directory (configurable
+with `bootui.vulnerabilities.vex-file`), which `bootui.overrides-file` does not move.
 
 Inside a container that directory belongs to the image, so a rebuild starts from a clean slate: toggles return to
 their configured value and dismissed findings reappear. `bootui.overrides-file` fixes both at once, because BootUI

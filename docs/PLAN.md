@@ -1,6 +1,6 @@
 # BootUI Roadmap
 
-Current as of **2026-11-27**, for **2.6.0**. This is the current roadmap, not a release commitment.
+Current as of **2026-12-07**, for **2.7.0**. This is the current roadmap, not a release commitment.
 [CHANGELOG.md](https://github.com/jdubois/boot-ui/blob/main/CHANGELOG.md) records shipped behavior;
 [PLAN-v2.md](PLAN-v2.md) is the historical 2.0 design and
 delivery record. Its section identifiers remain valid, but its branch instructions, milestone statuses, and deferred
@@ -16,9 +16,10 @@ command-line interface reach the same diagnostics without a browser.
 
 BootUI 2.0 shipped on 2026-10-12, and current development is on `main`. Exact correlation, the bounded runtime
 journal, Runtime Insights, change impact, run comparison, and the optional Java agent are released capabilities,
-not future milestones. Releases 2.1–2.6 extend them with low-footprint controls, deeper database diagnostics,
-thread investigations, agent playbooks, CI assessments, request baselines, local CLI setup, and actionable findings
-with a guided Home (§2).
+not future milestones. Releases 2.1–2.7 extend them with low-footprint controls, deeper database diagnostics,
+thread investigations, agent playbooks, CI assessments, request baselines, local CLI setup, actionable findings
+with a guided Home, additive Quarkus 4 support, CycloneDX VEX vulnerability triage, local licence evidence, and a
+REST API exposure inventory (§2).
 
 The direction is to make local runtime evidence more useful and trustworthy for developers and agents, including
 explicitly invoked dev/test CI workflows, without becoming production monitoring or requiring external infrastructure.
@@ -52,15 +53,15 @@ feature documentation. Each release refreshes the date, release baseline, and re
 
 ### Order of work
 
-The **Findings you can act on** slice shipped in 2.6.0: compact/searchable/deep-linked regular advisor rules,
-previewed qualified exports, a decision-tree Home guiding users to every panel, multi-word palette search, inactive
-Spring diagnostics, and explicit GitHub connection. No next feature slice, release version, or date is committed.
-Larger CI policy changes and compatibility-sensitive security defaults remain separate decisions. Changes made after
-2.6.0 are listed under **Unreleased** in the changelog. The candidates below have no committed order.
+Release **2.7.0** ships additive Quarkus 4 support alongside Quarkus 3, renames the Vulnerabilities advisor to
+Dependencies with CycloneDX VEX triage and local JAR/POM licence evidence, adds a REST API exposure inventory and
+WebSocket origin review, expands and aligns checks across all nine advisors, and redesigns the documentation website.
+No next feature slice, release version, or date is committed. Larger CI policy changes and compatibility-sensitive
+security defaults remain separate decisions. Post-release changes are listed under `[Unreleased]` in the changelog.
+The candidates below have no committed order.
 
 | Candidate | Status | Decision needed |
 | --------- | ------ | --------------- |
-| Additive Quarkus 4 support | Implemented, unreleased | Separate Java 21 runtime/deployment modules; preserve Quarkus 3. JVM, browser/agent, Dev UI coexistence, distribution rehearsal, and three-platform local-native gates pass; the first carrying release publishes the coordinates. See [current evidence](QUARKUS-SUPPORT.md#quarkus-4). |
 | §3.18 Data access map | 💤 Backlog | Decide whether a dedicated route-by-table SQL Trace view adds enough value beyond released change impact and anonymous-access observations. |
 | Assessment mode with external DAST traffic and SARIF ([#1629](https://github.com/jdubois/boot-ui/issues/1629)) | Proposal | Validate feasibility, evidence quality, privacy, and the boundary with existing opt-in security-sink sensors before accepting scope. |
 | Other deferred v2 ideas | Historical candidates only | Reassess individually against current capabilities and demonstrated demand; none inherits a delivery order from `PLAN-v2.md` §5.10. |
@@ -87,6 +88,7 @@ Recent releases establish the baseline for future work:
 | 2.4.0 | Live/offline CI assessments and GitHub Action, incomplete-evidence gates, static analyzer declaration checks, offline CLI documentation, and installation-aware updates | [CI](CI.md), [Framework-managed tests](ci/framework-tests.md), [CLI](CLI.md), [Security checks](SECURITY-CHECKS.md) |
 | 2.5.0 | Same-route request baselines, clearer investigation navigation, local CLI discovery and MCP setup, expanded advisor coverage, and retired noisy checks | [Live Activity](features/live-activity.md), [Runtime Insights](features/runtime-insights.md), [CLI](CLI.md), [Advisors](features/advisors.md) |
 | 2.6.0 | Actionable advisor findings with previewed qualified exports, a guided Home, multi-word palette search, inactive Spring diagnostics, explicit GitHub connection with cache-first refreshes, sturdier recorded investigations, and removal of offline CLI archive commands | [Console guide](features/README.md#home), [Advisors](features/advisors.md), [GitHub](features/developer-tools.md#github), [Live Activity](features/live-activity.md) |
+| 2.7.0 | Additive Quarkus 4 support (Java 21 + opt-in local native console) alongside Quarkus 3, Dependencies advisor with CycloneDX VEX triage and local licence evidence, REST API exposure inventory, WebSocket origin review, expanded checks across all nine advisors, and redesigned documentation site | [Quarkus support](QUARKUS-SUPPORT.md#quarkus-4), [Advisors](features/advisors.md#dependencies), [REST API checks](REST-API-CHECKS.md), [Security checks](SECURITY-CHECKS.md) |
 
 Availability remains capability-specific across Spring MVC, Spring WebFlux, and Quarkus; see
 [Framework support](FRAMEWORK-SUPPORT.md). Later maintenance commits are recorded separately from these released

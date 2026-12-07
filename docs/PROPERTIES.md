@@ -5,8 +5,6 @@ on the Spring adapter, MicroProfile Config on the Quarkus adapter. It is local-o
 development contexts, rejects non-loopback callers, masks secret-like values, and disables itself for production profiles
 unless explicitly forced on.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 Panel settings are consistent across the UI and API:
 
 - Every visible panel has `bootui.panels.<panel-id>.enabled` with default `true`.
@@ -37,7 +35,7 @@ restart requirements.
 **Activation.** Spring decides activation at runtime from `bootui.enabled` and the
 `enabled-profiles` / `disabled-profiles` lists (plus DevTools). Quarkus wires the console at
 **build time from the launch mode**: it is included in `dev` and `test` and is absent from a
-packaged JVM production build. Quarkus 3 native executables also exclude BootUI. **Unreleased:**
+packaged JVM production build. Quarkus 3 native executables also exclude BootUI.
 Quarkus 4 native executables can include it with `bootui.native-console.enabled=true` at build time;
 they still require `bootui.enabled=ON` and the `local` profile as literal runtime system properties
 or environment variables. `bootui.enabled-profiles` and `bootui.disabled-profiles` have no effect
@@ -53,9 +51,9 @@ equivalents).
 
 | Key(s)                                                                       | Scope                      | Notes                                                                                                                                      |
 | ---------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `bootui.enabled`                                                            | Spring; **Unreleased:** Quarkus 4 native runtime | Spring runtime activation. Quarkus 4 native also requires literal `ON` from a runtime system property or environment variable; see [native console setup](setup/quarkus.md#quarkus-4-local-native-console). |
+| `bootui.enabled`                                                            | Spring; Quarkus 4 native runtime | Spring runtime activation. Quarkus 4 native also requires literal `ON` from a runtime system property or environment variable; see [native console setup](setup/quarkus.md#quarkus-4-local-native-console). |
 | `bootui.enabled-profiles`, `bootui.disabled-profiles`                       | Spring only                | Quarkus activation does not use these profile lists.                                                                                     |
-| `bootui.native-console.enabled`                                             | **Unreleased:** Quarkus 4 native build only | Default `false`. Includes native-console wiring in the executable; it does not activate the console by itself. Requires runtime `bootui.enabled=ON` and the `local` profile. Packaged JVM builds ignore it. |
+| `bootui.native-console.enabled`                                             | Quarkus 4 native build only | Default `false`. Includes native-console wiring in the executable; it does not activate the console by itself. Requires runtime `bootui.enabled=ON` and the `local` profile. Packaged JVM builds ignore it. |
 | `bootui.force-web`, `bootui.startup.enabled`, `bootui.startup.capacity`      | Spring only                | Driven by Spring `EnvironmentPostProcessor`s with no Quarkus analogue.                                                                   |
 | `bootui.actuator.expose-defaults` | Spring only, default `true` | Contribute source-guarded raw Actuator exposure/health-detail defaults. `false` leaves these to the host without removing endpoint beans. |
 | `bootui.free-on-idle.enabled` / `.timeout`                                   | Spring only                | The idle-buffer-release optimization is Spring-only.                                                                                     |
@@ -248,9 +246,6 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Developer tools | Claude Code               | `claude-code`               | `bootui.panels.claude-code.enabled`               | Not applicable; view-only.                |
 | Developer tools | GitHub                    | `github`                    | `bootui.panels.github.enabled`                    | `bootui.panels.github.read-only`          |
 
-> **Unreleased change:** the `vulnerabilities` panel was renamed Dependencies; the latest release titles
-> it **Vulnerabilities**.
-
 ## Per-panel action details
 
 ### Advisor violation retention
@@ -334,8 +329,8 @@ See [GitHub](features/developer-tools.md#github).
 
 | Property                                      | Default | Description                                                                                                                  |
 | --------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `bootui.rest-api.naming.extra-action-words`   | empty   | **Unreleased.** Extra words that `RAPI-NAME-001` treats as actions (whole segment or leading word). Up to 200 words of `[a-z0-9][a-z0-9_.~-]`. |
-| `bootui.rest-api.naming.ignored-words`        | empty   | **Unreleased.** Words that are always resource names for `RAPI-NAME-001`; they win over `extra-action-words`. Same limits.                      |
+| `bootui.rest-api.naming.extra-action-words`   | empty   | Extra words that `RAPI-NAME-001` treats as actions (whole segment or leading word). Up to 200 words of `[a-z0-9][a-z0-9_.~-]`. |
+| `bootui.rest-api.naming.ignored-words`        | empty   | Words that are always resource names for `RAPI-NAME-001`; they win over `extra-action-words`. Same limits.                      |
 
 ### Spring
 
@@ -883,12 +878,12 @@ The JMS panel is a dedicated view over the same bounded Spring JMS capture that 
 
 ### Dependencies
 
-> **Unreleased change:** renamed; the latest release titles this panel **Vulnerabilities**.
+The Dependencies panel retains the `vulnerabilities` property prefix for compatibility.
 
 | Property                                  | Default | Description                                             |
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
-| `bootui.panels.vulnerabilities.read-only` | `false` | **Unreleased change.** Disable on-demand OSV scan requests and vulnerability triage changes; the latest release disables OSV scans and finding dismissals. |
+| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand OSV scan requests and vulnerability triage changes. |
 | `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans.               |
 | `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each OSV request.                           |
 | `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across OSV batch queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
@@ -897,7 +892,7 @@ The JMS panel is a dedicated view over the same bounded Spring JMS capture that 
 | `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
 | `bootui.vulnerabilities.epss-enabled`        | `true`  | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. EPSS failure never discards OSV results. |
 | `bootui.vulnerabilities.epss-base-uri`       | `https://api.first.org` | Base URI of the FIRST.org EPSS API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
-| `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | **Unreleased.** CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
+| `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
 
 ### Heap Dump
 

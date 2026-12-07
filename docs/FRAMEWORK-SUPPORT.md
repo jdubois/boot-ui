@@ -3,8 +3,6 @@
 BootUI runs on three stacks from one codebase: **Spring MVC**, **Spring WebFlux**, and **Quarkus**. They share the same
 engine, the same console, and the same JSON contract, so what you learn on one carries over to the others.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 | Stack          | Panel availability                                  | Setup                               |
 | -------------- | --------------------------------------------------- | ----------------------------------- |
 | Spring MVC     | Every panel. This is the reference stack.           | [Setup](./SETUP.md)                 |
@@ -23,7 +21,7 @@ Supported patches do not need to equal BootUI's build patch.
 
 | Quarkus generation | Runtime / deployment artifacts | Java minimum | Declared core range | Build baseline |
 | --- | --- | --- | --- | --- |
-| 3 | `bootui-quarkus` / `bootui-quarkus-deployment` | 17 | 3.33+ within 3.x | **Unreleased change.** 3.40.2 LTS; the latest release was built on 3.40.1.2 |
+| 3 | `bootui-quarkus` / `bootui-quarkus-deployment` | 17 | 3.33+ within 3.x | 3.40.2 LTS |
 | 4 | `bootui-quarkus-4` / `bootui-quarkus-4-deployment` | 21 | 4.0.0+ within 4.x | 4.0.1, initially non-LTS |
 
 Choose exactly one generation. Quarkus 4 retains the same `quarkus` discriminator, Vue UI, DTOs, REST, MCP, and CLI
@@ -52,17 +50,13 @@ generating their bean definitions; native startup does not repeat arbitrary libr
 This is not certification of every transitive library version. BootUI does not automatically disable itself, rewrite
 dependencies, or impose exact CLI/server version equality. Some invalid dependency graphs fail in the framework or
 resolver before BootUI's diagnostic can run. Java versions below 17 can likewise be rejected by the JVM before any
-BootUI code executes. **Unreleased:** the unpublished Quarkus 4 adapter's Java 21 minimum is likewise enforced before
-adapter code can run.
+BootUI code executes, and the Quarkus 4 adapter's Java 21 minimum is likewise enforced before adapter code can run.
 
 Bytecode advisors validate application class-file headers only during an explicit scan. Unsupported or unreadable
 headers yield an error/incomplete result rather than a clean assessment of a silently imported subset. Header
 validation does not certify every class body, dependency resolution, or classpath-discovery result.
 
 ### Maintaining compatibility during upgrades
-
-> **Unreleased:** the `quarkus4.platform.version` baseline and Quarkus 4 consumer rule in this section apply to the
-> unpublished Quarkus 4 adapter, added after the latest release.
 
 The root `spring-boot.version`, `quarkus.platform.version` (Quarkus 3), and independent `quarkus4.platform.version`
 properties select the **build baseline**, not an exact-version allowlist. Quarkus 3 remains on its LTS policy;
@@ -145,9 +139,6 @@ or execution id, without requiring tracing, and then through an unambiguous Open
 Serving-thread and time-window request-profile joins are deliberately unavailable there.
 
 The released Quarkus 3 JVM adapter includes the Java Agent panel, advisor and scoring surface, and MCP server.
-
-> **Unreleased:** the Quarkus 4 adapter, its local native console, and the Quarkus 4.0.1 Dev UI assessment below were
-> added after the latest release and are not published.
 
 The additive Quarkus 4 JVM adapter follows that capability contract. Its opt-in
 [local native console](QUARKUS-SUPPORT.md#local-native-console) serves only panels with executed native contracts;

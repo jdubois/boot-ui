@@ -11,8 +11,6 @@ beans, constructs REST clients, executes scheduled work, reads JDBC data, interc
 traffic, or changes configuration. Findings are review prompts, not proof of a race,
 measured performance failure, or the configuration of an unseen deployment.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 ::: tip Reading more than the preview
 The application advisor keeps its twenty-entry `sampleViolations` preview and full `violationCount`.
 **View violations** and `GET <api>/spring/rules/{id}/violations?scanId=...&offset=0&limit=100` read bounded,
@@ -281,10 +279,6 @@ Remove the production declaration and enable bind logging only temporarily outsi
 
 - **Severity**: LOW
 
-> **Unreleased change:** the HTTP/HTTPS, Agroal JDBC, ORM `globally-quoted-identifiers` (without `database.`) and
-> `sql-load-script`, OIDC `pkce-secret`, and OIDC / OIDC Client TLS leaf keys were added; the latest
-> release checks only the Vert.x worker pool, the other ORM keys, logging, SmallRye Health/OpenAPI/Swagger UI, OIDC
-> proxy, and REST Client proxy keys.
 
 A nonblank application configuration declaration uses a deprecated or legacy Quarkus 3.x property name (the Quarkus
 counterpart to `SPRING-CONFIG-003`), including:
@@ -344,9 +338,6 @@ instances; its durability follows that database process, not necessarily the app
 process. The raw JDBC URL is never included in the report.
 
 ### QA-DB-002 - Agroal connection pooling or background validation is disabled
-
-> **Unreleased change:** retired; the latest release still reports QA-DB-002 (`MEDIUM`) for disabled
-> Agroal pooling or background validation, and has no `DB-POOL-006`.
 
 **Retired.** Replaced by the cross-stack Database advisor rule `DB-POOL-006` (`MEDIUM`), which checks disabled Agroal
 connection pooling (`pooling-enabled=false`) and disabled connection validation (`background-validation-interval=0`
@@ -491,8 +482,6 @@ Ensure `max-threads` is positive and at least `core-threads`, and keep `shutdown
 
 ### QA-PERF-006 - @Transactional reactive REST endpoint dispatched on the event loop
 
-> **Unreleased:** added after the latest release.
-
 - **Severity**: HIGH
 
 Imperative Hibernate ORM or Agroal JDBC capability is present and a registered Quarkus REST endpoint returning a
@@ -554,8 +543,8 @@ and [Agroal default maximum](https://github.com/quarkusio/quarkus/blob/3.33.3.1/
 
 ## Second audit disposition
 
-Subsequent audits re-checked every surviving rule against Quarkus 3.x sources and CDI 4.1. Thirty-two IDs (thirty-one
-in the latest release) are now accounted for: 23 active and 9 retired (8 retired in the latest release). Each added rule and
+Subsequent audits re-checked every surviving rule against Quarkus 3.x sources and CDI 4.1. Thirty-two IDs
+are now accounted for: 23 active and 9 retired. Each added rule and
 severity change was reviewed independently by three models before implementation.
 
 | Rule | Disposition | Reason |
@@ -569,9 +558,9 @@ severity change was reviewed independently by three models before implementation
 | QA-CDI-007 | Added | ArC build-time safety validation disabled (`fail-on-intercepted-private-method=false` or `detect-wrong-annotations=false`). |
 | QA-CFG-004 | Updated | Also detects the deprecated `create-schemas` and `halt-on-error` keys, names each replacement and reports once per unit. |
 | QA-CFG-005 | Added | Build-time bind-parameter logging in the production view; complements HIB-CONFIG-018, which reads only an active production profile. |
-| QA-CFG-006 | Updated | **Unreleased change.** The latest release lacks the HTTP/HTTPS, Agroal JDBC, OIDC authentication and TLS keys. Deprecated/legacy Quarkus 3.x configuration properties across Vert.x, HTTP/HTTPS, Agroal JDBC, Hibernate ORM, core logging, SmallRye Health/OpenAPI/Swagger UI, OIDC / OIDC Client TLS, authentication or proxy, and REST Client proxy (parity with `SPRING-CONFIG-003`). |
+| QA-CFG-006 | Updated | Deprecated/legacy Quarkus 3.x configuration properties across Vert.x, HTTP/HTTPS, Agroal JDBC, Hibernate ORM, core logging, SmallRye Health/OpenAPI/Swagger UI, OIDC / OIDC Client TLS, authentication or proxy, and REST Client proxy (parity with `SPRING-CONFIG-003`). |
 | QA-CFG-007 | Added | `@ConfigMapping` unknown-property validation disabled (`validate-unknown=false`) or production config-value logging enabled (`quarkus.config.log.values=true`). |
-| QA-DB-002 | Retired | **Unreleased change.** Still active in the latest release. Replaced by cross-stack Database advisor rule `DB-POOL-006` (`MEDIUM`) covering disabled Agroal pooling and connection validation alongside HikariCP, matching `QA-DB-001` -> `DB-POOL-005`. |
+| QA-DB-002 | Retired | Replaced by cross-stack Database advisor rule `DB-POOL-006` (`MEDIUM`) covering disabled Agroal pooling and connection validation alongside HikariCP, matching `QA-DB-001` -> `DB-POOL-005`. |
 | QA-WEB-001 | Updated | Explicit `false` suppresses the prompt; a visible `%prod.` declaration is preferred in development mode. |
 | QA-WEB-002 | Retired | Folded into QA-WEB-004 (`INFO`): `quarkus.shutdown.timeout=0` and sub-millisecond durations (`timeout.toMillis() <= 0L`) behave identically to the absent default (`ShutdownConfig.isTimeoutEnabled()`). |
 | QA-WEB-004 | Updated | Covers both absent and non-positive (`timeout.toMillis() <= 0L`) shutdown timeouts; `%prod.quarkus.shutdown.timeout` preferred in development mode. |
@@ -579,7 +568,7 @@ severity change was reviewed independently by three models before implementation
 | QA-PERF-003 | Added | `@RunOnVirtualThread` on reactive (`Uni`/`Multi`/`CompletionStage`/`CompletableFuture`/`Publisher`) methods. |
 | QA-PERF-004 | Added | `@RunOnVirtualThread` on JDK 21–23 before JEP 491 (parity with `SPRING-PERF-007`). |
 | QA-PERF-005 | Added | Core worker thread pool misconfiguration (`core-threads > max-threads` or `shutdown-interrupt >= shutdown-timeout`). |
-| QA-PERF-006 | Added | **Unreleased.** `@jakarta.transaction.Transactional` reactive REST endpoints dispatched on the Vert.x event loop (`ResourceMethod.isBlocking() == false`) with imperative Hibernate ORM or Agroal JDBC persistence (`HIGH`, Quarkus 3.35+ / 3.40 LTS; zero false positives on Quarkus 3.33 LTS). |
+| QA-PERF-006 | Added | `@jakarta.transaction.Transactional` reactive REST endpoints dispatched on the Vert.x event loop (`ResourceMethod.isBlocking() == false`) with imperative Hibernate ORM or Agroal JDBC persistence (`HIGH`, Quarkus 3.35+ / 3.40 LTS; zero false positives on Quarkus 3.33 LTS). |
 | Others | Retained | QA-CFG-002, QA-CFG-003, QA-PROD-002, QA-PROD-003, QA-WEB-003 and QA-PERF-002 were re-verified. |
 
 Not added: a REST client without a URL (Quarkus already fails with a precise message on first use), a log category

@@ -5,8 +5,7 @@ This page installs BootUI in a Spring Boot Spring MVC application. On WebFlux, t
 the same console and the same JSON contract.
 
 The Quarkus guide separates the generations' coordinates and Java minimums. Choose the adapter for your application's
-major version rather than substituting one Quarkus extension for another. **Unreleased:** Quarkus 4 support was added
-after the latest release, which supports Quarkus 3 only.
+major version rather than substituting one Quarkus extension for another.
 
 ## Prerequisites
 

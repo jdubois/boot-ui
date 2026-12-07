@@ -3,11 +3,6 @@
 These two panels show the security wiring and the security events of the running application. The rule-based scans live
 in the [Security, Pentesting, and Dependencies advisors](advisors.md).
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
-> **Unreleased change:** the Dependencies advisor name was introduced; the latest release calls it
-> **Vulnerabilities**.
-
 ::: tip A score is not a certification
 The security advisors score the evidence they could observe. When coverage is incomplete they show **Results
 available** with secondary **Scan notes**, and a partial 100 does not prove that unchecked controls passed. Failed,
