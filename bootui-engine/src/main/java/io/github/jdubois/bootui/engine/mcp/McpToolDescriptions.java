@@ -221,9 +221,10 @@ public final class McpToolDescriptions {
                             + "name as the query when locating an endpoint."),
             Map.entry(
                     "vulnerabilities_scan",
-                    "Actively query OSV.dev for known vulnerabilities in this application's dependencies and return "
-                            + "severity-ranked findings. This sends package names/versions to OSV and, when enabled, CVE "
-                            + "ids to FIRST for optional EPSS enrichment; run only with approval. Check `scan.status`, "
+                    "Run the Dependencies advisor's explicit OSV.dev scan for known vulnerabilities in this "
+                            + "application's dependencies and return severity-ranked findings. This sends package "
+                            + "names/versions to OSV and, when enabled, CVE ids to FIRST for optional EPSS enrichment; "
+                            + "run only with approval. Check `scan.status`, "
                             + "`scan.message`, `coverage` and `scan.packagesSkipped`: partial or unknown evidence is "
                             + "not a clean result, and inventory coverage does not prove reachability. Fixed versions are "
                             + "supported affected-interval candidates, not verified installable upgrades. Verify compatibility "
@@ -324,8 +325,9 @@ public final class McpToolDescriptions {
                             + "not a finding and Quarkus routes are partial build-time declarations."),
             Map.entry(
                     "get_vulnerabilities_report",
-                    "Return the cached vulnerability report, or the local dependency inventory before the first scan, "
-                            + "without contacting OSV.dev or any other network service. Inspect `scan.status`, `scan.message`, "
+                    "Return the Dependencies advisor's cached vulnerability report, or the local dependency inventory "
+                            + "before the first scan, without contacting OSV.dev or any other network service. Inspect "
+                            + "`scan.status`, `scan.message`, "
                             + "`coverage` and `scan.packagesSkipped` before interpreting absent findings. Partial results "
                             + "retain available evidence; UNKNOWN severity is not zero risk. Coverage describes the "
                             + "inventory provider's accounting, not shaded-library discovery or exploitability. With the "
@@ -334,8 +336,11 @@ public final class McpToolDescriptions {
                             + "NOT_LOADED means not loaded yet, not unreachable. Advisory triage records a developer "
                             + "decision, not a fix: CONFIRMED stays active; ACCEPTED_RISK is not resolved "
                             + "and projects to VEX exploitable with will_not_fix. Decisions are CycloneDX VEX statements "
-                            + "in the project's VEX file; legacy DISMISSED has no inferred VEX state. At most limit (10) dependencies, vulnerable "
-                            + "first, matching query (coordinates, severity, or an advisory id or alias); totals stay "
+                            + "in the project's VEX file; legacy DISMISSED has no inferred VEX state. Local licence evidence is informational "
+                            + "and does not change vulnerability scoring; an empty or incomplete preview is not clearance. "
+                            + "Each dependency retains at most one licence entry in this compact view. At most limit (10) "
+                            + "dependencies, vulnerable first, matching query (coordinates, severity, licence value, SPDX "
+                            + "ID or category, or an advisory id or alias); totals stay "
                             + "whole-report counts and page.matched counts the query hits. Each dependency lists at most 5 "
                             + "advisories, active and most severe first, without details and with at most 3 references "
                             + "and symbols; advisories.omitted and advisories.detailsOmitted count what was left out. "

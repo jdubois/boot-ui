@@ -2,9 +2,11 @@
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
 import {registerVulnerabilityTriageTests} from '../scenarios/vulnerability-triage.js'
+import {registerVulnerabilityLicenseTests} from '../scenarios/vulnerability-licenses.js'
 
 registerVulnerabilityCandidateTests(test, expect)
 registerVulnerabilityTriageTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 
 const inventoryReport = {
   scanningEnabled: true,
@@ -82,7 +84,7 @@ const scannedReport = {
   ]
 }
 
-test.describe('Vulnerabilities view', () => {
+test.describe('Dependencies view', () => {
   test('renders inventory and on-demand vulnerability scan results', async ({openView, page}) => {
     await page.route(
       (url) => url.pathname === '/bootui/api/vulnerabilities',
@@ -103,13 +105,15 @@ test.describe('Vulnerabilities view', () => {
       }
     )
 
-    await openView('vulnerabilities', /^Vulnerabilities/)
+    await openView('dependencies', /^Dependencies/)
     await expect(page.getByText('4 of 4 dependencies')).toBeVisible()
     await expect(page.getByText('Not scanned yet')).toBeVisible()
     await expect(page.getByText('No vulnerability scan data yet')).toBeVisible()
-    await expect(page.getByText('Run Scan with OSV.dev to populate the severity breakdown.')).toBeVisible()
+    await expect(
+      page.getByText('Run the dependency scan with OSV.dev to populate the severity breakdown.')
+    ).toBeVisible()
 
-    await page.getByRole('button', {name: 'Scan with OSV.dev'}).click()
+    await page.getByRole('button', {name: 'Scan dependencies with OSV.dev'}).click()
     await expect(page.getByText('Scan complete', {exact: true})).toBeVisible()
     await expect(page.getByText('No vulnerability scan data yet')).toHaveCount(0)
     await expect(page.locator('#vulnerableOnly')).toBeChecked()
@@ -125,7 +129,7 @@ test.describe('Vulnerabilities view', () => {
     await expect(page.getByText('GHSA-1234-5678-9012')).toBeVisible()
     await expect(page.getByText('fixed in 1.0.1')).toBeVisible()
 
-    await page.getByPlaceholder('Search group, artifact, or version').fill('vulnerable')
+    await page.getByRole('textbox', {name: 'Filter runtime dependencies'}).fill('vulnerable')
     await expect(page.getByText('1 of 4 dependencies')).toBeVisible()
     await expect(page.locator('tbody tr', {hasText: 'org.example:vulnerable-lib'})).toBeVisible()
   })
@@ -155,7 +159,7 @@ test.describe('Vulnerabilities view', () => {
       }
     )
 
-    await openView('vulnerabilities', /^Vulnerabilities/)
+    await openView('dependencies', /^Dependencies/)
     await expect(page.getByText('139 of 327 JARs could not be identified and were not scanned')).toBeVisible()
     const coverageMetric = page.locator('.advisor-summary__metric', {hasText: 'Unidentified JARs'})
     await expect(coverageMetric.locator('dd')).toHaveText('139')

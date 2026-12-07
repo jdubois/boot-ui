@@ -236,20 +236,24 @@ class McpToolDescriptionsTests {
                         McpToolDescriptions.spring("vulnerabilities_scan"),
                         McpToolDescriptions.quarkus("vulnerabilities_scan")))
                 .allSatisfy(description -> assertThat(description)
-                        .contains("package names/versions", "FIRST", "only with approval")
+                        .contains("Dependencies advisor", "package names/versions", "FIRST", "only with approval")
                         .contains("`scan.status`", "`scan.message`", "`coverage`", "`scan.packagesSkipped`")
                         .contains("not verified installable upgrades", "not a combined"));
         assertThat(List.of(
                         McpToolDescriptions.spring("get_vulnerabilities_report"),
                         McpToolDescriptions.quarkus("get_vulnerabilities_report")))
                 .allSatisfy(description -> assertThat(description)
-                        .contains("without contacting", "UNKNOWN severity is not zero risk")
                         .contains(
+                                "Dependencies advisor's cached vulnerability report",
+                                "without contacting",
+                                "UNKNOWN severity is not zero risk",
                                 "CONFIRMED stays active",
                                 "ACCEPTED_RISK is not resolved",
                                 "exploitable with will_not_fix",
                                 "CycloneDX VEX statements",
-                                "legacy DISMISSED has no inferred VEX state"));
+                                "legacy DISMISSED has no inferred VEX state",
+                                "Local licence evidence is informational",
+                                "SPDX"));
     }
 
     @Test

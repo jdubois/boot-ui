@@ -1802,7 +1802,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         // both adapters may pre-populate it differently (e.g. NOT_SCANNED vs DISABLED when OSV is off).
         assumeTrue(
                 isPanelUsableInLiveManifest("vulnerabilities"),
-                "vulnerabilities panel is not available in this environment");
+                "Dependencies panel is not available in this environment");
 
         Response response = probe().get(api("/vulnerabilities"));
         assertThat(response.status())

@@ -46,7 +46,7 @@ const HeapDump = () => import('./views/HeapDump.vue')
 const Threads = () => import('./views/Threads.vue')
 const Memory = () => import('./views/Memory.vue')
 const Metrics = () => import('./views/Metrics.vue')
-const Vulnerabilities = () => import('./views/Vulnerabilities.vue')
+const Dependencies = () => import('./views/Dependencies.vue')
 const DevServices = () => import('./views/DevServices.vue')
 const DevTools = () => import('./views/DevTools.vue')
 const Traces = () => import('./views/Traces.vue')
@@ -336,14 +336,14 @@ export const routes = [
     }
   },
   {
-    path: '/vulnerabilities',
+    path: '/dependencies',
     name: 'vulnerabilities',
-    component: Vulnerabilities,
+    component: Dependencies,
     meta: {
       group: groups.advisors,
-      icon: 'bi-bug',
-      title: 'Vulnerabilities',
-      shortcut: 'vu',
+      icon: 'bi-stack',
+      title: 'Dependencies',
+      shortcut: 'de',
       keywords: ['cve', 'osv', 'dependencies', 'deps', 'supply chain', 'advisories', 'sca', 'known vulnerabilities']
     }
   },
@@ -1182,7 +1182,7 @@ export const routes = [
   {path: '/overview', redirect: '/scorecard'},
   {path: '/tuning-advisor', redirect: '/jvm-tuning'},
   {path: '/pentest', redirect: '/pentesting'},
-  {path: '/dependencies', redirect: '/vulnerabilities'},
+  {path: '/vulnerabilities', redirect: '/dependencies'},
   {path: '/rest-advisor', redirect: '/rest-api'},
   {path: '/spring-advisor', redirect: '/spring'},
   {path: '/hibernate-advisor', redirect: '/hibernate'},

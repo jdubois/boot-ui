@@ -128,7 +128,7 @@ public final class BootUiPanels {
             new Panel(HTTP_EXCHANGES, "HTTP Exchanges", false, "/http-exchanges"),
             new Panel(HTTP_PROBE, "HTTP Probe", true, "/http-probe"),
             new Panel(ARCHITECTURE, "Architecture", true, "/architecture"),
-            new Panel(VULNERABILITIES, "Vulnerabilities", true, "/vulnerabilities"),
+            new Panel(VULNERABILITIES, "Dependencies", true, "/vulnerabilities"),
             new Panel(DEVTOOLS, "Spring DevTools", true, "/devtools"),
             new Panel(DEV_SERVICES, "Dev Services", true, "/dev-services"),
             new Panel(COPILOT, "Copilot", false, "/copilot"),

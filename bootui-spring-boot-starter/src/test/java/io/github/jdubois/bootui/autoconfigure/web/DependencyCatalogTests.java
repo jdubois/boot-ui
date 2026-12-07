@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyCoverageDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicenseDto;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.javaagent.AgentJars;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
@@ -575,6 +576,201 @@ class DependencyCatalogTests {
                 .containsExactly(
                         tuple("org.hibernate.orm:hibernate-core", "7.4.5.Final", "CycloneDX SBOM"),
                         tuple("org.springframework:spring-core", "7.0.9", "CycloneDX SBOM"));
+    }
+
+    @Test
+    void readsCycloneDxLicensesWithoutGuessingExpressions() {
+        ResourcePatternResolver resolver = sbomResolver("""
+                {"components": [
+                  {"purl": "pkg:maven/com.example/widget@1.0", "licenses": [
+                    {"license": {"id": "MIT"}},
+                    {"license": {"name": "Mozilla Public License 2.0"}},
+                    {"expression": "MIT OR GPL-3.0-only"},
+                    {"license": {"name": "Custom licence"}}
+                  ]},
+                  {"purl": "pkg:maven/com.example/unknown@1.0"}
+                ]}
+                """);
+
+        List<DependencyDto> dependencies = withClassPath(resolver, "");
+
+        assertThat(dependencies.get(0).license().entries()).isEmpty();
+        assertThat(dependencies.get(1).license().entries())
+                .extracting(
+                        DependencyLicenseDto::value,
+                        DependencyLicenseDto::spdxId,
+                        DependencyLicenseDto::category,
+                        DependencyLicenseDto::source)
+                .containsExactly(
+                        tuple("MIT", "MIT", "PERMISSIVE", "CycloneDX SBOM"),
+                        tuple("Mozilla Public License 2.0", "MPL-2.0", "WEAK_COPYLEFT", "CycloneDX SBOM"),
+                        tuple("MIT OR GPL-3.0-only", null, "OTHER_UNKNOWN", "CycloneDX SBOM"),
+                        tuple("Custom licence", null, "OTHER_UNKNOWN", "CycloneDX SBOM"));
+    }
+
+    @Test
+    void retainsLicenseAndRepositoryEvidenceAcrossRepeatedCycloneDxComponents() {
+        ResourcePatternResolver resolver = sbomResolver("""
+                {"components": [
+                  {"purl": "pkg:maven/com.example/widget@1.0?repository_url=https://maven.google.com"},
+                  {"purl": "pkg:maven/com.example/widget@1.0?repository_url=https://maven.google.com",
+                   "licenses": [{"license": {"id": "MIT"}}]}
+                ]}
+                """);
+
+        DependencyInventory inventory = withClassPathInventory(resolver, "");
+
+        assertThat(inventory.dependencies()).hasSize(1);
+        DependencyDto dependency = inventory.dependencies().get(0);
+        assertThat(inventory.repositoryUrl(dependency)).isEqualTo("https://maven.google.com");
+        assertThat(dependency.license().entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("MIT", "CycloneDX SBOM"));
+    }
+
+    @Test
+    void marksUnexaminedCycloneDxLicencesIncompleteEvenWhenEarlyEntriesAreDuplicates() {
+        String repeated = "{\"license\":{\"id\":\"MIT\"}},".repeat(9);
+        ResourcePatternResolver resolver =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/com.example/widget@1.0\",\"licenses\":[" + repeated
+                        + "{\"license\":{\"id\":\"GPL-3.0-only\"}}]}]}");
+
+        var evidence = withClassPath(resolver, "").get(0).license();
+        assertThat(evidence.entries()).extracting(DependencyLicenseDto::spdxId).containsExactly("MIT");
+        assertThat(evidence.incomplete()).isTrue();
+    }
+
+    @Test
+    void preservesValidCycloneDxEvidenceButMarksMalformedOrConflictingFieldsIncomplete() {
+        ResourcePatternResolver resolver = sbomResolver("""
+                {"components":[{"purl":"pkg:maven/com.example/widget@1.0","licenses":[
+                  {"license":{"id":17,"name":"MIT"}},
+                  {"expression":"AGPL-3.0-only","license":{"id":"MIT"}},
+                  {"license":{"id":"MIT","name":"GNU General Public License"}}
+                ]}]}
+                """);
+
+        var evidence = withClassPath(resolver, "").get(0).license();
+        assertThat(evidence.incomplete()).isTrue();
+        assertThat(evidence.entries())
+                .extracting(DependencyLicenseDto::value, DependencyLicenseDto::spdxId, DependencyLicenseDto::category)
+                .containsExactly(
+                        tuple("MIT", "MIT", "PERMISSIVE"),
+                        tuple("AGPL-3.0-only", "AGPL-3.0-only", "NETWORK_COPYLEFT"),
+                        tuple("GNU General Public License", "MIT", "OTHER_UNKNOWN"));
+    }
+
+    @Test
+    void boundsCycloneDxLicenceInspectionEvenWhenEntriesAreMalformed() {
+        String malformed = "{\"expression\":42},".repeat(8);
+        ResourcePatternResolver resolver =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/com.example/widget@1.0\",\"licenses\":["
+                        + malformed + "{\"license\":{\"id\":\"AGPL-3.0-only\"}}]}]}");
+
+        var evidence = withClassPath(resolver, "").get(0).license();
+        assertThat(evidence.entries()).isEmpty();
+        assertThat(evidence.incomplete()).isTrue();
+    }
+
+    @Test
+    void readsPlainAndNestedJarLicensesButPrefersSbom() throws Exception {
+        byte[] jar = licenseJar("""
+                <project><licenses><license><name>Apache License, Version 2.0</name></license></licenses></project>
+                """, "MIT");
+        Path plain = tempDir.resolve("repository/com/example/widget/1.0/widget-1.0.jar");
+        Files.createDirectories(plain.getParent());
+        Files.write(plain, jar);
+
+        DependencyDto fromPlain =
+                withClassPath(emptyResolver(), plain.toString()).get(0);
+        assertThat(fromPlain.license().entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("Apache-2.0", "Maven POM"));
+
+        Path fatJar = repackagedJarWithContents(Map.of("widget-1.0.jar", jar));
+        ResourcePatternResolver withoutLicenses =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/com.example/widget@1.0\"}]}");
+        DependencyDto nested = withClassPath(withoutLicenses, fatJar.toString()).get(0);
+        assertThat(nested.license().entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("Apache-2.0", "Maven POM"));
+
+        ResourcePatternResolver withLicenses = sbomResolver("""
+                {"components":[{"purl":"pkg:maven/com.example/widget@1.0","licenses":[{"license":{"id":"MIT"}}]}]}
+                """);
+        DependencyDto preferred = withClassPath(withLicenses, fatJar.toString()).get(0);
+        assertThat(preferred.license().entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("MIT", "CycloneDX SBOM"));
+    }
+
+    @Test
+    void readsMatchingAdjacentPomOnlyForAnUnambiguousRuntimeJar() throws Exception {
+        Path jar = tempDir.resolve("repository/io/opentelemetry/opentelemetry-api/1.68.0/opentelemetry-api-1.68.0.jar");
+        Files.createDirectories(jar.getParent());
+        Files.write(jar, licenseJar(null, null));
+        Files.writeString(jar.resolveSibling("opentelemetry-api-1.68.0.pom"), """
+                <project>
+                  <groupId>io.opentelemetry</groupId><artifactId>opentelemetry-api</artifactId><version>1.68.0</version>
+                  <licenses><license><name>The Apache License, Version 2.0</name></license></licenses>
+                </project>
+                """);
+
+        DependencyDto dependency =
+                withClassPath(emptyResolver(), jar.toString()).get(0);
+        assertThat(dependency.license().entries())
+                .extracting(DependencyLicenseDto::spdxId, DependencyLicenseDto::source)
+                .containsExactly(tuple("Apache-2.0", "Adjacent Maven POM"));
+
+        ResourcePatternResolver conflicting =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/other.group/opentelemetry-api@1.68.0\"}]}");
+        assertThat(withClassPath(conflicting, jar.toString()).get(0).license().entries())
+                .isEmpty();
+    }
+
+    @Test
+    void neverAssignsAnAmbiguousOrShadowedArchivesLicense() throws Exception {
+        byte[] jar = licenseJar(null, "MIT");
+        Path first = tempDir.resolve("a/widget-1.0.jar");
+        Path second = tempDir.resolve("b/widget-1.0.jar");
+        Files.createDirectories(first.getParent());
+        Files.createDirectories(second.getParent());
+        Files.write(first, jar);
+        Files.write(second, licenseJar(null, "Apache-2.0"));
+
+        ResourcePatternResolver oneCoordinate =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/com.example/widget@1.0\"}]}");
+        assertThat(withClassPath(oneCoordinate, first.toString(), second.toString())
+                        .get(0)
+                        .license()
+                        .entries())
+                .isEmpty();
+
+        ResourcePatternResolver conflictingCoordinates = sbomResolver("""
+                {"components":[{"purl":"pkg:maven/com.example/widget@1.0"},
+                               {"purl":"pkg:maven/other.group/widget@1.0"}]}
+                """);
+        assertThat(withClassPath(conflictingCoordinates, first.toString()))
+                .allSatisfy(
+                        dependency -> assertThat(dependency.license().entries()).isEmpty());
+    }
+
+    @Test
+    void doesNotAttributeGradleCacheEvidenceToADifferentSbomGroup() throws Exception {
+        Path jar = gradleJar(
+                tempDir,
+                "com.acme",
+                "widget",
+                "1.2.3",
+                false,
+                Map.of(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\r\nBundle-License: MIT\r\n\r\n".getBytes(StandardCharsets.UTF_8)));
+        // The filename matches, but the verified cache path identifies a different Maven coordinate.
+        ResourcePatternResolver resolver =
+                sbomResolver("{\"components\":[{\"purl\":\"pkg:maven/other.group/widget@1.2.3\"}]}");
+        assertThat(withClassPath(resolver, jar.toString()).get(0).license().entries())
+                .isEmpty();
     }
 
     @Test
@@ -1540,6 +1736,19 @@ class DependencyCatalogTests {
             for (String entry : entries) {
                 jarOut.putNextEntry(new ZipEntry(entry));
                 jarOut.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static byte[] licenseJar(String pom, String bundleLicense) throws IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        Manifest manifest = manifest(bundleLicense == null ? Map.of() : Map.of("Bundle-License", bundleLicense));
+        try (JarOutputStream jar = new JarOutputStream(bytes, manifest)) {
+            if (pom != null) {
+                jar.putNextEntry(new ZipEntry("META-INF/maven/com.example/widget/pom.xml"));
+                jar.write(pom.getBytes(StandardCharsets.UTF_8));
+                jar.closeEntry();
             }
         }
         return bytes.toByteArray();

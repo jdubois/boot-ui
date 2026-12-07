@@ -33,7 +33,7 @@ import java.util.Set;
 import org.eclipse.microprofile.config.Config;
 
 /**
- * JAX-RS resource for the Vulnerabilities panel ({@code GET /bootui/api/vulnerabilities},
+ * JAX-RS resource for the Dependencies advisor ({@code GET /bootui/api/vulnerabilities},
  * {@code POST /bootui/api/vulnerabilities/scan}).
  *
  * <p>The Quarkus analogue of the Spring adapter's {@code VulnerabilitiesController}: a thin transport

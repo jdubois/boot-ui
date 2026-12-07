@@ -30,6 +30,7 @@ import io.github.jdubois.bootui.core.dto.StartupReport;
 import io.github.jdubois.bootui.core.dto.StartupStepDto;
 import io.github.jdubois.bootui.core.dto.TagDto;
 import io.github.jdubois.bootui.engine.journal.JournalActivityReports;
+import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -297,6 +298,8 @@ class McpAgentViewsTests {
         var triage = new io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto("ACCEPTED_RISK", "exploitable", null);
         var finding =
                 vulnerability("GHSA-1", "CVE-2026-1").withCvssVersion("4.0").withTriage(triage, true);
+        var license = LocalLicenseEvidence.fromCandidates(
+                List.of(new LocalLicenseEvidence.Candidate("MIT", null)), LocalLicenseEvidence.POM);
         var report = new DependenciesReport(
                 true,
                 1,
@@ -304,7 +307,7 @@ class McpAgentViewsTests {
                 List.of(),
                 null,
                 null,
-                List.of(dependency("org.example", "risky", List.of(finding))),
+                List.of(dependency("org.example", "risky", List.of(finding)).withLicense(license)),
                 null,
                 null);
 
@@ -313,6 +316,7 @@ class McpAgentViewsTests {
         assertThat(listed.vulnerabilities().get(0).triage()).isEqualTo(triage);
         assertThat(listed.vulnerabilities().get(0).cvssVersion()).isEqualTo("4.0");
         assertThat(listed.vulnerabilities().get(0).dismissed()).isTrue();
+        assertThat(listed.license().entries()).isEqualTo(license.entries());
     }
 
     @Test
@@ -367,6 +371,39 @@ class McpAgentViewsTests {
         assertThat(listedDep.vulnerabilities().get(0).summary())
                 .startsWith("Known malicious package: remove this dependency rather than upgrading it")
                 .endsWith("Malicious code in org.example:risky (Maven)");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void compactVulnerabilitiesPreserveAndBoundSearchableLicenceEvidence() {
+        var candidates = List.of(
+                new LocalLicenseEvidence.Candidate("Apache License, Version 2.0", null),
+                new LocalLicenseEvidence.Candidate("x".repeat(160), null),
+                new LocalLicenseEvidence.Candidate("MIT", null),
+                new LocalLicenseEvidence.Candidate("AGPL-3.0-only", null));
+        var license = LocalLicenseEvidence.fromCandidates(candidates, LocalLicenseEvidence.POM);
+        var dependency = dependency("org.example", "widget", List.of()).withLicense(license);
+        var report = new DependenciesReport(true, 1, 0, List.of(), null, null, List.of(dependency), null, null);
+
+        Map<String, Object> page = McpAgentViews.vulnerabilities(report, "apache-2.0", 10);
+        var projected = ((List<DependencyDto>) page.get("dependencies")).get(0);
+
+        assertThat(projected.license().entries()).hasSize(1);
+        assertThat(projected.license().entries().get(0).spdxId()).isEqualTo("Apache-2.0");
+        assertThat(projected.license().incomplete()).isTrue();
+        var longMatch = ((List<DependencyDto>) McpAgentViews.vulnerabilities(report, "x".repeat(90), 10)
+                        .get("dependencies"))
+                .get(0);
+        assertThat(longMatch.license().entries().get(0).value()).hasSize(40);
+        var lastMatch = ((List<DependencyDto>)
+                        McpAgentViews.vulnerabilities(report, "MIT", 10).get("dependencies"))
+                .get(0);
+        assertThat(lastMatch.license().entries().get(0).spdxId()).isEqualTo("MIT");
+        var categoryMatch = ((List<DependencyDto>) McpAgentViews.vulnerabilities(report, "network copyleft", 10)
+                        .get("dependencies"))
+                .get(0);
+        assertThat(categoryMatch.license().entries().get(0).spdxId()).isEqualTo("AGPL-3.0-only");
+        assertThat(dependency.license().entries()).hasSize(4);
     }
 
     @Test

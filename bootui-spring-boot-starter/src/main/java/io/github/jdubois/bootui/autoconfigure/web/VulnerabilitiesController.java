@@ -37,7 +37,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Serves the Vulnerabilities panel.
+ * Serves the Dependencies advisor.
  *
  * <p>{@code GET} returns the last scan (initially the local dependency inventory, unscanned);
  * {@code POST /scan} queries OSV.dev. Per-vulnerability dismissals (a developer acknowledging a finding they

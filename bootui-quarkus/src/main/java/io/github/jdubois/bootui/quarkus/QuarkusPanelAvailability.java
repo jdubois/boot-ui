@@ -42,7 +42,7 @@ import org.eclipse.microprofile.config.Config;
  * from the build-time Jandex index and runs the shared curated rule registry on demand), plus the
  * OpenTelemetry-backed Traces and AI Framework panels (whose read services are always wired — they simply
  * render empty until spans are captured, which requires {@code quarkus-opentelemetry} on the application
- * classpath), plus the Vulnerabilities panel (statically available: it lists the application's local
+ * classpath), plus the Dependencies advisor (statically available: it lists the application's local
  * dependency inventory, captured from the build-time application model, and reaches out to OSV.dev only on
  * the user-initiated {@code POST /scan} — never on render); every other panel is reported unavailable with
  * a clear reason until its Quarkus backing is

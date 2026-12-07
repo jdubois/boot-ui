@@ -1,7 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import Vulnerabilities from './Vulnerabilities.vue'
+import Dependencies from './Dependencies.vue'
 
 function vulnerability(id, severity, dismissed = false, overrides = {}) {
   return {
@@ -109,7 +109,7 @@ async function mountWithReports(reports, props = {}) {
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  const wrapper = mount(Vulnerabilities, {props})
+  const wrapper = mount(Dependencies, {props})
   await flushPromises()
   return {wrapper, fetchMock}
 }
@@ -130,10 +130,116 @@ async function saveDecision(wrapper, state) {
   await flushPromises()
 }
 
-describe('Vulnerabilities', () => {
+describe('Dependencies', () => {
   afterEach(() => {
     document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
     vi.unstubAllGlobals()
+  })
+
+  it('shows local licence evidence and filters nonexclusive categories without scanning', async () => {
+    const mixed = {
+      ...dependency('org.example:mixed', '1.0', [], 'NONE'),
+      license: {
+        entries: [
+          {value: 'Apache License, Version 2.0', spdxId: 'Apache-2.0', category: 'PERMISSIVE', source: 'Maven POM'},
+          {value: 'MPL-2.0', spdxId: 'MPL-2.0', category: 'WEAK_COPYLEFT', source: 'Adjacent Maven POM'}
+        ],
+        incomplete: true
+      }
+    }
+    const unknown = dependency('org.example:unknown', '2.0', [], 'NONE')
+    const {wrapper, fetchMock} = await mountWithReports([report([mixed, unknown], 0, 'NOT_SCANNED')])
+
+    expect(wrapper.text()).toContain('Apache License, Version 2.0 (Apache-2.0)')
+    expect(wrapper.text()).toContain('Weak copyleft · Adjacent Maven POM')
+    expect(wrapper.text()).toContain('Evidence incomplete')
+    expect(wrapper.get('.license-counts').text()).toContain('Permissive1')
+    expect(wrapper.get('.license-counts').text()).toContain('Weak copyleft1')
+    expect(wrapper.get('.license-counts').text()).toContain('Other / unknown2')
+    expect(wrapper.text()).toContain('not legal advice')
+
+    const filter = wrapper.get('select[aria-label="Filter by licence category"]')
+    await filter.setValue('WEAK_COPYLEFT')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
+    await filter.setValue('OTHER_UNKNOWN')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).toContain('org.example:unknown')
+    await filter.setValue('ALL')
+    await wrapper.get('input[aria-label="Filter runtime dependencies"]').setValue('Apache-2.0')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps triaged findings visible when the findings and licence filters are combined', async () => {
+    const item = {
+      ...dependency(
+        'org.example:library',
+        '1.0',
+        [vulnerability('GHSA-test', 'HIGH', true, {triage: {state: 'FALSE_POSITIVE'}})],
+        'NONE'
+      ),
+      license: {
+        entries: [{value: 'MIT', spdxId: 'MIT', category: 'PERMISSIVE', source: 'Maven POM'}],
+        incomplete: false
+      }
+    }
+    const {wrapper} = await mountWithReports([report([item])])
+    await wrapper.get('#vulnerableOnly').setValue(true)
+    const filter = wrapper.get('select[aria-label="Filter by licence category"]')
+    await filter.setValue('PERMISSIVE')
+    expect(wrapper.get('tbody').text()).toContain('GHSA-test')
+    expect(wrapper.get('tbody').text()).toContain('MIT')
+    await filter.setValue('STRONG_COPYLEFT')
+    expect(wrapper.get('tbody').text()).not.toContain('GHSA-test')
+  })
+
+  it('explains each licence source without inventing unknown provenance', async () => {
+    const sources = ['CycloneDX SBOM', 'Maven POM', 'Adjacent Maven POM', 'JAR manifest', 'Other']
+    const item = {
+      ...dependency('org.example:library', '1.0', [], 'NONE'),
+      license: {
+        entries: sources.map((source) => ({value: 'MIT', spdxId: 'MIT', category: 'PERMISSIVE', source})),
+        incomplete: false
+      }
+    }
+    const {wrapper} = await mountWithReports([report([item], 0, 'NOT_SCANNED')])
+    const details = wrapper.findAll('.license-source')
+    const descriptions = [
+      "Declared in the dependency's licenses field in the application's embedded CycloneDX SBOM.",
+      'Declared in META-INF/maven/<group>/<artifact>/pom.xml inside the dependency JAR.',
+      'Declared in a local POM next to the dependency JAR, after matching group, artifact, and version.',
+      'Declared in a Bundle-License or Implementation-License header in the dependency JAR manifest.',
+      'Further source details are unavailable.'
+    ]
+
+    expect(details).toHaveLength(sources.length)
+    for (const [index, detail] of details.entries()) {
+      expect(detail.get('summary').attributes('title')).toBe(descriptions[index])
+      expect(detail.get('.license-source__detail').text()).toBe(descriptions[index])
+    }
+  })
+
+  it('does not change vulnerability scoring when a licence has network-copyleft risk', async () => {
+    const baseline = dependency('org.example:library', '1.0', [vulnerability('GHSA-example', 'HIGH')], 'HIGH')
+    const counts = [{severity: 'HIGH', count: 1}]
+    const withoutLicence = await mountWithReports([report([baseline], 1, 'SCANNED', {severityCounts: counts})])
+    const score = withoutLicence.wrapper.get('.advisor-score-card').text()
+    withoutLicence.wrapper.unmount()
+    vi.unstubAllGlobals()
+
+    const withLicence = {
+      ...baseline,
+      license: {
+        entries: [{value: 'AGPL-3.0-only', spdxId: 'AGPL-3.0-only', category: 'NETWORK_COPYLEFT', source: 'Maven POM'}],
+        incomplete: false
+      }
+    }
+    const result = await mountWithReports([report([withLicence], 1, 'SCANNED', {severityCounts: counts})])
+
+    expect(result.wrapper.text()).toContain('Network copyleft')
+    expect(result.wrapper.get('.advisor-score-card').text()).toBe(score)
   })
 
   it.each(['INCOMPLETE', 'UNAVAILABLE', undefined])(
@@ -241,12 +347,12 @@ describe('Vulnerabilities', () => {
       return Promise.resolve(new Response(JSON.stringify(existing), {status: 200}))
     })
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mount(Vulnerabilities)
+    const wrapper = mount(Dependencies)
     await flushPromises()
 
     await wrapper
       .findAll('button')
-      .find((button) => button.text().includes('Scan with OSV.dev'))
+      .find((button) => button.text().includes('Scan dependencies with OSV.dev'))
       .trigger('click')
     await flushPromises()
 

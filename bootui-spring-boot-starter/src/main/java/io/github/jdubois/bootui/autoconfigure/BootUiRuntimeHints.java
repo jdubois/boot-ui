@@ -39,11 +39,11 @@ import org.springframework.util.ClassUtils;
  */
 class BootUiRuntimeHints implements RuntimeHintsRegistrar {
 
-    /** Maven metadata scanned by {@code DependencyCatalog} for the Vulnerabilities panel. */
+    /** Maven metadata scanned by {@code DependencyCatalog} for the Dependencies advisor. */
     private static final String MAVEN_POM_PROPERTIES_PATTERN = "META-INF/maven/*/*/pom.properties";
 
     /**
-     * CycloneDX SBOM locations read by {@code DependencyCatalog}. Without these the Vulnerabilities panel
+     * CycloneDX SBOM locations read by {@code DependencyCatalog}. Without these the Dependencies advisor
      * loses its only source of coordinates for artifacts published with no Maven descriptor, which is most
      * of a typical application's classpath.
      */

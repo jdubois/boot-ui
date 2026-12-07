@@ -9,6 +9,7 @@ import {registerGitHubRefreshTests} from '../scenarios/github-refresh.js'
 import {registerMemoryHistogramTests} from '../scenarios/memory-histogram.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
 import {registerVulnerabilityTriageTests} from '../scenarios/vulnerability-triage.js'
+import {registerVulnerabilityLicenseTests} from '../scenarios/vulnerability-licenses.js'
 import {registerHomeGuideTests} from '../scenarios/home-guide.js'
 import {registerFeedbackPopoverTests} from '../scenarios/feedback-popover.js'
 import {registerArchivedRouteBreakdownTest} from '../scenarios/archived-route-breakdown.js'
@@ -22,6 +23,7 @@ registerGitHubRefreshTests(test, expect)
 registerMemoryHistogramTests(test, expect)
 registerVulnerabilityCandidateTests(test, expect)
 registerVulnerabilityTriageTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 registerHomeGuideTests(test, expect)
 registerFeedbackPopoverTests(test, expect)
 registerArchivedRouteBreakdownTest(test, expect)

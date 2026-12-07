@@ -1,7 +1,7 @@
 # Security
 
 These two panels show the security wiring and the security events of the running application. The rule-based scans live
-in the [Security, Pentesting, and Vulnerabilities advisors](advisors.md).
+in the [Security, Pentesting, and Dependencies advisors](advisors.md).
 
 ::: tip A score is not a certification
 The security advisors score the evidence they could observe. When coverage is incomplete they show **Results

@@ -55,7 +55,7 @@ Connector/J is read but unsupported. See [MySQL](features/database.md#mysql).
 | PostgreSQL           | read vital signs                      |
 | MySQL                | operational read                     |
 | Exceptions           | triage                               |
-| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Vulnerabilities/OSV |
+| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Dependencies/OSV |
 
 :::
 
@@ -193,7 +193,7 @@ were already framework-neutral in practice, not just in the engine underneath th
 | ----------------------- |
 | Scorecard, GitHub, Beans, Conditions, Configuration, Mappings[^mappings-reactive], Health, Loggers, Startup Timeline, Spring Data |
 | Database, Hibernate, Hibernate Statistics, PostgreSQL, MySQL, Flyway, Liquibase, Database Connection Pools, Cache, Dev Services |
-| Vulnerabilities, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
+| Dependencies, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
 | Profile Diff, Spring advisor[^spring-advisor-reactive], Live Memory, JVM Tuning, Metrics, Spring DevTools, Traces, AI Framework |
 | GraalVM, CRaC, Threads, Memory, Email, Kafka, RabbitMQ, JMS, Runtime Insights[^runtime-insights-reactive], Java Agent |
 | Code Inventory[^code-inventory-reactive], Code Paths[^code-paths-reactive], Side Effects[^side-effects-reactive] |

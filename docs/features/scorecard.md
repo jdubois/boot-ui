@@ -46,7 +46,7 @@ contribute. Usable partial reports contribute their known-findings score unchang
 
 Each card leads with a 0–100 known-findings score for an eligible assessment, followed by its retained severity counts.
 The severity-based scanners are Architecture, Memory, REST API, Spring, Database, Hibernate, Security, Pentesting, and
-Vulnerabilities. Each starts at 100 and subtracts a fixed weighted penalty per finding, so a complete clean scan stays
+Dependencies. Each starts at 100 and subtracts a fixed weighted penalty per finding, so a complete clean scan stays
 at 100:
 
 | Severity | Penalty |
@@ -84,7 +84,7 @@ A report counts as assessed when it is an accepted `SCANNED` or `PARTIAL` report
 that evidence cannot support a number. Confirmed-empty scope counts as assessed too. Missing legacy evidence, unscanned
 reports, and failed reports do not, and request failures are reported separately while preserving the last report.
 
-Vulnerabilities can score known findings despite inventory, query, or detail gaps. UNKNOWN carries no penalty but
+Dependencies can score known findings despite inventory, query, or detail gaps. UNKNOWN carries no penalty but
 cannot establish eligibility, even after dismissal. A clean dependency needs completed query and detail evidence and a
 genuinely empty retained advisory list. See [score eligibility](advisors.md#score-eligibility).
 
@@ -116,7 +116,7 @@ accepted report and its score, while a newly received unavailable report clears 
 
 Disabled and unavailable panels are excluded, and automatic reads wait for the panel manifest and use only supported,
 enabled advisor endpoints. Returning from a panel refreshes the cached reports with GET requests, including
-Vulnerabilities after a dismissal or restoration.
+Dependencies after a dismissal or restoration.
 
 A busy or failed request keeps the last accepted report and adds a warning or an error. An authoritative new report
 replaces the old assessment, scoring usable partial evidence and excluding failed or unusable reports. A `NOT_SCANNED`
