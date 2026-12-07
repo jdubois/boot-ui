@@ -271,22 +271,22 @@ class McpAgentViewsTests {
 
         var searched = McpAgentViews.vulnerabilities(report, "CANDIDATE-99-", 1);
         var projected = ((List<DependencyDto>) searched.get("dependencies")).get(0);
-        assertThat(projected.assessment().unassessedAdvisoryIds()).hasSize(3).startsWith(ids.get(99));
+        assertThat(projected.assessment().unassessedAdvisoryIds()).hasSize(2).startsWith(ids.get(99));
         assertThat(projected.assessment().unassessedAdvisoryCount()).isEqualTo(105);
         assertThat(projected.assessment().queryComplete()).isTrue();
         assertThat(projected.assessment().detailAssessmentComplete()).isFalse();
         assertThat(searched.get("page")).isEqualTo(new PageMetadata(12, 1, 0, 1, 1, false));
         assertThat((Map<String, Object>) searched.get("advisories"))
                 .containsEntry("unassessedCandidates", 107L)
-                .containsEntry("candidateIdsListed", 3L)
-                .containsEntry("candidateIdsOmitted", 102L);
+                .containsEntry("candidateIdsListed", 2L)
+                .containsEntry("candidateIdsOmitted", 103L);
         var named = McpAgentViews.vulnerabilities(report, "org.example:candidate", 1);
         assertThat(((List<DependencyDto>) named.get("dependencies"))
                         .get(0)
                         .assessment()
                         .unassessedAdvisoryIds())
-                .hasSize(3);
-        assertThat((Map<String, Object>) named.get("advisories")).containsEntry("candidateIdsOmitted", 102L);
+                .hasSize(2);
+        assertThat((Map<String, Object>) named.get("advisories")).containsEntry("candidateIdsOmitted", 103L);
         assertThat(candidate.assessment().unassessedAdvisoryIds()).hasSize(100);
         assertThat(report.vulnerable()).isEqualTo(10);
         assertThat(projected.vulnerabilities()).isEmpty();

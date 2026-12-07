@@ -377,7 +377,7 @@ user; BootUI's own panel and read-only gates still apply.
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;
   compact scan summaries count their associations separately as `unassessedAdvisoryCandidates`.
-  Report pages keep at most three candidate IDs per dependency, query matches first, without changing its original
+  Report pages keep at most two candidate IDs per dependency, query matches first, without changing its original
   candidate count or the full REST report's up-to-100-ID preview. Exact dependency queries keep this ID bound; query
   a retained candidate ID to bring it into the preview.
   The existing `advisories` object adds whole-report `unassessedCandidates` (before filtering/paging) and page-row
