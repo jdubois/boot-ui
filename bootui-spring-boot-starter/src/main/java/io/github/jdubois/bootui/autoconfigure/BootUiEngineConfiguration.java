@@ -1030,8 +1030,13 @@ public class BootUiEngineConfiguration {
                                         applicationContext.getClassLoader())
                         ? applicationContext.getBeanProvider(RequestMappingInfoHandlerMapping.class)
                         : null;
+        ObjectProvider<io.github.jdubois.bootui.spi.MappingProvider> mappingProvider =
+                applicationContext.getBeanProvider(io.github.jdubois.bootui.spi.MappingProvider.class);
         SpringPentestingObservationCollector collector = new SpringPentestingObservationCollector(
-                applicationContext, handlerMappingProvider, environment, properties);
+                applicationContext, handlerMappingProvider, environment, properties, () -> {
+                    var provider = mappingProvider.getIfAvailable();
+                    return provider != null && provider.available() ? provider.mappings() : List.of();
+                });
         return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
     }
 

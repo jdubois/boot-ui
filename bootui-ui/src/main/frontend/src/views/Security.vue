@@ -75,6 +75,9 @@ const panel = useAdvisorPanel(props, {
           {label: 'Advisor findings', value: panel.report.violationsFound},
           {label: policyMetricLabel, value: panel.report.filterChainsAnalyzed}
         ]"
+        :changes="panel.report.violationDetails?.changes"
+        changes-enabled
+        :scanned="panel.hasScanData"
       />
       <div class="alert alert-info">
         <strong v-if="staticOnlyReport">Limited security declaration checks.</strong>

@@ -1201,10 +1201,25 @@ public class BootUiEngineProducer {
      * {@link io.github.jdubois.bootui.spi.ServerPortSupplier} interface) so adding another supplier later
      * can never make this wiring ambiguous, exactly as the HTTP Probe and Architecture producers do.
      */
-    @Produces
-    @Singleton
     public PentestingScanner pentestingScanner(QuarkusServerPortSupplier serverPort, Config config) {
         QuarkusPentestingObservationCollector collector = new QuarkusPentestingObservationCollector(config, serverPort);
+        return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
+    }
+
+    @Produces
+    @Singleton
+    public PentestingScanner pentestingScanner(
+            QuarkusServerPortSupplier serverPort,
+            Config config,
+            Instance<io.github.jdubois.bootui.quarkus.mappings.QuarkusMappings> mappings) {
+        QuarkusPentestingObservationCollector collector = new QuarkusPentestingObservationCollector(
+                config,
+                serverPort,
+                () -> mappings != null && mappings.isResolvable()
+                        ? mappings.get().mappings().stream()
+                                .map(io.github.jdubois.bootui.quarkus.mappings.RawMapping::pattern)
+                                .toList()
+                        : List.of());
         return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
     }
 

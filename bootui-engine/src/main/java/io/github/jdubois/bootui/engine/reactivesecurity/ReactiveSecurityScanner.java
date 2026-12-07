@@ -66,8 +66,9 @@ public final class ReactiveSecurityScanner {
     }
 
     private final SingleFlightAction singleFlight = new SingleFlightAction();
-    private final AdvisorScanState<SecurityReport> state =
-            new AdvisorScanState<>(SecurityReport::withViolationDetails, ReactiveSecurityScanner::ruleCatalog);
+    private final AdvisorScanState<SecurityReport> state = new AdvisorScanState<>(
+                    SecurityReport::withViolationDetails, ReactiveSecurityScanner::ruleCatalog)
+            .trackingChanges();
 
     private ReactiveSecurityScanner(
             Supplier<ReactiveSecurityObservation> observationSupplier,
@@ -189,12 +190,20 @@ public final class ReactiveSecurityScanner {
         List<SecurityRuleResultDto> results = new ArrayList<>(ReactiveSecurityRuleRegistry.activeRules().stream()
                 .map(rule -> rule.evaluate(context))
                 .toList());
+        for (SecurityRuleResultDto result : results) {
+            if ("PASS".equals(result.status()) || "VIOLATION".equals(result.status())) {
+                collector.markConcluded(result.id(), AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
         int chains = context.chains().size();
         long inconclusive = results.stream()
                 .filter(result -> "SKIPPED".equals(result.status()))
                 .count();
         AdvisorEvidenceDto evidence = evidence(observation, context);
         StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
+        if (inspection.evaluated()) {
+            collector.markConcluded(StaticSecurityAnalysisDetector.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+        }
         if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
             results.add(StaticSecurityAnalysisRule.finding(collector));
         } else if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {

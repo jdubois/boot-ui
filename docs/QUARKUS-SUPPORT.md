@@ -262,7 +262,8 @@ panel's `QS-*` rules rather than duplicated as `PT-*` findings, while the synthe
 Vert.x CORS filter. Local HTTP does not assess proxy-edge HTTPS. Spring endpoint/security metadata is explicitly
 unavailable; A01 is therefore `NOT_APPLICABLE`, A07 is a `HANDOFF` to the Security panel, and no-finding mixed categories
 use Quarkus-specific `INFO` wording rather than a false pass. The
-explicit scan sends at most one GET and one OPTIONS request directly to `127.0.0.1`, with no redirect, proxy, or external
+explicit scan sends bounded GET and OPTIONS requests directly to `127.0.0.1` across the synthetic missing-resource
+path and up to 7 mapped route prefixes, with no redirect, proxy, or external
 host access. See [PENTEST-CHECKS.md](PENTEST-CHECKS.md) for the exact evidence limits and mappings.
 
 ::: details MCP Server and Dev Services wiring

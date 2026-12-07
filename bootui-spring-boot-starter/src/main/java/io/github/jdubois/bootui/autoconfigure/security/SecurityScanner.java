@@ -151,8 +151,9 @@ final class SecurityScanner {
     }
 
     private final SingleFlightAction singleFlight = new SingleFlightAction();
-    private final AdvisorScanState<SecurityReport> scanState =
-            new AdvisorScanState<>(SecurityReport::withViolationDetails, SecurityScanner::ruleCatalog);
+    private final AdvisorScanState<SecurityReport> scanState = new AdvisorScanState<>(
+                    SecurityReport::withViolationDetails, SecurityScanner::ruleCatalog)
+            .trackingChanges();
 
     SecurityScanner(
             ObjectProvider<FilterChainProxy> filterChainProxies,
@@ -318,9 +319,17 @@ final class SecurityScanner {
         List<SecurityRuleResultDto> results = new ArrayList<>(SecurityRuleRegistry.activeRules().stream()
                 .map(rule -> rule.evaluate(evaluationContext))
                 .toList());
+        for (SecurityRuleResultDto result : results) {
+            if ("PASS".equals(result.status()) || "VIOLATION".equals(result.status())) {
+                collector.markConcluded(result.id(), AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
         int chains = context.chains().size();
         AdvisorEvidenceDto evidence = evidence(discovery);
         StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
+        if (inspection.evaluated()) {
+            collector.markConcluded(StaticSecurityAnalysisDetector.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+        }
         if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
             results.add(StaticSecurityAnalysisRule.finding(collector));
         } else if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {

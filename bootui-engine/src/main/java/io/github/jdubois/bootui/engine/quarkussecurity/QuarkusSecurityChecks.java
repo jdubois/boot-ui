@@ -924,6 +924,13 @@ final class QuarkusSecurityChecks {
                 observations.unknown(id);
             }
         }
+        if (collector != null) {
+            for (String id : RULE_IDS) {
+                if (!unknownRules.contains(id)) {
+                    collector.markConcluded(id, AdvisorViolationCollector.ALL_SCOPES);
+                }
+            }
+        }
         List<SecurityRuleResultDto> findings =
                 v.stream().filter(result -> !unknownRules.contains(result.id())).toList();
         return new Evaluation(findings, observations.evidence(!findings.isEmpty()));
@@ -1094,8 +1101,14 @@ final class QuarkusSecurityChecks {
             throw new IllegalStateException("Quarkus security rule " + id + " is missing from RULE_IDS.");
         }
         // Unknown-evidence results are removed from the report and must not consume the detail budget.
-        if (collector != null && !unknownRules.contains(id)) {
-            collector.record(id, count, details, value -> DetailText.sanitize(CredentialRedaction.redact(value)));
+        if (collector != null && !unknownRules.contains(id) && count > 0) {
+            String identity =
+                    io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of("v1", "scope=app", "rule=" + id);
+            List<io.github.jdubois.bootui.engine.advisor.AdvisorViolation> violations = details.stream()
+                    .map(text -> io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(text, identity))
+                    .toList();
+            collector.record(
+                    id, count, violations, value -> DetailText.sanitize(CredentialRedaction.redact(value)), 20);
         }
         return new SecurityRuleResultDto(
                 id,

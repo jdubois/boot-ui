@@ -15,7 +15,16 @@ public final class StaticSecurityAnalysisRule {
     private StaticSecurityAnalysisRule() {}
 
     public static SecurityRuleResultDto finding(AdvisorViolationCollector collector) {
-        collector.record(StaticSecurityAnalysisDetector.RULE_ID, 1, List.of(DETAIL), value -> value);
+        if (collector != null) {
+            String identity = io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of(
+                    "v1", "scope=app", "rule=" + StaticSecurityAnalysisDetector.RULE_ID);
+            collector.record(
+                    StaticSecurityAnalysisDetector.RULE_ID,
+                    1,
+                    List.of(io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(DETAIL, identity)),
+                    value -> value,
+                    10);
+        }
         return new SecurityRuleResultDto(
                 StaticSecurityAnalysisDetector.RULE_ID,
                 "No local static security analysis declared",

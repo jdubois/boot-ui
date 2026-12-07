@@ -59,8 +59,9 @@ public final class QuarkusSecurityScanner {
     /** The synthetic id of an analysisErrors entry when the observation itself failed. */
     static final String ANALYSIS_RULE_ID = "QS-ANALYSIS";
 
-    private final AdvisorScanState<SecurityReport> state =
-            new AdvisorScanState<>(SecurityReport::withViolationDetails, QuarkusSecurityScanner::ruleCatalog);
+    private final AdvisorScanState<SecurityReport> state = new AdvisorScanState<>(
+                    SecurityReport::withViolationDetails, QuarkusSecurityScanner::ruleCatalog)
+            .trackingChanges();
 
     private QuarkusSecurityScanner(
             Supplier<QuarkusSecuritySnapshot> snapshotSupplier, Clock clock, Supplier<Path> projectRootSupplier) {
@@ -142,6 +143,9 @@ public final class QuarkusSecurityScanner {
         QuarkusSecurityChecks.Evaluation evaluation = QuarkusSecurityChecks.evaluateObserved(snap, collector);
         List<SecurityRuleResultDto> violations = new java.util.ArrayList<>(evaluation.findings());
         StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
+        if (inspection.evaluated()) {
+            collector.markConcluded(StaticSecurityAnalysisDetector.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+        }
         violations.addAll(staticFindings(inspection, collector));
         List<String> policyLabels = snap.permissions().stream()
                 .map(QuarkusSecurityScanner::policyLabel)

@@ -180,7 +180,7 @@ public final class McpScanSummaries {
                 report.findingsFound(),
                 report.severityCounts(),
                 report.evidence(),
-                null,
+                report.violationDetails(),
                 byCheck(report.findings()),
                 SeverityOrder.DEFAULT);
     }
