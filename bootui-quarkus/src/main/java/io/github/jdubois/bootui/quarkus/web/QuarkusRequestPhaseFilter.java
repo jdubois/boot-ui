@@ -83,7 +83,8 @@ public class QuarkusRequestPhaseFilter implements ContainerRequestFilter, Contai
             UriInfo uri = request.getUriInfo();
             AgentRequestValues.Values values = new AgentRequestValues.Values()
                     .addAll(uri.getPathParameters())
-                    .addAll(uri.getQueryParameters());
+                    .addAll(uri.getQueryParameters())
+                    .addSafeCustomHeaders(request.getHeaders());
             if (values.isEmpty()) {
                 return;
             }

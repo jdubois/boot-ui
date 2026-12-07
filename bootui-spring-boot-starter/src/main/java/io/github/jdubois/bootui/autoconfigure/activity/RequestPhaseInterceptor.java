@@ -54,6 +54,18 @@ public final class RequestPhaseInterceptor implements HandlerInterceptor {
             AgentRequestValues.Values values = new AgentRequestValues.Values()
                     .addSingle((Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE))
                     .addQuery(request.getQueryString());
+            java.util.Enumeration<String> headerNames = request.getHeaderNames();
+            if (headerNames != null) {
+                while (headerNames.hasMoreElements()) {
+                    String header = headerNames.nextElement();
+                    if (AgentRequestValues.Values.isSafeCustomHeader(header)) {
+                        java.util.Enumeration<String> headerVals = request.getHeaders(header);
+                        while (headerVals != null && headerVals.hasMoreElements()) {
+                            values.add("header:" + header, headerVals.nextElement());
+                        }
+                    }
+                }
+            }
             if (!values.isEmpty() && AgentRequestValues.begin(correlation.requestId(), values)) {
                 request.setAttribute(RequestCorrelationFilter.REQUEST_VALUES_ATTRIBUTE, Boolean.TRUE);
             }

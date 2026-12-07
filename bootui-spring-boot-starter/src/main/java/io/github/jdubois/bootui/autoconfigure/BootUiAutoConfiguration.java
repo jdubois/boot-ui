@@ -6,6 +6,7 @@ import io.github.jdubois.bootui.autoconfigure.activity.RequestCorrelationFilter;
 import io.github.jdubois.bootui.autoconfigure.activity.RequestCorrelationRegistry;
 import io.github.jdubois.bootui.autoconfigure.activity.RequestPhaseInterceptor;
 import io.github.jdubois.bootui.autoconfigure.activity.RequestPhaseResponseBodyAdvice;
+import io.github.jdubois.bootui.autoconfigure.activity.RequestValuesBodyAdvice;
 import io.github.jdubois.bootui.autoconfigure.activity.SecurityEventCorrelationRegistry;
 import io.github.jdubois.bootui.autoconfigure.activity.ServletThreadKinds;
 import io.github.jdubois.bootui.autoconfigure.architecture.ArchitectureController;
@@ -1049,6 +1050,11 @@ public class BootUiAutoConfiguration {
     @Bean
     public RequestPhaseResponseBodyAdvice bootUiRequestPhaseResponseBodyAdvice(RequestPhases phases) {
         return new RequestPhaseResponseBodyAdvice(phases);
+    }
+
+    @Bean
+    public RequestValuesBodyAdvice bootUiRequestValuesBodyAdvice() {
+        return new RequestValuesBodyAdvice();
     }
 
     @Bean

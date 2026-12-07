@@ -55,6 +55,16 @@ final class SinkWording {
         } else if (SideEffectsCatalog.OUTBOUND_URL.equals(kind)) {
             fact = "Request input reached this outbound URL unchanged: the value of " + name + " appeared in it. Check"
                     + " that it is validated or encoded, and cannot change the host.";
+        } else if (SideEffectsCatalog.EXPRESSION.equals(kind)) {
+            fact = "Request input reached this expression unchanged: the value of " + name + " appeared in it. Check"
+                    + " that untrusted input is bound as a variable rather than parsed as expression text.";
+        } else if (SideEffectsCatalog.TEMPLATE.equals(kind)) {
+            fact = "Request input reached this dynamic template unchanged: the value of " + name + " appeared in it."
+                    + " Check that untrusted input is passed into the template model rather than parsed as template"
+                    + " syntax.";
+        } else if (SideEffectsCatalog.JNDI_LOOKUP.equals(kind)) {
+            fact = "Request input reached this JNDI lookup name unchanged: the value of " + name + " appeared in it."
+                    + " Check that lookup names come only from trusted static configuration.";
         } else {
             fact = "Request input reached this sink unchanged: the value of " + name + " appeared in it. Check that it"
                     + " is validated.";

@@ -1182,9 +1182,13 @@ final class SideEffectsStore {
             if ((perSensor >= maxRowsPerSensor || rows.size() >= maxRows)
                     && observation.record().sensor() == SideEffectsCatalog.RECORD_SECURITY_SINKS
                     && !standsAlone(observation.record())) {
-                // A match no request confirmed yet never reaches the Other row, which is shown: counted as not shown.
-                unconfirmedPastCap += observation.record().count();
-                return;
+                if (!evictOldestUnconfirmedSinkRow()) {
+                    // A match no request confirmed yet never reaches the Other row, which is shown: counted as not
+                    // shown.
+                    unconfirmedPastCap += observation.record().count();
+                    return;
+                }
+                perSensor = rowsPerSensor.getOrDefault(sensor, 0);
             }
             if (perSensor >= maxRowsPerSensor || rows.size() >= maxRows) {
                 Key other = new Key(
@@ -1221,6 +1225,21 @@ final class SideEffectsStore {
         int remembered = row.recentRequests == null ? 0 : row.recentRequests.size();
         row.add(observation, requestId);
         recentRequestEntries += (row.recentRequests == null ? 0 : row.recentRequests.size()) - remembered;
+    }
+
+    private boolean evictOldestUnconfirmedSinkRow() {
+        Iterator<Map.Entry<Key, Row>> iterator = rows.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Key, Row> entry = iterator.next();
+            Row candidate = entry.getValue();
+            if (SideEffectsCatalog.SECURITY_SINKS_ID.equals(entry.getKey().sensor()) && !candidate.shown()) {
+                iterator.remove();
+                rowsPerSensor.computeIfPresent(entry.getKey().sensor(), (k, v) -> v <= 1 ? null : v - 1);
+                unconfirmedPastCap += candidate.count;
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The prefix of the key that marks a thread local's rows while its holder is not resolved. */

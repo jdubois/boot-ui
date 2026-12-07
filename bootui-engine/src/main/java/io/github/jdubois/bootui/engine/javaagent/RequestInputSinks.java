@@ -81,6 +81,39 @@ public final class RequestInputSinks {
         }
     }
 
+    /** An expression string this thread is about to parse/evaluate, under {@code correlation}. */
+    public static void expression(String expression, CorrelationContext correlation) {
+        textSink(AgentRequestValues.SINK_EXPRESSION, expression, correlation);
+    }
+
+    /** A dynamic template string this thread is about to parse/evaluate, under {@code correlation}. */
+    public static void template(String template, CorrelationContext correlation) {
+        textSink(AgentRequestValues.SINK_TEMPLATE, template, correlation);
+    }
+
+    /** A JNDI name this thread is about to look up, under {@code correlation}. */
+    public static void jndi(String jndiName, CorrelationContext correlation) {
+        textSink(AgentRequestValues.SINK_JNDI, jndiName, correlation);
+    }
+
+    private static void textSink(int kind, String text, CorrelationContext correlation) {
+        if (!checked(text, correlation)) {
+            return;
+        }
+        try {
+            int[] spans = new int[AgentRequestValues.SPANS_LENGTH];
+            String[] names = new String[AgentRequestValues.MAX_VALUES];
+            int mask = AgentRequestValues.match(text, kind, spans, names);
+            if (mask == 0 || seen(spans)) {
+                return;
+            }
+            String target = keep(spans) ? redact(text, spans, names) : null;
+            publish(kind, text, mask, spans, names, new int[0], target);
+        } catch (RuntimeException | LinkageError ex) {
+            // Request-value matching is diagnostics only; execution continues untouched.
+        }
+    }
+
     private static boolean checked(String text, CorrelationContext correlation) {
         if (!AgentRequestValues.enabled() || text == null || text.length() < 4) {
             return false;

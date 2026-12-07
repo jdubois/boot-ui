@@ -1005,6 +1005,68 @@ final class SideEffectsSensor {
                                 .on(ElementMatchers.named("setDefaultSSLSocketFactory")
                                         .and(ElementMatchers.isStatic())
                                         .and(ElementMatchers.takesArguments(1)))));
+        types.add("java.net.URL");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.UrlOpenConnection.class)
+                                .on(ElementMatchers.named("openConnection").and(ElementMatchers.takesArguments(0)))));
+        types.add("javax.naming.InitialContext");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.JndiLookup.class)
+                                .on(ElementMatchers.named("lookup")
+                                        .and(ElementMatchers.takesArguments(String.class)))));
+        types.add("javax.xml.parsers.DocumentBuilderFactory");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.XmlParserCreate.class)
+                                .on(ElementMatchers.named("newDocumentBuilder")
+                                        .and(ElementMatchers.takesArguments(0)))));
+        types.add("javax.xml.parsers.SAXParserFactory");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.XmlParserCreate.class)
+                                .on(ElementMatchers.named("newSAXParser").and(ElementMatchers.takesArguments(0)))));
+        types.add("javax.xml.stream.XMLInputFactory");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.XmlParserCreate.class)
+                                .on(ElementMatchers.namedOneOf("createXMLStreamReader", "createXMLEventReader")
+                                        .and(ElementMatchers.isPublic()))));
+        types.add("org.springframework.expression.spel.standard.SpelExpressionParser");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.ExpressionParse.class)
+                                .on(ElementMatchers.namedOneOf("parseExpression", "doParseExpression")
+                                        .and(ElementMatchers.takesArgument(0, String.class)))));
+        types.add("io.quarkus.qute.EngineImpl");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.TemplateParseArg0.class)
+                                .on(ElementMatchers.named("parse")
+                                        .and(ElementMatchers.takesArgument(0, String.class)))));
+        types.add("freemarker.template.Template");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.FreeMarkerTemplateInit.class)
+                                .on(ElementMatchers.isConstructor()
+                                        .and(ElementMatchers.takesArgument(0, String.class))
+                                        .and(ElementMatchers.takesArgument(1, String.class)))));
+        types.add("org.thymeleaf.TemplateEngine");
+        visits.add(new ExecutorSensor.Visit(left)
+                .and(
+                        null,
+                        Advice.to(SideEffectsAdvice.TemplateParseArg0.class)
+                                .on(ElementMatchers.named("process")
+                                        .and(ElementMatchers.takesArgument(0, String.class)))));
     }
 
     // ---- self-test -----------------------------------------------------------------------------------------------

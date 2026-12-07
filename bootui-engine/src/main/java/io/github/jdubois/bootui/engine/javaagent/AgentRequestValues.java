@@ -33,6 +33,9 @@ public final class AgentRequestValues {
     public static final int SINK_COMMAND = 2;
     public static final int SINK_FILE = 3;
     public static final int SINK_URL = 4;
+    public static final int SINK_EXPRESSION = 12;
+    public static final int SINK_TEMPLATE = 13;
+    public static final int SINK_JNDI = 14;
 
     /** {@link #match}'s {@code spans} layout ({@code RequestValues.S_*}). */
     public static final int S_COUNT = 0;
@@ -223,13 +226,261 @@ public final class AgentRequestValues {
         private final List<String> names = new ArrayList<>();
         private final List<String> values = new ArrayList<>();
 
-        /** Adds a value under {@code name}, which may be {@code null}; ignored past {@value #MAX_PAIRS} pairs. */
+        private static final java.util.Set<String> IGNORED_HEADERS = java.util.Set.of(
+                "accept",
+                "accept-charset",
+                "accept-encoding",
+                "accept-language",
+                "cache-control",
+                "connection",
+                "content-encoding",
+                "content-length",
+                "content-type",
+                "date",
+                "dnt",
+                "expect",
+                "forwarded",
+                "host",
+                "if-match",
+                "if-modified-since",
+                "if-none-match",
+                "if-range",
+                "if-unmodified-since",
+                "origin",
+                "pragma",
+                "priority",
+                "range",
+                "referer",
+                "te",
+                "trailer",
+                "transfer-encoding",
+                "upgrade",
+                "upgrade-insecure-requests",
+                "user-agent",
+                "via",
+                "x-forwarded-for",
+                "x-forwarded-host",
+                "x-forwarded-port",
+                "x-forwarded-prefix",
+                "x-forwarded-proto",
+                "x-real-ip",
+                "x-request-id",
+                "b3",
+                "traceparent",
+                "tracestate");
+
+        /**
+         * Adds a value under {@code name}, which may be {@code null}; skips sensitive credential/cookie/token names and
+         * ignores entries past {@value #MAX_PAIRS} pairs.
+         */
         public Values add(String name, String value) {
-            if (value != null && values.size() < MAX_PAIRS) {
-                names.add(name);
-                values.add(value);
+            if (value == null || values.size() >= MAX_PAIRS) {
+                return this;
+            }
+            if (name != null && io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(name)) {
+                return this;
+            }
+            names.add(name);
+            values.add(value);
+            return this;
+        }
+
+        /**
+         * Adds non-sensitive custom request headers (as {@code header:<name>}), excluding standard HTTP/browser/proxy/
+         * tracing headers, BootUI internal headers, and any header flagged by {@code SensitiveNames}.
+         */
+        public Values addSafeCustomHeaders(Map<String, ? extends List<String>> headers) {
+            if (headers == null) {
+                return this;
+            }
+            for (Map.Entry<String, ? extends List<String>> entry : headers.entrySet()) {
+                String headerName = entry.getKey();
+                if (!isSafeCustomHeader(headerName)) {
+                    continue;
+                }
+                List<String> list = entry.getValue();
+                if (list != null) {
+                    for (String val : list) {
+                        add("header:" + headerName, val);
+                    }
+                }
             }
             return this;
+        }
+
+        public static boolean isSafeCustomHeader(String headerName) {
+            if (headerName == null || headerName.isBlank() || headerName.length() > 48) {
+                return false;
+            }
+            String lower = headerName.toLowerCase(java.util.Locale.ROOT);
+            if (IGNORED_HEADERS.contains(lower)
+                    || lower.startsWith("sec-")
+                    || lower.startsWith("x-bootui-")
+                    || lower.startsWith("mcp-")
+                    || io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(headerName)) {
+                return false;
+            }
+            return true;
+        }
+
+        /**
+         * Extracts string leaves from an already-bound structured body ({@code String} JSON, {@code Map}, {@code
+         * Iterable}, or Java {@code Record}) up to depth 3 without consuming any request stream.
+         */
+        public Values addStructuredObject(String prefix, Object body) {
+            return addStructuredObject(prefix, body, 0);
+        }
+
+        private Values addStructuredObject(String prefix, Object body, int depth) {
+            if (body == null || depth > 3 || values.size() >= MAX_PAIRS) {
+                return this;
+            }
+            if (body instanceof String text) {
+                String trimmed = text.trim();
+                if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+                    return addJsonBody(trimmed);
+                }
+                return add(prefix == null ? "body" : prefix, text);
+            }
+            if (body instanceof Map<?, ?> map) {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (values.size() >= MAX_PAIRS) {
+                        break;
+                    }
+                    if (entry.getKey() instanceof String key && !key.isBlank()) {
+                        if (io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(key)) {
+                            continue;
+                        }
+                        String nextPrefix = prefix == null ? "json:" + key : prefix + "." + key;
+                        addStructuredObject(nextPrefix, entry.getValue(), depth + 1);
+                    }
+                }
+                return this;
+            }
+            if (body instanceof Iterable<?> iterable) {
+                int idx = 0;
+                for (Object item : iterable) {
+                    if (idx >= 8 || values.size() >= MAX_PAIRS) {
+                        break;
+                    }
+                    addStructuredObject((prefix == null ? "json" : prefix) + "[" + idx + "]", item, depth + 1);
+                    idx++;
+                }
+                return this;
+            }
+            Class<?> type = body.getClass();
+            if (type.isRecord()) {
+                for (java.lang.reflect.RecordComponent component : type.getRecordComponents()) {
+                    if (values.size() >= MAX_PAIRS) {
+                        break;
+                    }
+                    String field = component.getName();
+                    if (io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(field)) {
+                        continue;
+                    }
+                    try {
+                        java.lang.reflect.Method accessor = component.getAccessor();
+                        if (java.lang.reflect.Modifier.isPublic(type.getModifiers())) {
+                            Object fieldVal = accessor.invoke(body);
+                            String nextPrefix = prefix == null ? "json:" + field : prefix + "." + field;
+                            addStructuredObject(nextPrefix, fieldVal, depth + 1);
+                        }
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // Best-effort read of public record components only.
+                    }
+                }
+            }
+            return this;
+        }
+
+        /**
+         * Bounded, dependency-free scan of `"key": "value"` pairs in a JSON string (at most {@value #MAX_QUERY}
+         * characters), skipping sensitive keys.
+         */
+        public Values addJsonBody(String rawJson) {
+            if (rawJson == null || rawJson.isEmpty()) {
+                return this;
+            }
+            String json = rawJson.length() > MAX_QUERY ? rawJson.substring(0, MAX_QUERY) : rawJson;
+            int i = 0;
+            int n = json.length();
+            while (i < n && values.size() < MAX_PAIRS) {
+                int q1 = nextUnescapedQuote(json, i);
+                if (q1 < 0) {
+                    break;
+                }
+                int q2 = nextUnescapedQuote(json, q1 + 1);
+                if (q2 < 0) {
+                    break;
+                }
+                String token = unescapeJson(json.substring(q1 + 1, q2));
+                int cursor = skipJsonWhitespace(json, q2 + 1);
+                if (cursor < n && json.charAt(cursor) == ':') {
+                    int valStart = skipJsonWhitespace(json, cursor + 1);
+                    if (valStart < n && json.charAt(valStart) == '"') {
+                        int valEnd = nextUnescapedQuote(json, valStart + 1);
+                        if (valEnd < 0) {
+                            break;
+                        }
+                        if (token != null
+                                && !token.isEmpty()
+                                && !io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(token)) {
+                            String strVal = unescapeJson(json.substring(valStart + 1, valEnd));
+                            add("json:" + token, strVal);
+                        }
+                        i = valEnd + 1;
+                        continue;
+                    }
+                }
+                i = q2 + 1;
+            }
+            return this;
+        }
+
+        private static int skipJsonWhitespace(String s, int idx) {
+            while (idx < s.length()) {
+                char c = s.charAt(idx);
+                if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+                    break;
+                }
+                idx++;
+            }
+            return idx;
+        }
+
+        private static int nextUnescapedQuote(String s, int from) {
+            for (int i = from; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private static String unescapeJson(String s) {
+            if (s.indexOf('\\') < 0) {
+                return s;
+            }
+            StringBuilder out = new StringBuilder(s.length());
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\\' && i + 1 < s.length()) {
+                    char next = s.charAt(++i);
+                    switch (next) {
+                        case '"', '\\', '/' -> out.append(next);
+                        case 'n' -> out.append('\n');
+                        case 'r' -> out.append('\r');
+                        case 't' -> out.append('\t');
+                        default -> out.append(next);
+                    }
+                } else {
+                    out.append(c);
+                }
+            }
+            return out.toString();
         }
 
         /** Adds every value of a multi-valued map's entries. */

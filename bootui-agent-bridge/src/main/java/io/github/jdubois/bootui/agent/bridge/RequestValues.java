@@ -58,6 +58,9 @@ public final class RequestValues {
     public static final int SINK_COMMAND = 2;
     public static final int SINK_FILE = 3;
     public static final int SINK_URL = 4;
+    public static final int SINK_EXPRESSION = 12;
+    public static final int SINK_TEMPLATE = 13;
+    public static final int SINK_JNDI = 14;
 
     /** The shortest value held (PLAN-v2 §5.16). */
     public static final int MIN_LENGTH = 4;
@@ -561,7 +564,7 @@ public final class RequestValues {
         return "param#" + "0000".substring(hex.length()) + hex;
     }
 
-    /** Whether {@code name} is kept for display: 1 to {@value #MAX_NAME} characters of {@code [A-Za-z0-9_.\-\[\]]}. */
+    /** Whether {@code name} is kept for display: 1 to {@value #MAX_NAME} characters of {@code [A-Za-z0-9_.\-\[\]:]}. */
     static boolean validName(String name) {
         if (name == null || name.isEmpty() || name.length() > MAX_NAME) {
             return false;
@@ -575,7 +578,8 @@ public final class RequestValues {
                     || c == '.'
                     || c == '-'
                     || c == '['
-                    || c == ']';
+                    || c == ']'
+                    || c == ':';
             if (!ok) {
                 return false;
             }
@@ -998,7 +1002,7 @@ public final class RequestValues {
                 String value = entry.values[i];
                 int from = 0;
                 int at;
-                while ((at = scanned.indexOf(value, from)) >= 0) {
+                while ((at = indexOfSink(scanned, value, from, kind)) >= 0) {
                     mask |= 1 << i;
                     if (written < MAX_SPANS) {
                         if (spans != null && spans.length >= S_FIRST + 3 * (written + 1)) {
@@ -1056,6 +1060,119 @@ public final class RequestValues {
             }
         }
         return mask;
+    }
+
+    /**
+     * Finds {@code value} inside {@code text} from {@code from}; for {@link #SINK_FILE}, treats {@code '/'} and
+     * {@code '\\'} as equivalent path separators so cross-platform traversal probes match after {@code java.io.File}
+     * separator normalization while keeping identical character lengths for span redaction.
+     */
+    static int indexOfSink(String text, String value, int from, int kind) {
+        if (kind != SINK_FILE || (value.indexOf('/') < 0 && value.indexOf('\\') < 0)) {
+            return text.indexOf(value, from);
+        }
+        int max = text.length() - value.length();
+        outer:
+        for (int i = Math.max(0, from); i <= max; i++) {
+            for (int j = 0; j < value.length(); j++) {
+                char a = text.charAt(i + j);
+                char b = value.charAt(j);
+                if (a != b && !((a == '/' || a == '\\') && (b == '/' || b == '\\'))) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    /** An expression parser (e.g. SpEL) parsed {@code expression} on a request thread. Never throws. */
+    public static void expressionEvaluated(String expression) {
+        textSinkUsed(SINK_EXPRESSION, expression);
+    }
+
+    /** A server-side template engine parsed dynamic template text {@code template} on a request thread. Never throws. */
+    public static void templateEvaluated(String template) {
+        textSinkUsed(SINK_TEMPLATE, template);
+    }
+
+    /** {@code InitialContext.lookup(String)} looked up {@code name} on a request thread. Never throws. */
+    public static void jndiLookup(String name) {
+        textSinkUsed(SINK_JNDI, name);
+    }
+
+    /** {@code URL.openConnection()} opened {@code url} on a request thread outside BootUI's own probes. Never throws. */
+    public static void urlOpened(java.net.URL url) {
+        try {
+            if (LIVE.get() == 0 || url == null || sensorGeneration == Long.MIN_VALUE) {
+                return;
+            }
+            String protocol = url.getProtocol();
+            if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+                return;
+            }
+            String path = url.getPath();
+            if (path != null && path.contains("__bootui_pentesting__")) {
+                return;
+            }
+            Claim claim = AgentBridge.current();
+            if (claim == null || !claim.armed || claim.generation != sensorGeneration) {
+                return;
+            }
+            long request = callerRequest(claim);
+            if (request == 0L) {
+                return;
+            }
+            String full = url.getProtocol()
+                    + "://"
+                    + (url.getAuthority() == null ? "" : url.getAuthority())
+                    + (path == null ? "" : path);
+            int[] spans = new int[SPANS_LENGTH];
+            String[] names = new String[MAX_VALUES];
+            int mask = matchFor(claim, request, full, SINK_URL, spans, names);
+            if (mask == 0 || (spans[S_FLAGS] & F_SEEN) != 0) {
+                return;
+            }
+            String redacted = redact(full, spans, names);
+            String target = redacted != null && redacted.length() > 240 ? redacted.substring(0, 240) + "..." : redacted;
+            long stamp = CodePaths.stamp();
+            long frames = SideEffects.sinkFrames(claim);
+            publishEach(claim, request, SINK_URL, 0, target, full, mask, spans, names, stamp, frames);
+        } catch (Throwable ex) {
+            ERRORS.increment();
+        }
+    }
+
+    private static void textSinkUsed(int kind, String text) {
+        try {
+            if (LIVE.get() == 0 || text == null || text.length() < MIN_LENGTH || sensorGeneration == Long.MIN_VALUE) {
+                return;
+            }
+            if (Reentrancy.sideEffectsSkipped()) {
+                return;
+            }
+            Claim claim = AgentBridge.current();
+            if (claim == null || !claim.armed || claim.generation != sensorGeneration) {
+                return;
+            }
+            long request = callerRequest(claim);
+            if (request == 0L) {
+                return;
+            }
+            int[] spans = new int[SPANS_LENGTH];
+            String[] names = new String[MAX_VALUES];
+            int mask = matchFor(claim, request, text, kind, spans, names);
+            if (mask == 0 || (spans[S_FLAGS] & F_SEEN) != 0) {
+                return;
+            }
+            String redacted = redact(text, spans, names);
+            String target = redacted != null && redacted.length() > 240 ? redacted.substring(0, 240) + "..." : redacted;
+            long stamp = CodePaths.stamp();
+            long frames = SideEffects.sinkFrames(claim);
+            publishEach(claim, request, kind, 0, target, text, mask, spans, names, stamp, frames);
+        } catch (Throwable ex) {
+            ERRORS.increment();
+        }
     }
 
     /** Whether {@code text}'s characters {@code start} to {@code end} are a number, as {@code 42}, {@code -33.8688}. */

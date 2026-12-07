@@ -71,6 +71,9 @@ public final class SecuritySinks {
     /** An {@code SSLContext} initialized with a known library trust manager that accepts every certificate. */
     public static final int KIND_TRUST_ALL = 11;
 
+    /** An XML parser factory used without disabling external entities or DOCTYPE declarations. */
+    public static final int KIND_XXE = 15;
+
     /** Outcome bits 0–1: who asked; bit 2: the deserialization threw. */
     public static final int ORIGIN_APPLICATION = 1;
 
@@ -991,6 +994,7 @@ public final class SecuritySinks {
                 || name.startsWith("javax.crypto.")
                 || name.startsWith("javax.net.")
                 || name.startsWith("javax.security.")
+                || name.startsWith("javax.xml.")
                 || name.startsWith("jdk.")
                 || name.startsWith("sun.")
                 || name.startsWith("com.sun.crypto.provider.")
@@ -1003,6 +1007,94 @@ public final class SecuritySinks {
                 || name.startsWith("com.sun.rowset.")
                 || name.startsWith("com.sun.naming.")
                 || name.startsWith("com.sun.proxy.");
+    }
+
+    /**
+     * An XML parser factory ({@code DocumentBuilderFactory}, {@code SAXParserFactory}, or {@code XMLInputFactory})
+     * creating a parser: records {@link #KIND_XXE} when external entities / DTDs remain enabled and the requester is
+     * outside the JDK. Never throws.
+     */
+    public static void xmlFactory(Object factory) {
+        if (factory == null || (SideEffects.gate & SideEffects.MASK_SECURITY_SINKS) == 0) {
+            return;
+        }
+        CodePaths.Frame frame = null;
+        boolean opened = false;
+        try {
+            Claim claim = recording();
+            if (claim == null) {
+                return;
+            }
+            frame = CodePaths.frame();
+            if (!open(frame)) {
+                return;
+            }
+            opened = true;
+            if (xmlExternalEntitiesDisabled(factory)) {
+                return;
+            }
+            String advised = factory.getClass().getName();
+            long[] who = attribute(claim, 99, advised, advised.hashCode());
+            if (who == null) {
+                return;
+            }
+            SideEffects.Owner owner = SideEffects.owner(frame, claim);
+            SideEffects.record(
+                    frame,
+                    owner,
+                    SideEffects.SENSOR_SECURITY_SINKS,
+                    KIND_XXE,
+                    intern(advised.length() > MAX_NAME ? advised.substring(0, MAX_NAME) : advised, claim.generation),
+                    (int) who[1],
+                    0,
+                    CodePaths.stamp(),
+                    who[0],
+                    0L);
+        } catch (Throwable ignored) {
+            // Diagnostics only; parser creation proceeds untouched.
+        } finally {
+            if (opened) {
+                frame.sideEffectOpen &= ~SideEffects.MASK_SECURITY_SINKS;
+            }
+        }
+    }
+
+    private static boolean xmlExternalEntitiesDisabled(Object factory) {
+        try {
+            Class<?> type = factory.getClass();
+            try {
+                java.lang.reflect.Method getFeature = type.getMethod("getFeature", String.class);
+                Object disallowDoctype =
+                        getFeature.invoke(factory, "http://apache.org/xml/features/disallow-doctype-decl");
+                if (Boolean.TRUE.equals(disallowDoctype)) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+                // Not a DOM/SAX factory or feature unsupported; check StAX properties next.
+            }
+            try {
+                java.lang.reflect.Method getProperty = type.getMethod("getProperty", String.class);
+                Object supportDtd = getProperty.invoke(factory, "javax.xml.stream.supportDTD");
+                Object externalEntities = getProperty.invoke(factory, "javax.xml.stream.isSupportingExternalEntities");
+                if (Boolean.FALSE.equals(supportDtd) || Boolean.FALSE.equals(externalEntities)) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+                // Fall through: external entities were not proven disabled.
+            }
+            try {
+                java.lang.reflect.Method getAttr = type.getMethod("getAttribute", String.class);
+                Object dtd = getAttr.invoke(factory, "http://javax.xml.XMLConstants/property/accessExternalDTD");
+                if ("".equals(dtd)) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+                // Fall through.
+            }
+        } catch (Throwable ignored) {
+            return true;
+        }
+        return false;
     }
 
     private static void record(

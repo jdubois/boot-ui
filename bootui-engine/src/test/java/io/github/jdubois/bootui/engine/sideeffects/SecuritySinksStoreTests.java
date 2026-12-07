@@ -105,6 +105,35 @@ class SecuritySinksStoreTests {
         assertThat(store.rows(SENSOR, true, true)).isEmpty();
     }
 
+    @Test
+    void evictsOldestUnconfirmedSinkRowAtCapSoLateRoutesCanStillConfirmAndRendersExtendedKinds() {
+        SideEffectsStore store = new SideEffectsStore(0L, 100, 2, 100);
+        store.add(sink(1, "select * from a order by {s1}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 10, 100));
+        store.add(sink(2, "select * from b order by {s2}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 20, 200));
+        store.add(sink(3, "select * from c order by {s3}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 30, 300));
+        store.add(sink(4, "select * from c order by {s3}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 31, 300));
+        store.resolve(routes(4), NOW);
+
+        assertThat(store.rows(SENSOR, true, true))
+                .singleElement()
+                .satisfies(row -> assertThat(row.target()).isEqualTo("select * from c order by {s3}"));
+        assertThat(SinkWording.detail(SideEffectsCatalog.EXPRESSION, null, "json:expr", "{json:expr}", true))
+                .contains("expression unchanged");
+        assertThat(SinkWording.detail(SideEffectsCatalog.TEMPLATE, null, "json:tpl", "{json:tpl}", true))
+                .contains("dynamic template unchanged");
+        assertThat(SinkWording.detail(SideEffectsCatalog.JNDI_LOOKUP, null, "q", "{q}", true))
+                .contains("JNDI lookup name unchanged");
+        assertThat(CheckWording.detail(
+                        SideEffectsCatalog.XXE_PARSER,
+                        "DocumentBuilderFactoryImpl",
+                        "com.example.XmlService#parse",
+                        SideEffectOrigins.APPLICATION,
+                        null,
+                        List.of(),
+                        false))
+                .contains("without disabling DOCTYPE declarations");
+    }
+
     private static SideEffectsStore.Observation sink(
             long request, String target, int flags, long rawHash, long redactedHash) {
         SideEffectRecord record = new SideEffectRecord(

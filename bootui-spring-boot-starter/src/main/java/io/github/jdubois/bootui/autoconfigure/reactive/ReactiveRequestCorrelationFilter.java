@@ -288,6 +288,13 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
         try {
             AgentRequestValues.Values values =
                     new AgentRequestValues.Values().addAll(exchange.getRequest().getQueryParams());
+            exchange.getRequest().getHeaders().forEach((headerName, headerValues) -> {
+                if (AgentRequestValues.Values.isSafeCustomHeader(headerName) && headerValues != null) {
+                    for (String val : headerValues) {
+                        values.add("header:" + headerName, val);
+                    }
+                }
+            });
             AgentRequestValues.begin(requestId, values, exchange.getAttributes(), PATH_VARIABLE_ATTRIBUTES);
         } catch (RuntimeException | LinkageError ex) {
             // Request-value matching is diagnostics only; the request continues untouched.
