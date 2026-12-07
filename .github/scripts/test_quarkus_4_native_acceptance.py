@@ -179,6 +179,38 @@ class NativeAcceptanceTests(unittest.TestCase):
         with patch.dict(os.environ, {"MAVEN_OPTS": jboss}, clear=True):
             self.assertTrue(HARNESS.maven_options(self.workspace / "m2", self.workspace / "home").endswith(jboss))
 
+    def test_isolated_maven_home_reuses_only_the_host_wrapper_distributions(self):
+        host = self.workspace / "host-m2"
+        (host / "wrapper" / "dists").mkdir(parents=True)
+        (host / "settings.xml").write_text("<settings/>", encoding="utf-8")
+        isolated = self.workspace / "home" / ".m2"
+        HARNESS.link_wrapper_cache(isolated, {"MAVEN_USER_HOME": str(host)})
+        self.assertEqual((host / "wrapper").resolve(), (isolated / "wrapper").resolve())
+        self.assertEqual(["wrapper"], [path.name for path in isolated.iterdir()])
+        HARNESS.link_wrapper_cache(isolated, {"MAVEN_USER_HOME": str(host)})
+
+    def test_wrapper_download_rate_limit_is_retried_but_other_failures_are_not(self):
+        journal = HARNESS.Journal(self.workspace, "linux-x86_64", self.workspace / "m2")
+        commands = HARNESS.Commands(journal, {})
+        (self.workspace / "commands").mkdir()
+        limited = ("Exception in thread \"main\" java.io.IOException: Server returned HTTP response code: 429 for URL: "
+                   "https://repo.maven.apache.org/maven2/x.zip\n\tat org.apache.maven.wrapper.DefaultDownloader"
+                   ".downloadInternal(DefaultDownloader.java:100)\n")
+        missing = limited.replace("429", "404")
+        build = "[ERROR] Server returned HTTP response code: 503 for URL: x\n[ERROR] COMPILATION ERROR\n"
+        for text, retried in ((limited, True), (missing, False), (build, False)):
+            with self.subTest(retried=retried), patch.object(HARNESS.time, "sleep") as sleep, \
+                    patch.object(commands, "run_once", side_effect=[HARNESS.AcceptanceFailure("x"), "ok"]) as run:
+                (self.workspace / "commands" / "install.err").write_text(text, encoding="utf-8")
+                if retried:
+                    self.assertEqual("ok", commands.run("install", ["mvnw"], wrapper_retries=2))
+                    self.assertEqual("install-retry-1", run.call_args.args[0])
+                    sleep.assert_called_once()
+                else:
+                    with self.assertRaises(HARNESS.AcceptanceFailure):
+                        commands.run("install", ["mvnw"], wrapper_retries=2)
+                    sleep.assert_not_called()
+
     def test_optional_orm_profile_is_built_without_weakening_native_compilation(self):
         commands = Mock(journal=HARNESS.Journal(self.workspace, "linux-arm64", self.workspace / "m2"))
         with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "exactly one binary"):
