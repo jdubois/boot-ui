@@ -368,6 +368,34 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_pentest_findings",
+                        McpToolDescriptions.quarkus("get_pentest_findings"),
+                        args -> pentesting.findings()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pentest_probe",
+                        McpToolDescriptions.quarkus("pentest_probe"),
+                        args -> pentesting.probe(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pentest_retest",
+                        McpToolDescriptions.quarkus("pentest_retest"),
+                        args -> pentesting.retest(args.id())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "generate_pentest_test",
+                        McpToolDescriptions.quarkus("generate_pentest_test"),
+                        args -> pentesting.generateJunit(args.id())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "rest_api_scan",
                         McpToolDescriptions.quarkus("rest_api_scan"),
                         args -> McpScanSummaries.restApi(restApi.scan())));

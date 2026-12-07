@@ -342,6 +342,23 @@ public final class McpToolDescriptions {
                             + "Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when "
                             + "bootui.pentesting.active=ON, confirming leaks via an independent second replay."),
             Map.entry(
+                    "get_pentest_findings",
+                    "Return the cached active Glass-Box pentesting report (oracle-verified findings, source-to-sink "
+                            + "proof chains, and count of discarded unproven candidates) without executing probes."),
+            Map.entry(
+                    "pentest_probe",
+                    "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when "
+                            + "bootui.pentesting.active=ON, discarding any candidate that fails the independent "
+                            + "second-replay verifier oracle."),
+            Map.entry(
+                    "pentest_retest",
+                    "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id "
+                            + "is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE."),
+            Map.entry(
+                    "generate_pentest_test",
+                    "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest "
+                            + "MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>."),
+            Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "
                             + "cached evidence before deciding whether an active rest_api_scan is necessary. Its exposure "

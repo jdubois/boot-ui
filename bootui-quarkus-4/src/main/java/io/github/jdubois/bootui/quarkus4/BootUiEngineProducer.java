@@ -1401,6 +1401,31 @@ public class BootUiEngineProducer {
                 supervisor, personaManager, surfaceService, Clock.systemUTC());
     }
 
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor pentestProbeExecutor(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
+            io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
+            Instance<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects) {
+        var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
+                supervisor, () -> sideEffects != null && sideEffects.isResolvable() ? sideEffects.get() : null);
+        return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
+                supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator exploitRegressionTestGenerator(
+            io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor probeExecutor,
+            QuarkusBasePackageProvider basePackageProvider) {
+        return new io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator(
+                probeExecutor, "quarkus", () -> {
+                    var pkgs = basePackageProvider.basePackages();
+                    return pkgs.isEmpty() ? "org.acme.security" : pkgs.get(0);
+                });
+    }
+
     /**
      * The Quarkus-native Security advisor scanner over a config-driven {@link QuarkusSecuritySnapshotProviderImpl}.
      * Evaluates a Quarkus ruleset (Elytron/OIDC/HTTP auth, TLS, CORS, headers) into the shared report.

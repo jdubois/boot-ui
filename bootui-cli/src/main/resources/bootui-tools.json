@@ -1027,6 +1027,36 @@
       "example": "bootui pentest bola"
     },
     {
+      "name": "get_pentest_findings",
+      "command": "pentest findings",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the cached active Glass-Box pentesting report (oracle-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
+      "description": "Return the cached active Glass-Box pentesting report (oracle-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
+      "example": "bootui pentest findings"
+    },
+    {
+      "name": "generate_pentest_test",
+      "command": "pentest junit",
+      "schema": "ID",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>.",
+      "description": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>.",
+      "example": "bootui pentest junit"
+    },
+    {
       "name": "get_pentest_personas",
       "command": "pentest personas",
       "schema": "NONE",
@@ -1042,6 +1072,21 @@
       "example": "bootui pentest personas"
     },
     {
+      "name": "pentest_probe",
+      "command": "pentest probe",
+      "schema": "QUERY_LIMIT",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails the independent second-replay verifier oracle.",
+      "description": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails the independent second-replay verifier oracle.",
+      "example": "bootui pentest probe"
+    },
+    {
       "name": "get_pentest_report",
       "command": "pentest report",
       "schema": "NONE",
@@ -1055,6 +1100,21 @@
       "summary": "Return the last completed Pentesting report without sending any HTTP probes.",
       "description": "Return the last completed Pentesting report without sending any HTTP probes. Use this cached evidence before deciding whether an active pentest_scan is necessary.",
       "example": "bootui pentest report"
+    },
+    {
+      "name": "pentest_retest",
+      "command": "pentest retest",
+      "schema": "OPTIONAL_ID",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "description": "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "example": "bootui pentest retest"
     },
     {
       "name": "pentest_scan",

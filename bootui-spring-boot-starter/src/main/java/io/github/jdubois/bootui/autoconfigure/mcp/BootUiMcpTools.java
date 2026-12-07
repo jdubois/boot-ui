@@ -280,6 +280,22 @@ public class BootUiMcpTools {
                     "pentest_bola_scan",
                     McpToolDescriptions.spring("pentest_bola_scan"),
                     args -> pentestingBean.runBola(args.query(), args.limit())));
+            registry.add(tool(
+                    "get_pentest_findings",
+                    McpToolDescriptions.spring("get_pentest_findings"),
+                    args -> pentestingBean.findings()));
+            registry.add(tool(
+                    "pentest_probe",
+                    McpToolDescriptions.spring("pentest_probe"),
+                    args -> pentestingBean.probe(args.query(), args.limit())));
+            registry.add(tool(
+                    "pentest_retest",
+                    McpToolDescriptions.spring("pentest_retest"),
+                    args -> pentestingBean.retest(args.id())));
+            registry.add(tool(
+                    "generate_pentest_test",
+                    McpToolDescriptions.spring("generate_pentest_test"),
+                    args -> pentestingBean.generateJunit(args.id())));
         }
         if (restApiBean != null) {
             registry.add(tool(

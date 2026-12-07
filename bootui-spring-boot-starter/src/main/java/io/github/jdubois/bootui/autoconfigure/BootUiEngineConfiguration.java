@@ -1194,6 +1194,37 @@ public class BootUiEngineConfiguration {
     @Bean
     @Lazy
     @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor bootUiPentestProbeExecutor(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
+            io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
+            ObjectProvider<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects) {
+        var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
+                supervisor, sideEffects::getIfAvailable);
+        return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
+                supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator bootUiExploitRegressionTestGenerator(
+            ApplicationContext applicationContext,
+            BasePackageProvider basePackageProvider,
+            io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor probeExecutor) {
+        String platform = SpringPentestingObservationCollector.isServletContext(applicationContext)
+                ? "spring-boot"
+                : "spring-boot-reactive";
+        return new io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator(
+                probeExecutor, platform, () -> {
+                    var pkgs = basePackageProvider.basePackages();
+                    return pkgs.isEmpty() ? "com.example.security" : pkgs.get(0);
+                });
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
     HeapDumpService bootUiHeapDumpService(BootUiProperties properties) {
         BootUiProperties.HeapDump heapDump = properties.getHeapDump();
         HeapDumpSettings settings = new HeapDumpSettings(

@@ -979,8 +979,12 @@ exposes a tool is still what `bootui tools` says.
 | `bootui overview` | `get_overview` | — | read | all |
 | `bootui pentest abort` | `pentest_abort` | — | action | all |
 | `bootui pentest bola` | `pentest_bola_scan` | `--query`, `--limit` | action | all |
+| `bootui pentest findings` | `get_pentest_findings` | — | read | all |
+| `bootui pentest junit` | `generate_pentest_test` | `<id>` | read | all |
 | `bootui pentest personas` | `get_pentest_personas` | — | read | all |
+| `bootui pentest probe` | `pentest_probe` | `--query`, `--limit` | action | all |
 | `bootui pentest report` | `get_pentest_report` | — | read | all |
+| `bootui pentest retest` | `pentest_retest` | `[<id>]` | action | all |
 | `bootui pentest scan` | `pentest_scan` | — | action | all |
 | `bootui pentest status` | `get_pentest_status` | — | read | all |
 | `bootui pentest surface` | `get_pentest_surface` | `--query`, `--limit` | read | all |
