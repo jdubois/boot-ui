@@ -9,6 +9,8 @@ import io.github.jdubois.bootui.core.dto.CopilotSessionSummary;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicenseDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
 import io.github.jdubois.bootui.core.dto.DevToolsActionResult;
 import io.github.jdubois.bootui.core.dto.JavaAgentReport;
@@ -29,6 +31,7 @@ import io.github.jdubois.bootui.engine.journal.JournalActivityReports;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
 import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
 import io.github.jdubois.bootui.engine.support.PagedList;
+import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -604,6 +607,10 @@ public final class McpAgentViews {
                     .toList();
             candidateIdsListed += candidates.size();
             candidateIdsOmitted += assessment.unassessedAdvisoryCount() - candidates.size();
+            List<DependencyLicenseDto> licenses = dependency.license().entries().stream()
+                    .sorted(Comparator.comparing(
+                            entry -> !needle.isEmpty() && licenseMatches(entry, needle), Comparator.reverseOrder()))
+                    .toList();
             listed.add(new DependencyDto(
                     dependency.groupId(),
                     dependency.artifactId(),
@@ -618,7 +625,9 @@ public final class McpAgentViews {
                             assessment.detailAssessmentComplete(),
                             candidates,
                             assessment.unassessedAdvisoryCount()),
-                    dependency.runtimeReach()));
+                    dependency.runtimeReach(),
+                    LocalLicenseEvidence.compact(new DependencyLicensesDto(
+                            licenses, dependency.license().incomplete()))));
         }
         Map<String, Object> advisories = new LinkedHashMap<>();
         advisories.put("listed", advisoriesListed);
@@ -776,7 +785,8 @@ public final class McpAgentViews {
         String coordinates = dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version();
         if (PagedList.contains(coordinates, needle)
                 || PagedList.contains(dependency.packageName(), needle)
-                || PagedList.contains(dependency.highestSeverity(), needle)) {
+                || PagedList.contains(dependency.highestSeverity(), needle)
+                || dependency.license().entries().stream().anyMatch(license -> licenseMatches(license, needle))) {
             return true;
         }
         for (DependencyVulnerabilityDto vulnerability : dependency.vulnerabilities()) {
@@ -789,6 +799,14 @@ public final class McpAgentViews {
             return true;
         }
         return false;
+    }
+
+    private static boolean licenseMatches(DependencyLicenseDto license, String needle) {
+        return PagedList.contains(license.value(), needle)
+                || PagedList.contains(license.spdxId(), needle)
+                || PagedList.contains(license.category(), needle)
+                || license.category() != null
+                        && PagedList.contains(license.category().replace('_', ' '), needle);
     }
 
     private static boolean tagsMatch(List<TagDto> tags, String needle) {

@@ -42,7 +42,7 @@ const allPanelLinks = [
   {id: 'security-logs', title: 'Security Logs', heading: /Security Logs/},
   {id: 'security', title: 'Security', heading: /^Security/},
   {id: 'pentesting', title: 'Pentesting', heading: /^Pentesting/},
-  {id: 'vulnerabilities', title: 'Vulnerabilities', heading: /^Vulnerabilities/},
+  {id: 'dependencies', title: 'Dependencies', heading: /^Dependencies/},
   {id: 'scheduled', title: 'Scheduled Tasks', heading: /Scheduled Tasks/},
   {id: 'rest-client-trace', title: 'REST Client', heading: /^REST Client$/},
   {id: 'fault-tolerance', title: 'Fault Tolerance', heading: /^Fault Tolerance/},
@@ -463,7 +463,7 @@ test.describe('BootUI app shell', () => {
       'Memory',
       'Security',
       'Pentesting',
-      'Vulnerabilities'
+      'Dependencies'
     ])
 
     await page.getByRole('button', {name: /Database\s+9/}).click()

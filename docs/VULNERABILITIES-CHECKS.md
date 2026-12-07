@@ -1,6 +1,6 @@
-# Vulnerabilities checks
+# Dependencies checks
 
-The Vulnerabilities advisor looks up known advisories for locally discovered Maven coordinates. It does not probe the
+The Dependencies advisor looks up known advisories for locally discovered Maven coordinates. It does not probe the
 application for exploitability. Spring MVC, Spring WebFlux, and Quarkus share the report contract and neutral evidence
 interpretation; Spring and Quarkus retain their native HTTP/JSON adapters.
 
@@ -45,6 +45,34 @@ Inventory, query, and detail gaps qualify an otherwise usable known-findings sco
 [score eligibility policy](features/advisors.md#score-eligibility) for the evidence contract and dismissal behavior.
 
 No extra OSV or EPSS work runs on render.
+
+### Local licence evidence
+
+Licence data is separate from vulnerability assessment. Spring prefers `components[].licenses` in the embedded
+CycloneDX SBOM, otherwise inspects a uniquely matched, non-shadowed runtime JAR's
+`META-INF/maven/<groupId>/<artifactId>/pom.xml`, then its `Bundle-License` and `Implementation-License` manifest headers.
+If those are absent, it reads a matching `<artifactId>-<version>.pom` alongside the ordinary, unclassified JAR.
+Quarkus captures the same evidence from resolved runtime dependencies at build time. An adjacent POM's group,
+artifact, and version must match; values declared directly in its parent element may identify the coordinate, but no
+parent POM is resolved. The POM is local metadata, not proof of the JAR's contents. No licence lookup uses the network.
+Missing evidence is **Unknown**; malformed, unreadable, mismatched, or truncated evidence is marked incomplete.
+Ambiguous or conflicting archive identities are not used to assign licence evidence. Nested or packaged JARs without
+embedded metadata or an SBOM remain unknown; BootUI does not interpret raw licence text files or search local
+repositories for a separate POM.
+
+`license.entries` contains the bounded reported `value`, nullable `spdxId`, `category`, and `source`. Known
+unambiguous IDs, names, and canonical licence URLs use a curated mapping, including Eclipse Distribution License 1.0
+as `BSD-3-Clause` and MIT No Attribution as `MIT-0`. `GPL2 w/ CPE` and the GNU Classpath licence URL are grouped as weak
+copyleft to retain the Classpath exception; the observed GPL v2 with Universal FOSS Exception label remains strong
+copyleft. These family-level classifications do not invent an SPDX ID or determine compatibility. Compound SPDX
+expressions and unrecognized values remain `OTHER_UNKNOWN`. At most eight entries and 160 characters per value are
+retained, with control characters removed and credentials masked; `license.incomplete` is set when evidence is shortened,
+masked, or unavailable. The MCP/CLI preview
+retains one entry with at most 40 characters per value and omits SPDX IDs over 40 characters, marking truncation
+incomplete. The table's source tooltip and keyboard-accessible disclosure explain how each entry was found. Multiple
+categories are counted nonexclusively; incomplete evidence also contributes to other/unknown.
+These classifications are informational, not legal advice, and do not affect findings, severity, scoring, or Scorecard
+penalties.
 
 Keep three kinds of evidence separate:
 
@@ -274,7 +302,7 @@ With the BootUI agent's inventory sensor recording and the Code Inventory panel 
 agent's in-memory class-load evidence when the report is answered, never cached with the scan, and `NOT_LOADED` is said
 only when the evidence could have shown a load; otherwise the status is `UNKNOWN` with a reason. Runtime reach is load
 evidence, not static reachability analysis, and it never changes a finding's severity, score, counts, dismissals, or
-Scorecard penalty. See the [specification](SPECIFICATION.md#_5-11-vulnerabilities-panel) for the field contract.
+Scorecard penalty. See the [specification](SPECIFICATION.md#_5-11-dependencies-advisor) for the field contract.
 
 ## Inventory limitations: explicitly deferred
 
@@ -543,5 +571,5 @@ Considered and deliberately not added:
 | CycloneDX `scope: excluded` filtering | `cyclonedx-maven-plugin` emits `excluded` only with the non-default `detectUnusedForOptionalScope`; SBOM scope attribution stays deferred as INV-05. Superseded by #1177: the CycloneDX Gradle plugin lists test-classpath libraries by default, so `excluded` and test-only components are now filtered unless their JAR is found. |
 | Version provenance for `score` | Originally deferred in the initial audit; subsequently addressed by adding `DependencyVulnerabilityDto.cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`), while full vector string and source provenance stay deferred. |
 
-See the [feature guide](features/advisors.md#vulnerabilities) for the user workflow and
-[specification](SPECIFICATION.md#_5-11-vulnerabilities-panel) for the stable panel contract.
+See the [feature guide](features/advisors.md#dependencies) for the user workflow and
+[specification](SPECIFICATION.md#_5-11-dependencies-advisor) for the stable panel contract.

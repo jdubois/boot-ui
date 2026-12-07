@@ -3,10 +3,14 @@ package io.github.jdubois.bootui.quarkus4;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyCoverageDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
+import io.github.jdubois.bootui.engine.vulnerabilities.DependencyLicenseStore;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyProvider;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +33,7 @@ import org.eclipse.microprofile.config.Config;
  * ({@code QuarkusBasePackageProvider} reading {@code bootui.internal.base-packages}) exactly.</p>
  *
  * <p>Like every build-time-populated provider it fails soft: a missing or blank key yields an empty list,
- * so the Vulnerabilities panel renders an empty inventory rather than failing. The model is complete only
+ * so the Dependencies advisor renders an empty inventory rather than failing. The model is complete only
  * when it was captured and decoded whole: a missing key (the build step never ran; a real Quarkus
  * application always has runtime JARs), a malformed entry, or a coordinate the build step had to skip
  * ({@link #SKIPPED_KEY}) reports {@code UNAVAILABLE} coverage instead of a false {@code COMPLETE}. Entries
@@ -55,12 +59,15 @@ public class QuarkusDependencyProvider implements DependencyProvider {
     public static final String SKIPPED_KEY = "bootui.internal.dependencies-skipped";
 
     private static final String SOURCE = "Quarkus application model";
+    private static final System.Logger LOGGER = System.getLogger(QuarkusDependencyProvider.class.getName());
 
     private final Config config;
+    private final DependencyLicenseStore.Capture licenseCapture;
 
     @Inject
     public QuarkusDependencyProvider(Config config) {
         this.config = config;
+        this.licenseCapture = loadLicenses();
     }
 
     @Override
@@ -98,7 +105,7 @@ public class QuarkusDependencyProvider implements DependencyProvider {
 
     private record Parsed(List<DependencyDto> dependencies, int malformed) {}
 
-    private static Parsed parse(String raw) {
+    private Parsed parse(String raw) {
         if (raw == null) {
             return new Parsed(List.of(), 0);
         }
@@ -108,7 +115,12 @@ public class QuarkusDependencyProvider implements DependencyProvider {
             String trimmed = entry.trim();
             DependencyDto dependency = coordinate(trimmed);
             if (dependency != null) {
-                dependencies.putIfAbsent(dependency.packageName() + ":" + dependency.version(), dependency);
+                String key = dependency.packageName() + ":" + dependency.version();
+                DependencyLicensesDto evidence = licenseCapture.entries().get(key);
+                if (evidence == null) {
+                    evidence = new DependencyLicensesDto(List.of(), licenseCapture.incomplete());
+                }
+                dependencies.putIfAbsent(key, dependency.withLicense(evidence));
             } else if (!trimmed.isEmpty()) {
                 malformed++;
             }
@@ -118,6 +130,26 @@ public class QuarkusDependencyProvider implements DependencyProvider {
                         .sorted(Comparator.comparing(DependencyDto::packageName).thenComparing(DependencyDto::version))
                         .toList(),
                 malformed);
+    }
+
+    private static DependencyLicenseStore.Capture loadLicenses() {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (loader == null) {
+            loader = QuarkusDependencyProvider.class.getClassLoader();
+        }
+        try (InputStream input = loader.getResourceAsStream(DependencyLicenseStore.RESOURCE_NAME)) {
+            if (input == null) {
+                LOGGER.log(System.Logger.Level.WARNING, "Build-time dependency licence evidence is unavailable");
+                return new DependencyLicenseStore.Capture(Map.of(), true);
+            }
+            return DependencyLicenseStore.read(input);
+        } catch (IOException | SecurityException ex) {
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Could not read build-time dependency licence evidence: {0}",
+                    ex.getMessage());
+            return new DependencyLicenseStore.Capture(Map.of(), true);
+        }
     }
 
     private static DependencyDto coordinate(String entry) {

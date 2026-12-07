@@ -17,7 +17,7 @@ const FEATURES = [
     'Work a request hands to an executor stays its own: Live Activity nests those tasks under the request, and the request profile lists them, with their SQL and calls, under Handoffs.'
   ],
   [
-    'Vulnerabilities',
+    'Dependencies',
     'Whether each dependency’s jar, and any class an advisory names, loaded in this run (Runtime reach).'
   ],
   [

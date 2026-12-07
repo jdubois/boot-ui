@@ -537,7 +537,7 @@ describe('Overview', () => {
     stubFetch({})
     const wrapper = mountOverview(onlyPanels('vulnerabilities', 'architecture'))
     await flushPromises()
-    expect(wrapper.text()).toContain('Vulnerabilities')
+    expect(wrapper.text()).toContain('Dependencies')
     expect(wrapper.text()).toContain('Architecture')
     expect(wrapper.text()).not.toContain('Pentesting')
     expect(wrapper.text()).not.toContain('Hibernate')
@@ -831,7 +831,7 @@ describe('Overview', () => {
     expect(wrapper.text()).toContain('90')
     expect(wrapper.text()).toContain('1 high')
     expect(wrapper.text()).toContain('1 of 1 advisors assessed')
-    expect(wrapper.text()).not.toContain('Unable to run Vulnerabilities')
+    expect(wrapper.text()).not.toContain('Unable to run Dependencies')
   })
 
   it('preserves a scanner score and shows a warning when a re-run is already active', async () => {
@@ -918,7 +918,7 @@ describe('Overview', () => {
     await runAll.trigger('click')
     await flushPromises()
 
-    expect(scannerCard(wrapper, 'Vulnerabilities').find('.scanner-score').text()).toBe('75')
+    expect(scannerCard(wrapper, 'Dependencies').find('.scanner-score').text()).toBe('75')
     expect(wrapper.get('.overall-score').attributes('aria-label')).toBe(
       'Overall score: 98 out of 100 — Average of 10 scores'
     )
@@ -1372,7 +1372,7 @@ describe('Overview', () => {
     expect(wrapper.find('.assessment-summary').text()).toBe('2 advisors have scan notes. Open a panel for details.')
     expect(wrapper.text()).not.toContain('Detailed architecture coverage explanation.')
     expect(scannerCard(wrapper, 'Architecture').find('.scanner-score').text()).toBe('90')
-    expect(scannerCard(wrapper, 'Vulnerabilities').find('.scanner-score').exists()).toBe(false)
+    expect(scannerCard(wrapper, 'Dependencies').find('.scanner-score').exists()).toBe(false)
 
     reports['api/architecture'] = severityReport([])
     scannerCard(wrapper, 'Architecture').vm.$emit('run')
@@ -1380,7 +1380,7 @@ describe('Overview', () => {
     expect(wrapper.find('.assessment-summary').text()).toBe('1 advisor has scan notes. Open a panel for details.')
 
     reports['api/vulnerabilities'] = severityReport([], 'NOT_SCANNED')
-    scannerCard(wrapper, 'Vulnerabilities').vm.$emit('run')
+    scannerCard(wrapper, 'Dependencies').vm.$emit('run')
     await flushPromises()
     expect(wrapper.find('.assessment-summary').exists()).toBe(false)
   })
@@ -1469,7 +1469,7 @@ describe('Overview', () => {
       await flushPromises()
       show.value = true
       await flushPromises()
-      const card = scannerCard(wrapper, 'Vulnerabilities')
+      const card = scannerCard(wrapper, 'Dependencies')
       expect(card.find('.scanner-score').exists()).toBe(score !== null)
       if (score) expect(card.find('.scanner-score').text()).toBe(score)
       expect(card.text()).toContain('1 high')
@@ -1546,7 +1546,7 @@ describe('Overview', () => {
       await flushPromises()
       show.value = true
       await flushPromises()
-      expect(scannerCard(wrapper, 'Vulnerabilities').find('.scanner-score').exists()).toBe(false)
+      expect(scannerCard(wrapper, 'Dependencies').find('.scanner-score').exists()).toBe(false)
       expect(wrapper.text()).toContain('1 of 1 advisors assessed')
       expect(wrapper.text()).toContain('1 advisor has scan notes. Open a panel for details.')
     }

@@ -1,29 +1,40 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityLicenseTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-licenses.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 
 /**
- * The Vulnerabilities panel lists the local runtime JAR inventory (captured at Quarkus build time from
+ * The Dependencies panel lists the local runtime JAR inventory (captured at Quarkus build time from
  * the application model) network-free, then only calls the deterministic loopback OSV fixture when the
  * user clicks Scan. There is no page.route mocking: the browser calls the real Quarkus endpoint, whose
  * OsvVulnerabilityScanner constructs and parses real OSV HTTP payloads. The fixture rejects malformed
  * Maven queries and deliberately returns advisories out of severity order so aggregation and ordering are
  * asserted without making normal CI depend on the public service.
  */
-test.describe('Vulnerabilities (Quarkus)', () => {
+test.describe('Dependencies (Quarkus)', () => {
   test('lists the local dependency inventory and scans it through the deterministic OSV fixture', async ({
     openView,
     page
   }) => {
-    await openView('vulnerabilities', 'Vulnerabilities')
+    await openView('dependencies', 'Dependencies')
 
     const dependenciesMetric = page.locator('.advisor-summary__metric', {hasText: 'Dependencies'})
     const totalBefore = Number((await dependenciesMetric.locator('dd').textContent())?.trim())
     expect(totalBefore).toBeGreaterThan(3)
 
-    await page.getByRole('button', {name: 'Scan with OSV.dev'}).click()
+    const filter = page.getByRole('textbox', {name: 'Filter runtime dependencies'})
+    await filter.fill('io.opentelemetry:opentelemetry-api')
+    const telemetry = page
+      .locator('tbody tr')
+      .filter({has: page.getByText('io.opentelemetry:opentelemetry-api', {exact: true})})
+    await expect(telemetry).toContainText('Apache-2.0')
+    await expect(telemetry.locator('summary')).toHaveText(/Adjacent Maven POM/)
+    await filter.clear()
+
+    await page.getByRole('button', {name: 'Scan dependencies with OSV.dev'}).click()
 
     // The fixture-backed server is configured with max-packages=3, below the real inventory size.
     await expect(page.locator('.advisor-summary__metric--status .badge')).toHaveText('Results available')

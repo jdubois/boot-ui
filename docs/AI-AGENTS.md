@@ -334,13 +334,14 @@ user; BootUI's own panel and read-only gates still apply.
 
 - **Advisor scans (actions):** `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
   `memory_scan`, `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and
-  `vulnerabilities_scan`. Each runs the same scan as the panel's action button and answers with a
+  `vulnerabilities_scan` (the Dependencies advisor's explicit vulnerability lookup). Each runs the same scan as the
+  panel's action button and answers with a
   [compact summary](#compact-answers-from-scans-and-capture-controls) pointing at its cached report tool;
   `vulnerabilities_scan` additionally sends package names/versions to OSV.dev and, when EPSS is enabled, CVE ids to FIRST.
   Run it only with approval. Inspect `scan.status`, `scan.message`, `coverage`, and `scan.packagesSkipped`; partial or
   unknown evidence is not a clean result. `coverage.archivesFirstParty`/`firstPartyArchives` name the application's own
   module JARs, which are not a coverage gap. Fix candidates need compatibility checks, and EPSS is the highest available
-  per-CVE probability, not a combined probability or severity. See [Vulnerabilities checks](VULNERABILITIES-CHECKS.md).
+  per-CVE probability, not a combined probability or severity. See [Dependencies checks](VULNERABILITIES-CHECKS.md).
   On Quarkus, `spring_scan`, `get_spring_report`, and `get_spring_rule_violations` run and read the Quarkus application
   advisor (QA-* rules); they keep their Spring names, shared with Spring Boot, so published CLI binaries and agent
   configurations keep working. A rule appears once per scan: in `results` when it found something, with any coverage
@@ -356,12 +357,18 @@ user; BootUI's own panel and read-only gates still apply.
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
-  completed report without starting another scan. The REST API report includes the bounded `exposure` inventory from
+  completed report without starting another scan. The Dependencies advisor's cached report remains
+  `get_vulnerabilities_report`. The REST API report includes the bounded `exposure` inventory from
   the last `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are
   build-time declarations rather than a complete live inventory. With the BootUI agent, the vulnerabilities report's `runtimeReach`
   says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
   never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
   ([Runtime reach](features/advisors.md#runtime-reach)).
+  Each dependency's `license` contains locally observed licence entries and an `incomplete` flag. The compact view
+  retains one entry, prioritizing query matches, with a value of at most 40 characters. Its source distinguishes embedded
+  evidence from a coordinate-matched POM alongside a runtime JAR; neither verifies the JAR's contents. It omits SPDX IDs
+  over 40 characters and marks truncation incomplete; query can match the value, SPDX ID, or category. Empty entries are
+  unknown, not a licence clearance. These categories never change vulnerability scoring.
   Dependency `assessment.unassessedAdvisoryIds` is a bounded preview of query-only candidates whose details were not
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;
@@ -845,7 +852,7 @@ Incomplete usable evidence retains scan notes, even at 100. UI numbers are **Kno
 grades. Dismissals alter penalties, not application safety. Valid explicit backend evidence alone establishes eligibility;
 legacy reports without it remain unscored, with their findings still visible.
 
-For Vulnerabilities also inspect inventory `coverage` and each dependency's `assessment.queryComplete` and
+For Dependencies also inspect inventory `coverage` and each dependency's `assessment.queryComplete` and
 `assessment.detailAssessmentComplete`. Both flags and a genuinely empty retained advisory list establish a completed
 no-finding dependency. Known findings (including NONE) can establish eligibility despite other gaps. UNKNOWN incurs
 no penalty but UNKNOWN-only findings stay unscored after dismissal unless independent usable evidence exists.
@@ -925,7 +932,7 @@ They carry the `page` envelope above (Live Activity uses `pageInfo`):
 | `get_startup_timeline` (`bootui startup`) | 25 slowest steps; a parent includes its children | Step name or tag value, such as a bean name |
 | `get_log_tail` (`bootui logs tail`) | 50 newest lines | Level, logger, thread, or message |
 | `get_copilot_sessions`, `get_claude_code_sessions` | 10 sessions; the first read after startup parses the newest session files and can take seconds on a large session directory | Id, model, working directory, status, or last activity |
-| `get_vulnerabilities_report` (`bootui vulnerabilities report`) | 10 dependencies, vulnerable first, each with at most 5 advisories without details | Coordinates, severity, or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
+| `get_vulnerabilities_report` (`bootui vulnerabilities report`) | 10 dependencies, vulnerable first, each with at most 5 advisories without details and 1 licence entry | Coordinates, severity, licence value/ID/category, or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
 | `get_live_activity` (`bootui activity`) | 25 newest entries | Type, severity, text, plus durable `namespace:`, `application:`, `run:`, `instance:`, and `route:` qualifiers |
 | `get_config`, `get_beans`, `get_metrics`, `get_conditions`, `get_threads` | 25 rows | As before; `get_conditions` pages positive then negative matches and also narrows `unconditionalClasses` and `exclusions` |
 | `get_thread_snapshots`, `get_thread_analysis`, `get_thread_observation` | bounded by configured `max-results` and engine limits | Passive retained evidence; explicit expired IDs never acquire or silently fall back |
@@ -1040,7 +1047,7 @@ actions explicitly omit the histogram regardless of this default.
 
 A vulnerability row is a vulnerable dependency: `id` is its coordinates, `title` its most severe advisory, and `count`
 its advisory count. So for `vulnerabilities_scan`, `findingsFound` counts vulnerable dependencies while
-`severityCounts` counts advisories, as the Vulnerabilities report does. The summary adds the inventory's
+`severityCounts` counts advisories, as the Dependencies report does. The summary adds the inventory's
 `dependencies`, `scanningEnabled`, and `coverage`.
 `postgresql_read` and `mysql_read` grade nothing, so they answer with the read's `status`, `message`, `readAt`,
 `truncated`, and each database's status and sections (`id`, `status`, `reason`, `rowCount`, `truncated`); read the
