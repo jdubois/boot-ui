@@ -23,9 +23,49 @@ final class CiCommands {
         ci.addSubcommand("attach", new CommandLine(attach(context)));
         ci.addSubcommand("assess", new CommandLine(assess(context)));
         ci.addSubcommand("check", new CommandLine(check(context)));
+        ci.addSubcommand("sarif", new CommandLine(sarif(context)));
         ci.addSubcommand("prepare-contexts", new CommandLine(prepareContexts(context)));
         ci.addSubcommand("check-contexts", new CommandLine(checkContexts(context)));
         root.addSubcommand("ci", new CommandLine(ci));
+    }
+
+    private static CommandSpec sarif(CliContext context) {
+        SarifCmd command = new SarifCmd(context);
+        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("sarif");
+        spec.usageMessage()
+                .description(
+                        "Convert a saved CI assessment bundle.json into a SARIF 2.1.0 report for GitHub Code Scanning.");
+        configure(spec);
+        spec.addOption(pathOption("--input", "<file>", "Saved CI bundle JSON.", true, value -> command.input = value));
+        spec.addOption(
+                pathOption("--output", "<file>", "Output SARIF 2.1.0 file.", true, value -> command.output = value));
+        return spec;
+    }
+
+    private static final class SarifCmd implements Callable<Integer> {
+        private final CliContext context;
+        private Path input;
+        private Path output;
+
+        SarifCmd(CliContext context) {
+            this.context = context;
+        }
+
+        @Override
+        public Integer call() {
+            try {
+                String raw = Files.readString(input, java.nio.charset.StandardCharsets.UTF_8);
+                io.github.jdubois.bootui.client.JsonValue bundle = io.github.jdubois.bootui.client.JsonValue.parse(raw);
+                io.github.jdubois.bootui.cli.ci.SarifExporter.write(
+                        output,
+                        io.github.jdubois.bootui.cli.ci.SarifExporter.fromCiBundle(bundle, BootUiCli.version()));
+                context.out().println("Wrote SARIF 2.1.0 report to " + output);
+                return ExitCodes.SUCCESS;
+            } catch (RuntimeException | IOException ex) {
+                context.err().println("Failed to write SARIF report: " + ex.getMessage());
+                return ExitCodes.ERROR;
+            }
+        }
     }
 
     private static CommandSpec attach(CliContext context) {

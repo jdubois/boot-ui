@@ -100,10 +100,12 @@ class ToolManifestGeneratorTests {
                         || path.equals("mcp")
                         || path.equals("instances")
                         || path.equals("init")
+                        || path.equals("pentest-agent")
                         || path.startsWith("tools ")
                         || path.startsWith("mcp ")
                         || path.startsWith("instances ")
-                        || path.startsWith("init "));
+                        || path.startsWith("init ")
+                        || path.startsWith("pentest-agent "));
     }
 
     @Test

@@ -1045,14 +1045,15 @@ public class BootUiEngineConfiguration {
     @ConditionalOnMissingBean
     io.github.jdubois.bootui.engine.pentesting.PentestSupervisor bootUiPentestSupervisor(
             ApplicationContext applicationContext, Environment environment, BootUiProperties properties) {
+        boolean rollbackCapable = isSpringRollbackCapable(applicationContext);
+        boolean nativeImage = org.springframework.core.NativeDetector.inNativeImage();
+        boolean servlet = SpringPentestingObservationCollector.isServletContext(applicationContext);
         return new io.github.jdubois.bootui.engine.pentesting.PentestSupervisor(() -> {
             var ptProps = properties.getPentesting();
-            boolean disabledProfile = hasMatchingProfile(environment, properties.getDisabledProfiles());
-            boolean rollbackCapable = isSpringRollbackCapable(applicationContext);
+            boolean disabledProfile = isDisabledOrProdProfile(environment, properties.getDisabledProfiles());
             boolean disposableDb = isEphemeralJdbcUrl(environment.getProperty("spring.datasource.url", ""))
                     || isEphemeralJdbcUrl(environment.getProperty("spring.r2dbc.url", ""));
             boolean agentArmed = io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound();
-            boolean servlet = SpringPentestingObservationCollector.isServletContext(applicationContext);
             int port = parsePort(environment.getProperty("local.server.port", environment.getProperty("server.port")));
             String contextPath = servlet
                     ? environment.getProperty("server.servlet.context-path", "")
@@ -1063,7 +1064,7 @@ public class BootUiEngineConfiguration {
                     disabledProfile,
                     properties.isAllowNonLocalhost(),
                     false,
-                    false,
+                    nativeImage,
                     ptProps.getSafetyTier(),
                     ptProps.isDisposableAttested() || disposableDb,
                     rollbackCapable,
@@ -1081,18 +1082,20 @@ public class BootUiEngineConfiguration {
         });
     }
 
-    private static boolean hasMatchingProfile(Environment environment, String[] candidates) {
-        if (environment == null || candidates == null || candidates.length == 0) {
+    private static boolean isDisabledOrProdProfile(Environment environment, String[] configuredDisabled) {
+        if (environment == null) {
             return false;
         }
-        java.util.Set<String> active = new java.util.HashSet<>();
-        for (String p : environment.getActiveProfiles()) {
-            if (p != null) {
-                active.add(p.trim().toLowerCase(java.util.Locale.ROOT));
+        java.util.Set<String> allDisabled = new java.util.LinkedHashSet<>(java.util.List.of("prod", "production"));
+        if (configuredDisabled != null) {
+            for (String c : configuredDisabled) {
+                if (c != null && !c.isBlank()) {
+                    allDisabled.add(c.trim());
+                }
             }
         }
-        for (String c : candidates) {
-            if (c != null && active.contains(c.trim().toLowerCase(java.util.Locale.ROOT))) {
+        for (String candidate : allDisabled) {
+            if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of(candidate))) {
                 return true;
             }
         }

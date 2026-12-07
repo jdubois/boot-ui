@@ -1024,7 +1024,7 @@
       ],
       "summary": "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
       "description": "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
-      "example": "bootui pentest bola"
+      "example": "bootui pentest bola --limit 25"
     },
     {
       "name": "get_pentest_findings",
@@ -1054,7 +1054,8 @@
       ],
       "summary": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>.",
       "description": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>.",
-      "example": "bootui pentest junit"
+      "example": "bootui pentest junit <id>",
+      "idHelp": "A verified finding id from 'bootui pentest findings' or 'bootui pentest probe'."
     },
     {
       "name": "get_pentest_personas",
@@ -1084,7 +1085,7 @@
       ],
       "summary": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails the independent second-replay verifier oracle.",
       "description": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails the independent second-replay verifier oracle.",
-      "example": "bootui pentest probe"
+      "example": "bootui pentest probe --limit 25"
     },
     {
       "name": "get_pentest_report",
@@ -1114,7 +1115,8 @@
       ],
       "summary": "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
       "description": "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
-      "example": "bootui pentest retest"
+      "example": "bootui pentest retest",
+      "idHelp": "A verified finding id (omit to retest all retained findings) from 'bootui pentest findings' or 'bootui pentest probe'."
     },
     {
       "name": "pentest_scan",
@@ -1159,7 +1161,7 @@
       ],
       "summary": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit.",
       "description": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit. Performs no network calls or mutations.",
-      "example": "bootui pentest surface"
+      "example": "bootui pentest surface --query /api --limit 20"
     },
     {
       "name": "get_method_probe",
