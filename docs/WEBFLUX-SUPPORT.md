@@ -14,6 +14,8 @@ alongside the Spring MVC (servlet) and Quarkus adapters. WebFlux reuses the same
 reach parity wherever a reactive analog genuinely exists, and report an honest *not yet ported* or *not applicable*
 status where they don't.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 ## 2. Current status
 
 The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
@@ -27,7 +29,7 @@ action-capable panel behaves identically to the servlet adapter, behind the same
 that reaches its database through R2DBC shows no statements, connections, or SQL timings in the runtime journal: the
 SQL Trace panel stays empty, Runtime Insights names this first among its limitations, and its checks that read SQL
 report `UNAVAILABLE` rather than finding nothing. An application with both a traced JDBC pool and R2DBC sees only its
-JDBC statements counted. R2DBC capture is planned after 2.0, with the other non-JDBC data stores.
+JDBC statements counted. R2DBC capture is deferred, with the other non-JDBC data stores.
 
 **MySQL uses the same shared controller/report on MVC and WebFlux** when the application has a supported **JDBC**
 datasource. Oracle MySQL 8.4 LTS and 9.7 LTS are the tested lines, with 8.4.6 and 9.7.2 live coverage using
@@ -55,7 +57,7 @@ Connector/J is read but unsupported. See [MySQL](features/database.md#mysql).
 | PostgreSQL           | read vital signs                      |
 | MySQL                | operational read                     |
 | Exceptions           | triage                               |
-| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Dependencies/OSV |
+| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Dependencies/OSV (**Unreleased change.** named Vulnerabilities in the latest release) |
 
 :::
 
@@ -116,6 +118,12 @@ Raw source trust and token admission use Reactor Netty's channel peer even with 
 `server.forward-headers-strategy=native`); framework decorators are unwrapped. A native-forwarded transport without
 verified raw provenance fails closed with a warning (recommending `server.request.header.forwarded.strategy=framework`
 on Spring Boot 4.2+, or `server.forward-headers-strategy=FRAMEWORK` on earlier 4.x lines).
+
+> **Unreleased change:** recognition of Spring Boot 4.2's `server.request.header.forwarded.strategy` and the
+> version-specific recommendation were added; the latest release reads only
+> `server.forward-headers-strategy` (and cloud-platform defaults) and recommends
+> `server.forward-headers-strategy=FRAMEWORK`.
+
 Writes reject same-site browser metadata; Origin-only clients must match scheme/host/effective port, while Vite's
 same-origin metadata permits its upstream port rewrite. Heap capture also requires JSON `{"confirm":true}`.
 
@@ -193,7 +201,7 @@ were already framework-neutral in practice, not just in the engine underneath th
 | ----------------------- |
 | Scorecard, GitHub, Beans, Conditions, Configuration, Mappings[^mappings-reactive], Health, Loggers, Startup Timeline, Spring Data |
 | Database, Hibernate, Hibernate Statistics, PostgreSQL, MySQL, Flyway, Liquibase, Database Connection Pools, Cache, Dev Services |
-| Dependencies, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
+| Dependencies (**Unreleased change.** named Vulnerabilities in the latest release), Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
 | Profile Diff, Spring advisor[^spring-advisor-reactive], Live Memory, JVM Tuning, Metrics, Spring DevTools, Traces, AI Framework |
 | GraalVM, CRaC, Threads, Memory, Email, Kafka, RabbitMQ, JMS, Runtime Insights[^runtime-insights-reactive], Java Agent |
 | Code Inventory[^code-inventory-reactive], Code Paths[^code-paths-reactive], Side Effects[^side-effects-reactive] |
@@ -346,6 +354,8 @@ just to build the catalogue.
 The REST API exposure inventory reads WebFlux Actuator mappings and already-cached Springdoc models during an
 explicit scan. Supported reactive Spring Security chains are interpreted from held metadata without subscribing to
 matchers or authorization callbacks; unsupported decisions remain unknown.
+
+> **Unreleased:** added after the latest release.
 
 ::: details One REST API rule depends on the active request stack
 
@@ -609,12 +619,12 @@ Platform-aware fidelity notes:
 
 ### 6.6 Security advisor (`security`) — live on WebFlux
 
-The advisor uses a dedicated 32-rule reactive catalogue (`SEC-RXF-*`) over a neutral observation model collected from
-the application's `SecurityWebFilterChain` configuration. It stays distinct from the raw `spring-security` panel: the
-raw panel explains the configured chains and mappings, while the advisor turns the observed posture into bounded,
-deterministic findings across authentication, authorization, CSRF, CORS, headers, method security, Actuator exposure,
-OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all chain is excluded from runtime analysis.
-See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
+The advisor uses a dedicated 39-rule reactive catalogue (32 in the latest release; `SEC-RXF-*`) over a neutral observation
+model collected from the application's `SecurityWebFilterChain` configuration. It stays distinct from the raw
+`spring-security` panel: the raw panel explains the configured chains and mappings, while the advisor turns the
+observed posture into bounded, deterministic findings across authentication, authorization, CSRF, CORS, headers,
+method security, Actuator exposure, OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all
+chain is excluded from runtime analysis. See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
 
 The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check. An explicit
 scan inspects bounded local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an
@@ -627,6 +637,8 @@ presence: empty topology origin lists and HTTP CORS configuration are not handsh
 therefore limit coverage without a finding or inferred pass. The passive reader invokes no handler metadata methods,
 does not initialize lazy beans or FactoryBean products, and never opens a handshake. Cached reads do not recollect
 WebSocket evidence. See [the shared rule](SECURITY-CHECKS.md#sec-ws-001-review-declared-websocket-wildcard-origins).
+
+> **Unreleased:** added after the latest release.
 
 The catalogue is aligned with the Java 17 / Spring Boot 4.1.1 / Spring Security 7.1.1 baseline and deliberately
 describes only evidence the adapter can observe: installed filter/header-writer types, inspectable CORS maps, and host
@@ -667,6 +679,15 @@ catalogue to 26 rules, followed by six WebFlux parity rules (`SEC-RXF-AUTH-001`,
 recognizes one-time-token login as interactive browser login and limits the framing and CSP reviews to chains with an
 observed browser login, so bearer-only API chains no longer receive a CSP finding.
 
+After the latest release, the cross-advisor alignment added seven rules, bringing the catalogue to 39: `SEC-RXF-AUTH-004`
+and `SEC-RXF-AUTH-005` (Boot default accounts), `SEC-RXF-AUTHZ-006` (`authorizeExchange` shadowing),
+`SEC-RXF-PROXY-001` (forwarded-header proxy trust), and `SEC-RXF-SESSION-002..004` (reactive session cookies). It also
+extended `SEC-RXF-OAUTH2-005` to `issuer-uri`, raised `SEC-RXF-ACT-002` to HIGH, and lowered `SEC-RXF-HEAD-002` and
+`SEC-RXF-CONFIG-002` to LOW.
+
+> **Unreleased change:** this alignment was made; the latest release ships the 32-rule catalogue
+> described above.
+
 :::
 
 ### 6.7 Not applicable (1 panel)
@@ -692,13 +713,16 @@ unconditionally in an `@Lazy` `@Bean` method body. Resolving that class-literal 
 On a mixed MVC/WebFlux classpath, the active application context determines the runtime; MVC classes alone do not
 enable servlet metadata. The optional-class guard remains before resolving MVC types.
 Pentesting still evaluates bounded Spring configuration/OAuth metadata plus at most one GET and one OPTIONS loopback
-response, but A01 servlet coverage is `NOT_APPLICABLE` and no-finding mixed-category coverage uses WebFlux-specific
+response, A01 renders `HANDOFF` to the Security panel, and no-finding mixed-category coverage uses WebFlux-specific
 `INFO` wording. The reactive Security advisor owns `SecurityWebFilterChain`, reactive CORS, and route-policy review. The
 collector uses `spring.webflux.base-path` for the validated loopback target instead of the servlet-only
 `server.servlet.context-path`, and inactive servlet session settings do not produce findings. This is the same defensive
 pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply the first
 Spring-side consumer where an MVC type can be genuinely absent from
 the classpath, not just absent as a bean.
+
+> **Unreleased change:** the A01 Security panel handoff replaced servlet-only A01 coverage; the latest
+> release renders A01 `NOT_APPLICABLE` on WebFlux.
 
 :::
 

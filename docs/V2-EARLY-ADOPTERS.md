@@ -1,9 +1,10 @@
-# Try BootUI 2.0 early
+# BootUI 2.0 early-adopter record
 
-::: tip BootUI 2.0 is released
-BootUI 2.0.0 is available on Maven Central. For normal installation, use [Setup](SETUP.md) and
-[Command line](CLI.md). This contributor guide records the early-adopter workflow and describes how to keep
-source builds isolated from published artifacts.
+::: warning Historical record
+BootUI 2.0.0 shipped on Maven Central on 2026-10-12, and the `v2` branch was merged into `main`; that branch is frozen
+and no longer receives changes. For normal installation, use [Setup](SETUP.md) and [Command line](CLI.md). This page
+records the early-adopter workflow. To test unreleased source changes today, follow the same isolated-repository steps
+from a `main` checkout instead of `git checkout v2`.
 :::
 
 BootUI 2.0 was developed on the long-lived `v2` branch ([v2 plan](PLAN-v2.md)). To test source changes on your own

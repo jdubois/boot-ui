@@ -95,6 +95,11 @@ jobs:
       - name: Check CI documentation release metadata
         run: python3 .github/scripts/ci-docs-version.py check
 
+      - name: Check documentation release-status markers
+        run: |
+          python3 .github/scripts/docs-release-markers.py check
+          python3 -B -m unittest discover -s .github/scripts -p 'test_docs_release_markers.py'
+
       - name: Check generated CI documentation and example guards
         run: |
           python3 .github/scripts/ci-examples.py check

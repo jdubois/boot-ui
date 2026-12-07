@@ -158,7 +158,7 @@ The protocol core lives in the shared engine, so requests and responses are byte
 declares 100 tools against Spring MVC's 116, before runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
-The additive Quarkus 4 adapter retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's
+**Unreleased:** the additive Quarkus 4 adapter, added after the latest release, retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's
 experimental Dev MCP or embed the Vue console in Dev UI; see the [Dev UI assessment](../QUARKUS-SUPPORT.md#dev-ui-assessment).
 
 **Spring Boot WebFlux** uses a reactive tool catalog that binds the WebFlux Live Activity, Exceptions, Security Logs,
@@ -306,9 +306,7 @@ the panel when no projects directory is found. Data is read-only: BootUI never m
 
 ![BootUI GitHub panel](../images/bootui-github.webp)
 
-_Source preview with illustrative sample data._
-
-The Connect/Stop behavior below is an **unreleased source preview**; see [setup](../SETUP.md#open-the-console).
+_Illustrative sample data._
 
 Summarizes the current project's GitHub state, read from the local `origin` remote. Opening the panel reads only
 `GET /bootui/api/github`, which never contacts GitHub. **Connect** explicitly starts an external refresh and permits

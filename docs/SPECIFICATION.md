@@ -14,6 +14,8 @@ BootUI is not a standalone application, production monitoring tool, APM product,
 replacement for Actuator. It is a framework-native visualization and explanation layer loaded into the user's running
 application through a starter (Spring Boot) or extension (Quarkus) dependency.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 Product descriptions, taglines, and directory listings use "Spring Boot and Quarkus" without version numbers.
 Explicit versions belong in compatibility requirements, dependency baselines, migration guidance, and historical notes.
 
@@ -27,6 +29,9 @@ BootUI currently targets:
 - Spring Boot servlet web applications, Spring Boot WebFlux (reactive) applications, and Quarkus (Vert.x / RESTEasy
   Reactive) applications.
 
+> **Unreleased:** added after the latest release; the Quarkus 4 adapter is not published, and the latest release supports
+> Quarkus 3 only.
+
 Additive Quarkus 4 work uses separate `bootui-quarkus-4` runtime/deployment modules and Java 21+, without replacing
 the published Quarkus 3 path or raising its Java 17 minimum. It retains the `quarkus` discriminator and the shared
 UI/DTO/REST/MCP/CLI contracts. Publication status and the JVM/native verification boundaries are recorded in
@@ -36,12 +41,12 @@ claim that any selected release contains this adapter. Verify that release's art
 Maturity is stated honestly: the **Spring Boot servlet adapter is complete** (all panels). The **Spring Boot WebFlux
 adapter** reuses the same engine and serves the large majority of panels unmodified or over a rebuilt reactive capture
 layer, including **Live Activity** (all ten panel-buffer signal types merge identically to the servlet adapter — see
-`docs/WEBFLUX-SUPPORT.md` §6.4), the raw Spring Security panel, the WebFlux-native 32-rule Security advisor, and REST
-Client capture over instrumented `WebClient` instances; HTTP Sessions is not applicable to a reactive,
-container-session-free stack — see `docs/WEBFLUX-SUPPORT.md` for the current per-panel status. The **Quarkus adapter**
-serves most panels over the same engine; panels with no Quarkus equivalent (such as Conditions, Startup Timeline, Spring
-Data, Spring Security, Spring DevTools, GraalVM, and CRaC) are reported not applicable and JMS is not yet available — see
-`docs/QUARKUS-SUPPORT.md` for the current per-panel status.
+`docs/WEBFLUX-SUPPORT.md` §6.4), the raw Spring Security panel, the WebFlux-native 39-rule Security advisor (32 rules in
+The latest release), and REST Client capture over instrumented `WebClient` instances; HTTP Sessions is not applicable to a
+reactive, container-session-free stack — see `docs/WEBFLUX-SUPPORT.md` for the current per-panel status. The **Quarkus
+adapter** serves most panels over the same engine; panels with no Quarkus equivalent (such as Conditions, Startup
+Timeline, Spring Data, Spring Security, Spring DevTools, GraalVM, and CRaC) are reported not applicable and JMS is not
+yet available — see `docs/QUARKUS-SUPPORT.md` for the current per-panel status.
 
 Out of scope for the current release line:
 
@@ -260,7 +265,7 @@ This should integrate with the project's startup banner convention.
 
 ### 4.4 First-run experience
 
-The unreleased first screen is the Home guide: understand the application, follow its behavior, review its code, or
+The first screen is the Home guide: understand the application, follow its behavior, review its code, or
 delegate to an agent. It guides users to the existing panels for application details, runtime state, configuration
 and assessments rather than duplicating their data. Unavailable destinations explain their status.
 
@@ -1254,6 +1259,9 @@ The browser advisor is named **Dependencies** at `/#/dependencies`; `/#/vulnerab
 `/api/vulnerabilities` REST paths, `vulnerabilities` panel id, configuration keys, and MCP/CLI tool identifiers remain
 stable for existing integrations.
 
+> **Unreleased change:** renamed; the latest release names this advisor **Vulnerabilities** at
+> `/#/vulnerabilities`, and `/#/dependencies` redirects there.
+
 Data sources:
 
 - The application's embedded CycloneDX SBOM (`META-INF/sbom/application.cdx.json` or `META-INF/sbom/bom.json`, the
@@ -1279,19 +1287,20 @@ Features:
 
 - List locally discovered Maven dependencies by group, artifact, and version, without claiming a verified runtime graph.
 - Keep the initial inventory local-only; no external vulnerability lookup runs on page load.
-- Add `license: {entries, incomplete}` to each dependency on Spring MVC, Spring WebFlux, and Quarkus. Each bounded entry
-  has `value`, nullable `spdxId`, `category` (`PERMISSIVE`, `WEAK_COPYLEFT`, `STRONG_COPYLEFT`, `NETWORK_COPYLEFT`, or
-  `OTHER_UNKNOWN`), and `source`. Spring prefers embedded CycloneDX declarations, then a uniquely matched JAR's
-  embedded POM or manifest, then a coordinate-matched local POM alongside the ordinary unclassified JAR. Quarkus captures
-  the same local evidence from resolved runtime JARs at build time. A matching POM is not proof of JAR contents.
-  Missing evidence is unknown; malformed, unreadable, mismatched, truncated, or partially merged evidence is incomplete.
-  Recognize curated licence names and URLs; group `GPL2 w/ CPE` and the GNU Classpath licence URL as weak copyleft
-  without discarding the reported exception or inventing a version-specific SPDX ID.
-  Never resolve a parent POM, contact a network service, infer an ambiguous expression, or treat a category as legal advice.
-- Show licence provenance with a tooltip and keyboard-accessible disclosure, a category filter, and nonexclusive category
-  counts, including incomplete evidence in other/unknown. Preserve the field through scans, dismissal, EPSS, and reach
-  copies. Licence data has no effect on vulnerability counts, severity, scoring, or Scorecard. MCP/CLI compact reports cap
-  the preview and disclose truncation.
+- **Unreleased:** added after the latest release. Add `license: {entries, incomplete}` to each dependency on Spring MVC,
+  Spring WebFlux, and Quarkus. Each bounded entry has `value`, nullable `spdxId`, `category` (`PERMISSIVE`,
+  `WEAK_COPYLEFT`, `STRONG_COPYLEFT`, `NETWORK_COPYLEFT`, or `OTHER_UNKNOWN`), and `source`. Spring prefers embedded
+  CycloneDX declarations, then a uniquely matched JAR's embedded POM or manifest, then a coordinate-matched local POM
+  alongside the ordinary unclassified JAR. Quarkus captures the same local evidence from resolved runtime JARs at build
+  time. A matching POM is not proof of JAR contents. Missing evidence is unknown; malformed, unreadable, mismatched,
+  truncated, or partially merged evidence is incomplete. Recognize curated licence names and URLs; group `GPL2 w/ CPE`
+  and the GNU Classpath licence URL as weak copyleft without discarding the reported exception or inventing a
+  version-specific SPDX ID. Never resolve a parent POM, contact a network service, infer an ambiguous expression, or
+  treat a category as legal advice.
+- **Unreleased:** added after the latest release. Show licence provenance with a tooltip and keyboard-accessible disclosure, a
+  category filter, and nonexclusive category counts, including incomplete evidence in other/unknown. Preserve the field
+  through scans, dismissal, EPSS, and reach copies. Licence data has no effect on vulnerability counts, severity,
+  scoring, or Scorecard. MCP/CLI compact reports cap the preview and disclose truncation.
 - Provide an explicit "Scan with OSV.dev" action that sends Maven package names and versions to OSV.dev.
 - Show scan status, vulnerable dependency count, advisory count, severity breakdown, advisory links, aliases, and fixed
   versions when available.
@@ -1382,6 +1391,9 @@ Features:
   not a universal OSV scale. Normalize MODERATE to MEDIUM and valid zero to NONE. Never reinterpret bare numbers or
   CVSS v2 as v3/v4, and never drop unsupported findings. An advisory whose own OSV ID carries the OpenSSF Malicious
   Packages `MAL-` prefix is `CRITICAL` with no score, and its summary and details lead with removal guidance.
+- **Unreleased:** added after the latest release. Name the selected CVSS specification version in `cvssVersion` (`4.0`,
+  `3.1`, or `3.0`) when `score` is non-null; it is `null` when `score` is `null` or for a `MAL-` advisory. The latest release
+  does not report which CVSS version produced `score`.
 - Exclude advisories marked `withdrawn` by OSV from results and counts.
 - Follow OSV `/v1/querybatch` pagination (`next_page_token`) until every query is exhausted or a bounded page-count
   safety limit of 20 page rounds per chunk is hit, and partition the outgoing package list into batches of at most
@@ -1436,31 +1448,36 @@ Features:
 - Report packages dropped by the `bootui.vulnerabilities.max-packages` bound as `scan.packagesSkipped` rather than
   letting `packagesScanned` present a truncated scan as a complete one.
 - Support disabling OSV scans with `bootui.vulnerabilities.osv-enabled=false`.
-- Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`, `FALSE_POSITIVE`, and
-  `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted. Clear returns a finding
-  to the active undecided state. Recompute dependency ordering from active severity; keep triaged findings visible
-  under the findings filter, and disable triage mutations when the panel is read-only.
-- Each advisory's additive `triage` is `null` or `{state, vexState, justification}`. The VEX projections are
-  `NOT_AFFECTED` → `not_affected` (with a required CycloneDX justification), `FALSE_POSITIVE` → `false_positive`,
-  `ACCEPTED_RISK` → `exploitable` with the `will_not_fix` response, and `CONFIRMED` → `exploitable` without it;
-  `DISMISSED` identifies an existing legacy dismissal without a VEX projection. Do not infer a decision from runtime
-  reach. When `NOT_LOADED`, the editor may suggest investigating `code_not_reachable`, without selecting it.
-- Store decisions as CycloneDX 1.6 VEX statements in `bootui.vulnerabilities.vex-file` (default
-  `bootui-vex.cdx.json`, relative to the working directory). A managed statement has the advisory `id` and one
-  `affects` entry referencing a CycloneDX component by `bom-ref`; the component carries a version-less
-  `pkg:maven/<group>/<artifact>` purl. Updates change the analysis state, justification, and `will_not_fix` response,
-  preserve other fields while updating, ensure the reference resolves, increment `version`, and write atomically.
-  Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise it answers 409
-  and leaves the file unchanged. Unmappable or duplicate statements apply nothing and their edits answer 409; files
-  over 4 MiB are unreadable and never rewritten. BootUI refuses to add a new decision at 1,000 managed statements but
-  continues to read or update existing decisions. Legacy dismissals can be cleared even when the VEX file is
-  unreadable. The file can be committed and reviewed; downstream interoperability depends on matching BootUI's
+- **Unreleased change:** triage replaced dismissal; the latest release dismisses and restores an individual
+  finding through the dismiss/restore workflow shared by every other advisor, excluding it from the vulnerable count and
+  severity rollups until restored. Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`,
+  `FALSE_POSITIVE`, and `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted.
+  Clear returns a finding to the active undecided state. Recompute dependency ordering from active severity; keep
+  triaged findings visible under the findings filter, and disable triage mutations when the panel is read-only.
+- **Unreleased:** added after the latest release. Each advisory's additive `triage` is `null` or `{state, vexState,
+  justification}`. The VEX projections are `NOT_AFFECTED` → `not_affected` (with a required CycloneDX justification),
+  `FALSE_POSITIVE` → `false_positive`, `ACCEPTED_RISK` → `exploitable` with the `will_not_fix` response, and `CONFIRMED`
+  → `exploitable` without it; `DISMISSED` identifies an existing legacy dismissal without a VEX projection. Do not infer
+  a decision from runtime reach. When `NOT_LOADED`, the editor may suggest investigating `code_not_reachable`, without
+  selecting it.
+- **Unreleased:** added after the latest release. Store decisions as CycloneDX 1.6 VEX statements in
+  `bootui.vulnerabilities.vex-file` (default `bootui-vex.cdx.json`, relative to the working directory). A managed
+  statement has the advisory `id` and one `affects` entry referencing a CycloneDX component by `bom-ref`; the component
+  carries a version-less `pkg:maven/<group>/<artifact>` purl. Updates change the analysis state, justification, and
+  `will_not_fix` response, preserve other fields while updating, ensure the reference resolves, increment `version`, and
+  write atomically. Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise
+  it answers 409 and leaves the file unchanged. Unmappable or duplicate statements apply nothing and their edits answer
+  409; files over 4 MiB are unreadable and never rewritten. BootUI refuses to add a new decision at 1,000 managed
+  statements but continues to read or update existing decisions. Legacy dismissals can be cleared even when the VEX file
+  is unreadable. The file can be committed and reviewed; downstream interoperability depends on matching BootUI's
   version-less Maven PURLs and advisory identifiers. No free-text notes are accepted or stored.
-- `POST {api}/vulnerabilities/triage` takes `{key, state, justification}` and `DELETE {api}/vulnerabilities/triage`
-  takes `{key}`; successful mutations answer 204. A VEX decision replaces a legacy dismissal key for the same finding.
-- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count active
-  alias clusters per dependency using raw OSV aliases, excluding `upstream` and `related`. A cluster remains active
-  while any member is active and uses its highest active severity. REST, MCP, and CLI use the same interpretation and
+- **Unreleased:** added after the latest release. `POST {api}/vulnerabilities/triage` takes `{key, state, justification}` and
+  `DELETE {api}/vulnerabilities/triage` takes `{key}`; successful mutations answer 204. A VEX decision replaces a legacy
+  dismissal key for the same finding.
+- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version.
+  **Unreleased change:** count active alias clusters per dependency using raw OSV aliases, excluding `upstream` and
+  `related`. A cluster remains active while any member is active and uses its highest active severity; the latest release
+  counts advisory occurrences per dependency, not unique CVEs. REST, MCP, and CLI use the same interpretation and
   unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
 - Normalize each advisory to the classes or methods it names (`advisorySymbols`, Java binary names, at most 20) with
   their provenance (`advisorySymbolSource`): `OSV` from the matching `affected[]` entries' `ecosystem_specific` or
@@ -1530,7 +1547,7 @@ Beans). Direct-vs-transitive dependency provenance
 dependency graph, but Spring's classpath-based inventory has no equivalent graph today, so this is deferred rather than
 shipped asymmetrically.
 
-CVSS v2 calculation, full assessment/vector provenance (including which CVSS version produced `score`), selected EPSS
+CVSS v2 calculation, full assessment/vector provenance beyond the selected `cvssVersion`, selected EPSS
 CVE/date/model fields, and cross-request date pinning remain deferred. Enrichment uses the own CVE ID and at most 20 retained aliases, not every upstream alias.
 The browser's same-package lexical version sorting remains a separate presentation limitation. Completed OSV queries
 do not prove exploitability, reachability, absence of unknown advisories, or application safety.
@@ -2764,11 +2781,14 @@ Features:
   compatibility mode are never classified as Oracle. Catalog-query failures do not fail the generic scan.
 - Judge the JDBC driver settings (ten `DB-DRIVER-*` rules: batching rewrite, `autoReconnect`, prepared-statement caches,
   savepoints, diagnostic settings, socket timeout and application name), check connection-pool timeouts, validation, and
-  compare the connection pool with the server's limits (six `DB-POOL-*` rules), and flag server settings or EOL major
-  versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven `DB-SERVER-*` rules). These
-  rules never run on missing evidence:
-  they are `SKIPPED` with a reason, and the Database Connection Pools, PostgreSQL and MySQL panels stay neutral, since
-  the verdict belongs to the scored advisor.
+  compare the connection pool with the server's limits (six `DB-POOL-*` rules; four in the latest release), and flag server
+  settings or EOL major versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven
+  `DB-SERVER-*` rules; six in the latest release). These rules never run on missing evidence: they are `SKIPPED` with a
+  reason, and the Database Connection Pools, PostgreSQL and MySQL panels stay neutral, since the verdict belongs to the
+  scored advisor. **Unreleased change:** `DB-POOL-006` (pool or connection validation disabled, moved from
+  `QA-DB-002`), `DB-POOL-007` (Quarkus transaction requirement), and `DB-SERVER-009` (EOL server major version) were
+  added; the latest release reports disabled Agroal pooling or validation as `QA-DB-002` in the Quarkus
+  application advisor.
 - When a Hibernate metamodel is available, compare only entities with explicit `@Table(name = ...)` (and
   `@SecondaryTable`) declarations against observed metadata. Even explicit logical names may be transformed by a
   physical naming strategy; discrepancies do not establish broken effective runtime mappings. Composite
@@ -3446,6 +3466,8 @@ resolves remote configuration; missing build files and indeterminate inspections
 `SEC-STATIC-001` is INFO advice only and does not establish runtime security evidence or a score. Cached report GETs
 do not inspect project files.
 
+> **Unreleased:** added after the latest release.
+
 The shared `SEC-WS-001` adds an explicit-scan-only INFO review of any declared WebSocket handshake origin wildcard,
 including constrained subdomains and wildcard ports, once per distinct endpoint. MVC reads supported already-held
 native handler/STOMP/SockJS metadata without bean creation or application callbacks. WebFlux and Quarkus currently
@@ -3477,6 +3499,8 @@ or reuse retired SEC-CONFIG-004. WebFlux and Quarkus retain their own catalogues
 eligibility, or whole-sample completeness contract changes.
 
 #### REST API exposure inventory
+
+> **Unreleased:** added; the latest release REST API reports have no `exposure` field.
 
 The REST API advisor report includes `exposure: {status, source, message, undocumentedCount,
 unauthenticatedMutationCount, unclassifiedRoutes, truncated, endpoints}`. Each endpoint contains `method`, masked
@@ -3592,7 +3616,7 @@ Initial endpoints:
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
-| `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                    |
+| `/bootui/api/vulnerabilities/triage`            | POST, DELETE | **Unreleased.** Set or clear one vulnerability triage decision                   |
 | `/bootui/api/devtools`                       | GET    | Spring Boot DevTools status                                                            |
 | `/bootui/api/devtools/livereload`            | POST   | Trigger a DevTools LiveReload notification when available                              |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |
@@ -3814,7 +3838,7 @@ Initial properties:
 | `bootui.vulnerabilities.max-advisories`         | `200`                                   | Maximum advisory detail documents fetched after a query.                                          |
 | `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
-| `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory.     |
+| `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | **Unreleased.** CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory. |
 | `bootui.github.api-enabled`                  | `true`                                  | Allow GitHub panel refresh calls to GitHub APIs.                                                  |
 | `bootui.github.request-timeout`              | `5s`                                    | Timeout for each GitHub API request and local `gh auth token` lookup.                             |
 | `bootui.github.max-pull-requests`            | `10`                                    | Maximum open pull requests returned in one GitHub refresh.                                        |
@@ -4300,6 +4324,9 @@ collapsible:
 - Disabled / unavailable:
   - Panels outside Home whose backing infrastructure is unavailable, or that configuration disables. A Java agent panel
     that is unavailable only because the agent is not attached stays in the Instrumentation group, dimmed, with its reason.
+
+> **Unreleased change:** the Dependencies entry was renamed; the latest release titles it
+> **Vulnerabilities**.
 
 ### 7.2 UI principles
 

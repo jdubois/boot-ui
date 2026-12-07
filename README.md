@@ -3,7 +3,7 @@
 [![Build](https://github.com/jdubois/boot-ui/actions/workflows/build.yml/badge.svg)](https://github.com/jdubois/boot-ui/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.x-6db33f?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.40.2_LTS-4695EB?logo=quarkus&logoColor=white)](https://quarkus.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-3.40_LTS-4695EB?logo=quarkus&logoColor=white)](https://quarkus.io/)
 
 BootUI adds an embedded, local-only developer console to your application. It runs on **Spring Boot** (servlet or
 WebFlux) and **Quarkus**, serving the same Vue UI and REST contract (`/bootui` and `/bootui/api/**` by default,
@@ -17,7 +17,8 @@ Read the documentation at <https://www.julien-dubois.com/boot-ui/>.
 > **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
 <!-- bootui-quarkus-4:next-release:end -->
 
-For Quarkus 3, keep `bootui-quarkus` and Java 17+. The additive Quarkus 4 adapter uses `bootui-quarkus-4` and
+For Quarkus 3, keep `bootui-quarkus` and Java 17+. **Unreleased:** the additive Quarkus 4 adapter, added after
+The latest release, uses `bootui-quarkus-4` and
 Java 21+; do not install both extensions. See the [side-by-side setup](docs/setup/quarkus.md) for coordinates,
 compatibility, and verification boundaries. JVM tests do not establish native executable support.
 
@@ -39,9 +40,6 @@ docker run --rm -p 127.0.0.1:8080:8080 \
 Open <http://localhost:8080/bootui> on the same machine. The sample image follows `main`, not a pinned release.
 The [sample guide](docs/TRY-SAMPLE-APP.md) includes WebFlux and Quarkus images.
 To use your own application, follow [Spring Boot setup](docs/SETUP.md) or [Quarkus setup](docs/setup/quarkus.md).
-
-The Home and findings workflow below is an **unreleased source preview**, not part of the published dependency
-or an assurance about the current sample image. [Build from source](CONTRIBUTING.md#build) to preview these changes.
 
 ![BootUI Home guides users to the right panel](docs/images/bootui-home.webp)
 

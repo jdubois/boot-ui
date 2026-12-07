@@ -3,6 +3,8 @@
 BootUI's diagnostics are reachable from a terminal. The `bootui` CLI works with Spring Boot and Quarkus: it asks a
 running application one question and prints the answer — no browser, no MCP client, no hand-written `curl`.
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
+
 ```console
 $ bootui beans --query dataSource
 $ bootui hibernate scan --json | jq '.topFindings[] | select(.severity == "HIGH")'
@@ -14,6 +16,8 @@ cannot offer a diagnostic the MCP server does not, and cannot lack one it does: 
 from the registry at build time and a test fails when the two disagree. `tools` reads the CLI catalog, and
 `mcp status|enable|disable` call the MCP Server panel directly rather than invoking catalog tools.
 `docs`, `update`, `ci`, `init`, and `instances` are client-side commands, not MCP tools.
+
+> **Unreleased:** Quarkus 4 support was added after the latest release, which supports Quarkus 3 only.
 
 The Quarkus generations use different application extension coordinates, not different CLI commands or platform
 discriminators. See [Quarkus setup](setup/quarkus.md) for release availability and Java minimums. The CLI itself still
@@ -71,8 +75,6 @@ a `bootui` command in `~/.local/bin` — `%LOCALAPPDATA%\BootUI\bin` on Windows,
 to your user `PATH`. It needs no administrator rights, does not edit your shell profile, and contacts
 the Maven repository and, when GnuPG is available, BootUI's published signing-key asset. Running it again upgrades in place, and `--uninstall` — `-Uninstall` in
 PowerShell — reverses it.
-
-The installer changes below are **unreleased source changes**; the published installers may still use the earlier behavior.
 
 Missing, malformed or mismatched checksums abort without installing. `--allow-unverified` (`-AllowUnverified` in
 PowerShell) explicitly permits a missing/uncomputable checksum after independent verification, never a mismatch.
@@ -287,6 +289,8 @@ Reports differ in how they name their finding array — `pentest report` has `fi
 `results` — so check the shape with `bootui <command> --json | jq keys` before filtering one. What every scan and
 report shares is `severityCounts`, which is what the [CI](#in-ci) gate below uses.
 
+> **Unreleased:** added after the latest release, whose REST API report has no `exposure` inventory.
+
 `bootui rest-api report --json` includes the cached `exposure` inventory from the last explicit REST API scan.
 Unknown authentication and unavailable OpenAPI are not findings; Quarkus routes are partial build-time declarations.
 The inventory does not change the advisor score.
@@ -311,6 +315,8 @@ Large reads answer with a short first page when no `--limit` is given, such as t
 `bootui sql traces`, the newest 20 calls for `bootui rest-client traces`, or 25 entries for `bootui activity`, and `page.hasMore` says when rows were left out: narrow
 `--query` or raise `--limit`. [Agent-sized defaults](AI-AGENTS.md#agent-sized-defaults) lists each command's default.
 An older CLI keeps calling existing commands, without the newer options, and gets the same short first page.
+
+> **Unreleased:** licence evidence was added after the latest release, which names this advisor **Vulnerabilities**.
 
 The Dependencies advisor's `bootui vulnerabilities report --query` command also matches local licence values, SPDX IDs,
 and categories. The command keeps its published name for compatibility. Each dependency
