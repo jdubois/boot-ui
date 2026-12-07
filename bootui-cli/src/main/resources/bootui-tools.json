@@ -997,6 +997,21 @@
       "example": "bootui overview"
     },
     {
+      "name": "pentest_abort",
+      "command": "pentest abort",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight active probe run and returning the updated supervisor status.",
+      "description": "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight active probe run and returning the updated supervisor status.",
+      "example": "bootui pentest abort"
+    },
+    {
       "name": "get_pentest_report",
       "command": "pentest report",
       "schema": "NONE",
@@ -1007,8 +1022,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Return the last completed Pentesting advisor report without sending any HTTP probes.",
-      "description": "Return the last completed Pentesting advisor report without sending any HTTP probes. Use this cached evidence before deciding whether an active pentest_scan is necessary.",
+      "summary": "Return the last completed Pentesting report without sending any HTTP probes.",
+      "description": "Return the last completed Pentesting report without sending any HTTP probes. Use this cached evidence before deciding whether an active pentest_scan is necessary.",
       "example": "bootui pentest report"
     },
     {
@@ -1025,6 +1040,36 @@
       "summary": "Actively send bounded synthetic probes to this application's loopback endpoint and return security findings.",
       "description": "Actively send bounded synthetic probes to this application's loopback endpoint and return security findings. Run only with permission and verify findings before remediation. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence. Read the cached report with get_pentest_report without scanning again.",
       "example": "bootui pentest scan"
+    },
+    {
+      "name": "get_pentest_status",
+      "command": "pentest status",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/ROLLBACK_SANDBOX/DISPOSABLE_ENV, RPS and request-budget limits, rollback capability, and copyable setup snippets) without executing any probes.",
+      "description": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/ROLLBACK_SANDBOX/DISPOSABLE_ENV, RPS and request-budget limits, rollback capability, and copyable setup snippets) without executing any probes.",
+      "example": "bootui pentest status"
+    },
+    {
+      "name": "get_pentest_surface",
+      "command": "pentest surface",
+      "schema": "QUERY_LIMIT",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit.",
+      "description": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit. Performs no network calls or mutations.",
+      "example": "bootui pentest surface"
     },
     {
       "name": "get_method_probe",

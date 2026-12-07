@@ -324,6 +324,15 @@ public final class McpToolDescriptions {
                             + "and unexercised routes) with optional query filtering and bounded limit. Performs no "
                             + "network calls or mutations."),
             Map.entry(
+                    "get_pentest_status",
+                    "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective "
+                            + "safety tier READ_ONLY/ROLLBACK_SANDBOX/DISPOSABLE_ENV, RPS and request-budget limits, "
+                            + "rollback capability, and copyable setup snippets) without executing any probes."),
+            Map.entry(
+                    "pentest_abort",
+                    "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight "
+                            + "active probe run and returning the updated supervisor status."),
+            Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "
                             + "cached evidence before deciding whether an active rest_api_scan is necessary. Its exposure "

@@ -1283,18 +1283,101 @@ public class BootUiEngineProducer {
 
     @Produces
     @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestSupervisor pentestSupervisor(
+            Config config, QuarkusServerPortSupplier serverPort) {
+        return new io.github.jdubois.bootui.engine.pentesting.PentestSupervisor(
+                () -> quarkusPentestPolicy(config, serverPort));
+    }
+
+    static io.github.jdubois.bootui.engine.pentesting.PentestModePolicy quarkusPentestPolicy(
+            Config config, QuarkusServerPortSupplier serverPort) {
+        boolean active = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.parseActiveToggle(
+                config.getOptionalValue("bootui.pentesting.active", String.class)
+                        .orElse("OFF"));
+        boolean personaMinting = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.parseActiveToggle(
+                config.getOptionalValue("bootui.pentesting.persona-minting", String.class)
+                        .orElse("OFF"));
+        boolean allowNonLocalhost = config.getOptionalValue("bootui.allow-non-localhost", Boolean.class)
+                .orElse(false);
+        boolean normalMode = io.quarkus.runtime.LaunchMode.current() == io.quarkus.runtime.LaunchMode.NORMAL;
+        boolean nativeImage = System.getProperty("org.graalvm.nativeimage.imagecode") != null;
+        var tier = io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.parse(
+                config.getOptionalValue("bootui.pentesting.safety-tier", String.class)
+                        .orElse("READ_ONLY"));
+        boolean disposableAttested = config.getOptionalValue("bootui.pentesting.disposable-attested", Boolean.class)
+                .orElse(false);
+        String jdbcUrl = config.getOptionalValue("quarkus.datasource.jdbc.url", String.class)
+                .orElse("");
+        boolean devServicesDb = jdbcUrl.startsWith("jdbc:tc:")
+                || jdbcUrl.startsWith("jdbc:h2:mem:")
+                || io.quarkus.runtime.LaunchMode.current() == io.quarkus.runtime.LaunchMode.TEST;
+        int maxRps = config.getOptionalValue("bootui.pentesting.max-rps", Integer.class)
+                .orElse(io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_RPS);
+        int maxRequests = config.getOptionalValue("bootui.pentesting.max-requests", Integer.class)
+                .orElse(io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_REQUESTS);
+        Duration timeout = config.getOptionalValue("bootui.pentesting.request-timeout", Duration.class)
+                .orElse(io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_REQUEST_TIMEOUT);
+        java.util.Set<Integer> accessiblePorts = new java.util.LinkedHashSet<>();
+        config.getOptionalValue("bootui.pentesting.accessible-ports", String.class)
+                .ifPresent(raw -> {
+                    for (String part : raw.split(",")) {
+                        if (!part.isBlank()) {
+                            accessiblePorts.add(Integer.parseInt(part.trim()));
+                        }
+                    }
+                });
+        String rootPath =
+                config.getOptionalValue("quarkus.http.root-path", String.class).orElse("/");
+        String uiPath = config.getOptionalValue("bootui.path", String.class).orElse("/bootui");
+        String apiPath =
+                config.getOptionalValue("bootui.api-path", String.class).orElse(uiPath + "/api");
+        String nonAppRoot = config.getOptionalValue("quarkus.http.non-application-root-path", String.class)
+                .orElse("/q");
+        return new io.github.jdubois.bootui.engine.pentesting.PentestModePolicy(
+                active,
+                false,
+                allowNonLocalhost,
+                normalMode,
+                nativeImage,
+                tier,
+                disposableAttested || devServicesDb,
+                false,
+                personaMinting,
+                io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound(),
+                maxRps,
+                maxRequests,
+                timeout,
+                accessiblePorts,
+                serverPort == null ? 0 : serverPort.localServerPort(),
+                rootPath,
+                uiPath,
+                apiPath,
+                nonAppRoot);
+    }
+
+    @Produces
+    @Singleton
     public io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService pentestSurfaceService(
             Config config,
             Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider> mappings,
-            Instance<io.github.jdubois.bootui.engine.model.RuntimeModelService> runtimeModel) {
+            Instance<io.github.jdubois.bootui.engine.model.RuntimeModelService> runtimeModel,
+            Instance<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisor) {
         QuarkusSecuritySnapshotProviderImpl snapshotProvider = new QuarkusSecuritySnapshotProviderImpl(config);
         var agentic = new io.github.jdubois.bootui.quarkus4.security.QuarkusAgenticSecurityCollector(
                 config, snapshotProvider::snapshot);
-        return new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
+        var service = new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
                 () -> mappings != null && mappings.isResolvable() ? mappings.get() : null,
                 () -> new io.github.jdubois.bootui.quarkus4.restapi.QuarkusApiExposureProvider(config),
                 () -> runtimeModel != null && runtimeModel.isResolvable() ? runtimeModel.get() : null,
                 agentic::collect);
+        service.setModeSuppliers(
+                () -> supervisor != null && supervisor.isResolvable()
+                        ? supervisor.get().mode()
+                        : "DORMANT",
+                () -> supervisor != null && supervisor.isResolvable()
+                        ? supervisor.get().effectiveSafetyTierName()
+                        : "READ_ONLY");
+        return service;
     }
 
     /**

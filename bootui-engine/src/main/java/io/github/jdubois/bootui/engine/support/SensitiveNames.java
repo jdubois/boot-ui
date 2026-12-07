@@ -31,6 +31,7 @@ public final class SensitiveNames {
             "x-xsrf-token",
             "x-csrf-token",
             "x-bootui-attack-auth-token",
+            "x-bootui-sandbox-token",
             "x-bootui-assessment-token");
 
     private static final SecretMasker MASKER = new SecretMasker();

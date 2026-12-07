@@ -977,8 +977,10 @@ exposes a tool is still what `bootui tools` says.
 | `bootui memory scan` | `memory_scan` | — | action | all |
 | `bootui metrics` | `get_metrics` | `--query`, `--limit` | read | all |
 | `bootui overview` | `get_overview` | — | read | all |
+| `bootui pentest abort` | `pentest_abort` | — | action | all |
 | `bootui pentest report` | `get_pentest_report` | — | read | all |
 | `bootui pentest scan` | `pentest_scan` | — | action | all |
+| `bootui pentest status` | `get_pentest_status` | — | read | all |
 | `bootui pentest surface` | `get_pentest_surface` | `--query`, `--limit` | read | all |
 | `bootui probe show` | `get_method_probe` | `<id>` | read | all |
 | `bootui probe start` | `start_method_probe` | `<id>` (the method, `binary.Class#name`); ask the user for separate approval first | action | all |

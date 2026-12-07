@@ -343,6 +343,17 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_pentest_status",
+                        McpToolDescriptions.quarkus("get_pentest_status"),
+                        args -> pentesting.status()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool("pentest_abort", McpToolDescriptions.quarkus("pentest_abort"), args -> pentesting.abort()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "rest_api_scan",
                         McpToolDescriptions.quarkus("rest_api_scan"),
                         args -> McpScanSummaries.restApi(restApi.scan())));

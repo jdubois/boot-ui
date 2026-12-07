@@ -1043,8 +1043,110 @@ public class BootUiEngineConfiguration {
     @Bean
     @Lazy
     @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestSupervisor bootUiPentestSupervisor(
+            ApplicationContext applicationContext, Environment environment, BootUiProperties properties) {
+        return new io.github.jdubois.bootui.engine.pentesting.PentestSupervisor(() -> {
+            var ptProps = properties.getPentesting();
+            boolean disabledProfile = hasMatchingProfile(environment, properties.getDisabledProfiles());
+            boolean rollbackCapable = isSpringRollbackCapable(applicationContext);
+            boolean disposableDb = isEphemeralJdbcUrl(environment.getProperty("spring.datasource.url", ""))
+                    || isEphemeralJdbcUrl(environment.getProperty("spring.r2dbc.url", ""));
+            boolean agentArmed = io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound();
+            boolean servlet = SpringPentestingObservationCollector.isServletContext(applicationContext);
+            int port = parsePort(environment.getProperty("local.server.port", environment.getProperty("server.port")));
+            String contextPath = servlet
+                    ? environment.getProperty("server.servlet.context-path", "")
+                    : environment.getProperty("spring.webflux.base-path", "");
+            String mgmtPath = environment.getProperty("management.endpoints.web.base-path", "/actuator");
+            return new io.github.jdubois.bootui.engine.pentesting.PentestModePolicy(
+                    ptProps.getActive() == BootUiProperties.Mode.ON,
+                    disabledProfile,
+                    properties.isAllowNonLocalhost(),
+                    false,
+                    false,
+                    ptProps.getSafetyTier(),
+                    ptProps.isDisposableAttested() || disposableDb,
+                    rollbackCapable,
+                    ptProps.getPersonaMinting() == BootUiProperties.Mode.ON,
+                    agentArmed,
+                    ptProps.getMaxRps(),
+                    ptProps.getMaxRequests(),
+                    ptProps.getRequestTimeout(),
+                    new java.util.LinkedHashSet<>(ptProps.getAccessiblePorts()),
+                    port,
+                    contextPath,
+                    properties.getPath(),
+                    properties.getApiPath(),
+                    mgmtPath);
+        });
+    }
+
+    private static boolean hasMatchingProfile(Environment environment, String[] candidates) {
+        if (environment == null || candidates == null || candidates.length == 0) {
+            return false;
+        }
+        java.util.Set<String> active = new java.util.HashSet<>();
+        for (String p : environment.getActiveProfiles()) {
+            if (p != null) {
+                active.add(p.trim().toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        for (String c : candidates) {
+            if (c != null && active.contains(c.trim().toLowerCase(java.util.Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSpringRollbackCapable(ApplicationContext applicationContext) {
+        ClassLoader cl = applicationContext.getClassLoader();
+        try {
+            if (SpringPentestingObservationCollector.isServletContext(applicationContext)
+                    && ClassUtils.isPresent("org.springframework.transaction.PlatformTransactionManager", cl)) {
+                Class<?> txType = ClassUtils.forName("org.springframework.transaction.PlatformTransactionManager", cl);
+                return applicationContext.getBeanProvider(txType).getIfUnique() != null;
+            }
+            if (ClassUtils.isPresent("org.springframework.transaction.ReactiveTransactionManager", cl)) {
+                Class<?> rxType = ClassUtils.forName("org.springframework.transaction.ReactiveTransactionManager", cl);
+                return applicationContext.getBeanProvider(rxType).getIfUnique() != null;
+            }
+        } catch (ClassNotFoundException | LinkageError | RuntimeException ignored) {
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean isEphemeralJdbcUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        String lower = url.trim().toLowerCase(java.util.Locale.ROOT);
+        return lower.startsWith("jdbc:tc:")
+                || lower.startsWith("r2dbc:tc:")
+                || lower.startsWith("jdbc:h2:mem:")
+                || lower.startsWith("r2dbc:h2:mem:");
+    }
+
+    private static int parsePort(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return 0;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 && parsed <= 65_535 ? parsed : 0;
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
     io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService bootUiPentestSurfaceService(
-            ApplicationContext applicationContext, BootUiProperties properties) {
+            ApplicationContext applicationContext,
+            BootUiProperties properties,
+            ObjectProvider<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisorProvider) {
         var mappings = applicationContext.getBeanProvider(io.github.jdubois.bootui.spi.MappingProvider.class);
         var exposure = new io.github.jdubois.bootui.autoconfigure.restapi.SpringApiExposureProvider(
                 applicationContext instanceof org.springframework.context.ConfigurableApplicationContext cfg
@@ -1053,8 +1155,18 @@ public class BootUiEngineConfiguration {
         var model = applicationContext.getBeanProvider(io.github.jdubois.bootui.engine.model.RuntimeModelService.class);
         var agentic = new io.github.jdubois.bootui.autoconfigure.security.SpringAgenticSecurityCollector(
                 applicationContext, properties);
-        return new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
+        var service = new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
                 mappings::getIfAvailable, () -> exposure, model::getIfAvailable, agentic::collect);
+        service.setModeSuppliers(
+                () -> {
+                    var sup = supervisorProvider.getIfAvailable();
+                    return sup == null ? "DORMANT" : sup.mode();
+                },
+                () -> {
+                    var sup = supervisorProvider.getIfAvailable();
+                    return sup == null ? "READ_ONLY" : sup.effectiveSafetyTierName();
+                });
+        return service;
     }
 
     @Bean
