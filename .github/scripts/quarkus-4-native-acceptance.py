@@ -187,6 +187,31 @@ def maven_options(maven_repo: Path, home: Path, ambient: str | None = None) -> s
                      f"-Djava.io.tmpdir={home / 'scratch'}", *resolver])
 
 
+# Only the Maven wrapper's own distribution download is retried: it has no retry of its own, and Maven Central answers
+# shared CI runners with 429. A 404 or any failure from the build itself is never retried.
+WRAPPER_DOWNLOAD_FAILURE = re.compile(r"org\.apache\.maven\.wrapper\.DefaultDownloader")
+WRAPPER_TRANSIENT_FAILURE = re.compile(
+    r"HTTP response code: (?:408|429|5\d\d) for URL|SocketTimeoutException|ConnectException|SocketException")
+WRAPPER_RETRY_DELAY_SECONDS = 15
+
+
+def link_wrapper_cache(maven_home: Path, ambient: dict[str, str] | None = None) -> None:
+    """Share the host's Maven wrapper distributions with the isolated Maven user home.
+
+    Settings, toolchains and extensions stay isolated; only the downloaded Maven distribution is reused, so the
+    wrapper does not fetch it from Maven Central again.
+    """
+    ambient = os.environ if ambient is None else ambient
+    host_home = Path(ambient["MAVEN_USER_HOME"]) if ambient.get("MAVEN_USER_HOME") else Path.home() / ".m2"
+    maven_home.mkdir(parents=True, exist_ok=True)
+    cache = maven_home / "wrapper"
+    if cache.exists() or cache.is_symlink():
+        return
+    host_cache = host_home / "wrapper"
+    host_cache.mkdir(parents=True, exist_ok=True)
+    cache.symlink_to(host_cache, target_is_directory=True)
+
+
 class Commands:
     def __init__(self, journal: Journal, environment: dict[str, str]):
         self.journal = journal
@@ -277,7 +302,24 @@ class Commands:
         process.wait(timeout=5)
 
     def run(self, name: str, command: list[str], timeout: int = 30, cwd: Path = ROOT,
-            expected: int = 0, environment: dict[str, str] | None = None) -> str:
+            expected: int = 0, environment: dict[str, str] | None = None, wrapper_retries: int = 0) -> str:
+        for attempt in range(wrapper_retries + 1):
+            attempt_name = name if attempt == 0 else f"{name}-retry-{attempt}"
+            try:
+                return self.run_once(attempt_name, command, timeout, cwd, expected, environment)
+            except AcceptanceFailure:
+                if attempt == wrapper_retries or not self.wrapper_download_failed(attempt_name):
+                    raise
+                time.sleep(WRAPPER_RETRY_DELAY_SECONDS * (attempt + 1))
+        raise AssertionError("unreachable")
+
+    def wrapper_download_failed(self, name: str) -> bool:
+        stderr = self.journal.output / "commands" / (name + ".err")
+        text = stderr.read_text(encoding="utf-8", errors="replace") if stderr.is_file() else ""
+        return WRAPPER_DOWNLOAD_FAILURE.search(text) is not None and WRAPPER_TRANSIENT_FAILURE.search(text) is not None
+
+    def run_once(self, name: str, command: list[str], timeout: int, cwd: Path, expected: int,
+                 environment: dict[str, str] | None) -> str:
         with self.process(name, command, cwd, environment) as (process, entry):
             try:
                 status = self.wait_owned(process, timeout=timeout)
@@ -1502,6 +1544,8 @@ def execute(args: argparse.Namespace, journal: Journal) -> None:
     require(java.is_file() and native_image.is_file(), "JAVA_HOME must contain java AND native-image")
     environment = safe_environment(journal.output / "build-home", java_home, args.npm_cache)
     environment["MAVEN_OPTS"] = maven_options(args.maven_repo, journal.output / "build-home")
+    environment["MAVEN_USER_HOME"] = str(journal.output / "build-home" / ".m2")
+    link_wrapper_cache(journal.output / "build-home" / ".m2")
     commands = Commands(journal, environment)
     collect_host(commands, args.target)
     java_identity = commands.run("jdk-identity", [str(java), "-XshowSettings:properties", "-version"])
@@ -1515,9 +1559,9 @@ def execute(args: argparse.Namespace, journal: Journal) -> None:
     journal.write()
     commands.run("install-extension", maven_command(
         args.maven_repo, "-pl", "bootui-quarkus-4,bootui-quarkus-4-deployment", "-am", "install"),
-        timeout=args.build_timeout)
+        timeout=args.build_timeout, wrapper_retries=2)
     commands.run("install-fixture-parent", maven_command(
-        args.maven_repo, "-f", str(FIXTURE.parent / "pom.xml"), "-N", "install"), timeout=300)
+        args.maven_repo, "-f", str(FIXTURE.parent / "pom.xml"), "-N", "install"), timeout=300, wrapper_retries=2)
     assets = bundled_assets(args.maven_repo)
     journal.data["uiAssets"] = assets
     journal.write()
