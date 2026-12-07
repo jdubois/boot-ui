@@ -83,6 +83,37 @@ never recollect declarations.
 Unobservable policies (including present WebFlux/Quarkus endpoints or disabled WebSockets visibility) can make an
 otherwise complete Security scan partial and ineligible for complete-evidence CI assessment.
 
+### SEC-AI-001 - Publicly accessible AI or MCP endpoint
+
+- **Severity**: HIGH
+
+Flags mapped application AI chat (`/ai/**`, `/chat/**`, `/assistant/**`) or Model Context Protocol (`/mcp`, `/mcp/**`)
+endpoints whose effective route authorization permits unauthenticated access (`permitAll` / `@PermitAll` / unannotated
+without global authentication). BootUI's own console routes are excluded. Confirmed absence of AI frameworks and AI/MCP
+routes is not applicable and leaves rule counts and scores unchanged.
+
+### SEC-AI-002 - AI tool method reaches side-effecting operations without authorization
+
+- **Severity**: HIGH
+
+Flags held singleton methods annotated with Spring AI `@Tool` or LangChain4j `@Tool` whose declaring bean references
+database persistence, outbound HTTP clients, or email delivery while neither the method nor its declaring class carries
+`@PreAuthorize`, `@Secured`, or `@RolesAllowed`. Review prompts help curb excessive agency under prompt injection.
+
+### SEC-AI-003 - AI model configuration has no explicit token or iteration limit
+
+- **Severity**: MEDIUM
+
+Flags configured Spring AI (`spring.ai.*.chat.*`) or Quarkus LangChain4j (`quarkus.langchain4j.*.chat-model.*`) chat
+providers that omit an explicit `max-tokens` or `max-completion-tokens` bound, helping prevent unbounded consumption.
+
+### SEC-AI-004 - Anonymous request invoked AI tools or hit token truncation at runtime
+
+- **Severity**: MEDIUM
+
+Cross-references retained Runtime Insights `ai-usage-by-route` observations to highlight routes where anonymous requests
+invoked AI tools or hit output-token truncation during the current run.
+
 Spring Security rules inspect recognized, already-created filter chains and supported configuration metadata.
 Unsupported or unreadable observations remain unknown: dependent rules do not manufacture a passing result or a
 missing-control finding. Incomplete collection is summarized as a partial scan; genuine collection/evaluation

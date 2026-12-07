@@ -34,6 +34,7 @@ public class StaticSecurityController implements SecurityAdvisorOperations {
                 properties);
         advisor.setWebSocketOriginsSupplier(
                 new SpringWebSocketOriginCollector(applicationContext, properties)::collect);
+        advisor.setAgenticSecuritySupplier(new SpringAgenticSecurityCollector(applicationContext, properties)::collect);
     }
 
     StaticSecurityController(

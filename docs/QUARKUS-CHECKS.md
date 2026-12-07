@@ -27,6 +27,10 @@ finding or inferred pass. Empty `allowedOrigins` and Quarkus HTTP CORS settings 
 Absent endpoints are not applicable. No handshake, authentication callback or endpoint code is invoked; unknown policy
 does not become clean. See the [shared rule and limits](SECURITY-CHECKS.md#sec-ws-001-review-declared-websocket-wildcard-origins).
 
+When LangChain4j or AI/MCP endpoints are present, the shared **`SEC-AI-001`–`SEC-AI-004`** rules also review unauthenticated
+AI/MCP routes and unbounded chat-model token settings; confirmed absence is not applicable and leaves `rulesEvaluated`
+unchanged. See [AI and MCP shared rules](SECURITY-CHECKS.md#sec-ai-001-publicly-accessible-ai-or-mcp-endpoint).
+
 OIDC checks aggregate the active default tenant and active named tenants; a tenant with
 `quarkus.oidc[.<tenant>].tenant-enabled=false` is excluded.
 

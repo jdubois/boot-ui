@@ -51,6 +51,7 @@ public class SecurityController implements SecurityAdvisorOperations {
         scanner.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         scanner.setWebSocketOriginsSupplier(
                 new SpringWebSocketOriginCollector(applicationContext, properties)::collect);
+        scanner.setAgenticSecuritySupplier(new SpringAgenticSecurityCollector(applicationContext, properties)::collect);
     }
 
     SecurityController(SecurityScanner scanner, DismissedRulesStore dismissedRules) {

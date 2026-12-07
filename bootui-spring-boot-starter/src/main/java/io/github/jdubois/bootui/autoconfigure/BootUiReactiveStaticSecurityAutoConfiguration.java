@@ -34,6 +34,9 @@ public class BootUiReactiveStaticSecurityAutoConfiguration {
         staticAdvisor.setWebSocketOriginsSupplier(
                 new io.github.jdubois.bootui.autoconfigure.security.SpringWebSocketOriginCollector(
                         applicationContext, properties)::collect);
+        staticAdvisor.setAgenticSecuritySupplier(
+                new io.github.jdubois.bootui.autoconfigure.security.SpringAgenticSecurityCollector(
+                        applicationContext, properties)::collect);
         ReactiveSecurityAdvisorService advisor = new ReactiveSecurityAdvisorService(staticAdvisor, dismissedRules);
         advisor.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         return advisor;

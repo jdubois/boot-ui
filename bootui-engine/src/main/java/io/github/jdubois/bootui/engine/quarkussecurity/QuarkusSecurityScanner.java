@@ -50,9 +50,16 @@ public final class QuarkusSecurityScanner {
     private final StaticSecurityAnalysisDetector staticSecurityDetector = new StaticSecurityAnalysisDetector();
     private final Clock clock;
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
+    private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
+            io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
 
     public void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
+    }
+
+    public void setAgenticSecuritySupplier(
+            Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> supplier) {
+        this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
     }
 
     private final SingleFlightAction singleFlight = new SingleFlightAction();
@@ -92,7 +99,11 @@ public final class QuarkusSecurityScanner {
     public SecurityReport scan() {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
-            return state.publish(WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector), collector);
+            SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
+            return state.publish(
+                    io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                            withWs, agenticSecurity, collector),
+                    collector);
         });
     }
 
@@ -239,6 +250,7 @@ public final class QuarkusSecurityScanner {
         catalog.add(ANALYSIS_RULE_ID);
         catalog.add(StaticSecurityAnalysisDetector.RULE_ID);
         catalog.add(WebSocketOriginRule.ID);
+        catalog.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         return catalog;
     }
 

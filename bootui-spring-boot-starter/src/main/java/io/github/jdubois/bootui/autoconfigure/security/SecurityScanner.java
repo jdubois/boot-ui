@@ -145,9 +145,16 @@ final class SecurityScanner {
     private final StaticSecurityAnalysisDetector staticSecurityDetector = new StaticSecurityAnalysisDetector();
     private final Clock clock;
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
+    private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
+            io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
 
     void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
+    }
+
+    void setAgenticSecuritySupplier(
+            Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> supplier) {
+        this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
     }
 
     private final SingleFlightAction singleFlight = new SingleFlightAction();
@@ -209,8 +216,11 @@ final class SecurityScanner {
     SecurityReport scan() {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = scanState.collector();
+            SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
             return scanState.publish(
-                    WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector), collector);
+                    io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                            withWs, agenticSecurity, collector),
+                    collector);
         });
     }
 
@@ -364,6 +374,7 @@ final class SecurityScanner {
                 SecurityRuleRegistry.activeRules(), rule -> rule.definition().id()));
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
+        ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         return List.copyOf(ids);
     }
 

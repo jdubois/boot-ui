@@ -1230,14 +1230,16 @@ public class BootUiEngineProducer {
     @Produces
     @Singleton
     public QuarkusSecurityScanner quarkusSecurityScanner(Config config, QuarkusWebSocketMetadataProvider webSockets) {
+        QuarkusSecuritySnapshotProviderImpl snapshotProvider = new QuarkusSecuritySnapshotProviderImpl(config);
         QuarkusSecurityScanner scanner = QuarkusSecurityScanner.usingSnapshot(
-                new QuarkusSecuritySnapshotProviderImpl(config)::snapshot,
-                Clock.systemUTC(),
-                () -> Path.of(System.getProperty("user.dir", ".")));
+                snapshotProvider::snapshot, Clock.systemUTC(), () -> Path.of(System.getProperty("user.dir", ".")));
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
         scanner.setWebSocketOriginsSupplier(() -> new QuarkusPanelAccessConfig(config).isPanelEnabled("websockets")
                 ? webSockets.originObservation()
                 : io.github.jdubois.bootui.engine.security.WebSocketOriginObservation.unavailable());
+        scanner.setAgenticSecuritySupplier(
+                new io.github.jdubois.bootui.quarkus.security.QuarkusAgenticSecurityCollector(
+                        config, snapshotProvider::snapshot)::collect);
         return scanner;
     }
 
