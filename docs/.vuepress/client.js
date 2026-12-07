@@ -20,6 +20,9 @@ export default defineClientConfig({
     let cleanupSidebarSync = () => {}
     let refreshSidebarLinkToggles = () => {}
     let cleanupSidebarLinkToggles = () => {}
+    let refreshCodeBlocks = () => {}
+    let cleanupCodeBlocks = () => {}
+    let cleanupProgressLabel = () => {}
     let cleanupSamePageHashNavigation = () => {}
 
     let resumeSidebarSync = () => {}
@@ -27,6 +30,7 @@ export default defineClientConfig({
     const syncAfterDomUpdate = () => {
       void nextTick(() => {
         refreshSidebarLinkToggles()
+        refreshCodeBlocks()
         resumeSidebarSync()
         scheduleSidebarSync()
       })
@@ -40,8 +44,13 @@ export default defineClientConfig({
       const sidebarLinkToggles = setupSidebarLinkToggles(() => scheduleSidebarSync())
       refreshSidebarLinkToggles = sidebarLinkToggles.refresh
       cleanupSidebarLinkToggles = sidebarLinkToggles.cleanup
+      const codeBlocks = setupScrollableCodeBlocks()
+      refreshCodeBlocks = codeBlocks.refresh
+      cleanupCodeBlocks = codeBlocks.cleanup
+      cleanupProgressLabel = setupReadingProgressLabel()
       cleanupSamePageHashNavigation = setupSamePageHashNavigation()
       refreshSidebarLinkToggles()
+      refreshCodeBlocks()
       scheduleSidebarSync()
     })
 
@@ -59,10 +68,84 @@ export default defineClientConfig({
     onUnmounted(() => {
       cleanupSidebarSync()
       cleanupSidebarLinkToggles()
+      cleanupCodeBlocks()
+      cleanupProgressLabel()
       cleanupSamePageHashNavigation()
     })
   }
 })
+
+function setupReadingProgressLabel() {
+  const labelProgress = () => {
+    const progress = document.querySelector('.vp-scroll-progress')
+    if (progress && !progress.hasAttribute('aria-label')) progress.setAttribute('aria-label', 'Reading progress')
+  }
+  const observer = new MutationObserver(labelProgress)
+  observer.observe(document.body, {childList: true, subtree: true})
+  labelProgress()
+  return () => observer.disconnect()
+}
+
+function setupScrollableCodeBlocks() {
+  const blocks = new Set()
+  let frame = 0
+
+  const update = (block) => {
+    if (!block.getClientRects().length) return
+    const managed = block.dataset.bootuiScrollFocus === 'true'
+    if (block.scrollWidth > block.clientWidth && !block.hasAttribute('tabindex')) {
+      block.setAttribute('tabindex', '0')
+      block.dataset.bootuiScrollFocus = 'true'
+    } else if (block.scrollWidth <= block.clientWidth && managed) {
+      block.removeAttribute('tabindex')
+      delete block.dataset.bootuiScrollFocus
+    }
+  }
+
+  const observer =
+    'ResizeObserver' in window ? new ResizeObserver((entries) => entries.forEach(({target}) => update(target))) : null
+  const refresh = () => {
+    frame = 0
+    const current = new Set(document.querySelectorAll('[vp-content] pre'))
+    blocks.forEach((block) => {
+      if (!current.has(block)) {
+        observer?.unobserve(block)
+        blocks.delete(block)
+      }
+    })
+    current.forEach((block) => {
+      if (!blocks.has(block)) {
+        blocks.add(block)
+        observer?.observe(block)
+      }
+      update(block)
+    })
+  }
+  const schedule = () => {
+    if (!frame) frame = window.requestAnimationFrame(refresh)
+  }
+  const onClick = (event) => {
+    if (event.target instanceof Element && event.target.closest('.vp-tab-nav, .vp-code-tab-nav, summary')) schedule()
+  }
+
+  window.addEventListener('resize', schedule, {passive: true})
+  document.addEventListener('click', onClick)
+  return {
+    refresh,
+    cleanup() {
+      observer?.disconnect()
+      window.removeEventListener('resize', schedule)
+      document.removeEventListener('click', onClick)
+      window.cancelAnimationFrame(frame)
+      blocks.forEach((block) => {
+        if (block.dataset.bootuiScrollFocus === 'true') {
+          block.removeAttribute('tabindex')
+          delete block.dataset.bootuiScrollFocus
+        }
+      })
+    }
+  }
+}
 
 function setupSamePageHashNavigation() {
   let frame = 0

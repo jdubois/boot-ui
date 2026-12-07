@@ -28,36 +28,32 @@
 
 :root {
   color-scheme: light;
-  --bootui-green: #198754;
-  --bootui-green-dark: #146c43;
+  --bootui-green: #176f49;
+  --bootui-green-dark: #176f49;
   --bootui-blue: #0d6efd;
-  --bootui-text: #152033;
-  --bootui-text-muted: #64748b;
-  --bootui-text-subtle: #94a3b8;
-  --bootui-bg-body: linear-gradient(135deg, #f6fbf8 0%, #eef6ff 46%, #f7f4ff 100%);
-  --bootui-bg-body-orb: rgba(25, 135, 84, 0.18);
-  --bootui-surface: rgba(255, 255, 255, 0.82);
+  --bootui-text: #17241f;
+  --bootui-text-muted: #52635a;
+  --bootui-text-subtle: #52635a;
+  --bootui-bg-body: #ffffff;
+  --bootui-surface: #ffffff;
   --bootui-surface-solid: #ffffff;
-  --bootui-surface-alt: rgba(248, 250, 252, 0.86);
-  --bootui-sidebar-bg: rgba(255, 255, 255, 0.76);
-  --bootui-border: rgba(15, 23, 42, 0.08);
-  --bootui-border-subtle: rgba(15, 23, 42, 0.06);
-  --bootui-border-alt: rgba(100, 116, 139, 0.2);
-  --bootui-shadow-sm: 0 1rem 2.5rem rgba(15, 23, 42, 0.07);
+  --bootui-surface-alt: #f2f7f2;
+  --bootui-sidebar-bg: #ffffff;
+  --bootui-border: #e0e8e1;
+  --bootui-border-subtle: #e6ece7;
+  --bootui-border-alt: #cfdcd2;
+  --bootui-control-border: #738a79;
+  --bootui-focus: #176f49;
+  --bootui-code-comment: #b7c4d4;
+  --bootui-shadow-sm: 0 0.25rem 0.75rem rgba(15, 23, 42, 0.05);
   --bootui-shadow-md: 0 1.2rem 3rem rgba(15, 23, 42, 0.11);
-  --bootui-shadow-sidebar: 0.75rem 0 2rem rgba(15, 23, 42, 0.06);
-  --bootui-nav-hover-bg: rgba(25, 135, 84, 0.08);
-  --bootui-nav-hover-color: #146c43;
-  --bootui-nav-active-bg: linear-gradient(135deg, #198754, #0d6efd);
-  --bootui-nav-active-color: #ffffff;
-  --bootui-tile-bg: rgba(25, 135, 84, 0.1);
-  --bootui-tile-color: #146c43;
-  /* The filled primary button keeps DESIGN.md's white-on-Spring-green pairing in both themes, so
-     it must not track --bootui-green, which the dark theme brightens for text legibility. */
-  --bootui-btn-primary-bg: #198754;
-  --bootui-btn-primary-bg-hover: #146c43;
-  --bootui-nav-group-bg: rgba(255, 255, 255, 0.58);
-  --bootui-nav-group-color: #64748b;
+  --bootui-nav-hover-bg: #edf5ee;
+  --bootui-nav-hover-color: #105b3a;
+  --bootui-nav-active-bg: #eaf5ed;
+  --bootui-nav-active-color: #156a40;
+  --bootui-btn-primary-bg: #176f49;
+  --bootui-btn-primary-bg-hover: #105b3a;
+  --bootui-nav-group-color: #1d2e23;
   --vp-c-accent: var(--bootui-green);
   --vp-c-accent-hover: var(--bootui-green-dark);
   --vp-c-accent-bg: rgba(25, 135, 84, 0.1);
@@ -70,9 +66,9 @@
   --vp-c-text: var(--bootui-text);
   --vp-c-text-mute: var(--bootui-text-muted);
   --vp-c-text-subtle: var(--bootui-text-subtle);
-  --navbar-height: 4.75rem;
-  --sidebar-width: 20rem;
-  --content-width: 52rem;
+  --navbar-height: 4.25rem;
+  --sidebar-width: 17rem;
+  --content-width: 48rem;
   --homepage-width: 76rem;
   --vp-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
@@ -93,30 +89,29 @@
 html.dark,
 html[data-theme='dark'] {
   color-scheme: dark;
-  --bootui-green: #34d068;
-  --bootui-green-dark: #4ade80;
+  --bootui-green: #90e2ac;
+  --bootui-green-dark: #90e2ac;
   --bootui-blue: #60a5fa;
-  --bootui-text: #e2e8f0;
-  --bootui-text-muted: #94a3b8;
-  --bootui-text-subtle: #64748b;
-  --bootui-bg-body: linear-gradient(135deg, #0d1a12 0%, #0f1929 46%, #100f1a 100%);
-  --bootui-bg-body-orb: rgba(52, 208, 104, 0.12);
-  --bootui-surface: rgba(30, 41, 59, 0.9);
+  --bootui-text: #edf4ee;
+  --bootui-text-muted: #bdcfc2;
+  --bootui-text-subtle: #bdcfc2;
+  --bootui-bg-body: #101b17;
+  --bootui-surface: #182720;
   --bootui-surface-solid: #1e293b;
-  --bootui-surface-alt: rgba(15, 23, 42, 0.86);
-  --bootui-sidebar-bg: rgba(15, 23, 42, 0.88);
-  --bootui-border: rgba(226, 232, 240, 0.1);
-  --bootui-border-alt: rgba(100, 116, 139, 0.25);
-  --bootui-shadow-sm: 0 1rem 2.5rem rgba(0, 0, 0, 0.3);
-  --bootui-shadow-md: 0 1.2rem 3rem rgba(0, 0, 0, 0.4);
-  --bootui-shadow-sidebar: 0.75rem 0 2rem rgba(0, 0, 0, 0.25);
-  --bootui-nav-hover-bg: rgba(52, 208, 104, 0.1);
-  --bootui-nav-hover-color: #4ade80;
-  --bootui-nav-active-bg: linear-gradient(135deg, #198754, #2563eb);
-  --bootui-tile-bg: rgba(74, 222, 128, 0.14);
-  --bootui-tile-color: #4ade80;
-  --bootui-nav-group-bg: rgba(30, 41, 59, 0.7);
-  --bootui-nav-group-color: #94a3b8;
+  --bootui-surface-alt: #1a2c22;
+  --bootui-sidebar-bg: #101b17;
+  --bootui-border: #34483b;
+  --bootui-border-subtle: #293c30;
+  --bootui-border-alt: #496052;
+  --bootui-control-border: #8ca594;
+  --bootui-focus: #90e2ac;
+  --bootui-shadow-sm: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.25);
+  --bootui-shadow-md: 0 1.2rem 3rem rgba(0, 0, 0, 0.35);
+  --bootui-nav-hover-bg: #213b2b;
+  --bootui-nav-hover-color: #a4e9b9;
+  --bootui-nav-active-bg: #213b2b;
+  --bootui-nav-active-color: #a4e9b9;
+  --bootui-nav-group-color: #edf4ee;
 
   --bootui-severity-critical: #ff8a94;
   --bootui-severity-high: #fd7e14;
@@ -133,7 +128,7 @@ html[data-theme='dark'] {
 
 body {
   color: var(--bootui-text);
-  background: radial-gradient(circle at top left, var(--bootui-bg-body-orb), transparent 34rem), var(--bootui-bg-body);
+  background: var(--bootui-bg-body);
 }
 
 #app {
@@ -146,42 +141,10 @@ body {
   overflow-x: hidden;
 }
 
-.vp-theme-container::before,
-.vp-theme-container::after {
-  position: fixed;
-  z-index: -1;
-  border-radius: 999px;
-  filter: blur(4px);
-  opacity: 0.45;
-  pointer-events: none;
-  content: '';
-}
-
-.vp-theme-container::before {
-  top: 7rem;
-  left: -5rem;
-  width: 18rem;
-  height: 18rem;
-  background: rgba(25, 135, 84, 0.22);
-}
-
-.vp-theme-container::after {
-  right: -8rem;
-  bottom: 4rem;
-  width: 22rem;
-  height: 22rem;
-  background: rgba(13, 110, 253, 0.16);
-}
-
 .vp-navbar,
 .vp-sidebar {
   border-color: var(--bootui-border);
   background: var(--bootui-sidebar-bg);
-  backdrop-filter: blur(18px);
-}
-
-.vp-navbar {
-  box-shadow: 0 0.75rem 2rem rgba(15, 23, 42, 0.05);
 }
 
 .vp-navbar-items-wrapper {
@@ -230,17 +193,15 @@ body {
 .vp-navbar .vp-navbar-item > .auto-link,
 .vp-navbar .auto-link.external-link,
 .vp-toggle-color-mode-button {
-  border: 1px solid var(--bootui-border);
-  border-radius: 999px;
-  background: var(--bootui-surface);
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
   color: var(--bootui-text-muted);
   font-size: 0.82rem;
   font-weight: 600;
   transition:
     background 150ms ease,
-    color 150ms ease,
-    text-decoration-color 150ms ease,
-    transform 150ms ease;
+    color 150ms ease;
 }
 
 .vp-site-name,
@@ -261,7 +222,7 @@ body {
 
 .vp-navbar .vp-navbar-item > .auto-link,
 .vp-navbar .auto-link.external-link {
-  padding: 0.45rem 0.75rem;
+  padding: 0.45rem 0.55rem;
 }
 
 .vp-navbar .vp-navbar-item > .auto-link:hover,
@@ -269,59 +230,42 @@ body {
 .vp-toggle-color-mode-button:hover {
   background: var(--bootui-nav-hover-bg);
   color: var(--bootui-text);
-  transform: translateY(-1px);
 }
 
 .vp-navbar .vp-navbar-item > .auto-link.route-link-active {
-  border-color: rgba(25, 135, 84, 0.22);
-  background: rgba(25, 135, 84, 0.12);
+  background: var(--bootui-nav-active-bg);
   color: var(--bootui-green-dark);
 }
 
 .vp-sidebar {
-  box-shadow: var(--bootui-shadow-sidebar);
-  padding: 1.25rem;
+  padding: 1.25rem 0.9rem;
   /* The menu is its own scroll region. Chaining a wheel past its end into the
      page would scroll the article the reader is not looking at. */
   overscroll-behavior: contain;
 }
 
-.vp-site-name::before {
+.vp-navbar > span > a {
   display: inline-flex;
-  width: 2.45rem;
-  height: 2.45rem;
-  margin-right: 0.75rem;
+  height: var(--navbar-line-height);
   align-items: center;
-  justify-content: center;
-  border-radius: 1rem;
-  color: #ffffff;
-  background: #198754;
-  box-shadow: 0 0.6rem 1.2rem rgba(25, 135, 84, 0.28);
-  font-family: bootstrap-icons;
-  font-size: 1.15rem;
-  content: '\f7ea';
+  gap: 0.6rem;
+  text-decoration: none;
+}
+
+.vp-site-logo {
+  width: 1.875rem;
+  height: 1.875rem;
+  margin: 0;
 }
 
 .vp-site-name {
   display: inline-flex;
-  width: fit-content;
+  width: auto;
   align-items: center;
-  border: 1px solid rgba(25, 135, 84, 0.14);
-  border-radius: 1.25rem;
-  background: linear-gradient(135deg, rgba(25, 135, 84, 0.12), rgba(13, 110, 253, 0.1));
-  padding: 0.3rem 0.85rem 0.3rem 0.55rem;
-  box-shadow: none;
-  font-size: 1.08rem;
-  font-weight: 800;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
   line-height: 1;
-  transition:
-    box-shadow 180ms ease,
-    transform 180ms ease;
-}
-
-.vp-site-name:hover {
-  box-shadow: 0 1rem 2rem rgba(25, 135, 84, 0.12);
-  transform: translateY(-2px);
 }
 
 .vp-site-name,
@@ -331,7 +275,7 @@ body {
 }
 
 .vp-sidebar .vp-sidebar-item {
-  border-radius: 0.9rem;
+  border-radius: 0.35rem;
   line-height: 1.35;
 }
 
@@ -354,7 +298,6 @@ body {
   color: var(--bootui-nav-hover-color);
 }
 
-/* The active item keeps its gradient on hover, so its label must stay the on-gradient colour. */
 .vp-sidebar a.vp-sidebar-item:not(.vp-sidebar-heading).active:hover,
 .vp-sidebar a.vp-sidebar-item:not(.vp-sidebar-heading).bootui-sidebar-current:hover {
   color: var(--bootui-nav-active-color);
@@ -363,30 +306,25 @@ body {
 
 .vp-toggle-sidebar-button {
   top: 50%;
-  border: 1px solid var(--bootui-border);
-  border-radius: 0.8rem;
-  background: var(--bootui-surface);
+  border: 1px solid var(--bootui-control-border);
+  border-radius: 0.35rem;
+  background: transparent;
   color: var(--bootui-text);
   transform: translateY(-50%);
-  transition:
-    background 150ms ease,
-    transform 150ms ease;
+  transition: background 150ms ease;
 }
 
 .vp-toggle-sidebar-button:hover {
   background: var(--bootui-nav-hover-bg);
-  transform: translateY(calc(-50% - 1px));
 }
 
 .vp-sidebar .vp-sidebar-heading {
-  margin-top: 0.2rem;
-  border: 1px solid var(--bootui-border-subtle);
-  background: var(--bootui-nav-group-bg);
+  margin-top: 0.6rem;
+  border: 0;
+  background: transparent;
   color: var(--bootui-nav-group-color);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 
 .vp-sidebar .vp-sidebar-heading.collapsible {
@@ -445,20 +383,18 @@ body {
 .vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading) {
   transition:
     background 160ms ease,
-    color 160ms ease,
-    transform 160ms ease;
+    color 160ms ease;
 }
 
 .vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading):hover {
   background: var(--bootui-nav-hover-bg);
   color: var(--bootui-nav-hover-color);
-  transform: translateX(3px);
 }
 
 .vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading).active,
 .vp-sidebar .vp-sidebar-item:not(.vp-sidebar-heading).bootui-sidebar-current {
   background: var(--bootui-nav-active-bg);
-  box-shadow: 0 0.8rem 1.4rem rgba(25, 135, 84, 0.2);
+  border-inline-start-color: transparent;
   color: var(--bootui-nav-active-color);
   font-weight: 600;
 }
@@ -467,9 +403,8 @@ body {
    links reaches it even though it is a heading: it would otherwise pick up the accent left border
    and lighter weight that mark a nested page. Keep it matching the group headings around it. */
 .vp-sidebar a.vp-sidebar-item.vp-sidebar-heading.active {
-  border-inline-start-color: var(--bootui-border-subtle);
   color: var(--bootui-green-dark);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .vp-home,
@@ -477,60 +412,20 @@ body {
   position: relative;
 }
 
-.vp-home::before,
-.vp-page::before {
-  position: fixed;
-  z-index: -1;
-  top: 7rem;
-  right: 5%;
-  width: 22rem;
-  height: 22rem;
-  border-radius: 999px;
-  background: var(--bootui-bg-body-orb);
-  filter: blur(32px);
-  content: '';
-}
-
-.vp-home {
-  display: flex;
-  flex-direction: column;
-}
-
-.vp-hero,
-.vp-feature,
 [vp-content] > table,
 [vp-content] > div[class*='language-'] {
   border: 1px solid var(--bootui-border);
-  border-radius: 1.1rem;
+  border-radius: 0.5rem;
   background: var(--bootui-surface);
-  box-shadow: var(--bootui-shadow-sm);
 }
 
 .vp-hero {
-  order: 1;
+  display: grid;
   width: 100%;
-  margin-top: 2rem;
-  padding: 2.25rem 3rem 2.5rem;
-  overflow: hidden;
-  background: linear-gradient(135deg, rgba(25, 135, 84, 0.09), rgba(13, 110, 253, 0.07)), var(--bootui-surface);
-}
-
-/* DESIGN.md specifies the brand mark as a 2.75rem solid Spring-green square at 1rem radius with
-   a 0 0.6rem 1.2rem glow. */
-.vp-hero::before {
-  display: inline-flex;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin-bottom: 0.75rem;
+  grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.17fr);
   align-items: center;
-  justify-content: center;
-  border-radius: 1rem;
-  color: #ffffff;
-  background: #198754;
-  box-shadow: 0 0.6rem 1.2rem rgba(25, 135, 84, 0.28);
-  font-family: bootstrap-icons;
-  font-size: 1.35rem;
-  content: '\f7ea';
+  gap: clamp(2rem, 5vw, 4.375rem);
+  padding: 6.75rem 0 6.5rem;
 }
 
 .vp-hero #main-title,
@@ -546,31 +441,45 @@ body {
   color: var(--bootui-text-muted);
 }
 
-/* The theme gives every hero child the same 1.8rem margin, so nothing groups. Bind the title to
-   the tagline and keep the separation for the actions instead. */
 .vp-hero #main-title {
-  margin-top: 0;
-  margin-bottom: 0.75rem;
-  font-size: clamp(2.4rem, 6vw, 4.5rem);
-  font-weight: 800;
+  max-width: 10em;
+  margin: 0;
+  font-size: clamp(2.4rem, 3.8vw, 3.2rem);
+  font-weight: 750;
+  letter-spacing: -0.038em;
   line-height: 1.1;
+  text-wrap: balance;
 }
 
 .vp-hero .vp-hero-description {
-  max-width: 42rem;
-  margin-top: 0;
-  margin-bottom: 1.75rem;
+  max-width: 32rem;
+  margin: 1.375rem 0 0;
+  font-size: 1.15rem;
+  line-height: 1.65;
 }
 
 .vp-hero .vp-hero-actions {
-  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 2rem;
+}
+
+.vp-hero-actions .vp-hero-action-button {
+  color: var(--bootui-green-dark);
+  font-size: 0.9rem;
+  font-weight: 650;
 }
 
 .vp-hero-actions .vp-hero-action-button.primary {
-  border-color: transparent;
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0 1.1rem;
+  border-radius: 0.5rem;
   color: #ffffff;
   background: var(--bootui-btn-primary-bg);
-  box-shadow: 0 0.75rem 1.75rem rgba(25, 135, 84, 0.24);
 }
 
 .vp-hero-actions .vp-hero-action-button.primary:hover {
@@ -578,170 +487,13 @@ body {
 }
 
 .vp-hero-actions .vp-hero-action-button.secondary:hover {
-  border-color: rgba(25, 135, 84, 0.35);
-  color: var(--bootui-nav-hover-color);
-  background: var(--bootui-nav-hover-bg);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.vp-hero-actions .vp-hero-action-button.secondary {
-  border-color: var(--bootui-border-alt);
-  color: var(--bootui-text);
-  background: var(--bootui-surface-alt);
-}
-
-.vp-hero-actions .vp-hero-action-button {
-  border-radius: 999px;
-  font-weight: 800;
-}
-
-/* The home feature cards replace the theme component, so the base flex layout it used to carry
-   lives here alongside the BootUI treatment. */
-.vp-features {
-  display: flex;
-  flex-wrap: wrap;
-  place-content: stretch space-between;
-  align-items: flex-start;
-  gap: 1rem;
-  order: 2;
-  margin-top: 2.5rem;
-  padding: 1.2rem 0;
-  border-top: 1px solid var(--vp-c-divider);
-}
-
-.vp-feature {
-  position: relative;
-  flex-grow: 1;
-  flex-basis: 30%;
-  max-width: 30%;
-  padding: 1.35rem;
-  transition:
-    border-color 180ms ease,
-    transform 180ms ease,
-    box-shadow 180ms ease;
-}
-
-@media (max-width: 719px) {
-  .vp-features {
-    flex-flow: column;
-  }
-
-  .vp-feature {
-    max-width: 100%;
-  }
-}
-
-/* Each card is a whole-card link to the page it describes, so it must not inherit the
-   underline and accent colour of an inline link. */
-.vp-feature-link {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-}
-
-.vp-feature-link:hover,
-.vp-feature-link:focus-visible {
-  color: inherit;
-  border-color: rgba(25, 135, 84, 0.35);
-}
-
-.vp-feature-link:focus-visible {
-  outline: 2px solid var(--bootui-green);
-  outline-offset: 3px;
-}
-
-.vp-feature-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.9rem;
-  color: var(--bootui-green-dark);
-  font-weight: 700;
-  font-size: 0.88rem;
-}
-
-.vp-feature-cta::after {
-  content: '\f285';
-  font-family: bootstrap-icons;
-  font-size: 0.72rem;
-  transition: transform 180ms ease;
-}
-
-.vp-feature-link:hover .vp-feature-cta::after,
-.vp-feature-link:focus-visible .vp-feature-cta::after {
-  transform: translateX(3px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vp-feature,
-  .vp-feature-cta::after {
-    transition: none;
-  }
-
-  .vp-feature-link:hover {
-    transform: none;
-  }
-}
-
-.vp-feature::before {
-  display: inline-flex;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin-bottom: 0.95rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 1rem;
-  color: var(--bootui-tile-color);
-  background: var(--bootui-tile-bg);
-  font-family: bootstrap-icons;
-  font-size: 1.25rem;
-  line-height: 1;
-}
-
-.vp-feature:nth-child(1)::before {
-  content: '\f66b';
-}
-
-.vp-feature:nth-child(2)::before {
-  content: '\f56b';
-}
-
-.vp-feature:nth-child(3)::before {
-  content: '\f52a';
-}
-
-.vp-feature:nth-child(4)::before {
-  content: '\f40d';
-}
-
-.vp-feature:nth-child(5)::before {
-  content: '\f61f';
-}
-
-.vp-feature:nth-child(6)::before {
-  content: '\f538';
-}
-
-.vp-feature-link:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--bootui-shadow-md);
-}
-
-.vp-feature h2 {
-  padding-bottom: 0;
-  border-bottom: none;
-  color: var(--bootui-text);
-  font-weight: 800;
-  font-size: 1.4rem;
-}
-
-@media (max-width: 419px) {
-  .vp-feature h2 {
-    font-size: 1.25rem;
-  }
-}
-
-.vp-feature p {
-  color: var(--bootui-text-muted);
+.vp-hero-actions .vp-hero-action-button::after {
+  margin-left: 0.4rem;
+  content: '→';
 }
 
 /* Collapsible detail blocks carry the deep-dive tier of every docs page, so they read as a
@@ -887,28 +639,42 @@ html.dark .hint-container.details summary:hover::before {
 }
 
 .vp-home > [vp-content] {
-  display: contents;
-}
-
-.vp-home > [vp-content] > div {
-  display: contents;
-}
-
-/* The feature cards follow the hero, then the showcase video, then the page content. */
-.vp-home > .vp-features {
-  order: 2;
-}
-
-.vp-home > .bootui-home-showcase-video {
-  order: 3;
-}
-
-.vp-home > [vp-content] > div > * {
-  order: 4;
+  max-width: var(--content-width);
+  margin: 0 auto 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--bootui-border);
 }
 
 .vp-home > .vp-footer {
-  order: 5;
+  padding: 2rem 0 3rem;
+  border-top: 1px solid var(--bootui-border);
+  color: var(--bootui-text-muted);
+  font-size: 0.85rem;
+}
+
+.vp-page [vp-content] {
+  line-height: 1.75;
+}
+
+.vp-page [vp-content] p,
+.vp-page [vp-content] li {
+  color: var(--bootui-text);
+}
+
+.vp-page [vp-content] h1 {
+  font-size: clamp(2rem, 3vw, 2.4rem);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.vp-page [vp-content] h2 {
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+
+.vp-page [vp-content] :is(h1, h2, h3, h4, h5, h6) .header-anchor {
+  color: var(--bootui-text);
+  text-decoration: none;
 }
 
 .bootui-footer-note,
@@ -929,15 +695,24 @@ html.dark .hint-container.details summary:hover::before {
   font-weight: 600;
 }
 
-[vp-content] code {
-  border-radius: 0.45rem;
+[vp-content] :not(pre) > code {
+  border-radius: 0.35rem;
   color: var(--bootui-green-dark);
   background: var(--bootui-surface-alt);
+}
+
+[vp-content] pre :is(.token.comment, .token.prolog, .token.doctype, .token.cdata) {
+  color: var(--bootui-code-comment);
 }
 
 [vp-content] a {
   color: var(--bootui-green-dark);
   font-weight: 600;
+}
+
+.vp-page [vp-content] a:not(.header-anchor) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* The theme renders this footer unconditionally, so it survives as an empty
@@ -962,25 +737,20 @@ html.dark .hint-container.details summary:hover::before {
   flex-direction: column;
   margin: 0;
   border: 1px solid var(--bootui-border);
-  border-radius: 1.1rem;
+  border-radius: 0.5rem;
   background: var(--bootui-surface);
   padding: 1rem 1.15rem;
-  box-shadow: var(--bootui-shadow-sm);
   color: var(--bootui-text);
   transition:
     border-color 180ms ease,
     background 180ms ease,
-    box-shadow 180ms ease,
-    color 180ms ease,
-    transform 180ms ease;
+    color 180ms ease;
 }
 
 .vp-page-nav .auto-link:hover {
-  border-color: rgba(25, 135, 84, 0.2);
-  background: linear-gradient(135deg, rgba(25, 135, 84, 0.08), rgba(13, 110, 253, 0.06)), var(--bootui-surface);
-  box-shadow: var(--bootui-shadow-md);
+  border-color: var(--bootui-control-border);
+  background: var(--bootui-nav-hover-bg);
   color: var(--bootui-text);
-  transform: translateY(-2px);
 }
 
 .vp-page-nav .auto-link .hint {
@@ -1020,8 +790,8 @@ html.dark .hint-container.details summary:hover::before {
   font-weight: 800;
 }
 
-html.dark [vp-content] code,
-html[data-theme='dark'] [vp-content] code {
+html.dark [vp-content] :not(pre) > code,
+html[data-theme='dark'] [vp-content] :not(pre) > code {
   color: var(--bootui-green);
 }
 
@@ -1082,7 +852,6 @@ html[data-theme='dark'] [vp-content] code {
 .vp-code-tab-nav.active {
   background: var(--bootui-nav-active-bg);
   color: var(--bootui-nav-active-color);
-  box-shadow: 0 0.5rem 1rem rgba(25, 135, 84, 0.18);
 }
 
 .vp-tab-nav.active:hover,
@@ -1096,34 +865,22 @@ html[data-theme='dark'] [vp-content] code {
     display: none;
   }
 
-  .vp-site-name {
-    padding-right: 0.65rem;
-  }
-
-  .vp-site-name::before {
-    width: 2.2rem;
-    height: 2.2rem;
-  }
-
   .vp-hero {
-    margin-top: 1rem;
-    padding: 2rem;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    padding: 4rem 0;
   }
 }
 
 @media (min-width: 1200px) {
   :root {
-    --sidebar-width: 22rem;
-    --content-width: 58rem;
-    --homepage-width: 82rem;
+    --sidebar-width: 18rem;
   }
 }
 
-@media (min-width: 1680px) {
-  :root {
-    --sidebar-width: 24rem;
-    --content-width: 64rem;
-    --homepage-width: 90rem;
+@media (min-width: 1440px) {
+  .vp-page {
+    padding-inline-end: 12rem;
   }
 }
 
@@ -1140,11 +897,17 @@ html[data-theme='dark'] [vp-content] code {
     display: none;
   }
 
+  .vp-navbar .vp-site-name.vp-hide-mobile {
+    display: inline-flex;
+  }
+
   .vp-sidebar {
     top: 0;
     width: var(--sidebar-width-mobile);
     padding-top: var(--navbar-height);
     transform: translateX(-100%);
+    visibility: hidden;
+    pointer-events: none;
   }
 
   [dir='rtl'] .vp-sidebar {
@@ -1161,7 +924,7 @@ html[data-theme='dark'] [vp-content] code {
 
   .vp-sidebar .vp-navbar-items .auto-link {
     display: block;
-    border-radius: 0.9rem;
+    border-radius: 0.35rem;
     padding: 0.62rem 0.75rem;
     color: var(--bootui-text);
     font-weight: 700;
@@ -1179,6 +942,8 @@ html[data-theme='dark'] [vp-content] code {
 
   .vp-theme-container.sidebar-open .vp-sidebar {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
   }
 
   .vp-theme-container.sidebar-open .vp-sidebar-mask {
@@ -1188,6 +953,43 @@ html[data-theme='dark'] [vp-content] code {
   .vp-page {
     padding-inline-start: 0;
   }
+}
+
+.bootui-skip-link {
+  position: fixed;
+  z-index: 110;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--bootui-control-border);
+  border-radius: 0.35rem;
+  background: var(--bootui-surface-solid);
+  color: var(--bootui-text);
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.bootui-skip-link:focus {
+  transform: translateY(0);
+}
+
+.bootui-skip-target {
+  scroll-margin-top: calc(var(--navbar-height) + 1rem);
+}
+
+.bootui-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+:where(a, button, input, select, textarea, summary, [role='button']):focus-visible,
+.vp-sidebar .vp-sidebar-item:focus-visible {
+  outline: 3px solid var(--bootui-focus);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
