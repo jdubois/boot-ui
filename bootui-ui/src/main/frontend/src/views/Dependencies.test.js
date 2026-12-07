@@ -1,7 +1,7 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import Vulnerabilities from './Vulnerabilities.vue'
+import Dependencies from './Dependencies.vue'
 
 function vulnerability(id, severity, dismissed = false, overrides = {}) {
   return {
@@ -89,18 +89,16 @@ function report(
 /**
  * Stubs global fetch so GET api/vulnerabilities serves successive entries of `reports` (the last
  * entry repeats once exhausted, so a reload after the fixture list runs out still resolves), while
- * POST/DELETE api/dismissed-rules/* is acknowledged without mutating server state -- exactly like
- * useDismissedRules.test.js pins the composable in isolation. The panel itself is responsible for
- * re-fetching after a dismiss/restore, so each test supplies the *next* report reflecting the
- * expected server-side effect.
+ * triage mutations are acknowledged without changing
+ * the fixture. Each test supplies the next report to represent the server-side result.
  */
 async function mountWithReports(reports, props = {}) {
   let callIndex = 0
   const fetchMock = vi.fn((input, init) => {
     const url = typeof input === 'string' ? input : input.toString()
     const method = (init?.method || 'GET').toUpperCase()
-    if (url.startsWith('api/dismissed-rules/')) {
-      return Promise.resolve(new Response(JSON.stringify({dismissed: []}), {status: 200}))
+    if (url.startsWith('api/vulnerabilities/triage')) {
+      return Promise.resolve(new Response(null, {status: 204}))
     }
     if (url === 'api/vulnerabilities' && method === 'GET') {
       const nextReport = reports[Math.min(callIndex, reports.length - 1)]
@@ -111,15 +109,137 @@ async function mountWithReports(reports, props = {}) {
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  const wrapper = mount(Vulnerabilities, {props})
+  const wrapper = mount(Dependencies, {props})
   await flushPromises()
   return {wrapper, fetchMock}
 }
 
-describe('Vulnerabilities', () => {
+async function openTriage(wrapper) {
+  const button = wrapper
+    .findAll('.vulnerability-list button')
+    .find((item) => /^(Edit triage|Triage)$/.test(item.text()))
+  await button.trigger('click')
+  await flushPromises()
+  return wrapper.get('form.triage-editor')
+}
+
+async function saveDecision(wrapper, state) {
+  const editor = await openTriage(wrapper)
+  await editor.get('select').setValue(state)
+  await editor.trigger('submit')
+  await flushPromises()
+}
+
+describe('Dependencies', () => {
   afterEach(() => {
     document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
     vi.unstubAllGlobals()
+  })
+
+  it('shows local licence evidence and filters nonexclusive categories without scanning', async () => {
+    const mixed = {
+      ...dependency('org.example:mixed', '1.0', [], 'NONE'),
+      license: {
+        entries: [
+          {value: 'Apache License, Version 2.0', spdxId: 'Apache-2.0', category: 'PERMISSIVE', source: 'Maven POM'},
+          {value: 'MPL-2.0', spdxId: 'MPL-2.0', category: 'WEAK_COPYLEFT', source: 'Adjacent Maven POM'}
+        ],
+        incomplete: true
+      }
+    }
+    const unknown = dependency('org.example:unknown', '2.0', [], 'NONE')
+    const {wrapper, fetchMock} = await mountWithReports([report([mixed, unknown], 0, 'NOT_SCANNED')])
+
+    expect(wrapper.text()).toContain('Apache License, Version 2.0 (Apache-2.0)')
+    expect(wrapper.text()).toContain('Weak copyleft · Adjacent Maven POM')
+    expect(wrapper.text()).toContain('Evidence incomplete')
+    expect(wrapper.get('.license-counts').text()).toContain('Permissive1')
+    expect(wrapper.get('.license-counts').text()).toContain('Weak copyleft1')
+    expect(wrapper.get('.license-counts').text()).toContain('Other / unknown2')
+    expect(wrapper.text()).toContain('not legal advice')
+
+    const filter = wrapper.get('select[aria-label="Filter by licence category"]')
+    await filter.setValue('WEAK_COPYLEFT')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
+    await filter.setValue('OTHER_UNKNOWN')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).toContain('org.example:unknown')
+    await filter.setValue('ALL')
+    await wrapper.get('input[aria-label="Filter runtime dependencies"]').setValue('Apache-2.0')
+    expect(wrapper.get('tbody').text()).toContain('org.example:mixed')
+    expect(wrapper.get('tbody').text()).not.toContain('org.example:unknown')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps triaged findings visible when the findings and licence filters are combined', async () => {
+    const item = {
+      ...dependency(
+        'org.example:library',
+        '1.0',
+        [vulnerability('GHSA-test', 'HIGH', true, {triage: {state: 'FALSE_POSITIVE'}})],
+        'NONE'
+      ),
+      license: {
+        entries: [{value: 'MIT', spdxId: 'MIT', category: 'PERMISSIVE', source: 'Maven POM'}],
+        incomplete: false
+      }
+    }
+    const {wrapper} = await mountWithReports([report([item])])
+    await wrapper.get('#vulnerableOnly').setValue(true)
+    const filter = wrapper.get('select[aria-label="Filter by licence category"]')
+    await filter.setValue('PERMISSIVE')
+    expect(wrapper.get('tbody').text()).toContain('GHSA-test')
+    expect(wrapper.get('tbody').text()).toContain('MIT')
+    await filter.setValue('STRONG_COPYLEFT')
+    expect(wrapper.get('tbody').text()).not.toContain('GHSA-test')
+  })
+
+  it('explains each licence source without inventing unknown provenance', async () => {
+    const sources = ['CycloneDX SBOM', 'Maven POM', 'Adjacent Maven POM', 'JAR manifest', 'Other']
+    const item = {
+      ...dependency('org.example:library', '1.0', [], 'NONE'),
+      license: {
+        entries: sources.map((source) => ({value: 'MIT', spdxId: 'MIT', category: 'PERMISSIVE', source})),
+        incomplete: false
+      }
+    }
+    const {wrapper} = await mountWithReports([report([item], 0, 'NOT_SCANNED')])
+    const details = wrapper.findAll('.license-source')
+    const descriptions = [
+      "Declared in the dependency's licenses field in the application's embedded CycloneDX SBOM.",
+      'Declared in META-INF/maven/<group>/<artifact>/pom.xml inside the dependency JAR.',
+      'Declared in a local POM next to the dependency JAR, after matching group, artifact, and version.',
+      'Declared in a Bundle-License or Implementation-License header in the dependency JAR manifest.',
+      'Further source details are unavailable.'
+    ]
+
+    expect(details).toHaveLength(sources.length)
+    for (const [index, detail] of details.entries()) {
+      expect(detail.get('summary').attributes('title')).toBe(descriptions[index])
+      expect(detail.get('.license-source__detail').text()).toBe(descriptions[index])
+    }
+  })
+
+  it('does not change vulnerability scoring when a licence has network-copyleft risk', async () => {
+    const baseline = dependency('org.example:library', '1.0', [vulnerability('GHSA-example', 'HIGH')], 'HIGH')
+    const counts = [{severity: 'HIGH', count: 1}]
+    const withoutLicence = await mountWithReports([report([baseline], 1, 'SCANNED', {severityCounts: counts})])
+    const score = withoutLicence.wrapper.get('.advisor-score-card').text()
+    withoutLicence.wrapper.unmount()
+    vi.unstubAllGlobals()
+
+    const withLicence = {
+      ...baseline,
+      license: {
+        entries: [{value: 'AGPL-3.0-only', spdxId: 'AGPL-3.0-only', category: 'NETWORK_COPYLEFT', source: 'Maven POM'}],
+        incomplete: false
+      }
+    }
+    const result = await mountWithReports([report([withLicence], 1, 'SCANNED', {severityCounts: counts})])
+
+    expect(result.wrapper.text()).toContain('Network copyleft')
+    expect(result.wrapper.get('.advisor-score-card').text()).toBe(score)
   })
 
   it.each(['INCOMPLETE', 'UNAVAILABLE', undefined])(
@@ -162,15 +282,12 @@ describe('Vulnerabilities', () => {
     const {wrapper, fetchMock} = await mountWithReports([active, dismissed, active])
     expect(wrapper.find('.advisor-summary__score').exists()).toBe(false)
     expect(wrapper.text()).toContain('Findings with unknown severity')
-    await wrapper
-      .findAll('button')
-      .find((b) => b.text().trim() === 'Dismiss')
-      .trigger('click')
-    await flushPromises()
+    await saveDecision(wrapper, 'FALSE_POSITIVE')
     expect(wrapper.find('.advisor-summary__score').exists()).toBe(false)
-    await wrapper
+    const editor = await openTriage(wrapper)
+    await editor
       .findAll('button')
-      .find((b) => b.text().trim() === 'Restore')
+      .find((button) => button.text() === 'Clear triage')
       .trigger('click')
     await flushPromises()
     expect(wrapper.find('.advisor-summary__score').exists()).toBe(false)
@@ -178,25 +295,39 @@ describe('Vulnerabilities', () => {
     expect(fetchMock.mock.calls.some(([url]) => url.includes('/scan'))).toBe(false)
   })
 
-  it.each([false, true])(
-    'surfaces persistence failures without losing accepted dependencies (dismissed %s)',
-    async (dismissed) => {
-      document.cookie = 'XSRF-TOKEN=test-token; path=/'
-      const current = dependency('org.example:sample', '1.0', [vulnerability('GHSA-test', 'HIGH', dismissed)], 'HIGH')
-      const {wrapper, fetchMock} = await mountWithReports([report([current])])
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      await wrapper
-        .findAll('button')
-        .find((button) => button.text() === (dismissed ? 'Restore' : 'Dismiss'))
-        .trigger('click')
-      await flushPromises()
-      expect(wrapper.get('[role="alert"]').text()).toContain('Server unreachable')
-      expect(wrapper.text()).toContain('org.example:sample')
-      const action = wrapper.findAll('button').find((button) => button.text() === (dismissed ? 'Restore' : 'Dismiss'))
-      expect(action.element.disabled).toBe(false)
-      expect(fetchMock).toHaveBeenCalledTimes(2)
-    }
-  )
+  it('keeps the draft and allows retry after a failed triage write', async () => {
+    document.cookie = 'XSRF-TOKEN=test-token; path=/'
+    const current = dependency('org.example:sample', '1.0', [vulnerability('GHSA-test', 'HIGH')], 'HIGH')
+    const {wrapper, fetchMock} = await mountWithReports([report([current])])
+    const editor = await openTriage(wrapper)
+    await editor.get('select').setValue('ACCEPTED_RISK')
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await editor.trigger('submit')
+    await flushPromises()
+    expect(editor.get('[role="alert"]').text()).toContain('Server unreachable')
+    expect(editor.get('select').element.value).toBe('ACCEPTED_RISK')
+    expect(wrapper.text()).toContain('org.example:sample')
+    await editor.trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('form.triage-editor').exists()).toBe(false)
+    expect(
+      fetchMock.mock.calls.filter(([url, init]) => url === 'api/vulnerabilities/triage' && init?.method === 'POST')
+    ).toHaveLength(2)
+  })
+
+  it('explains where triage decisions are read and stored before opening the editor', async () => {
+    const current = dependency('org.example:sample', '1.0', [vulnerability('GHSA-test', 'HIGH')], 'HIGH')
+    const {wrapper} = await mountWithReports([report([current])])
+    expect(wrapper.text()).toContain('Triage storage.')
+    expect(wrapper.text()).toContain(
+      'BootUI reads saved decisions from and writes changes to the CycloneDX 1.6 VEX file'
+    )
+    expect(wrapper.text()).toContain('bootui-vex.cdx.json')
+    expect(wrapper.text()).toContain('bootui.vulnerabilities.vex-file')
+
+    const editor = await openTriage(wrapper)
+    expect(editor.find('textarea').exists()).toBe(false)
+  })
 
   it('retains dependency results and shows a warning when an OSV scan is already active', async () => {
     const existing = report([dependency('org.example:sample', '1.0.0', [], 'NONE')])
@@ -216,12 +347,12 @@ describe('Vulnerabilities', () => {
       return Promise.resolve(new Response(JSON.stringify(existing), {status: 200}))
     })
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mount(Vulnerabilities)
+    const wrapper = mount(Dependencies)
     await flushPromises()
 
     await wrapper
       .findAll('button')
-      .find((button) => button.text().includes('Scan with OSV.dev'))
+      .find((button) => button.text().includes('Scan dependencies with OSV.dev'))
       .trigger('click')
     await flushPromises()
 
@@ -297,11 +428,7 @@ describe('Vulnerabilities', () => {
     ])
     expect(wrapper.get('tbody tr td:nth-child(3)').text()).toBe('HIGH')
     await wrapper.get('#vulnerableOnly').setValue(true)
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Dismiss')
-      .trigger('click')
-    await flushPromises()
+    await saveDecision(wrapper, 'FALSE_POSITIVE')
     expect(wrapper.get('tbody tr').text()).toContain('UNFETCHED')
     expect(wrapper.get('tbody tr td:nth-child(3)').text()).toBe('Not assessed')
     expect(wrapper.find('.advisor-summary__score').exists()).toBe(true)
@@ -450,7 +577,7 @@ describe('Vulnerabilities', () => {
 
     expect(wrapper.text()).not.toContain('None found')
     expect(wrapper.text()).toContain('Dismissed')
-    expect(wrapper.text()).toContain('Restore')
+    expect(wrapper.text()).toContain('Edit triage')
   })
 
   it('sinks a dismissed vulnerability below active ones regardless of severity', async () => {
@@ -465,11 +592,11 @@ describe('Vulnerabilities', () => {
     const ids = wrapper.findAll('.vulnerability-list a, .vulnerability-list span.fw-semibold').map((n) => n.text())
     expect(ids.indexOf('GHSA-active-low')).toBeLessThan(ids.indexOf('GHSA-dismissed-critical'))
 
-    const buttons = wrapper.findAll('button').filter((b) => /Dismiss|Restore/.test(b.text()))
-    expect(buttons.map((b) => b.text().trim())).toEqual(['Dismiss', 'Restore'])
+    const buttons = wrapper.findAll('.vulnerability-list button')
+    expect(buttons.map((b) => b.text().trim())).toEqual(['Triage', 'Edit triage'])
   })
 
-  it('dismissing a vulnerability POSTs the vulnerabilityId::packageName composite key and reloads', async () => {
+  it('saves an explicit decision and keeps it visible with the findings filter enabled', async () => {
     const beforeDismiss = dependency(
       'org.example:sample',
       '1.0.0',
@@ -479,22 +606,51 @@ describe('Vulnerabilities', () => {
     const afterDismiss = dependency(
       'org.example:sample',
       '1.0.0',
-      [vulnerability('GHSA-active-0001', 'CRITICAL', true)],
+      [
+        vulnerability('GHSA-active-0001', 'CRITICAL', true, {triage: {state: 'ACCEPTED_RISK', vexState: 'exploitable'}})
+      ],
       'NONE'
     )
     const {wrapper, fetchMock} = await mountWithReports([report([beforeDismiss]), report([afterDismiss], 0)])
 
-    await wrapper.find('button.btn-outline-secondary').trigger('click')
+    await wrapper.get('#vulnerableOnly').setValue(true)
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('api/vulnerabilities/triage'))).toBe(false)
+    const editor = await openTriage(wrapper)
+    await editor.get('select').setValue('ACCEPTED_RISK')
+    await editor.trigger('submit')
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'api/dismissed-rules/GHSA-active-0001%3A%3Aorg.example%3Asample',
-      expect.objectContaining({method: 'POST'})
+      'api/vulnerabilities/triage',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          key: 'GHSA-active-0001::org.example:sample',
+          state: 'ACCEPTED_RISK',
+          justification: null
+        })
+      })
     )
-    expect(wrapper.findAll('button.btn-outline-secondary').map((b) => b.text().trim())).toEqual(['Restore'])
+    expect(wrapper.get('tbody tr').text()).toContain('Accepted risk')
+    expect(wrapper.get('#vulnerableOnly').element.checked).toBe(true)
   })
 
-  it('restoring a vulnerability DELETEs the same composite key and reloads', async () => {
+  it('keeps the previous findings-filter behavior for legacy dismissals', async () => {
+    const dismissed = dependency(
+      'org.example:sample',
+      '1.0.0',
+      [vulnerability('GHSA-legacy', 'HIGH', true, {triage: {state: 'DISMISSED'}})],
+      'NONE'
+    )
+    const {wrapper} = await mountWithReports([report([dismissed])])
+    expect(wrapper.text()).toContain('Dismissed')
+    await wrapper.get('#vulnerableOnly').setValue(true)
+    expect(wrapper.text()).not.toContain('GHSA-legacy')
+    await wrapper.get('#vulnerableOnly').setValue(false)
+    expect(wrapper.text()).toContain('Dismissed')
+  })
+
+  it('clears a legacy dismissal with the same composite key and reloads', async () => {
     const dismissed = dependency(
       'org.example:sample',
       '1.0.0',
@@ -509,17 +665,57 @@ describe('Vulnerabilities', () => {
     )
     const {wrapper, fetchMock} = await mountWithReports([report([dismissed], 0), report([restored])])
 
-    await wrapper.find('button.btn-outline-secondary').trigger('click')
+    const editor = await openTriage(wrapper)
+    await editor
+      .findAll('button')
+      .find((button) => button.text() === 'Clear triage')
+      .trigger('click')
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'api/dismissed-rules/GHSA-active-0001%3A%3Aorg.example%3Asample',
-      expect.objectContaining({method: 'DELETE'})
+      'api/vulnerabilities/triage',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({key: 'GHSA-active-0001::org.example:sample'})
+      })
     )
-    expect(wrapper.text()).toContain('Dismiss')
+    expect(wrapper.text()).toContain('Triage')
   })
 
-  it('disables vulnerability dismissal when the panel is read-only', async () => {
+  it('requires an explicit VEX justification and treats runtime reach as a hint only', async () => {
+    const finding = vulnerability('GHSA-test', 'HIGH', false, {runtimeReach: {status: 'NOT_LOADED'}})
+    const current = dependency('org.example:sample', '1.0', [finding], 'HIGH')
+    const {wrapper, fetchMock} = await mountWithReports([
+      report([current], 1, 'SCANNED', {runtimeReach: {available: true}})
+    ])
+    const editor = await openTriage(wrapper)
+    expect(editor.get('select').element.value).toBe('')
+    await editor.get('select').setValue('NOT_AFFECTED')
+    expect(editor.text()).toContain('load evidence alone does not prove it')
+    expect(editor.get('abbr').attributes('title')).toContain('Vulnerability Exploitability eXchange')
+    expect(editor.get('.vex-explanation').text()).toContain('whether a known vulnerability affects a product and why')
+    expect(editor.findAll('select')[1].element.value).toBe('')
+    expect(editor.get('button[type="submit"]').element.disabled).toBe(true)
+    await editor.findAll('select')[1].setValue('code_not_reachable')
+    await editor.trigger('submit')
+    await flushPromises()
+    const request = fetchMock.mock.calls.find(
+      ([url, init]) => url === 'api/vulnerabilities/triage' && init?.method === 'POST'
+    )
+    expect(JSON.parse(request[1].body).justification).toBe('code_not_reachable')
+  })
+
+  it('highlights a confirmed finding without suppressing it', async () => {
+    const confirmed = vulnerability('GHSA-confirmed', 'HIGH', false, {
+      triage: {state: 'CONFIRMED', vexState: 'exploitable'}
+    })
+    const {wrapper} = await mountWithReports([report([dependency('org.example:sample', '1.0', [confirmed], 'HIGH')])])
+    expect(wrapper.get('.vulnerability-list .text-bg-danger').text()).toBe('Confirmed')
+    expect(wrapper.text()).toContain('Edit triage')
+    expect(wrapper.find('.vulnerability-list .opacity-50').exists()).toBe(false)
+  })
+
+  it('disables vulnerability triage when the panel is read-only', async () => {
     const active = dependency(
       'org.example:sample',
       '1.0.0',
@@ -530,9 +726,9 @@ describe('Vulnerabilities', () => {
       panel: {readOnly: true, readOnlyReason: 'Disabled by policy.'}
     })
 
-    const dismissButton = wrapper.find('button.btn-outline-secondary')
-    expect(dismissButton.attributes('disabled')).toBeDefined()
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith('api/dismissed-rules/'))).toHaveLength(0)
+    const triageButton = wrapper.get('.vulnerability-list button')
+    expect(triageButton.attributes('disabled')).toBeDefined()
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith('api/vulnerabilities/triage'))).toHaveLength(0)
   })
 
   it('renders the numeric CVSS base score next to the severity badge', async () => {
@@ -545,6 +741,36 @@ describe('Vulnerabilities', () => {
     const {wrapper} = await mountWithReports([report([scored])])
 
     expect(wrapper.text()).toContain('HIGH · 8.1')
+    expect(wrapper.text()).not.toContain('CVSS v')
+  })
+
+  it('surfaces the selected CVSS version and tooltip when cvssVersion is present without noise when absent', async () => {
+    const advisories = dependency(
+      'org.example:cvss-versions',
+      '1.0.0',
+      [
+        vulnerability('GHSA-v4-0001', 'MEDIUM', false, {score: 6.3, cvssVersion: '4.0'}),
+        vulnerability('GHSA-v31-0002', 'HIGH', false, {score: 8.1, cvssVersion: '3.1'}),
+        vulnerability('GHSA-v30-0003', 'LOW', false, {score: 3.7, cvssVersion: '3.0'}),
+        vulnerability('MAL-2026-0004', 'CRITICAL', false, {score: null, cvssVersion: null})
+      ],
+      'CRITICAL'
+    )
+    const {wrapper} = await mountWithReports([report([advisories])])
+
+    const badges = wrapper.findAll('.vulnerability-list .badge')
+    const v4Badge = badges.find((badge) => badge.text().includes('6.3'))
+    const v31Badge = badges.find((badge) => badge.text().includes('8.1'))
+    const v30Badge = badges.find((badge) => badge.text().includes('3.7'))
+    const malBadge = badges.find((badge) => badge.text().trim() === 'CRITICAL')
+
+    expect(v4Badge.text()).toContain('MEDIUM · 6.3 · CVSS v4.0')
+    expect(v4Badge.attributes('title')).toBe('Scored from CVSS v4.0 vector (6.3).')
+    expect(v31Badge.text()).toContain('HIGH · 8.1 · CVSS v3.1')
+    expect(v31Badge.attributes('title')).toBe('Scored from CVSS v3.1 Base vector (8.1).')
+    expect(v30Badge.text()).toContain('LOW · 3.7 · CVSS v3.0')
+    expect(v30Badge.attributes('title')).toBe('Scored from CVSS v3.0 Base vector (3.7).')
+    expect(malBadge.attributes('title')).toBeUndefined()
   })
 
   it('omits the CVSS score suffix when the advisory carries no score', async () => {

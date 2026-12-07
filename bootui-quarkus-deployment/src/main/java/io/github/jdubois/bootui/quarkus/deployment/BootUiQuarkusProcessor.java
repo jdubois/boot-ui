@@ -1,8 +1,11 @@
 package io.github.jdubois.bootui.quarkus.deployment;
 
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.engine.javaagent.AgentClaim;
 import io.github.jdubois.bootui.engine.javaagent.AgentPackages;
 import io.github.jdubois.bootui.engine.javaagent.AgentSensorSettings;
+import io.github.jdubois.bootui.engine.vulnerabilities.DependencyLicenseStore;
+import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
 import io.github.jdubois.bootui.quarkus.BootUiEngineProducer;
 import io.github.jdubois.bootui.quarkus.BootUiPathRewriteFilter;
 import io.github.jdubois.bootui.quarkus.BootUiProdShellGuardFilter;
@@ -90,6 +93,7 @@ import io.quarkus.arc.deployment.ExcludedTypeBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
 import io.quarkus.arc.processor.BeanInfo;
+import io.quarkus.arc.processor.BuildExtension;
 import io.quarkus.arc.processor.InjectionPointInfo;
 import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
 import io.quarkus.builder.Version;
@@ -118,8 +122,11 @@ import io.quarkus.resteasy.reactive.server.spi.PreExceptionMapperHandlerBuildIte
 import io.quarkus.runtime.LaunchMode;
 import io.quarkus.runtime.RuntimeValue;
 import jakarta.inject.Singleton;
+import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -868,7 +875,8 @@ class BootUiQuarkusProcessor {
                 validationPhase.getContext().getInjectionPoints(),
                 resourceMethods,
                 endpoints,
-                capabilities);
+                capabilities,
+                validationPhase.getContext().get(BuildExtension.Key.ANNOTATION_STORE));
         generatedResources.produce(new GeneratedResourceBuildItem(
                 QuarkusAppMetadataStore.RESOURCE_NAME, QuarkusAppMetadataStore.encode(metadata)));
     }
@@ -877,7 +885,7 @@ class BootUiQuarkusProcessor {
      * Captures the host application's resolved Maven dependency inventory at build time and exposes it to
      * runtime config as {@code bootui.internal.dependencies} (a comma-separated list of
      * {@code groupId:artifactId:version} coordinates) so {@link QuarkusDependencyProvider} can feed the
-     * Vulnerabilities panel — the Quarkus analogue of the Spring adapter's {@code DependencyCatalog}
+     * Dependencies advisor — the Quarkus analogue of the Spring adapter's {@code DependencyCatalog}
      * classpath scan, which is unreliable under the Quarkus runtime classloader.
      *
      * <p>The coordinates are read from {@link CurateOutcomeBuildItem#getApplicationModel()}'s
@@ -899,7 +907,9 @@ class BootUiQuarkusProcessor {
     void registerDependencyInventory(
             LaunchModeBuildItem launchMode,
             CurateOutcomeBuildItem curateOutcome,
-            BuildProducer<RunTimeConfigurationDefaultBuildItem> runtimeDefaults) {
+            BuildProducer<RunTimeConfigurationDefaultBuildItem> runtimeDefaults,
+            BuildProducer<GeneratedResourceBuildItem> generatedResources)
+            throws IOException {
         if (launchMode.getLaunchMode() == LaunchMode.NORMAL) {
             return; // production: the console is dark, so nothing reads the key
         }
@@ -914,6 +924,49 @@ class BootUiQuarkusProcessor {
             runtimeDefaults.produce(new RunTimeConfigurationDefaultBuildItem(
                     QuarkusDependencyProvider.SKIPPED_KEY, Integer.toString(skipped)));
         }
+        DependencyLicenseStore.Capture licenses =
+                collectRuntimeLicenses(curateOutcome.getApplicationModel().getRuntimeDependencies(), coordinates);
+        generatedResources.produce(new GeneratedResourceBuildItem(
+                DependencyLicenseStore.RESOURCE_NAME, DependencyLicenseStore.encode(licenses)));
+    }
+
+    static DependencyLicenseStore.Capture collectRuntimeLicenses(
+            Iterable<ResolvedDependency> dependencies, Set<String> coordinates) {
+        Map<String, DependencyLicensesDto> result = new TreeMap<>();
+        int omitted = 0;
+        for (ResolvedDependency dependency : dependencies) {
+            if (!"jar".equals(dependency.getType()) || dependency.isWorkspaceModule()) {
+                continue;
+            }
+            String coordinate =
+                    dependency.getGroupId() + ":" + dependency.getArtifactId() + ":" + dependency.getVersion();
+            if (!coordinates.contains(coordinate)) {
+                continue;
+            }
+            if (!result.containsKey(coordinate) && result.size() >= DependencyLicenseStore.MAX_DEPENDENCIES) {
+                omitted++;
+                continue;
+            }
+            DependencyLicensesDto evidence = null;
+            if (dependency.getResolvedPaths() != null) {
+                for (Path path : dependency.getResolvedPaths()) {
+                    DependencyLicensesDto current = Files.isRegularFile(path)
+                            ? LocalLicenseEvidence.readJar(
+                                    path, dependency.getGroupId(), dependency.getArtifactId(), dependency.getVersion())
+                            : new DependencyLicensesDto(List.of(), true);
+                    evidence = evidence == null ? current : LocalLicenseEvidence.merge(evidence, current);
+                }
+            }
+            if (evidence == null) {
+                evidence = new DependencyLicensesDto(List.of(), true);
+            }
+            result.merge(coordinate, evidence, LocalLicenseEvidence::merge);
+        }
+        if (omitted > 0) {
+            System.getLogger(BootUiQuarkusProcessor.class.getName())
+                    .log(System.Logger.Level.WARNING, "Licence capture omitted {0} runtime dependencies", omitted);
+        }
+        return new DependencyLicenseStore.Capture(result, omitted > 0);
     }
 
     static int collectRuntimeDependencies(Iterable<ResolvedDependency> dependencies, Set<String> coordinates) {
@@ -1395,7 +1448,7 @@ class BootUiQuarkusProcessor {
      * panel needs has no clean Quarkus <em>runtime</em> enumeration API, so the routes are read from the
      * {@link BeanArchiveIndexBuildItem} Jandex index (the bean archives, which span the application's own
      * {@code @Path} resources) — the same build-time-capture strategy the Scheduled Tasks, Architecture and
-     * Vulnerabilities panels use. {@code quarkus-rest} is a hard dependency of the BootUI extension, so the
+     * Dependencies panels use. {@code quarkus-rest} is a hard dependency of the BootUI extension, so the
      * Mappings panel is statically available (see {@code QuarkusPanelAvailability}); no capability gate or
      * present-key is needed.
      *

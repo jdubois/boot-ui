@@ -186,7 +186,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Advisors        | Memory                    | `memory`                    | `bootui.panels.memory.enabled`                    | `bootui.panels.memory.read-only`          |
 | Advisors        | Security                  | `security`                  | `bootui.panels.security.enabled`                  | `bootui.panels.security.read-only`        |
 | Advisors        | Pentesting                | `pentesting`                | `bootui.panels.pentesting.enabled`                | `bootui.panels.pentesting.read-only`      |
-| Advisors        | Vulnerabilities           | `vulnerabilities`           | `bootui.panels.vulnerabilities.enabled`           | `bootui.panels.vulnerabilities.read-only` |
+| Advisors        | Dependencies              | `vulnerabilities`           | `bootui.panels.vulnerabilities.enabled`           | `bootui.panels.vulnerabilities.read-only` |
 | Runtime         | Health                    | `health`                    | `bootui.panels.health.enabled`                    | Not applicable; view-only.                |
 | Runtime         | HTTP Sessions             | `http-sessions`             | `bootui.panels.http-sessions.enabled`             | `bootui.panels.http-sessions.read-only`   |
 | Runtime         | Metrics                   | `metrics`                   | `bootui.panels.metrics.enabled`                   | Not applicable; view-only.                |
@@ -321,6 +321,11 @@ See [GitHub](features/developer-tools.md#github).
 | ---------------------------------- | ------- | ---------------------------------------------------- |
 | `bootui.panels.rest-api.enabled`   | `true`  | Show read-only REST API design best-practice checks. |
 | `bootui.panels.rest-api.read-only` | `false` | Disable the explicit REST API Advisor scan action.   |
+
+| Property                                      | Default | Description                                                                                                                  |
+| --------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.rest-api.naming.extra-action-words`   | empty   | Extra words that `RAPI-NAME-001` treats as actions (whole segment or leading word). Up to 200 words of `[a-z0-9][a-z0-9_.~-]`. |
+| `bootui.rest-api.naming.ignored-words`        | empty   | Words that are always resource names for `RAPI-NAME-001`; they win over `extra-action-words`. Same limits.                      |
 
 ### Spring
 
@@ -866,12 +871,12 @@ The JMS panel is a dedicated view over the same bounded Spring JMS capture that 
 | `bootui.panels.log-tail.enabled` | `true`  | Show the Log Tail panel and its live log stream.                                                                                 |
 | `bootui.log-tail.max-bytes`      | `0`     | Approximate retained-byte budget for the in-memory log-tail ring buffer, bounding it alongside its fixed 500-line cap (oldest evicted first). `0` (the default) means unbounded. |
 
-### Vulnerabilities
+### Dependencies
 
 | Property                                  | Default | Description                                             |
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
-| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand OSV scan requests.                    |
+| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand OSV scan requests and vulnerability triage changes. |
 | `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans.               |
 | `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each OSV request.                           |
 | `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across OSV batch queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
@@ -880,6 +885,7 @@ The JMS panel is a dedicated view over the same bounded Spring JMS capture that 
 | `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
 | `bootui.vulnerabilities.epss-enabled`        | `true`  | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. EPSS failure never discards OSV results. |
 | `bootui.vulnerabilities.epss-base-uri`       | `https://api.first.org` | Base URI of the FIRST.org EPSS API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
+| `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
 
 ### Heap Dump
 

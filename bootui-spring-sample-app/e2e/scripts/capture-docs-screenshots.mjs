@@ -1608,7 +1608,7 @@ const pentesting = {
     {
       category: 'A03:2025',
       title: 'Software Supply Chain Failures',
-      description: 'Use the Vulnerabilities panel for explicit OSV dependency scanning.',
+      description: 'Use the Dependencies advisor for explicit OSV dependency scanning.',
       status: 'HANDOFF'
     },
     {
@@ -2712,29 +2712,41 @@ const dependencies = {
     {severity: 'UNKNOWN', count: 0}
   ],
   dependencies: [
-    dependency('pkg:maven/org.springframework.boot/spring-boot-starter-web', '4.0.6', 'NONE', []),
-    dependency('pkg:maven/com.fasterxml.jackson.core/jackson-databind', '2.20.1', 'NONE', []),
-    dependency('pkg:maven/org.postgresql/postgresql', '42.2.19', 'HIGH', [
-      vulnerability(
-        'GHSA-example-001',
-        'HIGH',
-        'Sample advisory showing why local dependency scans are useful.',
-        ['CVE-2026-0001'],
-        ['42.7.4'],
-        true
-      )
-    ]),
-    dependency('pkg:maven/io.netty/netty-handler', '4.1.95.Final', 'MEDIUM', [
-      vulnerability(
-        'GHSA-example-002',
-        'MEDIUM',
-        'Sample TLS handling advisory in a transitive dependency.',
-        ['CVE-2026-0002'],
-        ['4.1.118.Final']
-      ),
-      vulnerability('GHSA-example-003', 'MEDIUM', 'Sample denial-of-service advisory.', [], ['4.1.119.Final'])
-    ]),
-    dependency('pkg:maven/org.springframework.ai/spring-ai-core', '2.0.0-M7', 'NONE', []),
+    dependency('pkg:maven/org.springframework.boot/spring-boot-starter-web', '4.0.6', 'NONE', [], 'Apache-2.0'),
+    dependency('pkg:maven/com.fasterxml.jackson.core/jackson-databind', '2.20.1', 'NONE', [], 'Apache-2.0'),
+    dependency(
+      'pkg:maven/org.postgresql/postgresql',
+      '42.2.19',
+      'HIGH',
+      [
+        vulnerability(
+          'GHSA-example-001',
+          'HIGH',
+          'Sample advisory showing why local dependency scans are useful.',
+          ['CVE-2026-0001'],
+          ['42.7.4'],
+          true
+        )
+      ],
+      'BSD-2-Clause'
+    ),
+    dependency(
+      'pkg:maven/io.netty/netty-handler',
+      '4.1.95.Final',
+      'MEDIUM',
+      [
+        vulnerability(
+          'GHSA-example-002',
+          'MEDIUM',
+          'Sample TLS handling advisory in a transitive dependency.',
+          ['CVE-2026-0002'],
+          ['4.1.118.Final']
+        ),
+        vulnerability('GHSA-example-003', 'MEDIUM', 'Sample denial-of-service advisory.', [], ['4.1.119.Final'])
+      ],
+      'Apache-2.0'
+    ),
+    dependency('pkg:maven/org.springframework.ai/spring-ai-core', '2.0.0-M7', 'NONE', [], 'Apache-2.0'),
     dependency('pkg:maven/org.testcontainers/testcontainers', '2.0.3', 'NONE', [])
   ]
 }
@@ -6462,13 +6474,24 @@ const screenshots = [
     }
   ],
   [
-    'vulnerabilities',
-    'Vulnerabilities',
+    'dependencies',
+    'Dependencies',
     'bootui-vulnerabilities.webp',
     async (page) => {
       await page.getByText('GHSA-example-001').waitFor()
       await page.locator('#vulnerableOnly').check()
       await page.getByText('Dismissed').waitFor()
+    }
+  ],
+  [
+    'dependencies',
+    'Dependencies',
+    'bootui-vulnerabilities-triage.webp',
+    async (page) => {
+      await page.getByRole('button', {name: /Triage GHSA-example-002/}).click()
+      const form = page.getByRole('form', {name: /Triage GHSA-example-002/})
+      await form.getByLabel('Decision').selectOption('NOT_AFFECTED')
+      await form.getByLabel('VEX justification').selectOption('requires_configuration')
     }
   ],
   ['scheduled', 'Scheduled Tasks', 'bootui-scheduled-tasks.webp', waitForText('EchoScheduler.echo')],
@@ -7143,6 +7166,9 @@ try {
   await page.route('**/bootui/api/**', handleApiRoute)
 
   for (const [route, title, fileName, prepare, scenarioId] of selectedScreenshots) {
+    await page.setViewportSize(
+      fileName === 'bootui-vulnerabilities-triage.webp' ? {width: 3200, height: 1800} : viewport
+    )
     if (isWorkshopPlatform && scenarioId) {
       currentWorkshopScenario = scenarioId
     }
@@ -7165,6 +7191,12 @@ try {
     })
     await showActiveMenuItem(page, title)
     await page.waitForTimeout(250)
+    if (fileName === 'bootui-vulnerabilities-triage.webp') {
+      const form = await page.locator('.triage-editor').boundingBox()
+      if (!form || form.y < 0 || form.y + form.height > 1800) {
+        throw new Error('The vulnerability triage editor must fit in the documentation screenshot.')
+      }
+    }
     if (isWorkshopPlatform) {
       const unresolved = (await page.locator('main').innerText()).match(
         /.{0,60}(?:\bundefined\b|\bNaN\b|mean\s+—\s*ms\b).{0,80}/
@@ -7183,7 +7215,9 @@ try {
       fullPage: false,
       animations: 'disabled'
     })
-    const webpBuffer = await sharp(pngBuffer).webp({quality: 80, effort: 6}).toBuffer()
+    const image = sharp(pngBuffer)
+    if (fileName === 'bootui-vulnerabilities-triage.webp') image.resize(viewport.width, viewport.height)
+    const webpBuffer = await image.webp({quality: 80, effort: 6}).toBuffer()
     await fs.writeFile(path.join(imagesDir, fileName), webpBuffer)
     console.log(`Captured ${fileName}`)
   }
@@ -7667,13 +7701,17 @@ function cacheEntry(managerName, name, puts, hits, misses) {
   }
 }
 
-function dependency(packageName, version, highestSeverity, vulnerabilities) {
+function dependency(packageName, version, highestSeverity, vulnerabilities, spdxId) {
   return {
     packageName,
     version,
     highestSeverity,
     vulnerabilityCount: vulnerabilities.length,
-    vulnerabilities
+    vulnerabilities,
+    license: {
+      entries: spdxId ? [{value: spdxId, spdxId, category: 'PERMISSIVE', source: 'Maven POM'}] : [],
+      incomplete: false
+    }
   }
 }
 

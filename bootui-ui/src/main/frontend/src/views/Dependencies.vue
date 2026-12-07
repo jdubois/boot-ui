@@ -1,12 +1,11 @@
 <script setup>
-import {actionBusyMessage, getJson, isActionBusyError} from '../api.js'
-import {computed, onMounted, ref} from 'vue'
+import {actionBusyMessage, apiError, apiFetch, getJson, isActionBusyError} from '../api.js'
+import {computed, nextTick, onMounted, ref} from 'vue'
 import {formatClockTime} from '../utils/format.js'
 import {describeLoadError} from '../utils/loadError.js'
 import {panelProps, usePanelState} from '../utils/panelState.js'
 import {hasScanResult, scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
 import {advisorAssessment, hasCompletedDependency, hasCompletedEmptyDependency} from '../utils/scannerScore.js'
-import {useDismissedRules} from '../utils/useDismissedRules.js'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
@@ -22,8 +21,40 @@ const initialLoading = ref(true)
 const search = ref('')
 const vulnerableOnly = ref(false)
 const reachFilter = ref('ALL')
+const triageEditor = ref(null)
+const triageSaving = ref(false)
+const triageAnnouncement = ref('')
+let triageTrigger = null
+const licenseFilter = ref('ALL')
 
-const {dismissLoading, dismiss, restore} = useDismissedRules(loadDependencies)
+const vexExplanation =
+  'VEX (Vulnerability Exploitability eXchange) describes whether a known vulnerability affects a product and why.'
+
+/** @param {KeyboardEvent} event */
+function closeVexHelp(event) {
+  if (event.currentTarget instanceof HTMLDetailsElement) {
+    event.currentTarget.open = false
+  }
+}
+
+const triageStates = [
+  {value: 'NOT_AFFECTED', label: 'Not affected'},
+  {value: 'FALSE_POSITIVE', label: 'False positive'},
+  {value: 'ACCEPTED_RISK', label: 'Accepted risk'},
+  {value: 'CONFIRMED', label: 'Confirmed'}
+]
+
+const triageJustifications = [
+  {value: 'code_not_present', label: 'Code not present'},
+  {value: 'code_not_reachable', label: 'Code not reachable'},
+  {value: 'requires_configuration', label: 'Requires configuration'},
+  {value: 'requires_dependency', label: 'Requires dependency'},
+  {value: 'requires_environment', label: 'Requires environment'},
+  {value: 'protected_by_compiler', label: 'Protected by compiler'},
+  {value: 'protected_at_runtime', label: 'Protected at runtime'},
+  {value: 'protected_at_perimeter', label: 'Protected at perimeter'},
+  {value: 'protected_by_mitigating_control', label: 'Protected by mitigating control'}
+]
 
 const severityClasses = {
   CRITICAL: 'text-bg-danger',
@@ -87,17 +118,86 @@ function dismissalKey(vulnerabilityId, packageName) {
   return `${vulnerabilityId}::${packageName}`
 }
 
-async function toggleDismiss(dependency, vulnerability) {
-  if (dismissLoading.value) return
+function triageLabel(vulnerability) {
+  const state = vulnerability.triage?.state || (vulnerability.dismissed ? 'DISMISSED' : null)
+  return triageStates.find((option) => option.value === state)?.label || (state === 'DISMISSED' ? 'Dismissed' : state)
+}
+
+function triageRow(dependency, vulnerability) {
+  return `${dismissalKey(vulnerability.id, dependency.packageName)}::${dependency.version}`
+}
+
+function triageFormId(dependency, vulnerability) {
+  return `triage-${encodeURIComponent(triageRow(dependency, vulnerability))}`
+}
+
+function closeTriage() {
+  triageEditor.value = null
+  const trigger = triageTrigger
+  triageTrigger = null
+  nextTick(() => {
+    if (trigger?.isConnected && !trigger.disabled) trigger.focus()
+  })
+}
+
+async function openTriage(dependency, vulnerability, event) {
   if (readOnly.value) {
     showReadOnlyMessage()
     return
   }
-  const key = dismissalKey(vulnerability.id, dependency.packageName)
+  if (triageSaving.value) return
+  const row = triageRow(dependency, vulnerability)
+  if (triageEditor.value?.row === row) {
+    closeTriage()
+    return
+  }
+  triageTrigger = event.currentTarget
+  triageEditor.value = {
+    row,
+    key: dismissalKey(vulnerability.id, dependency.packageName),
+    state: vulnerability.triage?.state === 'DISMISSED' ? '' : vulnerability.triage?.state || '',
+    justification: vulnerability.triage?.justification || '',
+    error: null
+  }
+  const editor = triageEditor.value
+  await nextTick()
+  if (triageEditor.value === editor && document.activeElement === triageTrigger) {
+    const decision = document.getElementById(triageFormId(dependency, vulnerability))?.querySelector('select')
+    decision?.focus()
+    decision?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
+  }
+}
+
+async function mutateTriage(method, editor) {
+  if (triageSaving.value || !editor) return
+  if (readOnly.value) {
+    showReadOnlyMessage()
+    return
+  }
+  triageSaving.value = true
+  editor.error = null
+  const body =
+    method === 'POST'
+      ? {
+          key: editor.key,
+          state: editor.state,
+          justification: editor.state === 'NOT_AFFECTED' ? editor.justification : null
+        }
+      : {key: editor.key}
   try {
-    await (vulnerability.dismissed ? restore(key) : dismiss(key))
+    const response = await apiFetch('api/vulnerabilities/triage', {
+      method,
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    })
+    if (!response.ok) throw await apiError(response)
+    await loadDependencies()
+    triageAnnouncement.value = method === 'DELETE' ? 'Triage cleared; the finding is active.' : 'Triage saved.'
+    closeTriage()
   } catch (e) {
-    error.value = describeLoadError(e, vulnerability.dismissed ? 'Unable to restore rule' : 'Unable to dismiss rule')
+    editor.error = describeLoadError(e, method === 'DELETE' ? 'Unable to clear triage' : 'Unable to save triage')
+  } finally {
+    triageSaving.value = false
   }
 }
 
@@ -211,6 +311,57 @@ function loadedClassItems(item) {
   }))
 }
 
+const licenseCategories = [
+  {value: 'PERMISSIVE', label: 'Permissive'},
+  {value: 'WEAK_COPYLEFT', label: 'Weak copyleft'},
+  {value: 'STRONG_COPYLEFT', label: 'Strong copyleft'},
+  {value: 'NETWORK_COPYLEFT', label: 'Network copyleft'},
+  {value: 'OTHER_UNKNOWN', label: 'Other / unknown'}
+]
+
+function licenseEntries(dependency) {
+  return dependency.license?.entries ?? []
+}
+
+function licenseCategory(value) {
+  return licenseCategories.find((category) => category.value === value)?.label ?? 'Other / unknown'
+}
+
+function licenseSourceDetail(source) {
+  switch (source) {
+    case 'CycloneDX SBOM':
+      return "Declared in the dependency's licenses field in the application's embedded CycloneDX SBOM."
+    case 'Maven POM':
+      return 'Declared in META-INF/maven/<group>/<artifact>/pom.xml inside the dependency JAR.'
+    case 'Adjacent Maven POM':
+      return 'Declared in a local POM next to the dependency JAR, after matching group, artifact, and version.'
+    case 'JAR manifest':
+      return 'Declared in a Bundle-License or Implementation-License header in the dependency JAR manifest.'
+    default:
+      return 'Further source details are unavailable.'
+  }
+}
+
+function dependencyLicenseCategories(dependency) {
+  const entries = licenseEntries(dependency)
+  const categories = new Set(
+    entries.map((entry) =>
+      licenseCategories.some((category) => category.value === entry.category) ? entry.category : 'OTHER_UNKNOWN'
+    )
+  )
+  if (!entries.length || dependency.license?.incomplete) categories.add('OTHER_UNKNOWN')
+  return categories
+}
+
+const licenseCounts = computed(() =>
+  licenseCategories.map((category) => ({
+    ...category,
+    count: (data.value?.dependencies ?? []).filter((dependency) =>
+      dependencyLicenseCategories(dependency).has(category.value)
+    ).length
+  }))
+)
+
 const filteredDependencies = computed(() => {
   if (!data.value) return []
   const q = search.value.trim().toLowerCase()
@@ -220,15 +371,25 @@ const filteredDependencies = computed(() => {
         !q ||
         dependency.packageName.toLowerCase().includes(q) ||
         dependency.version.toLowerCase().includes(q) ||
+        licenseEntries(dependency).some((entry) =>
+          [entry.value, entry.spdxId, licenseCategory(entry.category)].some((value) => value?.toLowerCase().includes(q))
+        ) ||
         unassessedIds(dependency).some((id) => id.toLowerCase().includes(q))
       const matchesVulnerable =
-        !vulnerableOnly.value || dependency.vulnerabilityCount > 0 || unassessedCount(dependency) > 0
-      return matchesSearch && matchesVulnerable && matchesReach(dependency)
+        !vulnerableOnly.value ||
+        dependency.vulnerabilityCount > 0 ||
+        dependency.vulnerabilities.some(
+          (vulnerability) => vulnerability.triage && vulnerability.triage.state !== 'DISMISSED'
+        ) ||
+        unassessedCount(dependency) > 0
+      const matchesLicense =
+        licenseFilter.value === 'ALL' || dependencyLicenseCategories(dependency).has(licenseFilter.value)
+      return matchesSearch && matchesVulnerable && matchesReach(dependency) && matchesLicense
     })
     .sort(compareDependencies)
 })
 
-const tableColumns = computed(() => (reachAvailable.value ? 5 : 4))
+const tableColumns = computed(() => (reachAvailable.value ? 6 : 5))
 
 const maxSeverityCount = computed(() => {
   if (!data.value?.severityCounts?.length) return 1
@@ -324,6 +485,21 @@ function scanTime() {
 
 function formatScore(score) {
   return score != null ? score.toFixed(1) : null
+}
+
+function cvssVersionText(vulnerability) {
+  if (formatScore(vulnerability.score) == null) return null
+  const version = typeof vulnerability.cvssVersion === 'string' ? vulnerability.cvssVersion.trim() : ''
+  return version ? `CVSS v${version}` : null
+}
+
+function cvssTooltip(vulnerability) {
+  const score = formatScore(vulnerability.score)
+  const versionLabel = cvssVersionText(vulnerability)
+  if (!score || !versionLabel) return undefined
+  return versionLabel === 'CVSS v4.0'
+    ? `Scored from ${versionLabel} vector (${score}).`
+    : `Scored from ${versionLabel} Base vector (${score}).`
 }
 
 function formatEpssPercent(score) {
@@ -438,9 +614,9 @@ onMounted(loadDependencies)
 <template>
   <div>
     <PanelHeader
-      icon="bi-bug"
-      title="Vulnerabilities"
-      subtitle="Inspect runtime Maven JARs and scan them for known dependency vulnerabilities."
+      icon="bi-stack"
+      title="Dependencies"
+      subtitle="Review the local dependency inventory, licence evidence, and known vulnerabilities."
       :loading="loading"
       :error="error"
     >
@@ -450,12 +626,13 @@ onMounted(loadDependencies)
           :disabled="loading || readOnly || data?.scanningEnabled === false"
           class="btn btn-primary"
           type="button"
-          label="Scan with OSV.dev"
+          label="Scan dependencies with OSV.dev"
           @click="scanDependencies"
         />
       </template>
     </PanelHeader>
     <div v-if="actionMessage" class="alert alert-warning" role="status" aria-live="polite">{{ actionMessage }}</div>
+    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ triageAnnouncement }}</div>
 
     <PanelSkeleton v-if="initialLoading" />
 
@@ -465,6 +642,12 @@ onMounted(loadDependencies)
         BootUI only sends dependency package names and versions to OSV.dev when you click Scan.
         <span v-if="readOnly">Scanning is read-only. {{ readOnlyReason }}</span>
         <span v-if="data.scanningEnabled === false">Scanning is disabled by configuration.</span>
+        <p class="mb-0 mt-2">
+          <strong>Triage storage.</strong>
+          BootUI reads saved decisions from and writes changes to the CycloneDX 1.6 VEX file
+          <code>bootui-vex.cdx.json</code> by default. Set <code>bootui.vulnerabilities.vex-file</code> to use another
+          path; commit the file to share these decisions.
+        </p>
       </div>
 
       <AdvisorSummary
@@ -542,12 +725,29 @@ onMounted(loadDependencies)
       </div>
 
       <div class="card mb-3">
+        <div class="card-header"><h3>Licence evidence</h3></div>
+        <div class="card-body">
+          <p class="small text-muted mb-2">
+            Categories are informational, not legal advice. Evidence comes from local metadata and may be incomplete.
+            Dependencies with multiple or incomplete entries can appear in more than one category. Other / unknown
+            includes unrecognized licences and missing or unreadable local metadata; parent POMs are not resolved.
+          </p>
+          <dl class="d-flex flex-wrap gap-3 mb-0 license-counts">
+            <div v-for="category in licenseCounts" :key="category.value">
+              <dt class="small">{{ category.label }}</dt>
+              <dd class="mb-0">{{ category.count }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card mb-3">
         <div class="card-header"><h3>Severity breakdown</h3></div>
         <div class="card-body">
           <div v-if="!hasScanData" class="text-center text-muted py-4">
             <i class="bi bi-search fs-2 d-block mb-2"></i>
             <div class="fw-semibold text-body">No vulnerability scan data yet</div>
-            <div>Run <strong>Scan with OSV.dev</strong> to populate the severity breakdown.</div>
+            <div>Run the dependency scan with OSV.dev to populate the severity breakdown.</div>
           </div>
           <div v-for="item in data.severityCounts" v-else :key="item.severity" class="row align-items-center g-2 mb-2">
             <div class="col-3 col-md-2">
@@ -579,8 +779,18 @@ onMounted(loadDependencies)
                 v-model="search"
                 aria-label="Filter runtime dependencies"
                 class="form-control form-control-sm dependency-search"
-                placeholder="Search group, artifact, or version"
+                placeholder="Search dependency or licence"
               />
+              <select
+                v-model="licenseFilter"
+                aria-label="Filter by licence category"
+                class="form-select form-select-sm reach-filter"
+              >
+                <option value="ALL">Any licence category</option>
+                <option v-for="category in licenseCategories" :key="category.value" :value="category.value">
+                  {{ category.label }}
+                </option>
+              </select>
               <select
                 v-if="reachAvailable"
                 v-model="reachFilter"
@@ -619,6 +829,7 @@ onMounted(loadDependencies)
                 <th>Dependency</th>
                 <th>Version</th>
                 <th>Risk</th>
+                <th>Licence</th>
                 <th v-if="reachAvailable">Runtime reach</th>
                 <th>Advisories</th>
               </tr>
@@ -633,6 +844,29 @@ onMounted(loadDependencies)
                   <span :class="severityClass(dependencyRisk(dependency))" class="badge">
                     {{ dependencyRisk(dependency) }}
                   </span>
+                </td>
+                <td class="license-evidence">
+                  <span v-if="!licenseEntries(dependency).length" class="text-muted">Unknown</span>
+                  <ul v-else class="list-unstyled mb-0">
+                    <li
+                      v-for="entry in licenseEntries(dependency)"
+                      :key="`${entry.source}:${entry.value}:${entry.spdxId}:${entry.category}`"
+                    >
+                      <span :title="licenseSourceDetail(entry.source)">{{ entry.value }}</span>
+                      <span v-if="entry.spdxId && entry.spdxId !== entry.value"> ({{ entry.spdxId }})</span>
+                      <div class="small text-muted">
+                        {{ licenseCategory(entry.category) }} ·
+                        <details class="license-source">
+                          <summary :title="licenseSourceDetail(entry.source)">
+                            {{ entry.source || 'Source unavailable' }}
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                          </summary>
+                          <span class="license-source__detail">{{ licenseSourceDetail(entry.source) }}</span>
+                        </details>
+                      </div>
+                    </li>
+                  </ul>
+                  <div v-if="dependency.license?.incomplete" class="small text-muted">Evidence incomplete</div>
                 </td>
                 <td v-if="reachAvailable" class="runtime-reach">
                   <span
@@ -667,14 +901,22 @@ onMounted(loadDependencies)
                     <div
                       v-for="vulnerability in sortedVulnerabilities(dependency.vulnerabilities)"
                       :key="vulnerability.id"
-                      :class="{'opacity-50': vulnerability.dismissed}"
                       class="mb-2"
                     >
                       <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span :class="severityClass(vulnerability.severity)" class="badge">
+                        <span
+                          :class="severityClass(vulnerability.severity)"
+                          :title="cvssTooltip(vulnerability)"
+                          class="badge"
+                        >
                           {{ vulnerability.severity
                           }}<template v-if="formatScore(vulnerability.score)">
-                            · {{ formatScore(vulnerability.score) }}</template
+                            · <span class="cvss-score">{{ formatScore(vulnerability.score) }}</span><span
+                              v-if="cvssVersionText(vulnerability)"
+                              class="cvss-version"
+                            >
+                              · {{ cvssVersionText(vulnerability) }}</span
+                            ></template
                           >
                         </span>
                         <span
@@ -708,16 +950,30 @@ onMounted(loadDependencies)
                           {{ vulnerability.fixedVersions.join(', ') }})
                         </span>
                         <span v-else class="small text-muted fst-italic">No fixed version reported by OSV</span>
-                        <span v-if="vulnerability.dismissed" class="badge text-bg-light border">Dismissed</span>
+                        <span
+                          v-if="triageLabel(vulnerability)"
+                          :class="
+                            vulnerability.triage?.state === 'CONFIRMED' ? 'text-bg-danger' : 'text-bg-light border'
+                          "
+                          class="badge"
+                        >
+                          {{ triageLabel(vulnerability) }}
+                        </span>
                         <button
-                          :disabled="dismissLoading || readOnly"
-                          :title="vulnerability.dismissed ? 'Restore this vulnerability' : 'Dismiss this vulnerability'"
+                          :disabled="triageSaving || readOnly"
+                          :aria-label="`${triageLabel(vulnerability) ? 'Edit triage for' : 'Triage'} ${vulnerability.id} in ${dependency.packageName}`"
+                          :aria-expanded="triageEditor?.row === triageRow(dependency, vulnerability)"
+                          :aria-controls="
+                            triageEditor?.row === triageRow(dependency, vulnerability)
+                              ? triageFormId(dependency, vulnerability)
+                              : undefined
+                          "
                           class="btn btn-sm btn-outline-secondary ms-auto"
                           type="button"
-                          @click="toggleDismiss(dependency, vulnerability)"
+                          @click="openTriage(dependency, vulnerability, $event)"
                         >
-                          <i :class="vulnerability.dismissed ? 'bi-eye' : 'bi-eye-slash'" class="bi me-1"></i>
-                          {{ vulnerability.dismissed ? 'Restore' : 'Dismiss' }}
+                          <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                          {{ triageLabel(vulnerability) ? 'Edit triage' : 'Triage' }}
                         </button>
                       </div>
                       <div class="small">
@@ -751,6 +1007,81 @@ onMounted(loadDependencies)
                           <span v-else>{{ item.alias }}</span>
                         </template>
                       </div>
+                      <form
+                        v-if="triageEditor?.row === triageRow(dependency, vulnerability)"
+                        :id="triageFormId(dependency, vulnerability)"
+                        :aria-label="`Triage ${vulnerability.id} in ${dependency.packageName}`"
+                        class="triage-editor mt-2"
+                        @submit.prevent="mutateTriage('POST', triageEditor)"
+                      >
+                        <p v-if="triageEditor.error" class="small text-danger mb-2" role="alert">
+                          {{ triageEditor.error }}. Your draft is unchanged; try again.
+                        </p>
+                        <fieldset :disabled="triageSaving || readOnly">
+                          <label class="form-label small fw-semibold mb-1">
+                            Decision
+                            <select v-model="triageEditor.state" class="form-select form-select-sm" required>
+                              <option value="" disabled>Choose a decision</option>
+                              <option v-for="state in triageStates" :key="state.value" :value="state.value">
+                                {{ state.label }}
+                              </option>
+                            </select>
+                          </label>
+                          <template v-if="triageEditor.state === 'NOT_AFFECTED'">
+                            <label class="form-label small fw-semibold mb-1">
+                              <abbr :title="vexExplanation">VEX</abbr> justification
+                              <select v-model="triageEditor.justification" class="form-select form-select-sm" required>
+                                <option value="" disabled>Choose a justification</option>
+                                <option
+                                  v-for="justification in triageJustifications"
+                                  :key="justification.value"
+                                  :value="justification.value"
+                                >
+                                  {{ justification.label }} ({{ justification.value }})
+                                </option>
+                              </select>
+                            </label>
+                            <details class="vex-explanation small mb-2" @keydown.esc.stop="closeVexHelp">
+                              <summary>What is VEX?</summary>
+                              <p class="text-muted mb-0">{{ vexExplanation }}</p>
+                            </details>
+                          </template>
+                          <p
+                            v-if="
+                              triageEditor.state === 'NOT_AFFECTED' &&
+                              reachAvailable &&
+                              reachStatus(vulnerability) === 'NOT_LOADED'
+                            "
+                            class="small text-muted mb-2"
+                          >
+                            No classes from this JAR have loaded yet. Consider investigating code not reachable; load
+                            evidence alone does not prove it.
+                          </p>
+                          <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button
+                              class="btn btn-sm btn-primary"
+                              type="submit"
+                              :disabled="
+                                !triageEditor.state ||
+                                (triageEditor.state === 'NOT_AFFECTED' && !triageEditor.justification)
+                              "
+                            >
+                              Save decision
+                            </button>
+                            <button
+                              v-if="triageLabel(vulnerability)"
+                              class="btn btn-sm btn-outline-secondary"
+                              type="button"
+                              @click="mutateTriage('DELETE', triageEditor)"
+                            >
+                              Clear triage
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" @click="closeTriage">
+                              Cancel
+                            </button>
+                          </div>
+                        </fieldset>
+                      </form>
                     </div>
                   </div>
                   <div v-if="unassessedCount(dependency)" class="unassessed-candidates small">
@@ -791,6 +1122,60 @@ onMounted(loadDependencies)
 
 .vulnerability-list {
   max-width: 48rem;
+}
+
+.triage-editor {
+  min-width: min(24rem, calc(100vw - 3rem));
+  padding: 0.75rem;
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+
+.triage-editor label {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
+.triage-editor select,
+.triage-editor textarea {
+  max-width: 100%;
+}
+
+.license-evidence {
+  min-width: 12rem;
+  max-width: 20rem;
+  overflow-wrap: anywhere;
+}
+
+.license-source {
+  display: inline-block;
+}
+
+.license-source summary {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.15em;
+}
+
+.license-source summary:focus-visible {
+  outline: 3px solid var(--bootui-blue);
+  outline-offset: 2px;
+}
+
+.license-source__detail {
+  display: block;
+  padding-top: 0.25rem;
+}
+
+.cvss-score,
+.cvss-version {
+  font-family: var(--bs-font-monospace);
+}
+
+.cvss-version {
+  font-weight: 500;
 }
 
 .unassessed-candidates {

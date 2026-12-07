@@ -930,6 +930,8 @@ public class BootUiEngineConfiguration {
             BasePackageProvider basePackageProvider,
             Environment environment,
             ApplicationContext applicationContext,
+            org.springframework.beans.factory.config.ConfigurableListableBeanFactory beanFactory,
+            ObjectProvider<MappingProvider> mappingProviders,
             BootUiProperties properties) {
         // Live policy: base packages are re-read on every scan via the shared BasePackageProvider SPI, the
         // OpenAPI annotation presence (Swagger's @Operation, honored by springdoc) is probed live, and the
@@ -944,6 +946,11 @@ public class BootUiEngineConfiguration {
         scanner.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         scanner.setSpringWebStack(() -> springWebStack(applicationContext));
         scanner.setSpringDataPageViaDtoConfigured(() -> isSpringDataPageViaDtoConfigured(environment));
+        scanner.setActionVocabulary(properties.getRestApi().getNaming()::vocabulary);
+        scanner.setExposureService(new io.github.jdubois.bootui.engine.restapi.RestApiExposureService(
+                mappingProviders::getIfAvailable,
+                new io.github.jdubois.bootui.autoconfigure.restapi.SpringApiExposureProvider(beanFactory),
+                "LIVE"));
         return scanner;
     }
 

@@ -1,7 +1,7 @@
 # Security checks
 
 The Security panel runs a fixed, on-demand ruleset against the host application's Spring Security configuration:
-**51 servlet rules** and **32 reactive rules**, plus the shared `SEC-STATIC-001` static-analysis declaration check and
+**52 servlet rules** and **39 reactive rules**, plus the shared `SEC-STATIC-001` static-analysis declaration check and
 `SEC-WS-001` WebSocket origin review. It inspects recognized, already-created filter chains and supported metadata. It does not
 execute application authorization managers, custom matchers, decoders, credential providers or CORS/header callbacks
 to infer security decisions, initialize lazy application beans, intercept live traffic, or modify security
@@ -370,9 +370,9 @@ checks are unchanged.
 
 ### SEC-SESSION-002 - Session cookie should set the Secure flag
 
-- **Severity**: MEDIUM
-- **Detects**: A production profile with observed session usage, no direct TLS or chain-local HTTPS redirect, and a session cookie that is not forced Secure (`server.servlet.session.cookie.secure` unset or `false`). Tomcat and Jetty mark cookies issued over HTTPS requests Secure regardless of this property, so direct TLS satisfies the check; behind a TLS-terminating proxy the container may see plain HTTP requests. Outside production, an explicit `false` is left to the Pentesting advisor (PT-A02-004). Custom cookie implementations are not observed.
-- **Recommendation**: Set server.servlet.session.cookie.secure=true when TLS terminates before the application, so the session cookie is only sent over HTTPS.
+- **Severity**: MEDIUM (LOW outside production when explicitly false)
+- **Detects**: A production profile with observed session usage, no direct TLS or chain-local HTTPS redirect, and a session cookie that is not forced Secure (`server.servlet.session.cookie.secure` unset or `false`), or an explicit `server.servlet.session.cookie.secure=false` outside production (at LOW). Tomcat and Jetty mark cookies issued over HTTPS requests Secure regardless of this property, so direct TLS satisfies the check; behind a TLS-terminating proxy the container may see plain HTTP requests. Custom cookie implementations are not observed.
+- **Recommendation**: Set server.servlet.session.cookie.secure=true when TLS terminates before the application, and avoid setting secure=false.
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/web/servlet.html>
 
 ### SEC-SESSION-003 - Session cookie should set the HttpOnly flag
@@ -384,8 +384,8 @@ checks are unchanged.
 
 ### SEC-SESSION-004 - Review SameSite=None on the session cookie
 
-- **Severity**: LOW
-- **Detects**: Explicit `server.servlet.session.cookie.same-site=none` on a session-using application, which lets browsers attach the session cookie to cross-site requests. Unset, `omitted`, `lax` and `strict` are not findings; unset relies on browser defaults (Tomcat 11 writes no attribute) and is not proof of protection. `None` combined with `secure=false` is the Pentesting advisor's PT-A02-006. Before this revision the rule could only pass or skip, which degraded every session-using scan to partial.
+- **Severity**: LOW (MEDIUM when paired with secure=false)
+- **Detects**: Explicit `server.servlet.session.cookie.same-site=none` on a session-using application, which lets browsers attach the session cookie to cross-site requests, escalating to MEDIUM when paired with `server.servlet.session.cookie.secure=false` (which modern browsers reject). Unset, `omitted`, `lax` and `strict` are not findings; unset relies on browser defaults (Tomcat 11 writes no attribute) and is not proof of protection.
 - **Recommendation**: Keep None only for intentional cross-site delivery (for example embedded or SAML POST flows) with Secure and CSRF protection; otherwise use Lax or Strict.
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/web/servlet.html>
 
@@ -425,8 +425,8 @@ checks are unchanged.
 
 ### SEC-HEAD-002 - X-Frame-Options (clickjacking protection) should stay enabled
 
-- **Severity**: MEDIUM
-- **Detects**: A browser-credential chain lacks an effective recognized framing restriction. An enforcing `frame-ancestors` directive overrides X-Frame-Options even when permissive (`*`); XFO is an alternative only when that enforcing directive is known to be absent. An empty ancestor source list blocks all framing, like `'none'`. Report-only CSP does not override XFO or provide enforcement. Unknown policies cannot establish safe XFO fallback. Arbitrary API chains are not assumed to serve documents; unsupported or multiple enforcing writers remain unknown. MEDIUM matches the reactive SEC-RXF-HEAD-002: framing protection is on by default, so this reviews an explicit opt-out whose exploitation needs user interaction.
+- **Severity**: LOW
+- **Detects**: A browser-credential chain lacks an effective recognized framing restriction. An enforcing `frame-ancestors` directive overrides X-Frame-Options even when permissive (`*`); XFO is an alternative only when that enforcing directive is known to be absent. An empty ancestor source list blocks all framing, like `'none'`. Report-only CSP does not override XFO or provide enforcement. Unknown policies cannot establish safe XFO fallback. Arbitrary API chains are not assumed to serve documents; unsupported or multiple enforcing writers remain unknown. LOW matches the reactive SEC-RXF-HEAD-002 and Quarkus clickjacking guidance.
 - **Recommendation**: Use a restrictive enforcing `frame-ancestors` policy, or keep `XFrameOptionsHeaderWriter` (DENY/SAMEORIGIN) when that directive is absent. Verify the actual delivered policy separately.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/servlet/exploits/headers.html#servlet-headers-frame-options>
 
@@ -627,7 +627,7 @@ separate management-context authorization remain unknown. No endpoint discoverer
 ### SEC-OAUTH-006 - OAuth2 client provider endpoints must use HTTPS
 
 - **Severity**: HIGH
-- **Detects**: A production profile with a `spring.security.oauth2.client.provider.<id>` `authorization-uri`, `token-uri`, `jwk-set-uri` or `user-info-uri` using plain HTTP, where the provider is referenced by a client registration (`registration.<id>.provider`, or a registration with the same id). The token endpoint receives the client secret and authorization code; JWK-set and user-info responses establish the user's identity. Provider and registration ids are discovered only from bounded native map-backed configuration sources, so environment-variable-only providers are not enumerated. `issuer-uri` belongs to the Pentesting advisor (PT-A07-006). Only property names are reported.
+- **Detects**: A production profile with a `spring.security.oauth2.client.provider.<id>` `issuer-uri`, `authorization-uri`, `token-uri`, `jwk-set-uri` or `user-info-uri` using plain HTTP, where the provider is referenced by a client registration (`registration.<id>.provider`, or a registration with the same id). The token endpoint receives the client secret and authorization code; discovery, JWK-set and user-info responses establish the user's identity. Provider and registration ids are discovered only from bounded native map-backed configuration sources, so environment-variable-only providers are not enumerated. Only property names are reported.
 - **Recommendation**: Use HTTPS for every OAuth2 client provider endpoint and keep certificate validation enabled; reserve HTTP providers for isolated local development.
 - **Learn more**: <https://www.rfc-editor.org/rfc/rfc6749.html#section-3.2>
 
@@ -667,9 +667,9 @@ separate management-context authorization remain unknown. No endpoint discoverer
 
 ### SEC-CONFIG-008 - StrictHttpFirewall should not relax its default URL protections
 
-- **Severity**: HIGH
-- **Detects**: The actual `FilterChainProxy` uses an exact native `StrictHttpFirewall` whose blocklist has been relaxed for recognized default URL tokens. An unused firewall bean does not establish active policy. Custom firewalls, subclasses, unreadable blocklists, and custom blocklist collections remain unknown: the check is skipped with incomplete coverage, not passed, without invoking their callbacks. Independent known findings remain available. The finding requests compatibility review rather than proving a downstream matcher bypass.
-- **Recommendation**: Keep the StrictHttpFirewall defaults; only relax a specific token (e.g. setAllowUrlEncodedSlash(true)) after verifying every downstream matcher and handler safely tolerates it.
+- **Severity**: HIGH (MEDIUM when an unwired DefaultHttpFirewall bean is registered)
+- **Detects**: The actual `FilterChainProxy` uses `DefaultHttpFirewall` or an exact native `StrictHttpFirewall` whose blocklist has been relaxed for recognized default URL tokens (HIGH), or an unwired `DefaultHttpFirewall` bean is registered in the application context (MEDIUM). Custom firewalls, subclasses, unreadable blocklists, and custom blocklist collections remain unknown: the check is skipped with incomplete coverage, not passed, without invoking their callbacks. Independent known findings remain available. The finding requests compatibility review rather than proving a downstream matcher bypass.
+- **Recommendation**: Keep the StrictHttpFirewall defaults instead of DefaultHttpFirewall; only relax a specific token (e.g. setAllowUrlEncodedSlash(true)) after verifying every downstream matcher and handler safely tolerates it.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/servlet/exploits/firewall.html>
 
 ### SEC-CONFIG-009 - Spring Security framework logging should not run at DEBUG/TRACE in production
@@ -678,6 +678,13 @@ separate management-context authorization remain unknown. No endpoint discoverer
 - **Detects**: Configured security logger levels are DEBUG/TRACE in production, including more-specific child overrides and root fallback. An INFO parent does not hide a DEBUG child, and a specific quiet override is respected. Logger names are discovered only from bounded known configuration maps; programmatic logging changes are not observed. Dedicated `DebugFilter` behavior remains SEC-CONFIG-001.
 - **Recommendation**: Keep org.springframework.security logging at INFO or WARN in production; reserve DEBUG/TRACE for local troubleshooting.
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.log-levels>
+
+### SEC-PROXY-001 - Restrict forwarded-header trust to verified reverse proxies
+
+- **Severity**: LOW (MEDIUM when trusted/internal proxy patterns match all IPs)
+- **Detects**: Host configuration enables forwarded-header processing via `server.request.header.forwarded.strategy` (`web-server`, `framework`) or `server.forward-headers-strategy` (`native`, `framework`), escalating to MEDIUM when `server.tomcat.remoteip.internal-proxies` or `server.tomcat.remoteip.trusted-proxies` matches arbitrary public IP addresses.
+- **Recommendation**: Ensure untrusted clients cannot reach the application directly or spoof `Forwarded` / `X-Forwarded-*` headers, and restrict proxy trust patterns to actual ingress CIDR ranges.
+- **Learn more**: <https://docs.spring.io/spring-boot/how-to/webserver.html>
 
 ---
 
@@ -711,10 +718,8 @@ map is verified; opaque backing maps remain barriers. Random-value sources block
 are never sampled. Unsupported individual values block their own keys rather than unrelated configuration; unknown
 source inventories still make affected checks incomplete.
 
-The current 32-rule catalog removes two duplicate authorization-filter absence checks, adds a structurally
-supported chain-ordering advisory, adds OAuth2 client provider endpoint transport (`SEC-RXF-OAUTH2-005`), and adds
-six WebFlux parity rules (`SEC-RXF-AUTH-001`, `SEC-RXF-AUTH-002`, `SEC-RXF-AUTH-003`, `SEC-RXF-HEAD-007`,
-`SEC-RXF-METHOD-001`, and `SEC-RXF-OAUTH2-006`). Previously retired `SEC-RXF-OAUTH2-001` (unrelated validator-bean inference) and
+The current 39-rule catalog removes two duplicate authorization-filter absence checks, adds structurally
+supported chain-ordering and `authorizeExchange` shadowing advisories (`SEC-RXF-AUTHZ-004`, `SEC-RXF-AUTHZ-006`), adds OAuth2 client provider endpoint transport (`SEC-RXF-OAUTH2-005`, including `issuer-uri`), adds forwarded-header proxy-trust review (`SEC-RXF-PROXY-001`), and provides WebFlux parity for password encoders, Boot default accounts, reactive method security, JWT audiences, and reactive session cookies (`SEC-RXF-AUTH-001..005`, `SEC-RXF-HEAD-007`, `SEC-RXF-METHOD-001`, `SEC-RXF-OAUTH2-006`, `SEC-RXF-SESSION-002..004`). Previously retired `SEC-RXF-OAUTH2-001` (unrelated validator-bean inference) and
 `SEC-RXF-CONFIG-001` (unsupported `spring.security.debug` property) remain reserved; neither is revived.
 The advisor distinguishes actual reactive form, one-time-token and OAuth2/OIDC login from OAuth client grant machinery, Basic credentials
 from header-only bearer credentials, and observed framework defaults from custom/unknown behavior.
@@ -739,6 +744,20 @@ from header-only bearer credentials, and observed framework defaults from custom
 - **Detects**: A supported active `UserDetailsRepositoryReactiveAuthenticationManager` selects `BCryptPasswordEncoder` with a readable strength below the framework default of 10. Unknown encoders or unreadable cost metadata remain incomplete rather than passing.
 - **Recommendation**: Use a BCrypt strength of at least 10 (the default) so password hashing stays computationally expensive; raise it as hardware improves, or migrate to Argon2/PBKDF2.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html>
+
+### SEC-RXF-AUTH-004 - Review the Boot property-backed reactive default account
+
+- **Severity**: MEDIUM
+- **Detects**: Spring Boot's auto-configured `MapReactiveUserDetailsService` (`ReactiveUserDetailsServiceAutoConfiguration`) is attached to an active `UserDetailsRepositoryReactiveAuthenticationManager` with an explicitly configured `spring.security.user.password`. The password value itself is never retained.
+- **Recommendation**: Replace the single property-based user with a real `ReactiveUserDetailsService` or external identity provider for anything beyond local demos.
+- **Learn more**: <https://docs.spring.io/spring-boot/reference/web/spring-security.html>
+
+### SEC-RXF-AUTH-005 - Do not run production on Spring Boot's auto-generated reactive default user
+
+- **Severity**: HIGH
+- **Detects**: A production profile runs with Spring Boot's auto-configured `MapReactiveUserDetailsService` attached to an active reactive authentication manager and no explicit `spring.security.user.password`. A username-only override still leaves the generated password. Explicit passwords belong to `SEC-RXF-AUTH-004`.
+- **Recommendation**: Register a real `ReactiveUserDetailsService`, `ReactiveAuthenticationManager`, or external identity provider before running in production; do not rely on the console-logged generated password.
+- **Learn more**: <https://docs.spring.io/spring-boot/reference/web/spring-security.html>
 
 ### SEC-RXF-AUTHZ-001 - Every reactive filter chain should enforce authorization
 
@@ -767,6 +786,13 @@ claim to distinguish `permitAll`, `authenticated`, role-based, or custom authori
 The supported proof is Spring's `anyExchange()` matcher or a method-unconstrained `/**` path matcher. A method-qualified
 `GET /**`, rendered matcher text, custom matcher, or composite/negated matcher does not establish unconditional scope.
 Custom dynamic ordering remains inconclusive; no matcher or `Ordered.getOrder()` callback is executed.
+
+### SEC-RXF-AUTHZ-006 - Broader authorizeExchange matchers should not shadow narrower ones
+
+- **Severity**: INFO (HIGH when permitAll shadows a narrower denial or restriction)
+- **Detects**: An unconditional, method-agnostic `ServerWebExchangeMatcher` (`anyExchange()` or `PathPatternParserServerWebExchangeMatcher` for `/**`) precedes later `authorizeExchange` entries inside `DelegatingReactiveAuthorizationManager`, making later rules unreachable. Escalates to HIGH when a broad `permitAll()` shadows a later `denyAll()` or authenticated/authority restriction. Custom or opaque matchers remain incomplete rather than guessed; no matcher or reactive publisher is subscribed.
+- **Recommendation**: Register narrower `pathMatchers(...)` rules before the broader catch-all, or use `anyExchange()` last so later matcher registrations are rejected at startup instead of silently ignored.
+- **Learn more**: <https://docs.spring.io/spring-security/reference/reactive/authorization/authorize-http-requests.html>
 
 ### SEC-RXF-CSRF-001 - Reactive OAuth2/OIDC or formLogin() chains should enable CSRF protection
 
@@ -822,7 +848,7 @@ Spring separately rejects `allowedOrigins="*"` with credentials; that invalid co
 
 ### SEC-RXF-HEAD-002 - X-Frame-Options header should be set in reactive chains
 
-- **Severity**: MEDIUM
+- **Severity**: LOW
 - **Detects**: A chain with an observed interactive browser login (form, one-time-token or OAuth2/OIDC) has a fully inspected header configuration without effective framing protection. Bearer-only and Basic API chains are not assumed to serve documents, matching servlet SEC-HEAD-002. A known enforcing `frame-ancestors` directive overrides X-Frame-Options, so `frame-ancestors *` is flagged even alongside `X-Frame-Options: DENY`. X-Frame-Options remains an alternative only when the enforcing directive is known absent; report-only framing does not override it.
 - **Recommendation**: For browser documents, keep `XFrameOptionsServerHttpHeadersWriter` or enforce a restrictive framing policy. Supported single-header static equivalents are recognized; custom/conditional writers or ambiguous same-header composition remain inconclusive.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/reactive/exploits/headers.html#webflux-headers-frame-options>
@@ -891,7 +917,7 @@ is reported as a failure; unsupported evidence remains incomplete.
 
 ### SEC-RXF-ACT-002 - Sensitive Actuator endpoints should be explicitly reviewed
 
-- **Severity**: MEDIUM
+- **Severity**: HIGH
 - **Detects**: Effective selection permits sensitive endpoint configuration after exclusions and access rules, excluding wildcard selection already reported by `SEC-RXF-ACT-001`.
 - **Recommendation**: Verify actual endpoint availability and protect management access through authorization and network restrictions.
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security>
@@ -944,7 +970,7 @@ inconclusive rather than assumed to inherit application-chain policy.
 ### SEC-RXF-OAUTH2-005 - OAuth2 client provider endpoints must use HTTPS in reactive production applications
 
 - **Severity**: HIGH
-- **Detects**: A production profile with a registration-linked `spring.security.oauth2.client.provider.<id>` `authorization-uri`, `token-uri`, `jwk-set-uri` or `user-info-uri` using plain HTTP, discovered from bounded native configuration maps like SEC-OAUTH-006. `issuer-uri` belongs to the Pentesting advisor (PT-A07-006). Only property names are reported.
+- **Detects**: A production profile with a registration-linked `spring.security.oauth2.client.provider.<id>` `issuer-uri`, `authorization-uri`, `token-uri`, `jwk-set-uri` or `user-info-uri` using plain HTTP, discovered from bounded native configuration maps like SEC-OAUTH-006. Only property names are reported.
 - **Recommendation**: Use HTTPS for every OAuth2 client provider endpoint and keep certificate validation enabled; reserve HTTP providers for isolated local development.
 - **Learn more**: <https://www.rfc-editor.org/rfc/rfc6749.html#section-3.2>
 
@@ -957,7 +983,7 @@ inconclusive rather than assumed to inherit application-chain policy.
 
 ### SEC-RXF-CONFIG-002 - Review HTTPS enforcement for reactive production applications
 
-- **Severity**: MEDIUM
+- **Severity**: LOW
 - **Detects**: Observed production chains with known absence of direct server TLS and no supported unconditional chain-local HTTPS redirect. Explicit `server.ssl.enabled=false` wins over remaining key material; unresolved TLS placeholders remain incomplete rather than becoming `false`.
 - **Recommendation**: Confirm external ingress enforcement or configure direct TLS/appropriate chain redirects. Forwarded-header processing is not TLS enforcement, and another chain's redirect does not protect this chain.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/reactive/exploits/http.html>
@@ -976,6 +1002,13 @@ inconclusive rather than assumed to inherit application-chain policy.
 - **Recommendation**: Keep `org.springframework.security` logging at INFO or WARN in production.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/reactive/index.html>
 
+### SEC-RXF-PROXY-001 - Restrict forwarded-header trust to verified reverse proxies in reactive applications
+
+- **Severity**: LOW (MEDIUM when trusted/internal proxy patterns match all IPs)
+- **Detects**: Host configuration enables forwarded-header processing via `server.request.header.forwarded.strategy` (`web-server`, `framework`) or `server.forward-headers-strategy` (`native`, `framework`), escalating to MEDIUM when trusted/internal proxy patterns match arbitrary public IP addresses.
+- **Recommendation**: Ensure untrusted clients cannot reach the application directly or spoof `Forwarded` / `X-Forwarded-*` headers, and restrict proxy trust patterns to actual ingress CIDR ranges.
+- **Learn more**: <https://docs.spring.io/spring-boot/how-to/webserver.html>
+
 ### SEC-RXF-SESSION-001 - Review reactive chains that mix bearer-token and browser login filters
 
 - **Severity**: LOW
@@ -986,6 +1019,27 @@ inconclusive rather than assumed to inherit application-chain policy.
 - **Learn more**: <https://docs.spring.io/spring-security/reference/reactive/authentication/index.html>
 
 This is a topology review, not proof that authentication is persisted in a `WebSession`.
+
+### SEC-RXF-SESSION-002 - Reactive session cookie should set the Secure flag
+
+- **Severity**: MEDIUM (LOW outside production when explicitly false)
+- **Detects**: A production profile on a reactive application with interactive browser login, no direct TLS or chain-local HTTPS redirect, and `server.reactive.session.cookie.secure` unset or `false` (MEDIUM), or explicit `server.reactive.session.cookie.secure=false` outside production (LOW).
+- **Recommendation**: Set `server.reactive.session.cookie.secure=true` when TLS terminates before the application, and avoid setting `secure=false`.
+- **Learn more**: <https://docs.spring.io/spring-boot/reference/web/reactive.html>
+
+### SEC-RXF-SESSION-003 - Reactive session cookie should set the HttpOnly flag
+
+- **Severity**: MEDIUM
+- **Detects**: Explicit `server.reactive.session.cookie.http-only=false` on a reactive application with interactive browser login, exposing the WebSession cookie to JavaScript.
+- **Recommendation**: Keep `server.reactive.session.cookie.http-only=true` to mitigate cookie theft via XSS.
+- **Learn more**: <https://docs.spring.io/spring-boot/reference/web/reactive.html>
+
+### SEC-RXF-SESSION-004 - Review SameSite=None on the reactive session cookie
+
+- **Severity**: LOW (MEDIUM when paired with secure=false)
+- **Detects**: Explicit `server.reactive.session.cookie.same-site=none` when interactive browser login is active, escalating to MEDIUM when paired with `server.reactive.session.cookie.secure=false`.
+- **Recommendation**: Keep `None` only for intentional cross-site delivery with `Secure` and CSRF protection; otherwise use `Lax` or `Strict`.
+- **Learn more**: <https://docs.spring.io/spring-boot/reference/web/reactive.html>
 
 ## Audit sources and limits
 

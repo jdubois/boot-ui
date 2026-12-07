@@ -605,21 +605,23 @@ class LoopbackOsvFixture:
                 require(0 < length <= 1024 * 1024, "OSV fixture request exceeded its bound")
                 payload = json.loads(self.rfile.read(length))
                 with fixture.state_lock:
+                    is_batch = self.path == "/v1/querybatch"
+                    fail_batch = fixture.fail_batch
+                    hold_batch = is_batch and not fail_batch and fixture.hold_batch
                     entry = {"method": "POST", "path": self.path, "payload": payload,
                              "id": 1 + sum(item["method"] == "POST" and item["path"] == "/v1/querybatch"
                                            for item in fixture.requests),
-                             "held": False, "disconnected": False, "released": False,
+                             "held": hold_batch, "disconnected": False, "released": False,
                              "responded": False, "holdTimedOut": False}
                     fixture.requests.append(entry)
                     fixture.observe()
-                if self.path != "/v1/querybatch":
+                if not is_batch:
                     self.reply(404, {"error": "Unknown OSV fixture path"})
                     return
-                if fixture.fail_batch:
+                if fail_batch:
                     self.reply(503, {"error": "Deliberate bounded OSV fixture failure"}, entry)
                     return
-                if fixture.hold_batch:
-                    fixture.observe(entry, held=True)
+                if hold_batch:
                     deadline = time.monotonic() + 8
                     while fixture.hold_batch and time.monotonic() < deadline:
                         if select.select([self.connection], [], [], 0.05)[0]:

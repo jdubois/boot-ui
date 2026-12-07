@@ -56,6 +56,7 @@ class BootUiQuarkusApiConformanceTest extends AbstractBootUiApiConformanceTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of(
                     "bootui.overrides-file", "target/api-conformance/application-bootui.properties",
+                    "bootui.vulnerabilities.vex-file", "target/api-conformance/bootui-vex.cdx.json",
                     "bootui.panels.copilot.enabled", "false",
                     "bootui.panels.heap-dump.read-only", "true",
                     "bootui.heap-dump.capture-enabled", "false",

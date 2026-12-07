@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.core.dto.DependencyDto;
 import io.github.jdubois.bootui.core.dto.DependencyScanStatusDto;
 import io.github.jdubois.bootui.core.dto.DependencySeverityCountDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
+import io.github.jdubois.bootui.core.dto.VulnerabilityTriageDto;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -109,8 +110,38 @@ public final class DependencyReports {
             int packagesSkipped,
             List<DependencyDto> dependencies,
             DependencyCoverageDto coverage) {
-        List<DependencyDto> orderedDependencies =
-                dependencies.stream().sorted(DEPENDENCY_ORDER).toList();
+        return report(
+                scanningEnabled,
+                status,
+                message,
+                scannedAt,
+                packagesScanned,
+                packagesSkipped,
+                dependencies,
+                coverage,
+                null);
+    }
+
+    /**
+     * Assembles a report while clustering duplicate active advisories per dependency across
+     * {@code {advisory.id} U rawAliases} (excluding supply-chain {@code upstream} and {@code related}
+     * links) so multi-database advisories (such as {@code GHSA-*} + {@code CVE-*}) count once at the
+     * cluster's highest active severity.
+     */
+    public static DependenciesReport report(
+            boolean scanningEnabled,
+            String status,
+            String message,
+            Long scannedAt,
+            int packagesScanned,
+            int packagesSkipped,
+            List<DependencyDto> dependencies,
+            DependencyCoverageDto coverage,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        List<DependencyDto> orderedDependencies = dependencies.stream()
+                .map(dependency -> normalizeDependencyCount(dependency, rawAliasesByAdvisoryId))
+                .sorted(DEPENDENCY_ORDER)
+                .toList();
         int vulnerabilitiesFound = orderedDependencies.stream()
                 .mapToInt(DependencyDto::vulnerabilityCount)
                 .sum();
@@ -120,7 +151,7 @@ public final class DependencyReports {
                 (int) orderedDependencies.stream()
                         .filter(dependency -> dependency.vulnerabilityCount() > 0)
                         .count(),
-                severityCounts(orderedDependencies),
+                severityCounts(orderedDependencies, rawAliasesByAdvisoryId),
                 new DependencyScanStatusDto(
                         "OSV.dev",
                         status,
@@ -132,6 +163,29 @@ public final class DependencyReports {
                 coverage,
                 orderedDependencies,
                 evidence(status, orderedDependencies, coverage, packagesSkipped));
+    }
+
+    private static DependencyDto normalizeDependencyCount(
+            DependencyDto dependency, Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        if (dependency.vulnerabilities().isEmpty()) {
+            return dependency;
+        }
+        int activeCount = vulnerabilityCount(dependency.vulnerabilities(), rawAliasesByAdvisoryId);
+        if (dependency.vulnerabilityCount() == activeCount) {
+            return dependency;
+        }
+        return new DependencyDto(
+                dependency.groupId(),
+                dependency.artifactId(),
+                dependency.version(),
+                dependency.packageName(),
+                dependency.source(),
+                activeCount,
+                dependency.highestSeverity(),
+                dependency.vulnerabilities(),
+                dependency.assessment(),
+                dependency.runtimeReach(),
+                dependency.license());
     }
 
     private static AdvisorEvidenceDto evidence(
@@ -178,26 +232,137 @@ public final class DependencyReports {
 
     /**
      * Tallies vulnerabilities by severity, excluding any marked {@link DependencyVulnerabilityDto#dismissed()}
-     * &mdash; dismissed findings are kept in the report (so they can be restored) but no longer count
-     * towards the severity breakdown, mirroring how the other advisors exclude dismissed rule violations
-     * from their score/severity rollups.
+     * and counting one finding per active alias cluster on each dependency (using that cluster's highest
+     * active severity).
      */
     public static List<DependencySeverityCountDto> severityCounts(List<DependencyDto> dependencies) {
+        return severityCounts(dependencies, null);
+    }
+
+    /**
+     * Tallies active alias-clustered vulnerabilities by severity across {@code dependencies}, using
+     * {@code rawAliasesByAdvisoryId} (strictly OSV {@code aliases}, excluding {@code upstream} and
+     * {@code related}) when supplied, or each DTO's {@code aliases()} when {@code rawAliasesByAdvisoryId}
+     * is {@code null}.
+     */
+    public static List<DependencySeverityCountDto> severityCounts(
+            List<DependencyDto> dependencies, Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (String severity : VULNERABILITY_SEVERITIES) {
             counts.put(severity, 0);
         }
         for (DependencyDto dependency : dependencies) {
-            for (DependencyVulnerabilityDto vulnerability : dependency.vulnerabilities()) {
-                if (vulnerability.dismissed()) {
-                    continue;
-                }
-                counts.computeIfPresent(vulnerability.severity(), (ignored, count) -> count + 1);
+            for (String severity : activeClusterSeverities(dependency.vulnerabilities(), rawAliasesByAdvisoryId)) {
+                counts.computeIfPresent(severity, (ignored, count) -> count + 1);
             }
         }
         return counts.entrySet().stream()
                 .map(entry -> new DependencySeverityCountDto(entry.getKey(), entry.getValue()))
                 .toList();
+    }
+
+    /** Counts active alias clusters for one dependency's vulnerabilities. */
+    public static int vulnerabilityCount(List<DependencyVulnerabilityDto> vulnerabilities) {
+        return vulnerabilityCount(vulnerabilities, null);
+    }
+
+    /**
+     * Counts active alias clusters for one dependency's vulnerabilities using {@code rawAliasesByAdvisoryId}
+     * (excluding {@code upstream} and {@code related}) when supplied.
+     */
+    public static int vulnerabilityCount(
+            List<DependencyVulnerabilityDto> vulnerabilities,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        return activeClusterSeverities(vulnerabilities, rawAliasesByAdvisoryId).size();
+    }
+
+    private static List<String> activeClusterSeverities(
+            List<DependencyVulnerabilityDto> vulnerabilities,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        if (vulnerabilities == null || vulnerabilities.isEmpty()) {
+            return List.of();
+        }
+        int size = vulnerabilities.size();
+        if (size == 1) {
+            DependencyVulnerabilityDto single = vulnerabilities.get(0);
+            return single.dismissed() ? List.of() : List.of(single.severity());
+        }
+        int[] parent = new int[size];
+        for (int i = 0; i < size; i++) {
+            parent[i] = i;
+        }
+        Map<String, Integer> firstByAliasKey = new LinkedHashMap<>();
+        for (int i = 0; i < size; i++) {
+            DependencyVulnerabilityDto vulnerability = vulnerabilities.get(i);
+            linkAliasKey(normalizeAliasKey(vulnerability.id()), i, firstByAliasKey, parent);
+            for (String alias : rawAliasesFor(vulnerability, rawAliasesByAdvisoryId)) {
+                linkAliasKey(normalizeAliasKey(alias), i, firstByAliasKey, parent);
+            }
+        }
+        Map<Integer, List<DependencyVulnerabilityDto>> clusters = new LinkedHashMap<>();
+        for (int i = 0; i < size; i++) {
+            int root = findClusterRoot(parent, i);
+            clusters.computeIfAbsent(root, ignored -> new ArrayList<>()).add(vulnerabilities.get(i));
+        }
+        List<String> severities = new ArrayList<>(clusters.size());
+        for (List<DependencyVulnerabilityDto> cluster : clusters.values()) {
+            String highestActive = cluster.stream()
+                    .filter(v -> !v.dismissed())
+                    .map(DependencyVulnerabilityDto::severity)
+                    .min(Comparator.comparingInt(DependencyReports::severityRank))
+                    .orElse(null);
+            if (highestActive != null) {
+                severities.add(highestActive);
+            }
+        }
+        return severities;
+    }
+
+    private static Collection<String> rawAliasesFor(
+            DependencyVulnerabilityDto vulnerability,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        if (rawAliasesByAdvisoryId != null) {
+            String id = vulnerability.id();
+            if (id == null) {
+                return List.of();
+            }
+            Collection<String> direct = rawAliasesByAdvisoryId.get(id);
+            if (direct == null) {
+                direct = rawAliasesByAdvisoryId.get(id.trim());
+            }
+            return direct == null ? List.of() : direct;
+        }
+        return vulnerability.aliases() == null ? List.of() : vulnerability.aliases();
+    }
+
+    private static String normalizeAliasKey(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static void linkAliasKey(String key, int index, Map<String, Integer> firstByAliasKey, int[] parent) {
+        if (key == null) {
+            return;
+        }
+        Integer existing = firstByAliasKey.putIfAbsent(key, index);
+        if (existing != null) {
+            int leftRoot = findClusterRoot(parent, existing);
+            int rightRoot = findClusterRoot(parent, index);
+            if (leftRoot != rightRoot) {
+                parent[rightRoot] = leftRoot;
+            }
+        }
+    }
+
+    private static int findClusterRoot(int[] parent, int index) {
+        int current = index;
+        while (parent[current] != current) {
+            parent[current] = parent[parent[current]];
+            current = parent[current];
+        }
+        return current;
     }
 
     /**
@@ -261,6 +426,26 @@ public final class DependencyReports {
         return score > 0.0d ? "LOW" : "NONE";
     }
 
+    record ScoredCvss(Double score, String version) {}
+
+    static ScoredCvss parseCvss(String type, String value) {
+        if (value == null) {
+            return null;
+        }
+        if ("CVSS_V3".equals(type)) {
+            Double score = CvssV3BaseScore.baseScore(value);
+            if (score == null) {
+                return null;
+            }
+            return new ScoredCvss(score, value.startsWith("CVSS:3.1/") ? "3.1" : "3.0");
+        }
+        if ("CVSS_V4".equals(type)) {
+            Double score = CvssV4Score.score(value);
+            return score == null ? null : new ScoredCvss(score, "4.0");
+        }
+        return null;
+    }
+
     /**
      * Parses a supported OSV severity entry into a numeric Base Score.
      *
@@ -274,13 +459,17 @@ public final class DependencyReports {
      * @return the score, or {@code null} if it can't be determined from {@code type}/{@code value}
      */
     public static Double parseScore(String type, String value) {
-        if (value == null) {
-            return null;
-        }
-        if ("CVSS_V3".equals(type)) {
-            return CvssV3BaseScore.baseScore(value);
-        }
-        return "CVSS_V4".equals(type) ? CvssV4Score.score(value) : null;
+        ScoredCvss parsed = parseCvss(type, value);
+        return parsed == null ? null : parsed.score();
+    }
+
+    /**
+     * Returns the canonical CVSS specification version ({@code "4.0"}, {@code "3.1"}, or {@code "3.0"})
+     * when {@code type}/{@code value} form a valid scored vector, or {@code null} otherwise.
+     */
+    public static String parseCvssVersion(String type, String value) {
+        ScoredCvss parsed = parseCvss(type, value);
+        return parsed == null ? null : parsed.version();
     }
 
     /**
@@ -315,11 +504,40 @@ public final class DependencyReports {
      * @return {@code report} unchanged if it, or {@code dismissedIds}, is {@code null}/empty
      */
     public static DependenciesReport applyDismissals(DependenciesReport report, Set<String> dismissedIds) {
-        if (report == null || dismissedIds == null || dismissedIds.isEmpty()) {
+        return applyDismissals(report, dismissedIds, null);
+    }
+
+    /**
+     * Recomputes dismissals and dependent alias-clustered counts using {@code rawAliasesByAdvisoryId}
+     * (strictly OSV {@code aliases}, excluding {@code upstream} and {@code related}) when supplied.
+     */
+    public static DependenciesReport applyDismissals(
+            DependenciesReport report,
+            Set<String> dismissedIds,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        return applyTriage(report, dismissedIds, Map.of(), rawAliasesByAdvisoryId);
+    }
+
+    /** Projects legacy dismissals and CycloneDX VEX triage decisions into the report. */
+    public static DependenciesReport applyTriage(
+            DependenciesReport report, Set<String> dismissedIds, Map<String, VulnerabilityTriage> triage) {
+        return applyTriage(report, dismissedIds, triage, null);
+    }
+
+    /** Projects triage and recomputes counts using the scan's raw OSV aliases when supplied. */
+    public static DependenciesReport applyTriage(
+            DependenciesReport report,
+            Set<String> dismissedIds,
+            Map<String, VulnerabilityTriage> triage,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        if (report == null
+                || ((dismissedIds == null || dismissedIds.isEmpty()) && (triage == null || triage.isEmpty()))) {
             return report;
         }
+        Set<String> rules = dismissedIds == null ? Set.of() : dismissedIds;
+        Map<String, VulnerabilityTriage> decisions = triage == null ? Map.of() : triage;
         List<DependencyDto> marked = report.dependencies().stream()
-                .map(dependency -> markDismissals(dependency, dismissedIds))
+                .map(dependency -> markTriage(dependency, rules, decisions, rawAliasesByAdvisoryId))
                 .sorted(DEPENDENCY_ORDER)
                 .toList();
         int vulnerable = (int) marked.stream()
@@ -342,7 +560,7 @@ public final class DependencyReports {
                 report.scanningEnabled(),
                 report.total(),
                 vulnerable,
-                severityCounts(marked),
+                severityCounts(marked, rawAliasesByAdvisoryId),
                 updatedScan,
                 report.coverage(),
                 marked,
@@ -350,25 +568,37 @@ public final class DependencyReports {
                 report.runtimeReach());
     }
 
-    private static DependencyDto markDismissals(DependencyDto dependency, Set<String> dismissedIds) {
+    private static DependencyDto markTriage(
+            DependencyDto dependency,
+            Set<String> dismissedIds,
+            Map<String, VulnerabilityTriage> triage,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
         List<DependencyVulnerabilityDto> markedVulnerabilities = dependency.vulnerabilities().stream()
-                .map(vulnerability -> vulnerability.withDismissed(
-                        dismissedIds.contains(dismissalKey(vulnerability.id(), dependency.packageName()))))
+                .map(vulnerability -> {
+                    String key = dismissalKey(vulnerability.id(), dependency.packageName());
+                    VulnerabilityTriage decision = triage.get(key);
+                    if (decision != null) {
+                        return vulnerability.withTriage(decision.publicView(), decision.suppresses());
+                    }
+                    boolean dismissed = dismissedIds.contains(key);
+                    return vulnerability.withTriage(
+                            dismissed ? new VulnerabilityTriageDto("DISMISSED", null, null) : null, dismissed);
+                })
                 .sorted(VULNERABILITY_ORDER)
                 .toList();
-        long activeCount =
-                markedVulnerabilities.stream().filter(v -> !v.dismissed()).count();
+        int activeCount = vulnerabilityCount(markedVulnerabilities, rawAliasesByAdvisoryId);
         return new DependencyDto(
                 dependency.groupId(),
                 dependency.artifactId(),
                 dependency.version(),
                 dependency.packageName(),
                 dependency.source(),
-                (int) activeCount,
+                activeCount,
                 highestSeverity(markedVulnerabilities),
                 markedVulnerabilities,
                 dependency.assessment(),
-                dependency.runtimeReach());
+                dependency.runtimeReach(),
+                dependency.license());
     }
 
     /**
@@ -568,7 +798,8 @@ public final class DependencyReports {
                 dependency.highestSeverity(),
                 updated,
                 dependency.assessment(),
-                dependency.runtimeReach());
+                dependency.runtimeReach(),
+                dependency.license());
     }
 
     private static DependencyVulnerabilityDto applyEpssScore(

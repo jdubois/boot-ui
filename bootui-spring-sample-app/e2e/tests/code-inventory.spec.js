@@ -72,7 +72,7 @@ test.describe('Code Inventory view', () => {
     await expect(commonsExec).toContainText('Not loaded in this run')
   })
 
-  test('feeds the Vulnerabilities panel’s runtime reach, or says why it cannot', async ({
+  test('feeds the Dependencies panel’s runtime reach, or says why it cannot', async ({
     openView,
     page,
     agentAttached
@@ -80,7 +80,7 @@ test.describe('Code Inventory view', () => {
     const report = await (await page.request.get('/bootui/api/vulnerabilities')).json()
     expect(typeof report.runtimeReach.available).toBe('boolean')
 
-    await openView('vulnerabilities', 'Vulnerabilities')
+    await openView('dependencies', 'Dependencies')
     const table = page.locator('table').filter({hasText: 'Dependency'})
     if (!agentAttached) {
       expect(report.runtimeReach.available).toBe(false)

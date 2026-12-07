@@ -1,29 +1,42 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
 import {registerVulnerabilityCandidateTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityTriageTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-triage.js'
+import {registerVulnerabilityLicenseTests} from '../../../bootui-spring-sample-app/e2e/scenarios/vulnerability-licenses.js'
 
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityTriageTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 
 /**
- * The Vulnerabilities panel lists the local runtime JAR inventory (captured at Quarkus build time from
+ * The Dependencies panel lists the local runtime JAR inventory (captured at Quarkus build time from
  * the application model) network-free, then only calls the deterministic loopback OSV fixture when the
  * user clicks Scan. There is no page.route mocking: the browser calls the real Quarkus endpoint, whose
  * OsvVulnerabilityScanner constructs and parses real OSV HTTP payloads. The fixture rejects malformed
  * Maven queries and deliberately returns advisories out of severity order so aggregation and ordering are
  * asserted without making normal CI depend on the public service.
  */
-test.describe('Vulnerabilities (Quarkus)', () => {
+test.describe('Dependencies (Quarkus)', () => {
   test('lists the local dependency inventory and scans it through the deterministic OSV fixture', async ({
     openView,
     page
   }) => {
-    await openView('vulnerabilities', 'Vulnerabilities')
+    await openView('dependencies', 'Dependencies')
 
     const dependenciesMetric = page.locator('.advisor-summary__metric', {hasText: 'Dependencies'})
     const totalBefore = Number((await dependenciesMetric.locator('dd').textContent())?.trim())
     expect(totalBefore).toBeGreaterThan(3)
 
-    await page.getByRole('button', {name: 'Scan with OSV.dev'}).click()
+    const filter = page.getByRole('textbox', {name: 'Filter runtime dependencies'})
+    await filter.fill('io.opentelemetry:opentelemetry-api')
+    const telemetry = page
+      .locator('tbody tr')
+      .filter({has: page.getByText('io.opentelemetry:opentelemetry-api', {exact: true})})
+    await expect(telemetry).toContainText('Apache-2.0')
+    await expect(telemetry.locator('summary')).toHaveText(/Adjacent Maven POM/)
+    await filter.clear()
+
+    await page.getByRole('button', {name: 'Scan dependencies with OSV.dev'}).click()
 
     // The fixture-backed server is configured with max-packages=3, below the real inventory size.
     await expect(page.locator('.advisor-summary__metric--status .badge')).toHaveText('Results available')
@@ -55,6 +68,31 @@ test.describe('Vulnerabilities (Quarkus)', () => {
       LOW_ADVISORY_ID
     ])
     await expect(vulnerableRow.getByText('fixed in 9999.0.0')).toHaveCount(2)
+
+    const packageName = (await vulnerableRow.locator('td code').first().textContent()).trim()
+    const key = `${CRITICAL_ADVISORY_ID}::${packageName}`
+    try {
+      await vulnerableRow.getByRole('button', {name: `Triage ${CRITICAL_ADVISORY_ID} in ${packageName}`}).click()
+      const form = page.getByRole('form', {name: `Triage ${CRITICAL_ADVISORY_ID} in ${packageName}`})
+      await form.getByLabel('Decision').selectOption('ACCEPTED_RISK')
+      await form.getByRole('button', {name: 'Save decision'}).click()
+      await expect(vulnerableRow.getByText('Accepted risk', {exact: true})).toBeVisible()
+      await expect(page.locator('[aria-label="CRITICAL vulnerabilities: 0"]')).toBeVisible()
+      await expect(page.locator('[aria-label="LOW vulnerabilities: 1"]')).toBeVisible()
+      await expect(page.locator('.advisor-summary__value')).toHaveText('99')
+
+      const response = await page.request.get('/bootui/api/vulnerabilities')
+      const dependency = (await response.json()).dependencies.find((item) => item.packageName === packageName)
+      const advisory = dependency.vulnerabilities.find((item) => item.id === CRITICAL_ADVISORY_ID)
+      expect(advisory.triage).toMatchObject({state: 'ACCEPTED_RISK', vexState: 'exploitable'})
+      expect(advisory.dismissed).toBe(true)
+    } finally {
+      const xsrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value
+      await page.request.delete('/bootui/api/vulnerabilities/triage', {
+        headers: {'Content-Type': 'application/json', ...(xsrf ? {'X-XSRF-TOKEN': xsrf} : {})},
+        data: {key}
+      })
+    }
   })
 })
 

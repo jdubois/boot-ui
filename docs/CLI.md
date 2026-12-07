@@ -287,6 +287,10 @@ Reports differ in how they name their finding array — `pentest report` has `fi
 `results` — so check the shape with `bootui <command> --json | jq keys` before filtering one. What every scan and
 report shares is `severityCounts`, which is what the [CI](#in-ci) gate below uses.
 
+`bootui rest-api report --json` includes the cached `exposure` inventory from the last explicit REST API scan.
+Unknown authentication and unavailable OpenAPI are not findings; Quarkus routes are partial build-time declarations.
+The inventory does not change the advisor score.
+
 The capture controls (`sql pause`, `tx clear`, `rest-client resume`, `exceptions clear`, `traces clear`, ...)
 answer with a one-line acknowledgement — `action`, `available`, `unavailableReason`, `capturing`, `retained`,
 `capacity`, and `totalCaptured`, the entries recorded since startup, which a clear does not reset — and the
@@ -307,6 +311,11 @@ Large reads answer with a short first page when no `--limit` is given, such as t
 `bootui sql traces`, the newest 20 calls for `bootui rest-client traces`, or 25 entries for `bootui activity`, and `page.hasMore` says when rows were left out: narrow
 `--query` or raise `--limit`. [Agent-sized defaults](AI-AGENTS.md#agent-sized-defaults) lists each command's default.
 An older CLI keeps calling existing commands, without the newer options, and gets the same short first page.
+
+The Dependencies advisor's `bootui vulnerabilities report --query` command also matches local licence values, SPDX IDs,
+and categories. The command keeps its published name for compatibility. Each dependency
+retains at most one licence entry in this compact view; `license.incomplete` flags truncated or unavailable evidence.
+An empty list is unknown, not clearance, and licence categories do not change vulnerability scoring.
 
 Auto-detection is a convenience, not a contract: on a JDK 22 or later runtime a redirected stream can still
 report a console. Pass `--json` explicitly in scripts.

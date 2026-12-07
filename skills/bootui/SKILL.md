@@ -247,6 +247,9 @@ bootui request-profile <id> --json # retained journal profile, or HTTP-exchange 
   `topFindings` (`id`, `title`, `severity`, `count`), `moreFindings`, and `reportTool`; read the full cached report
   (`… report`) for details. Reports differ: `pentest report` names its array `findings`, the rule-based advisors name
   it `results`. Prefer `severityCounts` for thresholds, and check the shape with `--json | jq keys` first.
+- `bootui rest-api report --json` / `get_rest_api_report` includes the exposure inventory from the last approved
+  `rest-api scan`. Unknown security or unavailable OpenAPI is not a finding; Quarkus routes are partial build-time
+  declarations, not a complete live table. These observations do not affect the advisor score.
 - `clear`, `pause`, and `resume` answer with an acknowledgement: `action`, `capturing`, `retained`, `capacity`, and
   `totalCaptured`, a since-startup count that a clear does not reset (`null` for exceptions and traces). Read the rows
   with the panel's read command.
@@ -337,12 +340,13 @@ DTOs.
 4. Open the dedicated diagnostic command or panel for full detail.
 5. Answer with read commands where you can. Do not run a tool the catalog marks as an action — every `… scan`,
    `clear`, `pause`, `resume`, database operational `read`, and heap analysis — unless the user asked for it or approves
-   after you name it. Prefer an existing `… report` over a fresh scan, and treat `vulnerabilities scan` as always
-   requiring approval because it
+   after you name it. Prefer an existing `… report` over a fresh scan, and treat the Dependencies advisor's
+   `vulnerabilities scan` action as always requiring approval because it
    sends package names/versions to OSV.dev and, when enabled, CVE ids to FIRST for EPSS enrichment. Inspect scan status,
    message, inventory coverage and skipped packages; partial evidence and UNKNOWN severity are not a clean result.
    Fixed versions are affected-interval candidates, not guaranteed compatible upgrades. EPSS is the highest available
-   per-CVE probability, not combined probability or severity.
+   per-CVE probability, not combined probability or severity. Licence evidence is local and informational; an empty or
+   incomplete preview is not clearance. Query the report by licence value, SPDX ID, or category without starting a scan.
 6. Record a baseline: finding identifiers and severities, health, failing request, exception, and relevant metrics.
 
 `get_health` is a live read, not cached evidence: configured indicators may contact databases or other services.
@@ -493,6 +497,9 @@ evidence, not that unseen checks passed. Dismissal
 changes penalties, not safety. Backend evidence alone establishes eligibility; missing legacy evidence is unscored.
 For vulnerabilities UNKNOWN cannot establish usability and remains a limitation even after dismissal; genuine INFO/NONE
 findings can establish usability. Inspect dependency details for the explanation, not a second scoring calculation.
+An advisory's `triage` is a developer decision, not an automated reachability verdict: accepted risk is not a fix,
+confirmed findings stay counted, and a legacy dismissal has no inferred VEX state. Accepted risk projects to VEX `exploitable`
+with `will_not_fix`; decisions live in the project's CycloneDX VEX file (`bootui-vex.cdx.json` by default).
 The Scorecard panel averages eligible visible advisor scores and GitHub's eligible security-alert score, showing the
 contributing count. Missing or unscored reports never supply fake zeros or hundreds. These browser-calculated scores
 are not returned by `get_overview` or `bootui overview`.

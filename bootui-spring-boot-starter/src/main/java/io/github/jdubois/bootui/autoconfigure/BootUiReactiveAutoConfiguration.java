@@ -90,6 +90,7 @@ import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
 import io.github.jdubois.bootui.engine.transactions.TransactionRecorder;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
 import io.github.jdubois.bootui.engine.websocket.WebSocketActivityRecorder;
 import io.github.jdubois.bootui.engine.websocket.WebSocketService;
 import io.github.jdubois.bootui.engine.websocket.WebSocketSettings;
@@ -794,7 +795,10 @@ public class BootUiReactiveAutoConfiguration {
                 ? Paths.get(overridesFile).getParent()
                 : null;
         String dir = (parent != null) ? parent.toString() : ".bootui";
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"));
+        String vexFile = properties.getVulnerabilities().getVexFile();
+        return new DismissedRulesStore(
+                Paths.get(dir, "boot-ui.yml"),
+                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile));
     }
 
     /**

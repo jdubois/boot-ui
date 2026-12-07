@@ -94,7 +94,7 @@ class SpringHibernateAdvisorObservationSourceTests {
         var report =
                 HibernateScanner.observing(() -> observation, Clock.systemUTC()).scan();
 
-        assertThat(report.rulesEvaluated()).isEqualTo(78);
+        assertThat(report.rulesEvaluated()).isEqualTo(80);
         assertThat(report.results())
                 .filteredOn(result -> result.id().equals("HIB-QUERY-010"))
                 .singleElement()

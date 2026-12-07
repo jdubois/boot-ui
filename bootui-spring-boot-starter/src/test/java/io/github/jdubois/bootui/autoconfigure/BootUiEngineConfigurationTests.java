@@ -465,7 +465,14 @@ class BootUiEngineConfigurationTests {
             BasePackageProvider provider = mock(BasePackageProvider.class);
             when(provider.basePackages()).thenReturn(List.of("com.example.first"), List.of("com.example.second"));
             RestApiScanner scanner = new BootUiEngineConfiguration()
-                    .bootUiRestApiScanner(provider, new MockEnvironment(), context, new BootUiProperties());
+                    .bootUiRestApiScanner(
+                            provider,
+                            new MockEnvironment(),
+                            context,
+                            context.getBeanFactory(),
+                            context.getBeanFactory()
+                                    .getBeanProvider(io.github.jdubois.bootui.spi.MappingProvider.class),
+                            new BootUiProperties());
             verifyNoInteractions(provider);
             assertThat(scanner.initialReport().basePackages()).containsExactly("com.example.first");
             assertThat(scanner.initialReport().basePackages()).containsExactly("com.example.second");

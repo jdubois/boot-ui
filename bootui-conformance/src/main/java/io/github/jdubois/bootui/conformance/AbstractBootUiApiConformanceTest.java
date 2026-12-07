@@ -1190,6 +1190,58 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void restApiExposureInventoryIsBoundedAndCachedAcrossReads() {
+        assumeTrue(isPanelUsableInLiveManifest("rest-api"));
+        BootUiHttpProbe probe = probe();
+        Response scanned = probe.request("POST", api("/rest-api/scan"), stateChangingHeaders(probe), "");
+        assertThat(scanned.status()).isEqualTo(200);
+        JsonNode exposure = scanned.json().path("exposure");
+        assertThat(exposure.path("status").asText()).isIn("AVAILABLE", "PARTIAL");
+        assertThat(exposure.path("source").asText()).isEqualTo(runtime() == Runtime.QUARKUS ? "DECLARED" : "LIVE");
+        if (runtime() == Runtime.QUARKUS) {
+            assertThat(exposure.path("status").asText()).isEqualTo("PARTIAL");
+        }
+        assertThat(exposure.path("message").isTextual()).isTrue();
+        assertThat(exposure.path("truncated").isBoolean()).isTrue();
+        assertThat(exposure.path("unclassifiedRoutes").asInt()).isGreaterThanOrEqualTo(0);
+        JsonNode endpoints = exposure.path("endpoints");
+        assertThat(endpoints.isArray()).isTrue();
+        assertThat(endpoints.size()).isBetween(1, 1000);
+        String witness =
+                applicationPath() + (runtime() == Runtime.QUARKUS ? "/widgets/create" : "/api/errors/not-found");
+        boolean foundWitness = false;
+        int undocumented = 0;
+        int publicMutations = 0;
+        for (JsonNode endpoint : endpoints) {
+            String method = endpoint.path("method").asText();
+            String path = endpoint.path("path").asText();
+            assertThat(method).isIn("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "ANY");
+            assertThat(path).startsWith("/").doesNotContain("/bootui/", "/actuator/");
+            assertThat(endpoint.path("documentation").asText())
+                    .isIn("DOCUMENTED", "UNDOCUMENTED", "UNAVAILABLE", "UNKNOWN");
+            assertThat(endpoint.path("authentication").asText()).isIn("PUBLIC", "RESTRICTED", "UNKNOWN");
+            assertThat(endpoint.path("undocumented").isBoolean()).isTrue();
+            assertThat(endpoint.path("unauthenticatedMutation").isBoolean()).isTrue();
+            assertThat(endpoint.path("undocumented").asBoolean())
+                    .isEqualTo(
+                            "UNDOCUMENTED".equals(endpoint.path("documentation").asText()));
+            boolean mutation = Set.of("POST", "PUT", "PATCH", "DELETE").contains(method);
+            assertThat(endpoint.path("unauthenticatedMutation").asBoolean())
+                    .isEqualTo(mutation
+                            && "PUBLIC".equals(endpoint.path("authentication").asText()));
+            undocumented += endpoint.path("undocumented").asBoolean() ? 1 : 0;
+            publicMutations += endpoint.path("unauthenticatedMutation").asBoolean() ? 1 : 0;
+            foundWitness |= method.equals("GET") && path.equals(witness);
+        }
+        assertThat(foundWitness)
+                .as("an application route must be observed: %s", witness)
+                .isTrue();
+        assertThat(exposure.path("undocumentedCount").asInt()).isEqualTo(undocumented);
+        assertThat(exposure.path("unauthenticatedMutationCount").asInt()).isEqualTo(publicMutations);
+        assertThat(probe.get(api("/rest-api")).json().path("exposure")).isEqualTo(exposure);
+    }
+
+    @Test
     void advisorViolationPagesStayBoundToTheCountedSnapshot() {
         for (String panel :
                 List.of("architecture", "hibernate", "spring", "rest-api", "memory", "security", "database-advisor")) {
@@ -1750,7 +1802,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         // both adapters may pre-populate it differently (e.g. NOT_SCANNED vs DISABLED when OSV is off).
         assumeTrue(
                 isPanelUsableInLiveManifest("vulnerabilities"),
-                "vulnerabilities panel is not available in this environment");
+                "Dependencies panel is not available in this environment");
 
         Response response = probe().get(api("/vulnerabilities"));
         assertThat(response.status())
@@ -1838,11 +1890,70 @@ public abstract class AbstractBootUiApiConformanceTest {
                         .as("$.dependencies[].runtimeReach without reach")
                         .isTrue();
             }
+            assertThat(dependency.path("vulnerabilities").isArray())
+                    .as("$.dependencies[].vulnerabilities must be an array")
+                    .isTrue();
+            for (JsonNode vulnerability : dependency.path("vulnerabilities")) {
+                assertVulnerabilityContract(vulnerability);
+            }
         }
         if (!reach.path("available").asBoolean()) {
             assertThat(reach.path("unavailableReason").asText())
                     .as("$.runtimeReach.unavailableReason")
                     .isNotBlank();
+        }
+    }
+
+    /** Validates the shared HTTP JSON contract of a serialized {@code DependencyVulnerabilityDto}. */
+    public static void assertVulnerabilityContract(JsonNode vulnerability) {
+        assertThat(vulnerability.has("cvssVersion"))
+                .as("$.dependencies[].vulnerabilities[].cvssVersion must be present on the JSON contract")
+                .isTrue();
+        JsonNode cvssVersion = vulnerability.get("cvssVersion");
+        JsonNode score = vulnerability.path("score");
+        String id = vulnerability.path("id").asText("");
+        if (score.isNull() || score.isMissingNode() || id.startsWith("MAL-")) {
+            assertThat(cvssVersion.isNull())
+                    .as("cvssVersion must be null when score is null or advisory is MAL-*")
+                    .isTrue();
+        } else if (!cvssVersion.isNull()) {
+            assertThat(score.isNumber())
+                    .as("score must be numeric when cvssVersion is populated")
+                    .isTrue();
+            assertThat(cvssVersion.asText())
+                    .as("cvssVersion must be an exact supported CVSS specification version")
+                    .isIn("4.0", "3.1", "3.0");
+        }
+    }
+
+    @Test
+    void vulnerabilityTriageValidatesInputAndRejectsCrossSiteWrites() {
+        assumeTrue(isPanelUsableInLiveManifest("vulnerabilities"));
+        BootUiHttpProbe probe = probe();
+        Map<String, String> headers = stateChangingHeaders(probe);
+        String key = "GHSA-conformance::org.example:library";
+        String path = api("/vulnerabilities/triage");
+        String body = "{\"key\":\"" + key + "\",\"state\":\"ACCEPTED_RISK\"}";
+        String clear = "{\"key\":\"" + key + "\"}";
+        try {
+            for (String invalid : List.of(
+                    "{\"key\":",
+                    body + " {}",
+                    "{\"key\":\"" + key + "\",\"state\":\"NOT_AFFECTED\"}",
+                    "{\"key\":\"" + key + "\",\"state\":\"UNKNOWN\"}")) {
+                assertThat(probe.request("POST", path, headers, invalid).status())
+                        .as("invalid triage body %s", invalid)
+                        .isEqualTo(400);
+            }
+            assertThat(probe.request("POST", path, headers, body).status()).isEqualTo(204);
+            Map<String, String> crossSite = Map.of(
+                    "Origin", "http://evil.example.com",
+                    "Sec-Fetch-Site", "cross-site",
+                    "Content-Type", "application/json");
+            assertThat(probe.request("DELETE", path, crossSite, clear).status()).isEqualTo(403);
+            assertThat(probe.request("POST", path, crossSite, body).status()).isEqualTo(403);
+        } finally {
+            assertThat(probe.request("DELETE", path, headers, clear).status()).isEqualTo(204);
         }
     }
 

@@ -4,6 +4,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.AdvisorViolationLocationDto;
+import io.github.jdubois.bootui.core.dto.RestApiExposureDto;
 import io.github.jdubois.bootui.core.dto.RestApiReport;
 import io.github.jdubois.bootui.core.dto.RestApiRuleResultDto;
 import io.github.jdubois.bootui.core.dto.RestApiScanStatusDto;
@@ -75,6 +76,8 @@ public final class RestApiScanner {
     private final SingleFlightAction singleFlight = new SingleFlightAction();
     private volatile Supplier<SpringWebStack> springWebStack = () -> SpringWebStack.UNKNOWN;
     private volatile BooleanSupplier springDataPageViaDtoConfigured = () -> false;
+    private volatile Supplier<RestApiActionVocabulary> actionVocabulary = RestApiActionVocabulary::none;
+    private volatile RestApiExposureService exposureService;
     private final AdvisorScanState<RestApiReport> state =
             new AdvisorScanState<>(RestApiReport::withViolationDetails, this::ruleCatalog);
 
@@ -180,7 +183,16 @@ public final class RestApiScanner {
     public RestApiReport scan() {
         return singleFlight.run(ActionOperations.REST_API_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
-            return state.publish(doScan(collector), collector);
+            RestApiReport report = doScan(collector);
+            RestApiExposureDto exposure;
+            try {
+                exposure = exposureService == null
+                        ? RestApiExposureDto.unavailable("API exposure observations are not available.")
+                        : exposureService.scan(report.basePackages());
+            } catch (RuntimeException | LinkageError ex) {
+                exposure = RestApiExposureDto.unavailable("API exposure observations could not be collected.");
+            }
+            return state.publish(report.withExposure(exposure), collector);
         });
     }
 
@@ -196,6 +208,11 @@ public final class RestApiScanner {
         state.setRetentionLimit(limit);
     }
 
+    /** Supplies passive runtime exposure observations, collected only during an explicit scan. */
+    public void setExposureService(RestApiExposureService exposureService) {
+        this.exposureService = exposureService;
+    }
+
     /** Supplies the Spring request stack (Spring MVC or WebFlux) that serves the scanned controllers. */
     public void setSpringWebStack(Supplier<SpringWebStack> stack) {
         this.springWebStack = stack == null ? () -> SpringWebStack.UNKNOWN : stack;
@@ -204,6 +221,14 @@ public final class RestApiScanner {
     /** Supplies whether Spring Data web page serialization is configured for {@code VIA_DTO}. */
     public void setSpringDataPageViaDtoConfigured(BooleanSupplier configured) {
         this.springDataPageViaDtoConfigured = configured == null ? () -> false : configured;
+    }
+
+    /**
+     * Supplies the user-configured naming vocabulary for {@code RAPI-NAME-001}, read on every scan. A supplier that
+     * rejects its configuration marks the scan partial and the rule falls back to the built-in lexicon.
+     */
+    public void setActionVocabulary(Supplier<RestApiActionVocabulary> vocabulary) {
+        this.actionVocabulary = vocabulary == null ? RestApiActionVocabulary::none : vocabulary;
     }
 
     private RestApiReport doScan(AdvisorViolationCollector collector) {
@@ -293,7 +318,12 @@ public final class RestApiScanner {
                 model.framework(),
                 new RestApiEvaluationEvidence(),
                 collector,
-                model.locations());
+                model.locations(),
+                RestApiNamingJudgments.of(readEvidence(
+                        actionVocabulary,
+                        RestApiActionVocabulary.none(),
+                        failures,
+                        "REST API naming vocabulary configuration")));
         context.evidence().observations(!model.incomplete(), openApi != null, versioning != null);
         context.evidence().springWebStack(readSpringWebStack());
         context.evidence().springDataPageViaDtoConfigured(readSpringDataPageViaDtoConfigured());
@@ -493,7 +523,8 @@ public final class RestApiScanner {
                 updatedScan,
                 marked,
                 report.evidence(),
-                report.violationDetails());
+                report.violationDetails(),
+                report.exposure());
     }
 
     private List<RestApiSeverityCountDto> severityCounts(List<RestApiRuleResultDto> results) {

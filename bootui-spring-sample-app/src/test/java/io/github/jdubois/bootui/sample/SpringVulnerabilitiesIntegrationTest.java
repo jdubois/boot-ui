@@ -13,6 +13,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
@@ -75,6 +77,35 @@ class SpringVulnerabilitiesIntegrationTest {
         assertThat(inventory.path("scan").path("status").asText()).isEqualTo("NOT_SCANNED");
         assertThat(inventory.path("dependencies").size()).isGreaterThan(0);
         assertThat(QUERY_CALLS).hasValue(0);
+        JsonNode hikari = findDependency(inventory, "com.zaxxer:HikariCP");
+        List<String> hikariLicenses = new ArrayList<>();
+        hikari.path("license")
+                .path("entries")
+                .forEach(entry -> hikariLicenses.add(entry.path("spdxId").asText()));
+        assertThat(hikariLicenses)
+                .as("licence metadata from a runtime JAR reaches the REST inventory")
+                .contains("Apache-2.0");
+        for (String packageName : List.of(
+                "org.springframework:spring-core",
+                "org.springframework.boot:spring-boot",
+                "io.opentelemetry:opentelemetry-api")) {
+            List<String> sources = new ArrayList<>();
+            findDependency(inventory, packageName)
+                    .path("license")
+                    .path("entries")
+                    .forEach(entry -> {
+                        if ("Apache-2.0".equals(entry.path("spdxId").asText())) {
+                            sources.add(entry.path("source").asText());
+                        }
+                    });
+            assertThat(sources)
+                    .as("Apache licence for %s comes from its local matching POM", packageName)
+                    .contains("Adjacent Maven POM");
+        }
+        assertLicense(inventory, "jakarta.annotation:jakarta.annotation-api", "EPL 2.0", "EPL-2.0", "WEAK_COPYLEFT");
+        assertLicense(inventory, "jakarta.annotation:jakarta.annotation-api", "GPL2 w/ CPE", null, "WEAK_COPYLEFT");
+        assertLicense(inventory, "org.slf4j:slf4j-api", "https://opensource.org/license/mit", "MIT", "PERMISSIVE");
+        assertLicense(inventory, "org.reactivestreams:reactive-streams", "MIT-0", "MIT-0", "PERMISSIVE");
 
         JsonNode scanned = write("POST", "/bootui/api/vulnerabilities/scan").json();
 
@@ -97,11 +128,14 @@ class SpringVulnerabilitiesIntegrationTest {
 
         JsonNode dependency = firstVulnerableDependency(cached);
         String packageName = dependency.path("packageName").asText();
+        assertThat(dependency.path("license"))
+                .isEqualTo(findDependency(inventory, packageName).path("license"));
         String dismissalKey = ADVISORY_ID + "::" + packageName;
 
         assertThat(write("POST", "/bootui/api/dismissed-rules/" + dismissalKey).status())
                 .isEqualTo(200);
         JsonNode dismissed = get("/bootui/api/vulnerabilities").json();
+        assertThat(findDependency(dismissed, packageName).path("license")).isEqualTo(dependency.path("license"));
         assertThat(findDependency(dismissed, packageName)
                         .path("vulnerabilityCount")
                         .asInt())
@@ -160,6 +194,29 @@ class SpringVulnerabilitiesIntegrationTest {
             }
         }
         throw new AssertionError("Dependency not found: " + packageName);
+    }
+
+    private static void assertLicense(
+            JsonNode inventory, String packageName, String value, String id, String category) {
+        for (JsonNode entry :
+                findDependency(inventory, packageName).path("license").path("entries")) {
+            if (value.equals(entry.path("value").asText())) {
+                assertThat(entry.path("category").asText())
+                        .as(packageName + " " + value)
+                        .isEqualTo(category);
+                if (id == null) {
+                    assertThat(entry.path("spdxId").isNull())
+                            .as(packageName + " " + value)
+                            .isTrue();
+                } else {
+                    assertThat(entry.path("spdxId").asText())
+                            .as(packageName + " " + value)
+                            .isEqualTo(id);
+                }
+                return;
+            }
+        }
+        throw new AssertionError("Licence not found for " + packageName + ": " + value);
     }
 
     private static void startOsvStub() {

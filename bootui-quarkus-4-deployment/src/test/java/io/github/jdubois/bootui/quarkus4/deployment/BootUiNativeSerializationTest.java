@@ -2,8 +2,11 @@ package io.github.jdubois.bootui.quarkus4.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jdubois.bootui.core.dto.DependencyLicenseDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.core.dto.DependencyScanStatusDto;
 import io.github.jdubois.bootui.engine.mcp.McpScanSummaries;
+import io.github.jdubois.bootui.engine.vulnerabilities.DependencyLicenseStore;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.NativeImageResourceBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
@@ -17,7 +20,12 @@ class BootUiNativeSerializationTest {
 
     @Test
     void compactFindingRowsKeepRecordAccessorsWithoutReflectingUnrelatedEngineTypes() throws IOException {
-        var index = Index.of(DependencyScanStatusDto.class, McpScanSummaries.Finding.class, Unrelated.class);
+        var index = Index.of(
+                DependencyScanStatusDto.class,
+                DependencyLicenseDto.class,
+                DependencyLicensesDto.class,
+                McpScanSummaries.Finding.class,
+                Unrelated.class);
         var reflection = new ArrayList<ReflectiveClassBuildItem>();
         var resources = new ArrayList<NativeImageResourceBuildItem>();
         new BootUiQuarkusProcessor()
@@ -29,7 +37,14 @@ class BootUiNativeSerializationTest {
 
         assertThat(reflection)
                 .flatExtracting(ReflectiveClassBuildItem::getClassNames)
-                .containsExactly(DependencyScanStatusDto.class.getName(), McpScanSummaries.Finding.class.getName());
+                .containsExactlyInAnyOrder(
+                        DependencyScanStatusDto.class.getName(),
+                        DependencyLicenseDto.class.getName(),
+                        DependencyLicensesDto.class.getName(),
+                        McpScanSummaries.Finding.class.getName());
+        assertThat(resources)
+                .flatExtracting(NativeImageResourceBuildItem::getResources)
+                .contains(DependencyLicenseStore.RESOURCE_NAME);
         assertThat(reflection).allSatisfy(value -> {
             assertThat(value.isConstructors()).isTrue();
             assertThat(value.isMethods()).isTrue();

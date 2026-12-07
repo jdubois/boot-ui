@@ -65,6 +65,7 @@ final class HibernateRuleRegistry {
             new PostgresLobRule(),
             new MismatchedAccessPlacementRule(),
             new DeprecatedGenericGeneratorRule(),
+            new DeprecatedCascadeRule(),
 
             // Entity design
             new EqualsHashCodePairRule(),
@@ -106,6 +107,7 @@ final class HibernateRuleRegistry {
             new BindParameterLoggingInProductionRule(),
             new SqlCommentsRule(),
             new OracleJdbcFetchSizeRule(),
+            new ExplicitStandardDialectRule(),
 
             // Caching
             new CacheAssociationCoverageRule(),

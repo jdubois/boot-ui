@@ -19,7 +19,7 @@ dismissal/source actions. **View violations** remains the explicit way to reques
 
 Rule links carry `?rule=<rule-id>` within the console route and open the named row, including when a previous filter
 would hide it. Unknown or absent rules receive an explanation; linking never scans or restores a dismissed rule.
-Pentesting, Vulnerabilities, GraalVM, and CRaC retain their specialized presentations.
+Pentesting, Dependencies, GraalVM, and CRaC retain their specialized presentations.
 
 **Copy for AI** previews one rule. **Copy visible findings** previews the filtered rendered finding set, not every
 retained occurrence and not just the browser viewport. The Markdown identifies sample/page scope, scan metadata when
@@ -118,7 +118,7 @@ Invalid, blank, negative, fractional, or overflowing arguments are rejected. An 
 error, not an empty page: retry the same scan ID and offset with a smaller limit. A missing or replaced snapshot returns
 **409**; choose **Refresh cached report** (it never starts a scan), then **View violations** again. A rule id outside the
 advisor's catalogue answers `Unknown advisor rule` (REST **404**, CLI-facade **400**). Dismissed findings remain
-retrievable by ID. GraalVM/CRaC occurrences, Pentesting, and Vulnerabilities use different report models and are not
+retrievable by ID. GraalVM/CRaC occurrences, Pentesting, and Dependencies use different report models and are not
 covered.
 :::
 
@@ -371,12 +371,24 @@ index. Discovery is single-module; the `bootui.internal.base-packages` key (comm
 
 The REST API panel runs a curated, zero-config ruleset against the host application's web layer: `@RestController` /
 `@Controller` handlers on Spring, or JAX-RS resources on Quarkus. It derives a read-only model (methods, paths,
-parameters, return types, validation, declared throws) and evaluates 65 stable rule definitions across eight categories,
-of which 50 can emit a finding: routing, naming, status codes, validation, DTO contracts, pagination, versioning, and
-error handling and documentation. Security concerns belong to the Security panel.
+parameters, return types, validation, declared throws) and evaluates 53 active rule definitions across eight categories:
+routing, naming, status codes, validation, DTO contracts, pagination, versioning, and error handling (15 retired IDs
+remain reserved). Detailed security assessment belongs to the Security panel.
 
 The scan runs on demand and caches its last report; the list shows only flagged rules. See
 [REST API checks](../REST-API-CHECKS.md) for the full catalogue.
+
+### API exposure inventory
+
+The same explicit scan shows application methods and paths alongside available OpenAPI and authentication evidence.
+It highlights undocumented operations and state-changing operations that appear not to require authentication, without
+changing rule scores. Unknown security is never treated as public, and an absent or not-yet-generated OpenAPI model is
+not treated as an undocumented API. Spring reads Actuator runtime mappings; Quarkus reports build-time JAX-RS
+declarations as partial evidence, not a complete live route table. The report discloses unclassified routes and
+truncation. It never requests the application's OpenAPI endpoint or executes authorization callbacks.
+
+The inventory is cached in the REST API report and is also available through `get_rest_api_report` and
+`bootui rest-api report`; opening the panel does not start a scan.
 
 ### Declared error contract
 
@@ -533,14 +545,17 @@ See [DATABASE-ADVISOR-CHECKS.md](../DATABASE-ADVISOR-CHECKS.md#jdbc-driver).
 
 ::: details What the connection-pool checks add
 
-Four rules check the HikariCP or Agroal pool behind a datasource and compare its sizing and lifetime with the server's
-own limits. The pool's numbers are read without borrowing a connection; the server's `wait_timeout`/`idle_session_timeout`
-and connection limits are read in the same bounded scan, as the scan connection's session sees them.
+Six rules check the HikariCP or Agroal pool behind a datasource and compare its sizing, validation, and lifetime with
+the server's own limits. The pool's numbers are read without borrowing a connection; the server's
+`wait_timeout`/`idle_session_timeout` and connection limits are read in the same bounded scan, as the scan connection's
+session sees them.
 
 - A pool that can hold an idle connection longer than the server allows (HikariCP only).
 - A pool larger than the connections the server lets an ordinary role hold.
 - A pool whose connections are never retired for age (`maxLifetime` of `0`).
 - A pool whose connection acquisition timeout is disabled (`0` on Agroal, `Integer.MAX_VALUE` on HikariCP) or exceeds 5 minutes.
+- A pool with pooling or connection validation disabled (`DB-POOL-006`, consolidating Quarkus Agroal and Spring HikariCP checks).
+- Quarkus datasource transaction-requirement review in production (`DB-POOL-007`).
 
 A pool that cannot be attributed, another pool library, or a server value that could not be read leaves the rule
 `SKIPPED` with the reason. See [DATABASE-ADVISOR-CHECKS.md](../DATABASE-ADVISOR-CHECKS.md#connection-pool).
@@ -548,15 +563,16 @@ A pool that cannot be attributed, another pool library, or a server value that c
 
 ::: details What the database-server checks add
 
-Six rules read a few settings of the PostgreSQL, MySQL or MariaDB server in the same bounded scan, as the scan
-connection's own session sees them, and flag the values that remove a safety net or the data the
-[PostgreSQL and MySQL panels](database.md) need. The panels stay neutral; the verdict is here, where it is scored and can
-be dismissed.
+Seven rules read a few settings and version metadata of the PostgreSQL, MySQL, MariaDB, or Oracle server in the same
+bounded scan, as the scan connection's own session sees them, and flag the values that remove a safety net or the data
+the [PostgreSQL and MySQL panels](database.md) need. The panels stay neutral; the verdict is here, where it is scored
+and can be dismissed.
 
-- PostgreSQL: no `idle_in_transaction_session_timeout`, `autovacuum` off, `pg_stat_statements` not loaded or not
-  created, and `track_io_timing` off.
+- PostgreSQL: no `idle_in_transaction_session_timeout` (accounting for PG 17+ `transaction_timeout`), `autovacuum` off,
+  `pg_stat_statements` not loaded or not created, and `track_io_timing` off.
 - MySQL: `performance_schema` off (skipped on MariaDB).
 - MySQL and MariaDB: session `sql_mode` lacks both `STRICT_TRANS_TABLES` and `STRICT_ALL_TABLES`.
+- Upstream end-of-life major server versions (`DB-SERVER-009`).
 
 A setting the server did not report, one this version lacks, or a read that failed leaves the rule `SKIPPED` with the
 reason. Capacity-tuning values such as `shared_buffers` are deliberately not judged. See
@@ -600,7 +616,7 @@ common performance and mapping risks: eager fetching, problematic identifier gen
 unsafe cascades, cache misconfiguration, and risky `ddl-auto` values. It never intercepts queries, invokes
 repositories, executes SQL, or modifies mappings. See [HIBERNATE-CHECKS.md](../HIBERNATE-CHECKS.md).
 
-The catalog has 78 active rules. Unavailable observations and rule failures yield `PARTIAL` while keeping valid
+The catalog has 80 active rules. Unavailable observations and rule failures yield `PARTIAL` while keeping valid
 findings, and the report's `diagnostics` (**Scan diagnostics** in the panel) names every failed or incompletely evaluated
 rule. A finding whose rule was only partly evaluated carries a `coverageNote`. An empty findings list is not proof that
 every mapping or query was verified.
@@ -621,7 +637,7 @@ a connection; a unit that cannot be attributed to one pool, and any JTA unit, is
 
 ::: details On Quarkus
 
-The panel runs the same 78-rule registry when `quarkus-hibernate-orm` is present, discovering entities from the live
+The panel runs the same 80-rule registry when `quarkus-hibernate-orm` is present, discovering entities from the live
 `EntityManagerFactory` across all persistence units. Spring Data query rules skip when repository metadata is
 unavailable. Differences:
 
@@ -662,7 +678,7 @@ With verified Panache transformation, the public-persistent-field finding does n
 
 ![BootUI Memory panel](../images/bootui-memory.webp)
 
-The Memory panel runs an explicit, read-only scan of 31 active rules over the live JVM management beans: heap and
+The Memory panel runs an explicit, read-only scan of 32 active rules over the live JVM management beans: heap and
 memory pools, garbage collection, threads, loaded classes, and an optional class histogram. It reports severity-ranked
 findings such as heap pressure, metaspace saturation, native-footprint risk inside a container, lifetime GC overhead,
 thread deadlocks, and collection bloat. It complements the Live Memory and Threads panels by diagnosing the data they
@@ -691,7 +707,7 @@ these passive observations do not prove an exploitable injection. Unknown policy
 
 ![BootUI Security panel — Spring Security](../images/bootui-security.webp)
 
-On Spring Boot it evaluates a 51-rule servlet catalogue over already-created `SecurityFilterChain` configuration and
+On Spring Boot it evaluates a 52-rule servlet catalogue over already-created `SecurityFilterChain` configuration and
 supported metadata, without executing authorization managers, custom matchers, or credential providers. The advisor
 also remains available without Spring Security for bounded local static-analyzer configuration and supported declared
 WebSocket origins; static-analyzer advice alone is not a runtime security assessment. Unsupported evidence stays incomplete rather than becoming a
@@ -714,7 +730,7 @@ inside a real chain. Unknown scope stays incomplete, and existing `SEC-AUTHZ-001
 
 ### Spring WebFlux
 
-On WebFlux it evaluates a dedicated 32-rule `SEC-RXF-*` catalogue over `SecurityWebFilterChain` beans, reactive
+On WebFlux it evaluates a dedicated 39-rule `SEC-RXF-*` catalogue over `SecurityWebFilterChain` beans, reactive
 CORS/OAuth2 beans, and security-relevant configuration, excluding BootUI's own permit-all chain. The shared static
 analyzer configuration check and declared WebSocket origin review are also available when Spring Security is absent.
 `SEC-WS-001` is an INFO review of any declared wildcard, one occurrence per endpoint, not a vulnerability verdict.
@@ -727,7 +743,7 @@ No handshake or HTTP CORS inference is performed. Cached reads do not recollect 
 
 ![BootUI Security panel — Quarkus Security](../images/bootui-quarkus-security.webp)
 
-On Quarkus it runs a 48-rule Quarkus-native ruleset over the HTTP permission policies, MicroProfile `Config`, and annotated
+On Quarkus it runs a 49-rule Quarkus-native ruleset over the HTTP permission policies, MicroProfile `Config`, and annotated
 endpoints: Elytron/OIDC authentication, `quarkus.http.auth.permission.*` authorization, TLS and transport policy,
 forwarded-header proxy trust, CORS (including the wildcard-origin-with-credentials trap), response headers, and
 `@RolesAllowed`, `@PermissionsAllowed`, and `@AuthorizationPolicy`. The shared static analyzer configuration check
@@ -752,7 +768,7 @@ Spring Boot hardening gaps. Quarkus CORS, OIDC, and TLS are reviewed by the Secu
 It never crawls endpoints, sends SQL/XSS/destructive payloads, contacts external hosts, or includes raw response bodies,
 cookie values, credentials, or full issuer URLs. Findings are heuristic review prompts, not proof of exploitability.
 
-The 70 active checks each carry a stable `PT-*` identifier, OWASP 2025 category, evidence source, and recommendation.
+The 63 active checks each carry a stable `PT-*` identifier, OWASP 2025 category, evidence source, and recommendation.
 The panel shows **Findings by severity**. Failed or bounded-away evidence produces a `PARTIAL` scan. See
 [PENTEST-CHECKS.md](../PENTEST-CHECKS.md). Pentesting supports the shared [dismiss/restore workflow](#dismissing-findings)
 by exact `PT-*` ID; dismissal does not dismiss an equivalent Security advisor finding.
@@ -768,17 +784,17 @@ by exact `PT-*` ID; dismissal does not dismiss an equivalent Security advisor fi
 Unsupported checks never become a false clean result.
 :::
 
-## Vulnerabilities
+## Dependencies
 
-![BootUI Vulnerabilities panel](../images/bootui-vulnerabilities.webp)
+![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)
 
-The Vulnerabilities panel shows the locally discovered dependency inventory and explicit [OSV.dev](https://osv.dev/)
+The Dependencies advisor shows the locally discovered dependency inventory and explicit [OSV.dev](https://osv.dev/)
 lookup results, to identify known-vulnerable dependencies in the running project. Findings are ordered by severity
 (dismissed findings sink to the bottom), then alphabetically. OSV is contacted only on the user-initiated scan.
 `bootui.vulnerabilities.osv-enabled=false` disables scanning and `bootui.vulnerabilities.epss-enabled=false` disables
 EPSS enrichment, on both adapters.
 
-The [Vulnerabilities checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
+The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the
 [evidence-based eligibility](#score-eligibility).
 
@@ -787,11 +803,32 @@ of at most ten vulnerable dependencies. `get_vulnerabilities_report` lists `limi
 with at most 5 advisories without details; an exact `group:artifact` query lists all of one dependency's advisories, and
 an exact advisory id or alias returns that advisory whole.
 
+### Dependency licences
+
+The **Licence evidence** summary, category filter, and table column use local metadata without starting a scan.
+Spring reads licence declarations from the embedded CycloneDX SBOM first, then an unambiguous runtime JAR's embedded
+Maven POM or manifest, then a coordinate-matched POM alongside an ordinary unclassified JAR. Quarkus captures the same
+local evidence from resolved runtime JARs at build time. Entries retain their reported value, a normalized SPDX ID when
+unambiguous, a category, and their source; the source tooltip and keyboard-accessible disclosure explain where it was
+found. Common Eclipse, MIT, GPL, and other licence names and URLs are recognized without contacting them. The
+`GPL2 w/ CPE` label is grouped as weak copyleft; the original declaration remains visible. Permissive, weak copyleft,
+strong copyleft, network copyleft, and other/unknown are informational groupings, not legal advice or compatibility
+analysis. A dependency can count in several categories; incomplete evidence also counts as other/unknown.
+
+**Other / unknown** includes unrecognized declarations and cases where no supported local metadata was found or it
+could not be read. BootUI does not interpret raw licence text files, resolve parent POMs, download metadata, or guess
+from a filename or compound SPDX expression. An unreadable or truncated source is marked incomplete. Packaged JARs
+without embedded evidence or an SBOM can remain unknown; the adjacent POM is not proof of the JAR's contents. Licence
+evidence does not change vulnerability severity, advisor score, or Scorecard penalty.
+The REST report carries each dependency's `license.entries` and `license.incomplete`; MCP and
+`bootui vulnerabilities report` retain a bounded preview.
+
 ### Severity scoring
 
 Severity is derived from OSV's `severity[]` entries: BootUI computes `CVSS_V4` and `CVSS_V3` vectors, preferring v4 when
-both are valid, and never treats a bare number as CVSS. CVSS `0.0` is `NONE`. An advisory with neither a parseable score
-nor a `database_specific` label renders as `UNKNOWN`. A malicious-package advisory (OSV `MAL-` ID) is always `CRITICAL`:
+both are valid, records the selected vector version in `cvssVersion` (`4.0`, `3.1`, or `3.0`), and never treats a bare
+number as CVSS. CVSS `0.0` is `NONE`. An advisory with neither a parseable score nor a `database_specific` label renders
+as `UNKNOWN`. A malicious-package advisory (OSV `MAL-` ID) is always `CRITICAL`:
 removing the dependency, not upgrading it, remediates it, and both its summary and details lead with that removal
 guidance alongside a dedicated badge in the UI.
 
@@ -855,11 +892,38 @@ evidence, not guarantees of publication or compatibility; BootUI does not instal
 
 ### Dismissing a vulnerability
 
-A vulnerability can be **dismissed** like any other finding (see [Dismissing findings](#dismissing-findings)). Because it
-is scoped to one dependency, the key is `<vulnerability id>::<package name>` (for example
-`GHSA-xxxx-xxxx-xxxx::org.example:sample`). Dismissing a finding for one dependency never hides the same advisory on
-another, and a dismissal survives a patch-version bump of the still-vulnerable dependency. Dismissed vulnerabilities stay
-visible (dimmed, with a _Restore_ button) and leave the vulnerable counts. Controls are disabled when read-only.
+![BootUI vulnerability triage editor](../images/bootui-vulnerabilities-triage.webp)
+
+Choose **Triage** on an advisory to record why it should or should not count. **Not affected** requires a CycloneDX
+justification; **False positive** says the advisory does not apply; **Accepted risk** records a deliberate deferral, not
+a fix. Those three leave the active counts and score. **Confirmed** stays counted and is highlighted. **Clear triage**
+returns the finding to the active, undecided state. Triaged findings remain visible in **Findings or unassessed
+candidates**. Controls are disabled when the panel is read-only.
+
+Counts group advisories sharing OSV aliases on the same dependency. A group remains active while any of its
+advisories is active, even if another advisory in the group is triaged.
+
+The decision is scoped to `<vulnerability id>::<package name>`, for example
+`GHSA-xxxx-xxxx-xxxx::org.example:sample`. It never hides the same advisory on another package, and survives a
+patch-version bump of a still-vulnerable dependency. Existing dismissals remain **Dismissed**, with no inferred reason.
+Decisions are saved as CycloneDX VEX statements in `bootui-vex.cdx.json` in the application's working directory
+(configurable with `bootui.vulnerabilities.vex-file`), so they can be committed and reviewed. BootUI writes each
+affected artifact as a CycloneDX component with a version-less Maven PURL and references it by `bom-ref` from
+`affects.ref`; existing statements that use a direct PURL remain readable. Downstream tools still need to match
+BootUI's advisory identifiers and version-less package identity. Fields BootUI does not manage are preserved when it
+updates a statement. Clearing a statement with extra fields BootUI does not manage returns 409 and leaves the file
+unchanged. A legacy dismissal can still be cleared when the VEX file is unreadable.
+
+| BootUI decision | CycloneDX `analysis.state` | `analysis.justification` |
+|---|---|---|
+| Not affected | `not_affected` | Required: one of the CycloneDX justification values |
+| False positive | `false_positive` | None |
+| Accepted risk | `exploitable`, with `response: ["will_not_fix"]` | None |
+| Confirmed | `exploitable` | None |
+| Legacy dismissed | None | None |
+
+A `NOT_LOADED` runtime observation may suggest investigating `code_not_reachable`, but it is load evidence,
+not proof, and never selects a decision or justification.
 
 ::: details How Spring discovers dependencies
 
@@ -965,5 +1029,6 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
 - **Shaded/uber JARs are invisible.** The inventory is coordinate-based, so a library relocated inside a shaded JAR is
   not seen.
 - **No direct-vs-transitive provenance.** "Introduced through" is not tracked on either adapter.
-- **Evidence is bounded, not exhaustive.** Distinct advisory IDs can count the same CVE more than once, and a whole-scan
-  deadline is not implemented. Browser version sorting is lexical for same-package rows.
+- **Evidence is bounded, not exhaustive.** Advisory occurrences linked through OSV `aliases` are clustered once per
+  dependency for counts and scoring (without merging supply-chain `upstream` records), while unaliased advisories remain
+  distinct. Browser version sorting is lexical for same-package rows.

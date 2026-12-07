@@ -90,7 +90,11 @@ updates:
   # Trusted major tags receive compatible updates automatically; Dependabot
   # proposes new majors and new release SHAs for immutable references.
   - package-ecosystem: github-actions
-    directory: /
+    # Composite actions are listed explicitly: Dependabot scans only workflows at the root.
+    directories:
+      - /
+      - /.github/actions/maven-cache/restore
+      - /.github/actions/maven-cache/save
     schedule:
       interval: weekly
     cooldown:

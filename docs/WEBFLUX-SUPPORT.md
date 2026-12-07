@@ -55,7 +55,7 @@ Connector/J is read but unsupported. See [MySQL](features/database.md#mysql).
 | PostgreSQL           | read vital signs                      |
 | MySQL                | operational read                     |
 | Exceptions           | triage                               |
-| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Vulnerabilities/OSV |
+| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Dependencies/OSV |
 
 :::
 
@@ -111,8 +111,11 @@ exclusive: a running application is either `SERVLET` or `REACTIVE`, never both, 
 ## 5. Activation & safety on WebFlux
 
 Every safety rule mirrors the servlet adapter over a reactive binding; only request/response plumbing differs.
-Raw source trust and token admission use Reactor Netty's channel peer even with native forwarding enabled; framework
-decorators are unwrapped. A native-forwarded transport without verified raw provenance fails closed with a warning.
+Raw source trust and token admission use Reactor Netty's channel peer even with native forwarding enabled
+(`server.request.header.forwarded.strategy=web-server` on Spring Boot 4.2+, or legacy
+`server.forward-headers-strategy=native`); framework decorators are unwrapped. A native-forwarded transport without
+verified raw provenance fails closed with a warning (recommending `server.request.header.forwarded.strategy=framework`
+on Spring Boot 4.2+, or `server.forward-headers-strategy=FRAMEWORK` on earlier 4.x lines).
 Writes reject same-site browser metadata; Origin-only clients must match scheme/host/effective port, while Vite's
 same-origin metadata permits its upstream port rewrite. Heap capture also requires JSON `{"confirm":true}`.
 
@@ -190,7 +193,7 @@ were already framework-neutral in practice, not just in the engine underneath th
 | ----------------------- |
 | Scorecard, GitHub, Beans, Conditions, Configuration, Mappings[^mappings-reactive], Health, Loggers, Startup Timeline, Spring Data |
 | Database, Hibernate, Hibernate Statistics, PostgreSQL, MySQL, Flyway, Liquibase, Database Connection Pools, Cache, Dev Services |
-| Vulnerabilities, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
+| Dependencies, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
 | Profile Diff, Spring advisor[^spring-advisor-reactive], Live Memory, JVM Tuning, Metrics, Spring DevTools, Traces, AI Framework |
 | GraalVM, CRaC, Threads, Memory, Email, Kafka, RabbitMQ, JMS, Runtime Insights[^runtime-insights-reactive], Java Agent |
 | Code Inventory[^code-inventory-reactive], Code Paths[^code-paths-reactive], Side Effects[^side-effects-reactive] |
@@ -339,6 +342,10 @@ discovery reads bean *types* without creating them, so a `FactoryBean` declaring
 just to build the catalogue.
 
 :::
+
+The REST API exposure inventory reads WebFlux Actuator mappings and already-cached Springdoc models during an
+explicit scan. Supported reactive Spring Security chains are interpreted from held metadata without subscribing to
+matchers or authorization callbacks; unsupported decisions remain unknown.
 
 ::: details One REST API rule depends on the active request stack
 

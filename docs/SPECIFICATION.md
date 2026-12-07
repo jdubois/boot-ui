@@ -765,7 +765,7 @@ Data sources:
   method over its resolved instructions without debug attributes, bounded by `bootui.code-inventory.max-classes` and
   `bootui.code-inventory.scan-timeout`.
 - The previous run's method hashes, kept across DevTools restarts and Quarkus live reloads in the same JVM.
-- The application's declared dependencies from the Vulnerabilities panel's inventory.
+- The application's declared dependencies from the Dependencies advisor's inventory.
 
 Features:
 
@@ -1235,20 +1235,24 @@ Acceptance criteria:
 - Suggested options are clearly presented as recommendations, not automatic changes.
 - JVM argument disclosure is reviewed as part of release hardening.
 
-### 5.11 Vulnerabilities Panel
+### 5.11 Dependencies Advisor
 
 Purpose: answer "Which Maven dependencies can the local provider identify, and do any have known vulnerabilities?"
 
-The [Vulnerabilities checks catalogue](VULNERABILITIES-CHECKS.md) defines the supported evidence interpretation,
+The [Dependencies checks catalogue](VULNERABILITIES-CHECKS.md) defines the supported evidence interpretation,
 official sources/version caveats, full audit disposition, and deferred limitations. All nine severity-scored advisors
 (Architecture, Memory, REST API, Spring/Quarkus application, Database, Hibernate, Security, Pentesting, and
-Vulnerabilities) use the same browser-only [evidence-based scoring policy](features/advisors.md#score-eligibility).
+Dependencies) use the same browser-only [evidence-based scoring policy](features/advisors.md#score-eligibility).
 Their additive annotation-free `evidence` contract contains boolean `usable`, boolean `coverageComplete`, and an
 immutable, bounded, sanitized `limitations` list. Usability means at least one applicable check completed or a genuine
 known-severity finding was observed, before filtering or dismissal. Missing-evidence INFO notices and UNKNOWN-only
 vulnerability data cannot establish usability; genuine INFO/NONE findings can. Existing counters, status vocabulary,
 severities, and dismissal identities remain unchanged. Security scan status follows applicable coverage: unknowns
 produce `PARTIAL`; inapplicable checks alone do not make coverage incomplete or establish usability.
+
+The browser advisor is named **Dependencies** at `/#/dependencies`; `/#/vulnerabilities` redirects to it. The
+`/api/vulnerabilities` REST paths, `vulnerabilities` panel id, configuration keys, and MCP/CLI tool identifiers remain
+stable for existing integrations.
 
 Data sources:
 
@@ -1275,6 +1279,19 @@ Features:
 
 - List locally discovered Maven dependencies by group, artifact, and version, without claiming a verified runtime graph.
 - Keep the initial inventory local-only; no external vulnerability lookup runs on page load.
+- Add `license: {entries, incomplete}` to each dependency on Spring MVC, Spring WebFlux, and Quarkus. Each bounded entry
+  has `value`, nullable `spdxId`, `category` (`PERMISSIVE`, `WEAK_COPYLEFT`, `STRONG_COPYLEFT`, `NETWORK_COPYLEFT`, or
+  `OTHER_UNKNOWN`), and `source`. Spring prefers embedded CycloneDX declarations, then a uniquely matched JAR's
+  embedded POM or manifest, then a coordinate-matched local POM alongside the ordinary unclassified JAR. Quarkus captures
+  the same local evidence from resolved runtime JARs at build time. A matching POM is not proof of JAR contents.
+  Missing evidence is unknown; malformed, unreadable, mismatched, truncated, or partially merged evidence is incomplete.
+  Recognize curated licence names and URLs; group `GPL2 w/ CPE` and the GNU Classpath licence URL as weak copyleft
+  without discarding the reported exception or inventing a version-specific SPDX ID.
+  Never resolve a parent POM, contact a network service, infer an ambiguous expression, or treat a category as legal advice.
+- Show licence provenance with a tooltip and keyboard-accessible disclosure, a category filter, and nonexclusive category
+  counts, including incomplete evidence in other/unknown. Preserve the field through scans, dismissal, EPSS, and reach
+  copies. Licence data has no effect on vulnerability counts, severity, scoring, or Scorecard. MCP/CLI compact reports cap
+  the preview and disclose truncation.
 - Provide an explicit "Scan with OSV.dev" action that sends Maven package names and versions to OSV.dev.
 - Show scan status, vulnerable dependency count, advisory count, severity breakdown, advisory links, aliases, and fixed
   versions when available.
@@ -1419,13 +1436,32 @@ Features:
 - Report packages dropped by the `bootui.vulnerabilities.max-packages` bound as `scan.packagesSkipped` rather than
   letting `packagesScanned` present a truncated scan as a complete one.
 - Support disabling OSV scans with `bootui.vulnerabilities.osv-enabled=false`.
-- Allow dismissing/restoring an individual vulnerability finding for a specific dependency, excluding it from the
-  vulnerable count and severity rollups until restored, consistent with the dismiss/restore workflow shared by every
-  other advisor. Recompute dependency ordering from active severity after every dismissal change, and disable the
-  Vulnerabilities panel's dismissal controls under panel read-only policy.
-- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count advisory
-  occurrences per dependency, not unique CVEs; alias-cluster merging is deferred. REST, MCP, and CLI use the same
-  interpretation and unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
+- Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`, `FALSE_POSITIVE`, and
+  `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted. Clear returns a finding
+  to the active undecided state. Recompute dependency ordering from active severity; keep triaged findings visible
+  under the findings filter, and disable triage mutations when the panel is read-only.
+- Each advisory's additive `triage` is `null` or `{state, vexState, justification}`. The VEX projections are
+  `NOT_AFFECTED` → `not_affected` (with a required CycloneDX justification), `FALSE_POSITIVE` → `false_positive`,
+  `ACCEPTED_RISK` → `exploitable` with the `will_not_fix` response, and `CONFIRMED` → `exploitable` without it;
+  `DISMISSED` identifies an existing legacy dismissal without a VEX projection. Do not infer a decision from runtime
+  reach. When `NOT_LOADED`, the editor may suggest investigating `code_not_reachable`, without selecting it.
+- Store decisions as CycloneDX 1.6 VEX statements in `bootui.vulnerabilities.vex-file` (default
+  `bootui-vex.cdx.json`, relative to the working directory). A managed statement has the advisory `id` and one
+  `affects` entry referencing a CycloneDX component by `bom-ref`; the component carries a version-less
+  `pkg:maven/<group>/<artifact>` purl. Updates change the analysis state, justification, and `will_not_fix` response,
+  preserve other fields while updating, ensure the reference resolves, increment `version`, and write atomically.
+  Clearing removes a statement only when it contains no extra fields BootUI does not manage; otherwise it answers 409
+  and leaves the file unchanged. Unmappable or duplicate statements apply nothing and their edits answer 409; files
+  over 4 MiB are unreadable and never rewritten. BootUI refuses to add a new decision at 1,000 managed statements but
+  continues to read or update existing decisions. Legacy dismissals can be cleared even when the VEX file is
+  unreadable. The file can be committed and reviewed; downstream interoperability depends on matching BootUI's
+  version-less Maven PURLs and advisory identifiers. No free-text notes are accepted or stored.
+- `POST {api}/vulnerabilities/triage` takes `{key, state, justification}` and `DELETE {api}/vulnerabilities/triage`
+  takes `{key}`; successful mutations answer 204. A VEX decision replaces a legacy dismissal key for the same finding.
+- Preserve DTO fields and `advisoryId::packageName` dismissal keys, independent of installed version. Count active
+  alias clusters per dependency using raw OSV aliases, excluding `upstream` and `related`. A cluster remains active
+  while any member is active and uses its highest active severity. REST, MCP, and CLI use the same interpretation and
+  unchanged names/arguments. Shared local-only/Host/cross-site-write/read-only policy is unchanged.
 - Normalize each advisory to the classes or methods it names (`advisorySymbols`, Java binary names, at most 20) with
   their provenance (`advisorySymbolSource`): `OSV` from the matching `affected[]` entries' `ecosystem_specific` or
   `database_specific` `imports[].symbols`, `affected_functions`, or `symbols`; else `ADVISORY_TEXT` from fully qualified
@@ -1579,7 +1615,7 @@ Features:
   disabled under panel read-only policy. Refresh after dismissal with a cached read, never another scan.
 - Preserve scan time/status, check counts, coverage, and evidence when applying dismissals. Equivalent Security and
   Pentesting findings remain independently dismissible; accepting a finding does not imply a completed or passing check.
-- Hand off dependency vulnerability coverage to the Vulnerabilities panel.
+- Hand off dependency vulnerability coverage to the Dependencies advisor.
 - Clearly mark injection payloads and endpoint access-control probing as skipped.
 
 Acceptance criteria:
@@ -2727,9 +2763,10 @@ Features:
   databases report the same product name; Tibero, OceanBase, EDB Postgres Advanced Server, and H2's Oracle
   compatibility mode are never classified as Oracle. Catalog-query failures do not fail the generic scan.
 - Judge the JDBC driver settings (ten `DB-DRIVER-*` rules: batching rewrite, `autoReconnect`, prepared-statement caches,
-  savepoints, diagnostic settings, socket timeout and application name), check connection-pool timeouts and compare the
-  connection pool with the server's limits (four `DB-POOL-*` rules) and flag server settings that remove a safety net or
-  the data the PostgreSQL and MySQL panels need (six `DB-SERVER-*` rules). These rules never run on missing evidence:
+  savepoints, diagnostic settings, socket timeout and application name), check connection-pool timeouts, validation, and
+  compare the connection pool with the server's limits (six `DB-POOL-*` rules), and flag server settings or EOL major
+  versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven `DB-SERVER-*` rules). These
+  rules never run on missing evidence:
   they are `SKIPPED` with a reason, and the Database Connection Pools, PostgreSQL and MySQL panels stay neutral, since
   the verdict belongs to the scored advisor.
 - When a Hibernate metamodel is available, compare only entities with explicit `@Table(name = ...)` (and
@@ -3439,6 +3476,25 @@ Normal nonempty `permitAll` chains are not SEC-AUTHZ-006 targets. The new ID doe
 or reuse retired SEC-CONFIG-004. WebFlux and Quarkus retain their own catalogues; no DTO, generic scoring, strict CI
 eligibility, or whole-sample completeness contract changes.
 
+#### REST API exposure inventory
+
+The REST API advisor report includes `exposure: {status, source, message, undocumentedCount,
+unauthenticatedMutationCount, unclassifiedRoutes, truncated, endpoints}`. Each endpoint contains `method`, masked
+`path`, `documentation` (`DOCUMENTED`, `UNDOCUMENTED`, `UNAVAILABLE`, or `UNKNOWN`), `authentication` (`PUBLIC`,
+`RESTRICTED`, or `UNKNOWN`), and the independent booleans `undocumented` and `unauthenticatedMutation`. The counts
+cover retained endpoints, not uninspected routes, and do not enter advisor severity or score. Before a scan, status is
+`NOT_SCANNED`; unavailable route evidence is `UNAVAILABLE`, and incomplete evidence is `PARTIAL`.
+
+Only an explicit REST API scan captures the bounded inventory. Spring uses Actuator runtime mappings (`LIVE`), while
+Quarkus uses build-time JAX-RS declarations (`DECLARED`) and always reports their live-route limitation. Framework
+and BootUI handlers are excluded; unknown ownership is counted, with at most 10,000 route rows inspected and 1,000
+retained. In-process Springdoc and SmallRye documents are read only when already cached or materialized: absent models
+are unavailable, and incomplete models cannot prove a missing operation undocumented. Supported ordered security
+metadata can identify an apparently public or restricted operation; custom callbacks, request-dependent decisions and
+unresolved policy remain unknown. No self-request, OpenAPI generation, or authorization callback is made. The cached
+report is shared by REST, MCP `get_rest_api_report`, and CLI `bootui rest-api report`; panel and read-only policy
+remain unchanged.
+
 #### Advisor violation pages
 
 The seven compact rule advisors (`architecture`, `hibernate`, `spring`, `rest-api`, `memory`, `security`,
@@ -3493,7 +3549,7 @@ The same contract is exposed by the seven `get_*_rule_violations` MCP tools with
 optional `offset`/`limit`; CLI paths are `<advisor> violations <ruleId> --scan-id ... --offset ... --limit ...`, using
 `db` for Database Advisor. Transport result/response-byte budgets still apply. See
 [advisor retrieval](features/advisors.md#rest-mcp-and-cli-retrieval) for exact names and REST/MCP/CLI examples.
-GraalVM/CRaC, Pentesting, and Vulnerabilities retain their separate models.
+GraalVM/CRaC, Pentesting, and Dependencies retain their separate models.
 
 Initial endpoints:
 
@@ -3536,6 +3592,7 @@ Initial endpoints:
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
+| `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                    |
 | `/bootui/api/devtools`                       | GET    | Spring Boot DevTools status                                                            |
 | `/bootui/api/devtools/livereload`            | POST   | Trigger a DevTools LiveReload notification when available                              |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |
@@ -3757,6 +3814,7 @@ Initial properties:
 | `bootui.vulnerabilities.max-advisories`         | `200`                                   | Maximum advisory detail documents fetched after a query.                                          |
 | `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
+| `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory.     |
 | `bootui.github.api-enabled`                  | `true`                                  | Allow GitHub panel refresh calls to GitHub APIs.                                                  |
 | `bootui.github.request-timeout`              | `5s`                                    | Timeout for each GitHub API request and local `gh auth token` lookup.                             |
 | `bootui.github.max-pull-requests`            | `10`                                    | Maximum open pull requests returned in one GitHub refresh.                                        |
@@ -4177,7 +4235,7 @@ collapsible:
   - Memory.
   - Security.
   - Pentesting.
-  - Vulnerabilities.
+  - Dependencies.
 - Runtime:
   - Health.
   - HTTP Sessions.

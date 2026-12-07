@@ -88,6 +88,7 @@ import io.github.jdubois.bootui.engine.quarkusapp.QuarkusAppScanner;
 import io.github.jdubois.bootui.engine.quarkussecurity.QuarkusSecurityScanner;
 import io.github.jdubois.bootui.engine.rabbit.RabbitActivityRecorder;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
+import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
 import io.github.jdubois.bootui.engine.restapi.RestApiScanner;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.retention.TieredCaptureBuffer;
@@ -106,6 +107,7 @@ import io.github.jdubois.bootui.engine.telemetry.SpanEnricher;
 import io.github.jdubois.bootui.engine.threads.ThreadAnalysisService;
 import io.github.jdubois.bootui.engine.threads.ThreadCaptureSettings;
 import io.github.jdubois.bootui.engine.threads.ThreadDumpService;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
 import io.github.jdubois.bootui.engine.web.HttpExchangeBuffer;
 import io.github.jdubois.bootui.engine.web.HttpProbeService;
 import io.github.jdubois.bootui.engine.web.RequestSlowThreshold;
@@ -1321,10 +1323,22 @@ public class BootUiEngineProducer {
      */
     @Produces
     @Singleton
-    public RestApiScanner restApiScanner(QuarkusBasePackageProvider basePackages, Config config) {
+    public RestApiScanner restApiScanner(
+            QuarkusBasePackageProvider basePackages,
+            Config config,
+            Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider> mappings) {
         RestApiScanner scanner =
                 RestApiScanner.usingClasspath(basePackages::basePackages, () -> MP_OPENAPI_PRESENT, Clock.systemUTC());
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
+        scanner.setActionVocabulary(() -> RestApiActionVocabulary.of(
+                config.getOptionalValues("bootui.rest-api.naming.extra-action-words", String.class)
+                        .orElse(List.of()),
+                config.getOptionalValues("bootui.rest-api.naming.ignored-words", String.class)
+                        .orElse(List.of())));
+        scanner.setExposureService(new io.github.jdubois.bootui.engine.restapi.RestApiExposureService(
+                () -> mappings.isResolvable() ? mappings.get() : null,
+                new io.github.jdubois.bootui.quarkus4.restapi.QuarkusApiExposureProvider(config),
+                "DECLARED"));
         return scanner;
     }
 
@@ -1459,7 +1473,10 @@ public class BootUiEngineProducer {
                 ? Paths.get(overridesFile).getParent()
                 : null;
         String dir = (parent != null) ? parent.toString() : ".bootui";
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"));
+        String vexFile = config.getOptionalValue("bootui.vulnerabilities.vex-file", String.class)
+                .filter(value -> !value.isBlank())
+                .orElse(CycloneDxVexFile.DEFAULT_FILE);
+        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile));
     }
 
     /**

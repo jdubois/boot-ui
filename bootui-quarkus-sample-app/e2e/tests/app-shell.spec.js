@@ -51,7 +51,7 @@ const PANEL_HEADINGS = {
   'security-logs': /Security Logs/,
   security: /^Security/,
   pentesting: /^Pentesting/,
-  vulnerabilities: /^Vulnerabilities/,
+  vulnerabilities: /^Dependencies/,
   scheduled: /Scheduled Tasks/,
   'fault-tolerance': /^Fault Tolerance/,
   cache: /^Cache$/,
@@ -177,7 +177,7 @@ test.describe('BootUI app shell (Quarkus)', () => {
       'Memory',
       'Security',
       'Pentesting',
-      'Vulnerabilities'
+      'Dependencies'
     ])
   })
 

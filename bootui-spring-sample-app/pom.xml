@@ -199,6 +199,13 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Test the optional in-process Springdoc integration without adding it to the sample runtime. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+            <version>3.2.1</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
             <artifactId>bootui-conformance</artifactId>
@@ -482,6 +489,15 @@
         -->
         <profile>
             <id>native</id>
+            <dependencies>
+                <!-- GraalVM cannot compile Lettuce's Jackson 2 ServiceLoader provider unless it links.
+                     Remove this when https://github.com/oracle/graal/issues/14717 is fixed. -->
+                <dependency>
+                    <groupId>com.fasterxml.jackson.core</groupId>
+                    <artifactId>jackson-databind</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
             <build>
                 <plugins>
                     <plugin>

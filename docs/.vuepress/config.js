@@ -3,7 +3,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {viteBundler} from '@vuepress/bundler-vite'
 import {slimsearchPlugin} from '@vuepress/plugin-slimsearch'
-import {themeClassic} from '@vuepress/theme-classic'
+import {classicTheme} from '@vuepress/theme-classic'
 import {defineUserConfig} from 'vuepress'
 import {inferRoutePath} from 'vuepress/shared'
 import {toDocLink, toRepositoryLink} from './doc-links.js'
@@ -36,14 +36,12 @@ export default defineUserConfig({
       }
     ]
   ],
-  // @vuepress/plugin-slimsearch moved its client code into @vuepress/search-helper, which ships CSS
-  // imports. The bundler only adds registered plugins to ssr.noExternal, and that helper is a plain
-  // dependency rather than a plugin, so SSR would leave it external and Node would fail loading its
-  // raw .css during page rendering. Inline it so Vite handles the stylesheet.
+  // These helpers are plain dependencies rather than registered plugins, so inline them for SSR:
+  // Vite must handle their CSS and resolve VuePress's generated client aliases.
   bundler: viteBundler({
     viteOptions: {
       ssr: {
-        noExternal: ['@vuepress/search-helper']
+        noExternal: ['@vuepress/search-helper', '@vuepress/theme-helper']
       }
     }
   }),
@@ -70,7 +68,7 @@ export default defineUserConfig({
       ]
     })
   ],
-  theme: themeClassic({
+  theme: classicTheme({
     hostname: 'https://www.julien-dubois.com',
     themePlugins: {
       // Passive hash updates trigger VuePress's scroll restoration, snapping the article back

@@ -105,6 +105,21 @@ class BootUiPropertiesTests {
     }
 
     @Test
+    void restApiNamingWordsBindNormalizedAndRejectInvalidWordsImmediately() {
+        BootUiProperties.RestApi.Naming naming = bind(new MockEnvironment()
+                        .withProperty("bootui.rest-api.naming.extra-action-words", "Approve, force")
+                        .withProperty("bootui.rest-api.naming.ignored-words", "refund"))
+                .getRestApi()
+                .getNaming();
+
+        assertThat(naming.vocabulary().extraActionWords()).containsExactlyInAnyOrder("approve", "force");
+        assertThat(naming.vocabulary().ignoredWords()).containsExactly("refund");
+        assertThatThrownBy(() ->
+                        bind(new MockEnvironment().withProperty("bootui.rest-api.naming.ignored-words", "not a word")))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
     void durableJournalActivityPersistencePropertiesBindTogether() {
         BootUiProperties properties = bind(new MockEnvironment()
                 .withProperty("bootui.activity.persistence.namespace-id", "team-local")

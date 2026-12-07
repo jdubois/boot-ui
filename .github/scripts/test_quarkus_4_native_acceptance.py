@@ -342,15 +342,25 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_held_osv_request_observes_actual_peer_cancellation_without_timing_out(self):
         with HARNESS.LoopbackOsvFixture(self.workspace) as fixture:
             fixture.hold_batch = True
-            connection = HARNESS.http.client.HTTPConnection("127.0.0.1", fixture.server.server_port, timeout=5)
-            connection.request("POST", "/v1/querybatch", json.dumps({"queries": []}))
-            HARNESS.wait_until("owned OSV hold", lambda: fixture.requests and fixture.requests[0].get("held"), 5)
-            connection.sock.shutdown(HARNESS.socket.SHUT_RDWR)
-            connection.close()
-            HARNESS.wait_until("actual OSV peer cancellation",
-                               lambda: json.loads((self.workspace / "state.json").read_text())["batches"][0]
-                                       ["disconnected"], 2)
-            observed = json.loads((self.workspace / "state.json").read_text())["batches"][0]
+            publications = []
+            observe = fixture.observe
+
+            def record_publication(*args, **kwargs):
+                observe(*args, **kwargs)
+                publications.append(json.loads((self.workspace / "state.json").read_text()))
+
+            with patch.object(fixture, "observe", side_effect=record_publication):
+                connection = HARNESS.http.client.HTTPConnection("127.0.0.1", fixture.server.server_port, timeout=5)
+                connection.request("POST", "/v1/querybatch", json.dumps({"queries": []}))
+                HARNESS.wait_until("owned OSV hold", lambda: fixture.requests and fixture.requests[0].get("held"), 5)
+                connection.sock.shutdown(HARNESS.socket.SHUT_RDWR)
+                connection.close()
+                HARNESS.wait_until("actual OSV peer cancellation",
+                                   lambda: json.loads((self.workspace / "state.json").read_text())["batches"][0]
+                                           ["disconnected"], 2)
+                observed = json.loads((self.workspace / "state.json").read_text())["batches"][0]
+            self.assertTrue(publications)
+            self.assertTrue(all(batch["held"] for state in publications for batch in state["batches"]))
             self.assertTrue(observed["disconnected"])
             self.assertFalse(observed["holdTimedOut"])
             self.assertFalse(observed["responded"])

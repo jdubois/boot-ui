@@ -8,9 +8,12 @@ import {registerJvmSizingInputTests} from '../scenarios/jvm-sizing-inputs.js'
 import {registerGitHubRefreshTests} from '../scenarios/github-refresh.js'
 import {registerMemoryHistogramTests} from '../scenarios/memory-histogram.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
+import {registerVulnerabilityTriageTests} from '../scenarios/vulnerability-triage.js'
+import {registerVulnerabilityLicenseTests} from '../scenarios/vulnerability-licenses.js'
 import {registerHomeGuideTests} from '../scenarios/home-guide.js'
 import {registerFeedbackPopoverTests} from '../scenarios/feedback-popover.js'
 import {registerArchivedRouteBreakdownTest} from '../scenarios/archived-route-breakdown.js'
+import {registerApiExposureTest} from '../scenarios/api-exposure.js'
 
 registerThreadAnalysisTests(test, expect, acceptConfirm)
 registerActionPolicyTests(test, expect)
@@ -19,9 +22,12 @@ registerJvmSizingInputTests(test, expect)
 registerGitHubRefreshTests(test, expect)
 registerMemoryHistogramTests(test, expect)
 registerVulnerabilityCandidateTests(test, expect)
+registerVulnerabilityTriageTests(test, expect)
+registerVulnerabilityLicenseTests(test, expect)
 registerHomeGuideTests(test, expect)
 registerFeedbackPopoverTests(test, expect)
 registerArchivedRouteBreakdownTest(test, expect)
+registerApiExposureTest(test, expect)
 
 async function expandAllSidebarGroups(page) {
   const toggles = page.locator('aside .bootui-nav-group__toggle')
@@ -455,14 +461,14 @@ test.describe('BootUI on Spring WebFlux', () => {
     )
     await page.getByRole('button', {name: 'Run security checks'}).click()
     const report = await (await scanResponse).json()
-    expect(report.rulesEvaluated).toBe(33)
+    expect(report.rulesEvaluated).toBe(40)
     expect(report.results.map((result) => result.id)).not.toContain('SEC-STATIC-001')
     expect(report.results.map((result) => result.id)).not.toContain('SEC-WS-001')
     expect(report.evidence.limitations.join(' ')).toContain('WebSocket origin policy coverage is incomplete')
     await expect(
       page.locator('.advisor-summary__metric--status').getByText('Results available', {exact: true})
     ).toBeVisible({timeout: 15_000})
-    await expect(page.getByText('Rules evaluated').locator('..')).toContainText('33')
+    await expect(page.getByText('Rules evaluated').locator('..')).toContainText('40')
   })
 
   test('REST Client records WebClient calls, streams updates, and protects actions with CSRF', async ({

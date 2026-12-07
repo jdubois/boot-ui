@@ -110,6 +110,12 @@ import java.util.List;
  *     {@code quarkus.management.auth.enabled} is {@code false}
  * @param formSessionEncryptionKeyShort whether {@code quarkus.http.auth.session.encryption-key} is shorter than 16
  *     characters while form authentication is enabled
+ * @param formCookieSameSiteLax whether the form-auth cookie's {@code cookie-same-site} was weakened to {@code lax}
+ * @param tlsTrustAllDeclarations value-free labels of default or named TLS registry buckets setting
+ *     {@code trust-all=true}, noting when a named bucket is not referenced by static {@code tls-configuration-name}
+ *     properties
+ * @param oidcMissingTokenEncryptionSecrets value-free labels of active web-app/hybrid OIDC tenants without a shared
+ *     symmetric client secret or explicit {@code token-state-manager.encryption-secret}
  * @param evidence internal completeness and direct endpoint declarations, not part of the public report DTO
  */
 public record QuarkusSecuritySnapshot(
@@ -188,7 +194,14 @@ public record QuarkusSecuritySnapshot(
         List<String> invalidProdPermissionPaths,
         List<String> ignoredManagementAuthPolicies,
         boolean formSessionEncryptionKeyShort,
+        boolean formCookieSameSiteLax,
+        List<String> tlsTrustAllDeclarations,
+        List<String> oidcMissingTokenEncryptionSecrets,
         QuarkusSecurityEvidence evidence) {
+
+    public static final String UNREFERENCED_TLS_BUCKET_SUFFIX =
+            " (not referenced by static HTTP/OIDC/REST-client tls-configuration-name;"
+                    + " may still be selected programmatically via TlsConfigurationRegistry)";
 
     public QuarkusSecuritySnapshot {
         evidence = evidence == null ? QuarkusSecurityEvidence.LEGACY : evidence;
@@ -208,6 +221,172 @@ public record QuarkusSecuritySnapshot(
                 invalidProdPermissionPaths == null ? List.of() : List.copyOf(invalidProdPermissionPaths);
         ignoredManagementAuthPolicies =
                 ignoredManagementAuthPolicies == null ? List.of() : List.copyOf(ignoredManagementAuthPolicies);
+        tlsTrustAllDeclarations = tlsTrustAllDeclarations == null ? List.of() : List.copyOf(tlsTrustAllDeclarations);
+        oidcMissingTokenEncryptionSecrets =
+                oidcMissingTokenEncryptionSecrets == null ? List.of() : List.copyOf(oidcMissingTokenEncryptionSecrets);
+    }
+
+    public static boolean isUnreferencedTlsBucketSample(String sample) {
+        return sample != null && sample.endsWith(UNREFERENCED_TLS_BUCKET_SUFFIX);
+    }
+
+    public QuarkusSecuritySnapshot(
+            boolean oidcConfigured,
+            boolean jwtConfigured,
+            boolean basicAuth,
+            boolean formAuth,
+            boolean mtls,
+            String insecureRequests,
+            boolean sslConfigured,
+            boolean corsEnabled,
+            String corsOrigins,
+            boolean corsCredentials,
+            boolean hstsHeader,
+            boolean cspHeader,
+            boolean oidcTlsVerificationNone,
+            boolean swaggerUiAlwaysInclude,
+            boolean openApiAlwaysInclude,
+            boolean csrfPresent,
+            List<QuarkusSecurityPermission> permissions,
+            int rolesAllowedCount,
+            int permitAllCount,
+            int denyAllCount,
+            int authenticatedCount,
+            int endpointCount,
+            int securedEndpointCount,
+            List<String> suspectedSecretKeys,
+            boolean behindProxy,
+            boolean jwtIssuerConfigured,
+            boolean proactiveAuthDisabled,
+            boolean oidcAudienceConfigured,
+            String oidcApplicationType,
+            boolean oidcCookieForceSecure,
+            boolean tlsTrustAll,
+            String corsMethods,
+            String corsHeaders,
+            String hstsHeaderValue,
+            String cspHeaderValue,
+            boolean xFrameOptionsHeader,
+            boolean xContentTypeOptionsHeader,
+            boolean denyUnannotatedEndpoints,
+            boolean managementEnabled,
+            boolean managementHostNonLoopback,
+            boolean managementHostUnpinnedForProd,
+            boolean jwtAlgorithmUnpinnedForRemoteJwks,
+            boolean jdbcClearPasswordMapperEnabled,
+            boolean embeddedUsersEnabled,
+            boolean jwtAudiencesConfigured,
+            boolean jwtInlinePublicKey,
+            boolean referrerPolicyHeader,
+            boolean permissionsPolicyHeader,
+            String nonApplicationRootPath,
+            boolean grpcReflectionEnabledInProd,
+            boolean graphqlPresent,
+            boolean graphqlIntrospectionEnabled,
+            boolean graphqlUiAlwaysInclude,
+            List<String> insecureMessagingChannels,
+            boolean formCookieHttpOnly,
+            boolean formCookieSameSiteNone,
+            boolean formSessionTimeoutExcessive,
+            boolean oidcHasClientSecret,
+            boolean oidcPkceRequired,
+            boolean healthUiAlwaysInclude,
+            boolean insecureIdentityProviderUrl,
+            boolean oidcIssuerAny,
+            boolean oidcServiceTokenConsumer,
+            boolean embeddedUsersPlainText,
+            List<String> tlsHostnameVerificationDisabled,
+            boolean nonApplicationRootPathMerged,
+            int quarkusAuthorizationAnnotationCount,
+            boolean defaultRolesAllowed,
+            List<String> legacyTlsProtocols,
+            boolean oidcTokenEncryptionDisabled,
+            boolean forwardedHeadersTrustAnyProxy,
+            List<String> insecureOidcClientEndpoints,
+            List<String> invalidProdPermissionPaths,
+            List<String> ignoredManagementAuthPolicies,
+            boolean formSessionEncryptionKeyShort,
+            QuarkusSecurityEvidence evidence) {
+        this(
+                oidcConfigured,
+                jwtConfigured,
+                basicAuth,
+                formAuth,
+                mtls,
+                insecureRequests,
+                sslConfigured,
+                corsEnabled,
+                corsOrigins,
+                corsCredentials,
+                hstsHeader,
+                cspHeader,
+                oidcTlsVerificationNone,
+                swaggerUiAlwaysInclude,
+                openApiAlwaysInclude,
+                csrfPresent,
+                permissions,
+                rolesAllowedCount,
+                permitAllCount,
+                denyAllCount,
+                authenticatedCount,
+                endpointCount,
+                securedEndpointCount,
+                suspectedSecretKeys,
+                behindProxy,
+                jwtIssuerConfigured,
+                proactiveAuthDisabled,
+                oidcAudienceConfigured,
+                oidcApplicationType,
+                oidcCookieForceSecure,
+                tlsTrustAll,
+                corsMethods,
+                corsHeaders,
+                hstsHeaderValue,
+                cspHeaderValue,
+                xFrameOptionsHeader,
+                xContentTypeOptionsHeader,
+                denyUnannotatedEndpoints,
+                managementEnabled,
+                managementHostNonLoopback,
+                managementHostUnpinnedForProd,
+                jwtAlgorithmUnpinnedForRemoteJwks,
+                jdbcClearPasswordMapperEnabled,
+                embeddedUsersEnabled,
+                jwtAudiencesConfigured,
+                jwtInlinePublicKey,
+                referrerPolicyHeader,
+                permissionsPolicyHeader,
+                nonApplicationRootPath,
+                grpcReflectionEnabledInProd,
+                graphqlPresent,
+                graphqlIntrospectionEnabled,
+                graphqlUiAlwaysInclude,
+                insecureMessagingChannels,
+                formCookieHttpOnly,
+                formCookieSameSiteNone,
+                formSessionTimeoutExcessive,
+                oidcHasClientSecret,
+                oidcPkceRequired,
+                healthUiAlwaysInclude,
+                insecureIdentityProviderUrl,
+                oidcIssuerAny,
+                oidcServiceTokenConsumer,
+                embeddedUsersPlainText,
+                tlsHostnameVerificationDisabled,
+                nonApplicationRootPathMerged,
+                quarkusAuthorizationAnnotationCount,
+                defaultRolesAllowed,
+                legacyTlsProtocols,
+                oidcTokenEncryptionDisabled,
+                forwardedHeadersTrustAnyProxy,
+                insecureOidcClientEndpoints,
+                invalidProdPermissionPaths,
+                ignoredManagementAuthPolicies,
+                formSessionEncryptionKeyShort,
+                false,
+                List.of(),
+                List.of(),
+                evidence);
     }
 
     public QuarkusSecuritySnapshot(

@@ -18,6 +18,8 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyCoverageDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicenseDto;
+import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
@@ -39,10 +41,28 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * MVC wiring tests for {@link VulnerabilitiesController}. The scan/parsing logic lives in
  * {@code OsvVulnerabilityScannerTests}; here we only assert routing/caching and that both routes feed the
- * shared {@link DismissedRulesStore} through {@link DependencyReports#applyDismissals} before serialization,
+ * shared {@link DismissedRulesStore} through {@link DependencyReports#applyTriage} before serialization,
  * mirroring {@code ArchitectureControllerTests}.
  */
 class VulnerabilitiesControllerTests {
+
+    @Test
+    void licenceEvidenceSerializesIdenticallyAcrossJacksonVersionsAndReadsLegacyRows() throws Exception {
+        DependencyDto dependency = dependency("org.example", "sample", "1.0.0")
+                .withLicense(new DependencyLicensesDto(
+                        List.of(new DependencyLicenseDto("MIT", "MIT", "PERMISSIVE", "Maven POM")), true));
+        var jackson2 = new com.fasterxml.jackson.databind.ObjectMapper();
+        var jackson3 = tools.jackson.databind.json.JsonMapper.builder().build();
+
+        byte[] json = jackson2.writeValueAsBytes(dependency);
+        assertThat(jackson3.writeValueAsBytes(dependency)).isEqualTo(json);
+        String current = new String(json, java.nio.charset.StandardCharsets.UTF_8);
+        String legacy = current.substring(0, current.lastIndexOf(",\"license\":")) + "}";
+        assertThat(jackson2.readValue(legacy, DependencyDto.class).license())
+                .isEqualTo(DependencyLicensesDto.unknown());
+        assertThat(jackson3.readValue(legacy, DependencyDto.class).license())
+                .isEqualTo(DependencyLicensesDto.unknown());
+    }
 
     private static DependencyDto dependency(String groupId, String artifactId, String version) {
         String packageName = groupId + ":" + artifactId;
@@ -77,7 +97,8 @@ class VulnerabilitiesControllerTests {
 
     private static DismissedRulesStore emptyDismissedRulesStore() {
         DismissedRulesStore store = mock(DismissedRulesStore.class);
-        when(store.load()).thenReturn(Set.of());
+        when(store.vulnerabilitySnapshot())
+                .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(), Map.of()));
         return store;
     }
 
@@ -303,7 +324,8 @@ class VulnerabilitiesControllerTests {
     void dependenciesAppliesDismissalsFromTheStoreToTheCachedReport() throws Exception {
         DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
         String key = DependencyReports.dismissalKey("GHSA-DISMISSED", "org.example:sample");
-        when(dismissedRules.load()).thenReturn(Set.of(key));
+        when(dismissedRules.vulnerabilitySnapshot())
+                .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(key), Map.of()));
         DependencyDto vulnerable = vulnerableDependency("org.example", "sample", "1.0.0", "GHSA-DISMISSED", "CRITICAL");
         VulnerabilitiesController controller = new VulnerabilitiesController(
                 new BootUiProperties(),
@@ -320,14 +342,15 @@ class VulnerabilitiesControllerTests {
                         .value(true))
                 .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(0))
                 .andExpect(jsonPath("$.vulnerable").value(0));
-        verify(dismissedRules, atLeastOnce()).load();
+        verify(dismissedRules, atLeastOnce()).vulnerabilitySnapshot();
     }
 
     @Test
     void scanAppliesDismissalsFromTheStoreToTheFreshReport() throws Exception {
         DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
         String key = DependencyReports.dismissalKey("GHSA-DISMISSED", "org.example:sample");
-        when(dismissedRules.load()).thenReturn(Set.of(key));
+        when(dismissedRules.vulnerabilitySnapshot())
+                .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of(key), Map.of()));
         DependencyDto vulnerable = vulnerableDependency("org.example", "sample", "1.0.0", "GHSA-DISMISSED", "HIGH");
         VulnerabilitiesController controller = new VulnerabilitiesController(
                 new BootUiProperties(),
@@ -341,5 +364,82 @@ class VulnerabilitiesControllerTests {
                 .andExpect(jsonPath("$.dependencies[0].vulnerabilities[0].dismissed")
                         .value(true))
                 .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(0));
+    }
+
+    @Test
+    void preservesRawAliasClusteringWithoutMergingUpstreamAcrossCachedDismissalRefreshes() throws Exception {
+        com.sun.net.httpserver.HttpServer osv =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            osv.createContext("/v1/querybatch", exchange -> {
+                byte[] body = """
+                        {"results":[{"vulns":[{"id":"GHSA-1"},{"id":"CVE-2026-1111"},{"id":"BIT-CHILD"}]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.createContext("/v1/vulns/GHSA-1", exchange -> {
+                byte[] body = """
+                        {"id":"GHSA-1","aliases":["CVE-2026-1111"],"database_specific":{"severity":"MEDIUM"},
+                         "affected":[{"package":{"ecosystem":"Maven","name":"org.example:sample"},"versions":["1.0.0"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.createContext("/v1/vulns/CVE-2026-1111", exchange -> {
+                byte[] body = """
+                        {"id":"CVE-2026-1111","aliases":["GHSA-1"],"database_specific":{"severity":"HIGH"},
+                         "affected":[{"package":{"ecosystem":"Maven","name":"org.example:sample"},"versions":["1.0.0"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.createContext("/v1/vulns/BIT-CHILD", exchange -> {
+                byte[] body = """
+                        {"id":"BIT-CHILD","upstream":["CVE-2026-1111"],"database_specific":{"severity":"CRITICAL"},
+                         "affected":[{"package":{"ecosystem":"Maven","name":"org.example:sample"},"versions":["1.0.0"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            osv.start();
+
+            String baseUri = "http://127.0.0.1:" + osv.getAddress().getPort();
+            BootUiProperties properties = new BootUiProperties();
+            properties.getVulnerabilities().setOsvBaseUri(baseUri);
+            properties.getVulnerabilities().setEpssEnabled(false);
+
+            DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
+            when(dismissedRules.vulnerabilitySnapshot())
+                    .thenReturn(new DismissedRulesStore.VulnerabilitySnapshot(Set.of("OTHER-RULE"), Map.of()));
+
+            VulnerabilitiesController controller = new VulnerabilitiesController(
+                    properties,
+                    () -> List.of(dependency("org.example", "sample", "1.0.0")),
+                    new OsvVulnerabilityScanner(properties.getVulnerabilities()),
+                    dismissedRules);
+            MockMvc mvc = standaloneSetup(controller).build();
+
+            mvc.perform(post("/bootui/api/vulnerabilities/scan"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.scan.vulnerabilitiesFound").value(2))
+                    .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(2));
+
+            // Cached GET with non-empty dismissedRules must still keep BIT-CHILD (upstream) separate from GHSA-1/CVE!
+            mvc.perform(get("/bootui/api/vulnerabilities"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.scan.vulnerabilitiesFound").value(2))
+                    .andExpect(jsonPath("$.dependencies[0].vulnerabilityCount").value(2));
+        } finally {
+            osv.stop(0);
+        }
     }
 }

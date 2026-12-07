@@ -71,9 +71,9 @@
         <maven.compiler.target>${java.version}</maven.compiler.target>
         <maven.compiler.release>${java.version}</maven.compiler.release>
         <spring-boot.version>4.2.0</spring-boot.version>
-        <!-- Latest Quarkus LTS, shared by the extension, integration tests, and sample app. -->
-        <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
-        <!-- Independent Quarkus 4 line; 4.0 is non-LTS and requires its Java 21 adapter subtree. -->
+        <!-- Latest micro of the newest Quarkus 3 LTS, shared by the extension, integration tests, and sample app. -->
+        <quarkus.platform.version>3.40.2</quarkus.platform.version>
+        <!-- Latest Quarkus 4 release until a 4.x LTS exists, then latest micro of the newest 4.x LTS; Java 21. -->
         <quarkus4.platform.version>4.0.1</quarkus4.platform.version>
         <!-- Neither Resilience4j nor Spring Retry is managed by the Spring Boot 4.2 BOM, so both are
              pinned here and shared by the optional autoconfigure dependencies and the sample apps. -->
@@ -93,7 +93,7 @@
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <flatten-maven-plugin.version>1.10.0</flatten-maven-plugin.version>
         <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
-        <native-build-tools-plugin.version>1.1.19</native-build-tools-plugin.version>
+        <native-build-tools-plugin.version>1.1.20</native-build-tools-plugin.version>
         <picocli.version>4.7.7</picocli.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Test-scope only: compiles the engine's Kotlin advisor fixtures. No BootUI module ships Kotlin.

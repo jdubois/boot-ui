@@ -772,7 +772,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
         vulnerabilities: []
       })
       await page.route(`**${apiPath}/vulnerabilities`, (route) => route.fulfill({json: report}))
-      await page.goto(`${uiPath}/#/vulnerabilities`)
+      await page.goto(`${uiPath}/#/dependencies`)
       await expect(page.locator('.advisor-summary__value')).toHaveText('90')
       await expect(page.getByRole('img', {name: /Known-findings score: 90.*Scan notes available/})).toHaveCount(1)
       await expect(page.getByText('GHSA-test-unknown', {exact: true})).toBeVisible()
@@ -788,7 +788,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       await expect(unqueriedRisk).toHaveText('Not assessed')
       await expect(unqueriedRisk.locator('.badge')).not.toHaveClass(/text-bg-success/)
       await page.locator('a[href$="#/scorecard"]').first().click()
-      const card = page.locator('.scanner-card').filter({hasText: 'Vulnerabilities'})
+      const card = page.locator('.scanner-card').filter({hasText: 'Dependencies'})
       await expect(card.locator('.scanner-score')).toHaveText('90')
       await expect(card).toContainText('1 unknown')
       await expect(page.locator('.assessment-summary')).toContainText('1 advisor has scan notes')
@@ -1160,20 +1160,28 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       })
     }
 
-    test('keeps UNKNOWN-only dismissal unscored using only cached report GETs', async ({page}) => {
+    test('keeps UNKNOWN-only triage unscored using only cached report GETs', async ({page}) => {
       let dismissed = false
       let coverageStatus = 'COMPLETE'
       let scans = 0
+      const mutations = []
       await page.route(`**${apiPath}/vulnerabilities{,/scan}`, async (route) => {
         if (route.request().method() === 'POST') scans++
-        await route.fulfill({json: vulnerabilityReport(dismissed, coverageStatus)})
+        const report = vulnerabilityReport(dismissed, coverageStatus)
+        report.dependencies[0].vulnerabilities[0].triage = dismissed
+          ? {state: 'FALSE_POSITIVE', vexState: 'false_positive', justification: null}
+          : null
+        await route.fulfill({json: report})
       })
-      await page.route(`**${apiPath}/dismissed-rules/**`, async (route) => {
-        dismissed = route.request().method() === 'POST'
-        await route.fulfill({json: {dismissed: dismissed ? ['GHSA-test-unknown::example:library'] : []}})
+      await page.route(`**${apiPath}/vulnerabilities/triage*`, async (route) => {
+        const method = route.request().method()
+        mutations.push(method)
+        dismissed = method === 'POST'
+        if (dismissed) expect(route.request().postDataJSON().state).toBe('FALSE_POSITIVE')
+        await route.fulfill({status: 204})
       })
       await page.goto(`${uiPath}/#/scorecard`)
-      const card = page.locator('.scanner-card').filter({hasText: 'Vulnerabilities'})
+      const card = page.locator('.scanner-card').filter({hasText: 'Dependencies'})
       await expect(card).toBeVisible()
       expect(scans).toBe(0)
       await expect(card.locator('.scanner-assessment')).toHaveText('Not scored')
@@ -1184,14 +1192,19 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       await expect(page.locator('.advisor-summary__score')).toHaveCount(0)
       await expect(page.locator('.advisor-summary__assessment')).toContainText('No usable assessment evidence')
       await expect(page.locator('details.advisor-summary__notes')).toHaveCount(0)
-      await page.getByRole('button', {name: /Dismiss$/}).click()
-      await expect(page.getByRole('button', {name: /Restore$/})).toBeVisible()
+      await page.getByRole('button', {name: 'Triage GHSA-test-unknown in example:library'}).click()
+      const editor = page.getByRole('form', {name: 'Triage GHSA-test-unknown in example:library'})
+      await editor.getByLabel('Decision').selectOption('FALSE_POSITIVE')
+      await editor.getByRole('button', {name: 'Save decision'}).click()
+      const edit = page.getByRole('button', {name: 'Edit triage for GHSA-test-unknown in example:library'})
+      await expect(edit).toBeVisible()
       await expect(page.locator('.advisor-summary__score')).toHaveCount(0)
       await page.locator('a[href$="#/scorecard"]').first().click()
       await expect(card.locator('.scanner-score')).toHaveCount(0)
       await expect(page.locator('.overall-card')).toContainText('1 of 2 advisors assessed')
       await card.getByRole('link', {name: 'Open panel'}).click()
-      await page.getByRole('button', {name: /Restore$/}).click()
+      await edit.click()
+      await editor.getByRole('button', {name: 'Clear triage'}).click()
       await expect(page.locator('.advisor-summary__score')).toHaveCount(0)
       await page.locator('a[href$="#/scorecard"]').first().click()
       await expect(card.locator('.scanner-score')).toHaveCount(0)
@@ -1207,6 +1220,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
         await expect(card.locator('.scanner-score')).toHaveCount(0)
       }
       expect(scans).toBe(0)
+      expect(mutations).toEqual(['POST', 'DELETE'])
     })
 
     for (const [theme, width] of [

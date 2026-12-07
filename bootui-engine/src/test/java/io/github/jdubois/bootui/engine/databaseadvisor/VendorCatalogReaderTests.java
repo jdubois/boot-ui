@@ -1051,6 +1051,10 @@ class VendorCatalogReaderTests {
                 .doesNotContain("statement_timeout", "log_min_duration_statement")
                 .doesNotContainNull()
                 .doesNotHaveDuplicates();
+        assertThat(PostgresCatalogReader.serverSettingNames(DatabaseVersion.of(16, 4, "16.4")))
+                .doesNotContain("transaction_timeout");
+        assertThat(PostgresCatalogReader.serverSettingNames(DatabaseVersion.of(17, 0, "17.0")))
+                .contains("idle_in_transaction_session_timeout", "transaction_timeout");
         assertThat(MySqlCatalogReader.SERVER_SETTINGS_SQL).contains("'performance_schema'");
     }
 

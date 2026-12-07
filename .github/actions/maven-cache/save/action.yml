@@ -1,0 +1,34 @@
+name: Save the Maven cache
+description: >-
+  Saves the local Maven repository restored by ../restore/action.yml, only when that step marked this run as the
+  writer and its exact key was not already cached. Use it as the writer job's last step, so a job that failed, for
+  example on a rate-limited download, never stores an incomplete repository under a key no later run would refresh.
+  BootUI's own snapshot artifacts are removed first: every build rebuilds them.
+
+inputs:
+  key:
+    description: The `key` output of the restore step.
+    required: true
+  save:
+    description: The `save` output of the restore step.
+    required: true
+  cache-hit:
+    description: The `cache-hit` output of the restore step.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Remove BootUI's own artifacts
+      if: inputs.save == 'true' && inputs.cache-hit != 'true'
+      shell: bash
+      run: rm -rf ~/.m2/repository/com/julien-dubois
+
+    - name: Save the Maven repository
+      if: inputs.save == 'true' && inputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: ${{ inputs.key }}

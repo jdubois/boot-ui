@@ -1,6 +1,8 @@
 package io.github.jdubois.bootui.engine.advisor;
 
 import io.github.jdubois.bootui.core.dto.DismissedFindingDto;
+import io.github.jdubois.bootui.engine.vulnerabilities.CycloneDxVexFile;
+import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityTriage;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -83,8 +85,17 @@ public class DismissedRulesStore {
 
     private final Path file;
 
+    private final CycloneDxVexFile vex;
+
+    /** Stores vulnerability triage in {@value CycloneDxVexFile#DEFAULT_FILE}, next to the configuration file. */
     public DismissedRulesStore(Path file) {
+        this(file, file.resolveSibling(CycloneDxVexFile.DEFAULT_FILE));
+    }
+
+    /** Stores vulnerability triage as CycloneDX VEX statements in {@code vexFile}. */
+    public DismissedRulesStore(Path file, Path vexFile) {
         this.file = file;
+        this.vex = new CycloneDxVexFile(vexFile);
     }
 
     /**
@@ -176,6 +187,45 @@ public class DismissedRulesStore {
 
     /** The dismissed rules and findings read together. */
     public record Snapshot(Set<String> rules, List<DismissedFindingDto> findings, int ignored) {}
+
+    /** Legacy rule dismissals together with the vulnerability decisions of the CycloneDX VEX file. */
+    public record VulnerabilitySnapshot(Set<String> rules, Map<String, VulnerabilityTriage> triage) {}
+
+    /** One consistent view of legacy dismissals and the decisions of the VEX file. */
+    public synchronized VulnerabilitySnapshot vulnerabilitySnapshot() {
+        return new VulnerabilitySnapshot(Set.copyOf(read().rules), vex.decisions());
+    }
+
+    /**
+     * Records a vulnerability decision in the VEX file, then drops any legacy dismissal of the same key so the VEX
+     * statement alone decides.
+     */
+    public synchronized void triageVulnerability(String key, String state, String justification) {
+        VulnerabilityTriage.validateKey(key);
+        vex.set(key, VulnerabilityTriage.of(state, justification));
+        removeLegacyRule(key);
+    }
+
+    /** Clears a vulnerability decision from the VEX file and any legacy dismissal of the same key. */
+    public synchronized void clearVulnerabilityTriage(String key) {
+        VulnerabilityTriage.validateKey(key);
+        boolean hasLegacyDismissal = read().rules.contains(key);
+        try {
+            vex.clear(key);
+        } catch (AdvisorViolationException e) {
+            if (e.status() != 409 || !hasLegacyDismissal || vex.decisions().containsKey(key)) {
+                throw e;
+            }
+        }
+        removeLegacyRule(key);
+    }
+
+    private void removeLegacyRule(String key) {
+        Contents contents = read();
+        if (contents.rules.remove(key)) {
+            save(contents);
+        }
+    }
 
     private static void validate(String ruleId, String identity) {
         if (ruleId == null

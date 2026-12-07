@@ -162,7 +162,7 @@ application's own code did. See [Java Agent](features/java-agent.md).
 - metadata-only method probes: invocations, durations, outcomes, and request ids, never arguments or return values,
   with optional argument and return shapes, shown in the panel only: types and sizes, plus an enum constant's name and
   a string's length under `FULL`;
-- runtime reach in the Vulnerabilities panel;
+- runtime reach in the Dependencies advisor;
 - the **Side Effects** panel with the default `network` (outbound hosts), `processes`, `files`, `blocking`, and
   `resources` (streams and sockets a request left open, `resource-not-closed`) sensors, and the opt-in `environment`, `thread-activity` (threads per request), and `thread-locals` (`thread-local-left-set`)
   sensors; `files`, `environment`, `thread-activity`, and `thread-locals` are switched on and off at run time from the

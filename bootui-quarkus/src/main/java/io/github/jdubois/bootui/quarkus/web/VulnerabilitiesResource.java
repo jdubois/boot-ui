@@ -1,29 +1,39 @@
 package io.github.jdubois.bootui.quarkus.web;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.inventory.VulnerabilityReach;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
+import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
 import io.github.jdubois.bootui.quarkus.OsvVulnerabilityScanner;
 import io.github.jdubois.bootui.quarkus.QuarkusDependencyProvider;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.util.Map;
+import java.util.Set;
 import org.eclipse.microprofile.config.Config;
 
 /**
- * JAX-RS resource for the Vulnerabilities panel ({@code GET /bootui/api/vulnerabilities},
+ * JAX-RS resource for the Dependencies advisor ({@code GET /bootui/api/vulnerabilities},
  * {@code POST /bootui/api/vulnerabilities/scan}).
  *
  * <p>The Quarkus analogue of the Spring adapter's {@code VulnerabilitiesController}: a thin transport
@@ -53,6 +63,9 @@ import org.eclipse.microprofile.config.Config;
 @Path("/bootui/api/vulnerabilities")
 public class VulnerabilitiesResource {
 
+    private static final ObjectMapper TRIAGE_MAPPER =
+            new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
     private final QuarkusDependencyProvider dependencyProvider;
 
     private final OsvVulnerabilityScanner vulnerabilityScanner;
@@ -64,7 +77,7 @@ public class VulnerabilitiesResource {
     private final Instance<QuarkusPanelAvailability> panels;
     private final SingleFlightAction singleFlight = new SingleFlightAction();
 
-    private volatile DependenciesReport lastScanReport;
+    private volatile VulnerabilityScanner.ScanResult lastScan;
 
     @Inject
     public VulnerabilitiesResource(
@@ -83,19 +96,40 @@ public class VulnerabilitiesResource {
     }
 
     /** The report as answered: dismissals marked, then runtime reach read now. */
-    private DependenciesReport answer(DependenciesReport report) {
+    private DependenciesReport answer(DependenciesReport report, Map<String, Set<String>> rawAliases) {
+        DismissedRulesStore.VulnerabilitySnapshot snapshot = dismissedRules.vulnerabilitySnapshot();
         return VulnerabilityReach.annotate(
-                DependencyReports.applyDismissals(report, dismissedRules.load()),
+                DependencyReports.applyTriage(report, snapshot.rules(), snapshot.triage(), rawAliases),
                 () -> codeInventory.isResolvable() ? codeInventory.get() : null,
                 () -> panels.isResolvable() && panels.get().isPanelEnabled(BootUiPanels.CODE_INVENTORY));
+    }
+
+    @POST
+    @Path("/triage")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response triage(String body) {
+        JsonNode request = parseTriage(body);
+        dismissedRules.triageVulnerability(
+                triageText(request, "key", false),
+                triageText(request, "state", false),
+                triageText(request, "justification", true));
+        return Response.noContent().build();
+    }
+
+    @DELETE
+    @Path("/triage")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response clearTriage(String body) {
+        dismissedRules.clearVulnerabilityTriage(triageText(parseTriage(body), "key", false));
+        return Response.noContent().build();
     }
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public DependenciesReport dependencies() {
-        DependenciesReport cached = this.lastScanReport;
+        VulnerabilityScanner.ScanResult cached = this.lastScan;
         if (cached != null) {
-            return answer(cached);
+            return answer(cached.report(), cached.rawAliases());
         }
         DependencyInventory inventory = dependencyProvider.inventory();
         DependenciesReport report = DependencyReports.report(
@@ -107,7 +141,7 @@ public class VulnerabilitiesResource {
                 0,
                 inventory.dependencies(),
                 inventory.coverage());
-        return answer(report);
+        return answer(report, null);
     }
 
     @POST
@@ -115,29 +149,62 @@ public class VulnerabilitiesResource {
     @Produces(MediaType.APPLICATION_JSON)
     public DependenciesReport scan() {
         DependencyInventory inventory = dependencyProvider.inventory();
-        DependenciesReport report;
+        VulnerabilityScanner.ScanResult scanResult;
         if (!osvEnabled()) {
-            report = DependencyReports.report(
-                    false,
-                    "DISABLED",
-                    "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
-                    null,
-                    0,
-                    0,
-                    inventory.dependencies(),
-                    inventory.coverage());
+            scanResult = new VulnerabilityScanner.ScanResult(
+                    DependencyReports.report(
+                            false,
+                            "DISABLED",
+                            "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
+                            null,
+                            0,
+                            0,
+                            inventory.dependencies(),
+                            inventory.coverage()),
+                    null);
         } else {
-            report =
-                    singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> vulnerabilityScanner.scan(inventory));
+            scanResult = singleFlight.run(
+                    ActionOperations.VULNERABILITIES_SCAN, () -> vulnerabilityScanner.scanWithMetadata(inventory));
         }
-        if (!"DISABLED".equals(report.status())) {
-            this.lastScanReport = report;
+        if (!"DISABLED".equals(scanResult.report().status())) {
+            this.lastScan = scanResult;
         }
-        return answer(report);
+        return answer(scanResult.report(), scanResult.rawAliases());
     }
 
     private boolean osvEnabled() {
         return config.getOptionalValue("bootui.vulnerabilities.osv-enabled", Boolean.class)
                 .orElse(Boolean.TRUE);
+    }
+
+    private static JsonNode parseTriage(String body) {
+        JsonNode node;
+        try {
+            node = body == null || body.isBlank() ? null : TRIAGE_MAPPER.readTree(body);
+        } catch (java.io.IOException e) {
+            node = null;
+        }
+        if (node == null || !node.isObject()) {
+            throw invalidTriage();
+        }
+        return node;
+    }
+
+    private static String triageText(JsonNode request, String name, boolean optional) {
+        JsonNode value = request.get(name);
+        if (value == null || value.isNull()) {
+            if (optional) {
+                return null;
+            }
+            throw invalidTriage();
+        }
+        if (!value.isTextual()) {
+            throw invalidTriage();
+        }
+        return value.asText();
+    }
+
+    private static AdvisorViolationException invalidTriage() {
+        return new AdvisorViolationException(400, "Vulnerability triage requires a JSON object with string fields.");
     }
 }
