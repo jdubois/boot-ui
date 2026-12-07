@@ -196,7 +196,12 @@ class QuarkusMcpEnvelopeTest {
         JsonNode pageContent = defaultPage.path("result").path("structuredContent");
         JsonNode firstDependency = pageContent.path("dependencies").get(0);
         assertThat(firstDependency.path("license").path("entries").size()).isEqualTo(1);
-        assertThat(firstDependency.path("vulnerabilities").get(1).path("triage").path("state").asString())
+        assertThat(firstDependency
+                        .path("vulnerabilities")
+                        .get(1)
+                        .path("triage")
+                        .path("state")
+                        .asString())
                 .isEqualTo("NOT_AFFECTED");
         assertThat(pageContent.path("advisories").path("unassessedCandidates").asLong())
                 .isEqualTo(3000);
