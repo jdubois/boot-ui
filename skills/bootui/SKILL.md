@@ -502,7 +502,7 @@ An advisory's `triage` is a developer
 decision, not an automated reachability verdict: accepted risk is not a fix, confirmed findings stay counted, and a
 legacy dismissal has no inferred VEX state. Accepted risk projects to VEX `exploitable` with `will_not_fix`; decisions
 live in the project's CycloneDX VEX file (`bootui-vex.cdx.json` by default).
-The Scorecard panel averages eligible visible advisor scores and GitHub's eligible security-alert score, showing the
+The Scorecard panel averages eligible visible advisor scores, showing the
 contributing count. Missing or unscored reports never supply fake zeros or hundreds. These browser-calculated scores
 are not returned by `get_overview` or `bootui overview`.
 Existing GET reports do not authorize fresh scans or external queries.

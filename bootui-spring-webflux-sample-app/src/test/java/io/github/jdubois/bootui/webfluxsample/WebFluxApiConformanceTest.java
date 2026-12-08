@@ -30,7 +30,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
  * {@code available: true} because the sample app registers an application
  * {@code SecurityWebFilterChain}.</p>
  *
- * <p>Panel-access conformance properties: {@code bootui.panels.copilot.enabled=false} enables
+ * <p>Panel-access conformance properties: {@code bootui.panels.profile-diff.enabled=false} enables
  * {@link AbstractBootUiApiConformanceTest#panelDisabledRequestIsRejectedWithCanonicalBody}; {@code
  * bootui.panels.heap-dump.read-only=true} enables
  * {@link AbstractBootUiApiConformanceTest#panelReadOnlyActionIsRejectedWithCanonicalBody}. Both are
@@ -45,10 +45,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
             "bootui.show-banner=false",
             "bootui.overrides-file=target/api-conformance/application-bootui.properties",
             "bootui.vulnerabilities.vex-file=target/api-conformance/bootui-vex.cdx.json",
-            "bootui.panels.copilot.enabled=false",
+            "bootui.panels.profile-diff.enabled=false",
             "bootui.panels.heap-dump.read-only=true",
             "bootui.heap-dump.capture-enabled=false",
-            "bootui.claude-code.enabled=OFF",
             "bootui.conformance.api-token=conformance-raw-secret-value"
         })
 class WebFluxApiConformanceTest extends AbstractBootUiApiConformanceTest {

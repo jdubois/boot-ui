@@ -15,10 +15,10 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(117);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(117);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(116);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(101);
+        assertThat(McpToolCatalog.entries()).hasSize(113);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(113);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(112);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(98);
     }
 
     @Test
@@ -69,8 +69,6 @@ class McpToolCatalogTests {
                 "get_sql_traces",
                 "get_startup_timeline",
                 "get_log_tail",
-                "get_copilot_sessions",
-                "get_claude_code_sessions",
                 "get_vulnerabilities_report",
                 "get_live_activity")) {
             McpToolCatalog.Entry entry = McpToolCatalog.byName(name).orElseThrow();
@@ -87,8 +85,6 @@ class McpToolCatalogTests {
         assertThat(McpToolCatalog.defaultLimit("get_sql_traces")).isEqualTo(20);
         assertThat(McpToolCatalog.defaultLimit("get_startup_timeline")).isEqualTo(25);
         assertThat(McpToolCatalog.defaultLimit("get_log_tail")).isEqualTo(50);
-        assertThat(McpToolCatalog.defaultLimit("get_copilot_sessions")).isEqualTo(10);
-        assertThat(McpToolCatalog.defaultLimit("get_claude_code_sessions")).isEqualTo(10);
         assertThat(McpToolCatalog.defaultLimit("get_vulnerabilities_report")).isEqualTo(10);
         assertThat(McpToolCatalog.defaultLimit("get_live_activity")).isEqualTo(25);
         for (String inventory : List.of(

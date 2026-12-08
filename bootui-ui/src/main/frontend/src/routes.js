@@ -1,7 +1,6 @@
 import Home from './views/Home.vue'
 
 const Overview = () => import('./views/Overview.vue')
-const GitHub = () => import('./views/GitHub.vue')
 const Beans = () => import('./views/Beans.vue')
 const Conditions = () => import('./views/Conditions.vue')
 const Config = () => import('./views/Config.vue')
@@ -51,7 +50,6 @@ const DevServices = () => import('./views/DevServices.vue')
 const DevTools = () => import('./views/DevTools.vue')
 const Traces = () => import('./views/Traces.vue')
 const Ai = () => import('./views/Ai.vue')
-const Copilot = () => import('./views/Copilot.vue')
 const McpServer = () => import('./views/McpServer.vue')
 const Cli = () => import('./views/Cli.vue')
 const JavaAgent = () => import('./views/JavaAgent.vue')
@@ -1127,10 +1125,11 @@ export const routes = [
         'devtools',
         'spring devtools',
         'spring-boot-devtools',
-        'livereload',
         'restart',
         'hot reload',
-        'auto restart'
+        'auto restart',
+        'classpath watcher',
+        'property defaults'
       ]
     }
   },
@@ -1144,42 +1143,6 @@ export const routes = [
       title: 'Dev Services',
       shortcut: 'ds',
       keywords: ['docker compose', 'testcontainers', 'containers', 'service connections', 'compose']
-    }
-  },
-  {
-    path: '/copilot',
-    name: 'copilot',
-    component: Copilot,
-    meta: {
-      group: groups.developerTools,
-      icon: 'bi-robot',
-      title: 'Copilot',
-      shortcut: 'cp',
-      keywords: ['copilot cli', 'github copilot', 'ai sessions', 'agent activity', 'token usage']
-    }
-  },
-  {
-    path: '/claude-code',
-    name: 'claude-code',
-    component: Copilot,
-    meta: {
-      group: groups.developerTools,
-      icon: 'bi-claude',
-      title: 'Claude Code',
-      shortcut: 'cc',
-      keywords: ['claude', 'anthropic', 'ai sessions', 'agent activity', 'claude code']
-    }
-  },
-  {
-    path: '/github',
-    name: 'github',
-    component: GitHub,
-    meta: {
-      group: groups.developerTools,
-      icon: 'bi-github',
-      title: 'GitHub',
-      shortcut: 'gh',
-      keywords: ['repo', 'repository', 'git', 'source', 'remote']
     }
   },
   {path: '/overview', redirect: '/scorecard'},

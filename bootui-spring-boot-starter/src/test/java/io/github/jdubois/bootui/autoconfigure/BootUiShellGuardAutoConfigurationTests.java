@@ -154,7 +154,7 @@ class BootUiShellGuardAutoConfigurationTests {
                     // Logging inactivity must not make scans, external refresh, or mutations usable.
                     for (String action : List.of(
                             "/bootui/api/vulnerabilities/scan",
-                            "/bootui/api/github/refresh",
+                            "/bootui/api/devtools/restart",
                             "/bootui/api/config/overrides")) {
                         mvc.perform(post(action)).andExpect(status().isNotFound());
                     }
@@ -248,7 +248,7 @@ class BootUiShellGuardAutoConfigurationTests {
                             .isNotFound();
                     for (String action : List.of(
                             "/bootui/api/vulnerabilities/scan",
-                            "/bootui/api/github/refresh",
+                            "/bootui/api/devtools/restart",
                             "/bootui/api/config/overrides")) {
                         client.post().uri(action).exchange().expectStatus().isNotFound();
                     }

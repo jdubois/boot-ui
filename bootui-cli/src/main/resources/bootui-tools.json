@@ -411,20 +411,6 @@
       "example": "bootui dev-services"
     },
     {
-      "name": "trigger_devtools_livereload",
-      "command": "devtools livereload",
-      "schema": "NONE",
-      "panel": "devtools",
-      "action": true,
-      "stacks": [
-        "SPRING_MVC",
-        "SPRING_WEBFLUX"
-      ],
-      "summary": "Trigger the existing local Spring Boot DevTools LiveReload notification and return its action result.",
-      "description": "Trigger the existing local Spring Boot DevTools LiveReload notification and return its action result. This does not restart the application or modify watched files. available=false with unavailableReason means LiveReload is not running here; status no_clients means the command was sent but no browser is connected.",
-      "example": "bootui devtools livereload"
-    },
-    {
       "name": "get_devtools_status",
       "command": "devtools status",
       "schema": "NONE",
@@ -434,8 +420,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Return the current Spring Boot DevTools restart and LiveReload status.",
-      "description": "Return the current Spring Boot DevTools restart and LiveReload status. This passive read does not trigger LiveReload, restart the application, or modify watched files.",
+      "summary": "Return the current Spring Boot DevTools restart, classpath-watching, and development property-defaults status.",
+      "description": "Return the current Spring Boot DevTools restart, classpath-watching, and development property-defaults status. This passive read does not restart the application or modify watched files.",
       "example": "bootui devtools status"
     },
     {
@@ -498,21 +484,6 @@
       "summary": "Return the configured Resilience4j and Spring Retry policy inventory with live counters and circuit breaker state, plus a bounded metadata-only event history.",
       "description": "Return the configured Resilience4j and Spring Retry policy inventory with live counters and circuit breaker state, plus a bounded metadata-only event history. This read never opens, closes, resets, or otherwise mutates a policy. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
       "example": "bootui fault-tolerance"
-    },
-    {
-      "name": "get_github_dashboard",
-      "command": "github",
-      "schema": "NONE",
-      "panel": "github",
-      "action": false,
-      "stacks": [
-        "QUARKUS",
-        "SPRING_MVC",
-        "SPRING_WEBFLUX"
-      ],
-      "summary": "Return local repository identity plus the last cached GitHub dashboard report.",
-      "description": "Return local repository identity plus the last cached GitHub dashboard report. This passive read never calls GitHub; only the panel's explicit refresh action can use the network.",
-      "example": "bootui github"
     },
     {
       "name": "get_graalvm_report",
@@ -1329,38 +1300,6 @@
       "description": "Read one page of retained violations for the exact rule id from get_security_report and that cached report's violationDetails.scanId. This never starts a scan. Default offset 0 and limit 100; limit is capped at min(1000, transport max-results). Advance by page.returned while page.hasMore; page.total and page.matched count retained entries, not violationCount. If truncated, retention overflow or unavailable upstream details prevent a complete list. Verify each finding before changing code. A refusal is a tool error whose text says why: an unknown rule (not a rule of this advisor), a rule with no findings in that scan (it passed, was skipped, or failed), or a stale or missing scanId, for which reread the cached report rather than start a new scan. On MCP -32003 byte-budget refusal, retry the same scanId and offset with a smaller limit; a refusal is not an empty or completed page. A non-empty locations list aligns index-for-index with violations (a null entry has no location); an empty list means no violation on the page has one. A page's violationCount is the scan's total; where its suppressed list is non-empty, entries marked true were dismissed by the developer and no longer count in the report.",
       "example": "bootui security violations <ruleId> --scan-id <scanId> --limit 100",
       "idHelp": "A rule id and the violationDetails.scanId from 'bootui security report'."
-    },
-    {
-      "name": "get_claude_code_sessions",
-      "command": "sessions claude",
-      "schema": "QUERY_LIMIT",
-      "panel": "claude-code",
-      "action": false,
-      "stacks": [
-        "QUARKUS",
-        "SPRING_MVC",
-        "SPRING_WEBFLUX"
-      ],
-      "summary": "Return the bounded, sanitized Claude Code session inventory parsed from local session files.",
-      "description": "Return the bounded, sanitized Claude Code session inventory parsed from local session files. Raw prompts, tool arguments, command output, diffs, and network calls are excluded. At most limit (10) sessions matching query (id, model, working directory, status, or last activity). The first read after startup parses the newest session files (bootui.claude-code.max-parsed-sessions) and can take seconds on a large session directory; later reads answer from the cache a directory watcher keeps current.",
-      "example": "bootui sessions claude --limit 5",
-      "queryHelp": "a session id, model, working directory, status, or last activity"
-    },
-    {
-      "name": "get_copilot_sessions",
-      "command": "sessions copilot",
-      "schema": "QUERY_LIMIT",
-      "panel": "copilot",
-      "action": false,
-      "stacks": [
-        "QUARKUS",
-        "SPRING_MVC",
-        "SPRING_WEBFLUX"
-      ],
-      "summary": "Return the bounded, sanitized Copilot CLI session inventory parsed from local session files.",
-      "description": "Return the bounded, sanitized Copilot CLI session inventory parsed from local session files. Raw prompts, tool arguments, command output, diffs, and network calls are excluded. At most limit (10) sessions matching query (id, model, working directory, status, or last activity). The first read after startup parses the newest session files (bootui.copilot.max-parsed-sessions) and can take seconds on a large session directory; later reads answer from the cache a directory watcher keeps current.",
-      "example": "bootui sessions copilot --limit 5",
-      "queryHelp": "a session id, model, working directory, status, or last activity"
     },
     {
       "name": "get_side_effects",

@@ -50,7 +50,6 @@ describe('BootUI design system contracts', () => {
   it('uses button styling for standalone panel destinations, never Bootstrap link buttons', () => {
     const inlineReferences = new Map([
       ['views/Cli.vue', ['https://www.jbang.dev']],
-      ['views/Copilot.vue', ['panelConfig.inspiration.href']],
       [
         'views/Crac.vue',
         ['https://docs.spring.io/spring-framework/reference/integration/checkpoint-restore.html', 'https://crac.org/']

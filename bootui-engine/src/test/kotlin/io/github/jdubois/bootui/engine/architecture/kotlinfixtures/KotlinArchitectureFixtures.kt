@@ -151,6 +151,7 @@ sealed class KotlinClaimException(message: String) : RuntimeException(message) {
     class Expired(id: Long) : KotlinClaimException("claim $id has expired")
 }
 
+@Suppress("DEPRECATION")
 open class KotlinDeprecated {
 
     @Deprecated("Use replacement")

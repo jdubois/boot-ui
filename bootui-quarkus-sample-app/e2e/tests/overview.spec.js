@@ -68,16 +68,6 @@ test.describe('Scorecard view (Quarkus)', () => {
     await expect(architectureCard).toContainText('/ 100')
   })
 
-  test('GitHub card exposes a connect button since a repository is detected', async ({openView, page}) => {
-    await openView('scorecard', 'Scorecard')
-
-    // The sample app is checked out from a real git repository, so the GitHub panel is
-    // dynamically available (unlike the Spring spec, this is asserted unconditionally here).
-    const githubCard = page.locator('.scanner-card', {hasText: 'GitHub'})
-    await expect(githubCard).toBeVisible()
-    await expect(githubCard.getByRole('button', {name: /Connect to GitHub/})).toBeVisible()
-  })
-
   test('reveals an MCP Server tip after running all scanners', async ({openView, page}) => {
     await openView('scorecard', 'Scorecard')
 

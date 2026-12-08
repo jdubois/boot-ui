@@ -956,15 +956,15 @@ public abstract class AbstractBootUiApiConformanceTest {
         // (PanelAccessFilter on Spring, QuarkusPanelAccessFilter on Quarkus). Both filters emit the same
         // canonical JSON 403 body {"error":"BootUI panel access denied","panel":"<id>","reason":"..."}.
         // Test environments should configure at least one panel as disabled so this test always exercises
-        // the gate; the recommended setting is bootui.panels.copilot.enabled=false (copilot is present on
-        // every adapter, is not in DATA_PANEL_ROOT_GETS, and disabling it does not affect other tests).
-        String disabledId = "copilot";
+        // the gate; the recommended setting is bootui.panels.profile-diff.enabled=false (profile-diff is
+        // present on every adapter and disabling it does not affect other tests).
+        String disabledId = "profile-diff";
         JsonNode panel = panelFromLiveManifest(disabledId);
         assertThat(panel)
                 .as("the manifest must contain the configured disabled panel")
                 .isNotNull();
         assertThat(panel.path("enabled").asBoolean(true))
-                .as("conformance fixtures must set bootui.panels.copilot.enabled=false")
+                .as("conformance fixtures must set bootui.panels.profile-diff.enabled=false")
                 .isFalse();
 
         Response response = probe().get(api("/" + disabledId));
@@ -984,7 +984,8 @@ public abstract class AbstractBootUiApiConformanceTest {
         assertThat(body.path("reason").isTextual())
                 .as("disabled-panel 403 body.reason must be a non-null string")
                 .isTrue();
-        assertThat(body.path("reason").asText()).isEqualTo("Panel is disabled via bootui.panels.copilot.enabled=false");
+        assertThat(body.path("reason").asText())
+                .isEqualTo("Panel is disabled via bootui.panels.profile-diff.enabled=false");
     }
 
     @Test
@@ -3978,6 +3979,7 @@ public abstract class AbstractBootUiApiConformanceTest {
             case NULLABLE_OBJECT -> isNull(node) || node.isObject();
             case NULLABLE_INTEGER -> isNull(node) || node.isIntegralNumber();
             case NULLABLE_NUMBER -> isNull(node) || node.isNumber();
+            case NULLABLE_BOOLEAN -> isNull(node) || node.isBoolean();
         };
     }
 

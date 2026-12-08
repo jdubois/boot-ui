@@ -134,7 +134,6 @@ class BootUiAutoConfigurationTests {
                         .hasSingleBean(DevToolsBridge.class)
                         .hasSingleBean(DevToolsController.class)
                         .hasSingleBean(OverviewController.class)
-                        .hasSingleBean(GitHubController.class)
                         .hasSingleBean(DevServicesController.class)
                         .hasSingleBean(VulnerabilitiesController.class)
                         .hasSingleBean(PentestingController.class)
@@ -355,8 +354,6 @@ class BootUiAutoConfigurationTests {
             assertThat(properties.getDevServices().getLogTailBytes()).isEqualTo(64 * 1024);
             assertThat(properties.getCache().isClearEnabled()).isTrue();
             assertThat(properties.getHttpSessions().getMaxSessions()).isEqualTo(50);
-            assertThat(properties.getCopilot().getMaxParsedSessions()).isEqualTo(100);
-            assertThat(properties.getClaudeCode().getMaxParsedSessions()).isEqualTo(100);
         });
     }
 
@@ -379,9 +376,7 @@ class BootUiAutoConfigurationTests {
                         "bootui.http-sessions.max-sessions=12",
                         "bootui.vulnerabilities.osv-enabled=false",
                         "bootui.vulnerabilities.max-packages=42",
-                        "bootui.vulnerabilities.max-advisories=24",
-                        "bootui.copilot.max-parsed-sessions=12",
-                        "bootui.claude-code.max-parsed-sessions=8")
+                        "bootui.vulnerabilities.max-advisories=24")
                 .run(context -> {
                     BootUiProperties properties = context.getBean(BootUiProperties.class);
                     assertThat(properties.getPath()).isEqualTo("/admin");
@@ -401,11 +396,6 @@ class BootUiAutoConfigurationTests {
                     assertThat(properties.getVulnerabilities().getMaxPackages()).isEqualTo(42);
                     assertThat(properties.getVulnerabilities().getMaxAdvisories())
                             .isEqualTo(24);
-                    assertThat(properties.getGithub().isApiEnabled()).isTrue();
-                    assertThat(properties.getGithub().getMaxApiCalls()).isEqualTo(17);
-                    assertThat(properties.getCopilot().getMaxParsedSessions()).isEqualTo(12);
-                    assertThat(properties.getClaudeCode().getMaxParsedSessions())
-                            .isEqualTo(8);
                 });
     }
 
@@ -508,16 +498,13 @@ class BootUiAutoConfigurationTests {
                             BeansController.class,
                             BootUiIndexController.class,
                             SpringCacheController.class,
-                            ClaudeCodeController.class,
                             ConditionsController.class,
                             ConfigController.class,
-                            CopilotController.class,
                             DataController.class,
                             FlywayController.class,
                             LiquibaseController.class,
                             VulnerabilitiesController.class,
                             DevToolsController.class,
-                            GitHubController.class,
                             GraalVmController.class,
                             CracController.class,
                             LiveActivityController.class,
@@ -765,41 +752,6 @@ class BootUiAutoConfigurationTests {
             // container unable to pick one, which only surfaces when the lazy bean is first used.
             assertThat(context.getBean(HeapDumpController.class)).isNotNull();
         });
-    }
-
-    @Test
-    void copilotAndClaudeCodeSessionStoresAreLazy(@TempDir Path tempDir) {
-        runner.withPropertyValues(
-                        "bootui.enabled=ON",
-                        "bootui.copilot.enabled=ON",
-                        "bootui.copilot.session-state-dir=" + tempDir.resolve("copilot"),
-                        "bootui.claude-code.enabled=ON",
-                        "bootui.claude-code.session-state-dir=" + tempDir.resolve("claude"))
-                .run(context -> {
-                    var beanFactory = context.getBeanFactory();
-                    assertThat(beanFactory
-                                    .getBeanDefinition("bootUiCopilotSessionStore")
-                                    .isLazyInit())
-                            .isTrue();
-                    assertThat(beanFactory
-                                    .getBeanDefinition("bootUiClaudeCodeSessionStore")
-                                    .isLazyInit())
-                            .isTrue();
-                    assertThat(beanFactory.containsSingleton("bootUiCopilotSessionStore"))
-                            .isFalse();
-                    assertThat(beanFactory.containsSingleton("bootUiClaudeCodeSessionStore"))
-                            .isFalse();
-
-                    context.getBean(CopilotController.class).dashboard();
-                    assertThat(beanFactory.containsSingleton("bootUiCopilotSessionStore"))
-                            .isTrue();
-                    assertThat(beanFactory.containsSingleton("bootUiClaudeCodeSessionStore"))
-                            .isFalse();
-
-                    context.getBean(ClaudeCodeController.class).dashboard();
-                    assertThat(beanFactory.containsSingleton("bootUiClaudeCodeSessionStore"))
-                            .isTrue();
-                });
     }
 
     @Test

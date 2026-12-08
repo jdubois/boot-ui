@@ -258,24 +258,22 @@ public final class BootUiApiContractCatalog {
                     "devtools",
                     "/devtools",
                     fields(
+                            "devToolsPresent", JsonType.BOOLEAN,
                             "restartAvailable", JsonType.BOOLEAN,
                             "restartUnavailableReason", JsonType.NULLABLE_STRING,
                             "restartPending", JsonType.BOOLEAN,
-                            "liveReloadAvailable", JsonType.BOOLEAN,
-                            "liveReloadUnavailableReason", JsonType.NULLABLE_STRING)),
-            agent("copilot", "/copilot/dashboard"),
-            agent("claude-code", "/claude-code/dashboard"),
-            read(
-                    "github",
-                    "/github",
-                    fields(
-                            "available", JsonType.BOOLEAN,
-                            "unavailableReason", JsonType.NULLABLE_STRING,
-                            "connected", JsonType.BOOLEAN,
-                            "status", JsonType.STRING,
-                            "repositoryContext", JsonType.OBJECT,
-                            "metrics", JsonType.ARRAY,
-                            "warnings", JsonType.ARRAY)),
+                            "automaticRestartEnabled", JsonType.BOOLEAN,
+                            "automaticRestartReason", JsonType.NULLABLE_STRING,
+                            "watchedClasspathEntries", JsonType.INTEGER,
+                            "pollIntervalMillis", JsonType.NULLABLE_NUMBER,
+                            "quietPeriodMillis", JsonType.NULLABLE_NUMBER,
+                            "triggerFile", JsonType.NULLABLE_STRING,
+                            "triggerFileOmitted", JsonType.BOOLEAN,
+                            "logConditionEvaluationDelta", JsonType.NULLABLE_BOOLEAN,
+                            "propertyDefaultsActive", JsonType.BOOLEAN,
+                            "propertyDefaultsReason", JsonType.NULLABLE_STRING,
+                            "valuesOmitted", JsonType.BOOLEAN,
+                            "propertyDefaults", JsonType.ARRAY)),
             advisor("spring", "/spring", "results"),
             advisor("crac", "/crac", "findings"),
             capture("sql-trace", "/sql-trace", "entries", fields("retention", JsonType.NULLABLE_OBJECT)),
@@ -977,14 +975,12 @@ public final class BootUiApiContractCatalog {
         all(actions, "vulnerabilities.scan", "vulnerabilities", "POST", "/vulnerabilities/scan");
         all(actions, "vulnerabilities.triage", "vulnerabilities", "POST", "/vulnerabilities/triage");
         all(actions, "vulnerabilities.triage.clear", "vulnerabilities", "DELETE", "/vulnerabilities/triage");
-        spring(actions, "devtools.livereload", "devtools", "POST", "/devtools/livereload");
         spring(actions, "devtools.restart", "devtools", "POST", "/devtools/restart");
         spring(actions, "dev-services.restart", "dev-services", "POST", "/dev-services/services/conformance/restart");
         quarkus(actions, "dev-services.restart", "dev-services", "POST", "/dev-services/conformance/restart");
         all(actions, "flyway.migrate", "flyway", "POST", "/flyway/migrate");
         all(actions, "flyway.clean", "flyway", "POST", "/flyway/clean");
         all(actions, "liquibase.update", "liquibase", "POST", "/liquibase/update");
-        all(actions, "github.refresh", "github", "POST", "/github/refresh");
         all(actions, "rest-api.scan", "rest-api", "POST", "/rest-api/scan");
         all(actions, "spring.scan", "spring", "POST", "/spring/scan");
         spring(actions, "crac.scan", "crac", "POST", "/crac/scan");
@@ -1156,19 +1152,6 @@ public final class BootUiApiContractCatalog {
         return read(panelId, path, required);
     }
 
-    private static ReadContract agent(String panelId, String path) {
-        return read(
-                panelId,
-                path,
-                fields(
-                        "available", JsonType.BOOLEAN,
-                        "unavailableReason", JsonType.NULLABLE_STRING,
-                        "sessionCount", JsonType.INTEGER,
-                        "eventCount", JsonType.INTEGER,
-                        "recentSessions", JsonType.ARRAY,
-                        "warnings", JsonType.ARRAY));
-    }
-
     private static Map<String, JsonType> fields(Object... pairs) {
         Map<String, JsonType> fields = new LinkedHashMap<>();
         for (int index = 0; index < pairs.length; index += 2) {
@@ -1219,7 +1202,8 @@ public final class BootUiApiContractCatalog {
         NULLABLE_STRING,
         NULLABLE_OBJECT,
         NULLABLE_INTEGER,
-        NULLABLE_NUMBER
+        NULLABLE_NUMBER,
+        NULLABLE_BOOLEAN
     }
 
     public record ReadContract(

@@ -2,9 +2,7 @@ package io.github.jdubois.bootui.quarkus;
 
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
-import io.github.jdubois.bootui.engine.agent.AgentSessionStore;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
-import io.github.jdubois.bootui.engine.github.GitHubRepositoryDetector;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
@@ -12,16 +10,11 @@ import io.github.jdubois.bootui.engine.mysql.MySqlDataSourceDetection;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.postgres.PostgresDataSourceDetection;
 import io.github.jdubois.bootui.engine.sideeffects.SideEffectsService;
-import io.github.jdubois.bootui.quarkus.agent.QuarkusClaudeCodeProperties;
-import io.github.jdubois.bootui.quarkus.agent.QuarkusCopilotProperties;
 import io.github.jdubois.bootui.quarkus.devservices.CapturedDevServices;
 import io.smallrye.config.SmallRyeConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.eclipse.microprofile.config.Config;
@@ -363,13 +356,6 @@ public class QuarkusPanelAvailability {
             "Not available: Quarkus security events are disabled. Set quarkus.security.events.enabled=true"
                     + " (with a security extension) to capture authentication/authorization events.";
 
-    private static final String COPILOT_ABSENT = "Not available: no Copilot CLI session-state directory found (default"
-            + " ~/.copilot/session-state). Run the Copilot CLI locally so it has sessions to show.";
-
-    private static final String CLAUDE_CODE_ABSENT =
-            "Not available: no Claude Code project directory found (default ~/.claude/projects)."
-                    + " Run Claude Code locally so it has sessions to show.";
-
     /**
      * Panels that are deliberately and permanently unavailable on Quarkus because they have no meaningful
      * Quarkus equivalent — as opposed to the generic {@link #NOT_YET_AVAILABLE} panels that simply have not
@@ -408,7 +394,7 @@ public class QuarkusPanelAvailability {
                     + " Quarkus does not run. Quarkus security (Elytron/OIDC, RBAC, TLS, CORS) is covered by the"
                     + " Quarkus-native Security advisor.",
             BootUiPanels.DEVTOOLS,
-            "Not applicable on Quarkus: Spring Boot DevTools restart/LiveReload has no runtime analogue. Quarkus"
+            "Not applicable on Quarkus: Spring Boot DevTools restart has no runtime analogue. Quarkus"
                     + " dev mode owns live reload through build-time augmentation, with no stable runtime API to"
                     + " read or trigger it, so this panel is not used here.",
             BootUiPanels.TRANSACTIONS,
@@ -452,9 +438,7 @@ public class QuarkusPanelAvailability {
             Map.entry(BootUiPanels.MYSQL, MYSQL_ABSENT),
             Map.entry(BootUiPanels.PROFILE_DIFF, PROFILE_DIFF_ABSENT),
             Map.entry(BootUiPanels.REST_API, REST_API_ABSENT),
-            Map.entry(BootUiPanels.SECURITY_LOGS, SECURITY_LOGS_ABSENT),
-            Map.entry(BootUiPanels.COPILOT, COPILOT_ABSENT),
-            Map.entry(BootUiPanels.CLAUDE_CODE, CLAUDE_CODE_ABSENT));
+            Map.entry(BootUiPanels.SECURITY_LOGS, SECURITY_LOGS_ABSENT));
 
     private static final Set<String> AVAILABLE_PANELS = Set.of(
             BootUiPanels.OVERVIEW,
@@ -515,26 +499,21 @@ public class QuarkusPanelAvailability {
 
     private final boolean securityLogsAvailable;
 
-    private final List<String> githubAllowedApiHosts;
-
     private final boolean profilesActive;
 
     private final boolean restApiPresent;
-    private final boolean copilotPanelAvailable;
-    private final boolean claudeCodePanelAvailable;
     private final QuarkusPanelAccessConfig accessConfig;
 
     /**
      * Panel id → live availability for every panel gated by a build-time capability flag or a
-     * dynamic detector (everything {@link #isPanelAvailable} checks besides the static
-     * {@link #AVAILABLE_PANELS} set and the GitHub special case). Built once here, right after the
+     * dynamic detector. Built once here, right after the
      * individual flags above are computed, so {@link #isPanelAvailable} reduces to a single map
-     * lookup instead of a 14-way OR-chain.
+     * lookup instead of a multi-way OR-chain.
      */
     private final Map<String, Boolean> dynamicAvailability;
 
     /**
-     * Code Inventory, whose availability is the BootUI agent's: computed fresh per call, like GitHub's. Absent when this
+     * Code Inventory, whose availability is the BootUI agent's: computed fresh per call. Absent when this
      * class is built outside the container, as in tests, where the panel is then unavailable with the agent's reason.
      */
     @Inject
@@ -587,14 +566,9 @@ public class QuarkusPanelAvailability {
         boolean eventsEnabled = config.getOptionalValue("quarkus.security.events.enabled", Boolean.class)
                 .orElse(false);
         this.securityLogsAvailable = securityPresent && eventsEnabled;
-        this.githubAllowedApiHosts = BootUiEngineProducer.gitHubAllowedApiHosts(config);
         this.profilesActive = activeProfiles(config);
         this.restApiPresent =
                 config.getOptionalValue(REST_API_PRESENT_KEY, Boolean.class).orElse(false);
-        QuarkusCopilotProperties copilot = new QuarkusCopilotProperties(config);
-        QuarkusClaudeCodeProperties claude = new QuarkusClaudeCodeProperties(config);
-        this.copilotPanelAvailable = agentDirectoryPresent(copilot);
-        this.claudeCodePanelAvailable = agentDirectoryPresent(claude);
         this.accessConfig = new QuarkusPanelAccessConfig(config);
         this.dynamicAvailability = Map.ofEntries(
                 Map.entry(BootUiPanels.HIBERNATE, hibernatePresent),
@@ -622,16 +596,7 @@ public class QuarkusPanelAvailability {
                         BootUiPanels.MYSQL,
                         connectionPoolsPresent && mySqlJdbcDriverPresent && mySqlConfigured(config)),
                 Map.entry(BootUiPanels.PROFILE_DIFF, profilesActive),
-                Map.entry(BootUiPanels.REST_API, restApiPresent),
-                Map.entry(BootUiPanels.COPILOT, copilotPanelAvailable),
-                Map.entry(BootUiPanels.CLAUDE_CODE, claudeCodePanelAvailable));
-    }
-
-    private static boolean agentDirectoryPresent(io.github.jdubois.bootui.spi.agent.AgentSessionProperties settings) {
-        if (!settings.enabledOn() && !settings.enabledAuto()) {
-            return false;
-        }
-        return Files.isDirectory(AgentSessionStore.resolveDir(settings));
+                Map.entry(BootUiPanels.REST_API, restApiPresent));
     }
 
     /**
@@ -765,7 +730,6 @@ public class QuarkusPanelAvailability {
     public boolean isPanelAvailable(String panelId) {
         return AVAILABLE_PANELS.contains(panelId)
                 || dynamicAvailability.getOrDefault(panelId, Boolean.FALSE)
-                || (BootUiPanels.GITHUB.equals(panelId) && githubAvailable())
                 || (BootUiPanels.CODE_INVENTORY.equals(panelId) && codeInventoryUnavailableReason() == null)
                 || (BootUiPanels.CODE_PATHS.equals(panelId) && codePathsUnavailableReason() == null)
                 || (BootUiPanels.SIDE_EFFECTS.equals(panelId) && sideEffectsUnavailableReason() == null);
@@ -828,9 +792,6 @@ public class QuarkusPanelAvailability {
      * fallback.
      */
     private String unavailableReason(String panelId) {
-        if (BootUiPanels.GITHUB.equals(panelId)) {
-            return githubUnavailableReason();
-        }
         if (BootUiPanels.CODE_INVENTORY.equals(panelId)) {
             String reason = codeInventoryUnavailableReason();
             return reason == null ? JavaAgentService.INVENTORY_REQUIREMENT + "." : reason;
@@ -847,25 +808,5 @@ public class QuarkusPanelAvailability {
                 panelId,
                 NOT_APPLICABLE.getOrDefault(
                         panelId, NOT_YET_AVAILABLE_REASONS.getOrDefault(panelId, NOT_YET_AVAILABLE)));
-    }
-
-    /**
-     * GitHub panel availability is <em>dynamic</em>, mirroring the Spring adapter's
-     * {@code PanelsController.githubAvailable()}: the panel is available only when the host application's
-     * working directory is a git checkout with a GitHub-origin remote on an allow-listed API host. Uses the
-     * shared engine {@link GitHubRepositoryDetector}, so both adapters light up the panel under identical
-     * conditions. Detection is local-only (reads the git config / filesystem) and never calls the network.
-     */
-    private boolean githubAvailable() {
-        return GitHubRepositoryDetector.detect(githubWorkingDirectory(), githubAllowedApiHosts)
-                .isPresent();
-    }
-
-    private String githubUnavailableReason() {
-        return GitHubRepositoryDetector.unavailableReason(githubWorkingDirectory(), githubAllowedApiHosts);
-    }
-
-    private static Path githubWorkingDirectory() {
-        return Path.of(System.getProperty("user.dir", "."));
     }
 }

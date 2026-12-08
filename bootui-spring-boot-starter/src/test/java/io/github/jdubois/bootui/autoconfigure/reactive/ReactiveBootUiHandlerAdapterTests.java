@@ -8,7 +8,6 @@ import io.github.jdubois.bootui.autoconfigure.BootUiReactiveAutoConfiguration;
 import io.github.jdubois.bootui.autoconfigure.BootUiReactiveSpringSecurityAutoConfiguration;
 import io.github.jdubois.bootui.autoconfigure.architecture.ArchitectureController;
 import io.github.jdubois.bootui.autoconfigure.graalvm.GraalVmController;
-import io.github.jdubois.bootui.autoconfigure.web.GitHubController;
 import io.github.jdubois.bootui.autoconfigure.web.HeapDumpController;
 import io.github.jdubois.bootui.autoconfigure.web.ThreadDumpController;
 import java.lang.reflect.Method;
@@ -93,7 +92,6 @@ class ReactiveBootUiHandlerAdapterTests {
 
         assertThat(primaryControllers)
                 .contains(
-                        GitHubController.class,
                         ArchitectureController.class,
                         HeapDumpController.class,
                         ThreadDumpController.class,

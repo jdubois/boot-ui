@@ -45,14 +45,14 @@ describe('diagnostic action refusal details', () => {
 describe('acknowledgement DTO recognition', () => {
   it('accepts documented action outcomes and ignores additional fields', () => {
     expect(
-      isDevToolsAcknowledgement(
-        {action: 'livereload', status: 'no_clients', message: 'No browsers connected.'},
-        'livereload'
-      )
-    ).toBe(true)
-    expect(
       isDevToolsAcknowledgement({action: 'restart', status: 'scheduled', message: 'Restart scheduled.'}, 'restart')
     ).toBe(true)
+    expect(
+      isDevToolsAcknowledgement(
+        {action: 'livereload', status: 'triggered', message: 'LiveReload triggered.'},
+        'livereload'
+      )
+    ).toBe(false)
     expect(
       isCacheClearAcknowledgement({
         status: 'cleared',

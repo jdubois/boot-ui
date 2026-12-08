@@ -151,176 +151,6 @@ const quarkusOverview = {
   openApiUrl: '/q/swagger-ui'
 }
 
-const github = {
-  available: true,
-  unavailableReason: null,
-  connected: true,
-  status: 'CONNECTED',
-  message: null,
-  refreshedAt: nowMillis - 45_000,
-  repository: {
-    owner: 'jdubois',
-    name: 'boot-ui',
-    fullName: 'jdubois/boot-ui',
-    host: 'github.com',
-    apiBaseUrl: 'https://api.github.com/',
-    htmlUrl: 'https://github.com/jdubois/boot-ui',
-    defaultBranch: 'main',
-    localBranch: 'jdubois/prepare-0-5-0',
-    upstreamBranch: 'main',
-    visibility: 'public',
-    privateRepository: false,
-    fork: false,
-    archived: false,
-    pushedAt: nowMillis - 18 * 60 * 1000,
-    stars: 128,
-    forks: 14,
-    watchers: 11,
-    openIssues: 9,
-    latestRelease: 'v0.4.0'
-  },
-  credential: {source: 'GITHUB_TOKEN', authenticated: true, login: 'local-dev', scopes: 'repo, workflow'},
-  metrics: [
-    {label: 'Open pull requests', value: '3', detail: 'Bounded live queue', tone: 'primary'},
-    {label: 'Open issues', value: '9', detail: 'Grouped by label and age', tone: 'info'},
-    {label: 'Workflow failures', value: '1', detail: 'Latest run per workflow', tone: 'danger'},
-    {label: 'Core quota remaining', value: '90%', detail: 'GitHub REST core resource', tone: 'success'},
-    {label: 'Copilot usage', value: '2,523,456', detail: 'tokens in the latest 28-day report', tone: 'info'}
-  ],
-  quotas: [
-    githubQuota('core', 'Core', 'Rate limit', 5000, 500, 4500, 10, 'OK'),
-    githubQuota('search', 'Search', 'Rate limit', 30, 3, 27, 10, 'OK'),
-    githubQuota(
-      'actions_cache',
-      'Actions cache',
-      'Repository quota',
-      10_737_418_240,
-      1_073_741_824,
-      9_663_676_416,
-      10,
-      'OK'
-    )
-  ],
-  pullRequests: [
-    {
-      number: 211,
-      title: 'Update implementation plan roadmap',
-      author: 'julien',
-      draft: false,
-      htmlUrl: 'https://github.com/jdubois/boot-ui/pull/211',
-      updatedAt: nowMillis - 20 * 60 * 1000,
-      reviewDecision: 'APPROVED',
-      checksConclusion: 'success',
-      labels: ['docs']
-    },
-    {
-      number: 210,
-      title: 'Update GitHub Actions execution drawer',
-      author: 'julien',
-      draft: false,
-      htmlUrl: 'https://github.com/jdubois/boot-ui/pull/210',
-      updatedAt: nowMillis - 90 * 60 * 1000,
-      reviewDecision: null,
-      checksConclusion: 'success',
-      labels: ['github']
-    }
-  ],
-  workflowRuns: [
-    githubWorkflowRun(
-      501,
-      100,
-      'Build',
-      'CI-equivalent Maven build',
-      326,
-      'push',
-      'completed',
-      'success',
-      12 * 60 * 1000
-    ),
-    githubWorkflowRun(
-      502,
-      200,
-      'Release',
-      'Release v0.5.0 dry run',
-      27,
-      'workflow_dispatch',
-      'completed',
-      'failure',
-      4 * 60 * 1000
-    ),
-    githubWorkflowRun(
-      503,
-      300,
-      'Native image',
-      'Native image smoke test',
-      14,
-      'schedule',
-      'completed',
-      'success',
-      18 * 60 * 1000
-    )
-  ],
-  workflows: [
-    githubWorkflow(100, 'Build', '.github/workflows/build.yml', 501),
-    githubWorkflow(200, 'Release', '.github/workflows/release.yml', 502),
-    githubWorkflow(300, 'Native image', '.github/workflows/native.yml', 503)
-  ],
-  issueBuckets: [
-    {label: 'Open issues', count: 9, tone: 'primary'},
-    {label: 'Bug', count: 2, tone: 'danger'},
-    {label: 'Enhancement', count: 5, tone: 'info'},
-    {label: 'Documentation', count: 2, tone: 'success'}
-  ],
-  issues: [
-    {
-      number: 188,
-      title: 'Flaky Playwright run on slow CI agents',
-      author: 'julien',
-      htmlUrl: 'https://github.com/jdubois/boot-ui/issues/188',
-      createdAt: nowMillis - 3 * 24 * 60 * 60 * 1000,
-      updatedAt: nowMillis - 35 * 60 * 1000,
-      comments: 4,
-      labels: ['bug', 'ci']
-    },
-    {
-      number: 184,
-      title: 'Document the GitHub issues drawer',
-      author: 'octocat',
-      htmlUrl: 'https://github.com/jdubois/boot-ui/issues/184',
-      createdAt: nowMillis - 5 * 24 * 60 * 60 * 1000,
-      updatedAt: nowMillis - 4 * 60 * 60 * 1000,
-      comments: 1,
-      labels: ['docs']
-    },
-    {
-      number: 179,
-      title: 'Add metric for stale issues older than 90 days',
-      author: 'contributor',
-      htmlUrl: 'https://github.com/jdubois/boot-ui/issues/179',
-      createdAt: nowMillis - 12 * 24 * 60 * 60 * 1000,
-      updatedAt: nowMillis - 2 * 24 * 60 * 60 * 1000,
-      comments: 0,
-      labels: ['enhancement']
-    }
-  ],
-  securitySignals: [
-    {label: 'Dependabot alerts', status: 'AVAILABLE', count: 0, unavailableReason: null},
-    {label: 'Code scanning alerts', status: 'AVAILABLE', count: 1, unavailableReason: null},
-    {label: 'Secret scanning alerts', status: 'AVAILABLE', count: 0, unavailableReason: null}
-  ],
-  copilotUsage: {
-    status: 'AVAILABLE',
-    scope: 'organization',
-    summary: '2,523,456 tokens used in the latest 28-day report.',
-    reportStartDay: '2026-05-07',
-    reportEndDay: '2026-06-03',
-    downloadLinkCount: 1,
-    documentationUrl: 'https://docs.github.com/en/rest/copilot/copilot-usage-metrics',
-    unavailableReason: null
-  },
-  warnings: ['Actions billing quota requires repository admin access and was skipped.']
-}
-
 const startup = {
   steps: [
     {
@@ -924,13 +754,31 @@ const aiDetail = {
 }
 
 const devTools = {
-  liveReloadAvailable: true,
-  liveReloadPort: 35729,
-  liveReloadConnections: 2,
-  liveReloadUnavailableReason: null,
+  devToolsPresent: true,
   restartAvailable: true,
+  restartUnavailableReason: null,
   restartPending: false,
-  restartUnavailableReason: 'Spring Boot DevTools restart is initialized.'
+  automaticRestartEnabled: true,
+  automaticRestartReason: null,
+  watchedClasspathEntries: 3,
+  pollIntervalMillis: 1000,
+  quietPeriodMillis: 400,
+  triggerFile: null,
+  triggerFileOmitted: false,
+  logConditionEvaluationDelta: true,
+  propertyDefaultsActive: true,
+  propertyDefaultsReason: null,
+  valuesOmitted: false,
+  propertyDefaults: [
+    {name: 'logging.level.sql', value: 'DEBUG', masked: false, effective: false},
+    {name: 'logging.level.web', value: 'DEBUG', masked: false, effective: true},
+    {name: 'server.error.include-binding-errors', value: 'ALWAYS', masked: false, effective: true},
+    {name: 'server.error.include-message', value: 'ALWAYS', masked: false, effective: true},
+    {name: 'server.error.include-stacktrace', value: 'ALWAYS', masked: false, effective: false},
+    {name: 'spring.h2.console.enabled', value: 'true', masked: false, effective: true},
+    {name: 'spring.thymeleaf.cache', value: 'false', masked: false, effective: true},
+    {name: 'spring.web.resources.cache.period', value: '0', masked: false, effective: true}
+  ]
 }
 
 const mcpTool = (name, description, panel, action) => ({
@@ -3305,222 +3153,6 @@ const restClientTrace = {
     evicted: 0,
     slowThresholdMillis: 1000
   }
-}
-
-const copilotSessionId = 'session-bootui-2026-001'
-const copilotSession2Id = 'session-bootui-2026-002'
-
-const copilotDashboard = {
-  available: true,
-  unavailableReason: null,
-  sessionStateDir: '~/.copilot/session-state',
-  sessionCount: 85,
-  eventCount: 69032,
-  turnCount: 8764,
-  totalInputTokens: 423543210,
-  totalOutputTokens: 17156790,
-  errorCount: 284,
-  activeLast24Hours: 17,
-  activeLast7Days: 42,
-  sessionsWithSchemaDrift: 0,
-  lastActivityEpochMillis: nowMillis - 26 * 1000,
-  categoryCounts: [
-    {label: 'FILE_EDIT', count: 18840},
-    {label: 'FILE_READ', count: 14390},
-    {label: 'SEARCH', count: 10580},
-    {label: 'SHELL', count: 8840},
-    {label: 'WEB', count: 4620},
-    {label: 'MCP', count: 3162},
-    {label: 'HOOK', count: 1875},
-    {label: 'ASK', count: 925},
-    {label: 'OTHER', count: 5800}
-  ],
-  modelCounts: [
-    {label: 'claude-sonnet-4.6', count: 61},
-    {label: 'claude-opus-4.7', count: 24}
-  ],
-  topTools: [
-    {label: 'edit', count: 18840},
-    {label: 'view', count: 14390},
-    {label: 'grep', count: 10580},
-    {label: 'bash', count: 8840},
-    {label: 'glob', count: 4200}
-  ],
-  otherToolEventCount: 12182,
-  activityBuckets: Array.from({length: 24}, (_, i) => {
-    const hour = i
-    const base = [0, 0, 0, 0, 0, 0, 0, 2, 18, 42, 67, 88, 54, 0, 0, 0, 0, 31, 76, 112, 98, 63, 34, 12][i]
-    return {
-      startEpochMillis: nowMillis - (23 - i) * 3600 * 1000,
-      endEpochMillis: nowMillis - (22 - i) * 3600 * 1000,
-      eventCount: base > 0 ? base * 83 + Math.round(hour * 7) : 0,
-      errorCount: base > 0 ? Math.min(28, Math.floor(base * 0.3)) : 0,
-      inputTokens: base > 0 ? base * 1240000 + i * 95000 : 0,
-      outputTokens: base > 0 ? base * 58000 + i * 4200 : 0
-    }
-  }),
-  dailyActivityBuckets: Array.from({length: 7}, (_, i) => ({
-    startEpochMillis: nowMillis - (6 - i) * 86400 * 1000,
-    endEpochMillis: nowMillis - (5 - i) * 86400 * 1000,
-    eventCount: [5200, 8700, 11932, 10450, 9875, 11750, 11125][i],
-    errorCount: [12, 26, 48, 41, 36, 57, 64][i],
-    inputTokens: [31200000, 52800000, 73500000, 64900000, 58300000, 75400000, 67443210][i],
-    outputTokens: [1100000, 2050000, 2960000, 2470000, 2210000, 3090000, 3276790][i]
-  })),
-  recentSessions: [
-    {
-      id: copilotSessionId,
-      filename: 'laughing-succotash',
-      startedAtEpochMillis: nowMillis - 45 * 60 * 1000,
-      updatedAtEpochMillis: nowMillis - 26 * 1000,
-      model: 'claude-sonnet-4.6',
-      workingDirectory: '/workspace/BootUI/jdubois-laughing-succotash',
-      status: 'active',
-      eventCount: 4284,
-      turnCount: 547,
-      inputTokens: 47543210,
-      outputTokens: 1945432,
-      errorCount: 13,
-      lastActivitySummary: 'Updated docs and screenshot script',
-      schemaDrift: false
-    },
-    {
-      id: copilotSession2Id,
-      filename: 'crispy-broccoli',
-      startedAtEpochMillis: nowMillis - 3 * 3600 * 1000,
-      updatedAtEpochMillis: nowMillis - 2.5 * 3600 * 1000,
-      model: 'claude-sonnet-4.6',
-      workingDirectory: '/workspace/BootUI/jdubois-crispy-broccoli',
-      status: 'complete',
-      eventCount: 3198,
-      turnCount: 431,
-      inputTokens: 29111100,
-      outputTokens: 955432,
-      errorCount: 22,
-      lastActivitySummary: 'Added Copilot panel backend and tests',
-      schemaDrift: false
-    }
-  ],
-  warnings: []
-}
-
-const copilotSessions = {
-  available: true,
-  unavailableReason: null,
-  sessionStateDir: '~/.copilot/session-state',
-  total: 85,
-  returned: 85,
-  maxSessions: 100,
-  sessions: copilotDashboard.recentSessions,
-  warnings: []
-}
-
-const copilotSessionDetail = {
-  summary: copilotDashboard.recentSessions[0],
-  counts: {
-    total: 4284,
-    byCategory: {
-      FILE_EDIT: 72,
-      FILE_READ: 68,
-      SEARCH: 54,
-      SHELL: 41,
-      WEB: 18,
-      MCP: 12,
-      HOOK: 9,
-      ASK: 7,
-      OTHER: 3
-    },
-    errors: 13,
-    lastActivityEpochMillis: nowMillis - 26 * 1000
-  },
-  turns: [
-    {
-      index: 0,
-      startedAtEpochMillis: nowMillis - 45 * 60 * 1000,
-      durationMillis: 12400,
-      summary: 'Exploring repository structure and docs',
-      eventCount: 14,
-      outputTokens: 3210
-    },
-    {
-      index: 1,
-      startedAtEpochMillis: nowMillis - 40 * 60 * 1000,
-      durationMillis: 28700,
-      summary: 'Reading PLAN.md, FEATURES.md, README, and copilot instructions',
-      eventCount: 22,
-      outputTokens: 8420
-    },
-    {
-      index: 2,
-      startedAtEpochMillis: nowMillis - 30 * 60 * 1000,
-      durationMillis: 54200,
-      summary: 'Updating screenshot script with Copilot fixture data',
-      eventCount: 38,
-      outputTokens: 12640
-    },
-    {
-      index: 3,
-      startedAtEpochMillis: nowMillis - 10 * 60 * 1000,
-      durationMillis: 18900,
-      summary: 'Patching FEATURES.md, PLAN.md, and copilot instructions',
-      eventCount: 21,
-      outputTokens: 6850
-    }
-  ],
-  recentEvents: [
-    {
-      id: 'ev-001',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 9 * 60 * 1000,
-      type: 'tool.execution_complete',
-      toolName: 'view',
-      category: 'FILE_READ',
-      summary: 'docs/FEATURES.md',
-      success: true
-    },
-    {
-      id: 'ev-002',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 8 * 60 * 1000,
-      type: 'tool.execution_complete',
-      toolName: 'grep',
-      category: 'SEARCH',
-      summary: 'Copilot — docs/FEATURES.md',
-      success: true
-    },
-    {
-      id: 'ev-003',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 7 * 60 * 1000,
-      type: 'tool.execution_complete',
-      toolName: 'edit',
-      category: 'FILE_EDIT',
-      summary: '.github/copilot-instructions.md',
-      success: true
-    },
-    {
-      id: 'ev-004',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 6 * 60 * 1000,
-      type: 'tool.execution_complete',
-      toolName: 'edit',
-      category: 'FILE_EDIT',
-      summary: 'docs/PLAN.md',
-      success: true
-    },
-    {
-      id: 'ev-005',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 5 * 60 * 1000,
-      type: 'tool.execution_complete',
-      toolName: 'bash',
-      category: 'SHELL',
-      summary: 'npm run screenshots',
-      success: true
-    }
-  ],
-  failureEvents: [],
-  warnings: []
 }
 
 const exceptions = {
@@ -6317,15 +5949,12 @@ const screenshots = [
     async (page) => {
       await page.getByRole('button', {name: /Re-run all scanners/}).click()
       await page.getByText('9 of 9 advisors assessed').waitFor()
-      await page.getByText('Code scanning alerts: 1 open').waitFor()
-      await page.getByRole('img', {name: /Overall score: \d+ out of 100 — Average of 10 scores/}).waitFor()
+      await page.getByRole('img', {name: /Overall score: \d+ out of 100 — Average of 9 scores/}).waitFor()
       await page.locator('.overall-gauge').waitFor()
       await page.getByText('Where the points went', {exact: true}).waitFor()
       await page.locator('.overall-deductions > li').first().waitFor()
-      await page.getByRole('img', {name: 'GitHub security-alert score: 90 out of 100', exact: true}).waitFor()
     }
   ],
-  ['github', 'GitHub', 'bootui-github.webp', waitForText('Open pull requests')],
   ['health', 'Health', 'bootui-health.webp', waitForText('Component tree')],
   [
     'http-sessions',
@@ -6803,28 +6432,8 @@ const screenshots = [
       }
     }
   ],
-  ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Trigger LiveReload')],
-  ['dev-services', 'Dev Services', 'bootui-dev-services.webp', waitForText('postgres')],
-  [
-    'copilot',
-    'Copilot',
-    'bootui-copilot.webp',
-    async (page) => {
-      await page.getByText('Copilot activity overview').waitFor()
-      await page.getByText('session-bootui-2026-001').first().click()
-      await page.getByText('Updated docs and screenshot script').waitFor()
-    }
-  ],
-  [
-    'claude-code',
-    'Claude Code',
-    'bootui-claude-code.webp',
-    async (page) => {
-      await page.getByText('Claude Code activity overview').waitFor()
-      await page.getByText(claudeCodeSessionId).first().click()
-      await page.getByText('FILE_EDIT · MultiEdit refactor').first().waitFor()
-    }
-  ]
+  ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Development property defaults')],
+  ['dev-services', 'Dev Services', 'bootui-dev-services.webp', waitForText('postgres')]
 ]
 
 // In Quarkus capture mode we only produce the two docs images that differ from Spring:
@@ -6871,237 +6480,6 @@ const selectedScreenshots =
 
 if (screenshotFilter.length > 0 && selectedScreenshots.length === 0) {
   throw new Error(`No screenshots matched BOOTUI_SCREENSHOT_ONLY=${process.env.BOOTUI_SCREENSHOT_ONLY}`)
-}
-
-const claudeCodeSessionId = '4f7c5b8a-9d3e-42a1-b07c-1e9d4af86c11'
-const claudeCodeSession2Id = '2b3a16f0-77c8-4d9a-9e21-58aa3eb1d6c4'
-const claudeCodeProjectSlug = '-workspace-BootUI-jdubois-laughing-succotash'
-
-const claudeCodeDashboard = {
-  available: true,
-  unavailableReason: null,
-  sessionStateDir: '~/.claude/projects',
-  sessionCount: 85,
-  eventCount: 69032,
-  turnCount: 8764,
-  totalInputTokens: 423543210,
-  totalOutputTokens: 17156790,
-  errorCount: 284,
-  activeLast24Hours: 17,
-  activeLast7Days: 42,
-  sessionsWithSchemaDrift: 0,
-  lastActivityEpochMillis: nowMillis - 26 * 1000,
-  categoryCounts: [
-    {label: 'FILE_EDIT', count: 18840},
-    {label: 'FILE_READ', count: 14390},
-    {label: 'SEARCH', count: 10580},
-    {label: 'SHELL', count: 8840},
-    {label: 'WEB', count: 4620},
-    {label: 'MCP', count: 3162},
-    {label: 'ASK', count: 1875},
-    {label: 'SKILL', count: 925},
-    {label: 'OTHER', count: 5800}
-  ],
-  modelCounts: [
-    {label: 'claude-sonnet-4-20250514', count: 61},
-    {label: 'claude-opus-4-1-20250915', count: 24}
-  ],
-  topTools: [
-    {label: 'Edit', count: 18840},
-    {label: 'Read', count: 14390},
-    {label: 'Bash', count: 8840},
-    {label: 'Grep', count: 10580},
-    {label: 'Glob', count: 4200}
-  ],
-  otherToolEventCount: 12182,
-  activityBuckets: Array.from({length: 24}, (_, i) => {
-    const hour = i
-    const base = [0, 0, 0, 0, 0, 0, 0, 0, 12, 36, 58, 74, 41, 0, 0, 0, 0, 22, 64, 96, 82, 51, 27, 8][i]
-    return {
-      startEpochMillis: nowMillis - (23 - i) * 3600 * 1000,
-      endEpochMillis: nowMillis - (22 - i) * 3600 * 1000,
-      eventCount: base > 0 ? base * 83 + Math.round(hour * 7) : 0,
-      errorCount: base > 0 ? Math.min(28, Math.floor(base * 0.3)) : 0,
-      inputTokens: base > 0 ? base * 1240000 + i * 95000 : 0,
-      outputTokens: base > 0 ? base * 58000 + i * 4200 : 0
-    }
-  }),
-  dailyActivityBuckets: Array.from({length: 7}, (_, i) => ({
-    startEpochMillis: nowMillis - (6 - i) * 86400 * 1000,
-    endEpochMillis: nowMillis - (5 - i) * 86400 * 1000,
-    eventCount: [5200, 8700, 11932, 10450, 9875, 11750, 11125][i],
-    errorCount: [12, 26, 48, 41, 36, 57, 64][i],
-    inputTokens: [31200000, 52800000, 73500000, 64900000, 58300000, 75400000, 67443210][i],
-    outputTokens: [1100000, 2050000, 2960000, 2470000, 2210000, 3090000, 3276790][i]
-  })),
-  recentSessions: [
-    {
-      id: claudeCodeSessionId,
-      filename: `${claudeCodeProjectSlug}/${claudeCodeSessionId}.jsonl`,
-      startedAtEpochMillis: nowMillis - 38 * 60 * 1000,
-      updatedAtEpochMillis: nowMillis - 26 * 1000,
-      model: 'claude-sonnet-4-20250514',
-      workingDirectory: '/workspace/BootUI/jdubois-laughing-succotash',
-      status: 'active',
-      eventCount: 4214,
-      turnCount: 536,
-      inputTokens: 47543210,
-      outputTokens: 1945432,
-      errorCount: 13,
-      lastActivitySummary: 'FILE_EDIT · MultiEdit refactor',
-      schemaDrift: false
-    },
-    {
-      id: claudeCodeSession2Id,
-      filename: `-workspace-BootUI-jdubois-crispy-broccoli/${claudeCodeSession2Id}.jsonl`,
-      startedAtEpochMillis: nowMillis - 2.7 * 3600 * 1000,
-      updatedAtEpochMillis: nowMillis - 2.2 * 3600 * 1000,
-      model: 'claude-opus-4-1-20250915',
-      workingDirectory: '/workspace/BootUI/jdubois-crispy-broccoli',
-      status: 'complete',
-      eventCount: 3154,
-      turnCount: 423,
-      inputTokens: 29111100,
-      outputTokens: 955432,
-      errorCount: 22,
-      lastActivitySummary: 'SHELL · Bash · failed',
-      schemaDrift: false
-    }
-  ],
-  warnings: []
-}
-
-const claudeCodeSessions = {
-  available: true,
-  unavailableReason: null,
-  sessionStateDir: '~/.claude/projects',
-  total: 85,
-  returned: 85,
-  maxSessions: 100,
-  sessions: claudeCodeDashboard.recentSessions,
-  warnings: []
-}
-
-const claudeCodeSessionDetail = {
-  summary: claudeCodeDashboard.recentSessions[0],
-  counts: {
-    total: 4214,
-    byCategory: {
-      FILE_EDIT: 58,
-      FILE_READ: 51,
-      SEARCH: 36,
-      SHELL: 29,
-      WEB: 12,
-      MCP: 8,
-      ASK: 6,
-      SKILL: 4,
-      OTHER: 10
-    },
-    errors: 13,
-    lastActivityEpochMillis: nowMillis - 26 * 1000
-  },
-  turns: [
-    {
-      index: 0,
-      startedAtEpochMillis: nowMillis - 38 * 60 * 1000,
-      durationMillis: 9800,
-      summary: 'Exploring project structure with Glob',
-      eventCount: 11,
-      inputTokens: 18420,
-      outputTokens: 920
-    },
-    {
-      index: 1,
-      startedAtEpochMillis: nowMillis - 32 * 60 * 1000,
-      durationMillis: 21400,
-      summary: 'Reading source files: CopilotSessionStore, BootUiProperties',
-      eventCount: 19,
-      inputTokens: 32600,
-      outputTokens: 1840
-    },
-    {
-      index: 2,
-      startedAtEpochMillis: nowMillis - 22 * 60 * 1000,
-      durationMillis: 48700,
-      summary: 'Refactor to AgentSessionStore with Edit and MultiEdit',
-      eventCount: 27,
-      inputTokens: 41280,
-      outputTokens: 3120
-    },
-    {
-      index: 3,
-      startedAtEpochMillis: nowMillis - 8 * 60 * 1000,
-      durationMillis: 14600,
-      summary: 'Running ./mvnw test to verify the refactor',
-      eventCount: 16,
-      inputTokens: 22450,
-      outputTokens: 1160
-    }
-  ],
-  recentEvents: [
-    {
-      id: 'toolu_01',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 11 * 60 * 1000,
-      type: 'tool_use',
-      toolName: 'Read',
-      category: 'FILE_READ',
-      summary: 'FILE_READ · Read',
-      success: true
-    },
-    {
-      id: 'toolu_02',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 10 * 60 * 1000,
-      type: 'tool_use',
-      toolName: 'Grep',
-      category: 'SEARCH',
-      summary: 'SEARCH · Grep',
-      success: true
-    },
-    {
-      id: 'toolu_03',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 9 * 60 * 1000,
-      type: 'tool_use',
-      toolName: 'Edit',
-      category: 'FILE_EDIT',
-      summary: 'FILE_EDIT · Edit',
-      success: true
-    },
-    {
-      id: 'toolu_04',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 8 * 60 * 1000,
-      type: 'tool_use',
-      toolName: 'MultiEdit',
-      category: 'FILE_EDIT',
-      summary: 'FILE_EDIT · MultiEdit',
-      success: true
-    },
-    {
-      id: 'toolu_05',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 7 * 60 * 1000,
-      type: 'tool_use',
-      toolName: 'Bash',
-      category: 'SHELL',
-      summary: 'SHELL · Bash',
-      success: true
-    },
-    {
-      id: 'toolu_06',
-      turnIndex: 3,
-      timestampEpochMillis: nowMillis - 6 * 60 * 1000,
-      type: 'tool_result',
-      toolName: 'Bash',
-      category: 'SHELL',
-      summary: 'SHELL · Bash',
-      success: true
-    }
-  ],
-  failureEvents: [],
-  warnings: []
 }
 
 let viteProcess
@@ -7306,7 +6684,6 @@ async function handleApiRoute(route) {
 
   if (endpoint === 'overview') return fulfillJson(route, isQuarkusPlatform ? quarkusOverview : overview)
   if (/^activity\/request\/[^/]+\/journal$/.test(endpoint)) return fulfillJson(route, activityJournalProfile)
-  if (endpoint === 'github' || endpoint === 'github/refresh') return fulfillJson(route, github)
   if (endpoint === 'panels')
     return fulfillJson(route, {
       platform: isQuarkusPlatform ? 'quarkus' : 'spring-boot',
@@ -7398,64 +6775,6 @@ async function handleApiRoute(route) {
   if (endpoint === 'fault-tolerance') return fulfillJson(route, faultTolerance)
   if (endpoint === 'websockets') return fulfillJson(route, webSockets)
   if (endpoint === 'http-probe') return fulfillJson(route, probeResponse(postDataJson(request)))
-  if (endpoint === 'copilot/dashboard') return fulfillJson(route, copilotDashboard)
-  if (endpoint === 'copilot/sessions') return fulfillJson(route, copilotSessions)
-  if (endpoint === `copilot/sessions/${copilotSessionId}`) return fulfillJson(route, copilotSessionDetail)
-  if (endpoint === `copilot/sessions/${copilotSession2Id}`)
-    return fulfillJson(route, {
-      ...copilotSessionDetail,
-      summary: copilotDashboard.recentSessions[1],
-      counts: {...copilotSessionDetail.counts, total: 198, errors: 2},
-      recentEvents: copilotSessionDetail.recentEvents.slice(0, 3),
-      failureEvents: [
-        {
-          id: 'ev-fail-001',
-          turnIndex: 2,
-          timestampEpochMillis: nowMillis - 2.6 * 3600 * 1000,
-          type: 'tool.execution_complete',
-          toolName: 'bash',
-          category: 'SHELL',
-          summary: './mvnw test',
-          success: false
-        }
-      ]
-    })
-  if (endpoint.startsWith('copilot/sessions/') && endpoint.endsWith('/events'))
-    return fulfillJson(route, {
-      sessionId: copilotSessionId,
-      total: copilotSessionDetail.recentEvents.length,
-      returned: copilotSessionDetail.recentEvents.length,
-      events: copilotSessionDetail.recentEvents
-    })
-  if (endpoint === 'claude-code/dashboard') return fulfillJson(route, claudeCodeDashboard)
-  if (endpoint === 'claude-code/sessions') return fulfillJson(route, claudeCodeSessions)
-  if (endpoint === `claude-code/sessions/${claudeCodeSessionId}`) return fulfillJson(route, claudeCodeSessionDetail)
-  if (endpoint === `claude-code/sessions/${claudeCodeSession2Id}`)
-    return fulfillJson(route, {
-      ...claudeCodeSessionDetail,
-      summary: claudeCodeDashboard.recentSessions[1],
-      counts: {...claudeCodeSessionDetail.counts, total: 154, errors: 1},
-      recentEvents: claudeCodeSessionDetail.recentEvents.slice(0, 3),
-      failureEvents: [
-        {
-          id: 'toolu_fail_01',
-          turnIndex: 2,
-          timestampEpochMillis: nowMillis - 2.3 * 3600 * 1000,
-          type: 'tool_result',
-          toolName: 'Bash',
-          category: 'SHELL',
-          summary: 'SHELL · Bash · failed',
-          success: false
-        }
-      ]
-    })
-  if (endpoint.startsWith('claude-code/sessions/') && endpoint.endsWith('/events'))
-    return fulfillJson(route, {
-      sessionId: claudeCodeSessionId,
-      total: claudeCodeSessionDetail.recentEvents.length,
-      returned: claudeCodeSessionDetail.recentEvents.length,
-      events: claudeCodeSessionDetail.recentEvents
-    })
   if (endpoint === 'devtools') return fulfillJson(route, devTools)
   if (endpoint === 'mcp-server' || endpoint === 'mcp-server/toggle') return fulfillJson(route, mcpServer)
   if (endpoint === 'cli') return fulfillJson(route, cli)
@@ -7933,52 +7252,6 @@ function cracFinding(id, name, category, severity, description, occurrenceCount,
     sampleOccurrences,
     recommendation,
     learnMoreUrl: 'https://docs.spring.io/spring-framework/reference/integration/checkpoint-restore.html'
-  }
-}
-
-function githubQuota(key, label, category, limit, used, remaining, percentUsed, status) {
-  return {
-    key,
-    label,
-    category,
-    scope: category === 'Repository quota' ? 'repository' : 'credential',
-    limit,
-    used,
-    remaining,
-    resetAt: nowMillis + 45 * 60 * 1000,
-    percentUsed,
-    status,
-    unavailableReason: null
-  }
-}
-
-function githubWorkflowRun(id, workflowId, name, displayTitle, runNumber, event, status, conclusion, durationMillis) {
-  return {
-    id,
-    workflowId,
-    name,
-    displayTitle,
-    runNumber,
-    event,
-    status,
-    conclusion,
-    branch: 'main',
-    actor: 'github-actions[bot]',
-    htmlUrl: `https://github.com/jdubois/boot-ui/actions/runs/${id}`,
-    createdAt: nowMillis - durationMillis - runNumber * 10_000,
-    updatedAt: nowMillis - runNumber * 10_000,
-    durationMillis
-  }
-}
-
-function githubWorkflow(id, name, workflowPath) {
-  return {
-    id,
-    name,
-    path: workflowPath,
-    state: 'active',
-    htmlUrl: `https://github.com/jdubois/boot-ui/actions/workflows/${workflowPath.split('/').at(-1)}`,
-    latestRun: null
   }
 }
 

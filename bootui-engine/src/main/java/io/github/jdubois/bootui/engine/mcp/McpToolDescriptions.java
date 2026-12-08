@@ -626,26 +626,6 @@ public final class McpToolDescriptions {
                     "Return the current local Dev Services or development-service inventory and masked connection "
                             + "metadata. This does not start, stop, restart, or contact a service."),
             Map.entry(
-                    "get_github_dashboard",
-                    "Return local repository identity plus the last cached GitHub dashboard report. This passive read "
-                            + "never calls GitHub; only the panel's explicit refresh action can use the network."),
-            Map.entry(
-                    "get_copilot_sessions",
-                    "Return the bounded, sanitized Copilot CLI session inventory parsed from local session files. "
-                            + "Raw prompts, tool arguments, command output, diffs, and network calls are excluded. At "
-                            + "most limit (10) sessions matching query (id, model, working directory, status, or last "
-                            + "activity). The first read after startup parses the newest session files "
-                            + "(bootui.copilot.max-parsed-sessions) and can take seconds on a large session directory; "
-                            + "later reads answer from the cache a directory watcher keeps current."),
-            Map.entry(
-                    "get_claude_code_sessions",
-                    "Return the bounded, sanitized Claude Code session inventory parsed from local session files. "
-                            + "Raw prompts, tool arguments, command output, diffs, and network calls are excluded. At "
-                            + "most limit (10) sessions matching query (id, model, working directory, status, or last "
-                            + "activity). The first read after startup parses the newest session files "
-                            + "(bootui.claude-code.max-parsed-sessions) and can take seconds on a large session directory; "
-                            + "later reads answer from the cache a directory watcher keeps current."),
-            Map.entry(
                     "clear_sql_traces",
                     "Clear the bounded in-memory SQL trace buffer. This does not execute SQL or change whether trace "
                             + "recording is enabled."),
@@ -758,8 +738,9 @@ public final class McpToolDescriptions {
                 "Return the current Spring Security filter-chain and authentication configuration report. This passive "
                         + "read does not authenticate, authorize, or send a request through a chain.";
             case "get_devtools_status" ->
-                "Return the current Spring Boot DevTools restart and LiveReload status. This passive read does not "
-                        + "trigger LiveReload, restart the application, or modify watched files.";
+                "Return the current Spring Boot DevTools restart, classpath-watching, and development "
+                        + "property-defaults status. This passive read does not restart the application or modify "
+                        + "watched files.";
             case "get_jms_activity" ->
                 "Return the bounded local JMS activity snapshot captured from application templates and listeners. "
                         + "This does not send, receive, clear, or contact a broker.";
@@ -775,11 +756,6 @@ public final class McpToolDescriptions {
                         + "explicitly cleared.";
             case "resume_transaction_recording" ->
                 "Resume Spring transaction-boundary recording. This only affects BootUI's bounded local capture.";
-            case "trigger_devtools_livereload" ->
-                "Trigger the existing local Spring Boot DevTools LiveReload notification and return its action result. "
-                        + "This does not restart the application or modify watched files. available=false with "
-                        + "unavailableReason means LiveReload is not running here; status no_clients means the "
-                        + "command was sent but no browser is connected.";
             default -> common(name);
         };
     }
