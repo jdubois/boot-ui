@@ -36,10 +36,10 @@ final class CiRuntimeGate {
     private static final Set<String> ROW_STATUSES = Set.of("OBSERVED", "PARTIAL", "INSUFFICIENT");
     private static final String SINKS_SENSOR = "security-sinks";
     /** The security-sinks row kinds that say request input reached a sink; the sensor's JDK checks are not. */
-    private static final Set<String> SINK_ROW_KINDS =
+    static final Set<String> SINK_ROW_KINDS =
             Set.of("SQL text", "command", "file path", "outbound URL", "expression", "template", "JNDI lookup");
 
-    private static final Set<String> JDK_CHECK_KINDS = Set.of(
+    static final Set<String> JDK_CHECK_KINDS = Set.of(
             "deserialization without a filter",
             "weak digest",
             "weak cipher",

@@ -132,6 +132,13 @@ An assessment writes `bundle.json`, `summary.md`, `junit.xml`, and `sarif.json`.
 to the GitHub job summary. The default `run` phase uploads only those bounded reports; the advanced phases leave artifact
 upload to the caller. Uploading JUnit XML alone does not create a native GitHub test-results dashboard.
 
+**Unreleased:** `bootui ci assess --baseline <file>` (and `--write-baseline <file>`) compares findings across runs using
+SHA-256 fingerprints (`new`, `present`, `fixed`, `inconclusive`). An absent runtime finding is marked `fixed` only when
+its owner route or method was exercised in a complete window, and an absent static advisor finding is marked `fixed`
+only when that advisor assessed the whole application; unexercised owners, skipped advisors, and incomplete windows are
+marked `inconclusive` and stay in an updated baseline. `bootui ci check --baseline <file>` revalidates baselined bundles
+offline against the exact baseline digest.
+
 **Unreleased:** `sarif.json` is a SARIF 2.1.0 projection of the sanitized bundle, so it holds the same facts as the Markdown summary: one
 result per retained rule summary, with the rule ID, a level from the severity (`error` for CRITICAL and HIGH, `warning`
 for MEDIUM, `note` for LOW and INFO), the advisor, the count, and whether the severity meets the advisor's `failOn`.

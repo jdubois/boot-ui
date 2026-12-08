@@ -129,6 +129,12 @@ final class CiCommands {
                 "The strict JSON policy used for collection.",
                 true,
                 value -> command.policy = value));
+        spec.addOption(pathOption(
+                "--baseline",
+                "<file>",
+                "Optional CI baseline JSON used when the bundle was assessed.",
+                false,
+                value -> command.baseline = value));
         return spec;
     }
 
@@ -175,6 +181,18 @@ final class CiCommands {
                 "Optional SARIF 2.1.0 output file converted from the assessed bundle.",
                 false,
                 value -> command.sarif = value));
+        spec.addOption(pathOption(
+                "--baseline",
+                "<file>",
+                "Optional CI baseline JSON to compare findings against (new, present, fixed, inconclusive).",
+                false,
+                value -> command.baseline = value));
+        spec.addOption(pathOption(
+                "--write-baseline",
+                "<file>",
+                "Optional output file for the seed or updated CI baseline (only fixed findings are removed).",
+                false,
+                value -> command.writeBaseline = value));
         return spec;
     }
 
@@ -371,6 +389,8 @@ final class CiCommands {
         private Path witness;
         private Path outputDirectory;
         private Path sarif;
+        private Path baseline;
+        private Path writeBaseline;
 
         Assess(CliContext context) {
             this.context = context;
@@ -379,7 +399,15 @@ final class CiCommands {
         @Override
         public Integer call() {
             int result = new CiAssessmentRunner(
-                            url[0], apiPath[0], timeoutSeconds[0], assessmentId, policy, witness, outputDirectory)
+                            url[0],
+                            apiPath[0],
+                            timeoutSeconds[0],
+                            assessmentId,
+                            policy,
+                            witness,
+                            outputDirectory,
+                            baseline,
+                            writeBaseline)
                     .assess();
             if ((result == 0 || result == 3) && sarif != null) {
                 try {
@@ -417,6 +445,7 @@ final class CiCommands {
         private Path input;
         private String assessmentId;
         private Path policy;
+        private Path baseline;
 
         Check(CliContext context) {
             this.context = context;
@@ -426,7 +455,7 @@ final class CiCommands {
         public Integer call() {
             CiBundleEvaluator.Result result;
             try {
-                result = CiBundleEvaluator.evaluate(input, assessmentId, policy);
+                result = CiBundleEvaluator.evaluate(input, assessmentId, policy, baseline);
             } catch (IOException failure) {
                 context.err().println("BootUI offline bundle could not be read or verified.");
                 return ExitCodes.ERROR;

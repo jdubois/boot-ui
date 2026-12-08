@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.core.dto;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The Runtime Insights report compacted for an agent ({@code docs/PLAN-v2.md} §5.6): coverage first, then the checks
@@ -45,7 +46,8 @@ public record RuntimeInsightsAgentReportDto(
         int insufficient,
         int partial,
         List<String> evaluatedChecks,
-        Boolean completeWindow) {
+        Boolean completeWindow,
+        Map<String, Long> exercisedOwnerCounts) {
 
     /** The observations listed when no limit is asked for. */
     public static final int DEFAULT_LIMIT = 8;
@@ -61,6 +63,44 @@ public record RuntimeInsightsAgentReportDto(
         limitations = DtoCollections.immutableCopy(limitations);
         next = DtoCollections.immutableCopy(next);
         evaluatedChecks = DtoCollections.immutableCopy(evaluatedChecks);
+        exercisedOwnerCounts = DtoCollections.immutableCopy(exercisedOwnerCounts);
+    }
+
+    public RuntimeInsightsAgentReportDto(
+            boolean available,
+            String unavailableReason,
+            String query,
+            long requests,
+            List<RuntimeInsightCoverageDto> coverage,
+            List<String> checksNotRun,
+            List<RuntimeInsightAgentDto> observations,
+            int omitted,
+            List<String> notExercised,
+            int notExercisedOmitted,
+            List<String> limitations,
+            List<RuntimeNextStepDto> next,
+            int insufficient,
+            int partial,
+            List<String> evaluatedChecks,
+            Boolean completeWindow) {
+        this(
+                available,
+                unavailableReason,
+                query,
+                requests,
+                coverage,
+                checksNotRun,
+                observations,
+                omitted,
+                notExercised,
+                notExercisedOmitted,
+                limitations,
+                next,
+                insufficient,
+                partial,
+                evaluatedChecks,
+                completeWindow,
+                Map.of());
     }
 
     public RuntimeInsightsAgentReportDto(

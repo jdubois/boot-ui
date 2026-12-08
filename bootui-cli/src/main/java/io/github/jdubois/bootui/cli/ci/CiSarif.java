@@ -110,6 +110,32 @@ final class CiSarif {
             }
         }
 
+        JsonValue baseline = bundle.get("baseline");
+        if (baseline.isObject()) {
+            long newCount = strictNonNegative(baseline.get("newCount"));
+            long presentCount = strictNonNegative(baseline.get("presentCount"));
+            long fixedCount = strictNonNegative(baseline.get("fixedCount"));
+            long inconclusiveCount = strictNonNegative(baseline.get("inconclusiveCount"));
+            Map<String, JsonValue> baselineSummary = new LinkedHashMap<>();
+            baselineSummary.put(
+                    "baselineSha256",
+                    JsonValue.of(baseline.get("baselineSha256").asString("")));
+            baselineSummary.put("new", JsonValue.of(newCount));
+            baselineSummary.put("present", JsonValue.of(presentCount));
+            baselineSummary.put("fixed", JsonValue.of(fixedCount));
+            baselineSummary.put("inconclusive", JsonValue.of(inconclusiveCount));
+            properties.put("baseline", JsonValue.object(baselineSummary));
+            if (inconclusiveCount > 0) {
+                notifications.add(notification(
+                        "note",
+                        "BOOTUI-BASELINE-INCONCLUSIVE",
+                        "Baseline comparison marked "
+                                + inconclusiveCount
+                                + " absent finding(s) as inconclusive because their owner route/code was not exercised"
+                                + " or capture was incomplete; they were not marked fixed."));
+            }
+        }
+
         Map<String, JsonValue> invocation = new LinkedHashMap<>();
         invocation.put("executionSuccessful", JsonValue.of(!"NOT_ASSESSED".equals(status)));
         invocation.put("toolExecutionNotifications", JsonValue.array(notifications));

@@ -700,6 +700,31 @@ class RuntimeInsightsAgentViewTests {
                 .containsExactly("bootui beans --query total", "bootui code inventory --query total");
     }
 
+    @Test
+    void exercisedOwnerCountsAreCarriedOnlyWhenQueryingAllObservations() {
+        java.util.Map<String, Long> owners = java.util.Map.of(
+                RuntimeInsightsService.ownerDigest("GET /api/orders"), 4L,
+                RuntimeInsightsService.anonymousOwnerDigest("GET /api/payroll"), 1L);
+        RuntimeInsightsReportDto report = new RuntimeInsightsReportDto(
+                true,
+                null,
+                new RuntimeInsightsWindowDto("run-1", 1L, 2L, 10, 4, 0, 0, 0, false),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                0,
+                owners);
+
+        assertThat(RuntimeInsightsAgentView.list(report, null, null).exercisedOwnerCounts())
+                .isEmpty();
+        assertThat(RuntimeInsightsAgentView.list(report, "latency", null).exercisedOwnerCounts())
+                .isEmpty();
+        assertThat(RuntimeInsightsAgentView.list(report, "all", 50).exercisedOwnerCounts())
+                .isEqualTo(owners);
+    }
+
     private static RuntimeInsightsReportDto report() {
         List<RuntimeObservationDto> observations = new ArrayList<>();
         for (int i = 0; i < 8; i++) {

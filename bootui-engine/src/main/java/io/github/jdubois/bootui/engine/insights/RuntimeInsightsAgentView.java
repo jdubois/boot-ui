@@ -213,7 +213,8 @@ public final class RuntimeInsightsAgentView {
                         && report.window().evictedEvents() == 0
                         && report.window().droppedEvents() == 0
                         && report.window().recordingClears() == 0
-                        && !report.window().captureInterrupted());
+                        && !report.window().captureInterrupted(),
+                ALL.equalsIgnoreCase(asked) ? report.exercisedOwnerCounts() : Map.of());
     }
 
     /** {@link #detail(RuntimeObservationDetailDto, Predicate)} naming any tool as a next step. */

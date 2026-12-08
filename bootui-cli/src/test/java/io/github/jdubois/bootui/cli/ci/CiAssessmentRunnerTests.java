@@ -2467,6 +2467,138 @@ class CiAssessmentRunnerTests {
         assertThat(Files.readString(output.resolve("bundle.json"))).contains("WITNESS_MISMATCH");
     }
 
+    @Test
+    void cliBaselineWorkflowSeedsComparesExercisesOwnersAndChecksOffline() throws Exception {
+        finding = true;
+        runtimeInsightsByQuery.put("all", """
+                {"available":true,"unavailableReason":null,"query":"all","requests":4,"coverage":[],
+                 "evaluatedChecks":["repeated-selects","anonymous-data-reach"],"completeWindow":true,
+                 "exercisedOwnerCounts":{"%s":3,"%s":1},
+                 "checksNotRun":[],"observations":[
+                   {"id":"repeated-selects:orders","kind":"repeated-selects","status":"OBSERVED","subject":"GET /api/orders",
+                    "sentence":"s","eligible":3,"affected":3,"listed":true},
+                   {"id":"anonymous-data-reach:payroll","kind":"anonymous-data-reach","status":"OBSERVED","subject":"GET /api/payroll",
+                    "sentence":"s","eligible":1,"affected":1,"listed":true}
+                 ],"omitted":0,"notExercised":[],"notExercisedOmitted":0,"limitations":[],"next":[]}
+                """.formatted(
+                CiBaseline.ownerDigest("GET /api/orders"), CiBaseline.anonymousOwnerDigest("GET /api/payroll")));
+        startServer();
+        String url = "http://127.0.0.1:" + server.getAddress().getPort();
+        Path policy = writePolicyWithRuntimeInsights();
+        Path witness1 = temp.resolve("witness-1.json");
+        Path seedBaseline = temp.resolve("baseline-seed.json");
+        Path out1 = temp.resolve("out-1");
+
+        assertThat(runCli(
+                        "ci",
+                        "attach",
+                        "--url",
+                        url,
+                        "--assessment-id",
+                        "run-seed",
+                        "--policy",
+                        policy.toString(),
+                        "--output",
+                        witness1.toString()))
+                .isZero();
+        assertThat(runCli(
+                        "ci",
+                        "assess",
+                        "--url",
+                        url,
+                        "--assessment-id",
+                        "run-seed",
+                        "--policy",
+                        policy.toString(),
+                        "--witness",
+                        witness1.toString(),
+                        "--output-dir",
+                        out1.toString(),
+                        "--write-baseline",
+                        seedBaseline.toString()))
+                .isEqualTo(3);
+        assertThat(CiBaseline.read(seedBaseline).entries()).hasSize(3);
+
+        // Next run: architecture violation still present (present -> 0 new violations -> exit 0!),
+        // GET /api/orders exercised 3 times cleanly (fixed), GET /api/payroll NOT exercised (inconclusive).
+        runtimeInsightsByQuery.put("all", """
+                {"available":true,"unavailableReason":null,"query":"all","requests":3,"coverage":[],
+                 "evaluatedChecks":["repeated-selects","anonymous-data-reach"],"completeWindow":true,
+                 "exercisedOwnerCounts":{"%s":3},
+                 "checksNotRun":[],"observations":[],"omitted":0,"notExercised":[],"notExercisedOmitted":0,"limitations":[],"next":[]}
+                """.formatted(CiBaseline.ownerDigest("GET /api/orders")));
+        Path witness2 = temp.resolve("witness-2.json");
+        Path updatedBaseline = temp.resolve("baseline-updated.json");
+        Path out2 = temp.resolve("out-2");
+        assertThat(runCli(
+                        "ci",
+                        "attach",
+                        "--url",
+                        url,
+                        "--assessment-id",
+                        "run-compare",
+                        "--policy",
+                        policy.toString(),
+                        "--output",
+                        witness2.toString()))
+                .isZero();
+        assertThat(runCli(
+                        "ci",
+                        "assess",
+                        "--url",
+                        url,
+                        "--assessment-id",
+                        "run-compare",
+                        "--policy",
+                        policy.toString(),
+                        "--witness",
+                        witness2.toString(),
+                        "--output-dir",
+                        out2.toString(),
+                        "--baseline",
+                        seedBaseline.toString(),
+                        "--write-baseline",
+                        updatedBaseline.toString()))
+                .isZero();
+
+        JsonValue bundle2 = JsonValue.parseStrict(Files.readString(out2.resolve("bundle.json")));
+        assertThat(bundle2.get("baseline").get("presentCount").asLong(-1)).isEqualTo(1);
+        assertThat(bundle2.get("baseline").get("fixedCount").asLong(-1)).isEqualTo(1);
+        assertThat(bundle2.get("baseline").get("inconclusiveCount").asLong(-1)).isEqualTo(1);
+        assertThat(Files.readString(out2.resolve("summary.md"))).contains("### Baseline comparison");
+
+        // Updated baseline drops ONLY fixed (repeated-selects) and retains present + inconclusive!
+        assertThat(CiBaseline.read(updatedBaseline).entries())
+                .extracting(CiBaseline.Entry::ruleId)
+                .containsExactlyInAnyOrder("ARCH-001", "anonymous-data-reach");
+
+        assertThat(runCli(
+                        "ci",
+                        "check",
+                        "--input",
+                        out2.resolve("bundle.json").toString(),
+                        "--assessment-id",
+                        "run-compare",
+                        "--policy",
+                        policy.toString(),
+                        "--baseline",
+                        seedBaseline.toString()))
+                .isZero();
+        // Passing the wrong baseline file to ci check fails closed with exit 1!
+        assertThat(runCli(
+                        "ci",
+                        "check",
+                        "--input",
+                        out2.resolve("bundle.json").toString(),
+                        "--assessment-id",
+                        "run-compare",
+                        "--policy",
+                        policy.toString(),
+                        "--baseline",
+                        updatedBaseline.toString()))
+                .isEqualTo(1);
+    }
+
     private void attachBeforeWorkload(CiAssessmentRunner runner) {
         Map<String, String> after = new LinkedHashMap<>(runtimeInsightsByQuery);
         String sinksAfter = sideEffectsBody;

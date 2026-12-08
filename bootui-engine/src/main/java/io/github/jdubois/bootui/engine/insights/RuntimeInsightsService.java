@@ -1369,7 +1369,8 @@ public final class RuntimeInsightsService {
                 rows,
                 limitations,
                 notExercised.subList(0, Math.min(notExercised.size(), RuntimeInsightsReportDto.MAX_NOT_EXERCISED)),
-                Math.max(0, notExercised.size() - RuntimeInsightsReportDto.MAX_NOT_EXERCISED));
+                Math.max(0, notExercised.size() - RuntimeInsightsReportDto.MAX_NOT_EXERCISED),
+                exercisedOwnerCounts(snapshot, visibility));
         return new Cached(
                 watermark,
                 evicted,
@@ -1490,6 +1491,78 @@ public final class RuntimeInsightsService {
             newest = Math.max(newest, entry.event().epochMillis());
         }
         return newest;
+    }
+
+    private static Map<String, Long> exercisedOwnerCounts(InsightsSnapshot snapshot, PanelVisibility visibility) {
+        Map<String, Long> counts = new java.util.TreeMap<>();
+        for (Map.Entry<String, List<ProjectedRequest>> entry :
+                snapshot.byRoute().entrySet()) {
+            String owner = entry.getKey();
+            if (owner == null || owner.isBlank() || entry.getValue().isEmpty()) {
+                continue;
+            }
+            if (entry.getValue().get(0).http() && !visibility.visible(JournalSource.HTTP)) {
+                continue;
+            }
+            counts.merge(ownerDigest(owner), (long) entry.getValue().size(), Long::sum);
+            if (counts.size() > RuntimeInsightsReportDto.MAX_EXERCISED_OWNERS) {
+                return Map.of();
+            }
+            if (entry.getValue().get(0).http() && visibility.visible(JournalSource.SECURITY)) {
+                long anonCount = 0;
+                for (ProjectedRequest req : entry.getValue()) {
+                    if (AnonymousAccess.provenAnonymous(AnonymousAccess.decisions(req))) {
+                        anonCount++;
+                    }
+                }
+                if (anonCount > 0) {
+                    counts.merge(anonymousOwnerDigest(owner), anonCount, Long::sum);
+                    if (counts.size() > RuntimeInsightsReportDto.MAX_EXERCISED_OWNERS) {
+                        return Map.of();
+                    }
+                }
+            }
+        }
+        if (visibility.visible(JournalSource.TRANSACTION)) {
+            for (ProjectedRequest request : snapshot.requests()) {
+                for (var event : request.children()) {
+                    if (event.payload() instanceof io.github.jdubois.bootui.engine.journal.TransactionPayload tx
+                            && tx.independent()
+                            && !tx.nested()
+                            && (tx.readOnly()
+                                    || tx.ormStatements() > 0
+                                    || tx.ormFlushes() > 0
+                                    || tx.ormDirtyEntities() > 0)
+                            && tx.method() != null
+                            && !tx.method().isBlank()
+                            && !"unknown".equals(tx.method())) {
+                        counts.merge(ownerDigest(tx.method()), 1L, Long::sum);
+                        if (counts.size() > RuntimeInsightsReportDto.MAX_EXERCISED_OWNERS) {
+                            return Map.of();
+                        }
+                    }
+                }
+            }
+        }
+        return counts;
+    }
+
+    static String ownerDigest(String owner) {
+        return sha256Prefixed("owner:", owner);
+    }
+
+    static String anonymousOwnerDigest(String owner) {
+        return sha256Prefixed("anon-owner:", owner);
+    }
+
+    private static String sha256Prefixed(String prefix, String owner) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((prefix + owner).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
     }
 
     /** One check row. */

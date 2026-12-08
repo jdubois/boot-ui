@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -119,6 +120,8 @@ public final class CiAssessmentRunner {
     private final Path policyPath;
     private final Path witnessPath;
     private final Path outputDirectory;
+    private final Path baselinePath;
+    private final Path writeBaselinePath;
     private final List<AdvisorResult> collected = new ArrayList<>();
     private String attachFailureCode;
 
@@ -130,6 +133,19 @@ public final class CiAssessmentRunner {
             Path policyPath,
             Path witnessPath,
             Path outputDirectory) {
+        this(url, apiPath, timeoutSeconds, assessmentId, policyPath, witnessPath, outputDirectory, null, null);
+    }
+
+    public CiAssessmentRunner(
+            String url,
+            String apiPath,
+            int timeoutSeconds,
+            String assessmentId,
+            Path policyPath,
+            Path witnessPath,
+            Path outputDirectory,
+            Path baselinePath,
+            Path writeBaselinePath) {
         this.url = validateTarget(url);
         if (timeoutSeconds < 1 || timeoutSeconds > 180) {
             throw new IllegalArgumentException("--timeout must be between 1 and 180 seconds");
@@ -140,6 +156,28 @@ public final class CiAssessmentRunner {
         this.policyPath = policyPath;
         this.witnessPath = witnessPath;
         this.outputDirectory = outputDirectory;
+        this.baselinePath = baselinePath;
+        this.writeBaselinePath = validateWriteBaselinePath(writeBaselinePath, outputDirectory, policyPath, witnessPath);
+    }
+
+    private static Path validateWriteBaselinePath(Path writeBaseline, Path outputDir, Path policy, Path witness) {
+        if (writeBaseline == null) {
+            return null;
+        }
+        Path target = writeBaseline.toAbsolutePath().normalize();
+        if (outputDir != null) {
+            Path out = outputDir.toAbsolutePath().normalize();
+            if (target.equals(out) || target.startsWith(out)) {
+                throw new IllegalArgumentException("--write-baseline must be outside --output-dir");
+            }
+        }
+        if (policy != null && target.equals(policy.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException("--write-baseline must not overwrite --policy");
+        }
+        if (witness != null && target.equals(witness.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException("--write-baseline must not overwrite --witness");
+        }
+        return writeBaseline;
     }
 
     public int attach() {
@@ -210,7 +248,7 @@ public final class CiAssessmentRunner {
             throw new BootUiClientException("Cannot create a fresh assessment output directory", failure);
         }
 
-        Assessment state = new Assessment(assessmentId, outputDirectory);
+        Assessment state = new Assessment(assessmentId, outputDirectory, writeBaselinePath);
         try {
             CiPolicy policy = null;
             IOException policyReadFailure = null;
@@ -233,6 +271,16 @@ public final class CiAssessmentRunner {
                 }
                 throw new IllegalStateException("Policy was not loaded");
             }
+            CiBaseline baseline = null;
+            if (baselinePath != null) {
+                try {
+                    baseline = CiBaseline.read(baselinePath);
+                } catch (IOException unreadable) {
+                    throw new AssessmentFailure("BASELINE_READ_FAILED");
+                } catch (IllegalArgumentException invalidBaseline) {
+                    throw new AssessmentFailure("INVALID_BASELINE");
+                }
+            }
             validateWitness(witness, policy);
             try (BootUiClient client = client()) {
                 BootUiCatalog before = requireCatalog(client, deadline);
@@ -245,10 +293,24 @@ public final class CiAssessmentRunner {
                 state.runtimeContext(runtimeContext);
                 state.runtimeGate(
                         collectRuntimeGate(policy, before, client, deadline, witness.get("runtimeGateStart")));
+                if (baseline != null || writeBaselinePath != null) {
+                    CiBaseline.RunEvidence evidence =
+                            collectBaselineEvidence(policy, before, client, deadline, results, baseline);
+                    if (baseline != null) {
+                        state.baselineComparison(CiBaseline.compare(baseline, evidence));
+                    } else {
+                        state.seedBaseline(CiBaseline.of(evidence.findings()));
+                    }
+                }
                 Identity after = identity(client, deadline);
                 requireSameIdentity(witness, after);
                 if (!policy.sha256().equals(CiPolicy.read(policyPath).sha256())) {
                     throw new AssessmentFailure("POLICY_CHANGED");
+                }
+                if (baseline != null
+                        && !baseline.sha256()
+                                .equals(CiBaseline.read(baselinePath).sha256())) {
+                    throw new AssessmentFailure("BASELINE_CHANGED");
                 }
                 state.finish(policy, current, results, List.of());
             }
@@ -413,7 +475,9 @@ public final class CiAssessmentRunner {
                         null,
                         evaluated.findings().stream()
                                 .anyMatch(finding -> finding.severity().meets(selection.failOn())),
-                        List.of());
+                        List.of(),
+                        pages.baselineEntries(),
+                        evaluated.skippedRuleKeys());
                 output.add(completed);
                 collected.add(completed);
             } catch (AssessmentFailure failure) {
@@ -817,6 +881,15 @@ public final class CiAssessmentRunner {
                                 || databaseSkipped + databaseErrored >= rulesEvaluated)) {
             throw new AssessmentFailure("COUNTS_INCONSISTENT");
         }
+        Set<String> skippedRules = new LinkedHashSet<>();
+        if (advisor == CiPolicy.Advisor.DATABASE && report.get("diagnostics").isArray()) {
+            for (JsonValue diag : report.get("diagnostics").values()) {
+                String source = diag.get("source").asString("");
+                if (SAFE_RULE_ID.matcher(source).matches()) {
+                    skippedRules.add(advisor.policyName() + ":" + source);
+                }
+            }
+        }
         return new EvaluatedReport(
                 scanId,
                 List.copyOf(findings),
@@ -824,7 +897,8 @@ public final class CiAssessmentRunner {
                 advisor == CiPolicy.Advisor.DATABASE ? integer(skipped) : 0,
                 rulesEvaluated,
                 integer(report.get(advisor.subjectField())),
-                Map.copyOf(counts));
+                Map.copyOf(counts),
+                Set.copyOf(skippedRules));
     }
 
     private static Map<CiPolicy.Severity, Long> severityCounts(JsonValue value) {
@@ -850,6 +924,7 @@ public final class CiAssessmentRunner {
             DetailBudget budget,
             long deadline) {
         List<JsonValue> findings = new ArrayList<>();
+        List<CiBaseline.Entry> baselineEntries = new ArrayList<>();
         int pages = 0;
         int details = 0;
         int limit = Math.max(1, Math.min(MAX_DETAIL_PAGE_SIZE, catalog.maxResults()));
@@ -858,6 +933,7 @@ public final class CiAssessmentRunner {
             long expectedTotal = -1;
             long expectedRetained = -1;
             long expectedSuppressed = -1;
+            boolean hasUnkeyed = false;
             boolean more;
             do {
                 if (System.nanoTime() >= deadline) {
@@ -933,6 +1009,24 @@ public final class CiAssessmentRunner {
                 if (!budget.tryDetails(returned)) {
                     throw new AssessmentFailure("DETAIL_BUDGET_EXCEEDED");
                 }
+                JsonValue identities = page.get("identities");
+                for (int i = 0; i < violations.size(); i++) {
+                    String identity = identities.isArray() && identities.size() == violations.size()
+                            ? identities.get(i).asString(null)
+                            : null;
+                    if (identity != null && !identity.isBlank()) {
+                        baselineEntries.add(CiBaseline.advisorFinding(
+                                advisor.policyName(), finding.ruleId(), finding.severity(), identity));
+                    } else {
+                        String text = violations.get(i).asString("");
+                        if (!text.isEmpty()) {
+                            baselineEntries.add(CiBaseline.advisorFinding(
+                                    advisor.policyName(), finding.ruleId(), finding.severity(), null, text));
+                        } else {
+                            hasUnkeyed = true;
+                        }
+                    }
+                }
                 details += Math.toIntExact(returned);
                 offset = Math.addExact(offset, returned);
                 if (more && returned == 0) {
@@ -942,10 +1036,14 @@ public final class CiAssessmentRunner {
             if (offset != finding.count()) {
                 throw new AssessmentFailure("DETAILS_INCOMPLETE");
             }
+            if (hasUnkeyed) {
+                baselineEntries.add(
+                        CiBaseline.advisorFinding(advisor.policyName(), finding.ruleId(), finding.severity(), null));
+            }
             findings.add(object(
                     "ruleId", finding.ruleId(), "severity", finding.severity().name(), "count", finding.count()));
         }
-        return new PagedFindings(List.copyOf(findings), details, pages);
+        return new PagedFindings(List.copyOf(findings), details, pages, List.copyOf(baselineEntries));
     }
 
     private static final class DetailBudget {
@@ -1401,6 +1499,292 @@ public final class CiAssessmentRunner {
         return JsonValue.object(values);
     }
 
+    private CiBaseline.RunEvidence collectBaselineEvidence(
+            CiPolicy policy,
+            BootUiCatalog catalog,
+            BootUiClient client,
+            long deadline,
+            List<AdvisorResult> advisorResults,
+            CiBaseline baseline) {
+        List<CiBaseline.Entry> findings = new ArrayList<>();
+        Set<String> assessedAdvisors = new LinkedHashSet<>();
+        Set<String> skippedAdvisorRules = new LinkedHashSet<>();
+        for (AdvisorResult result : advisorResults) {
+            if ("ASSESSED".equals(result.status)) {
+                assessedAdvisors.add(result.advisor.policyName());
+                skippedAdvisorRules.addAll(result.skippedRuleKeys);
+                findings.addAll(result.baselineEntries);
+            }
+        }
+
+        boolean insightsCompleteWindow = false;
+        Set<String> evaluatedChecks = new LinkedHashSet<>();
+        Set<String> checksNotRunPrefixes = new LinkedHashSet<>();
+        Set<String> incompleteFingerprints = new LinkedHashSet<>();
+        Map<String, Long> exercisedOwnerCounts = new LinkedHashMap<>();
+
+        if (queryToolProblem(catalog, RUNTIME_INSIGHTS_TOOL, RUNTIME_INSIGHTS_PANEL) == null) {
+            Duration budget = runtimeReadBudget(deadline);
+            if (budget != null) {
+                int limit = Math.min(200, Math.max(1, catalog.maxResults()));
+                try {
+                    ToolResult insightsResult = client.invokeBounded(
+                            RUNTIME_INSIGHTS_TOOL,
+                            Map.of("query", JsonValue.of("all"), "limit", JsonValue.of(limit)),
+                            MAX_RESPONSE_BYTES,
+                            budget);
+                    if (insightsResult.successful()) {
+                        JsonValue report = insightsResult.payload();
+                        if (report.get("available").asBoolean(false)) {
+                            boolean lowFootprint = report.get("lowFootprint")
+                                            .get("active")
+                                            .asBoolean(false)
+                                    || report.get("lowFootprint").get("paused").asBoolean(false);
+                            boolean dropped = report.get("coverage").isArray()
+                                    && report.get("coverage").values().stream()
+                                            .anyMatch(src -> integer(src.get("dropped")) != 0);
+                            boolean noOmitted = integer(report.get("omitted")) == 0;
+                            JsonValue ownersJson = report.get("exercisedOwnerCounts");
+                            if (ownersJson.isObject()) {
+                                for (String digest : ownersJson.names()) {
+                                    long count = integer(ownersJson.get(digest));
+                                    if (digest.matches("[0-9a-f]{64}") && count > 0) {
+                                        exercisedOwnerCounts.put(digest, count);
+                                    }
+                                }
+                            }
+                            insightsCompleteWindow =
+                                    report.get("completeWindow").asBoolean(false)
+                                            && !lowFootprint
+                                            && !dropped
+                                            && noOmitted;
+                            if (report.get("evaluatedChecks").isArray()) {
+                                for (JsonValue check :
+                                        report.get("evaluatedChecks").values()) {
+                                    if (check.isString()) {
+                                        evaluatedChecks.add(check.asString(""));
+                                    }
+                                }
+                            }
+                            if (report.get("checksNotRun").isArray()) {
+                                for (JsonValue check :
+                                        report.get("checksNotRun").values()) {
+                                    String raw = check.asString("");
+                                    int colon = raw.indexOf(':');
+                                    if (colon > 0) {
+                                        checksNotRunPrefixes.add(raw.substring(0, colon));
+                                    }
+                                }
+                            }
+                            if (report.get("observations").isArray()) {
+                                for (JsonValue obs : report.get("observations").values()) {
+                                    String id = obs.get("id").asString("");
+                                    String kind = obs.get("kind").asString("");
+                                    String status = obs.get("status").asString("");
+                                    String subject = obs.get("subject").asString("");
+                                    if (id.isEmpty()
+                                            || !SAFE_RUNTIME_KIND.matcher(kind).matches()) {
+                                        continue;
+                                    }
+                                    if ("OBSERVED".equals(status)) {
+                                        findings.add(CiBaseline.runtimeInsightFinding(id, kind, subject));
+                                    } else {
+                                        incompleteFingerprints.add(CiBaseline.runtimeInsightFingerprint(id));
+                                    }
+                                }
+                            }
+                            if (!noOmitted) {
+                                for (String gatedKind : policy.failOnObservations()) {
+                                    if (!CiRuntimeGate.RUNTIME_INSIGHTS_KINDS.contains(gatedKind)) {
+                                        continue;
+                                    }
+                                    Duration kindBudget = runtimeReadBudget(deadline);
+                                    if (kindBudget == null) {
+                                        break;
+                                    }
+                                    ToolResult kindResult = client.invokeBounded(
+                                            RUNTIME_INSIGHTS_TOOL,
+                                            Map.of("query", JsonValue.of(gatedKind), "limit", JsonValue.of(limit)),
+                                            MAX_RESPONSE_BYTES,
+                                            kindBudget);
+                                    if (kindResult.successful()
+                                            && kindResult
+                                                    .payload()
+                                                    .get("observations")
+                                                    .isArray()) {
+                                        for (JsonValue obs : kindResult
+                                                .payload()
+                                                .get("observations")
+                                                .values()) {
+                                            String id = obs.get("id").asString("");
+                                            String kind = obs.get("kind").asString("");
+                                            String status = obs.get("status").asString("");
+                                            String subject = obs.get("subject").asString("");
+                                            if (!id.isEmpty() && gatedKind.equals(kind) && "OBSERVED".equals(status)) {
+                                                findings.add(CiBaseline.runtimeInsightFinding(id, kind, subject));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (BootUiClientException requestFailure) {
+                    if (System.nanoTime() >= deadline) {
+                        throw new AssessmentFailure("ASSESSMENT_BUDGET_EXCEEDED");
+                    }
+                    insightsCompleteWindow = false;
+                } catch (RuntimeException ignored) {
+                    insightsCompleteWindow = false;
+                }
+            }
+        }
+
+        boolean sinksComplete = false;
+        long sinkRequestValuesHeld = 0;
+        if (queryToolProblem(catalog, "get_side_effects", "side-effects") == null) {
+            Duration budget = runtimeReadBudget(deadline);
+            if (budget != null) {
+                int limit = Math.min(200, Math.max(1, catalog.maxResults()));
+                try {
+                    ToolResult sinksResult = client.invokeBounded(
+                            "get_side_effects",
+                            Map.of("query", JsonValue.of("security-sinks"), "limit", JsonValue.of(limit)),
+                            MAX_RESPONSE_BYTES,
+                            budget);
+                    if (sinksResult.successful()) {
+                        JsonValue report = sinksResult.payload();
+                        if (report.get("available").asBoolean(false)) {
+                            sinkRequestValuesHeld = Math.max(0L, integer(report.get("requestValuesHeld")));
+                            JsonValue sensor = JsonValue.MISSING;
+                            if (report.get("sensors").isArray()) {
+                                for (JsonValue candidate : report.get("sensors").values()) {
+                                    if ("security-sinks"
+                                            .equals(candidate.get("id").asString(null))) {
+                                        sensor = candidate;
+                                    }
+                                }
+                            }
+                            sinksComplete = "recording"
+                                            .equals(sensor.get("state").asString(null))
+                                    && integer(sensor.get("dropped")) == 0
+                                    && report.get("requestValueMatching").asBoolean(false)
+                                    && integer(report.get("requestValueChecksSkipped")) == 0
+                                    && integer(report.get("unconfirmedSinkMatches")) == 0
+                                    && integer(report.get("omitted")) == 0
+                                    && integer(report.get("requestValueChecks")) > 0;
+                            if (report.get("rows").isArray()) {
+                                for (JsonValue row : report.get("rows").values()) {
+                                    if ("security-sinks"
+                                            .equals(row.get("sensor").asString(null))) {
+                                        String rowKind = row.get("kind").asString("");
+                                        if (CiRuntimeGate.SINK_ROW_KINDS.contains(rowKind)) {
+                                            findings.add(CiBaseline.securitySinkFinding(
+                                                    rowKind,
+                                                    row.get("scope").asString(""),
+                                                    row.get("attribution").asString(""),
+                                                    row.get("callSite").asString(""),
+                                                    row.get("parameter").asString("")));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (BootUiClientException requestFailure) {
+                    if (System.nanoTime() >= deadline) {
+                        throw new AssessmentFailure("ASSESSMENT_BUDGET_EXCEEDED");
+                    }
+                    sinksComplete = false;
+                } catch (RuntimeException ignored) {
+                    sinksComplete = false;
+                }
+            }
+        }
+
+        boolean codeInventoryAvailable = false;
+        Set<String> executedCodeOwners = new LinkedHashSet<>();
+        if (baseline != null && queryToolProblem(catalog, "get_code_inventory", "code-inventory") == null) {
+            Set<String> codeOwners = new LinkedHashSet<>();
+            boolean tooManyOwners = false;
+            for (CiBaseline.Entry entry : baseline.entries()) {
+                if (!entry.codeOwner().isEmpty()) {
+                    if (codeOwners.size() >= 32 && !codeOwners.contains(entry.codeOwner())) {
+                        tooManyOwners = true;
+                        break;
+                    }
+                    codeOwners.add(entry.codeOwner());
+                }
+            }
+            if (!codeOwners.isEmpty() && !tooManyOwners) {
+                boolean allQueried = true;
+                for (String codeOwner : codeOwners) {
+                    Duration budget = runtimeReadBudget(deadline);
+                    if (budget == null) {
+                        allQueried = false;
+                        break;
+                    }
+                    try {
+                        ToolResult invResult = client.invokeBounded(
+                                "get_code_inventory",
+                                Map.of("query", JsonValue.of(codeOwner), "limit", JsonValue.of(25)),
+                                MAX_RESPONSE_BYTES,
+                                budget);
+                        JsonValue summary = invResult.payload().get("summary");
+                        if (!invResult.successful()
+                                || !summary.get("available").asBoolean(false)
+                                || (!summary.get("recordingClearedAt").isMissing()
+                                        && !summary.get("recordingClearedAt").isNull())
+                                || integer(invResult.payload().get("omitted")) > 0) {
+                            allQueried = false;
+                            break;
+                        }
+                        if (invResult.payload().get("methods").isArray()) {
+                            for (JsonValue method :
+                                    invResult.payload().get("methods").values()) {
+                                String cls = method.get("className").asString("");
+                                String name = method.get("name").asString("");
+                                String status = method.get("status").asString("");
+                                boolean duringRequest =
+                                        method.get("firstRequestId").isString()
+                                                || method.get("firstRoute").isString();
+                                if ((cls + "#" + name).equals(codeOwner)
+                                        && ("EXECUTED".equals(status) || "GENERATED".equals(status))
+                                        && duringRequest) {
+                                    executedCodeOwners.add(codeOwner);
+                                }
+                            }
+                        }
+                    } catch (BootUiClientException requestFailure) {
+                        if (System.nanoTime() >= deadline) {
+                            throw new AssessmentFailure("ASSESSMENT_BUDGET_EXCEEDED");
+                        }
+                        allQueried = false;
+                        break;
+                    } catch (RuntimeException failure) {
+                        allQueried = false;
+                        break;
+                    }
+                }
+                codeInventoryAvailable = allQueried;
+            }
+        }
+
+        return new CiBaseline.RunEvidence(
+                findings,
+                assessedAdvisors,
+                skippedAdvisorRules,
+                insightsCompleteWindow,
+                evaluatedChecks,
+                checksNotRunPrefixes,
+                incompleteFingerprints,
+                exercisedOwnerCounts,
+                sinksComplete,
+                sinkRequestValuesHeld,
+                codeInventoryAvailable,
+                executedCodeOwners);
+    }
+
     private record Identity(CiFramework framework, String bootUiVersion, String instanceId, String runId) {}
 
     private record RuleFinding(String ruleId, CiPolicy.Severity severity, long count) {}
@@ -1412,9 +1796,11 @@ public final class CiAssessmentRunner {
             long rulesSkipped,
             long rulesEvaluated,
             long subjectsAnalyzed,
-            Map<CiPolicy.Severity, Long> severityCounts) {}
+            Map<CiPolicy.Severity, Long> severityCounts,
+            Set<String> skippedRuleKeys) {}
 
-    private record PagedFindings(List<JsonValue> findings, int detailCount, int pageCount) {}
+    private record PagedFindings(
+            List<JsonValue> findings, int detailCount, int pageCount, List<CiBaseline.Entry> baselineEntries) {}
 
     private record RuntimeObservation(String kind, String status, long eligible, long affected) {}
 
@@ -1542,6 +1928,8 @@ public final class CiAssessmentRunner {
         private final String reason;
         private final boolean violation;
         private final List<String> coverageNotes;
+        private final List<CiBaseline.Entry> baselineEntries;
+        private final Set<String> skippedRuleKeys;
 
         AdvisorResult(
                 CiPolicy.Advisor advisor,
@@ -1557,7 +1945,9 @@ public final class CiAssessmentRunner {
                 List<JsonValue> findings,
                 String reason,
                 boolean violation,
-                List<String> coverageNotes) {
+                List<String> coverageNotes,
+                List<CiBaseline.Entry> baselineEntries,
+                Set<String> skippedRuleKeys) {
             this.advisor = advisor;
             this.required = required;
             this.status = status;
@@ -1572,6 +1962,8 @@ public final class CiAssessmentRunner {
             this.reason = reason;
             this.violation = violation;
             this.coverageNotes = coverageNotes;
+            this.baselineEntries = List.copyOf(baselineEntries);
+            this.skippedRuleKeys = Set.copyOf(skippedRuleKeys);
         }
 
         static AdvisorResult skipped(CiPolicy.Advisor advisor, boolean required, String reason) {
@@ -1593,7 +1985,9 @@ public final class CiAssessmentRunner {
                     List.of(),
                     reason,
                     false,
-                    coverageNotes(advisor, reason, report));
+                    coverageNotes(advisor, reason, report),
+                    List.of(),
+                    Set.of());
         }
 
         private static List<String> coverageNotes(CiPolicy.Advisor advisor, String reason, JsonValue report) {
@@ -1659,6 +2053,7 @@ public final class CiAssessmentRunner {
 
         private final String assessmentId;
         private final Path outputDirectory;
+        private final Path writeBaselinePath;
         private CiPolicy policy;
         private Identity identity;
         private List<AdvisorResult> results = List.of();
@@ -1667,10 +2062,13 @@ public final class CiAssessmentRunner {
         private RuntimeContext runtimeContext = RuntimeContext.empty("NOT_COLLECTED");
         private AdvisorFailure failedAdvisor;
         private List<CiRuntimeGate.Result> runtimeGate = List.of();
+        private CiBaseline.Comparison baselineComparison;
+        private CiBaseline seedBaseline;
 
-        Assessment(String assessmentId, Path outputDirectory) {
+        Assessment(String assessmentId, Path outputDirectory, Path writeBaselinePath) {
             this.assessmentId = assessmentId;
             this.outputDirectory = outputDirectory;
+            this.writeBaselinePath = writeBaselinePath;
         }
 
         void context(CiPolicy policy, Identity identity) {
@@ -1691,6 +2089,14 @@ public final class CiAssessmentRunner {
             this.runtimeGate = List.copyOf(runtimeGate);
         }
 
+        void baselineComparison(CiBaseline.Comparison comparison) {
+            this.baselineComparison = comparison;
+        }
+
+        void seedBaseline(CiBaseline baseline) {
+            this.seedBaseline = baseline;
+        }
+
         void finish(CiPolicy policy, Identity identity, List<AdvisorResult> results, List<String> errors) {
             this.policy = policy;
             this.identity = identity;
@@ -1699,9 +2105,53 @@ public final class CiAssessmentRunner {
             if (runtimeGate.stream().anyMatch(gate -> CiRuntimeGate.NOT_ASSESSED.equals(gate.result()))) {
                 allErrors.add("RUNTIME_GATE_INCOMPLETE");
             }
+            if (baselineComparison != null
+                    && !reconcilesWithCurrentViolations(baselineComparison, results, runtimeGate)) {
+                allErrors.add("BASELINE_EVIDENCE_INCOMPLETE");
+            }
             this.errors = List.copyOf(allErrors);
-            this.violation = results.stream().anyMatch(result -> result.violation)
-                    || runtimeGate.stream().anyMatch(gate -> CiRuntimeGate.VIOLATION.equals(gate.result()));
+            if (baselineComparison != null) {
+                this.violation = baselineComparison.hasNewViolation(policy);
+            } else {
+                this.violation = results.stream().anyMatch(result -> result.violation)
+                        || runtimeGate.stream().anyMatch(gate -> CiRuntimeGate.VIOLATION.equals(gate.result()));
+            }
+        }
+
+        private static boolean reconcilesWithCurrentViolations(
+                CiBaseline.Comparison comparison,
+                List<AdvisorResult> advisorResults,
+                List<CiRuntimeGate.Result> gates) {
+            Set<String> activeAdvisorRules = new HashSet<>();
+            Set<String> activeRuntimeRules = new HashSet<>();
+            for (CiBaseline.Outcome outcome : comparison.outcomes()) {
+                if (CiBaseline.NEW.equals(outcome.state()) || CiBaseline.PRESENT.equals(outcome.state())) {
+                    if (CiBaseline.SOURCE_ADVISOR.equals(outcome.entry().source())) {
+                        activeAdvisorRules.add(outcome.entry().category() + ":"
+                                + outcome.entry().ruleId());
+                    } else {
+                        activeRuntimeRules.add(outcome.entry().ruleId());
+                    }
+                }
+            }
+            for (AdvisorResult advisor : advisorResults) {
+                if (!"ASSESSED".equals(advisor.status)) {
+                    continue;
+                }
+                for (JsonValue finding : advisor.findings) {
+                    String key = advisor.advisor.policyName() + ":"
+                            + finding.get("ruleId").asString("");
+                    if (!activeAdvisorRules.contains(key)) {
+                        return false;
+                    }
+                }
+            }
+            for (CiRuntimeGate.Result gate : gates) {
+                if (CiRuntimeGate.VIOLATION.equals(gate.result()) && !activeRuntimeRules.contains(gate.kind())) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private boolean gated() {
@@ -1746,6 +2196,13 @@ public final class CiAssessmentRunner {
                     Path path = outputDirectory.resolve(name);
                     writeNewFile(path, reports.get(name));
                     written.add(path);
+                }
+                if (writeBaselinePath != null && errors.isEmpty()) {
+                    CiBaseline toWrite =
+                            baselineComparison != null ? baselineComparison.updatedBaseline() : seedBaseline;
+                    if (toWrite != null) {
+                        CiBaseline.write(writeBaselinePath, toWrite);
+                    }
                 }
             } catch (IOException | RuntimeException failure) {
                 for (Path path : written) {
@@ -1809,6 +2266,9 @@ public final class CiAssessmentRunner {
                     "errors",
                     JsonValue.array(
                             errors.stream().map(error -> object("code", error)).toList()));
+            if (baselineComparison != null) {
+                root.put("baseline", baselineComparison.toJson());
+            }
             return JsonValue.object(root);
         }
 
@@ -1942,6 +2402,45 @@ public final class CiAssessmentRunner {
                             .append(" |\n");
                 }
             }
+            if (baselineComparison != null) {
+                output.append("\n### Baseline comparison\n\n")
+                        .append("Baseline SHA-256: `")
+                        .append(baselineComparison.baselineSha256())
+                        .append("` — new: ")
+                        .append(baselineComparison.newCount())
+                        .append(", present: ")
+                        .append(baselineComparison.presentCount())
+                        .append(", fixed: ")
+                        .append(baselineComparison.fixedCount())
+                        .append(", inconclusive: ")
+                        .append(baselineComparison.inconclusiveCount())
+                        .append(". Only `fixed` findings (whose owner route/code was exercised in a complete window, ")
+                        .append("or whose static advisor assessed the whole application) leave an updated baseline; ")
+                        .append("`inconclusive` findings remain tracked.\n");
+                if (!baselineComparison.outcomes().isEmpty()) {
+                    output.append("\n| Source | Category | Rule | Severity | State | Reason |\n")
+                            .append("|---|---|---|---|---|---|\n");
+                    int maxRows = Math.min(
+                            MAX_SUMMARY_FINDINGS, baselineComparison.outcomes().size());
+                    for (int i = 0; i < maxRows; i++) {
+                        CiBaseline.Outcome outcome =
+                                baselineComparison.outcomes().get(i);
+                        output.append("| ")
+                                .append(outcome.entry().source())
+                                .append(" | ")
+                                .append(outcome.entry().category())
+                                .append(" | ")
+                                .append(outcome.entry().ruleId())
+                                .append(" | ")
+                                .append(outcome.entry().severity())
+                                .append(" | ")
+                                .append(outcome.state())
+                                .append(" | ")
+                                .append(outcome.reason())
+                                .append(" |\n");
+                    }
+                }
+            }
             if (!errors.isEmpty()) {
                 output.append("\nAssessment errors: `")
                         .append(String.join("`, `", errors))
@@ -2055,10 +2554,12 @@ public final class CiAssessmentRunner {
         private String junit(JsonValue bundle) {
             String status = bundle.get("status").asString("NOT_ASSESSED");
             List<CiRuntimeGate.Result> gates = gated() ? runtimeGate : List.of();
-            long failures = results.stream().filter(result -> result.violation).count()
-                    + gates.stream()
-                            .filter(gate -> CiRuntimeGate.VIOLATION.equals(gate.result()))
-                            .count();
+            long failures = baselineComparison != null
+                    ? (violation ? 1 : 0)
+                    : results.stream().filter(result -> result.violation).count()
+                            + gates.stream()
+                                    .filter(gate -> CiRuntimeGate.VIOLATION.equals(gate.result()))
+                                    .count();
             int errorsCount = "NOT_ASSESSED".equals(status) ? Math.max(1, errors.size()) : 0;
             long gateErrors = gates.stream()
                     .filter(gate -> CiRuntimeGate.NOT_ASSESSED.equals(gate.result()))
@@ -2067,7 +2568,8 @@ public final class CiAssessmentRunner {
                     .filter(advisor -> "SKIPPED".equals(advisor.get("status").asString(null)))
                     .count();
             StringBuilder xml = new StringBuilder();
-            int tests = results.size() + gates.size() + errorsCount;
+            int baselineTest = baselineComparison != null ? 1 : 0;
+            int tests = results.size() + gates.size() + baselineTest + errorsCount;
             xml.append("<testsuite name=\"bootui-ci\" tests=\"")
                     .append(tests)
                     .append("\" failures=\"")
@@ -2085,7 +2587,7 @@ public final class CiAssessmentRunner {
                     xml.append("<skipped message=\"Optional advisor was not assessed: ")
                             .append(result.reason)
                             .append("\"/>");
-                } else if (result.violation) {
+                } else if (baselineComparison == null && result.violation) {
                     xml.append("<failure message=\"Advisor met the configured severity threshold\"/>");
                 }
                 xml.append("</testcase>\n");
@@ -2094,12 +2596,19 @@ public final class CiAssessmentRunner {
                 xml.append("  <testcase classname=\"bootui.ci\" name=\"runtime:")
                         .append(gate.kind())
                         .append("\">");
-                if (CiRuntimeGate.VIOLATION.equals(gate.result())) {
+                if (baselineComparison == null && CiRuntimeGate.VIOLATION.equals(gate.result())) {
                     xml.append("<failure message=\"Runtime observation met the policy gate\"/>");
                 } else if (CiRuntimeGate.NOT_ASSESSED.equals(gate.result())) {
                     xml.append("<error message=\"Runtime gate could not be assessed: ")
                             .append(gate.reason())
                             .append("\"/>");
+                }
+                xml.append("</testcase>\n");
+            }
+            if (baselineComparison != null) {
+                xml.append("  <testcase classname=\"bootui.ci\" name=\"baseline\">");
+                if (violation) {
+                    xml.append("<failure message=\"New finding met the configured policy threshold\"/>");
                 }
                 xml.append("</testcase>\n");
             }

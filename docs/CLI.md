@@ -895,6 +895,12 @@ bootui ci sarif \
   --output "$assessment_root/assessment/bootui.sarif.json"
 ```
 
+**Unreleased:** Pass `--baseline <file>` (and optionally `--write-baseline <file>`) to `bootui ci assess`, and
+`--baseline <file>` to `bootui ci check`, to classify findings across runs as `new`, `present`, `fixed`, or
+`inconclusive`. Runtime findings absent from a run are marked `fixed` only when their owner (route or method) was
+exercised in a complete window, and static advisor findings only when that advisor assessed the whole application;
+otherwise they remain `inconclusive` and are retained in the updated baseline.
+
 Both frameworks must point `BOOTUI_OVERRIDES_FILE` at a fresh, empty, absolute per-assessment path outside watched and
 build-output directories; this isolates Quarkus's advisor-dismissal store as well as Spring's overrides. Never reuse
 developer-local dismissals. Spring must explicitly activate BootUI and keep its dependency in a repository-owned

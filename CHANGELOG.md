@@ -9,6 +9,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **CI finding baseline with exercised-owner verification (`bootui ci assess --baseline` / `--write-baseline`).**
+  `bootui ci` now supports SHA-256 fingerprinted baselines (`new`, `present`, `fixed`, `inconclusive`), marking an
+  absent runtime finding `fixed` only when its owner route or method was exercised in a complete capture window (and
+  static advisor findings only when the advisor assessed the whole application), while keeping unexercised or incomplete
+  absences `inconclusive` in updated baselines and SARIF reports ([#1795](https://github.com/jdubois/boot-ui/issues/1795)).
+
 - **Opt-in required dismissal note (`bootui.advisors.require-dismissal-note`).** Teams can optionally refuse individual
   advisor finding dismissals with a blank note across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4, prompting
   for the control that makes the finding acceptable and where it is enforced while keeping existing unnoted dismissals
