@@ -155,6 +155,20 @@ uses `-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercenta
 fixed heap sizes, and a health-probes toggle adds framework-default probe paths on the named container port `http`.
 Verify those paths and that port name against your deployment.
 
+The start-up check, at the end of the panel, reports launch-level signals that make start-up slow: the JDK version,
+whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested
+and actually mapped (`java.vm.info` reports `sharing`), whether the BootUI Java agent is attached, and the processors
+the JVM sees. On Spring it adds global lazy initialization (from the property or set in code), JSP on embedded Tomcat
+with its TLD skip patterns (`server.tomcat.servlet.additional-tld-skip-patterns`, or
+`server.tomcat.additional-tld-skip-patterns` before Spring Boot 4.2), and the time to ready; Quarkus reports these as
+unknown. Archive findings apply to HotSpot only, and not to a training run that writes an archive or to a JVM started
+with sharing turned off. On JDK 21 and earlier, the default CDS archive can still report `sharing` after an application
+archive is rejected, so the finding asks for `-Xlog:cds` to confirm. Each finding (`STARTUP-NESTED-JAR`, `STARTUP-AOT-REJECTED`,
+`STARTUP-AOT-AVAILABLE`, `STARTUP-CDS-AVAILABLE`, `STARTUP-LAZY-GLOBAL`, `STARTUP-TLD-SCAN`, `STARTUP-SINGLE-CPU`,
+`STARTUP-MEASURE-WITH-AGENT`) carries its evidence, a suggested change, and how BootUI confirms it. The check reads
+MXBeans and system properties only and returns derived values, never JVM arguments or paths. It is served at
+`/bootui/api/jvm-tuning/startup-check`, by the `get_startup_check` MCP tool, and by `bootui jvm startup`.
+
 ::: details Calculator details and masking under METADATA_ONLY
 
 - `METADATA_ONLY` masks every `-D` system property value and every agent option string. It keeps `-X` and `-XX` flags

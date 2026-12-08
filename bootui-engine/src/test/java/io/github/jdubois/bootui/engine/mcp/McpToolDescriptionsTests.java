@@ -81,6 +81,15 @@ class McpToolDescriptionsTests {
     }
 
     @Test
+    void startupCheckSaysItReturnsDerivedValuesAndChangesNothingOnEveryStack() {
+        for (Function<String, String> descriptions :
+                List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
+            assertThat(descriptions.apply("get_startup_check"))
+                    .contains("derived values only", "nested-JAR", "STARTUP-", "native image", "changes nothing");
+        }
+    }
+
+    @Test
     void agentSensorActionsExplainEvidenceCostAndApprovalOnEveryStack() {
         for (Function<String, String> descriptions :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {

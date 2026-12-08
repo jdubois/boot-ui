@@ -1,7 +1,9 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
 import io.github.jdubois.bootui.core.dto.LiveMemoryReport;
+import io.github.jdubois.bootui.core.dto.StartupCheckReport;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
+import io.github.jdubois.bootui.engine.startup.StartupCheck;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -12,9 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class JvmTuningController {
 
     private final MemoryReportProvider provider;
+    private final SpringStartupCheckFacts startupFacts;
 
-    public JvmTuningController(MemoryReportProvider provider) {
+    public JvmTuningController(MemoryReportProvider provider, SpringStartupCheckFacts startupFacts) {
         this.provider = provider;
+        this.startupFacts = startupFacts;
     }
 
     @GetMapping
@@ -26,5 +30,10 @@ public class JvmTuningController {
             @RequestParam(name = "kubernetesActuatorEnabled", required = false) Boolean kubernetesActuatorEnabled) {
         return provider.buildReport(
                 totalMemoryMb, threadCount, headRoomPercent, kubernetesBurstableEnabled, kubernetesActuatorEnabled);
+    }
+
+    @GetMapping("/startup-check")
+    public StartupCheckReport startupCheck() {
+        return StartupCheck.report(startupFacts.context());
     }
 }

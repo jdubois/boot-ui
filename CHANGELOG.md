@@ -5,6 +5,13 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
+  cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+
 ## [2.7.0] - 2026-12-08
 
 This release adds Quarkus 4 support alongside Quarkus 3, renames Vulnerabilities to Dependencies with CycloneDX VEX

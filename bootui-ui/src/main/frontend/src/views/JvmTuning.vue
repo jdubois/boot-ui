@@ -3,6 +3,7 @@ import {computed} from 'vue'
 import MemoryOffloadButton from './components/MemoryOffloadButton.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
+import StartupCheckCard from './components/StartupCheckCard.vue'
 import UnavailableState from './components/UnavailableState.vue'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import {confidenceBadgeClass, formatBytes, useMemoryReport} from '../utils/memoryReport.js'
@@ -451,6 +452,8 @@ function formatMiB(bytes) {
           </div>
         </div>
       </div>
+
+      <StartupCheckCard />
     </template>
 
     <UnavailableState v-else-if="!error" message="Tuning advisor data is unavailable. Retry or refresh this panel." />
