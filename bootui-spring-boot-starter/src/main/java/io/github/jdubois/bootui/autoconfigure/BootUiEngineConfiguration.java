@@ -1198,6 +1198,7 @@ public class BootUiEngineConfiguration {
     @Lazy
     @ConditionalOnMissingBean
     io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor bootUiPentestProbeExecutor(
+            ApplicationContext applicationContext,
             io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
             io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
             io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
@@ -1206,7 +1207,8 @@ public class BootUiEngineConfiguration {
             ObjectProvider<ExceptionStore> exceptionStore) {
         var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
                         supervisor, sideEffects::getIfAvailable)
-                .setRuntimeSignalStores(sqlTraceRecorder::getIfAvailable, exceptionStore::getIfAvailable);
+                .setRuntimeSignalStores(sqlTraceRecorder::getIfAvailable, exceptionStore::getIfAvailable)
+                .setApplicationClassLoader(applicationContext::getClassLoader);
         return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
                 supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
     }

@@ -71,7 +71,7 @@ class SecurityConfiguration {
                         .authenticated()
                         .anyRequest()
                         .permitAll())
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/chat", "/api/insights/**"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/chat", "/api/insights/**", "/api/pentest-lab/**"))
                 .build();
     }
 
