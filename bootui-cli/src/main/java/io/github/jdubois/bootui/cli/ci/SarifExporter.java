@@ -41,35 +41,14 @@ public final class SarifExporter {
         if (!advisors.isArray()) {
             throw new BootUiClientException("Invalid CI bundle: missing 'advisors' array.");
         }
-
-        Map<String, JsonValue> rulesById = new LinkedHashMap<>();
-        List<JsonValue> results = new ArrayList<>();
-
-        for (JsonValue advisor : advisors.values()) {
-            String advisorName =
-                    advisor.get("name").asString(advisor.get("advisor").asString("bootui"));
-            JsonValue findings = advisor.get("findings");
-            if (!findings.isArray()) {
-                continue;
-            }
-            for (JsonValue finding : findings.values()) {
-                String ruleId = finding.get("ruleId").asString(finding.get("id").asString("BOOTUI-RULE"));
-                String severity = finding.get("severity").asString("MEDIUM");
-                String title = finding.get("name").asString(finding.get("title").asString(ruleId));
-                rulesById.putIfAbsent(ruleId, buildRule(ruleId, title, advisorName, severity, null));
-
-                JsonValue details = finding.get("details");
-                if (details.isArray() && details.size() > 0) {
-                    for (JsonValue detail : details.values()) {
-                        String msg = detail.isObject() ? detail.get("text").asString(title) : detail.asString(title);
-                        results.add(buildResult(ruleId, severity, msg, advisorName, List.of()));
-                    }
-                } else {
-                    results.add(buildResult(ruleId, severity, title, advisorName, List.of()));
-                }
-            }
+        Map<String, JsonValue> enriched = new LinkedHashMap<>();
+        for (String name : bundle.names()) {
+            enriched.put(name, bundle.get(name));
         }
-        return wrapSarif(bootUiVersion, List.copyOf(rulesById.values()), results);
+        if (bundle.get("bootUiVersion").isMissing() && bootUiVersion != null && !bootUiVersion.isBlank()) {
+            enriched.put("bootUiVersion", JsonValue.of(bootUiVersion));
+        }
+        return CiSarif.from(JsonValue.object(enriched), null);
     }
 
     public static JsonValue fromPentestFindings(List<JsonValue> verifiedFindings, String bootUiVersion) {

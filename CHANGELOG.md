@@ -9,6 +9,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **CI SARIF 2.1.0 report, opt-in runtime observation gates, and unexercised coverage in SARIF.** `bootui ci` now
+  writes `sarif.json` alongside `bundle.json`, `summary.md`, and `junit.xml`, supports opt-in
+  `runtimeContext.failOnObservations` gates (`request-input-in-sink`, `anonymous-success-on-restricted-route`,
+  `anonymous-data-reach`) backed by attach-time witness floors and positive completeness checks, and carries
+  `routesNotExercised`, `checksNotRun`, and `eventsDropped` into SARIF run properties with a `note` notification when
+  any is non-zero ([#1629](https://github.com/jdubois/boot-ui/issues/1629),
+  [#1666](https://github.com/jdubois/boot-ui/pull/1666), [#1794](https://github.com/jdubois/boot-ui/issues/1794)).
 - **Assessment-driven `security-sinks` request-value matching (`X-BootUI-Assessment-Id` & Spring MVC form values).**
   Requests tagged with `X-BootUI-Assessment-Id` (by an external DAST scanner or BootUI's loopback `PentestSupervisor`)
   hold probe values down to 1 character, require two-request raw-hash variation to eliminate constant-literal false

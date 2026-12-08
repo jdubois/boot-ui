@@ -34,7 +34,7 @@ final class CiCommands {
         CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("sarif");
         spec.usageMessage()
                 .description(
-                        "Convert a saved CI assessment bundle.json into a SARIF 2.1.0 report for GitHub Code Scanning.");
+                        "Convert a saved CI assessment bundle.json into a location-independent SARIF 2.1.0 report.");
         configure(spec);
         spec.addOption(pathOption("--input", "<file>", "Saved CI bundle JSON.", true, value -> command.input = value));
         spec.addOption(
@@ -84,7 +84,7 @@ final class CiCommands {
                         "Preflight a local Spring Boot or Quarkus development application and atomically create an identity witness; runs no scans.")
                 .footer(
                         "",
-                        "The witness records the application identity before the workload. It does not prove that tests exercise this process.");
+                        "Attach before the workload. Runtime gates require a fresh evidence floor. The witness does not prove that tests exercise this process.");
         configure(spec);
         spec.addOption(url(command.url));
         spec.addOption(apiPath(command.apiPath));
@@ -137,7 +137,7 @@ final class CiCommands {
         CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("assess");
         spec.usageMessage()
                 .description(
-                        "Verify the pre-workload witness, run selected advisor scans and optional report-only Runtime Insights, page retained findings, and write bounded JSON, Markdown, and JUnit.")
+                        "Verify the pre-workload witness, run selected advisor scans and opt-in runtime observation gates, and write bounded JSON, Markdown, JUnit, and location-independent SARIF.")
                 .footer(
                         "",
                         "Exit codes: 0 pass, 1 not assessed/error, 3 proven threshold violation. Errors take precedence.");
@@ -166,7 +166,7 @@ final class CiCommands {
         spec.addOption(pathOption(
                 "--output-dir",
                 "<directory>",
-                "Fresh directory for bundle.json, summary.md, and junit.xml.",
+                "Fresh directory for bundle.json, summary.md, junit.xml, and sarif.json.",
                 true,
                 value -> command.outputDirectory = value));
         spec.addOption(pathOption(
@@ -383,13 +383,16 @@ final class CiCommands {
                     .assess();
             if ((result == 0 || result == 3) && sarif != null) {
                 try {
-                    String raw = Files.readString(
-                            outputDirectory.resolve("bundle.json"), java.nio.charset.StandardCharsets.UTF_8);
-                    io.github.jdubois.bootui.client.JsonValue bundle =
-                            io.github.jdubois.bootui.client.JsonValue.parseStrict(raw);
-                    io.github.jdubois.bootui.cli.ci.SarifExporter.write(
-                            sarif,
-                            io.github.jdubois.bootui.cli.ci.SarifExporter.fromCiBundle(bundle, BootUiCli.version()));
+                    Path generated = outputDirectory
+                            .resolve("sarif.json")
+                            .toAbsolutePath()
+                            .normalize();
+                    Path target = sarif.toAbsolutePath().normalize();
+                    if (!generated.equals(target)) {
+                        String raw = Files.readString(generated, java.nio.charset.StandardCharsets.UTF_8);
+                        io.github.jdubois.bootui.cli.ci.SarifExporter.write(
+                                sarif, io.github.jdubois.bootui.client.JsonValue.parseStrict(raw));
+                    }
                 } catch (RuntimeException | IOException ex) {
                     context.err().println("BootUI assessment failed to write SARIF report: " + ex.getMessage());
                     return ExitCodes.ERROR;

@@ -69,6 +69,14 @@ public final class AgentRequestValues {
     /** The raw query string characters an adapter parses at most. */
     public static final int MAX_QUERY = 8 * 1024;
 
+    private static final java.util.concurrent.atomic.LongAdder ADAPTER_SKIPPED =
+            new java.util.concurrent.atomic.LongAdder();
+
+    /** Adapter-side input truncations (> {@value #MAX_QUERY} chars or > {@value #MAX_PAIRS} pairs) since JVM start. */
+    public static long adapterSkipped() {
+        return ADAPTER_SKIPPED.sum();
+    }
+
     private static volatile boolean enabled;
     private static volatile Handles handles = Handles.locate();
 
@@ -289,7 +297,11 @@ public final class AgentRequestValues {
          * or {@code sortKey} remain eligible for sink matching.
          */
         public Values add(String name, String value) {
-            if (value == null || values.size() >= MAX_PAIRS || isExactCredentialName(name)) {
+            if (value == null || isExactCredentialName(name)) {
+                return this;
+            }
+            if (values.size() >= MAX_PAIRS) {
+                ADAPTER_SKIPPED.increment();
                 return this;
             }
             names.add(name);
@@ -361,7 +373,11 @@ public final class AgentRequestValues {
         }
 
         private Values addStructuredObject(String prefix, Object body, int depth) {
-            if (body == null || depth > 3 || values.size() >= MAX_PAIRS) {
+            if (body == null) {
+                return this;
+            }
+            if (depth > 3 || values.size() >= MAX_PAIRS) {
+                ADAPTER_SKIPPED.increment();
                 return this;
             }
             if (body instanceof String text) {
@@ -374,6 +390,7 @@ public final class AgentRequestValues {
             if (body instanceof Map<?, ?> map) {
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
                     if (values.size() >= MAX_PAIRS) {
+                        ADAPTER_SKIPPED.increment();
                         break;
                     }
                     if (entry.getKey() instanceof String key && !key.isBlank()) {
@@ -390,6 +407,7 @@ public final class AgentRequestValues {
                 int idx = 0;
                 for (Object item : iterable) {
                     if (idx >= 8 || values.size() >= MAX_PAIRS) {
+                        ADAPTER_SKIPPED.increment();
                         break;
                     }
                     addStructuredObject((prefix == null ? "json" : prefix) + "[" + idx + "]", item, depth + 1);
@@ -401,6 +419,7 @@ public final class AgentRequestValues {
             if (type.isRecord()) {
                 for (java.lang.reflect.RecordComponent component : type.getRecordComponents()) {
                     if (values.size() >= MAX_PAIRS) {
+                        ADAPTER_SKIPPED.increment();
                         break;
                     }
                     String field = component.getName();
@@ -429,6 +448,9 @@ public final class AgentRequestValues {
         public Values addJsonBody(String rawJson) {
             if (rawJson == null || rawJson.isEmpty()) {
                 return this;
+            }
+            if (rawJson.length() > MAX_QUERY) {
+                ADAPTER_SKIPPED.increment();
             }
             String json = rawJson.length() > MAX_QUERY ? rawJson.substring(0, MAX_QUERY) : rawJson;
             int i = 0;
@@ -605,6 +627,9 @@ public final class AgentRequestValues {
         public Values addQuery(String rawQuery) {
             if (rawQuery == null || rawQuery.isEmpty()) {
                 return this;
+            }
+            if (rawQuery.length() > MAX_QUERY) {
+                ADAPTER_SKIPPED.increment();
             }
             String query = rawQuery.length() > MAX_QUERY ? rawQuery.substring(0, MAX_QUERY) : rawQuery;
             int start = 0;

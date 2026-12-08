@@ -736,6 +736,8 @@ public final class RuntimeInsightsService {
                 && cached.appEventCapture().equals(appEvents)
                 && cached.cacheCapture().equals(caches)
                 && cached.clears() == status.clears()
+                && (cached.report().window() != null
+                        && cached.report().window().captureInterrupted() == captureInterrupted())
                 && cached.dropped().equals(status.dropped())
                 && text.equals(cached.exposure())
                 && cached.inventory() == inventory) {
@@ -794,6 +796,20 @@ public final class RuntimeInsightsService {
                 0,
                 Map.of(),
                 0);
+    }
+
+    private boolean captureInterrupted() {
+        return journal != null
+                && (journal.paused()
+                        || java.util.Arrays.stream(JournalSource.values())
+                                .anyMatch(source -> journal.lostMillis(source) != null));
+    }
+
+    private boolean captureInterrupted(JournalEvidenceSnapshot evidence) {
+        return (journal != null && journal.paused())
+                || evidence.partial()
+                || java.util.Arrays.stream(JournalSource.values())
+                        .anyMatch(source -> evidence.lostMillis(source) != null);
     }
 
     private boolean codeInventoryVisible() {
@@ -1289,15 +1305,16 @@ public final class RuntimeInsightsService {
                         .reversed())
                 .thenComparing(RuntimeObservationDto::id));
         List<RuntimeInsightCoverageDto> coverage = new ArrayList<>();
-        snapshot.coverage()
-                .forEach((source, counts) -> coverage.add(new RuntimeInsightCoverageDto(
-                        source.propertyName(),
-                        counts[0] + counts[1] + counts[2] + counts[3],
-                        counts[0],
-                        counts[1],
-                        counts[3],
-                        counts[2],
-                        snapshot.dropped(source))));
+        for (JournalSource source : JournalSource.values()) {
+            long[] counts = snapshot.coverage().get(source);
+            long dropped = snapshot.dropped(source);
+            if (counts == null && (dropped <= 0 || !visibility.visible(source))) {
+                continue;
+            }
+            long[] c = counts == null ? new long[4] : counts;
+            coverage.add(new RuntimeInsightCoverageDto(
+                    source.propertyName(), c[0] + c[1] + c[2] + c[3], c[0], c[1], c[3], c[2], dropped));
+        }
         // What the journal cannot see at all comes first, before what this run's events miss (D39, M4-22).
         List<String> limitations = new ArrayList<>(upFront(capture));
         if (evidence.durableCaptureLoss() > 0) {
@@ -1344,7 +1361,9 @@ public final class RuntimeInsightsService {
                         status.retainedEvents(),
                         snapshot.httpRequests().size(),
                         evicted,
-                        status.droppedTotal()),
+                        status.droppedTotal(),
+                        status.clears(),
+                        captureInterrupted(evidence)),
                 coverage,
                 checks,
                 rows,
