@@ -1201,9 +1201,12 @@ public class BootUiEngineConfiguration {
             io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
             io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
             io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
-            ObjectProvider<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects) {
+            ObjectProvider<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects,
+            ObjectProvider<SqlTraceRecorder> sqlTraceRecorder,
+            ObjectProvider<ExceptionStore> exceptionStore) {
         var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
-                supervisor, sideEffects::getIfAvailable);
+                        supervisor, sideEffects::getIfAvailable)
+                .setRuntimeSignalStores(sqlTraceRecorder::getIfAvailable, exceptionStore::getIfAvailable);
         return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
                 supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
     }

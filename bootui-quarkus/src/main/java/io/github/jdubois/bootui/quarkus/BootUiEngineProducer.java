@@ -1377,9 +1377,14 @@ public class BootUiEngineProducer {
             io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
             io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
             io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
-            Instance<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects) {
+            Instance<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects,
+            Instance<SqlTraceRecorder> sqlTrace,
+            Instance<ExceptionStore> exceptions) {
         var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
-                supervisor, () -> sideEffects != null && sideEffects.isResolvable() ? sideEffects.get() : null);
+                        supervisor, () -> sideEffects != null && sideEffects.isResolvable() ? sideEffects.get() : null)
+                .setRuntimeSignalStores(
+                        () -> sqlTrace != null && sqlTrace.isResolvable() ? sqlTrace.get() : null,
+                        () -> exceptions != null && exceptions.isResolvable() ? exceptions.get() : null);
         return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
                 supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
     }
