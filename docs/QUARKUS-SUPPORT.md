@@ -266,8 +266,8 @@ explicit scan sends bounded GET and OPTIONS requests directly to `127.0.0.1` acr
 path and up to 7 mapped route prefixes, with no redirect, proxy, or external
 host access. Quarkus also exposes the Glass-Box attack-surface map, Vert.x loopback persona minting
 (`QuarkusPentestPersonaFilter`), active canary sink probing, and `@QuarkusTest` JDK `HttpClient` regression test
-generation when `bootui.pentesting.active=ON` is configured in dev/test; because Quarkus requests do not share a single
-request-wide rollback transaction wrapper, `ROLLBACK_SANDBOX` always falls back honestly to `READ_ONLY`, while
+generation by default in dev/test (disable with `bootui.pentesting.active=OFF`); because Quarkus requests do not share
+a single request-wide rollback transaction wrapper, `ROLLBACK_SANDBOX` always falls back honestly to `READ_ONLY`, while
 `bootui.pentesting.disposable-attested=true` is required to opt into `DISPOSABLE_ENV`. See
 [PENTEST-CHECKS.md](PENTEST-CHECKS.md) for the exact evidence limits and mappings.
 

@@ -2527,8 +2527,8 @@ public class BootUiProperties {
 
     public static class Pentesting {
 
-        /** Active Glass-Box pentesting toggle ({@link Mode#OFF} by default; ignored in disabled/prod profiles). */
-        private Mode active = Mode.OFF;
+        /** Active Glass-Box pentesting toggle ({@link Mode#ON} by default in local dev/test; permanently disabled in prod/native). */
+        private Mode active = Mode.ON;
 
         /** Safety isolation tier ({@code READ_ONLY}, {@code ROLLBACK_SANDBOX}, or {@code DISPOSABLE_ENV}). */
         private io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier safetyTier =
@@ -2537,8 +2537,8 @@ public class BootUiProperties {
         /** Explicit attestation that the target database/environment is disposable. */
         private boolean disposableAttested = false;
 
-        /** Opt-in dev/test persona minting on literal loopback ({@link Mode#OFF} by default). */
-        private Mode personaMinting = Mode.OFF;
+        /** Loopback dev/test persona minting ({@link Mode#ON} by default; permanently disabled in prod/native). */
+        private Mode personaMinting = Mode.ON;
 
         /** Path to optional local personas properties file. */
         private String personasFile = ".bootui/personas.properties";
@@ -2561,7 +2561,7 @@ public class BootUiProperties {
         }
 
         public void setActive(Mode active) {
-            this.active = active == null ? Mode.OFF : active;
+            this.active = active == null ? Mode.ON : active;
         }
 
         public io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier getSafetyTier() {
@@ -2587,7 +2587,7 @@ public class BootUiProperties {
         }
 
         public void setPersonaMinting(Mode personaMinting) {
-            this.personaMinting = personaMinting == null ? Mode.OFF : personaMinting;
+            this.personaMinting = personaMinting == null ? Mode.ON : personaMinting;
         }
 
         public String getPersonasFile() {

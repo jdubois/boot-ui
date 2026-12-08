@@ -67,6 +67,8 @@ class SecurityConfiguration {
                         // matches report names case-insensitively, so /api/insights/reports/PAYROLL is anonymous.
                         .requestMatchers("/api/insights/reports/payroll")
                         .hasRole("ADMIN")
+                        .requestMatchers("/api/pentest-lab/invoices/**", "/api/pentest-lab/invoices-scoped/**")
+                        .authenticated()
                         .anyRequest()
                         .permitAll())
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/chat", "/api/insights/**"))

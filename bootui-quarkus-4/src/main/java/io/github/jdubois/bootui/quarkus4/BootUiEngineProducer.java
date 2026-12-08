@@ -1294,10 +1294,10 @@ public class BootUiEngineProducer {
         try {
             boolean active = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.parseActiveToggle(
                     config.getOptionalValue("bootui.pentesting.active", String.class)
-                            .orElse("OFF"));
+                            .orElse("ON"));
             boolean personaMinting = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.parseActiveToggle(
                     config.getOptionalValue("bootui.pentesting.persona-minting", String.class)
-                            .orElse("OFF"));
+                            .orElse("ON"));
             boolean allowNonLocalhost = config.getOptionalValue("bootui.allow-non-localhost", Boolean.class)
                     .orElse(false);
             boolean normalMode = io.quarkus.runtime.LaunchMode.current() == io.quarkus.runtime.LaunchMode.NORMAL;

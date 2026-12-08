@@ -698,7 +698,8 @@ collector uses `spring.webflux.base-path` for the validated loopback target inst
 `server.servlet.context-path`, and inactive servlet session settings do not produce findings. WebFlux also supports
 the shared Glass-Box attack-surface map, reactive loopback persona minting (`ReactivePentestPersonaMintFilter`),
 reactive `TransactionalOperator` rollback sandboxing (`ReactivePentestRollbackFilter`), active canary sink probing, and
-`WebTestClient` JUnit 5 regression test generation when `bootui.pentesting.active=ON` is configured in local dev/test.
+`WebTestClient` JUnit 5 regression test generation by default in local dev/test (disable with
+`bootui.pentesting.active=OFF`).
 This is the same defensive pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply
 the first Spring-side consumer where an MVC type can be genuinely absent from the classpath, not just absent as a bean.
 

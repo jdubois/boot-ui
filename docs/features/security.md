@@ -1,7 +1,7 @@
 # Security
 
-These two panels show the security wiring and the security events of the running application. The rule-based scans live
-in the [Security, Pentesting, and Dependencies advisors](advisors.md).
+These three panels verify the application's attack surface and show its security wiring and audit events. The
+rule-based scans live in the [Security and Dependencies advisors](advisors.md).
 
 ::: tip A score is not a certification
 The security advisors score the evidence they could observe. When coverage is incomplete they show **Results
@@ -9,6 +9,30 @@ available** with secondary **Scan notes**, and a partial 100 does not prove that
 skipped, and UNKNOWN-only evidence cannot establish a score, even after dismissal. See
 [score eligibility](advisors.md#score-eligibility).
 :::
+
+## Pentesting
+
+![BootUI Pentesting panel](../images/bootui-pentesting.webp)
+
+The Pentesting panel lives under the **Security** group and brings four local-only security views into one workspace:
+
+- **Wire Hygiene** — explicit bounded OWASP Top 10:2025 checks (`PT-*`, also folded into the unified
+  [Security advisor](advisors.md) when wire checks are enabled), with scan-to-scan diffing and rule dismissal.
+- **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
+  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and unexercised routes.
+- **Authorization Matrix** — multi-persona BOLA and BFLA verification across configured (`.bootui/personas.properties`)
+  or loopback-minted local personas, floating confirmed cross-tenant or function-level outliers to the top.
+- **Verified Proofs & JUnit** — canary sink probes and second-replay oracle verification (`PVF-*`), paired with
+  5-step source-to-sink proof chains, fix retesting, and framework-native JUnit 5 regression test generation
+  (`MockMvcTester`, `WebTestClient`, or `@QuarkusTest`).
+
+Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
+Active Glass-Box probing and loopback persona minting (`bootui.pentesting.active=ON`,
+`bootui.pentesting.persona-minting=ON`) are **enabled by default** in local dev/test (set `bootui.pentesting.active=OFF`
+to disarm) and permanently disabled in production profiles, normal launch mode, or GraalVM native images. Every probe
+targets literal `127.0.0.1` only, excludes BootUI's `/bootui` paths, uses no proxy, follows no redirects, and retains
+no raw response bodies, cookie values, or credentials. See [PENTEST-CHECKS.md](../PENTEST-CHECKS.md) for the `PT-*`
+rule reference.
 
 ## Spring Security
 
@@ -57,25 +81,3 @@ Coverage is partial. Only authentication success, authentication failure, and au
 because Quarkus has no logout or session equivalent. Filtering, the type summary, masking, and the
 `bootui.security-logs.max-logs` cap are identical to Spring.
 :::
-
-## Pentesting
-
-![BootUI Pentesting panel](../images/bootui-pentesting.webp)
-
-The Pentesting panel lives under the **Security** group and brings four local-only security views into one workspace:
-
-- **Wire Hygiene** — explicit bounded OWASP Top 10:2025 checks (`PT-*`, also folded into the unified
-  [Security advisor](advisors.md) when wire checks are enabled), with scan-to-scan diffing and rule dismissal.
-- **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
-  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and unexercised routes.
-- **Authorization Matrix** — opt-in multi-persona BOLA and BFLA verification across configured (`.bootui/personas.properties`)
-  or loopback-minted local personas, floating confirmed cross-tenant or function-level outliers to the top.
-- **Verified Proofs & JUnit** — opt-in canary sink probes and second-replay oracle verification (`PVF-*`), paired with
-  5-step source-to-sink proof chains, fix retesting, and framework-native JUnit 5 regression test generation
-  (`MockMvcTester`, `WebTestClient`, or `@QuarkusTest`).
-
-Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
-Active Glass-Box probing (`bootui.pentesting.active=ON`) is **dormant by default** and permanently disabled in
-production profiles or GraalVM native images. Every probe targets literal `127.0.0.1` only, excludes BootUI's `/bootui`
-paths, uses no proxy, follows no redirects, and retains no raw response bodies, cookie values, or credentials. See
-[PENTEST-CHECKS.md](../PENTEST-CHECKS.md) for the `PT-*` rule reference.

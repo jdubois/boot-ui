@@ -685,6 +685,28 @@ export const routes = [
     }
   },
   {
+    path: '/pentesting',
+    name: 'pentesting',
+    component: Pentesting,
+    meta: {
+      group: groups.security,
+      icon: 'bi-shield-exclamation',
+      title: 'Pentesting',
+      shortcut: 'pt',
+      keywords: [
+        'pentest',
+        'penetration',
+        'attack surface',
+        'bola',
+        'idor',
+        'personas',
+        'active security',
+        'exploit',
+        'owasp'
+      ]
+    }
+  },
+  {
     path: '/spring-security',
     name: 'spring-security',
     component: SpringSecurity,
@@ -715,28 +737,6 @@ export const routes = [
         'authentication failures',
         'access denied',
         'denials'
-      ]
-    }
-  },
-  {
-    path: '/pentesting',
-    name: 'pentesting',
-    component: Pentesting,
-    meta: {
-      group: groups.security,
-      icon: 'bi-shield-exclamation',
-      title: 'Pentesting',
-      shortcut: 'pt',
-      keywords: [
-        'pentest',
-        'penetration',
-        'attack surface',
-        'bola',
-        'idor',
-        'personas',
-        'active security',
-        'exploit',
-        'owasp'
       ]
     }
   },

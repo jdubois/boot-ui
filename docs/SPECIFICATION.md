@@ -4273,9 +4273,9 @@ collapsible:
   - Flyway.
   - Liquibase.
 - Security:
+  - Pentesting.
   - Spring Security.
   - Security Logs.
-  - Pentesting.
 - Services:
   - Scheduled Tasks.
   - REST Client.

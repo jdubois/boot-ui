@@ -480,9 +480,9 @@ test.describe('BootUI app shell', () => {
 
     await page.getByRole('button', {name: /Security\s+3/}).click()
     await expect(page.getByRole('group', {name: 'Security panels'}).locator('.bootui-nav-link__label')).toHaveText([
+      'Pentesting',
       'Spring Security',
-      'Security Logs',
-      'Pentesting'
+      'Security Logs'
     ])
 
     await page.getByRole('button', {name: /Services\s+10/}).click()
