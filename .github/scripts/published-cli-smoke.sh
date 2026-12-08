@@ -55,7 +55,9 @@ fail() {
 }
 
 if [[ ! -f "$CLI_JAR" ]]; then
-  curl -fsSL --retry 3 -o "$CLI_JAR.part" "$PUBLISHED_CLI_URL"
+  curl -fsSL --proto '=https' --proto-redir '=https' \
+    --connect-timeout 30 --max-time 300 --retry 5 --retry-delay 10 --retry-max-time 300 \
+    -o "$CLI_JAR.part" "$PUBLISHED_CLI_URL"
   mv "$CLI_JAR.part" "$CLI_JAR"
 fi
 actual_sha256="$(sha256_hex "$CLI_JAR")"

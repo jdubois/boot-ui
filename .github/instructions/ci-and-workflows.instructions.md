@@ -69,8 +69,8 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   `requiresQuarkusCore` in `bootui-quarkus/pom.xml`, and the release `docs/setup/quarkus.md` names change together; a
   step checks them.
 - `build.yml`'s `published-cli` job runs `.github/scripts/published-cli-smoke.sh`: the newest published `bootui-cli`
-  `all` jar, pinned by SHA-256, against the Spring sample built from the checkout. After a release, bump its version
-  and checksum together.
+  `all` jar, pinned by SHA-256, against the `bootui-spring-sample-app` artifact uploaded by `build`. After a release,
+  bump its version and checksum together.
 - `build.yml`'s `action-smoke` job invokes the checkout's root Action with `uses: ./` and the explicit trusted
   `cli-jar` source-build input. It consumes the same run's `bootui-action-cli` and `bootui-spring-sample-app` artifacts
   from `build`; preserve their names and paths together, and keep artifact names unique if the build matrix expands.

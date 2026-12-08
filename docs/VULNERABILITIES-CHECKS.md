@@ -4,11 +4,6 @@ The Dependencies advisor looks up known advisories for locally discovered Maven 
 application for exploitability. Spring MVC, Spring WebFlux, and Quarkus share the report contract and neutral evidence
 interpretation; Spring and Quarkus retain their native HTTP/JSON adapters.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
-> **Unreleased change:** the advisor was renamed; the latest release names it **Vulnerabilities**
-> and titles this catalogue "Vulnerabilities checks".
-
 Security and Pentesting are separate advisors.
 
 ::: details Where these rules come from
@@ -52,8 +47,6 @@ Inventory, query, and detail gaps qualify an otherwise usable known-findings sco
 No extra OSV or EPSS work runs on render.
 
 ### Local licence evidence
-
-> **Unreleased:** added after the latest release.
 
 Licence data is separate from vulnerability assessment. Spring prefers `components[].licenses` in the embedded
 CycloneDX SBOM, otherwise inspects a uniquely matched, non-shadowed runtime JAR's
@@ -103,11 +96,7 @@ same dependency across connected components of `{advisory.id} ∪ rawAliases` (s
 supply-chain `upstream` and `related` identifiers). Each active alias cluster counts once at its highest active
 severity, so triaging one advisory leaves the cluster active while another member remains active.
 
-> **Unreleased change:** `cvssVersion`, triage fields, and alias-clustered active counts were added; the latest release counts advisory occurrences per dependency, so different advisory IDs can describe the same CVE.
-
 ## Triage stored as CycloneDX VEX
-
-> **Unreleased:** added after the latest release, which offers only binary dismissals stored in `.bootui/boot-ui.yml`.
 
 The developer explicitly chooses `NOT_AFFECTED`, `FALSE_POSITIVE`, `ACCEPTED_RISK`, or `CONFIRMED`; the first three
 are excluded from active counts and score, while confirmed findings remain active. `NOT_AFFECTED` alone requires one
@@ -160,9 +149,6 @@ outcomes: **matched**, **not matched**, and **unresolved**. Unresolved is never 
   `fixedVersions` verification); if no bare `Maven` entry matches, a matching `Maven:<url>` entry retains the
   vulnerability finding and severity, marks interpretation unresolved (`PARTIAL` detail provenance), and **never
   proposes `fixedVersions` sourced exclusively from that non-Central repository**.
-
-  > **Unreleased change:** repository-scoped `Maven:<repository-url>` matching and `repository_url` provenance were
-  > added; the latest release matches only the exact `Maven` ecosystem and ignores PURL qualifiers.
 - Explicit `versions` membership and supported ranges form a **union**, across all matching affected entries.
   Only Maven `ECOSYSTEM` ranges are locally evaluated. `SEMVER`, `GIT`, unknown domains, and malformed evidence do
   not supply Maven upgrade targets or negative vulnerability verdicts.
@@ -222,9 +208,6 @@ Unsupported assessments retain the finding with a recognized database label or `
 of the vector that produced `score` (preferring `"3.1"` over `"3.0"` on an exact numeric tie), and is `null` when
 `score` is `null` or for a `MAL-` malicious-package advisory; full vector string and source provenance stay deferred.
 
-> **Unreleased change:** `cvssVersion` was added after the latest release; the the latest release DTO does not say which CVSS
-> version produced `score`.
-
 ## Malicious-package advisories
 
 The OSV ID prefix `MAL-` belongs to the [OpenSSF Malicious Packages](https://github.com/ossf/malicious-packages)
@@ -256,8 +239,6 @@ publication, reachability remediation, or an automated upgrade.
   (case-insensitive), `-android` candidates are never offered in `fixedVersions`, and when the installed version ends
   with `-android`, `-jre` candidates are never offered (even though Maven qualifier ordering compares `-android < -jre`
   lexically), allowing evaluation to continue to a valid same-flavor fix in the timeline.
-
-  > **Unreleased:** added after the latest release.
 - Recheck each target against **all provenance-matching affected entries**, including explicit versions, overlapping
   intervals, and reintroductions. A candidate still affected anywhere, or unresolved under any relevant evidence, is
   not a verified target.
@@ -424,8 +405,6 @@ version is confirmed in the census, are reconciled out ([#1659](https://github.c
 coverage is `INCOMPLETE` or `UNAVAILABLE`, nothing is dropped so unidentified or shaded archives never hide a shipped
 component.
 
-> **Unreleased change:** the 16 MiB SBOM input bound and the iterative depth-32 traversal were added; the latest release caps only resolved distinct coordinates and parses the whole SBOM JSON first.
-
 Quarkus reports `COMPLETE` only for a wholly decoded build-time model. A missing or blank model key (the build step never
 ran; a real Quarkus application always has runtime JARs), a malformed entry, or a runtime JAR coordinate the build step
 could not encode (counted in `bootui.internal.dependencies-skipped`) reports `UNAVAILABLE` coverage and keeps every
@@ -451,9 +430,9 @@ Mixed dispositions intentionally preserve an existing behavior while acknowledgi
 | ID | Disposition | Behavior and boundary |
 | --- | --- | --- |
 | INV-01 | KEEP | Merge Spring discovery sources with priority for identical coordinates; source is not dependency-path provenance. |
-| INV-02 | UPDATE | **Unreleased change.** Preserve unambiguous HTTP(S) `repository_url` PURL qualifier for local OSV `Maven:<repo-url>` provenance; ignore non-provenance qualifiers/subpath. |
+| INV-02 | UPDATE | Preserve unambiguous HTTP(S) `repository_url` PURL qualifier for local OSV `Maven:<repo-url>` provenance; ignore non-provenance qualifiers/subpath. |
 | INV-03 | UPDATE | Preserve literal `+` in PURL decoding and reject empty dot segments or colons (#1656). |
-| INV-04 | UPDATE | **Unreleased change.** Bound CycloneDX SBOM streams to 16 MiB before JSON parsing and traverse nested `components` iteratively up to depth 32 (and 10,000 resolved coordinates). |
+| INV-04 | UPDATE | Bound CycloneDX SBOM streams to 16 MiB before JSON parsing and traverse nested `components` iteratively up to depth 32 (and 10,000 resolved coordinates). |
 | INV-05 | UPDATE | Filter `excluded` and test-only (`cdx:maven:package:test`) SBOM components unless their JAR is found (#1177); reconcile SBOM-only `scope: "optional"` components and duplicate-coordinate version conflicts against the archive census strictly when `coverage.status == COMPLETE` (#1659). |
 | INV-06 | UPDATE | Retain readable Maven descriptors when siblings fail, excluding the host application's own descriptor (`metadata.component`, `BOOT-INF/classes`, outer repackaged root) (#1656). |
 | INV-07 | KEEP | Adjacent POM must match artifact/version; parent group/version allowed; external entities, DTDs, and schema access blocked. |
@@ -490,8 +469,8 @@ Mixed dispositions intentionally preserve an existing behavior while acknowledgi
 | DET-02 | KEEP | Missing/mismatched detail ID is a failed fetch. |
 | DET-03 | KEEP | Retain successful details when other fetches fail; PARTIAL rather than fabricated complete data. |
 | DET-04 | UPDATE | Valid RFC 3339 withdrawal (`OffsetDateTime.parse`) excludes a record; malformed withdrawal retains the finding as unresolved (`PARTIAL`) (#1656). |
-| DET-05 | UPDATE | **Unreleased change.** Interpret query/detail association across `Maven` and OSV v1.9.3 `Maven:<repo-url>` ecosystems without dropping query matches on unsupported or unconfirmed-provenance evidence. |
-| DET-06 | UPDATE | **Unreleased change.** Aggregate applicable provenance-matched entries (falling back to `Maven:<repo-url>` severity without fixes when Central/unqualified provenance is unconfirmed), not first severity/all flattened fixes. |
+| DET-05 | UPDATE | Interpret query/detail association across `Maven` and OSV v1.9.3 `Maven:<repo-url>` ecosystems without dropping query matches on unsupported or unconfirmed-provenance evidence. |
+| DET-06 | UPDATE | Aggregate applicable provenance-matched entries (falling back to `Maven:<repo-url>` severity without fixes when Central/unqualified provenance is unconfirmed), not first severity/all flattened fixes. |
 | DET-07 | UPDATE | Tri-state explicit versions/range union with introduced, fixed, last_affected, and limit semantics. |
 | DET-08 | UPDATE | Maven ECOSYSTEM evidence only for local range evaluation and targets; no hash/SEMVER reinterpretation. |
 
@@ -500,11 +479,11 @@ Mixed dispositions intentionally preserve an existing behavior while acknowledgi
 | ID | Disposition | Behavior and boundary |
 | --- | --- | --- |
 | FIX-01 | KEEP | Only fixed identifies a target, never last_affected or limit. |
-| FIX-02 | UPDATE | **Unreleased change.** Candidate closes installed affected interval—or comes from a sibling `Maven` `groupId:artifactId` entry when the installed interval is bounded by `last_affected` or finite `limit` (#1659)—matches repository provenance, never crosses `-jre`/`-android` platform flavors, and is unaffected across all provenance-matching entries. |
-| FIX-03 | UPDATE | **Unreleased change.** Filter applicable/newer/same-flavor targets before de-duplication/order/ten-candidate truncation. |
+| FIX-02 | UPDATE | Candidate closes installed affected interval—or comes from a sibling `Maven` `groupId:artifactId` entry when the installed interval is bounded by `last_affected` or finite `limit` (#1659)—matches repository provenance, never crosses `-jre`/`-android` platform flavors, and is unaffected across all provenance-matching entries. |
+| FIX-03 | UPDATE | Filter applicable/newer/same-flavor targets before de-duplication/order/ten-candidate truncation. |
 | FIX-04 | KEEP | Existing Maven comparator and test-only ComparableVersion oracle; no production Maven dependency. |
 | FIX-05 | UPDATE | Inconclusive comparison no longer establishes fixAvailable; false is not an unaffected verdict. |
-| SEV-01 | UPDATE | **Unreleased change.** Typed CVSS_V3 (v3.0/v3.1 prefix) and CVSS_V4 (v4.0 prefix) only, exposing `cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`); no bare score inference. |
+| SEV-01 | UPDATE | Typed CVSS_V3 (v3.0/v3.1 prefix) and CVSS_V4 (v4.0 prefix) only, exposing `cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`); no bare score inference. |
 | SEV-02 | KEEP | Base equations, scope-dependent PR, zero impact, integer-based Roundup. |
 | SEV-03 | UPDATE | Validate full vector, including optional metrics; reject empty/unknown/duplicate/invalid segments; Base-only scoring. |
 | SEV-04 | UPDATE | Maximum applicable package assessment, v4 before v3 across the whole applicable set; genuinely global fallback only; reject conflicting dual-level score borrowing. |
@@ -531,7 +510,7 @@ Mixed dispositions intentionally preserve an existing behavior while acknowledgi
 | ID | Disposition | Behavior and boundary |
 | --- | --- | --- |
 | RPT-01 | KEEP | Immutable DTOs; active findings determine counts; fixed severity ordering. |
-| RPT-02 | UPDATE | **Unreleased change.** Keep distinct advisory rows and `advisoryId::packageName` dismissal identities, while clustering active counts (`vulnerabilityCount`, `severityCounts`, `scan.vulnerabilitiesFound`) per dependency across `{advisory.id} ∪ rawAliases` (OSV `aliases` only, excluding `upstream` and `related`) at each cluster's highest active severity. |
+| RPT-02 | UPDATE | Keep distinct advisory rows and `advisoryId::packageName` dismissal identities, while clustering active counts (`vulnerabilityCount`, `severityCounts`, `scan.vulnerabilitiesFound`) per dependency across `{advisory.id} ∪ rawAliases` (OSV `aliases` only, excluding `upstream` and `related`) at each cluster's highest active severity. |
 | RPT-03 | KEEP | Version-independent advisoryId::packageName dismissals; active counts/order; raw cached report unchanged. |
 | RPT-04 | KEEP | Restoring final dismissal returns original cached flags/counts. |
 | RPT-05 | KEEP | ERROR may replace cache; DISABLED and busy conflict do not; EPSS failure must not lose OSV report. |
@@ -623,9 +602,9 @@ Considered and deliberately not added:
 | Candidate | Reason |
 | --- | --- |
 | CISA KEV flag | A second external source with a feed larger than the 1 MiB body bound, a DTO field, configuration, and UI on every stack. KEV (observed exploitation) is not equivalent to EPSS (predicted exploitation), but the cost outweighs the gain for now. |
-| Alias/duplicate collapsing | **Unreleased change.** Row-level merging stays omitted so `advisoryId::packageName` dismissal identities remain unchanged, while active counts (`RPT-02`) now deduplicate raw `aliases` clusters (excluding `upstream` and `related`). |
+| Alias/duplicate collapsing | Row-level merging stays omitted so `advisoryId::packageName` dismissal identities remain unchanged, while active counts (`RPT-02`) deduplicate raw `aliases` clusters (excluding `upstream` and `related`). |
 | CycloneDX `scope: excluded` filtering | `cyclonedx-maven-plugin` emits `excluded` only with the non-default `detectUnusedForOptionalScope`; SBOM scope attribution stays deferred as INV-05. Superseded by #1177: the CycloneDX Gradle plugin lists test-classpath libraries by default, so `excluded` and test-only components are now filtered unless their JAR is found. |
-| Version provenance for `score` | **Unreleased change.** Originally deferred in the initial audit; subsequently addressed by adding `DependencyVulnerabilityDto.cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`), while full vector string and source provenance stay deferred. |
+| Version provenance for `score` | Originally deferred in the initial audit; subsequently addressed by adding `DependencyVulnerabilityDto.cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`), while full vector string and source provenance stay deferred. |
 
 See the [feature guide](features/advisors.md#dependencies) for the user workflow and
 [specification](SPECIFICATION.md#_5-11-dependencies-advisor) for the stable panel contract.

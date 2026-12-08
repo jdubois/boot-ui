@@ -6,8 +6,6 @@ safety.
 
 Items marked **deferred** are not implemented in the current code. They are not promises for a later release.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 ## Durable runtime journal
 
 - **Persistence is optional SQL storage and requires the runtime journal.** It is off by default. The journal must
@@ -100,14 +98,13 @@ See [WebFlux design notes](WEBFLUX-SUPPORT.md) for the panel-by-panel detail.
 
 See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
 
-- **Quarkus generation and native support are separate decisions.** **Unreleased:** Quarkus 4 support was added after
-  The latest release, which supports Quarkus 3 only. The published Quarkus 3 path remains unchanged,
+- **Quarkus generation and native support are separate decisions.** The published Quarkus 3 path remains unchanged,
   and its native executables exclude BootUI. Quarkus 4 uses a separate Java 21 adapter; see its
   [publication status and evidence](QUARKUS-SUPPORT.md#quarkus-4). Its native executables stay dark unless built with
   `bootui.native-console.enabled=true` and started with a runtime `ON`/`local` opt-in. That
   [local native console](QUARKUS-SUPPORT.md#local-native-console) serves only the panels whose native contracts
   executed; the rest report unavailable, and JVM results are not native evidence.
-- **Dev UI coexistence is bounded JVM evidence.** **Unreleased:** applies to Quarkus 4. All four clean 4.0.1 telemetry/BootUI Chromium cells passed without
+- **Dev UI coexistence is bounded JVM evidence.** On Quarkus 4, all four clean 4.0.1 telemetry/BootUI Chromium cells passed without
   CSP bypass or server-policy changes. Upstream Dev UI still fetched its Inter font from Google Fonts; the result does
   not establish zero external browser traffic, Dev MCP bridging, native behavior, or compatibility with every host CSP.
 - **52 of the 62 panels ship.** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
@@ -167,7 +164,7 @@ application's own code did. See [Java Agent](features/java-agent.md).
 - metadata-only method probes: invocations, durations, outcomes, and request ids, never arguments or return values,
   with optional argument and return shapes, shown in the panel only: types and sizes, plus an enum constant's name and
   a string's length under `FULL`;
-- runtime reach in the Dependencies advisor (**Unreleased change:** The latest release calls it the Vulnerabilities panel);
+- runtime reach in the Dependencies advisor;
 - the **Side Effects** panel with the default `network` (outbound hosts), `processes`, `files`, `blocking`, and
   `resources` (streams and sockets a request left open, `resource-not-closed`) sensors, and the opt-in `environment`, `thread-activity` (threads per request), and `thread-locals` (`thread-local-left-set`)
   sensors; `files`, `environment`, `thread-activity`, and `thread-locals` are switched on and off at run time from the

@@ -3,18 +3,13 @@
 BootUI uses a generation-specific Quarkus extension over the same framework-neutral engine. Both generations retain
 the shared Vue UI, DTO, REST, MCP, and CLI contracts and the platform discriminator `quarkus`.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 ## Prerequisites
 
 | Application | Java minimum | BootUI runtime artifact | Build baseline / declared range |
 | --- | --- | --- | --- |
-| Quarkus 3 | 17 | `bootui-quarkus` | **Unreleased change.** `quarkus.platform.version=3.40.2` LTS (the latest release was built on 3.40.1.2); core 3.33+ within 3.x |
-| **Unreleased.** Quarkus 4 | 21 | `bootui-quarkus-4` | `quarkus4.platform.version=4.0.1`; core 4.0.0+ within 4.x |
+| Quarkus 3 | 17 | `bootui-quarkus` | `quarkus.platform.version=3.40.2` LTS; core 3.33+ within 3.x |
+| Quarkus 4 | 21 | `bootui-quarkus-4` | `quarkus4.platform.version=4.0.1`; core 4.0.0+ within 4.x |
 
 - Maven or Gradle (or their local wrappers)
 
@@ -28,7 +23,7 @@ The Quarkus 3 extension also supports the previous LTS line, 3.33. Every build r
 all of its Quarkus integration fixtures on Quarkus **3.33.4 LTS**, and runs the extension's own tests compiled against
 it. Its core, REST client, production-guard, and Hibernate JVM fixtures have also passed with Quarkus 3.39.5;
 [that older non-LTS line's upstream support ended when 3.40 shipped](https://quarkus.io/releases/).
-**Unreleased:** for the separate Quarkus 4 JVM evidence and pending acceptance, see
+For the separate Quarkus 4 JVM evidence and native boundaries, see
 [Quarkus support](../QUARKUS-SUPPORT.md#quarkus-4).
 
 ## Add the extension
@@ -43,7 +38,7 @@ it. Its core, REST client, production-guard, and Hibernate JVM fixtures have als
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-quarkus</artifactId>
-  <version>2.6.0</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
@@ -51,12 +46,12 @@ it. Its core, REST client, production-guard, and Hibernate JVM fixtures have als
 
 ```groovy
 // Groovy DSL (build.gradle)
-implementation 'com.julien-dubois.bootui:bootui-quarkus:2.6.0'
+implementation 'com.julien-dubois.bootui:bootui-quarkus:2.7.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-implementation("com.julien-dubois.bootui:bootui-quarkus:2.6.0")
+implementation("com.julien-dubois.bootui:bootui-quarkus:2.7.0")
 ```
 
 :::
@@ -66,12 +61,6 @@ artifact for you.
 
 ### Quarkus 4
 
-<!-- bootui-quarkus-4:next-release:start -->
-The snippets deliberately use `NEXT_BOOTUI_RELEASE`, **not a released version**. Replace it only with a published
-BootUI release that actually contains the Quarkus 4 artifacts. Verify that release's artifact set; a version or
-release commit alone does not establish publication. To evaluate the source implementation before publication,
-[build the matching modules from source](https://github.com/jdubois/boot-ui/blob/main/CONTRIBUTING.md#build).
-<!-- bootui-quarkus-4:next-release:end -->
 
 ::: tabs#build
 
@@ -81,7 +70,7 @@ release commit alone does not establish publication. To evaluate the source impl
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-quarkus-4</artifactId>
-  <version>NEXT_BOOTUI_RELEASE</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
@@ -89,12 +78,12 @@ release commit alone does not establish publication. To evaluate the source impl
 
 ```groovy
 // Groovy DSL (build.gradle)
-implementation 'com.julien-dubois.bootui:bootui-quarkus-4:NEXT_BOOTUI_RELEASE'
+implementation 'com.julien-dubois.bootui:bootui-quarkus-4:2.7.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-implementation("com.julien-dubois.bootui:bootui-quarkus-4:NEXT_BOOTUI_RELEASE")
+implementation("com.julien-dubois.bootui:bootui-quarkus-4:2.7.0")
 ```
 
 :::
@@ -138,7 +127,7 @@ For JVM applications, the Quarkus launch mode decides activation; there is no Sp
 | JVM `dev` (`quarkus:dev`) and `test` (`@QuarkusTest`), either generation | The console, API, CDI services, and safety filters are wired. |
 | Packaged JVM `NORMAL`, either generation | Data-bearing console wiring is absent. A guard returns 404 for the configured UI/API mounts and private `/bootui/**` assets. |
 | Quarkus 3 native executable | BootUI is excluded and its surface remains dark. |
-| Quarkus 4 native executable | **Unreleased.** Excluded and dark by default. A [local diagnostic native console](#quarkus-4-local-native-console) needs explicit build-time inclusion and runtime opt-in. |
+| Quarkus 4 native executable | Excluded and dark by default. A [local diagnostic native console](#quarkus-4-local-native-console) needs explicit build-time inclusion and runtime opt-in. |
 
 No flag enables a packaged JVM production console.
 
@@ -170,8 +159,6 @@ Runtime configuration overrides are Spring-only today, so the Configuration pane
 
 ### Quarkus 4 local native console
 
-> **Unreleased:** added after the latest release, with the unpublished Quarkus 4 adapter.
-
 A Quarkus 4 native executable can include a bounded BootUI console for local diagnosis. It is not a production
 deployment mode. Include it at build time, then opt in at runtime:
 
@@ -201,8 +188,6 @@ Linux ARM64, and macOS ARM64. See the [evidence and limits](../QUARKUS-SUPPORT.m
 
 ## Move from Quarkus 3 to Quarkus 4
 
-> **Unreleased:** added; the latest release has no Quarkus 4 adapter to move to.
-
 Upgrade the application platform and JDK first, following the
 [Quarkus 4 migration guide](https://github.com/quarkusio/quarkus/wiki/Migration-Guide-4.0/ad3207a2f1a93ba07ec04a862f888701455b624f).
 Replace `bootui-quarkus` with `bootui-quarkus-4`; keep shared BootUI settings and client URLs.
@@ -221,8 +206,6 @@ are candidates/milestones, not final ORM/Persistence releases. The sample's opti
 **2.0.0.CR1** is also a candidate. See the [version-backed assessment](../QUARKUS-SUPPORT.md#quarkus-4).
 
 ## Quarkus Dev UI
-
-> **Unreleased:** the Quarkus 4 Dev UI assessment in this section was added after the latest release.
 
 BootUI stays at its own mount; it is not embedded in `/q/dev`. Quarkus 4's new Observability dashboard is
 development-only and depends on contributing telemetry extensions. Dev MCP is experimental and separate from

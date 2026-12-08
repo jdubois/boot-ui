@@ -1,11 +1,9 @@
 # Architecture checks
 
 The Architecture panel runs a fixed, zero-config [ArchUnit](https://www.archunit.org/) ruleset against your
-application's own classes. There are **44 active rules** (42 in the latest release) **across 3 categories**
+application's own classes. There are **44 active rules across 3 categories**
 (`Package structure`, `Coding practices`, and `Spring stereotypes`), plus 6 reserved retired rule IDs. This page lists
 every rule that ships today, what it inspects, when it fires, and what to do about it.
-
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
 
 Each rule is a small class registered in
 [`ArchitectureRuleRegistry`](https://github.com/jdubois/boot-ui/blob/main/bootui-engine/src/main/java/io/github/jdubois/bootui/engine/architecture/ArchitectureRuleRegistry.java)
@@ -83,7 +81,7 @@ set.
 
 ## Generated application code
 
-The coding-practice rules **ARCH-CODE-001** through **ARCH-CODE-020** (ARCH-CODE-020 is **Unreleased**), and the
+The coding-practice rules **ARCH-CODE-001** through **ARCH-CODE-020**, and the
 existing generated-client exemption in **ARCH-SPRING-025**, exclude classes BootUI can positively identify as generated.
 OpenAPI Generator's `ApiUtil` helpers do not contribute generic-exception findings while a handwritten generic throw
 still does.
@@ -346,10 +344,6 @@ ARCH-CODE-008 already covers legacy JDK `Date` and `Calendar` APIs.
 
 ### ARCH-CODE-006 - Classes should not forcibly terminate the JVM
 
-> **Unreleased change:** the container-managed-bean condition on instance `main` methods was added after the latest release;
-> The latest release exempts `System.exit(int)` in any non-private, non-abstract `void main()` or `void main(String[])`
-> method, static or instance, including one declared on a managed bean or endpoint.
-
 - **Severity**: HIGH
 - **Inspects**: calls to `System.exit(int)`, `Runtime.exit(int)`, or `Runtime.halt(int)`.
 - **Fires when**: a class abruptly terminates the JVM instead of letting the framework manage shutdown.
@@ -606,8 +600,6 @@ false-positives on explicit `throw new AssertionError()` in unreachable `switch`
   other proven findings; it is not evidence that the field is safe.
 
 ### ARCH-CODE-020 - Asynchronous CDI observers should not return reactive types
-
-> **Unreleased:** added after the latest release.
 
 - **Severity**: MEDIUM
 - **Inspects**: developer-declared methods (excluding generated classes and compiler-synthesized bridges) with a
@@ -1084,8 +1076,6 @@ false-positives on explicit `throw new AssertionError()` in unreachable `switch`
   factory method, or register it via `@Import`.
 
 ### ARCH-SPRING-033 - Legacy Jackson 2 ObjectMapper @Bean does not configure Spring Boot 4's Jackson 3 JsonMapper
-
-> **Unreleased:** added after the latest release.
 
 - **Severity**: MEDIUM
 - **Inspects**: `@Bean` factory methods on Spring `@Configuration` or stereotype classes when Spring Boot 4's Jackson 3

@@ -25,8 +25,7 @@
 - `bootui-quarkus-deployment`: Quarkus 3 build-time wiring module.
 - `bootui-quarkus-integration-tests`: Quarkus 3 `@QuarkusTest` suites.
 - `bootui-quarkus-sample-app`: Quarkus 3 sample app.
-- `bootui-quarkus-4-parent`, `bootui-quarkus-4`, `bootui-quarkus-4-deployment`: **Unreleased** (added after the latest
-  release); the independent Java 21 / Quarkus 4
+- `bootui-quarkus-4-parent`, `bootui-quarkus-4`, `bootui-quarkus-4-deployment`: the independent Java 21 / Quarkus 4
   subtree, using the distinct `io.github.jdubois.bootui.quarkus4` namespace and no Quarkus 3 adapter dependency.
 - `bootui-quarkus-4-integration-tests`, `bootui-quarkus-4-sample-app`: non-published Quarkus 4 validation and sample
   modules. The `quarkus-4` reactor profile activates on JDK 21+ without changing the existing Java 17 modules.
@@ -60,9 +59,6 @@ Published releases through **2.6.0** use the pre-Quarkus-4 distribution: seven c
 `bootui-spring-boot-starter`, `bootui-quarkus`, `bootui-quarkus-deployment`, `bootui-cli` (with its `all` classifier),
 and `bootui-agent`.
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 The additive distribution target is **nine** coordinates: those seven plus `bootui-quarkus-4` and
 `bootui-quarkus-4-deployment`. No release number is assigned here. Only the new runtime and deployment are published;

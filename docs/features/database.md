@@ -3,8 +3,6 @@
 These panels read the database your application is already connected to. The rule-based scans live in the
 [Database and Hibernate advisors](advisors.md).
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 ## Database Connection Pools
 
 ![BootUI Database Connection Pools panel](../images/bootui-database-connection-pools.webp)
@@ -408,8 +406,8 @@ carries no data, so masking and exposure rules still apply through the regular e
 ::: tip Spring Boot native SQL tracing
 The Spring Boot adapter registers the tracing proxies as native-image proxy metadata, so SQL Trace works in its native
 executable. If a proxy cannot be created, the `DataSource` is left untraced rather than breaking startup.
-This is not Quarkus native evidence. **Unreleased:** the unpublished Quarkus 4 adapter's opt-in local native console
-has its own [SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-console); it is not in the latest release.
+This is not Quarkus native evidence. The Quarkus 4 adapter's opt-in local native console
+has its own [SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
 :::
 
 ::: details On Quarkus: JDBC executions and ORM preparations

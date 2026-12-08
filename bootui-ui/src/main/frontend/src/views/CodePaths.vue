@@ -40,6 +40,7 @@ const requestedProbe = ref(queryString('probe'))
 const probeActionTarget = ref(null)
 const probesSection = ref(null)
 const routeList = ref(null)
+const pendingArrival = ref(false)
 let firstLoad = true
 
 const SORTS = [
@@ -113,7 +114,7 @@ async function fetchSummary() {
       }
       if (firstLoad) {
         firstLoad = false
-        revealArrival()
+        pendingArrival.value = Boolean(selectedRoute.value || requestedProbe.value)
       }
     }
   } catch (e) {
@@ -190,17 +191,44 @@ function toggleRoute(name) {
   return openRoute(name)
 }
 
+/** Scrolls the workspace (or, outside the shell, the nearest scroll container) so `element` sits at the top margin. */
+function scrollToStart(element) {
+  if (!(element instanceof HTMLElement)) return
+  const workspace = element.closest('.bootui-workspace')
+  if (!(workspace instanceof HTMLElement)) {
+    element.scrollIntoView?.({block: 'start'})
+    return
+  }
+  let top = 0
+  /** @type {HTMLElement | null} */
+  let current = element
+  while (current && current !== workspace) {
+    const parent = /** @type {HTMLElement | null} */ (current.offsetParent)
+    top += current.offsetTop + (parent && parent !== workspace ? parent.clientTop : 0)
+    current = parent
+  }
+  if (current !== workspace) {
+    top -= workspace.offsetTop + workspace.clientTop
+  }
+  const marginTop = Number.parseFloat(window.getComputedStyle(element).scrollMarginTop) || 0
+  workspace.scrollTop = Math.max(0, top - marginTop)
+}
+
 /** Follows a route that reaches the selected method: opens it and brings its row to the reader. */
 async function followRoute(name) {
   search.value = ''
   const opened = openRoute(name)
   await nextTick()
-  const row = document.getElementById(routeRowId(name))
-  row?.scrollIntoView?.({block: 'start'})
+  const row = findRouteRow(name)
+  scrollToStart(row)
   /** @type {HTMLElement | null | undefined} */
   const toggle = row?.querySelector('.code-paths-route')
   toggle?.focus({preventScroll: true})
   await opened
+  if (selectedRoute.value === name) {
+    await nextTick()
+    scrollToStart(findRouteRow(name))
+  }
 }
 
 function selectNode(selection) {
@@ -213,16 +241,43 @@ function selectNode(selection) {
 async function revealArrival() {
   await nextTick()
   if (selectedRoute.value) {
-    document.getElementById(routeRowId(selectedRoute.value))?.scrollIntoView?.({block: 'start'})
+    const row = findRouteRow(selectedRoute.value)
+    scrollToStart(row)
+    const treeScroll = row?.querySelector('.code-paths-tree-scroll')
+    const selectedRow = treeScroll?.querySelector('.code-paths-node-selected')
+    if (treeScroll && selectedRow && treeScroll.scrollHeight > treeScroll.clientHeight) {
+      const headHeight = treeScroll.querySelector('thead')?.getBoundingClientRect().height ?? 0
+      const containerRect = treeScroll.getBoundingClientRect()
+      const rowRect = selectedRow.getBoundingClientRect()
+      const visibleTop = containerRect.top + headHeight
+      if (rowRect.top < visibleTop || rowRect.bottom > containerRect.bottom) {
+        treeScroll.scrollTop += rowRect.top - visibleTop
+      }
+    }
   } else if (requestedProbe.value) {
-    probesSection.value?.scrollIntoView?.({block: 'start'})
+    scrollToStart(probesSection.value)
   }
 }
 
 watch(
+  [pendingArrival, initialLoading],
+  ([shouldReveal, isInitialLoading]) => {
+    if (!shouldReveal || isInitialLoading) return
+    pendingArrival.value = false
+    revealArrival()
+  },
+  {flush: 'post'}
+)
+
+watch(
   () => route?.query?.route,
-  (value) => {
-    if (typeof value === 'string' && value && value !== selectedRoute.value && available.value) openRoute(value)
+  async (value) => {
+    if (typeof value === 'string' && value && value !== selectedRoute.value && available.value) {
+      await openRoute(value)
+      if (selectedRoute.value === value) {
+        await revealArrival()
+      }
+    }
   }
 )
 
@@ -304,6 +359,11 @@ function medianWidth(row) {
 
 function routeRowId(name) {
   return `code-paths-route-${encodeURIComponent(name).replace(/[^A-Za-z0-9_-]/g, '_')}`
+}
+
+function findRouteRow(name) {
+  const id = routeRowId(name)
+  return /** @type {HTMLElement | null} */ (routeList.value?.querySelector(`#${id}`) ?? document.getElementById(id))
 }
 
 /** Up and Down move between the routes' toggles, as in a list; Home and End go to its ends. */
@@ -870,6 +930,11 @@ const beanEdges = computed(() => {
 }
 
 @media (max-width: 575.98px) {
+  .code-paths-route-row,
+  .code-paths-probes-anchor {
+    scroll-margin-top: 1rem;
+  }
+
   .code-paths-route {
     grid-template-columns: minmax(0, 1fr) auto;
   }

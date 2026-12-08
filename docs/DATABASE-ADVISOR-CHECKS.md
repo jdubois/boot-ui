@@ -1,11 +1,9 @@
 # Database checks
 
-The Database advisor runs **59 fixed, on-demand checks** (56 in the latest release) over the physical schema reported by the
+The Database advisor runs **59 fixed, on-demand checks** over the physical schema reported by the
 application's JDBC datasources, supplemented by vendor catalogs, available JPA declarations, already-retained SQL Trace
 observations, the JDBC driver settings configured in the URL and the connection pool, the connection pool compared with
 the server's limits, and a few of the database server's own settings. It never executes DDL, advances a sequence, queries application rows or starts work on page load.
-
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
 
 These are structural observations and review prompts, not workload forecasts, business-model validation or
 automatic migration instructions. A finding describes the available evidence, not everything the database
@@ -88,8 +86,8 @@ percent-encoded parts joined with `|`, derived from the physical object and neve
 | A mapped entity with no table or sequence | `ds=<datasource>`, then `entity=<entity>`, then `relation=`, `secondary=` or `attribute=` + `sequence=` |
 | A runtime SQL shape (DB-RUNTIME-001) | `shape=<digest of the normalized statement>`                                                  |
 | A JDBC driver setting (DB-DRIVER-001..010) | `ds=<datasource>`, then `setting=<setting name>` (`setting=cachePrepStmts` for DB-DRIVER-004); never a value |
-| A connection-pool setting (DB-POOL-001..003, 005..007; 006..007 **Unreleased**) | `ds=<datasource>`, then `pool=idle-limit`, `pool=maximum-size`, `pool=max-lifetime`, `pool=connection-timeout`, `pool=validation` or `pool=transaction-requirement`; never a value |
-| A database-server setting or version (DB-SERVER-001, 003..005, 007..009; 009 **Unreleased**) | `ds=<datasource>`, then `server=<setting name>` (`server=pg_stat_statements` for DB-SERVER-004, `server=version` for DB-SERVER-009); never a value |
+| A connection-pool setting (DB-POOL-001..003, 005..007) | `ds=<datasource>`, then `pool=idle-limit`, `pool=maximum-size`, `pool=max-lifetime`, `pool=connection-timeout`, `pool=validation` or `pool=transaction-requirement`; never a value |
+| A database-server setting or version (DB-SERVER-001, 003..005, 007..009) | `ds=<datasource>`, then `server=<setting name>` (`server=pg_stat_statements` for DB-SERVER-004, `server=version` for DB-SERVER-009); never a value |
 
 Catalog, schema and table are separate parts, so a table named `a.b` cannot alias table `b` of schema `a`. A comparison
 never claims a finding is resolved for DB-RUNTIME-001, because its evidence is the SQL Trace window, or for a rule or
@@ -102,8 +100,8 @@ datasource the scan could not fully read. The same identity is what a
 | -------- | ------- |
 | **HIGH** | A concrete integrity or availability concern, such as an explicitly invalid index, a generator frontier near its effective bound, or missing declared uniqueness. |
 | **MEDIUM** | A structural discrepancy that needs contextual review. |
-| **LOW** | A limited-evidence or lower-impact review prompt, such as exact index-definition overlap, observed SQL text variation, or an end-of-life server release (**Unreleased** DB-SERVER-009). |
-| **INFO** | **Unreleased.** An informational production-hardening prompt where applicability depends on framework extensions or workflow (such as Quarkus `jdbc.transaction-requirement`). |
+| **LOW** | A limited-evidence or lower-impact review prompt, such as exact index-definition overlap, observed SQL text variation, or an end-of-life server release (DB-SERVER-009). |
+| **INFO** | An informational production-hardening prompt where applicability depends on framework extensions or workflow (such as Quarkus `jdbc.transaction-requirement`). |
 
 Severity does not predict that the application is broken.
 
@@ -451,8 +449,7 @@ See [ALL_INDEXES](https://docs.oracle.com/en/database/oracle/oracle-database/19/
 
 These checks compare available declarations with observed metadata, **not Hibernate's effective runtime
 mapping**. Even explicit annotation/XML names are logical names subject to a physical naming strategy.
-The pinned Spring Boot 4.1.1 BOM selects Hibernate 7.4.5.Final; Quarkus 3.40.2 selects 7.4.17.Final (**Unreleased
-change:** The latest release builds on Quarkus 3.40.1.2, which selects 7.4.9.Final);
+The pinned Spring Boot 4.1.1 BOM selects Hibernate 7.4.5.Final; Quarkus 3.40.2 selects 7.4.17.Final;
 both use Persistence 3.2.0. The matching
 [7.4](https://docs.hibernate.org/orm/7.4/javadocs/org/hibernate/boot/model/naming/PhysicalNamingStrategy.html)
 contract explicitly distinguishes logical names from names used in generated DML/DDL.
@@ -589,9 +586,6 @@ subclass columns must be nullable) are excluded.
 See [Jakarta Persistence 3.2](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2.html).
 
 ### DB-HIB-013 - Enum constant name exceeds observed character column length
-
-> **Unreleased change:** the `String` `@EnumeratedValue` comparison was added; the latest release
-> excludes every attribute whose enum declares `@EnumeratedValue`.
 
 **HIGH.** Compares the longest constant `.name().length()` of an explicit `@Enumerated(EnumType.STRING)` attribute — or
 the longest `String` `@EnumeratedValue` field across the enum's constants (Jakarta Persistence 3.2) — against a bounded
@@ -814,8 +808,8 @@ application, and changes the meaning of both server limits; dismiss the rule whe
 | `DB-POOL-002` | MEDIUM | the pool's maximum size exceeds the connections the server lets an ordinary role hold |
 | `DB-POOL-003` | LOW | `maxLifetime` is `0` (no limit) and `DB-POOL-001` does not report the datasource |
 | `DB-POOL-005` | MEDIUM | the pool's connection acquisition timeout is disabled (`0` on Agroal, `Integer.MAX_VALUE` on HikariCP) or exceeds 5 minutes |
-| `DB-POOL-006` | MEDIUM | **Unreleased.** connection pooling is disabled (`pooling-enabled=false` on Agroal) or stale-connection validation is disabled/misconfigured |
-| `DB-POOL-007` | INFO | **Unreleased.** Quarkus Agroal `quarkus.datasource.jdbc.transaction-requirement` is `OFF` under a production profile |
+| `DB-POOL-006` | MEDIUM | connection pooling is disabled (`pooling-enabled=false` on Agroal) or stale-connection validation is disabled/misconfigured |
+| `DB-POOL-007` | INFO | Quarkus Agroal `quarkus.datasource.jdbc.transaction-requirement` is `OFF` under a production profile |
 
 ### DB-POOL-001 - Connection pool can keep a connection idle longer than the server allows
 
@@ -885,9 +879,7 @@ See [HikariCP configuration](https://github.com/brettwooldridge/HikariCP#gear-co
 
 ### DB-POOL-006 - Connection pool or connection validation is disabled
 
-> **Unreleased:** added after the latest release. In the latest release the Agroal half is the Quarkus advisor check
-> [`QA-DB-002`](QUARKUS-ADVISOR-CHECKS.md#qa-db-002-agroal-connection-pooling-or-background-validation-is-disabled),
-> and HikariCP validation settings are not checked.
+Replaces the retired Quarkus advisor check [`QA-DB-002`](QUARKUS-ADVISOR-CHECKS.md#qa-db-002-agroal-connection-pooling-or-background-validation-is-disabled) and adds HikariCP validation settings.
 
 **MEDIUM.** Keyed per datasource as `ds=<datasource>|pool=validation`. Migrated and generalized from the former Quarkus
 advisor check `QA-DB-002`. Fires on Agroal when `quarkus.datasource.jdbc.pooling-enabled=false` (`AGROAL_POOLLESS`,
@@ -898,8 +890,6 @@ on HikariCP when `validationTimeout` is below its 250 ms minimum (`0` or invalid
 See [Quarkus datasource configuration](https://quarkus.io/guides/datasource/#jdbc-configuration-reference).
 
 ### DB-POOL-007 - Quarkus jdbc.transaction-requirement is not enabled in production
-
-> **Unreleased:** added after the latest release.
 
 **INFO.** Keyed per datasource as `ds=<datasource>|pool=transaction-requirement`. Evaluated only for Quarkus Agroal
 datasources when a production profile (`prod`, `production`, `staging`, `prod-*`, `*-prod`, `*-production`) is active;
@@ -931,18 +921,15 @@ the datasource and the setting, never on the value.
 
 | Rule | Server | Severity | Fires when |
 | ---- | ------ | -------- | ---------- |
-| `DB-SERVER-001` | PostgreSQL | LOW | `idle_in_transaction_session_timeout = 0` (and, **Unreleased change**, `transaction_timeout` not positive on PG 17+) |
+| `DB-SERVER-001` | PostgreSQL | LOW | `idle_in_transaction_session_timeout = 0` (and `transaction_timeout` not positive on PG 17+) |
 | `DB-SERVER-003` | PostgreSQL | MEDIUM | `autovacuum = off` |
 | `DB-SERVER-004` | PostgreSQL | LOW | `pg_stat_statements` is not in `shared_preload_libraries`, or its extension is not created in the connected database |
 | `DB-SERVER-005` | PostgreSQL | LOW | `track_io_timing = off` |
 | `DB-SERVER-007` | MySQL | LOW | `performance_schema = OFF` |
 | `DB-SERVER-008` | MySQL / MariaDB | MEDIUM | session `sql_mode` includes neither `STRICT_TRANS_TABLES` nor `STRICT_ALL_TABLES` |
-| `DB-SERVER-009` | PostgreSQL / MySQL / MariaDB / Oracle | LOW | **Unreleased.** database server version has reached upstream end of life |
+| `DB-SERVER-009` | PostgreSQL / MySQL / MariaDB / Oracle | LOW | database server version has reached upstream end of life |
 
 ### DB-SERVER-001 - PostgreSQL does not end sessions that are idle in a transaction
-
-> **Unreleased change:** the PostgreSQL 17+ `transaction_timeout` exemption was added; the latest release
-> fires whenever `idle_in_transaction_session_timeout` is `0`.
 
 **LOW.** Fires when `idle_in_transaction_session_timeout` is `0` (the default) and, on PostgreSQL 17 or later,
 `transaction_timeout` is not positive (`> 0`). On PostgreSQL 17+, a positive `transaction_timeout` bounds total
@@ -1019,8 +1006,6 @@ to implicit placeholders instead of raising an error.
 See [MySQL strict SQL mode](https://dev.mysql.com/doc/refman/8.4/en/sql-mode.html#sql-mode-strict).
 
 ### DB-SERVER-009 - Database server major version has reached end of life
-
-> **Unreleased:** added after the latest release.
 
 **LOW.** Keyed per datasource as `ds=<datasource>|server=version`, using the `DatabaseVersion` already captured from
 `DatabaseMetaData` with zero extra SQL queries. Fires on PostgreSQL `< 15` (PostgreSQL 14 reached community EOL in

@@ -218,6 +218,7 @@ Both window and workspace scroll are reset before each image.
 - `BOOTUI_SCREENSHOT_ONLY` — comma-separated route ids, titles, or filenames to
   capture instead of the full screenshot set.
 - `BOOTUI_SCREENSHOT_PLATFORM` — `quarkus` for the two platform-specific advisor images; Spring MVC by default.
+- `BOOTUI_SCREENSHOT_VERSION` — optional version preview override for screenshot fixtures without changing `package.json`.
 
 ## Artefacts
 

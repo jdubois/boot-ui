@@ -13,12 +13,8 @@ activates only in local development.
 
 Read the documentation at <https://www.julien-dubois.com/boot-ui/>.
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
-For Quarkus 3, keep `bootui-quarkus` and Java 17+. **Unreleased:** the additive Quarkus 4 adapter, added after
-The latest release, uses `bootui-quarkus-4` and
+For Quarkus 3, keep `bootui-quarkus` and Java 17+. The additive Quarkus 4 adapter uses `bootui-quarkus-4` and
 Java 21+; do not install both extensions. See the [side-by-side setup](docs/setup/quarkus.md) for coordinates,
 compatibility, and verification boundaries. JVM tests do not establish native executable support.
 
@@ -117,7 +113,7 @@ bound to loopback; BootUI is not a remote or production scanner. Start with the
 [GitHub Actions quick start](docs/CI.md).
 
 <!-- bootui-ci:release:start -->
-> **Example release: BootUI 2.6.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.6.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
+> **Example release: BootUI 2.7.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.7.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
 
 ## Project resources

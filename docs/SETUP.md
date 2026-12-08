@@ -5,8 +5,7 @@ This page installs BootUI in a Spring Boot Spring MVC application. On WebFlux, t
 the same console and the same JSON contract.
 
 The Quarkus guide separates the generations' coordinates and Java minimums. Choose the adapter for your application's
-major version rather than substituting one Quarkus extension for another. **Unreleased:** Quarkus 4 support was added
-after the latest release, which supports Quarkus 3 only.
+major version rather than substituting one Quarkus extension for another.
 
 ## Prerequisites
 
@@ -35,7 +34,7 @@ the same starter binds to WebFlux. An application with neither starts no web ser
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-spring-boot-starter</artifactId>
-  <version>2.6.0</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
@@ -43,12 +42,12 @@ the same starter binds to WebFlux. An application with neither starts no web ser
 
 ```groovy
 // Groovy DSL (build.gradle)
-runtimeOnly 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.6.0'
+runtimeOnly 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-runtimeOnly("com.julien-dubois.bootui:bootui-spring-boot-starter:2.6.0")
+runtimeOnly("com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0")
 ```
 
 :::

@@ -38,7 +38,7 @@ Before changing anything:
    - Spring Boot WebFlux
    - Quarkus, including its major generation
 3. Confirm the framework range and JDK: Spring Boot 4.x and Quarkus 3.33+ within 3.x use Java 17+;
-   the separate Quarkus 4 target (**Unreleased:** not in the latest release) is core 4.0.0+ within 4.x and requires Java 21+.
+   the separate Quarkus 4 target is core 4.0.0+ within 4.x and requires Java 21+.
    Check release availability below.
 4. Find the runnable module, active development profile, configured HTTP port, and existing BootUI dependency.
 5. Run the project's existing focused tests before and after changes when practical.
@@ -64,9 +64,6 @@ Choose exactly one dependency:
 | Quarkus 3 | `com.julien-dubois.bootui:bootui-quarkus` |
 | Quarkus 4 | `com.julien-dubois.bootui:bootui-quarkus-4` |
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 Verify that the chosen release contains the selected adapter; do not assume a BootUI version published for Quarkus 3
 also contains Quarkus 4. Do not substitute adapters, install both generations, or silently build a source candidate
@@ -90,7 +87,7 @@ Activate and run the application in development:
 BootUI normally opens at `http://localhost:<port>/bootui`. On Spring, `dev` or `local`, DevTools, or
 `bootui.enabled=ON` activates it. On either Quarkus generation, JVM dev and test launch modes activate it;
 packaged JVM production builds remain dark and cannot be forced on. Quarkus 3 native builds exclude the console.
-**Unreleased:** Quarkus 4 only, not in the latest release. A Quarkus 4 native executable stays dark unless built with
+A Quarkus 4 native executable stays dark unless built with
 `-Dbootui.native-console.enabled=true` and started with runtime `BOOTUI_ENABLED=ON` and `QUARKUS_PROFILE=local`; file
 values and production profiles deny it. Use that only for local diagnosis. It serves a bounded panel set; treat other
 panels as unavailable and never infer native capabilities from JVM results. Read the
@@ -249,7 +246,7 @@ bootui request-profile <id> --json # retained journal profile, or HTTP-exchange 
   `topFindings` (`id`, `title`, `severity`, `count`), `moreFindings`, and `reportTool`; read the full cached report
   (`… report`) for details. Reports differ: `pentest report` names its array `findings`, the rule-based advisors name
   it `results`. Prefer `severityCounts` for thresholds, and check the shape with `--json | jq keys` first.
-- **Unreleased:** added after the latest release. `bootui rest-api report --json` / `get_rest_api_report` includes the
+- `bootui rest-api report --json` / `get_rest_api_report` includes the
   exposure inventory from the last approved `rest-api scan`. Unknown security or unavailable OpenAPI is not a finding;
   Quarkus routes are partial build-time declarations, not a complete live table. These observations do not affect the
   advisor score.
@@ -344,12 +341,11 @@ DTOs.
 5. Answer with read commands where you can. Do not run a tool the catalog marks as an action — every `… scan`,
    `clear`, `pause`, `resume`, database operational `read`, and heap analysis — unless the user asked for it or approves
    after you name it. Prefer an existing `… report` over a fresh scan, and treat the Dependencies advisor's
-   `vulnerabilities scan` action (**Unreleased change:** The latest release names the advisor Vulnerabilities) as
-   always requiring approval because it
+   `vulnerabilities scan` action as always requiring approval because it
    sends package names/versions to OSV.dev and, when enabled, CVE ids to FIRST for EPSS enrichment. Inspect scan status,
    message, inventory coverage and skipped packages; partial evidence and UNKNOWN severity are not a clean result.
    Fixed versions are affected-interval candidates, not guaranteed compatible upgrades. EPSS is the highest available
-   per-CVE probability, not combined probability or severity. **Unreleased:** added after the latest release. Licence
+   per-CVE probability, not combined probability or severity. Licence
    evidence is local and informational; an empty or incomplete preview is not clearance. Query the report by licence
    value, SPDX ID, or category without starting a scan.
 6. Record a baseline: finding identifiers and severities, health, failing request, exception, and relevant metrics.
@@ -502,7 +498,7 @@ evidence, not that unseen checks passed. Dismissal
 changes penalties, not safety. Backend evidence alone establishes eligibility; missing legacy evidence is unscored.
 For vulnerabilities UNKNOWN cannot establish usability and remains a limitation even after dismissal; genuine INFO/NONE
 findings can establish usability. Inspect dependency details for the explanation, not a second scoring calculation.
-**Unreleased:** added; the latest release only dismisses findings. An advisory's `triage` is a developer
+An advisory's `triage` is a developer
 decision, not an automated reachability verdict: accepted risk is not a fix, confirmed findings stay counted, and a
 legacy dismissal has no inferred VEX state. Accepted risk projects to VEX `exploitable` with `will_not_fix`; decisions
 live in the project's CycloneDX VEX file (`bootui-vex.cdx.json` by default).
@@ -511,7 +507,7 @@ contributing count. Missing or unscored reports never supply fake zeros or hundr
 are not returned by `get_overview` or `bootui overview`.
 Existing GET reports do not authorize fresh scans or external queries.
 
-**Unreleased:** added after the latest release. Security's `SEC-WS-001` is an INFO review of any declared WebSocket origin
+Security's `SEC-WS-001` is an INFO review of any declared WebSocket origin
 wildcard, including constrained subdomains and ports, once per endpoint. MVC supports native handler/STOMP/SockJS
 declarations; WebFlux and Quarkus currently expose endpoint presence but not origin policy. Missing policy limits
 coverage, never an inferred pass or finding. HTTP CORS is not handshake policy evidence. No handshake or authentication
