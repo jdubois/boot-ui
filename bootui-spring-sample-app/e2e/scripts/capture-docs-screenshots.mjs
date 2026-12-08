@@ -6350,7 +6350,7 @@ const screenshots = [
     }
   ],
   ['live-memory', 'Live Memory', 'bootui-live-memory.webp', waitForText('Memory Pools')],
-  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Bare metal JVM calculator')],
+  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Bare metal JVM options')],
   [
     'heap-dump',
     'Heap Dump',
@@ -7313,6 +7313,51 @@ async function handleApiRoute(route) {
       panels
     })
   if (endpoint === 'startup') return fulfillJson(route, startup)
+  if (endpoint === 'jvm-tuning/startup-check')
+    return fulfillJson(route, {
+      applicable: true,
+      notApplicableReason: null,
+      signals: {
+        jdkFeatureVersion: 25,
+        javaVendor: 'Eclipse Adoptium',
+        launchKind: 'JAR',
+        nestedJarClassLoader: true,
+        aotCacheRequested: false,
+        sharedArchiveMapped: true,
+        bootUiAgentAttached: false,
+        garbageCollectors: ['G1 Young Generation', 'G1 Old Generation'],
+        availableProcessors: 8,
+        maxHeapMb: 1024,
+        jvmStartTime: 1730000000000,
+        uptimeMs: 42000,
+        lazyInitialization: false,
+        jspEngine: false,
+        tldSkipPatternsConfigured: false,
+        startupDurationMs: 2840
+      },
+      findings: [
+        {
+          id: 'STARTUP-NESTED-JAR',
+          severity: 'MEDIUM',
+          title: 'Classes load from nested JARs',
+          evidence: 'Application classes load through the Spring Boot nested-JAR class loader (launch form: JAR).',
+          suggestion:
+            'Run from an unpacked layout: extract the archive with java -Djarmode=tools -jar app.jar extract and start the application on a classpath of plain JAR files.',
+          verification:
+            'BootUI no longer reports the nested-JAR class loader; confirm that behaviour is unchanged and that the Beans panel reports the same bean count.'
+        },
+        {
+          id: 'STARTUP-AOT-AVAILABLE',
+          severity: 'INFO',
+          title: 'A JDK AOT cache can shorten start-up',
+          evidence: 'JDK 25 supports an AOT cache (JEP 483) and none is requested.',
+          suggestion:
+            'Record a training run, create the cache, and start with -XX:AOTCache to load and link classes ahead of time. It needs a classpath of plain JAR files, so apply STARTUP-NESTED-JAR first.',
+          verification:
+            'BootUI reports the cache as requested and the shared archive as mapped; compare the start-up duration with and without it.'
+        }
+      ]
+    })
   if (endpoint.startsWith('live-memory') || endpoint.startsWith('jvm-tuning')) return fulfillJson(route, memory)
   if (endpoint === 'health') return fulfillJson(route, health)
   if (endpoint === 'http-sessions') return fulfillJson(route, httpSessions)
