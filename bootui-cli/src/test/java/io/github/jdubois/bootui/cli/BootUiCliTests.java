@@ -443,6 +443,7 @@ class BootUiCliTests {
                 .contains("bootui insights show <id>", "<id>: An observation id from 'bootui insights list'.")
                 .contains("Example: bootui insights impact 'OrderService#total'")
                 .contains("bootui tools", "bootui mcp status|enable|disable")
+                .contains("bootui-operator")
                 .contains("(only on spring mvc, spring webflux)")
                 .doesNotContain("\u001B[", "bootui archive");
     }

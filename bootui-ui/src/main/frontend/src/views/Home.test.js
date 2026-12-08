@@ -217,7 +217,7 @@ describe('Home decision guides', () => {
     panels.value.panels.find((panel) => panel.id === 'mcp-server').enabled = false
     await wrapper.get('[data-home-choice="agents"]').trigger('click')
     expect(wrapper.text()).toContain('You decide what it may run or change')
-    expect(wrapper.text()).toContain('Six playbooks')
+    expect(wrapper.text()).toContain('Nine playbooks')
     expect(wrapper.find('a[target="_blank"]').exists()).toBe(false)
     expect(wrapper.get('[data-home-panel="mcp-server"]').find('a').exists()).toBe(false)
     expect(wrapper.get('[data-home-panel="cli"] a').attributes('href')).toBe('/console/cli')

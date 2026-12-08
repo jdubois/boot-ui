@@ -72,6 +72,13 @@ final class HelpListing {
                     DETAIL,
                     "Run Glass-Box pentesting orchestration, diff-scoped PR verification, or local microservice mesh checks.",
                     wrapAt);
+            out.append(System.lineSeparator());
+            wrap(
+                    out,
+                    INDENT,
+                    "With the BootUI plugin in Claude Code or GitHub Copilot CLI, ask the bootui-operator agent to read"
+                            + " this application through these tools and propose a plan; actions stay yours to approve.",
+                    wrapAt);
         }
         return out.toString();
     }

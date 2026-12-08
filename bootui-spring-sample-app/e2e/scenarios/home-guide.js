@@ -205,7 +205,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await choose(page, 'agents')
     const guide = page.locator('.home-guide')
     await expect(guide).toContainText('You decide what it may run or change')
-    await expect(guide).toContainText('Six playbooks')
+    await expect(guide).toContainText('Nine playbooks')
     await expect(guide.locator('a[target="_blank"]')).toHaveCount(0)
     await expect(guide.locator('[data-home-panel="mcp-server"]')).toBeVisible()
     await expect(guide.locator('[data-home-panel="cli"]')).toBeVisible()
@@ -257,7 +257,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       expect(linkIcon.display).not.toBe('none')
       expect(linkIcon.mask).not.toBe('none')
       if (id === 'agent-playbooks') {
-        await expect(guide.locator('.home-guide-resource li')).toHaveCount(6)
+        await expect(guide.locator('.home-guide-resource li')).toHaveCount(9)
         await expect(guide).toContainText('Errors and hidden failures')
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

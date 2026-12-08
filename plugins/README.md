@@ -1,13 +1,15 @@
 # `plugins/` — the portable agent plugin payload
 
 `plugins/bootui` is the curated, user-facing plugin payload documented in the
-[AI agents guide](https://www.julien-dubois.com/boot-ui/ai-agents). It carries two manifests because the same directory
-serves two compatible plugin systems:
+[AI agents guide](https://www.julien-dubois.com/boot-ui/ai-agents). It serves Agent Plugins clients (such as Cursor),
+Claude Code, and GitHub Copilot CLI from one directory:
 
 - [`plugin.json`](bootui/plugin.json) and [`mcp.json`](bootui/mcp.json) follow Agent Plugins 1.0.0. Cursor and other
   compatible clients discover the skill and Streamable HTTP server from these files.
 - [`.claude-plugin/plugin.json`](bootui/.claude-plugin/plugin.json) uses Claude Code's client-specific manifest,
-  including its `BOOTUI_MCP_URL` override.
+  including its `BOOTUI_MCP_URL` override, and [`agents/`](bootui/agents) ships the four read-only Claude Code agents.
+- [`com.github.copilot/agents/`](bootui/com.github.copilot/agents) ships the matching four read-only GitHub Copilot CLI
+  agents (`PluginAgentPayloadTests` keeps both agent sets identical in substance).
 
 The repository advertises that directory through both
 [`.cursor-plugin/marketplace.json`](../.cursor-plugin/marketplace.json) and
@@ -43,7 +45,7 @@ The alternative is pointing the plugin at the repository root (`"source": "./"`)
 was measured: it copies the entire monorepo — 396 MB from a working tree with `node_modules` and
 `bootui-ui` build output, tens of MB from a clean clone — into the user's plugin cache, **once per
 version**. Since the plugin is versioned by commit SHA, every push to `main` would land another full
-copy of the Java sources on every user's disk. The curated directory carries only the skill, manifests, connection
+copy of the Java sources on every user's disk. The curated directory carries only the skill, read-only agent definitions, manifests, connection
 configuration, and plugin README; its size grows with that payload, not with the Java sources or build output.
 
 ## Plugin versions and release tags

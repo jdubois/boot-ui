@@ -9,6 +9,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **BootUI plugin agents (`bootui-operator`, `bootui-performance`, `bootui-database`, `bootui-security`), start-up
+  performance playbook, and security review playbook.** Ships review-first plugin agents for Claude Code and GitHub
+  Copilot CLI without edit or built-in web tools over one shared `references/agent-core.md` contract (routing
+  `bootui-security` across both `security-review` and Glass-Box `security-pentest`, gating active `READ_ONLY` pentest
+  runs on explicit delegation and clean `safe-method-dml` checks while keeping mutating tiers behind approval), adds the
+  start-up performance option ladder and security review playbook, and points the skill and MCP server instructions at
+  the agents ([#1816](https://github.com/jdubois/boot-ui/issues/1816),
+  [#1818](https://github.com/jdubois/boot-ui/pull/1818)).
+
 - **`PT-A05-074`: AI assistant credentials and MCP configuration file exposure check.** Explicit Pentesting and Security
   scans across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4 now probe the 10 `.claude`, `.cursor`, `.vscode`,
   and `.mcp` dotfile paths under the application base path, reporting HTTP `200` responses matching `"claudeAiOauth"`

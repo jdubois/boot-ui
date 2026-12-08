@@ -107,7 +107,7 @@ outside it. A build test prevents the two copies from drifting.
 
 ## Application-improvement playbooks
 
-The skill includes six guides. Install the whole skill directory, including its references; the plugins bundle the same
+The skill includes nine guides. Install the whole skill directory, including its references; the plugins bundle the same
 guides. Ask for a goal and the agent loads the relevant playbook rather than running every diagnostic.
 
 | Ask your agent to | Playbook |
@@ -118,6 +118,9 @@ guides. Ask for a goal and the agent loads the relevant playbook rather than run
 | Diagnose exceptions or errors behind successful responses | Errors and hidden failures |
 | Check that changed code ran and had the intended effect | Verify my changes |
 | Investigate CPU, GC, retention, hangs, or thread growth | JVM performance and memory |
+| Make start-up faster and measure the gain | Start-up performance |
+| Review security findings, exposed routes, and vulnerable dependencies | Security review |
+| Map routes, verify authorization/sink boundaries, and confirm security fixes | Security & pentest verification |
 
 For example:
 
@@ -149,6 +152,105 @@ an explicit limitation, not a verified performance improvement.
 The bundled [playbook index](https://github.com/jdubois/boot-ui/blob/main/skills/bootui/references/playbooks/README.md)
 contains the shared budget, authorization, evidence, and reporting contract. These are agent workflows, not new tools
 or server-side jobs.
+
+The start-up guide measures with BootUI inactive, as production runs, and requires a behavior comparison before any
+timing counts. It ranks options cheapest first: configuration (heap and GC sizing, an unpacked classpath, a JDK AOT
+cache, TLD scan limits, targeted lazy initialization), then application changes, then Spring AOT processing and CRaC,
+with GraalVM native image last. The repository's `Dockerfile-aot`, `Dockerfile-crac`, and `Dockerfile-native` are the
+reference implementations.
+
+## BootUI agents
+
+The Claude Code plugin (`/plugin marketplace add jdubois/boot-ui`, then `/plugin install bootui@bootui`) and the GitHub
+Copilot CLI plugin (`copilot plugin install jdubois/boot-ui:plugins/bootui`) install four BootUI agents. Each one runs a
+playbook in its own context and returns an answer, the evidence behind it, a ranked plan, open questions, and what it
+could not check:
+
+| Agent | Ask it about |
+| --- | --- |
+| `bootui-operator` | A general checkup, including start-up, when the problem area is unclear |
+| `bootui-performance` | Slow start-up and cold starts, slow endpoints, CPU, GC, memory, and threads |
+| `bootui-database` | Repeated SQL, N+1 queries, transactions, Hibernate findings, and connection pools |
+| `bootui-security` | Security findings, authentication and authorization, exposed routes, BOLA/BFLA & sink verification, and vulnerable dependencies |
+
+Claude Code denies the agents its built-in edit and web tools, and Copilot allows them only reading, searching, shell
+commands, skills, and the BootUI MCP tools. Shell access, outbound requests, BootUI's action tools (scans, clears,
+sensor switches), and in Claude Code any other MCP server you have connected are limited by instruction, not by the
+client. To make BootUI itself refuse every action during a review, start the application with `bootui.read-only=true`.
+Claude Code ends an agent after 40 turns, so the agents write their report before then. The agents recommend; you
+decide, and the main conversation applies the fixes. They act only on your request and never start from BootUI events
+or on page load.
+
+### Review first or ownership
+
+An agent works in one of two modes, and your request chooses it. Review first is the default. Ownership applies only
+when you grant it in words, for example "take ownership of the investigation" or "scans are fine"; naming an agent or a
+playbook does not grant it.
+
+| What the agent may do | Review first (default) | Ownership of the investigation |
+| --- | --- | --- |
+| Read BootUI evidence: panels, findings, metrics, traces, logs | Yes | Yes |
+| Run its playbook's local advisor scans (for example security, pentest wire checks, architecture) and captures (heap analysis, thread snapshots) | Lists them for your approval | Runs them, one at a time, and reports each one's coverage |
+| Send read-only GET requests to the application on localhost to reproduce a slow or failing route | Lists them for your approval | Sends them |
+| Run active read-only pentest probes (`ARMED` + `READ_ONLY`, with no recorded GET writes) | Lists them for your approval | Runs them only if you also permit active pentest probes |
+| Run the vulnerability scan, which sends package coordinates to OSV.dev | Lists it for your approval | Runs it only if you also permit outbound lookups |
+| Send requests that change data; run mutating pentest probes (`ROLLBACK_SANDBOX`, `DISPOSABLE_ENV`); clear, pause, or resume recordings; switch sensors or low-footprint mode; probe methods | Lists them for your approval | Lists them for your approval |
+| Edit code, configuration, or build files | Never | Never |
+
+Ownership widens what the agent collects; it does not let the agent change anything. Applying the fixes is a separate
+grant to the main conversation, the skill's **Fix within scope**: name what it may edit, which tests to run, and
+whether it may restart the application. Without that grant, the main conversation shows you the plan and waits.
+
+### Calling an agent
+
+Ask in the main conversation of Claude Code or GitHub Copilot CLI. When the request is about an application with
+BootUI, the client can delegate to the matching agent; naming the agent makes the choice explicit.
+
+| You want | Example request |
+| --- | --- |
+| A checkup, review first | "Check the application at http://localhost:8080 and tell me what to fix first." |
+| A specific agent, review first | "Use the bootui-database agent: the orders page runs too many queries." |
+| Ownership with local scans | "Use the bootui-security agent and take ownership of the investigation: run the scans you need, no outbound lookups." |
+| Ownership including the vulnerability scan | "Use the bootui-security agent with ownership; outbound lookups to OSV.dev are fine." |
+| Ownership, then fixes | "Use the bootui-performance agent with ownership to find why start-up is slow, then apply its first fix: you may edit `application.properties`, run `./mvnw test`, and restart the application." |
+
+In Claude Code you can also mention an agent, for example `@agent-bootui:bootui-performance why is start-up slow?`.
+To run a whole session as one agent, start the client with `claude --agent bootui:bootui-operator` or
+`copilot --agent bootui:bootui-operator` (or the agent ID shown by `/agent` in your Copilot CLI version).
+
+### Requirements and recommended setup
+
+The agents read evidence from a running application, so the application itself must include BootUI:
+
+| Requirement | Status | Why |
+| --- | --- | --- |
+| BootUI dependency in the build, ideally in a development profile | Required | BootUI runs inside the application; without it there is nothing to read |
+| The application running locally with BootUI active | Required | Spring: `dev` or `local` profile, DevTools, or `bootui.enabled=ON`; Quarkus: dev mode |
+| The BootUI plugin in Claude Code or GitHub Copilot CLI | Recommended | Installs the agents, the skill, and the MCP connection |
+| BootUI's MCP server enabled (`bootui.mcp.enabled=ON` or the MCP Server panel) | Recommended | Gives the agents native tool calls |
+| The [`bootui` CLI](CLI.md) | Recommended when MCP is off | The same tools from a shell, with stable exit codes |
+
+The plugin alone is not enough: without the dependency and a running application the agents have no evidence and
+say so. With the dependency and a running application but neither MCP nor the CLI, the agents still work over plain
+HTTP to the application's `/bootui/api/cli` endpoint.
+
+All agents follow one set of rules in the skill,
+[`references/agent-core.md`](https://github.com/jdubois/boot-ui/blob/main/skills/bootui/references/agent-core.md),
+which a client without subagents, or without a way to keep them read-only, can use directly in the main conversation:
+
+- **Cursor** loads the plugin through Agent Plugins, which defines skills and MCP servers only, so it receives the skill
+  and the MCP connection but not the agents. Cursor's own plugin format can carry agents, but documents only their
+  `name` and `description`, with no read-only or tool restriction, so the BootUI agents are not shipped there.
+- **Codex** plugins carry skills and MCP servers but not custom agents.
+- **Codex, Gemini CLI, and other clients that read `AGENTS.md`**: add this section to your project's agent guide.
+
+```markdown
+## BootUI
+
+For investigations of a Spring Boot or Quarkus application that has BootUI, load the `bootui` skill and follow its
+`references/agent-core.md` with the matching playbook. Work review first. Run scans or send local requests only when
+the user grants ownership of the investigation, and edit only within the scope the user names.
+```
 
 ## Install the BootUI Cursor plugin
 
@@ -369,7 +471,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`, `pentest_probe`,
   `get_pentest_findings`, `pentest_retest`, `pentest_abort`, and `generate_pentest_test` verify multi-persona
   authorization boundaries and canary sink reachability on `127.0.0.1` and emit framework-native JUnit 5 regression
-  tests (guided end-to-end by the `security-pentest` playbook in `get_agent_playbook`).
+  tests (guided end-to-end by the `security-pentest` playbook in `skills/bootui/references/playbooks/`).
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
