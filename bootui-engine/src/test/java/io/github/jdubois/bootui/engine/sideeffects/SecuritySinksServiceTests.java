@@ -203,6 +203,64 @@ class SecuritySinksServiceTests {
     }
 
     @Test
+    void anAssessmentProbeOnAConstantLiteralIsNeverShownAndARealOneIsOnceTheTextVaries() {
+        start();
+        String constant = "select * from users where username='foo' and password=?";
+        inAssessment(FIRST, "foo", seeded("foo"), () -> Launcher.sql(constant, context.get()));
+        inAssessment(SECOND, "foo", seeded("foo'"), () -> Launcher.sql(constant, context.get()));
+        assertThat(rows()).as("the text never varied with the value").isEmpty();
+
+        inAssessment(
+                FIRST,
+                "q",
+                seeded("bar"),
+                () -> Launcher.sql("select * from users where password='bar'", context.get()));
+        assertThat(rows()).as("one assessment request").isEmpty();
+        inAssessment(
+                SECOND,
+                "q",
+                seeded("baz"),
+                () -> Launcher.sql("select * from users where password='baz'", context.get()));
+
+        assertThat(rows()).singleElement().satisfies(row -> {
+            assertThat(row.target()).isEqualTo("select * from users where password='{q}'");
+            assertThat(row.detail()).doesNotContain(SinkWording.SEEN_ONCE);
+        });
+
+        // A short constant parameter (ownerId=1) alongside varying canary probes must neither split the canary's
+        // redacted target nor be falsely confirmed by the canary's variation!
+        context.set(CorrelationContext.forRequest(FIRST));
+        AgentRequestValues.begin(
+                FIRST,
+                new AgentRequestValues.Values()
+                        .assessment("bui")
+                        .add("ownerId", seeded("1"))
+                        .add("search", seeded("bui_canary_alpha_71")));
+        Launcher.sql("select * from invoices where owner_id = 1 and note like '%bui_canary_alpha_71%'", context.get());
+        AgentRequestValues.end(FIRST);
+
+        context.set(CorrelationContext.forRequest(SECOND));
+        AgentRequestValues.begin(
+                SECOND,
+                new AgentRequestValues.Values()
+                        .assessment("bui")
+                        .add("ownerId", seeded("1"))
+                        .add("search", seeded("bui_canary_omega_93")));
+        Launcher.sql("select * from invoices where owner_id = 1 and note like '%bui_canary_omega_93%'", context.get());
+        AgentRequestValues.end(SECOND);
+        context.set(CorrelationContext.NONE);
+
+        assertThat(rows())
+                .filteredOn(row -> row.target().contains("invoices"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.parameter()).isEqualTo("search");
+                    assertThat(row.target())
+                            .isEqualTo("select * from invoices where owner_id = {ownerId} and note like '…{search}…'");
+                });
+    }
+
+    @Test
     void aDigitsOnlyValueInsideALiteralAlsoWaitsForConfirmation() {
         start();
         inRequest(
@@ -298,6 +356,18 @@ class SecuritySinksServiceTests {
         context.set(CorrelationContext.forRequest(request));
         try {
             AgentRequestValues.begin(request, new AgentRequestValues.Values().add(name, value));
+            work.run();
+        } finally {
+            AgentRequestValues.end(request);
+            context.set(CorrelationContext.NONE);
+        }
+    }
+
+    private void inAssessment(String request, String name, String value, Runnable work) {
+        context.set(CorrelationContext.forRequest(request));
+        try {
+            AgentRequestValues.begin(
+                    request, new AgentRequestValues.Values().assessment("zap").add(name, value));
             work.run();
         } finally {
             AgentRequestValues.end(request);

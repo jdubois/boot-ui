@@ -69,6 +69,52 @@ class RequestValuesMvcTests {
     }
 
     @Test
+    void formValuesArePushedForAHandlerThatReadsThemThroughSpringAndTheAssessmentHeaderIsPassedOn() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/benchmark/sqli");
+        request.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
+        request.addParameter("q", "bar'");
+        request.addHeader(AgentRequestValues.ASSESSMENT_HEADER, "zap-scan-1");
+
+        try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(CorrelationContext.forRequest(REQUEST))) {
+            RequestPhaseInterceptor.pushRequestValues(request, handler("search", String.class));
+        }
+
+        assertThat(FakeRequestValues.CALLS).containsExactly("begin " + REQUEST);
+        assertThat(FakeRequestValues.PUSHED)
+                .containsEntry("q", "bar'")
+                .doesNotContainKey("header:" + AgentRequestValues.ASSESSMENT_HEADER);
+        assertThat(FakeRequestValues.assessment).isTrue();
+    }
+
+    @Test
+    void aHandlerThatReadsTheRawBodyKeepsItsFormUnreadAndAnUntaggedRequestIsNoAssessment() throws Exception {
+        NoParameters request = new NoParameters("POST", "/api/import");
+        request.setContentType("application/x-www-form-urlencoded");
+        request.setContent("raw=body-content".getBytes(StandardCharsets.UTF_8));
+        request.setQueryString("name=alice");
+
+        try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(CorrelationContext.forRequest(REQUEST))) {
+            RequestPhaseInterceptor.pushRequestValues(request, handler("raw", java.io.InputStream.class));
+        }
+
+        assertThat(FakeRequestValues.PUSHED).containsOnlyKeys("name");
+        assertThat(FakeRequestValues.assessment).isFalse();
+        assertThat(new String(request.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                .isEqualTo("raw=body-content");
+    }
+
+    private static org.springframework.web.method.HandlerMethod handler(String name, Class<?> parameter)
+            throws NoSuchMethodException {
+        return new org.springframework.web.method.HandlerMethod(new Forms(), Forms.class.getMethod(name, parameter));
+    }
+
+    public static final class Forms {
+        public void search(@org.springframework.web.bind.annotation.RequestParam String q) {}
+
+        public void raw(java.io.InputStream body) {}
+    }
+
+    @Test
     void nothingIsPushedOnAnotherDispatchForBootUiOrWhileMatchingIsOff() {
         NoParameters request = new NoParameters("GET", "/api/search");
         request.setQueryString("name=alice");

@@ -9,6 +9,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Assessment-driven `security-sinks` request-value matching (`X-BootUI-Assessment-Id` & Spring MVC form values).**
+  Requests tagged with `X-BootUI-Assessment-Id` (by an external DAST scanner or BootUI's loopback `PentestSupervisor`)
+  hold probe values down to 1 character, require two-request raw-hash variation to eliminate constant-literal false
+  positives, evict least-recently-seen unconfirmed sink rows at the store cap, and capture safe Spring MVC
+  `application/x-www-form-urlencoded` handler parameters alongside cross-platform `/` / `\` file-sink matching across
+  Spring MVC, WebFlux, Quarkus 3, and Quarkus 4 ([#1629](https://github.com/jdubois/boot-ui/issues/1629),
+  [#1701](https://github.com/jdubois/boot-ui/pull/1701)).
 - **`SEC-STATIC-002`: SpotBugs analyzer / Java-release compatibility (Maven).** The Security Advisor across Spring MVC,
   Spring WebFlux, Quarkus, and the static-only fallback now warns (MEDIUM) when an active `spotbugs-maven-plugin`
   declaration bundles an ASM release too old to read the project's Java release (Java 24 requires ≥ 4.8.6.5; Java 25

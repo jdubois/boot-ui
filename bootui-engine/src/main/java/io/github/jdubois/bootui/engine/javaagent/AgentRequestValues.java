@@ -54,9 +54,17 @@ public final class AgentRequestValues {
     public static final int F_REPEATED = 8;
     public static final int F_BUSY = 16;
     public static final int F_SEEN = 32;
+    public static final int F_ASSESSMENT = 64;
 
     /** Name-value pairs an adapter passes per request at most: the bridge keeps at most 32 and counts the rest. */
     public static final int MAX_PAIRS = 64;
+
+    /**
+     * The header an external DAST tool or BootUI's active pentest supervisor tags its requests with
+     * ({@code docs/features/java-agent.md}): such a request's values are held from one character, so its short probes
+     * are checked too. Only whether it is present and not blank is read; its value is never kept.
+     */
+    public static final String ASSESSMENT_HEADER = "X-BootUI-Assessment-Id";
 
     /** The raw query string characters an adapter parses at most. */
     public static final int MAX_QUERY = 8 * 1024;
@@ -113,7 +121,8 @@ public final class AgentRequestValues {
             return false;
         }
         try {
-            int held = (int) begin.invokeExact(requestId, values.names(), values.values(), late, lateKeys);
+            int held = (int)
+                    begin.invokeExact(requestId, values.names(), values.values(), late, lateKeys, values.assessment);
             return held >= 0;
         } catch (Throwable ex) {
             // The agent never fails a request.
@@ -167,6 +176,9 @@ public final class AgentRequestValues {
 
     /** The value sat inside an unquoted literal (a number, true, or false): never a fact on its own. */
     public static final int FLAG_BARE_LITERAL = 16;
+
+    /** The value came from an assessment request, a scanner's probe: never a fact on its own. */
+    public static final int FLAG_ASSESSMENT = 32;
 
     /**
      * Publishes an engine-side sink's match of the calling thread's request's value named {@code name}: the sink's
@@ -225,6 +237,7 @@ public final class AgentRequestValues {
 
         private final List<String> names = new ArrayList<>();
         private final List<String> values = new ArrayList<>();
+        private boolean assessment;
 
         private static final java.util.Set<String> IGNORED_HEADERS = java.util.Set.of(
                 "accept",
@@ -276,12 +289,29 @@ public final class AgentRequestValues {
          * or {@code sortKey} remain eligible for sink matching.
          */
         public Values add(String name, String value) {
-            if (value == null || values.size() >= MAX_PAIRS) {
+            if (value == null || values.size() >= MAX_PAIRS || isExactCredentialName(name)) {
                 return this;
             }
             names.add(name);
             values.add(value);
             return this;
+        }
+
+        private static boolean isExactCredentialName(String name) {
+            if (name == null || name.isEmpty()) {
+                return false;
+            }
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            return lower.equals("password")
+                    || lower.equals("passwd")
+                    || lower.equals("secret")
+                    || lower.equals("token")
+                    || lower.equals("apikey")
+                    || lower.equals("api-key")
+                    || lower.equals("api_key")
+                    || lower.equals("authorization")
+                    || lower.equals("proxy-authorization")
+                    || lower.equals("cookie");
         }
 
         /**
@@ -599,6 +629,39 @@ public final class AgentRequestValues {
             return this;
         }
 
+        /** Adds every non-sensitive value of a servlet request's parameter map, whose form values a body carried. */
+        public Values addForm(Map<String, String[]> parameters) {
+            if (parameters != null) {
+                for (Map.Entry<String, String[]> entry : parameters.entrySet()) {
+                    String key = entry.getKey();
+                    if (key != null && io.github.jdubois.bootui.engine.support.SensitiveNames.isSensitive(key)) {
+                        continue;
+                    }
+                    String[] array = entry.getValue();
+                    if (array != null) {
+                        for (String value : array) {
+                            add(key, value);
+                        }
+                    }
+                }
+            }
+            return this;
+        }
+
+        /**
+         * Marks the request an assessment request when {@code header}, its {@link #ASSESSMENT_HEADER} value, is present
+         * and not blank. The header's value is never kept.
+         */
+        public Values assessment(String header) {
+            assessment |= header != null && !header.isBlank();
+            return this;
+        }
+
+        /** Whether this request was tagged with a non-blank {@link #ASSESSMENT_HEADER}. */
+        public boolean isAssessment() {
+            return assessment;
+        }
+
         /** Whether no value was added. */
         public boolean isEmpty() {
             return values.isEmpty();
@@ -662,7 +725,8 @@ public final class AgentRequestValues {
                                         String[].class,
                                         String[].class,
                                         Map.class,
-                                        String[].class)),
+                                        String[].class,
+                                        boolean.class)),
                         lookup.findStatic(requestValues, "end", MethodType.methodType(void.class, String.class)),
                         lookup.findStatic(
                                 requestValues,

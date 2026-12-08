@@ -115,7 +115,7 @@ public final class RequestInputSinks {
     }
 
     private static boolean checked(String text, CorrelationContext correlation) {
-        if (!AgentRequestValues.enabled() || text == null || text.length() < 4) {
+        if (!AgentRequestValues.enabled() || text == null || text.isEmpty()) {
             return false;
         }
         // BootUI's own work, or work a request handed off: never checked (M5-6 design B4).
@@ -129,14 +129,15 @@ public final class RequestInputSinks {
 
     /** Whether every occurrence was reported, so a redacted target covers them all. */
     private static boolean keep(int[] spans) {
-        return (spans[AgentRequestValues.S_FLAGS] & ~AgentRequestValues.F_SEEN) == 0
+        return (spans[AgentRequestValues.S_FLAGS] & ~(AgentRequestValues.F_SEEN | AgentRequestValues.F_ASSESSMENT)) == 0
                 && spans[AgentRequestValues.S_COUNT] > 0;
     }
 
     private static void publish(
             int kind, String text, int mask, int[] spans, String[] names, int[] positions, String target) {
-        long rawHash = keyedHash(text);
-        long redactedHash = keep(spans) ? keyedHash(redact(text, spans, names)) : 0L;
+        long wholeRawHash = keyedHash(text);
+        boolean kept = keep(spans);
+        long redactedHash = kept ? keyedHash(redact(text, spans, names)) : 0L;
         long stamp = AgentCodePaths.stamp();
         for (int i = 0; i < AgentRequestValues.MAX_VALUES; i++) {
             if ((mask & (1 << i)) == 0) {
@@ -147,9 +148,67 @@ public final class RequestInputSinks {
                 // Past the spans reported: where it sat is not known, so the row waits for confirmation.
                 position = AgentRequestValues.POSITION_UNKNOWN;
             }
+            String othersRedacted = kept ? redactExcept(text, spans, names, i) : null;
+            long paramRawHash = othersRedacted == null ? wholeRawHash : keyedHash(othersRedacted);
             AgentRequestValues.publish(
-                    kind, names[i], position | numeric(text, spans, i), cut(target), rawHash, redactedHash, stamp);
+                    kind,
+                    names[i],
+                    position | numeric(text, spans, i) | assessment(spans),
+                    cut(target),
+                    paramRawHash,
+                    redactedHash,
+                    stamp);
         }
+    }
+
+    private static String redactExcept(String text, int[] spans, String[] names, int leaveRawIndex) {
+        int count = Math.min(spans[AgentRequestValues.S_COUNT], AgentRequestValues.MAX_SPANS);
+        int length = text.length();
+        boolean[] covered = new boolean[length];
+        String[] at = new String[length];
+        for (int s = 0; s < count; s++) {
+            int slot = AgentRequestValues.S_FIRST + 3 * s;
+            int idx = spans[slot];
+            if (idx == leaveRawIndex) {
+                continue;
+            }
+            int start = spans[slot + 1];
+            int end = spans[slot + 2];
+            if (start < 0 || end > length || start >= end) {
+                return null;
+            }
+            String name = names[idx];
+            if (name == null) {
+                return null;
+            }
+            for (int c = start; c < end; c++) {
+                if (!covered[c]) {
+                    covered[c] = true;
+                    at[c] = name;
+                }
+            }
+        }
+        StringBuilder out = new StringBuilder(length);
+        for (int c = 0; c < length; ) {
+            if (!covered[c]) {
+                out.append(text.charAt(c));
+                c++;
+            } else {
+                String name = at[c];
+                out.append('{').append(name).append('}');
+                while (c < length && covered[c] && name.equals(at[c])) {
+                    c++;
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    /** {@link AgentRequestValues#FLAG_ASSESSMENT} when the check was an assessment request's. */
+    private static int assessment(int[] spans) {
+        return (spans[AgentRequestValues.S_FLAGS] & AgentRequestValues.F_ASSESSMENT) != 0
+                ? AgentRequestValues.FLAG_ASSESSMENT
+                : 0;
     }
 
     /** {@code text} with every span replaced by {@code {name}}, overlapping spans merged under the first one's name. */

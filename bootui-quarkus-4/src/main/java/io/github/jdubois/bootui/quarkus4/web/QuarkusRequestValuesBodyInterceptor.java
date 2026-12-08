@@ -32,10 +32,22 @@ public class QuarkusRequestValuesBodyInterceptor implements ReaderInterceptor {
             if (entity != null && AgentRequestValues.active()) {
                 CorrelationContext correlation = QuarkusRequestCorrelation.current();
                 if (!correlation.bootUi() && correlation.requestId() != null) {
-                    AgentRequestValues.Values values =
-                            new AgentRequestValues.Values().addStructuredObject(null, entity);
+                    AgentRequestValues.Values values = new AgentRequestValues.Values()
+                            .assessment(context.getHeaders().getFirst(AgentRequestValues.ASSESSMENT_HEADER))
+                            .addStructuredObject(null, entity);
                     if (!values.isEmpty()) {
-                        AgentRequestValues.begin(correlation.requestId(), values);
+                        String requestId = correlation.requestId();
+                        var rr = org.jboss.resteasy.reactive.server.core.CurrentRequestManager.get();
+                        io.vertx.ext.web.RoutingContext routing =
+                                rr != null ? rr.serverRequest().unwrap(io.vertx.ext.web.RoutingContext.class) : null;
+                        if (routing != null) {
+                            routing.addEndHandler(ended -> AgentRequestValues.end(requestId));
+                            AgentRequestValues.begin(requestId, values);
+                            var response = routing.response();
+                            if (response != null && (response.ended() || response.closed())) {
+                                AgentRequestValues.end(requestId);
+                            }
+                        }
                     }
                 }
             }

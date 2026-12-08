@@ -41,9 +41,15 @@ public final class RequestValuesBodyAdvice extends RequestBodyAdviceAdapter impl
             if (AgentRequestValues.active() && body != null) {
                 CorrelationContext correlation = BootUiCorrelation.current();
                 if (!correlation.bootUi() && correlation.requestId() != null) {
-                    AgentRequestValues.Values values = new AgentRequestValues.Values().addStructuredObject(null, body);
-                    if (!values.isEmpty()) {
-                        AgentRequestValues.begin(correlation.requestId(), values);
+                    AgentRequestValues.Values values = new AgentRequestValues.Values()
+                            .assessment(inputMessage.getHeaders().getFirst(AgentRequestValues.ASSESSMENT_HEADER))
+                            .addStructuredObject(null, body);
+                    if (!values.isEmpty() && AgentRequestValues.begin(correlation.requestId(), values)) {
+                        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+                        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+                            sra.getRequest()
+                                    .setAttribute(RequestCorrelationFilter.REQUEST_VALUES_ATTRIBUTE, Boolean.TRUE);
+                        }
                     }
                 }
             }

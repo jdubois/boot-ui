@@ -286,8 +286,9 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
      */
     static void pushRequestValues(ServerWebExchange exchange, String requestId) {
         try {
-            AgentRequestValues.Values values =
-                    new AgentRequestValues.Values().addAll(exchange.getRequest().getQueryParams());
+            AgentRequestValues.Values values = new AgentRequestValues.Values()
+                    .assessment(exchange.getRequest().getHeaders().getFirst(AgentRequestValues.ASSESSMENT_HEADER))
+                    .addAll(exchange.getRequest().getQueryParams());
             exchange.getRequest().getHeaders().forEach((headerName, headerValues) -> {
                 if (AgentRequestValues.Values.isSafeCustomHeader(headerName) && headerValues != null) {
                     for (String val : headerValues) {

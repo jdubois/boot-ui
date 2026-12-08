@@ -97,13 +97,14 @@ public class QuarkusRequestPhaseFilter implements ContainerRequestFilter, Contai
             }
             UriInfo uri = request.getUriInfo();
             AgentRequestValues.Values values = new AgentRequestValues.Values()
+                    .assessment(request.getHeaderString(AgentRequestValues.ASSESSMENT_HEADER))
                     .addAll(uri.getPathParameters())
                     .addAll(uri.getQueryParameters())
                     .addSafeCustomHeaders(request.getHeaders());
-            routing.addEndHandler(ended -> AgentRequestValues.end(requestId));
             if (values.isEmpty()) {
                 return;
             }
+            routing.addEndHandler(ended -> AgentRequestValues.end(requestId));
             AgentRequestValues.begin(requestId, values);
             HttpServerResponse response = routing.response();
             if (response != null && (response.ended() || response.closed())) {

@@ -505,15 +505,41 @@ the framework. Held values live in memory only while a request runs, are removed
 wiped on a new claim, a restart, a release, or when the sensor is switched off. They are never persisted, logged, or
 displayed.
 
-- The holder keeps at most 128 requests and 32 values of 4 to 256 characters each. A missed end is swept after 60 seconds.
+- The holder keeps at most 128 requests and 32 values of 4 to 256 characters each (**Unreleased:** from 1 character on
+  an [assessment request](#driving-it-from-a-dast-tool-or-active-probes)). A missed end is swept after 60 seconds.
+- **Unreleased:** Form values are held on Spring MVC only, for an `application/x-www-form-urlencoded` request whose
+  handler method binds them as parameters rather than reading the raw stream.
 - Matching is bounded per request. After the budget, later sinks are not checked and a `files` or `processes` row says
   `(not kept: not checked for request input)`.
-- A value that is a number, `true`/`false`, or outside an SQL literal may be a word the text always holds. Such a match is
-  shown only once a second request produced a different raw text with the same redacted text.
+- A value that is a number, `true`/`false`, outside an SQL literal, or (**Unreleased**) from an assessment request may
+  be a word the text always holds. Such a match is shown only once a second request produced a different raw text with
+  the same redacted text.
 - A JDK `HttpClient` call is checked only when it goes through a REST client BootUI records.
 - **Clear recording** clears the rows.
 
 :::
+
+### Driving it from a DAST tool or active probes
+
+**Unreleased:** An external scanner (such as OWASP ZAP) or BootUI's own loopback `PentestSupervisor` tags requests with
+the `X-BootUI-Assessment-Id` header (any non-blank value; only presence is read and the header value is never held):
+
+```yaml
+- type: replacer
+  rules:
+    - description: BootUI assessment header
+      matchType: req_header
+      matchString: X-BootUI-Assessment-Id
+      replacementString: zap-scan
+```
+
+- Tagged requests hold probe values down to 1 character (for example `bar` or `'`), while untagged traffic keeps the
+  4-character floor.
+- Tagged matches always require a second varied probe value producing a distinct raw sink hash under the same redacted
+  sink hash before appearing, eliminating constant-literal false positives. Short probes matching more than 8 spans in
+  one sink are dropped as ambiguous so they never obscure another parameter's redaction.
+- Past the store's row cap, unconfirmed matches replace the least recently seen unconfirmed row rather than dropping new
+  candidates or evicting confirmed findings.
 
 ### JDK checks
 
