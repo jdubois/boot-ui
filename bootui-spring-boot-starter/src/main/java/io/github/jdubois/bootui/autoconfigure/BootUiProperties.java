@@ -2546,7 +2546,7 @@ public class BootUiProperties {
         /** Maximum requests per second across active probes (1..100). */
         private int maxRps = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_RPS;
 
-        /** Maximum total requests per active pentest run (1..2000). */
+        /** Maximum total requests per active pentest run (1..5000). */
         private int maxRequests = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_REQUESTS;
 
         /** Per-probe HTTP timeout (1ms..15s). */
@@ -2616,8 +2616,8 @@ public class BootUiProperties {
         }
 
         public void setMaxRequests(int maxRequests) {
-            if (maxRequests < 1 || maxRequests > 2_000) {
-                throw new IllegalArgumentException("bootui.pentesting.max-requests must be between 1 and 2000");
+            if (maxRequests < 1 || maxRequests > 5_000) {
+                throw new IllegalArgumentException("bootui.pentesting.max-requests must be between 1 and 5000");
             }
             this.maxRequests = maxRequests;
         }

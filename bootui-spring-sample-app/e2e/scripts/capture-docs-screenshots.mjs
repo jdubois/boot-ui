@@ -6467,7 +6467,7 @@ const screenshots = [
     'bootui-pentesting.webp',
     async (page) => {
       await page.getByText(/application route\(s\) mapped/).waitFor()
-      await page.getByRole('button', {name: 'Run full pentest'}).waitFor()
+      await page.getByRole('button', {name: 'Run all checks'}).waitFor()
     }
   ],
   [

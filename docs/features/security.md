@@ -19,12 +19,12 @@ into one console (while passive `PT-*` HTTP header, cookie, CORS, and configurat
 [Security advisor](advisors.md)):
 
 - **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
-  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and routes with no recorded
-  application traffic yet, paired with inline single-route **Probe** and **Probe all routes** actions.
+  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and untested routes, paired
+  with inline single-route **Probe** and **Probe all routes** actions.
 - **Authorization Matrix** — multi-persona BOLA (IDOR) and BFLA verification across configured
   (`.bootui/personas.properties`) or loopback-minted local personas, floating confirmed cross-tenant or missing-role
-  outliers to the top with plain-English tooltips.
-- **Verified Proofs & JUnit** — canary sink probes and second-replay oracle verification (`PVF-*`) covering open
+  outliers to the top with plain-English tooltips and inline per-row **Proof** drawers.
+- **Verified Proofs & JUnit** — canary sink probes and two-replay verification (`PVF-*`) covering open
   redirects, credentialed CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks
   correlated with `SqlTraceRecorder` and `ExceptionStore`, reflection-synthesized `@RequestBody` mass-assignment and
   `@Valid` bypass checks, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router path-normalization and
@@ -32,10 +32,11 @@ into one console (while passive `PT-*` HTTP header, cookie, CORS, and configurat
   proof chains, fix retesting, and framework-native JUnit 5 regression test generation (`MockMvcTester`,
   `WebTestClient`, or `@QuarkusTest`).
 
-A top-level **Run full pentest** button runs all three steps sequentially while displaying a live progress and **Stop
-run** bar strictly during active execution. When the optional BootUI Java agent (`-javaagent:bootui-agent.jar`) is not
-attached, the panel explains what works out of the box versus which deeper bytecode sinks (`ProcessBuilder`, `Files`,
-JNDI, XML/XXE, deserialization) attaching the agent unlocks, with a direct link to **Java Agent** setup.
+A top-level **Run all checks** button runs all three steps sequentially across up to 200 mapped routes while displaying
+a live progress and **Stop run** bar strictly during active execution. When the optional BootUI Java agent
+(`-javaagent:bootui-agent.jar`) is not attached, the panel explains what works out of the box versus which deeper
+bytecode sinks (`ProcessBuilder`, `Files`, JNDI, XML/XXE, deserialization) attaching the agent unlocks, with a direct
+link to **Java Agent** setup.
 
 Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
 Active Glass-Box probing and loopback persona minting (`bootui.pentesting.active=ON`,
