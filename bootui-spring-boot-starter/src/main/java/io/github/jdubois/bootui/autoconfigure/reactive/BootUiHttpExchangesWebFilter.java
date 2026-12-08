@@ -60,7 +60,18 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        if (skipBootUiRequests && isBootUiPath(BootUiReactivePaths.pathWithinApplication(exchange.getRequest()))) {
+        ServerHttpRequest req = exchange.getRequest();
+        if (io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                ReactivePeerAddress.remoteAddress(req),
+                req.getMethod() == null ? null : req.getMethod().name(),
+                req.getURI().getRawPath(),
+                req.getHeaders()
+                        .getFirst(
+                                io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                        .SELF_PROBE_HEADER))) {
+            return chain.filter(exchange);
+        }
+        if (skipBootUiRequests && isBootUiPath(BootUiReactivePaths.pathWithinApplication(req))) {
             return chain.filter(exchange);
         }
         return Mono.defer(() -> Mono.zip(

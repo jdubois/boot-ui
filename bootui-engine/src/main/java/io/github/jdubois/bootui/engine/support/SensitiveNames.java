@@ -33,7 +33,8 @@ public final class SensitiveNames {
             "x-bootui-attack-auth-token",
             "x-bootui-sandbox-token",
             "x-bootui-assessment-token",
-            "x-bootui-assessment-id");
+            "x-bootui-assessment-id",
+            "x-bootui-pentest-self");
 
     private static final SecretMasker MASKER = new SecretMasker();
 

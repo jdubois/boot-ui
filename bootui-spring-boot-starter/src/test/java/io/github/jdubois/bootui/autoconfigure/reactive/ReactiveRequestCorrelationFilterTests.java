@@ -395,6 +395,35 @@ class ReactiveRequestCorrelationFilterTests {
     }
 
     @Test
+    void skipsLoopbackAiAssistantSelfProbesWhileCorrelatingSpoofedRequests() {
+        try (var inFlight = io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.openInFlightProbe(
+                "/.claude/.credentials.json")) {
+            MockServerWebExchange selfProbe =
+                    MockServerWebExchange.from(org.springframework.mock.http.server.reactive.MockServerHttpRequest.get(
+                                    "/.claude/.credentials.json")
+                            .remoteAddress(new java.net.InetSocketAddress("127.0.0.1", 55000))
+                            .header(
+                                    io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                            .SELF_PROBE_HEADER,
+                                    inFlight.token())
+                            .build());
+            filter.filter(selfProbe, ex -> ex.getResponse().setComplete()).block(Duration.ofSeconds(5));
+            assertThat(ReactiveRequestCorrelationFilter.correlation(selfProbe)).isSameAs(CorrelationContext.NONE);
+        }
+
+        MockServerWebExchange spoofed = MockServerWebExchange.from(
+                org.springframework.mock.http.server.reactive.MockServerHttpRequest.get("/.claude/.credentials.json")
+                        .remoteAddress(new java.net.InetSocketAddress("127.0.0.1", 55001))
+                        .header(
+                                io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER,
+                                "0".repeat(64))
+                        .build());
+        filter.filter(spoofed, ex -> ex.getResponse().setComplete()).block(Duration.ofSeconds(5));
+        assertThat(ReactiveRequestCorrelationFilter.correlation(spoofed).requestId())
+                .isNotNull();
+    }
+
+    @Test
     void exposesRequestIdHeaderByDefaultAndSuppressesItWhenDisabled() {
         MockServerWebExchange exchange = exchangeWithRemote("/api/orders", "127.0.0.1");
 

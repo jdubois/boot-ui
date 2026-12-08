@@ -9,6 +9,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`PT-A05-074`: AI assistant credentials and MCP configuration file exposure check.** Explicit Pentesting and Security
+  scans across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4 now probe the 10 `.claude`, `.cursor`, `.vscode`,
+  and `.mcp` dotfile paths under the application base path, reporting HTTP `200` responses matching `"claudeAiOauth"`
+  (CRITICAL) or `"(mcpServers|servers)"\s*:\s*\{` (HIGH) within a 64 KiB in-memory read while discarding bodies and
+  headers immediately and excluding self-probes from the request journal ([#1839](https://github.com/jdubois/boot-ui/issues/1839)).
+
 - **CI finding baseline with exercised-owner verification (`bootui ci assess --baseline` / `--write-baseline`).**
   `bootui ci` now supports SHA-256 fingerprinted baselines (`new`, `present`, `fixed`, `inconclusive`), marking an
   absent runtime finding `fixed` only when its owner route or method was exercised in a complete capture window (and

@@ -478,6 +478,16 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
     }
 
     private boolean isBootUiPath(ServerHttpRequest request) {
+        if (io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                remoteAddress(request),
+                request.getMethod() == null ? null : request.getMethod().name(),
+                request.getURI().getRawPath(),
+                request.getHeaders()
+                        .getFirst(
+                                io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                        .SELF_PROBE_HEADER))) {
+            return true;
+        }
         return BootUiMounts.contains(pathWithinApplication(request), properties.getPath(), properties.getApiPath());
     }
 }

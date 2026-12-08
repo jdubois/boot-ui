@@ -81,6 +81,17 @@ public final class BootUiHttpExchangeRepository implements HttpExchangeRepositor
         if (exchange == null) {
             return;
         }
+        if (ownsRetention()
+                && io.github.jdubois.bootui.engine.correlation.BootUiCorrelation.current()
+                        == io.github.jdubois.bootui.spi.CorrelationContext.BOOTUI
+                && exchange.getRequest() != null
+                && exchange.getRequest().getHeaders() != null
+                && exchange.getRequest().getHeaders().keySet().stream()
+                        .anyMatch(k ->
+                                io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER
+                                        .equalsIgnoreCase(k))) {
+            return;
+        }
         requestIds.stamp(exchange);
         HttpExchange.Response response = exchange.getResponse();
         int status = response == null ? 0 : response.getStatus();
