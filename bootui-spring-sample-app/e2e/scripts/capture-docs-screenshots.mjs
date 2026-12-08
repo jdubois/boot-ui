@@ -6466,11 +6466,8 @@ const screenshots = [
     'Pentesting',
     'bootui-pentesting.webp',
     async (page) => {
-      await page.getByText('CORS allows credentialed cross-origin requests').waitFor()
-      await page.getByRole('heading', {name: 'Findings by severity', exact: true}).waitFor()
-      if (await page.getByText('OWASP Top 10 coverage', {exact: true}).count()) {
-        throw new Error('Pentesting still renders the removed OWASP coverage panel')
-      }
+      await page.getByText(/application route\(s\) mapped/).waitFor()
+      await page.getByRole('button', {name: 'Run full pentest'}).waitFor()
     }
   ],
   [
@@ -7481,6 +7478,80 @@ async function handleApiRoute(route) {
   if (endpoint === 'vulnerabilities/scan') return fulfillJson(route, dependencies)
   if (endpoint === 'pentesting') return fulfillJson(route, pentesting)
   if (endpoint === 'pentesting/scan') return fulfillJson(route, pentesting)
+  if (endpoint === 'pentesting/status') {
+    return fulfillJson(route, {
+      localOnly: true,
+      mode: 'ARMED',
+      safetyTier: 'READ_ONLY',
+      armed: true,
+      personaMintingActive: true,
+      rollbackCapable: true,
+      agentArmed: true,
+      maxRps: 40,
+      maxRequestsPerRun: 400,
+      requestsUsed: 0,
+      aborted: false,
+      reason: 'Armed on literal 127.0.0.1 loopback.'
+    })
+  }
+  if (endpoint === 'pentesting/surface') {
+    return fulfillJson(route, {
+      localOnly: true,
+      mode: 'ARMED',
+      safetyTier: 'READ_ONLY',
+      totalRoutes: 2,
+      publicRoutes: 1,
+      restrictedRoutes: 1,
+      unknownAuthRoutes: 0,
+      unexercisedRoutes: 0,
+      truncated: false,
+      aiTools: [{signature: 'OrderTools#refundOrder', authenticated: false, sideEffects: 'DATABASE_WRITE'}],
+      routes: [
+        {
+          method: 'GET',
+          pattern: '/api/orders/{id}',
+          handler: 'OrderController#getOrder',
+          authentication: 'RESTRICTED',
+          exercised: true,
+          aiOrMcpSurface: false,
+          tablesTouched: ['orders'],
+          outboundHosts: []
+        },
+        {
+          method: 'GET',
+          pattern: '/api/catalog/search',
+          handler: 'CatalogController#search',
+          authentication: 'PUBLIC',
+          exercised: true,
+          aiOrMcpSurface: false,
+          tablesTouched: ['products'],
+          outboundHosts: ['pricing.internal']
+        }
+      ],
+      limitations: []
+    })
+  }
+  if (endpoint === 'pentesting/bola') {
+    return fulfillJson(route, {
+      localOnly: true,
+      status: 'NOT_RUN',
+      confirmedViolations: 0,
+      personas: [{id: 'anonymous', roles: []}],
+      matrix: [],
+      limitations: []
+    })
+  }
+  if (endpoint === 'pentesting/findings') {
+    return fulfillJson(route, {
+      localOnly: true,
+      status: 'NOT_RUN',
+      verifiedCount: 0,
+      discardedUnproven: 0,
+      routesProbed: 0,
+      findings: [],
+      limitations: []
+    })
+  }
   if (endpoint === 'architecture') return fulfillJson(route, architecture)
   if (endpoint === 'architecture/scan') return fulfillJson(route, architecture)
   if (endpoint === 'rest-api/error-contract') return fulfillJson(route, restApiErrorContract)

@@ -14,14 +14,16 @@ skipped, and UNKNOWN-only evidence cannot establish a score, even after dismissa
 
 ![BootUI Pentesting panel](../images/bootui-pentesting.webp)
 
-The Pentesting panel lives under the **Security** group and brings four local-only security views into one workspace:
+The Pentesting panel lives first under the **Security** group and brings three active local-only Glass-Box workspaces
+into one console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules run inside the unified
+[Security advisor](advisors.md)):
 
-- **Wire Hygiene** — explicit bounded OWASP Top 10:2025 checks (`PT-*`, also folded into the unified
-  [Security advisor](advisors.md) when wire checks are enabled), with scan-to-scan diffing and rule dismissal.
 - **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
-  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and unexercised routes.
-- **Authorization Matrix** — multi-persona BOLA and BFLA verification across configured (`.bootui/personas.properties`)
-  or loopback-minted local personas, floating confirmed cross-tenant or function-level outliers to the top.
+  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and routes with no recorded
+  application traffic yet, paired with inline single-route **Probe** and **Probe all routes** actions.
+- **Authorization Matrix** — multi-persona BOLA (IDOR) and BFLA verification across configured
+  (`.bootui/personas.properties`) or loopback-minted local personas, floating confirmed cross-tenant or missing-role
+  outliers to the top with plain-English tooltips.
 - **Verified Proofs & JUnit** — canary sink probes and second-replay oracle verification (`PVF-*`) covering open
   redirects, credentialed CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks
   correlated with `SqlTraceRecorder` and `ExceptionStore`, reflection-synthesized `@RequestBody` mass-assignment and
@@ -29,6 +31,11 @@ The Pentesting panel lives under the **Security** group and brings four local-on
   rewrite-header desynchronization, and cryptographic JWT/OAuth2/cookie verification, paired with 5-step source-to-sink
   proof chains, fix retesting, and framework-native JUnit 5 regression test generation (`MockMvcTester`,
   `WebTestClient`, or `@QuarkusTest`).
+
+A top-level **Run full pentest** button runs all three steps sequentially while displaying a live progress and **Stop
+run** bar strictly during active execution. When the optional BootUI Java agent (`-javaagent:bootui-agent.jar`) is not
+attached, the panel explains what works out of the box versus which deeper bytecode sinks (`ProcessBuilder`, `Files`,
+JNDI, XML/XXE, deserialization) attaching the agent unlocks, with a direct link to **Java Agent** setup.
 
 Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
 Active Glass-Box probing and loopback persona minting (`bootui.pentesting.active=ON`,

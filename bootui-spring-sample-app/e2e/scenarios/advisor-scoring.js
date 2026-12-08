@@ -581,44 +581,55 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       ['light', 1600],
       ['dark', 390]
     ]) {
-      test(`scores retained Pentesting findings with limited evidence in ${theme} at ${width}px`, async ({
+      test(`scores retained PT-* Security Advisor findings with limited evidence in ${theme} at ${width}px`, async ({
         page
       }, testInfo) => {
         await page.setViewportSize({width: Number(width), height: 900})
         await page.emulateMedia({colorScheme: theme === 'dark' ? 'dark' : 'light', reducedMotion: 'reduce'})
-        await showAdvisors(page, 'pentesting')
-        await page.route(`**${apiPath}/pentesting`, (route) =>
+        await showAdvisors(page, 'security')
+        await page.route(`**${apiPath}/security`, (route) =>
           route.fulfill({
             json: {
-              scan: {status: 'PARTIAL', message: 'Probe headers truncated.', scannedAt: 1700000000000},
+              localOnly: true,
+              disclaimer: 'Bounded local checks.',
+              filterChainsAnalyzed: 2,
+              rulesEvaluated: 70,
+              violationsFound: 1,
+              scan: {
+                analyzer: 'BootUI Spring Security Advisor',
+                status: 'PARTIAL',
+                message: 'Probe headers truncated.',
+                scannedAt: 1700000000000
+              },
               evidence: {
                 usable: true,
                 coverageComplete: false,
                 limitations: ['Probe headers truncated.']
               },
-              checksRun: 70,
-              findingsFound: 1,
-              coverage: [
+              results: [
                 {
-                  category: 'A02:2025',
-                  title: 'Security Misconfiguration',
-                  status: 'REVIEW',
-                  description: 'Retained category metadata must not render an OWASP coverage panel.'
+                  id: 'PT-A05-002',
+                  name: 'Observed header finding',
+                  description: 'Missing security header.',
+                  status: 'VIOLATION',
+                  severity: 'HIGH',
+                  category: 'HTTP',
+                  violationCount: 1,
+                  sampleViolations: [],
+                  recommendation: 'Configure strict headers.'
                 }
               ],
-              findings: [{id: 'PT-A05-002', title: 'Observed header finding', severity: 'HIGH'}],
-              severityCounts: [{severity: 'HIGH', count: 1}]
+              severityCounts: [{severity: 'HIGH', count: 1}],
+              analysisErrors: []
             }
           })
         )
-        await page.goto(`${uiPath}/#/pentesting`)
+        await page.goto(`${uiPath}/#/security`)
         await expect(page.getByRole('img', {name: /Known-findings score: 90.*Scan notes available/})).toHaveCount(1)
         await expect(page.getByText('Observed header finding', {exact: true})).toBeVisible()
         const heading = page.getByRole('heading', {name: 'Findings by severity', exact: true})
         await expect(heading).toHaveCount(1)
         await expect(heading).toBeVisible()
-        await expect(page.getByText('OWASP Top 10 coverage', {exact: true})).toHaveCount(0)
-        await expect(page.locator('.coverage-card')).toHaveCount(0)
         const chart = page.locator('.card').filter({has: heading})
         await expect(chart.getByRole('img', {name: 'HIGH findings: 1', exact: true})).toHaveCount(1)
         await expect(chart.getByRole('img')).toHaveCount(1)
@@ -628,15 +639,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
           window.scrollTo(0, 0)
           document.querySelector('.bootui-workspace')?.scrollTo(0, 0)
         })
-        await page.screenshot({path: testInfo.outputPath(`pentesting-${theme}-${width}.png`), animations: 'disabled'})
-        await page.evaluate(() => {
-          window.scrollTo(0, 0)
-          document.querySelector('.bootui-workspace')?.scrollTo(0, 0)
-        })
-        await chart.screenshot({
-          path: testInfo.outputPath(`pentesting-severity-${theme}-${width}.png`),
-          animations: 'disabled'
-        })
+        await page.screenshot({path: testInfo.outputPath(`security-pt-${theme}-${width}.png`), animations: 'disabled'})
       })
     }
 

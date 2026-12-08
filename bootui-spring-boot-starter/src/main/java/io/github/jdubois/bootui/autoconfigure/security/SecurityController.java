@@ -59,7 +59,14 @@ public class SecurityController implements SecurityAdvisorOperations {
             var pt = applicationContext
                     .getBeanProvider(io.github.jdubois.bootui.engine.pentesting.PentestingScanner.class)
                     .getIfAvailable();
-            return pt == null ? null : pt.scanPassiveAndCached();
+            if (pt == null) {
+                return null;
+            }
+            boolean liveServer = applicationContext
+                            instanceof org.springframework.boot.web.server.context.WebServerApplicationContext web
+                    && web.getWebServer() != null
+                    && web.getWebServer().getPort() > 0;
+            return liveServer ? pt.scanForSecurityAdvisor() : pt.scanPassiveAndCached();
         });
     }
 

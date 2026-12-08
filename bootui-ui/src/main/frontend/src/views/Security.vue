@@ -32,7 +32,7 @@ const panel = useAdvisorPanel(props, {
     <PanelHeader
       icon="bi-shield-check"
       title="Security"
-      subtitle="Review security configuration and local static-analysis setup with bounded checks."
+      subtitle="Review security configuration, HTTP & cookie protections, and local static-analysis setup with bounded checks."
       :loading="panel.loading"
       :error="panel.error"
     >

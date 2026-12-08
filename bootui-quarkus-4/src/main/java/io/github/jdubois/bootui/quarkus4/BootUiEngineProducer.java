@@ -1480,7 +1480,7 @@ public class BootUiEngineProducer {
                         config, snapshotProvider::snapshot)::collect);
         if (pentestingScanner != null) {
             scanner.setPentestingHygieneSupplier(() -> new QuarkusPanelAccessConfig(config).isPanelEnabled("pentesting")
-                    ? pentestingScanner.scanPassiveAndCached()
+                    ? pentestingScanner.scanForSecurityAdvisor()
                     : null);
         }
         return scanner;
