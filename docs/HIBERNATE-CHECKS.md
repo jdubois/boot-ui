@@ -5,8 +5,6 @@ The Hibernate panel runs a fixed, on-demand ruleset against your application's m
 metadata where available. It never intercepts runtime queries, invokes repositories, executes SQL, or modifies
 mappings.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 The checks are heuristic review prompts. They highlight common Hibernate and JPA performance and maintainability
 risks, but the right remediation still depends on your query patterns and data model.
 
@@ -32,7 +30,7 @@ entity is still scanned); Envers' generated `*_AUD` entities are map-based and n
 mapped only in `.hbm.xml` is discovered, but its XML mapping is not read, so rules that look for missing annotations
 may report columns the XML configures.
 
-The active catalog contains 80 rules (78 in the latest release). Twelve retired identifiers stay documented below so old
+The active catalog contains 80 rules. Twelve retired identifiers stay documented below so old
 links and persisted dismissals keep their meaning. Retired identifiers are never reused.
 
 ### Evidence and incomplete scans
@@ -135,9 +133,6 @@ The audited baselines are Spring Boot 4.1.1 with Hibernate 7.4.5.Final, and Quar
 manages Hibernate 7.4.17.Final. Your application may override these versions, and version-dependent conclusions use
 runtime evidence. Primary references and version caveats are listed at the end of this catalog.
 
-> **Unreleased change:** the Quarkus 3.40.2 build baseline came; the latest release builds its Quarkus
-> adapter against Quarkus 3.40.1.2, which manages Hibernate 7.4.9.Final.
-
 ## Severity scale
 
 | Severity | Meaning |
@@ -177,8 +172,8 @@ Dismissing a rule removes all of its findings from the score.
   entity graphs, or DTO queries, and verify the actual query plan.
 - **Ownership**: eager collections belong to HIB-FETCH-010 at HIGH, not to this rule. An unreadable fetch declaration
   (including an XML-only mapping) is incomplete evidence, not a confirmed lazy mapping or a complete pass.
-- **Persistence 4**: **Unreleased.** Added after the latest release for Persistence 4 runtimes such as the unpublished
-  Quarkus 4 adapter. `FetchType.DEFAULT` is resolved from that persistence unit's observed bootstrap defaults, not
+- **Persistence 4**: On Persistence 4 runtimes such as the
+  Quarkus 4 adapter, `FetchType.DEFAULT` is resolved from that persistence unit's observed bootstrap defaults, not
   assumed to mean `EAGER`. Quarkus 4 records the completed Hibernate mapping default without opening a session or
   executing SQL. Missing defaults leave this check incomplete while preserving explicit `EAGER` findings.
   A graph-free `@jakarta.persistence.Fetch(type = ...)` overrides the association's fetch declaration, including
@@ -206,7 +201,7 @@ XML configuration alone is not a CI failure. See the [CI policy reference](ci/re
   graphs, or DTO queries. Bound loading to the use case; do not directly page collection fetch joins.
 - **Evidence**: collection ownership uses relationship metadata, including map-valued element collections, not a Java
   return-type guess. Unreadable fetch declarations remain incomplete; known findings and their counts are retained.
-  **Unreleased.** On Hibernate 8 (for example the unpublished Quarkus 4 adapter), graph-free Jakarta `@Fetch`
+  On Hibernate 8 (for example the Quarkus 4 adapter), graph-free Jakarta `@Fetch`
   overrides are included, and collection `FetchType.DEFAULT` resolves to `LAZY`, independently of the unit's to-one
   default.
 
@@ -316,9 +311,6 @@ eliminate Cartesian multiplication when multiple collections are fetched togethe
 
 ### HIB-ID-001 - Review IDENTITY insert-generation trade-offs
 
-> **Unreleased change:** the dialect sequence-support gate was added; the latest release reports every
-> `GenerationType.IDENTITY` identifier, including on dialects without sequences such as MySQL.
-
 - **Severity**: MEDIUM
 - **Inspects**: mapped attributes annotated with `@GeneratedValue` and the persistence unit dialect's sequence support
   (`Dialect#getSequenceSupport().supportsSequences()`).
@@ -395,9 +387,6 @@ eliminate Cartesian multiplication when multiple collections are fetched togethe
   where `VERSION_6`/`VERSION_7` are available.
 
 ### HIB-ID-006 - GenerationType.IDENTITY disables JDBC batch inserts
-
-> **Unreleased change:** the dialect sequence-support gate was added; the latest release fires on every
-> dialect when the batch size is greater than 1 and an identifier uses `GenerationType.IDENTITY`.
 
 - **Severity**: HIGH
 - **Inspects**: the owning factory's effective JDBC batch size, dialect sequence support
@@ -715,9 +704,6 @@ upgrade.
 
 ### HIB-MAP-027 - Deprecated @GenericGenerator should be replaced
 
-> **Unreleased change:** the Hibernate ORM 6.5 through 7.x version gate was added; the latest release
-> reports every `@GenericGenerator` or `@GenericGenerators` declaration regardless of the Hibernate version.
-
 - **Severity**: LOW
 - **Inspects**: class-level and attribute-level `@org.hibernate.annotations.GenericGenerator` and `@GenericGenerators`
   declarations.
@@ -735,8 +721,6 @@ upgrade.
   managed by the Quarkus 4.0.1 platform.
 
 ### HIB-MAP-028 - Deprecated @Cascade annotation should be replaced
-
-> **Unreleased:** added after the latest release.
 
 - **Severity**: LOW
 - **Inspects**: attribute-level `@org.hibernate.annotations.Cascade` declarations.
@@ -832,10 +816,6 @@ proves lazy loading here; safe ID-only implementations must not receive this fin
   issues an `INSERT` and never probes existence first, so there is nothing to recommend on a Quarkus/Panache app.
 
 ### HIB-ENTITY-008 - Mutable entities should declare @Version for optimistic locking
-
-> **Unreleased change:** the non-updatable attribute, Java `record`, and Quarkus Data `RecordEntity` exclusions were
-> added; the latest release counts every non-identifier persistent attribute that is not an `@Id`,
-> `@EmbeddedId`, `@Version`, association, or `@Transient`.
 
 - **Severity**: INFO
 - **Inspects**: mapped entities that carry updatable non-identifier persistent state (at least one persistent attribute
@@ -1367,8 +1347,6 @@ mode this rule could never emit a finding and only forced scans of applications 
   example a connection initialization statement) is read as the pool reports it.
 
 ### HIB-CONFIG-022 - Unnecessary explicit standard hibernate.dialect configuration
-
-> **Unreleased:** added after the latest release.
 
 - **Severity**: INFO
 - **Inspects**: explicit `hibernate.dialect` / `spring.jpa.database-platform` configuration and JDBC metadata access

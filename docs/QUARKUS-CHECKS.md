@@ -1,6 +1,6 @@
 # Quarkus security checks
 
-The Security panel, on Quarkus, runs a fixed, on-demand **49-rule** (48 in the latest release) ruleset against the host
+The Security panel, on Quarkus, runs a fixed, on-demand **49-rule** ruleset against the host
 application's **Quarkus security configuration** — not Spring Security. It reads the effective `quarkus.http.*`,
 `quarkus.oidc.*`, `quarkus.smallrye-jwt.*`, `quarkus.tls.*`, `quarkus.management.*`, `quarkus.http.proxy.*`,
 `quarkus.security.users.embedded.*`, `quarkus.rest-csrf.*` (the CSRF extension), `quarkus.grpc.server.*`,
@@ -14,15 +14,11 @@ exposes credentials or secrets, or modifies the
 configuration. Findings are heuristic review prompts; the right remediation depends on the application's
 threat model and deployment topology.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 The shared `SEC-STATIC-001` check also inspects bounded local build, repository configuration, and workflow files for
 FindSecBugs/SpotBugs, Semgrep, SonarQube, or CodeQL declarations. It runs only on an explicit scan, never executes an
 analyzer, and does not assess runtime security or contribute runtime evidence or a score by itself. A missing build
 file produces no absence finding. The bounded local inspection does not resolve remote Maven parents, Gradle applied
 scripts or convention plugins, or organization-managed CI configuration.
-
-> **Unreleased:** added after the latest release.
 
 The additional shared **`SEC-WS-001` (INFO)** reviews declared WebSocket wildcard origins, counting one occurrence per
 endpoint, including constrained subdomains and wildcard ports. Quarkus currently supplies endpoint presence from its
@@ -33,9 +29,6 @@ does not become clean. See the [shared rule and limits](SECURITY-CHECKS.md#sec-w
 
 OIDC checks aggregate the active default tenant and active named tenants; a tenant with
 `quarkus.oidc[.<tenant>].tenant-enabled=false` is excluded.
-
-> **Unreleased:** added after the latest release for the unpublished Quarkus 4 adapter, like every Quarkus 4 statement on
-> this page.
 
 Legacy-property exceptions below apply to **Quarkus 3**, not Quarkus 4. The Quarkus 4 adapter ignores removed
 OIDC/OIDC-client `tls.verification` declarations and the old `quarkus.http.cors` enable alias; it retains current
@@ -77,10 +70,6 @@ explicit scans; endpoint declarations are captured at build time. Missing, inact
 observations are distinct: invalid or unreadable evidence is not silently treated as an absent control.
 Known findings survive unrelated incomplete collection. Unsupported analysis produces a partial scan;
 genuine failures use sanitized analysis errors.
-
-> **Unreleased change:** Dev Services-provisioned values are no longer evaluated as security declarations; the latest
-> release reads them like application declarations and treats Dev Services configuration sources as uninventoried
-> custom sources, which leaves several rules unknown.
 
 Values that Dev Services provisions for the dev or test runtime are not application declarations: a provisioned
 identity provider keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown. A provisioned OIDC tenant also stops
@@ -153,9 +142,6 @@ Dismissed rules remove all of their findings from the score.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-basic-authentication>
 
 ### QS-AUTH-003 - Review form authentication CSRF defenses
-
-> **Unreleased change:** the `MEDIUM` calibration for a weakened `cookie-same-site` was added after the latest release;
-> The latest release always reports `LOW`.
 
 - **Severity**: LOW
 - **Detects**: `quarkus.http.auth.form.enabled=true` (cookie-based login) without the `io.quarkus:quarkus-rest-csrf`
@@ -286,9 +272,6 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-AUTHZ-004 - No deny-by-default for unannotated endpoints
 
-> **Unreleased change:** partial authorization controls now trigger the evaluation without an authentication
-> mechanism; the latest release evaluates this rule only when authentication is active.
-
 - **Severity**: MEDIUM
 - **Detects**: Authentication is active or partial authorization controls (a non-`permit` HTTP permission policy,
   restrictive endpoint annotations, or unknown per-endpoint authorization) exist while `deny-unannotated-endpoints` and
@@ -336,9 +319,6 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-TLS-003 - TLS certificate validation disabled
 
-> **Unreleased change:** an unreferenced named bucket is reported at `MEDIUM`; the latest release reports every match at
-> `HIGH` and does not establish whether a named bucket is consumed.
-
 - **Severity**: HIGH
 - **Detects**: `trust-all=true` is set on the default TLS registry bucket (`quarkus.tls.trust-all`) **or any named
   bucket** (`quarkus.tls.<name>.trust-all`), disabling peer certificate validation wherever that bucket is used and
@@ -362,9 +342,6 @@ Dismissed rules remove all of their findings from the score.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-oidc-bearer-token-authentication#bearer-token-jwt-claim-verification>
 
 ### QS-TLS-005 - TLS hostname verification disabled
-
-> **Unreleased change:** an unreferenced named bucket is reported at `MEDIUM`; the latest release reports every match at
-> `HIGH`. The Quarkus 4 statement applies to the unpublished Quarkus 4 adapter.
 
 - **Severity**: HIGH
 - **Detects**: `quarkus.tls.hostname-verification-algorithm=NONE`, the equivalent setting on a named TLS registry
@@ -398,8 +375,6 @@ Dismissed rules remove all of their findings from the score.
 ## CORS
 
 ### QS-CORS-001 - CORS allows any origin
-
-> **Unreleased:** the Quarkus 4 statement applies to the unpublished Quarkus 4 adapter, added after the latest release.
 
 - **Severity**: LOW
 - **Detects**: Enabled CORS permits universal **noncredentialed** response sharing. A literal `*` is universal only
@@ -449,9 +424,6 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-HDR-001 - Weak Strict-Transport-Security policy
 
-> **Unreleased change:** custom JAX-RS response filters now keep this rule incomplete; the latest release does not account
-> for them in this rule.
-
 - **Severity**: LOW
 - **Detects**: A supported global HSTS declaration has an invalid lifetime, disables HSTS with `max-age=0`, or uses a
   lifetime shorter than one year. Zero disables the policy; a short nonzero lifetime may be an intentional rollout.
@@ -476,8 +448,6 @@ Dismissed rules remove all of their findings from the score.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/http-reference#additional-http-headers>
 
 ### QS-HDR-003 - Missing Strict-Transport-Security header
-
-> **Unreleased change:** severity raised to `MEDIUM` to match Spring; the latest release reports `LOW`.
 
 - **Severity**: MEDIUM
 - **Detects**: Declared document endpoints and supported listener TLS configuration are present, but no global HSTS
@@ -529,8 +499,6 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-DEV-001 - OIDC TLS verification disabled
 
-> **Unreleased:** the Quarkus 4 statement applies to the unpublished Quarkus 4 adapter, added after the latest release.
-
 - **Severity**: HIGH
 - **Detects**: `quarkus.oidc.tls.verification=none` disables provider certificate validation. This legacy setting is
   deprecated in Quarkus 3.33 in favor of a TLS registry configuration. Only active tenants are considered; a selected
@@ -563,8 +531,6 @@ Dismissed rules remove all of their findings from the score.
 ## OIDC
 
 ### QS-OIDC-001 - OIDC without token audience validation
-
-> **Unreleased change:** severity lowered to `MEDIUM`; the latest release reports `HIGH`.
 
 - **Severity**: MEDIUM
 - **Detects**: OIDC is configured for a default or named `service`/`hybrid` token-consuming tenant without that tenant's
@@ -627,16 +593,12 @@ Dismissed rules remove all of their findings from the score.
 
 ### QS-OIDC-006 - OIDC client endpoints must use HTTPS and verify TLS
 
-> **Unreleased:** the Quarkus 4 statement applies to the unpublished Quarkus 4 adapter, added after the latest release.
-
 - **Severity**: HIGH
 - **Detects**: An active default or named `quarkus.oidc-client[.<id>]` configuration (`quarkus.oidc-client.enabled=true` and `client-enabled=true`) uses plain HTTP (`http://`) for `auth-server-url`, `token-path`, or `revoke-path`, or, on Quarkus 3, disables certificate validation with `tls.verification=none` without an overriding `tls.tls-configuration-name`. Quarkus 4 ignores that removed verification key; HTTP endpoints still trigger this rule, while current TLS-registry observations remain assessed by the TLS checks. Client credentials and access tokens cross these endpoints; only bounded property names are reported.
 - **Recommendation**: Use HTTPS for all `quarkus.oidc-client` endpoints and keep TLS certificate verification enabled.
 - **Learn more**: <https://quarkus.io/version/3.33/guides/security-openid-connect-client-reference>
 
 ### QS-OIDC-007 - OIDC web-app session token encryption lacks an explicit secret
-
-> **Unreleased:** added after the latest release.
 
 - **Severity**: MEDIUM
 - **Detects**: An active default or named `web-app`/`hybrid` OIDC tenant keeps session-cookie token encryption enabled
@@ -713,8 +675,6 @@ Dismissed rules remove all of their findings from the score.
 ## Config hygiene
 
 ### QS-CFG-001 - Possible secret in configuration
-
-> **Unreleased change:** severity raised to `HIGH`; the latest release reports `MEDIUM`.
 
 - **Severity**: HIGH
 - **Detects**: A config key's terminal segment identifies a password, secret, API key, private key, token,

@@ -502,7 +502,8 @@ def obtain_cli(commands: Commands, repository: Path) -> Path:
         url = f"https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-cli/{version}/{installed.name}"
         commands.run("download-published-cli",
                      ["curl", "--fail", "--location", "--connect-timeout", "30", "--max-time", "300",
-                      "--proto", "=https", "--proto-redir", "=https", "--output", str(target), url], timeout=330)
+                      "--retry", "5", "--retry-delay", "10", "--retry-max-time", "300",
+                      "--proto", "=https", "--proto-redir", "=https", "--output", str(target), url], timeout=630)
     require(sha256(target) == checksum, "The CLI does not match the published SHA-256 pin")
     commands.journal.data["publishedCli"] = {"version": version, "sha256": checksum, "path": str(target)}
     commands.journal.write()

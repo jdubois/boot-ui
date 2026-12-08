@@ -800,6 +800,52 @@ class NativeAcceptanceTests(unittest.TestCase):
             self.assertIn(f"quarkus.otel.{exporter}.exporter=none", settings)
         self.assertIn("quarkus.http.host=127.0.0.1", settings)
 
+    def test_obtain_cli_reuses_pinned_jar_or_retries_central_download_with_sha256_check(self):
+        payload = b"pinned-published-cli-witness"
+        checksum = HARNESS.hashlib.sha256(payload).hexdigest()
+        version = "2.5.0"
+        repository = self.workspace / "m2"
+        installed = repository / f"com/julien-dubois/bootui/bootui-cli/{version}/bootui-cli-{version}-all.jar"
+        installed.parent.mkdir(parents=True)
+        output = self.workspace / "out"
+        output.mkdir()
+        journal = HARNESS.Journal(output, "linux-x86_64", repository)
+        commands = Mock(journal=journal)
+
+        with patch.object(HARNESS, "published_cli_pin", return_value=(version, checksum)):
+            installed.write_bytes(b"unpinned-source-build")
+
+            def write_download(_name, argv, **_kwargs):
+                Path(argv[argv.index("--output") + 1]).write_bytes(payload)
+                return ""
+
+            commands.run.side_effect = write_download
+            resolved = HARNESS.obtain_cli(commands, repository)
+            self.assertEqual(output / installed.name, resolved)
+            self.assertEqual(payload, resolved.read_bytes())
+            self.assertEqual({"version": version, "sha256": checksum, "path": str(resolved)},
+                             journal.data["publishedCli"])
+            commands.run.assert_called_once()
+            name, argv = commands.run.call_args.args
+            self.assertEqual("download-published-cli", name)
+            for flag, value in (("--connect-timeout", "30"), ("--max-time", "300"), ("--retry", "5"),
+                                ("--retry-delay", "10"), ("--retry-max-time", "300"),
+                                ("--proto", "=https"), ("--proto-redir", "=https")):
+                index = argv.index(flag)
+                self.assertEqual(value, argv[index + 1])
+            self.assertGreaterEqual(commands.run.call_args.kwargs["timeout"], 630)
+
+            commands.run.reset_mock()
+            installed.write_bytes(payload)
+            resolved.unlink()
+            self.assertEqual(resolved, HARNESS.obtain_cli(commands, repository))
+            commands.run.assert_not_called()
+
+            installed.unlink()
+            commands.run.side_effect = lambda _n, a, **_k: Path(a[a.index("--output") + 1]).write_bytes(b"tampered")
+            with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "published SHA-256 pin"):
+                HARNESS.obtain_cli(commands, repository)
+
 
 class HttpProbeAcceptanceTests(unittest.TestCase):
     def setUp(self):

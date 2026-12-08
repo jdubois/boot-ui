@@ -25,8 +25,7 @@
 - `bootui-quarkus-deployment`: Quarkus 3 build-time wiring module.
 - `bootui-quarkus-integration-tests`: Quarkus 3 `@QuarkusTest` suites.
 - `bootui-quarkus-sample-app`: Quarkus 3 sample app.
-- `bootui-quarkus-4-parent`, `bootui-quarkus-4`, `bootui-quarkus-4-deployment`: **Unreleased** (added after the latest
-  release); the independent Java 21 / Quarkus 4
+- `bootui-quarkus-4-parent`, `bootui-quarkus-4`, `bootui-quarkus-4-deployment`: the independent Java 21 / Quarkus 4
   subtree, using the distinct `io.github.jdubois.bootui.quarkus4` namespace and no Quarkus 3 adapter dependency.
 - `bootui-quarkus-4-integration-tests`, `bootui-quarkus-4-sample-app`: non-published Quarkus 4 validation and sample
   modules. The `quarkus-4` reactor profile activates on JDK 21+ without changing the existing Java 17 modules.

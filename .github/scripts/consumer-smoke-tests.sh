@@ -144,8 +144,17 @@ consumer_quarkus4_mvn() {
     consumer_mvn "$@"
 }
 
+# Maven reports resolution errors on stdout. Preserve them when an evaluation fails instead of losing them inside
+# command substitution, while keeping only the final value on success.
 project_property() {
-  "$MVNW" -B -ntp -q -N -f "$REPOSITORY_ROOT/pom.xml" -DforceStdout help:evaluate -Dexpression="$1" | tail -n 1
+  local expression="$1" output status
+  if output="$("$MVNW" -B -ntp -q -N -f "$REPOSITORY_ROOT/pom.xml" -DforceStdout help:evaluate "-Dexpression=$expression")"; then
+    printf '%s\n' "$output" | tail -n 1
+  else
+    status=$?
+    printf 'Maven help:evaluate failed for %s:\n%s\n' "$expression" "$output" >&2
+    return "$status"
+  fi
 }
 
 SPRING_BOOT_VERSION="$(project_property spring-boot.version)"

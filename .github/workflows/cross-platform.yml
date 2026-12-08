@@ -99,6 +99,11 @@ jobs:
             bootui-ui/src/main/frontend/test-results/vitest-junit.xml
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Resolve maven-help-plugin for the Maven cache
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: bash ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
+
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
         uses: ./.github/actions/maven-cache/save

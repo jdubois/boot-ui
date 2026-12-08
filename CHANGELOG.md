@@ -5,48 +5,59 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.7.0] - 2026-12-08
+
+This release adds Quarkus 4 support alongside Quarkus 3, renames Vulnerabilities to Dependencies with CycloneDX VEX
+triage and local licence evidence, and adds a REST API exposure inventory. It also expands checks across all nine
+advisors and redesigns the documentation website.
 
 ### Added
 
-- **Vulnerability triage** saves decisions as CycloneDX VEX statements in a shareable `bootui-vex.cdx.json` file
-  ([#1829](https://github.com/jdubois/boot-ui/issues/1829)).
-- **Dependency licence evidence** classifies common local licences and shows their sources without affecting
-  vulnerability scores ([#1827](https://github.com/jdubois/boot-ui/issues/1827)).
+- **Quarkus 4 support** adds Java 21 runtime and deployment extensions plus an opt-in local native console alongside
+  Quarkus 3 ([Quarkus support](docs/QUARKUS-SUPPORT.md#quarkus-4); [#1800](https://github.com/jdubois/boot-ui/pull/1800)).
+- **Vulnerability triage** saves decisions as CycloneDX VEX statements in a shareable `bootui-vex.cdx.json` file while
+  keeping accepted risks visible ([Dependencies](docs/features/advisors.md#dependencies); [#1829](https://github.com/jdubois/boot-ui/issues/1829), [#1834](https://github.com/jdubois/boot-ui/pull/1834)).
+- **Dependency licence evidence** classifies common local JAR and POM licences and shows their sources without
+  affecting vulnerability scores ([#1827](https://github.com/jdubois/boot-ui/issues/1827), [#1838](https://github.com/jdubois/boot-ui/pull/1838)).
 - **API exposure inventory** highlights undocumented and apparently unauthenticated state-changing endpoints after an
-  explicit REST API scan ([#1828](https://github.com/jdubois/boot-ui/issues/1828)).
+  explicit REST API scan ([REST API checks](docs/REST-API-CHECKS.md); [#1828](https://github.com/jdubois/boot-ui/issues/1828), [#1837](https://github.com/jdubois/boot-ui/pull/1837)).
 - **WebSocket origin review** flags declared wildcard origins with endpoint-level INFO advice and honest policy
-  coverage limits ([#1797](https://github.com/jdubois/boot-ui/issues/1797)).
-- **Expanded advisor rules and CVSS provenance** add proxy-trust, WebFlux security parity, Quarkus `@Transactional`
-  event-loop, HikariCP virtual-thread, Kotlin `@param:` validation, `QUERY`, JVM flag, Hibernate/database, and wire
-  checks, plus `cvssVersion` badges ([Advisors](docs/features/advisors.md)).
+  coverage limits ([Security checks](docs/SECURITY-CHECKS.md); [#1797](https://github.com/jdubois/boot-ui/issues/1797), [#1798](https://github.com/jdubois/boot-ui/pull/1798)).
+- **Expanded advisor checks and CVSS versions** add proxy-trust, WebFlux security, Quarkus event-loop transaction,
+  virtual-thread pool, Kotlin validation, HTTP `QUERY`, JVM flag, database, and wire checks, plus CVSS version badges
+  ([Advisors](docs/features/advisors.md); [#1833](https://github.com/jdubois/boot-ui/pull/1833)).
 
 ### Changed
 
 - **Dependencies advisor name** replaces Vulnerabilities across the console and MCP descriptions while keeping
-  existing API identifiers ([#1827](https://github.com/jdubois/boot-ui/issues/1827)).
-- **Quarkus 3 build baseline** advances to 3.40.2 on the 3.40 LTS stream; declared compatibility remains unchanged.
-- **Cross-advisor ownership and severities** align Spring, WebFlux, and Quarkus security severities, version-gate
-  Spring Boot 4.0–4.2 and Quarkus 3.x migrations, and move `QA-DB-002` pool validation to `DB-POOL-006` without
-  copying old dismissals ([Database checks](docs/DATABASE-ADVISOR-CHECKS.md)).
+  existing API, CLI, and configuration identifiers ([#1827](https://github.com/jdubois/boot-ui/issues/1827), [#1838](https://github.com/jdubois/boot-ui/pull/1838)).
+- **Quarkus 3 build baseline** advances to 3.40.2 on the 3.40 LTS stream while keeping Quarkus 3.33+ compatibility
+  unchanged ([#1832](https://github.com/jdubois/boot-ui/pull/1832)).
+- **Cross-advisor ownership and severities** align security severities, version-gate Spring Boot and Quarkus migration
+  checks, and move Quarkus pool validation to the Database advisor without copying old dismissals
+  ([Database checks](docs/DATABASE-ADVISOR-CHECKS.md); [#1833](https://github.com/jdubois/boot-ui/pull/1833)).
+- **Documentation website** redesigns the homepage and reading layout with a hero preview, accessible navigation, and
+  light and dark modes ([#1835](https://github.com/jdubois/boot-ui/pull/1835)).
 
 ### Removed
 
-- **Duplicate Pentesting and retired REST stubs** retire nine Spring-configuration duplicates in favor of Security
-  checks (without copying `PT-*` dismissals) and move fifteen retired `RAPI-*` stubs out of active scan counts
-  ([Pentesting checks](docs/PENTEST-CHECKS.md), [REST API checks](docs/REST-API-CHECKS.md)).
+- **Duplicate Pentesting and retired REST checks** retire nine Spring-configuration duplicates in favor of Security
+  checks without copying dismissals, and drop fifteen retired REST stubs from active scan counts
+  ([Pentesting checks](docs/PENTEST-CHECKS.md); [#1833](https://github.com/jdubois/boot-ui/pull/1833)).
 
 ### Fixed
 
-- **Advisor precision and OSV clustering** gate `HIB-ID-001`/`006` on dialect sequence support, honor PostgreSQL 17+
-  `transaction_timeout` and JPA 3.2 `@EnumeratedValue` lengths, fix `MEM-GC-001` `MaxRAM` handling, support OSV
-  `Maven:<url>` provenance, and deduplicate aliased vulnerability counts ([Vulnerabilities checks](docs/VULNERABILITIES-CHECKS.md)).
+- **Code Paths deep links** scroll directly to the selected route or method probe when opened from Live Activity or
+  Runtime Insights ([Java Agent](docs/features/java-agent.md#code-paths); [#1852](https://github.com/jdubois/boot-ui/pull/1852)).
+- **Advisor accuracy and OSV clustering** refine REST action, Hibernate sequence, PostgreSQL 17+ timeout, JPA 3.2 enum,
+  Dev Services OIDC, and container heap checks, honor repository-scoped OSV provenance, and deduplicate aliased counts
+  ([Vulnerabilities checks](docs/VULNERABILITIES-CHECKS.md); [#1830](https://github.com/jdubois/boot-ui/pull/1830), [#1833](https://github.com/jdubois/boot-ui/pull/1833)).
 
 ### Security
 
 - **Spring Boot 4.2 forwarded-header guard and passive Pentesting** recognize `server.request.header.forwarded.strategy=web-server`
-  in localhost peer checks, avoid `FactoryBean` or custom-validator callbacks during Pentesting scans, and bound SBOM
-  reads ([WebFlux support](docs/WEBFLUX-SUPPORT.md)).
+  in localhost peer checks, avoid bean or custom-validator callbacks during Pentesting scans, and bound SBOM reads
+  ([WebFlux support](docs/WEBFLUX-SUPPORT.md); [#1833](https://github.com/jdubois/boot-ui/pull/1833)).
 
 ## [2.6.0] - 2026-11-27
 

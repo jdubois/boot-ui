@@ -5,8 +5,6 @@ Spring MVC and Spring WebFlux controllers, or JAX-RS/Quarkus REST resource metho
 and conditional design-review prompts, not a verdict on the application's runtime HTTP behavior. Its separate
 API exposure inventory adds bounded route, OpenAPI and authentication observations.
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** are not in the latest release.
-
 There are **53 active rules across 8 categories**, plus **15 retired rule IDs** reserved in
 `RestApiRuleRegistry.RETIRED_RULE_IDS` (`RAPI-MAP-004`, `RAPI-MAP-008`, `RAPI-NAME-002`, `RAPI-NAME-004`,
 `RAPI-RESP-004`, `RAPI-RESP-008`, `RAPI-VALID-005`, `RAPI-DTO-004`, `RAPI-VER-002`, `RAPI-VER-005`, `RAPI-ERR-002`,
@@ -15,10 +13,6 @@ evaluation because their declaration evidence cannot establish an HTTP contract 
 saved dismissals keep their identity. The
 [complete audit disposition ledger](#complete-audit-disposition-ledger) records the original 56 decisions, and the
 [contract-defect audit](#contract-defect-audit-2026) records the later removals, fixes, and additions.
-
-> **Unreleased change:** three rules (RAPI-MAP-014, RAPI-VALID-008, RAPI-PAGE-005) were added and the 15 retired IDs
-> left scan evaluation; the latest release has 65 rule definitions, 50 of which can emit findings, and
-> still evaluates the 15 retired definitions, which always return `SKIPPED`.
 
 ::: tip Reading more than the preview
 The ten-entry `sampleViolations` preview does not cap `violationCount`. **View violations** and
@@ -51,8 +45,6 @@ network work. The last report is cached. ArchUnit and resolvable application bas
 the Spring starter supplies ArchUnit transitively.
 
 ### API exposure inventory
-
-> **Unreleased:** added after the latest release, including the report `exposure` object.
 
 The explicit REST API scan also captures an **API exposure inventory**, without changing the existing rule scores or
 dismissals. Spring MVC and WebFlux read the available Actuator mappings; Quarkus reads its build-time JAX-RS
@@ -171,9 +163,6 @@ counts, and status never depend on it.
 
 ## What BootUI does not do
 
-> **Unreleased change:** the exposure-inventory exceptions in this list were added; the latest release
-> does not observe authentication or read OpenAPI metadata in this panel.
-
 - It does not modify, compile, instrument, or execute application code during a scan.
 - The declaration-based rules do not check authentication, authorization, or CORS. The separate exposure inventory
   observes supported authentication metadata as described above; deeper analysis remains a Security panel concern.
@@ -201,10 +190,6 @@ confidence: a mutation-like method name is weaker evidence than a conflicting re
 | --- | --- | --- | --- | --- | --- |
 | Active rules (`RestApiRuleRegistry.activeRules()`) | 13 | 9 | 16 | 15 | 53 |
 | Retired IDs (`RestApiRuleRegistry.RETIRED_RULE_IDS`) | 1 | 0 | 5 | 9 | 15 |
-
-> **Unreleased change:** The latest release can emit 50 rules (12 HIGH, 8 MEDIUM, 15 LOW, 15 INFO) and also evaluates the 15
-> retired definitions, which always return `SKIPPED`; RAPI-MAP-014, RAPI-VALID-008, and RAPI-PAGE-005 were added after
-> it.
 
 The `RAPI-DOC-*` documentation rules (`RAPI-DOC-001`, `RAPI-DOC-002`, `RAPI-DOC-003`) and 12 other non-contract
 heuristics are retired in `RETIRED_RULE_IDS` and are not evaluated during scans: Swagger/springdoc on Spring and
@@ -348,8 +333,6 @@ absence of `{id}` cannot establish accidental collection-wide mutation.
 
 ### RAPI-MAP-014 - QUERY handlers should declare a request body
 
-> **Unreleased:** added after the latest release.
-
 - **Severity**: MEDIUM
 - **Detects**: An HTTP `QUERY` handler (Spring Framework 7.1 `RequestMethod.QUERY` or JAX-RS `@HttpMethod("QUERY")`)
   that declares neither a request-body parameter (`@RequestBody` or Jakarta REST entity parameter) nor a raw body-access
@@ -363,10 +346,6 @@ absence of `{id}` cannot establish accidental collection-wide mutation.
 ## Naming & resource design
 
 ### RAPI-NAME-001 - Consider noun-oriented resource paths
-
-> **Unreleased change:** the word-splitting, action-shaped-route judgment and both `bootui.rest-api.naming.*`
-> properties were added; the latest release uses an English-name heuristic that flags ambiguous `post`,
-> `put`, and `patch` only in forms such as `/postMessage`, and has no naming configuration.
 
 - **Severity**: INFO
 - **Detects**: Action-like literal segments, using a local English heuristic. Each segment is split into words
@@ -443,8 +422,6 @@ representations, and a structured wrapper is optional. The dismissal ID remains 
 - **Learn more**: [RFC 9110 representations][http-representations].
 
 ### RAPI-RESP-005 - Review default no-body GET and QUERY declarations
-
-> **Unreleased change:** `QUERY` handlers were added; the latest release checks Spring `GET` handlers only.
 
 - **Severity**: LOW
 - **Detects**: A Spring `GET` or `QUERY` handler with a resolvable no-body result and apparent default status. Explicit
@@ -611,8 +588,6 @@ see. The dismissal ID remains reserved.
 
 ### RAPI-VALID-008 - Kotlin request DTO constructor-parameter constraints must target fields or getters
 
-> **Unreleased:** added after the latest release.
-
 - **Severity**: HIGH
 - **Detects**: A `@Valid` or `@Validated` request-body payload (or `@Valid`-cascaded nested DTO up to bounded depth 3)
   in the application's base packages is a Kotlin class (`@kotlin.Metadata`) whose primary-constructor parameter carries a
@@ -709,8 +684,6 @@ contract; DTO mutability is general code style rather than REST API design. The 
 
 ### RAPI-PAGE-005 - Raw page-size parameters should declare an upper bound
 
-> **Unreleased:** added after the latest release.
-
 - **Severity**: LOW
 - **Detects**: A collection- or page-returning `GET` or `QUERY` handler that binds an explicit scalar numeric `size`,
   `pageSize` (including `page_size` / `page-size`), or `limit` query parameter (`@RequestParam`, `@QueryParam`, or
@@ -724,9 +697,6 @@ contract; DTO mutability is general code style rather than REST API design. The 
 ## Versioning & content negotiation
 
 ### RAPI-VER-001 - Review uneven version signals
-
-> **Unreleased change:** applications with no version signal on any handler pass; the latest release
-> also reports an API with no recognized version signal at all.
 
 - **Severity**: INFO
 - **Detects**: Uneven version signals across body-producing API handlers — at least one handler carries a recognized
@@ -767,9 +737,6 @@ media types on idiomatic JSON endpoints, and hoisting `consumes` to the class le
 - **Learn more**: [RFC 9110 Accept][http-accept]; [Jakarta REST media declarations][jaxrs-media].
 
 ### RAPI-VER-004 - State the PATCH document format for untyped payloads
-
-> **Unreleased change:** narrowed to untyped or raw bodies; the latest release reports any `PATCH` handler
-> with a missing or broad `consumes` declaration.
 
 - **Severity**: INFO
 - **Detects**: A `PATCH` handler accepting an untyped or raw request body (`String`, `CharSequence`, `byte[]`, `Map`,
@@ -854,10 +821,6 @@ exception types are still modeled for RAPI-ERR-009.
 - **Learn more**: [Java throws clauses][java-throws].
 
 ### RAPI-ERR-003 - Consider RFC 9457 Problem Details error representations
-
-> **Unreleased change:** JAX-RS/Quarkus mappers, `HttpProblem`, `application/problem+json`, and the raw scalar-body
-> exclusion were added; the latest release compares Spring error bodies with
-> `ProblemDetail`/`ErrorResponse` only and skips JAX-RS.
 
 - **Severity**: INFO
 - **Detects**: Structured error-handler bodies on Spring (`@ExceptionHandler`) and JAX-RS / Quarkus
@@ -974,8 +937,8 @@ ID remains reserved.
 
 This is the disposition of the **56-rule accuracy audit in [#962](https://github.com/jdubois/boot-ui/issues/962)**,
 not a validation-run report. It replaces the earlier statement that all 53 then-active rules and severities were
-retained unchanged. No IDs were added or repurposed. "Retire" below meant keeping the definition and returning
-`SKIPPED`, as the latest release does; current source instead reserves retired IDs in `RETIRED_RULE_IDS` without evaluating
+retained unchanged. No IDs were added or repurposed. "Retire" in that audit meant keeping the definition and returning
+`SKIPPED`; later alignment moved retired IDs to `RETIRED_RULE_IDS` without evaluating
 them.
 
 ### Sources and version applicability
@@ -989,9 +952,6 @@ is modeled alongside standard HTTP verbs. Spring 7.1.0 mapping/response sources 
 sources are pinned below. Some resolver/annotation references are the generic **Spring 7.0.0** documentation/source
 baseline; they explain the semantic boundary, not a claim that 7.0.0 is the shipped dependency. Applicability must be
 pinned by tests against the shipped dependency. This ledger does not claim those tests were run.
-
-> **Unreleased change:** `422` normalization to `UNPROCESSABLE_CONTENT` and the `QUERY`-specific checks were added
->; the latest release normalizes `422` to `UNPROCESSABLE_ENTITY`.
 
 Jakarta REST references cover the relevant 3.1/4.0 return, binding, matching, and mapper semantics, not an assertion that
 every framework implements every optional feature identically. OpenAPI 3.1.1 and MicroProfile OpenAPI 4.0 references
@@ -1076,16 +1036,16 @@ declarations that break requests deterministically. No ID was reused or repurpos
 | RAPI-VALID-007 | **Added**, HIGH | Missing `@Valid` on constrained nested DTO fields inside `@Valid`/`@Validated` request payloads silently skips nested Bean Validation ([Spring validation][spring-validation]). |
 | RAPI-VER-008 | **Added**, HIGH | Multipart/form parameters combined with an incompatible `consumes` media type (such as `application/json`) fail every request with 415 ([Spring consumable media types][spring-consumes]). |
 | RAPI-PAGE-004 | **Added**, LOW | Returning `org.springframework.data.domain.Page` directly without `VIA_DTO` or `PagedModel` exposes `PageImpl`'s unstable JSON structure ([Spring Data paging][spring-paging]). |
-| RAPI-MAP-014 | **Unreleased.** **Added**, MEDIUM | RFC 10008 HTTP `QUERY` handlers without a request body have no advantage over `GET` ([RFC 10008][http-query]). |
-| RAPI-VALID-008 | **Unreleased.** **Added**, HIGH | Kotlin `@Valid`/`@Validated` request DTO primary-constructor parameter constraints (`@param:`) without `@field:`/`@get:` or `param-property` are skipped by Bean Validation ([Spring validation][spring-validation]). |
-| RAPI-PAGE-005 | **Unreleased.** **Added**, LOW | Raw scalar numeric `size`/`pageSize`/`limit` query parameters on collection `GET`/`QUERY` handlers lack `@Max`/`@DecimalMax`/`@Range` upper bounds ([Pagination guidance][pagination-style]). |
+| RAPI-MAP-014 | **Added**, MEDIUM | RFC 10008 HTTP `QUERY` handlers without a request body have no advantage over `GET` ([RFC 10008][http-query]). |
+| RAPI-VALID-008 | **Added**, HIGH | Kotlin `@Valid`/`@Validated` request DTO primary-constructor parameter constraints (`@param:`) without `@field:`/`@get:` or `param-property` are skipped by Bean Validation ([Spring validation][spring-validation]). |
+| RAPI-PAGE-005 | **Added**, LOW | Raw scalar numeric `size`/`pageSize`/`limit` query parameters on collection `GET`/`QUERY` handlers lack `@Max`/`@DecimalMax`/`@Range` upper bounds ([Pagination guidance][pagination-style]). |
 | RAPI-MAP-002 | Narrowed; HIGH retained | Identical Spring mappings fail startup, so they only appear for inactive alternatives and are no longer reported; partial overlaps fail at request time and still are ([handler registration][spring-handler-mapping]). |
-| RAPI-RESP-005 | **Unreleased change.** Expanded; LOW retained | Includes RFC 10008 `QUERY` alongside `GET` for default no-body read declarations ([RFC 10008][http-query]). |
+| RAPI-RESP-005 | Expanded; LOW retained | Includes RFC 10008 `QUERY` alongside `GET` for default no-body read declarations ([RFC 10008][http-query]). |
 | RAPI-RESP-006 | HIGH → MEDIUM | Servers drop 204 content, so clients see a consistent 204; the defect is a contradictory declaration ([RFC 9110 §15.3.5][http-no-content]). |
-| RAPI-VER-001 | **Unreleased change.** Narrowed; INFO retained | Fires only when version signals are uneven across body-producing API handlers; intentionally unversioned APIs pass ([Spring versioning][spring-versioning]). |
-| RAPI-VER-004 | **Unreleased change.** Narrowed; INFO retained | Fires only when `PATCH` accepts an untyped/raw body (`String`, `byte[]`, `Map`, `Object`, `JsonNode`) without concrete `consumes`; bodyless and typed DTO `PATCH` handlers pass ([RFC 5789][patch]). |
-| RAPI-ERR-003 | **Unreleased change.** Expanded; INFO retained | Extended to JAX-RS/Quarkus structured-body exception mappers lacking `HttpProblem`/`ProblemDetail` or `application/problem+json`, skipping raw `Response` mappers ([RFC 9457][problem-details]). |
-| 15 retired IDs | **Unreleased change.** Moved to `RETIRED_RULE_IDS` | Removed from `RestApiRuleRegistry.activeRules()` (`53` active rules evaluated; `15` retired IDs reserved for dismissal stability). |
+| RAPI-VER-001 | Narrowed; INFO retained | Fires only when version signals are uneven across body-producing API handlers; intentionally unversioned APIs pass ([Spring versioning][spring-versioning]). |
+| RAPI-VER-004 | Narrowed; INFO retained | Fires only when `PATCH` accepts an untyped/raw body (`String`, `byte[]`, `Map`, `Object`, `JsonNode`) without concrete `consumes`; bodyless and typed DTO `PATCH` handlers pass ([RFC 5789][patch]). |
+| RAPI-ERR-003 | Expanded; INFO retained | Extended to JAX-RS/Quarkus structured-body exception mappers lacking `HttpProblem`/`ProblemDetail` or `application/problem+json`, skipping raw `Response` mappers ([RFC 9457][problem-details]). |
+| 15 retired IDs | Moved to `RETIRED_RULE_IDS` | Removed from `RestApiRuleRegistry.activeRules()` (`53` active rules evaluated; `15` retired IDs reserved for dismissal stability). |
 | RAPI-VER-002 | Retired | Framework converters/readers already constrain readable media types; class-level `consumes` triggers RAPI-VER-007. |
 | RAPI-MAP-004 | Retired | Repeating full paths on methods is a code-layout preference with zero HTTP contract effect. |
 | RAPI-NAME-002 | Retired | English suffix check false-positives on sub-resource filters, streams, version segments, and uncountable nouns. |
