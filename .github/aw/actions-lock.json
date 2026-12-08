@@ -1,9 +1,9 @@
 {
   "entries": {
-    "github/gh-aw-actions/setup@v1.4.8": {
+    "github/gh-aw-actions/setup@v1.4.2": {
       "repo": "github/gh-aw-actions/setup",
-      "version": "v1.4.8",
-      "sha": "77d9990c6365a3aec005be071518ac236abafce5"
+      "version": "v1.4.2",
+      "sha": "d7852d91d5d1d13e7848771edab8bd1792a08651"
     }
   }
 }
