@@ -1,5 +1,8 @@
 # Runtime
 
+> **Release status:** This page follows the current source. Items marked **Unreleased** or **Unreleased change** are not
+> in the latest release.
+
 ## Health
 
 ![BootUI Health panel](../images/bootui-health.webp)
@@ -138,9 +141,11 @@ resumes buffers while the mode is on.
 
 ![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
 
-The JVM Tuning panel reviews the current JVM input arguments, explains `spring.threads.virtual.enabled=true`, and runs
-sizing calculators for dedicated hosts and for Kubernetes. It detects whether Spring virtual threads are enabled and
-shows an information or warning bubble.
+The JVM Tuning panel organizes memory sizing, launch diagnostics, and active flags into tabs (**Bare metal**,
+**Kubernetes**, **Start-up check**, and **JVM arguments**). **Bare metal** and **Kubernetes** share one process memory
+budget and explain `spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve. **Unreleased
+change:** Compared with the latest release, the panel separates bare-metal options, Kubernetes sizing, the start-up
+check, and current JVM arguments into tabs instead of stacking them on one page.
 
 JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
 configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
@@ -154,6 +159,21 @@ thread stacks, and headroom, then produces copyable JVM options with fixed `-Xms
 uses `-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercentage` in `JAVA_TOOL_OPTIONS` instead of
 fixed heap sizes, and a health-probes toggle adds framework-default probe paths on the named container port `http`.
 Verify those paths and that port name against your deployment.
+
+**Unreleased:** Added after the latest release, the **Start-up check** tab reports launch-level signals that make
+start-up slow: the JDK version,
+whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested
+and actually mapped (`java.vm.info` reports `sharing`), whether the BootUI Java agent is attached, and the processors
+the JVM sees. On Spring it adds global lazy initialization (from the property or set in code), JSP on embedded Tomcat
+with its TLD skip patterns (`server.tomcat.servlet.additional-tld-skip-patterns`, or
+`server.tomcat.additional-tld-skip-patterns` before Spring Boot 4.2), and the time to ready; Quarkus reports these as
+unknown. Archive findings apply to HotSpot only, and not to a training run that writes an archive or to a JVM started
+with sharing turned off. On JDK 21 and earlier, the default CDS archive can still report `sharing` after an application
+archive is rejected, so the finding asks for `-Xlog:cds` to confirm. Each finding (`STARTUP-NESTED-JAR`, `STARTUP-AOT-REJECTED`,
+`STARTUP-AOT-AVAILABLE`, `STARTUP-CDS-AVAILABLE`, `STARTUP-LAZY-GLOBAL`, `STARTUP-TLD-SCAN`, `STARTUP-SINGLE-CPU`,
+`STARTUP-MEASURE-WITH-AGENT`) carries its evidence, a suggested change, and how BootUI confirms it. The check reads
+MXBeans and system properties only and returns derived values, never JVM arguments or paths. It is served at
+`/bootui/api/jvm-tuning/startup-check`, by the `get_startup_check` MCP tool, and by `bootui jvm startup`.
 
 ::: details Calculator details and masking under METADATA_ONLY
 

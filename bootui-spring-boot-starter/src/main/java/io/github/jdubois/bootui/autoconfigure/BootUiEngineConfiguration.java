@@ -55,6 +55,7 @@ import io.github.jdubois.bootui.autoconfigure.web.ActuatorMappingsController;
 import io.github.jdubois.bootui.autoconfigure.web.ConfigMetadataCatalog;
 import io.github.jdubois.bootui.autoconfigure.web.DeclaredRouteTemplates;
 import io.github.jdubois.bootui.autoconfigure.web.DependencyCatalog;
+import io.github.jdubois.bootui.autoconfigure.web.SpringStartupCheckFacts;
 import io.github.jdubois.bootui.engine.activity.ActivityInstanceIds;
 import io.github.jdubois.bootui.engine.activity.ActivityPersistenceSettings;
 import io.github.jdubois.bootui.engine.activity.ActivityStoreFactory;
@@ -365,6 +366,15 @@ public class BootUiEngineConfiguration {
     RunStartPublisher bootUiRunStartPublisher(
             RuntimeJournal journal, ApplicationContext context, ObjectProvider<BootUiSelfDataFilter> selfData) {
         return new RunStartPublisher(journal, context, selfData.getIfAvailable());
+    }
+
+    /**
+     * The Spring facts of the JVM Tuning start-up check. It is a plain listener, not lazy, so it records the time to
+     * ready when the application becomes ready.
+     */
+    @Bean
+    SpringStartupCheckFacts bootUiStartupCheckFacts(ApplicationContext context) {
+        return new SpringStartupCheckFacts(context);
     }
 
     /**

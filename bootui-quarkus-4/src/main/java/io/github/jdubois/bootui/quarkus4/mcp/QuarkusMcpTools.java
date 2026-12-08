@@ -653,6 +653,13 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_startup_check",
+                        McpToolDescriptions.quarkus("get_startup_check"),
+                        args -> jvmTuning.startupCheck()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "get_heap_dump_report",
                         McpToolDescriptions.quarkus("get_heap_dump_report"),
                         args -> heapDump.report("", "")));

@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
+  cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+
 ### Changed
 
 - **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),

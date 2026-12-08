@@ -413,7 +413,10 @@ export const routes = [
         'virtual threads',
         'ram percentage',
         'java options',
-        'tuning'
+        'tuning',
+        'startup',
+        'aot',
+        'cds'
       ]
     }
   },

@@ -3,9 +3,11 @@ package io.github.jdubois.bootui.engine.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import io.github.jdubois.bootui.engine.cli.CliCommandPaths;
 import io.github.jdubois.bootui.engine.mcp.McpToolCatalog.Stack;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -13,10 +15,20 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(112);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(112);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(111);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(97);
+        assertThat(McpToolCatalog.entries()).hasSize(113);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(113);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(112);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(98);
+    }
+
+    @Test
+    void startupCheckIsAJvmTuningReadOnEveryStack() {
+        McpToolCatalog.Entry entry = McpToolCatalog.byName("get_startup_check").orElseThrow();
+        assertThat(entry.schema()).isEqualTo(McpToolSchema.NONE);
+        assertThat(entry.action()).isFalse();
+        assertThat(entry.panelId()).isEqualTo(BootUiPanels.JVM_TUNING);
+        assertThat(entry.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(CliCommandPaths.command("get_startup_check", Map.of())).isEqualTo("bootui jvm startup");
     }
 
     @Test

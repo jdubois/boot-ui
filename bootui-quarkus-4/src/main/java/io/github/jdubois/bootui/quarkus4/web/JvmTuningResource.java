@@ -1,7 +1,10 @@
 package io.github.jdubois.bootui.quarkus4.web;
 
 import io.github.jdubois.bootui.core.dto.LiveMemoryReport;
+import io.github.jdubois.bootui.core.dto.StartupCheckReport;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
+import io.github.jdubois.bootui.engine.startup.StartupCheck;
+import io.github.jdubois.bootui.engine.startup.StartupCheckContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -41,5 +44,16 @@ public class JvmTuningResource {
             @QueryParam("kubernetesActuatorEnabled") Boolean kubernetesActuatorEnabled) {
         return provider.buildReport(
                 totalMemoryMb, threadCount, headRoomPercent, kubernetesBurstableEnabled, kubernetesActuatorEnabled);
+    }
+
+    /**
+     * The JVM start-up check ({@code GET /bootui/api/jvm-tuning/startup-check}). The Spring-only facts (lazy
+     * initialization, JSP, Tomcat TLD skip patterns) and the time to ready stay unknown here.
+     */
+    @GET
+    @Path("/startup-check")
+    @Produces(MediaType.APPLICATION_JSON)
+    public StartupCheckReport startupCheck() {
+        return StartupCheck.report(StartupCheckContext.unknown());
     }
 }

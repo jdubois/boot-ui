@@ -39,10 +39,11 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     await expect(page.locator('.virtual-threads-status')).toHaveCount(0)
 
     const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
     const kubernetesCard = page.locator('.card', {hasText: 'Kubernetes calculator'}).first()
     const kubernetesYaml = kubernetesCard.locator('.options-box code')
     await expect(jvmOptionsCard).toBeVisible()
-    await expect(kubernetesCard).toBeVisible()
     expect(typeof defaultReport.calculation.valid).toBe('boolean')
     if (defaultReport.calculation.valid) {
       expect(defaultReport.calculation.error).toBeNull()
@@ -57,15 +58,26 @@ test.describe('JVM Tuning view (Quarkus)', () => {
       expect(defaultReport.kubernetes.yaml).toBe('')
       expect(defaultReport.kubernetes.qosClass).toBe('Unavailable')
       expect(defaultReport.kubernetes.warnings).toContain(defaultReport.calculation.error)
-      await expect(page.locator('.card', {hasText: 'Bare metal JVM calculator'})).toContainText(
-        'Insufficient heap budget'
-      )
+      await expect(page.locator('.jvm-budget-card')).toContainText('Insufficient heap budget')
       await expect(jvmOptionsCard.getByRole('button', {name: /Copy/})).toBeDisabled()
+      await kubernetesTab.click()
       await expect(kubernetesYaml).toContainText('Adjust calculator inputs until a valid heap is available.')
+      await bareMetalTab.click()
     }
 
     await page.locator('#jvm-target-memory').fill('32768')
     await page.locator('#jvm-target-memory').blur()
+
+    const optionsBlock = jvmOptionsCard.locator('.options-box code')
+    await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
+    await expect(optionsBlock).not.toContainText('spring.threads.virtual.enabled=true')
+
+    const copyButton = jvmOptionsCard.getByRole('button', {name: /Copy/})
+    await copyButton.click()
+    await expect(page.getByRole('button', {name: /Copied!/})).toBeVisible({timeout: 5_000})
+
+    await kubernetesTab.click()
+    await expect(kubernetesCard).toBeVisible()
     await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
     await expect(kubernetesCard).toContainText('Depends on CPU')
     await expect(kubernetesCard.locator('#kubernetesBurstableEnabled')).not.toBeChecked()
@@ -87,18 +99,11 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     await expect(kubernetesYaml).not.toContainText('-Xmx')
     await expect(kubernetesCard).not.toContainText('Garbage collector:')
     await expect(kubernetesCard).toContainText('Sizing notes')
-
-    const optionsBlock = jvmOptionsCard.locator('.options-box code')
-    await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
-    await expect(optionsBlock).not.toContainText('spring.threads.virtual.enabled=true')
-
-    const copyButton = jvmOptionsCard.getByRole('button', {name: /Copy/})
-    await copyButton.click()
-    await expect(page.getByRole('button', {name: /Copied!/})).toBeVisible({timeout: 5_000})
   })
 
   test('Kubernetes toggles update the deployment snippet', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
+    await page.getByRole('tab', {name: /^Kubernetes$/}).click()
 
     const kubernetesCard = page.locator('.card', {hasText: 'Kubernetes calculator'}).first()
     const yamlBlock = kubernetesCard.locator('.options-box code')
@@ -144,8 +149,10 @@ test.describe('JVM Tuning view (Quarkus)', () => {
   test('editing total memory updates the recommended -Xmx', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
 
-    const calculatorCard = page.locator('.card', {hasText: 'Bare metal JVM calculator'})
+    const calculatorCard = page.locator('.jvm-budget-card')
     const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
     await expect(calculatorCard).toBeVisible()
 
     const totalInput = calculatorCard.locator('input[type="number"]').first()
@@ -156,20 +163,42 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     const kubernetesYaml = page.locator('.card', {hasText: 'Kubernetes calculator'}).locator('.options-box code')
     await totalInput.fill('32768')
     await totalInput.blur()
-    await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     const before = await optionsBlock.innerText()
     const beforeMatch = before.match(/-Xmx([1-9]\d*)m/)
     expect(beforeMatch).not.toBeNull()
     const beforeXmx = parseInt(beforeMatch[1], 10)
     expect(beforeXmx).toBeGreaterThan(0)
+    await kubernetesTab.click()
+    await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
+    await bareMetalTab.click()
 
     await totalInput.fill('65536')
     await totalInput.blur()
+    await kubernetesTab.click()
     await expect(kubernetesYaml).toContainText('memory: "65536Mi"')
+    await bareMetalTab.click()
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     const afterMatch = (await optionsBlock.innerText()).match(/-Xmx([1-9]\d*)m/)
     expect(afterMatch).not.toBeNull()
     expect(parseInt(afterMatch[1], 10)).toBeGreaterThan(beforeXmx)
+  })
+
+  test('shows the start-up check tab on Quarkus with Spring-only signals marked Unknown', async ({openView, page}) => {
+    const startupResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname.endsWith('/api/jvm-tuning/startup-check')
+    )
+    await openView('jvm-tuning', 'JVM Tuning')
+    const startupResult = await startupResponse
+    expect(startupResult.status()).toBe(200)
+    const report = await startupResult.json()
+    expect(report.applicable).toBe(true)
+
+    await page.getByRole('tab', {name: /^Start-up check/}).click()
+    const card = page.locator('.startup-check')
+    await expect(card.getByRole('heading', {name: 'Start-up check'})).toBeVisible()
+    await expect(card.locator('dt', {hasText: 'Time to ready'}).locator('+ dd')).toHaveText('Unknown')
   })
 })

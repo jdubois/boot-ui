@@ -492,6 +492,20 @@ public final class McpToolDescriptions {
                             + "recommendation; per-pool usage comes from get_live_memory. This is a passive calculation "
                             + "and does not change JVM or container settings."),
             Map.entry(
+                    "get_startup_check",
+                    "Return launch-level signals of this JVM that affect start-up time, as derived values only: the "
+                            + "JDK version and vendor, the launch form (JAR, MAIN_CLASS, or UNKNOWN), whether classes "
+                            + "load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS "
+                            + "archive is requested and actually mapped, whether the BootUI Java agent is attached, the "
+                            + "garbage collectors, processors, maximum heap, uptime, and the framework facts the "
+                            + "runtime knows (lazy initialization, JSP engine, Tomcat TLD skip patterns, start-up "
+                            + "duration), null when unknown. Findings carry an id (STARTUP-*), a severity, evidence, a "
+                            + "suggested optimization, and how BootUI confirms the change. applicable is false on a "
+                            + "GraalVM native image. Findings describe how this JVM was launched, which in development "
+                            + "usually differs from production; confirm the production launch before ranking them. "
+                            + "This reads MXBeans and system properties only and changes nothing; per-bean start-up "
+                            + "steps come from get_startup_timeline."),
+            Map.entry(
                     "get_heap_dump_report",
                     "Return passive heap-dump status, file metadata, and any already-cached analysis. This does not "
                             + "capture, analyze, download, or delete a heap dump."),

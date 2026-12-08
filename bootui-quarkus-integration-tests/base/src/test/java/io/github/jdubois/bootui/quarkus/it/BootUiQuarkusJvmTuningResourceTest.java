@@ -72,6 +72,26 @@ class BootUiQuarkusJvmTuningResourceTest {
     }
 
     @Test
+    void startupCheckReportsThisJvmAndLeavesTheSpringOnlyFactsUnknown() {
+        Response response = probe().get("/bootui/api/jvm-tuning/startup-check");
+        assertThat(response.status())
+                .as("GET /bootui/api/jvm-tuning/startup-check status")
+                .isEqualTo(200);
+
+        JsonNode report = response.json();
+        assertThat(report.path("applicable").asBoolean()).isTrue();
+        JsonNode signals = report.path("signals");
+        assertThat(signals.path("jdkFeatureVersion").asInt())
+                .isEqualTo(Runtime.version().feature());
+        assertThat(signals.path("nestedJarClassLoader").asBoolean(true)).isFalse();
+        for (String springOnly :
+                new String[] {"lazyInitialization", "jspEngine", "tldSkipPatternsConfigured", "startupDurationMs"}) {
+            assertThat(signals.path(springOnly).isNull()).as(springOnly).isTrue();
+        }
+        assertThat(report.path("findings").isArray()).isTrue();
+    }
+
+    @Test
     void kubernetesSnippetOmitsProbesByDefaultWithTheNeutralWarning() {
         Response response = probe().get("/bootui/api/jvm-tuning?totalMemoryMb=65536");
         assertThat(response.status()).isEqualTo(200);

@@ -642,6 +642,10 @@ public class BootUiMcpTools {
                     "get_jvm_tuning",
                     McpToolDescriptions.spring("get_jvm_tuning"),
                     args -> MemoryAgentViews.jvmTuning(jvmTuningBean.jvmTuning(null, null, null, null, null))));
+            registry.add(tool(
+                    "get_startup_check",
+                    McpToolDescriptions.spring("get_startup_check"),
+                    args -> jvmTuningBean.startupCheck()));
         }
         HeapDumpController heapDumpBean = heapDump.getIfAvailable();
         if (heapDumpBean != null) {
