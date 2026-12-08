@@ -313,6 +313,11 @@ jobs:
           path: bootui-cli/target/*-all.jar
           if-no-files-found: error
           retention-days: 7
+
+      - name: Resolve maven-help-plugin for the Maven cache
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
+
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
         uses: ./.github/actions/maven-cache/save
@@ -441,9 +446,12 @@ jobs:
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-agent
           -am -DskipTests install
 
-      - name: Resolve the release candidate's Spring AOT dependencies for the Maven cache
+      - name: Resolve the release candidate's Spring AOT and help-plugin dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
-        run: ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
+          ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
 
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
@@ -1111,7 +1119,12 @@ jobs:
 
       - name: Smoke test the staged release candidate
         run: |
-          VERSION="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)"
+          set -euo pipefail
+          if ! output="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version)"; then
+            printf 'Maven help:evaluate failed for project.version:\n%s\n' "$output" >&2
+            exit 1
+          fi
+          VERSION="$(printf '%s\n' "$output" | tail -n 1)"
           SMOKE_LOCAL_REPO="$RUNNER_TEMP/bootui-candidate-consumers" \
             bash .github/scripts/consumer-smoke-tests.sh "$VERSION" "$RUNNER_TEMP/bootui-candidate"
 
@@ -1121,7 +1134,11 @@ jobs:
   # to the tool catalog it shipped with, so this catches a server change that breaks the CLI users already have.
   published-cli:
     name: Published CLI against this build (Java 17)
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1132,26 +1149,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Restore the Maven repository
-        uses: ./.github/actions/maven-cache/restore
+      - name: Download the Spring sample built by this run
+        uses: actions/download-artifact@v8
         with:
-          flavor: jdk17
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24.18.0'
-          cache: npm
-          cache-dependency-path: bootui-ui/src/main/frontend/package-lock.json
-
-      - name: Build the Spring sample app
-        run: ./mvnw -T 1C -B -ntp -pl bootui-spring-sample-app -am -DskipTests install
+          name: bootui-spring-sample-app
+          path: bootui-spring-sample-app/target
 
       - name: Run the published CLI against the Spring sample app
         run: |
-          VERSION="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)"
-          CLI_SMOKE_WORK_DIR="$RUNNER_TEMP/published-cli" bash .github/scripts/published-cli-smoke.sh \
-            "bootui-spring-sample-app/target/bootui-spring-sample-app-${VERSION}.jar"
+          set -euo pipefail
+          sample_jars=(bootui-spring-sample-app/target/bootui-spring-sample-app-*.jar)
+          if [[ ${#sample_jars[@]} -ne 1 || ! -f "${sample_jars[0]}" ]]; then
+            echo "::error::Expected exactly one Spring sample jar from this build."
+            exit 1
+          fi
+          CLI_SMOKE_WORK_DIR="$RUNNER_TEMP/published-cli" bash .github/scripts/published-cli-smoke.sh "${sample_jars[0]}"
 
       - name: Upload the sample app log
         if: failure()
