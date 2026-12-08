@@ -1,7 +1,7 @@
 # Quarkus security checks
 
-The Security panel, on Quarkus, runs a fixed, on-demand **49-rule** ruleset against the host application's
-**Quarkus security configuration** — not Spring Security. It reads the effective `quarkus.http.*`,
+The Security panel, on Quarkus, runs a fixed, on-demand **49-rule** ruleset against the host
+application's **Quarkus security configuration** — not Spring Security. It reads the effective `quarkus.http.*`,
 `quarkus.oidc.*`, `quarkus.smallrye-jwt.*`, `quarkus.tls.*`, `quarkus.management.*`, `quarkus.http.proxy.*`,
 `quarkus.security.users.embedded.*`, `quarkus.rest-csrf.*` (the CSRF extension), `quarkus.grpc.server.*`,
 `quarkus.smallrye-graphql.*`, `quarkus-elytron-security-jdbc` principal-query settings, and Kafka/SmallRye
@@ -73,11 +73,13 @@ The advisor is available on Quarkus without a security extension. Supported conf
 explicit scans; endpoint declarations are captured at build time. Missing, inactive, unsupported and invalid
 observations are distinct: invalid or unreadable evidence is not silently treated as an absent control.
 Known findings survive unrelated incomplete collection. Unsupported analysis produces a partial scan;
-genuine failures use sanitized analysis errors. Values that Dev Services provisions for the dev or test runtime are
-not application declarations: a provisioned identity provider keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004
-unknown. A provisioned OIDC tenant also stops QS-OIDC-001 to QS-OIDC-005, QS-OIDC-007, QS-TLS-004 and, on Quarkus 3, QS-DEV-001
-and QS-TLS-005 from passing: a violation that the declared configuration proves, including an insecure setting such
-as `token.issuer=any` declared for the provisioned tenant itself, is still reported, and the rule is otherwise unknown.
+genuine failures use sanitized analysis errors.
+
+Values that Dev Services provisions for the dev or test runtime are not application declarations: a provisioned
+identity provider keeps QS-AUTH-001, QS-AUTHZ-001 and QS-AUTHZ-004 unknown. A provisioned OIDC tenant also stops
+QS-OIDC-001 to QS-OIDC-005, QS-OIDC-007, QS-TLS-004 and, on Quarkus 3, QS-DEV-001 and QS-TLS-005 from passing: a
+violation that the declared configuration proves, including an insecure setting such as `token.issuer=any` declared
+for the provisioned tenant itself, is still reported, and the rule is otherwise unknown.
 
 This catalog was audited against **Quarkus 3.33.3.1**. Configuration metadata cannot establish arbitrary
 custom policies, dynamic tenants, delivered headers or network reachability. Collection never invokes tenant

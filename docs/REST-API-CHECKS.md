@@ -146,9 +146,9 @@ Incomplete extraction suppresses absence-based ERR-001 and ERR-009 conclusions w
 findings. An unresolved mapper type that the bounded model intentionally cannot resolve also makes ERR-009 `SKIPPED`,
 but that uncertainty alone is not an extraction failure and does not automatically make the scan `PARTIAL`.
 
-Intentional inapplicability is different: retired emissions, unsupported framework facts, and genuinely unknown dynamic
-responses return `SKIPPED` where necessary and do **not** automatically make the scan partial. `SCANNED` means analysis
-completed within this bounded model, not that every runtime endpoint or behavior was enumerated.
+Intentional inapplicability is different: retired IDs are not evaluated, and unsupported framework facts and genuinely
+unknown dynamic responses return `SKIPPED` where necessary; neither automatically makes the scan partial. `SCANNED`
+means analysis completed within this bounded model, not that every runtime endpoint or behavior was enumerated.
 
 ### Violation locations
 
@@ -189,7 +189,7 @@ confidence: a mutation-like method name is weaker evidence than a conflicting re
 | Scope | HIGH | MEDIUM | LOW | INFO | Total |
 | --- | --- | --- | --- | --- | --- |
 | Active rules (`RestApiRuleRegistry.activeRules()`) | 13 | 9 | 16 | 15 | 53 |
-| Retired IDs (`RestApiRuleRegistry.RETIRED_RULE_IDS`) | 1 | 0 | 4 | 10 | 15 |
+| Retired IDs (`RestApiRuleRegistry.RETIRED_RULE_IDS`) | 1 | 0 | 5 | 9 | 15 |
 
 The `RAPI-DOC-*` documentation rules (`RAPI-DOC-001`, `RAPI-DOC-002`, `RAPI-DOC-003`) and 12 other non-contract
 heuristics are retired in `RETIRED_RULE_IDS` and are not evaluated during scans: Swagger/springdoc on Spring and
@@ -937,13 +937,16 @@ ID remains reserved.
 
 This is the disposition of the **56-rule accuracy audit in [#962](https://github.com/jdubois/boot-ui/issues/962)**,
 not a validation-run report. It replaces the earlier statement that all 53 then-active rules and severities were
-retained unchanged. No IDs were added or repurposed. "Retire" below means keep the definition and return `SKIPPED`.
+retained unchanged. No IDs were added or repurposed. "Retire" in that audit meant keeping the definition and returning
+`SKIPPED`; later alignment moved retired IDs to `RETIRED_RULE_IDS` without evaluating
+them.
 
 ### Sources and version applicability
 
 The current baseline is Spring Boot **4.2.0 → Spring Framework 7.1.0**
-([Boot release properties][boot-versions]), Kotlin **2.4.20**, and Quarkus **3.33.3.1 → SmallRye OpenAPI 4.2.4**
-([Quarkus BOM][quarkus-bom]), absent application overrides. Numeric status normalization maps `422` to RFC 9110 /
+([Boot release properties][boot-versions]) and Kotlin **2.4.20**, absent application overrides. Quarkus sources are
+audited at **3.33.3.1 → SmallRye OpenAPI 4.2.4** ([Quarkus BOM][quarkus-bom]), the start of the supported 3.33+ range
+rather than BootUI's newer Quarkus build baseline. Numeric status normalization maps `422` to RFC 9110 /
 Spring Framework 7 `UNPROCESSABLE_CONTENT`, and HTTP `QUERY` (RFC 10008 / Spring Framework 7.1 `RequestMethod.QUERY`)
 is modeled alongside standard HTTP verbs. Spring 7.1.0 mapping/response sources and SmallRye 4.2.4
 sources are pinned below. Some resolver/annotation references are the generic **Spring 7.0.0** documentation/source

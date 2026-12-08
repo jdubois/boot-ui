@@ -1,8 +1,9 @@
 # Memory checks
 
-The Memory advisor evaluates **32 stable rules** against explicit, on-demand JVM observations. Spring MVC,
-Spring WebFlux, and Quarkus use the same framework-neutral collector, rules, report, and dismissal IDs. MCP and
-the CLI expose that same report. Reading the cached report does not scan, collect a histogram, or start a recording.
+The Memory advisor evaluates **32 stable rules** against explicit, on-demand JVM
+observations. Spring MVC, Spring WebFlux, and Quarkus use the same framework-neutral collector, rules, report, and
+dismissal IDs. MCP and the CLI expose that same report. Reading the cached report does not scan, collect a
+histogram, or start a recording.
 
 Findings are review prompts, not proof of a leak, a sizing prescription, or a production-readiness assessment.
 All numerical thresholds below are **BootUI heuristics**, not Oracle-endorsed universal warning thresholds.
@@ -182,10 +183,11 @@ See [NMT][nmt], [OS MXBean][os-bean], [Linux cgroups][cgroups], and [Linux proce
 
 The September 2026 audit retained all 36 IDs. The October 2026 and follow-up 2026 audits (JDK 17-27 HotSpot sources,
 Oracle JDK 21/26 documentation, and JEPs 421, 439, 450, 474, 490, 491, 519 and 534) **retired nine noisy rules, fixed
-five, and added five**, leaving **32 active IDs**. Each removal, fix and addition was critiqued independently by three
-different review models; a new rule shipped only with at least two of three in favor. `Update` means behavior,
-measurement handling, severity, or diagnostic text changed; `Retain` means the existing basic heuristic remains; `New`
-is an audited addition. Retired IDs are listed in [Retired rules](#retired-rules) and are never reused.
+five, and added five**, leaving **32 active IDs**. Each removal,
+fix and addition was critiqued independently by three different review models; a new rule shipped only with at least
+two of three in favor. `Update` means behavior, measurement handling, severity, or diagnostic text changed; `Retain`
+means the existing basic heuristic remains; `New` is an audited addition. Retired IDs are listed in
+[Retired rules](#retired-rules) and are never reused.
 
 ### Heap pressure
 

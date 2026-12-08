@@ -1,9 +1,9 @@
 # Architecture checks
 
 The Architecture panel runs a fixed, zero-config [ArchUnit](https://www.archunit.org/) ruleset against your
-application's own classes. There are **44 active rules across 3 categories** (`Package structure`, `Coding practices`,
-and `Spring stereotypes`), plus 6 reserved retired rule IDs. This page lists every rule that ships today, what it
-inspects, when it fires, and what to do about it.
+application's own classes. There are **44 active rules across 3 categories**
+(`Package structure`, `Coding practices`, and `Spring stereotypes`), plus 6 reserved retired rule IDs. This page lists
+every rule that ships today, what it inspects, when it fires, and what to do about it.
 
 Each rule is a small class registered in
 [`ArchitectureRuleRegistry`](https://github.com/jdubois/boot-ui/blob/main/bootui-engine/src/main/java/io/github/jdubois/bootui/engine/architecture/ArchitectureRuleRegistry.java)
@@ -81,9 +81,10 @@ set.
 
 ## Generated application code
 
-The coding-practice rules **ARCH-CODE-001** through **ARCH-CODE-020**, and the existing generated-client exemption in
-**ARCH-SPRING-025**, exclude classes BootUI can positively identify as generated. OpenAPI Generator's `ApiUtil` helpers
-do not contribute generic-exception findings while a handwritten generic throw still does.
+The coding-practice rules **ARCH-CODE-001** through **ARCH-CODE-020**, and the
+existing generated-client exemption in **ARCH-SPRING-025**, exclude classes BootUI can positively identify as generated.
+OpenAPI Generator's `ApiUtil` helpers do not contribute generic-exception findings while a handwritten generic throw
+still does.
 
 This is a class-level exemption. It is not a rule dismissal, and it does not exclude every class named `ApiUtil` or
 every `api` package. Package-cycle, module-boundary, and other Spring or CDI checks keep the full class graph, including

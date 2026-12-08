@@ -1,11 +1,12 @@
 # Security checks
 
 The Security panel runs a fixed, on-demand ruleset against the host application's Spring Security configuration:
-**52 servlet rules** and **39 reactive rules**, plus the shared `SEC-STATIC-001` static-analysis declaration check and
-`SEC-WS-001` WebSocket origin review. It inspects recognized, already-created filter chains and supported metadata. It does not
-execute application authorization managers, custom matchers, decoders, credential providers or CORS/header callbacks
-to infer security decisions, initialize lazy application beans, intercept live traffic, or modify security
-configuration. Credentials, keys and session identifiers never belong in findings.
+**52 servlet rules** and **39 reactive rules**, plus the shared `SEC-STATIC-001`
+static-analysis declaration check and the `SEC-WS-001` WebSocket origin review. It inspects recognized,
+already-created filter chains and supported metadata. It does not execute application authorization managers, custom
+matchers, decoders, credential providers or CORS/header callbacks to infer security decisions, initialize lazy
+application beans, intercept live traffic, or modify security configuration. Credentials, keys and session identifiers
+never belong in findings.
 
 The checks are heuristic review prompts. They highlight common Spring Security hardening gaps, but the right remediation
 still depends on the application's threat model and deployment topology.
@@ -749,9 +750,14 @@ map is verified; opaque backing maps remain barriers. Random-value sources block
 are never sampled. Unsupported individual values block their own keys rather than unrelated configuration; unknown
 source inventories still make affected checks incomplete.
 
-The current 39-rule catalog removes two duplicate authorization-filter absence checks, adds structurally
-supported chain-ordering and `authorizeExchange` shadowing advisories (`SEC-RXF-AUTHZ-004`, `SEC-RXF-AUTHZ-006`), adds OAuth2 client provider endpoint transport (`SEC-RXF-OAUTH2-005`, including `issuer-uri`), adds forwarded-header proxy-trust review (`SEC-RXF-PROXY-001`), and provides WebFlux parity for password encoders, Boot default accounts, reactive method security, JWT audiences, and reactive session cookies (`SEC-RXF-AUTH-001..005`, `SEC-RXF-HEAD-007`, `SEC-RXF-METHOD-001`, `SEC-RXF-OAUTH2-006`, `SEC-RXF-SESSION-002..004`). Previously retired `SEC-RXF-OAUTH2-001` (unrelated validator-bean inference) and
-`SEC-RXF-CONFIG-001` (unsupported `spring.security.debug` property) remain reserved; neither is revived.
+The current 39-rule catalog removes two duplicate authorization-filter absence checks, adds structurally supported
+chain-ordering and `authorizeExchange` shadowing advisories (`SEC-RXF-AUTHZ-004`, `SEC-RXF-AUTHZ-006`), adds OAuth2
+client provider endpoint transport (`SEC-RXF-OAUTH2-005`, including `issuer-uri`), adds forwarded-header proxy-trust
+review (`SEC-RXF-PROXY-001`), and provides WebFlux parity for password encoders, Boot default accounts, reactive method
+security, JWT audiences, and reactive session cookies (`SEC-RXF-AUTH-001..005`, `SEC-RXF-HEAD-007`,
+`SEC-RXF-METHOD-001`, `SEC-RXF-OAUTH2-006`, `SEC-RXF-SESSION-002..004`). Previously retired `SEC-RXF-OAUTH2-001`
+(unrelated validator-bean inference) and `SEC-RXF-CONFIG-001` (unsupported `spring.security.debug` property) remain
+reserved; neither is revived.
 The advisor distinguishes actual reactive form, one-time-token and OAuth2/OIDC login from OAuth client grant machinery, Basic credentials
 from header-only bearer credentials, and observed framework defaults from custom/unknown behavior.
 

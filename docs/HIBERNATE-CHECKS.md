@@ -30,8 +30,8 @@ entity is still scanned); Envers' generated `*_AUD` entities are map-based and n
 mapped only in `.hbm.xml` is discovered, but its XML mapping is not read, so rules that look for missing annotations
 may report columns the XML configures.
 
-The active catalog contains 80 rules. Twelve retired identifiers stay documented below so old links and persisted
-dismissals keep their meaning. Retired identifiers are never reused.
+The active catalog contains 80 rules. Twelve retired identifiers stay documented below so old
+links and persisted dismissals keep their meaning. Retired identifiers are never reused.
 
 ### Evidence and incomplete scans
 
@@ -172,7 +172,8 @@ Dismissing a rule removes all of its findings from the score.
   entity graphs, or DTO queries, and verify the actual query plan.
 - **Ownership**: eager collections belong to HIB-FETCH-010 at HIGH, not to this rule. An unreadable fetch declaration
   (including an XML-only mapping) is incomplete evidence, not a confirmed lazy mapping or a complete pass.
-- **Persistence 4**: `FetchType.DEFAULT` is resolved from that persistence unit's observed bootstrap defaults, not
+- **Persistence 4**: On Persistence 4 runtimes such as the
+  Quarkus 4 adapter, `FetchType.DEFAULT` is resolved from that persistence unit's observed bootstrap defaults, not
   assumed to mean `EAGER`. Quarkus 4 records the completed Hibernate mapping default without opening a session or
   executing SQL. Missing defaults leave this check incomplete while preserving explicit `EAGER` findings.
   A graph-free `@jakarta.persistence.Fetch(type = ...)` overrides the association's fetch declaration, including
@@ -200,8 +201,9 @@ XML configuration alone is not a CI failure. See the [CI policy reference](ci/re
   graphs, or DTO queries. Bound loading to the use case; do not directly page collection fetch joins.
 - **Evidence**: collection ownership uses relationship metadata, including map-valued element collections, not a Java
   return-type guess. Unreadable fetch declarations remain incomplete; known findings and their counts are retained.
-  On Hibernate 8, graph-free Jakarta `@Fetch` overrides are included, and collection `FetchType.DEFAULT` resolves to
-  `LAZY`, independently of the unit's to-one default.
+  On Hibernate 8 (for example the Quarkus 4 adapter), graph-free Jakarta `@Fetch`
+  overrides are included, and collection `FetchType.DEFAULT` resolves to `LAZY`, independently of the unit's to-one
+  default.
 
 ### HIB-FETCH-003 - Collection fetch joins should not be paged directly
 

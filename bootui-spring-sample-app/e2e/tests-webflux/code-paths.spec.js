@@ -96,6 +96,206 @@ test.describe('Code Paths view on Spring WebFlux', () => {
     expect(forAgents.shapesHiddenReason).toContain('never to MCP or the CLI')
     expect(forAgents.hits.every((hit) => hit.arguments.length === 0 && hit.returned === null)).toBe(true)
   })
+
+  test('scrolls a deep-linked route into view below the sticky topbar when opened from Live Activity', async ({
+    page,
+    request,
+    baseURL
+  }) => {
+    const handlerMethod =
+      'io.github.jdubois.bootui.sample.webflux.GreetingController#greet(Ljava/lang/String;)Lreactor/core/publisher/Mono;'
+    expect((await request.get(`${baseURL}/api/greetings/deep-link`)).ok()).toBeTruthy()
+
+    await page.route('**/api/panels', async (intercept) => {
+      const response = await intercept.fetch()
+      const manifest = await response.json()
+      const panel = manifest.panels.find((item) => item.id === 'code-paths')
+      if (panel) {
+        panel.enabled = true
+        panel.available = true
+        panel.unavailableReason = null
+      }
+      await intercept.fulfill({response, json: manifest})
+    })
+
+    await page.route('**/api/code-paths**', async (intercept) => {
+      const url = new URL(intercept.request().url())
+      if (url.pathname.endsWith('/api/code-paths/route')) {
+        await intercept.fulfill({
+          json: {
+            available: true,
+            unavailableReason: null,
+            route: ROUTE,
+            found: true,
+            assemblyOnly: true,
+            warmRequests: 6,
+            firstRequestMillis: 12.0,
+            firstRequestId: '0000000000000001',
+            ownMillis: 1.5,
+            handlerMillis: null,
+            shareOf: 'request',
+            depth: 33,
+            nodes: [
+              {
+                id: 0,
+                parent: null,
+                depth: 0,
+                kind: 'REQUEST',
+                method: null,
+                className: null,
+                methodName: null,
+                phase: null,
+                async: false,
+                requests: 6,
+                callsPerRequest: 1,
+                totalMillis: 1.5,
+                selfMillis: 0.2,
+                share: null,
+                p50Millis: 1.4,
+                p95Millis: 1.9,
+                children: 1
+              },
+              {
+                id: 1,
+                parent: 0,
+                depth: 1,
+                kind: 'METHOD',
+                method: handlerMethod,
+                className: 'io.github.jdubois.bootui.sample.webflux.GreetingController',
+                methodName: 'greet',
+                phase: null,
+                async: false,
+                requests: 6,
+                callsPerRequest: 1,
+                totalMillis: 1.3,
+                selfMillis: 1.3,
+                share: 86.7,
+                p50Millis: 1.3,
+                p95Millis: 1.7,
+                children: 0
+              }
+            ],
+            methods: [{method: handlerMethod, callers: ['REQUEST'], routes: [ROUTE]}],
+            exemplarRequestIds: [],
+            page: {total: 2, matched: 2, offset: 0, limit: 500, returned: 2, hasMore: false},
+            limitations: []
+          }
+        })
+        return
+      }
+      if (url.pathname.includes('/api/code-paths/requests/')) {
+        await intercept.fulfill({
+          json: {
+            available: true,
+            unavailableReason: null,
+            found: true,
+            route: ROUTE,
+            assemblyOnly: true,
+            topMethods: [
+              {
+                method: handlerMethod,
+                className: 'io.github.jdubois.bootui.sample.webflux.GreetingController',
+                methodName: 'greet',
+                selfMillis: 1.3,
+                share: 86.7
+              }
+            ]
+          }
+        })
+        return
+      }
+      const precedingRoutes = Array.from({length: 30}, (_, index) => ({
+        route: `GET /api/synthetic/route-${String(index + 1).padStart(2, '0')}`,
+        warmRequests: 5,
+        firstRequestMillis: 120 - index,
+        p50Millis: 100 - index * 2,
+        p95Millis: 110 - index * 2,
+        meanMillis: 100 - index * 2,
+        asyncMillis: 0,
+        assemblyOnly: true,
+        nodes: 2,
+        topMethods: []
+      }))
+      await intercept.fulfill({
+        json: {
+          available: true,
+          unavailableReason: null,
+          status: {
+            generation: 1,
+            fragments: 60,
+            staleFragments: 0,
+            malformedFragments: 0,
+            settledTrees: 60,
+            routedTrees: 60,
+            unroutedTrees: 0,
+            routes: 31,
+            routeNodes: 62,
+            routeNodeBudget: 100000,
+            foldedCalls: 0
+          },
+          routes: [
+            ...precedingRoutes,
+            {
+              route: ROUTE,
+              warmRequests: 6,
+              firstRequestMillis: 12.0,
+              p50Millis: 1.4,
+              p95Millis: 1.9,
+              meanMillis: 1.5,
+              asyncMillis: 0,
+              assemblyOnly: true,
+              nodes: 2,
+              topMethods: [
+                {
+                  method: handlerMethod,
+                  className: 'io.github.jdubois.bootui.sample.webflux.GreetingController',
+                  methodName: 'greet',
+                  selfMillis: 1.3,
+                  share: 86.7
+                }
+              ]
+            }
+          ],
+          excludedMethods: [],
+          limitations: []
+        }
+      })
+    })
+
+    await page.goto('/bootui/#/activity')
+    const greetingRow = page.locator('.activity-table tbody tr', {hasText: '/api/greetings/deep-link'}).first()
+    await expect(greetingRow).toBeVisible({timeout: 15_000})
+    await greetingRow.getByRole('button', {name: /Profile/}).click()
+
+    const link = page.locator('.activity-drawer').getByRole('link', {name: `Open ${ROUTE} in Code Paths`})
+    await expect(link).toBeVisible()
+    await link.click()
+
+    await expect(page).toHaveURL(/#\/code-paths\?route=GET\+\/api\/greetings\/(\{name\}|%7Bname%7D)$/)
+    await expect(page.locator('#code-paths-tree-heading')).toHaveText(ROUTE)
+    const openRow = page.locator('.code-paths-route-row.open')
+    await expect(openRow).toBeInViewport()
+    await expect(page.locator('.code-paths-route-detail')).toBeInViewport()
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          if (document.querySelector('.page-slide-enter-active')) return null
+          const workspace = document.querySelector('.bootui-workspace')
+          const topbar = document.querySelector('.topbar')
+          const row = document.querySelector('.code-paths-route-row.open')
+          if (!workspace || !topbar || !row) return null
+          const topbarBottom = topbar.getBoundingClientRect().bottom
+          const rowTop = row.getBoundingClientRect().top
+          return {
+            scrolled: workspace.scrollTop > 500,
+            clearsTopbar: rowTop >= topbarBottom,
+            nearTop: rowTop < topbarBottom + 80
+          }
+        })
+      )
+      .toEqual({scrolled: true, clearsTopbar: true, nearTop: true})
+  })
 })
 
 /** Calls one BootUI MCP tool from the page, with the MCP server enabled for the call and restored after it. */

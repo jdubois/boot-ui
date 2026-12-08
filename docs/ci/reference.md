@@ -42,7 +42,7 @@ Overall **PASS** means the configured policy passed, not that every advisor pass
 diagnostic tools were absent from the catalog. `EVIDENCE_UNEVALUABLE` means tools returned a report, but usable,
 complete evidence was not established. These implementation paths can differ for unconfigured integrations.
 
-::: details Clearer advisor failure explanations (unreleased)
+::: details Advisor failure explanations
 
 The human summary explains these paths and reports bounded coverage diagnostics: evidence flags, reported check/subject
 counts, and the number of coverage limitations. Counts are explicitly unvalidated observations, not assessed findings.
@@ -106,7 +106,7 @@ release tag. GitHub Actions does not verify the tag's signature when executing a
 | --- | --- |
 | `phase` | Every phase; defaults to `run` |
 | `bootui-version` | Every phase; defaults to `auto`, resolving exactly one stable BootUI dependency version from Maven or Gradle; advanced phases may still pin it explicitly |
-| `cli-jar` (unreleased) | Every phase; repeat on each Action invocation when using a trusted local CLI jar for source-build testing. Relative to the workspace or absolute; skips release download and signature verification and cannot be combined with an explicit `bootui-version` |
+| `cli-jar` | Every phase; repeat on each Action invocation when using a trusted local CLI jar for source-build testing. Relative to the workspace or absolute; skips release download and signature verification and cannot be combined with an explicit `bootui-version`. Available since BootUI 2.5.0 |
 | `test-command` | `run`; defaults to `none`; set it to a finite workload, or to `auto` for Maven `verify`/Gradle `check`; an explicit workload must exercise the running application |
 | `app-command` | `run`; defaults to `auto`, selecting the conventional Spring Boot or Quarkus development command; `none` uses an externally managed app |
 | `startup-timeout` | `run`; defaults to 120 seconds and is bounded to 1–600 |
@@ -146,8 +146,38 @@ Cancellation or a hard runner timeout can still prevent collection and upload.
 
 ## Maven and Gradle profiles
 
-**For BootUI 2.4.0**, `app-command: auto` activates Maven profile `bootui-ci` when the POM declares BootUI.
-It does not activate a profile merely because it is called `dev`. If your BootUI dependency is inside `dev`, use:
+`app-command: auto` activates Maven profile `bootui-ci` when the POM declares BootUI. It also activates one
+unambiguous root-POM profile containing the Spring starter or Quarkus extension, such as a `dev` profile. A profile
+is not selected merely because of its name. Namespace-aware inspection includes selected-profile properties and
+dependency management, but dependency management alone, test/plugin dependencies, and comments do not establish
+runtime availability. A direct optional dependency still counts.
+
+Existing Maven profile options and activation rules retain the original launch command with a notice; custom parent,
+settings, or multi-module models should use an explicit `app-command`. Multiple unconfigured candidate profiles fail
+with explicit-command guidance. Inferred development profiles apply only to startup: `test-command: auto` retains
+plain `verify`, or `-Pbootui-ci verify` for the established CI convention. Use an explicit workload for other flags.
+Gradle behavior is unchanged: for a Gradle build using the documented `dev` project property, use
+`app-command: ./gradlew --no-daemon bootRun -Pdev` (or `quarkusDev`).
+
+When automatic selection is not possible, pass the command explicitly, for example
+`app-command: ./mvnw -B -Pdev spring-boot:run` (`quarkus:dev` for Quarkus).
+A dedicated Maven `bootui-ci` profile containing the dependency is the predictable CI alternative; it does not replace
+your local development profile. Maven `-Pdev` selects build dependencies, not Spring's runtime profile.
+The Action enables BootUI and its CLI endpoint through environment settings, but cannot load an absent dependency.
+
+Composite substeps have readable operation names such as **Start application** and **Assess application**.
+Expanded raw logs still show the underlying scripts. Readiness failures show process/HTTP status without publishing
+response bodies or application logs.
+
+If startup times out, run the exact command locally and check `http://127.0.0.1:8080/bootui/api/cli` (adjust the port/path).
+Check dependency inclusion and the API path before increasing the timeout. A live process or a 404 alone does not
+establish that BootUI is configured. Raw application logs are intentionally not uploaded.
+
+::: details Profiles with the BootUI 2.4.0 Action
+
+Automatic profile selection, `cli-jar`, and the named Action steps arrived in BootUI 2.5.0. The `v2.4.0` Action
+activates only Maven profile `bootui-ci`, and its version discovery cannot resolve a version property declared inside
+another profile. If you still use it and your BootUI dependency is inside `dev`, pass both explicitly:
 
 ```yaml
 - name: BootUI diagnostics
@@ -157,35 +187,8 @@ It does not activate a profile merely because it is called `dev`. If your BootUI
     app-command: ./mvnw -B -Pdev spring-boot:run
 ```
 
-Keep the application's BootUI dependency and CLI version aligned. The explicit `bootui-version` also handles a version
-property declared inside `dev`, which 2.4.0's version discovery cannot resolve. For Quarkus, replace `spring-boot:run`
-with `quarkus:dev`. For a Gradle build using the documented `dev` project property, use
-`app-command: ./gradlew --no-daemon bootRun -Pdev` (or `quarkusDev`).
-
-A dedicated Maven `bootui-ci` profile containing the dependency is the predictable CI alternative; it does not replace
-your local development profile. Maven `-Pdev` selects build dependencies, not Spring's runtime profile.
-The Action enables BootUI and its CLI endpoint through environment settings, but cannot load an absent dependency.
-
-If startup times out, run the exact command locally and check `http://127.0.0.1:8080/bootui/api/cli` (adjust the port/path).
-Check dependency inclusion and the API path before increasing the timeout. A live process or a 404 alone does not
-establish that BootUI is configured. Raw application logs are intentionally not uploaded.
-
-::: details Automatic profile selection and named Action steps (unreleased)
-
-The next Action release preserves the `bootui-ci` convention and additionally activates one unambiguous root-POM
-profile containing the Spring starter or Quarkus extension. Namespace-aware inspection includes selected-profile
-properties and dependency management, but dependency management alone, test/plugin dependencies, and comments do not
-establish runtime availability. A direct optional dependency still counts.
-
-Existing Maven profile options and activation rules retain the original launch command with a notice; custom parent,
-settings, or multi-module models should use an explicit `app-command`. Multiple unconfigured candidate profiles fail
-with explicit-command guidance. Inferred development profiles apply only to startup: `test-command: auto` retains
-plain `verify`, or `-Pbootui-ci verify` for the established CI convention. Use an explicit workload for other flags.
-Gradle behavior is unchanged.
-
-Composite substeps have readable operation names such as **Start application** and **Assess application**.
-Expanded raw logs still show the underlying scripts. Readiness failures show process/HTTP status without publishing
-response bodies or application logs. These improvements do not change the published `v2.4.0` Action.
+Keep the application's BootUI dependency and CLI version aligned. Upgrading to BootUI 2.5.0 or later removes the need
+for this workaround.
 
 :::
 

@@ -306,9 +306,7 @@ the panel when no projects directory is found. Data is read-only: BootUI never m
 
 ![BootUI GitHub panel](../images/bootui-github.webp)
 
-_Source preview with illustrative sample data._
-
-The Connect/Stop behavior below is an **unreleased source preview**; see [setup](../SETUP.md#open-the-console).
+_Illustrative sample data._
 
 Summarizes the current project's GitHub state, read from the local `origin` remote. Opening the panel reads only
 `GET /bootui/api/github`, which never contacts GitHub. **Connect** explicitly starts an external refresh and permits

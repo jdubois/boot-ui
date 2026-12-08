@@ -10,8 +10,6 @@ safety.
 
 ### Find and share a rule
 
-This workflow is an **unreleased source preview**; see [setup](../SETUP.md#open-the-console).
-
 Architecture, REST API, Spring (Quarkus on Quarkus), Hibernate, Database, Memory, and Security use compact rule rows.
 Search rule metadata and cached sample text, or filter by severity. Match counts distinguish rules from violations:
 search never reads unloaded detail pages. Open a row for its explanation, recommendation, cached samples, and existing
@@ -335,7 +333,7 @@ See [Architecture checks](../ARCHITECTURE-CHECKS.md), [REST API checks](../REST-
 
 ![BootUI Architecture panel](../images/bootui-architecture.webp)
 
-_Source preview with illustrative sample data._
+_Illustrative sample data._
 
 The Architecture panel runs a curated, zero-config [ArchUnit](https://www.archunit.org/) ruleset against the host
 application's own compiled classes. It evaluates package cycles, general coding practices, and Spring stereotype and
@@ -666,7 +664,7 @@ precedence. Quarkus 4 removes that key and `quarkus.hibernate-orm.log.bind-param
 an effective fallback. Quarkus/Jakarta `create` is create-only, while Hibernate `hbm2ddl.auto=create` is destructive;
 the advisor preserves that difference.
 
-The Quarkus 4 source adapter uses the actual ORM 8 / Persistence 4 candidate metadata. Unit-specific to-one defaults
+The Quarkus 4 adapter uses the actual ORM 8 / Persistence 4 candidate metadata. Unit-specific to-one defaults
 and direct/repeated Jakarta fetch overrides are resolved only with verified metadata; missing defaults leave incomplete
 evidence. HIB-MAP-027's old `@GenericGenerator` deprecation advice is not applicable on ORM 8, not a conclusive pass.
 See [Quarkus support](../QUARKUS-SUPPORT.md#quarkus-4) for release and execution boundaries.
@@ -759,7 +757,9 @@ plain-HTTP OIDC endpoints and current TLS-registry findings remain assessed. Qua
 
 ![BootUI Dependencies panel](../images/bootui-vulnerabilities.webp)
 
-The Dependencies advisor shows the locally discovered dependency inventory and explicit [OSV.dev](https://osv.dev/)
+The Dependencies advisor (`/#/dependencies`; the former `/#/vulnerabilities` route redirects here, and its REST
+endpoint, MCP tools, and `bootui.vulnerabilities.*` settings keep their names) shows the locally discovered dependency
+inventory and explicit [OSV.dev](https://osv.dev/)
 lookup results, to identify known-vulnerable dependencies in the running project. Findings are ordered by severity
 (dismissed findings sink to the bottom), then alphabetically. OSV is contacted only on the user-initiated scan.
 `bootui.vulnerabilities.osv-enabled=false` disables scanning and `bootui.vulnerabilities.epss-enabled=false` disables

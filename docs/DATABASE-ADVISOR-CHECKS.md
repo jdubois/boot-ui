@@ -1,7 +1,7 @@
 # Database checks
 
-The Database advisor runs **59 fixed, on-demand checks** over the physical schema reported by the application's
-JDBC datasources, supplemented by vendor catalogs, available JPA declarations, already-retained SQL Trace
+The Database advisor runs **59 fixed, on-demand checks** over the physical schema reported by the
+application's JDBC datasources, supplemented by vendor catalogs, available JPA declarations, already-retained SQL Trace
 observations, the JDBC driver settings configured in the URL and the connection pool, the connection pool compared with
 the server's limits, and a few of the database server's own settings. It never executes DDL, advances a sequence, queries application rows or starts work on page load.
 
@@ -100,7 +100,7 @@ datasource the scan could not fully read. The same identity is what a
 | -------- | ------- |
 | **HIGH** | A concrete integrity or availability concern, such as an explicitly invalid index, a generator frontier near its effective bound, or missing declared uniqueness. |
 | **MEDIUM** | A structural discrepancy that needs contextual review. |
-| **LOW** | A limited-evidence or lower-impact review prompt, such as exact index-definition overlap, observed SQL text variation, or an end-of-life server release. |
+| **LOW** | A limited-evidence or lower-impact review prompt, such as exact index-definition overlap, observed SQL text variation, or an end-of-life server release (DB-SERVER-009). |
 | **INFO** | An informational production-hardening prompt where applicability depends on framework extensions or workflow (such as Quarkus `jdbc.transaction-requirement`). |
 
 Severity does not predict that the application is broken.
@@ -878,6 +878,8 @@ database then block for minutes or indefinitely instead of failing fast. Stock H
 See [HikariCP configuration](https://github.com/brettwooldridge/HikariCP#gear-configuration-knobs-baby).
 
 ### DB-POOL-006 - Connection pool or connection validation is disabled
+
+Replaces the retired Quarkus advisor check [`QA-DB-002`](QUARKUS-ADVISOR-CHECKS.md#qa-db-002-agroal-connection-pooling-or-background-validation-is-disabled) and adds HikariCP validation settings.
 
 **MEDIUM.** Keyed per datasource as `ds=<datasource>|pool=validation`. Migrated and generalized from the former Quarkus
 advisor check `QA-DB-002`. Fires on Agroal when `quarkus.datasource.jdbc.pooling-enabled=false` (`AGROAL_POOLLESS`,

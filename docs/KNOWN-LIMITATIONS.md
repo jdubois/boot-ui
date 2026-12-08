@@ -25,8 +25,9 @@ Items marked **deferred** are not implemented in the current code. They are not 
 - **One SQL store supplies one global ordering.** Instances sharing a namespace/application use a transactional
   `globalSequence`. Their Live Activity feed does not broadcast SSE across processes, so readers that need other
   writers' newest rows poll the head and use cursors/origins to page and deduplicate.
-- **Cross-namespace reads are disabled by default.** The server requires an explicit property opt-in. Offline CLI
-  archive reads require `--allow-cross-namespace`; they still never create or modify schema and never reveal raw
+- **Cross-namespace reads are disabled by default.** The server refuses them unless
+  `bootui.activity.persistence.reader-archive-cross-namespace=true`. Archive reads go through the running
+  application; the CLI has no offline archive commands. Reads still never create or modify schema and never reveal raw
   values withheld at write time.
 - **Only SQL is supported today.** ClickHouse is the preferred fully open-source future columnar/non-RDBMS candidate.
   Kafka, OpenSearch, and graph databases are not alternatives in the delivered feature: Kafka is a transport, the
@@ -61,8 +62,9 @@ Items marked **deferred** are not implemented in the current code. They are not 
   Insights names this first among its limitations whenever Kafka Streams is on the classpath, as it does R2DBC.
 - **Non-JDBC data stores are not recorded** on any stack: Redis, MongoDB, and similar commands do not enter the journal,
   so `repeated-selects` and the runtime model do not cover them.
-- **Many narrower observations are deferred** until after 2.0, such as retry amplification, cache effectiveness, pool
-  pressure by route, and virtual-thread pinning.
+- **Many narrower observations are deferred**, such as retry amplification, cache effectiveness, and pool pressure by
+  route. Virtual-thread pinning has no Runtime Insights observation kind; the opt-in
+  [JFR profile](features/runtime-insights.md#jfr-profile) reports pinning counts, durations, and frames per route.
 
 ## Spring WebFlux
 
@@ -70,7 +72,7 @@ See [WebFlux design notes](WEBFLUX-SUPPORT.md) for the panel-by-panel detail.
 
 - **R2DBC statements are not recorded.** Only JDBC statements are, so on an R2DBC application SQL Trace stays empty, the
   Runtime Insights checks that read SQL, such as `repeated-selects`, `connections-per-request`, and `safe-method-dml`,
-  report `UNAVAILABLE`, and no SQL time appears in `route-time-breakdown`. R2DBC capture is deferred until after 2.0.
+  report `UNAVAILABLE`, and no SQL time appears in `route-time-breakdown`. R2DBC capture is deferred.
 - **`readonly-candidate-transaction` judges a transaction by its thread's work, within the retained window.** Hibernate
   work belongs to a transaction by what its begin thread did until it completed, since a session starts before the
   transaction and ends after it. A JTA or reactive transaction is not judged. A write that SQL Trace does not record,
@@ -102,7 +104,7 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
   `bootui.native-console.enabled=true` and started with a runtime `ON`/`local` opt-in. That
   [local native console](QUARKUS-SUPPORT.md#local-native-console) serves only the panels whose native contracts
   executed; the rest report unavailable, and JVM results are not native evidence.
-- **Dev UI coexistence is bounded JVM evidence.** All four clean 4.0.1 telemetry/BootUI Chromium cells passed without
+- **Dev UI coexistence is bounded JVM evidence.** On Quarkus 4, all four clean 4.0.1 telemetry/BootUI Chromium cells passed without
   CSP bypass or server-policy changes. Upstream Dev UI still fetched its Inter font from Google Fonts; the result does
   not establish zero external browser traffic, Dev MCP bridging, native behavior, or compatibility with every host CSP.
 - **55 of the 65 panels ship.** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
@@ -147,10 +149,10 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
 
 ## The BootUI Java agent
 
-The agent is optional: without it, every 2.0 feature that does not name it works. With it, BootUI records what the
+The agent is optional: without it, every feature that does not name it works. With it, BootUI records what the
 application's own code did. See [Java Agent](features/java-agent.md).
 
-**Ships in 2.0** (delivered on the `v2` branch):
+**Delivered** (since BootUI 2.0):
 
 - the published `bootui-agent` jar, its claim lifecycle across DevTools restarts and Quarkus live reloads, and the
   **Java Agent** panel;

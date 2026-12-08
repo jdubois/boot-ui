@@ -15,9 +15,6 @@ BootUI targets **Spring Boot 4.0+ within the 4.x line** with Spring Framework 7,
 the 3.x line**. The build baseline and older LTS coverage are recorded in [Repository and documentation](REPOSITORY.md).
 Supported patches do not need to equal BootUI's build patch.
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 | Quarkus generation | Runtime / deployment artifacts | Java minimum | Declared core range | Build baseline |
 | --- | --- | --- | --- | --- |
@@ -50,7 +47,7 @@ generating their bean definitions; native startup does not repeat arbitrary libr
 This is not certification of every transitive library version. BootUI does not automatically disable itself, rewrite
 dependencies, or impose exact CLI/server version equality. Some invalid dependency graphs fail in the framework or
 resolver before BootUI's diagnostic can run. Java versions below 17 can likewise be rejected by the JVM before any
-BootUI code executes; Quarkus 4's Java 21 minimum is likewise enforced before adapter code can run.
+BootUI code executes, and the Quarkus 4 adapter's Java 21 minimum is likewise enforced before adapter code can run.
 
 Bytecode advisors validate application class-file headers only during an explicit scan. Unsupported or unreadable
 headers yield an error/incomplete result rather than a clean assessment of a silently imported subset. Header
@@ -139,6 +136,7 @@ or execution id, without requiring tracing, and then through an unambiguous Open
 Serving-thread and time-window request-profile joins are deliberately unavailable there.
 
 The released Quarkus 3 JVM adapter includes the Java Agent panel, advisor and scoring surface, and MCP server.
+
 The additive Quarkus 4 JVM adapter follows that capability contract. Its opt-in
 [local native console](QUARKUS-SUPPORT.md#local-native-console) serves only panels with executed native contracts;
 the rest report unavailable there.

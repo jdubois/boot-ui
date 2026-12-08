@@ -332,6 +332,8 @@ comes from, the words a `query` understands, one example, and the `default` a ca
 compacted tool's short page, otherwise `bootui.mcp.max-results`). The hints help an agent host decide when to ask the
 user; BootUI's own panel and read-only gates still apply.
 
+The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
+
 - **Advisor scans (actions):** `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
   `memory_scan`, `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and
   `vulnerabilities_scan` (the Dependencies advisor's explicit vulnerability lookup). Each runs the same scan as the
@@ -349,16 +351,17 @@ user; BootUI's own panel and read-only gates still apply.
   `security_scan` also checks local project configuration for declared SpotBugs/FindSecBugs, Semgrep, SonarQube, and
   CodeQL setup. It never runs those tools; a local-analyzer-only result does not assess runtime security. The check runs only
   on explicit scans and stays silent when no build file exists.
-  The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket origin wildcard once per endpoint,
-  even without Spring Security or a build file. MVC supports native handler/STOMP/SockJS declarations; WebFlux and
-  Quarkus currently expose endpoint presence but not origin policy. Unknown policy limits coverage without an inferred
-  pass or finding. No handshake is attempted; HTTP CORS is not handshake policy evidence. Review cookie-authenticated
-  sockets for cross-site hijacking risk, without treating intentional public/token-authenticated sockets as vulnerabilities.
+  The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket
+  origin wildcard once per endpoint, even without Spring Security or a build file. MVC supports native
+  handler/STOMP/SockJS declarations; WebFlux and Quarkus currently expose endpoint presence but not origin policy.
+  Unknown policy limits coverage without an inferred pass or finding. No handshake is attempted; HTTP CORS is not
+  handshake policy evidence. Review cookie-authenticated sockets for cross-site hijacking risk, without treating
+  intentional public/token-authenticated sockets as vulnerabilities.
   `security_scan` also evaluates passive OWASP agentic/MCP checks (`SEC-AI-001..004`) when AI/MCP surfaces are present
-  and passive OWASP Top 10:2025 configuration checks (`PT-*`, plus any wire findings already retained from `pentest_scan`).
+  and passive OWASP Top 10:2025 configuration and wire checks (`PT-*`).
   Use `get_pentest_surface` (`bootui pentest surface`) for a read-only attack-surface map correlating routes, auth
   posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic. When active local probing is
-  explicitly armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`, `pentest_probe`,
+  armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`, `pentest_probe`,
   `get_pentest_findings`, `pentest_retest`, `pentest_abort`, and `generate_pentest_test` verify multi-persona
   authorization boundaries and canary sink reachability on `127.0.0.1` and emit framework-native JUnit 5 regression
   tests (guided end-to-end by the `security-pentest` playbook in `get_agent_playbook`).
@@ -366,28 +369,31 @@ user; BootUI's own panel and read-only gates still apply.
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
   completed report without starting another scan. The Dependencies advisor's cached report remains
-  `get_vulnerabilities_report`. The REST API report includes the bounded `exposure` inventory from
-  the last `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are
-  build-time declarations rather than a complete live inventory. With the BootUI agent, the vulnerabilities report's `runtimeReach`
-  says whether each dependency's classes, or a class its advisory names, loaded in this JVM; it is read when answered,
-  never changes a severity, and `NOT_LOADED` means not loaded yet, not unreachable
-  ([Runtime reach](features/advisors.md#runtime-reach)).
-  Each advisory's `triage` exposes the developer's decision, VEX state, and optional justification, as stored
-  in the project's CycloneDX VEX file. Accepted risk is distinct from a fix, confirmed remains counted, and a legacy dismissal has no inferred VEX
+  `get_vulnerabilities_report`.
+  The REST API report includes the bounded `exposure` inventory from the last
+  `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are build-time
+  declarations rather than a complete live inventory.
+  With the BootUI agent, the vulnerabilities report's `runtimeReach` says whether each dependency's classes, or a class
+  its advisory names, loaded in this JVM; it is read when answered, never changes a severity, and `NOT_LOADED` means not
+  loaded yet, not unreachable ([Runtime reach](features/advisors.md#runtime-reach)).
+  Each advisory's `triage`
+  exposes the developer's decision, VEX state, and optional justification, as stored in the project's CycloneDX VEX
+  file. Accepted risk is distinct from a fix, confirmed remains counted, and a legacy dismissal has no inferred VEX
   state. Triage changes are UI/REST actions, not MCP or CLI mutations
   ([Vulnerability triage](features/advisors.md#dismissing-a-vulnerability)).
-  Each dependency's `license` contains locally observed licence entries and an `incomplete` flag. The compact view
-  retains one entry, prioritizing query matches, with a value of at most 40 characters. Its source distinguishes embedded
-  evidence from a coordinate-matched POM alongside a runtime JAR; neither verifies the JAR's contents. It omits SPDX IDs
-  over 40 characters and marks truncation incomplete; query can match the value, SPDX ID, or category. Empty entries are
-  unknown, not a licence clearance. These categories never change vulnerability scoring.
+  Each dependency's `license` contains locally observed licence entries and an
+  `incomplete` flag. The compact view retains one entry, prioritizing query matches, with a value of at most 40
+  characters. Its source distinguishes embedded evidence from a coordinate-matched POM alongside a runtime JAR; neither
+  verifies the JAR's contents. It omits SPDX IDs over 40 characters and marks truncation incomplete; query can match the
+  value, SPDX ID, or category. Empty entries are unknown, not a licence clearance. These categories never change
+  vulnerability scoring.
   Dependency `assessment.unassessedAdvisoryIds` is a bounded preview of query-only candidates whose details were not
   fetched; `unassessedAdvisoryCount` includes preview omissions. These are not interpreted findings or severity/count
   evidence. Report queries match retained candidate IDs and prioritize candidate dependencies after parsed findings;
   compact scan summaries count their associations separately as `unassessedAdvisoryCandidates`.
-  Report pages keep at most two candidate IDs per dependency, query matches first, without changing its original
-  candidate count or the full REST report's up-to-100-ID preview. Exact dependency queries keep this ID bound; query
-  a retained candidate ID to bring it into the preview.
+  Report pages keep at most two candidate IDs per dependency, query
+  matches first, without changing its original candidate count or the full REST report's up-to-100-ID preview. Exact
+  dependency queries keep this ID bound; query a retained candidate ID to bring it into the preview.
   The existing `advisories` object adds whole-report `unassessedCandidates` (before filtering/paging) and page-row
   `candidateIdsListed`/`candidateIdsOmitted`; the totals describe candidates, not interpreted findings.
 - **Cached per-rule violations (reads):** `get_architecture_rule_violations`, `get_hibernate_rule_violations`,
@@ -1110,9 +1116,10 @@ advisory whole. The PostgreSQL and MySQL reports cap each section's rows and fla
 The MCP server inherits BootUI's full safety posture, so handing it to an agent stays safe by construction:
 
 - It is only ever live while BootUI itself is active. On Quarkus it is **absent from packaged JVM production builds**,
-  with no JVM activation override. Quarkus 3 native binaries also exclude it; Quarkus 4 native binaries serve it only
-  through the explicit [local native console](QUARKUS-SUPPORT.md#local-native-console) opt-in. On Spring the `prod` and `production` profiles disable BootUI, and only an explicit
-  `bootui.enabled=ON` overrides that.
+  with no JVM activation override. Quarkus 3 native binaries also exclude it. In the
+  Quarkus 4 adapter, native binaries serve it only through the explicit
+  [local native console](QUARKUS-SUPPORT.md#local-native-console) opt-in. On Spring the `prod` and `production`
+  profiles disable BootUI, and only an explicit `bootui.enabled=ON` overrides that.
 - Read tools require the backing panel to be enabled; all action tools are additionally refused when the panel is
   read-only or `bootui.read-only=true`, returning a clear tool error instead of running.
 - Values pass through the same secret masking and `bootui.expose-values` mode as the REST API, and paginated reads are

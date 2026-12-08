@@ -33,10 +33,13 @@ The [MySQL properties](#mysql) follow the same JDBC-backed cross-adapter configu
 restart requirements.
 
 **Activation.** Spring decides activation at runtime from `bootui.enabled` and the
-`enabled-profiles` / `disabled-profiles` lists (plus DevTools). Quarkus decides activation at
-**build time from the launch mode**: the console is wired in `dev` and `test` and is completely
-absent (prod-dark) in a production build. The three Spring activation keys therefore **have no effect
-on Quarkus**.
+`enabled-profiles` / `disabled-profiles` lists (plus DevTools). Quarkus wires the console at
+**build time from the launch mode**: it is included in `dev` and `test` and is absent from a
+packaged JVM production build. Quarkus 3 native executables also exclude BootUI.
+Quarkus 4 native executables can include it with `bootui.native-console.enabled=true` at build time;
+they still require `bootui.enabled=ON` and the `local` profile as literal runtime system properties
+or environment variables. `bootui.enabled-profiles` and `bootui.disabled-profiles` have no effect
+on Quarkus.
 
 **Host application namespace.** The host application itself is configured with its own framework's
 properties — `spring.*` on Spring, **`quarkus.*` on Quarkus**. BootUI does **not** read `spring.*`
@@ -48,7 +51,9 @@ equivalents).
 
 | Key(s)                                                                       | Scope                      | Notes                                                                                                                                      |
 | ---------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `bootui.enabled`, `bootui.enabled-profiles`, `bootui.disabled-profiles`      | Spring only                | Quarkus activates by build-time launch mode.                                                                                             |
+| `bootui.enabled`                                                            | Spring; Quarkus 4 native runtime | Spring runtime activation. Quarkus 4 native also requires literal `ON` from a runtime system property or environment variable; see [native console setup](setup/quarkus.md#quarkus-4-local-native-console). |
+| `bootui.enabled-profiles`, `bootui.disabled-profiles`                       | Spring only                | Quarkus activation does not use these profile lists.                                                                                     |
+| `bootui.native-console.enabled`                                             | Quarkus 4 native build only | Default `false`. Includes native-console wiring in the executable; it does not activate the console by itself. Requires runtime `bootui.enabled=ON` and the `local` profile. Packaged JVM builds ignore it. |
 | `bootui.force-web`, `bootui.startup.enabled`, `bootui.startup.capacity`      | Spring only                | Driven by Spring `EnvironmentPostProcessor`s with no Quarkus analogue.                                                                   |
 | `bootui.actuator.expose-defaults` | Spring only, default `true` | Contribute source-guarded raw Actuator exposure/health-detail defaults. `false` leaves these to the host without removing endpoint beans. |
 | `bootui.free-on-idle.enabled` / `.timeout`                                   | Spring only                | The idle-buffer-release optimization is Spring-only.                                                                                     |
@@ -872,6 +877,8 @@ The JMS panel is a dedicated view over the same bounded Spring JMS capture that 
 | `bootui.log-tail.max-bytes`      | `0`     | Approximate retained-byte budget for the in-memory log-tail ring buffer, bounding it alongside its fixed 500-line cap (oldest evicted first). `0` (the default) means unbounded. |
 
 ### Dependencies
+
+The Dependencies panel retains the `vulnerabilities` property prefix for compatibility.
 
 | Property                                  | Default | Description                                             |
 | ----------------------------------------- | ------- | ------------------------------------------------------- |

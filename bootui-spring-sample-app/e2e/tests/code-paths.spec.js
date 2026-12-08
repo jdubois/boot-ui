@@ -126,4 +126,203 @@ test.describe('Code Paths view', () => {
       beans.locator('tbody tr').filter({hasText: 'insightSeedController'}).filter({hasText: 'insightOrderService'})
     ).toHaveCount(0)
   })
+
+  test('scrolls a deep-linked route into view below the sticky topbar when opened from Live Activity', async ({
+    openView,
+    page
+  }) => {
+    const targetRoute = 'GET /api/sample/product-search'
+    const handlerMethod = 'io.github.jdubois.bootui.sample.catalog.SampleController#productSearch()Ljava/util/List;'
+    expect((await page.request.get('/api/sample/product-search')).ok()).toBeTruthy()
+
+    await page.route('**/api/panels', async (intercept) => {
+      const response = await intercept.fetch()
+      const manifest = await response.json()
+      const panel = manifest.panels.find((item) => item.id === 'code-paths')
+      if (panel) {
+        panel.enabled = true
+        panel.available = true
+        panel.unavailableReason = null
+      }
+      await intercept.fulfill({response, json: manifest})
+    })
+
+    await page.route('**/api/code-paths**', async (intercept) => {
+      const url = new URL(intercept.request().url())
+      if (url.pathname.endsWith('/api/code-paths/route')) {
+        await intercept.fulfill({
+          json: {
+            available: true,
+            unavailableReason: null,
+            route: targetRoute,
+            found: true,
+            assemblyOnly: false,
+            warmRequests: 6,
+            firstRequestMillis: 18.4,
+            firstRequestId: '0000000000000001',
+            ownMillis: 4.2,
+            handlerMillis: 4.0,
+            shareOf: 'handler',
+            depth: 33,
+            nodes: [
+              {
+                id: 0,
+                parent: null,
+                depth: 0,
+                kind: 'REQUEST',
+                method: null,
+                className: null,
+                methodName: null,
+                phase: null,
+                async: false,
+                requests: 6,
+                callsPerRequest: 1,
+                totalMillis: 4.2,
+                selfMillis: 0.2,
+                share: null,
+                p50Millis: 4.1,
+                p95Millis: 5.0,
+                children: 1
+              },
+              {
+                id: 1,
+                parent: 0,
+                depth: 1,
+                kind: 'METHOD',
+                method: handlerMethod,
+                className: 'io.github.jdubois.bootui.sample.catalog.SampleController',
+                methodName: 'productSearch',
+                phase: 'HANDLER',
+                async: false,
+                requests: 6,
+                callsPerRequest: 1,
+                totalMillis: 4.0,
+                selfMillis: 4.0,
+                share: 100,
+                p50Millis: 4.0,
+                p95Millis: 4.8,
+                children: 0
+              }
+            ],
+            methods: [{method: handlerMethod, callers: ['REQUEST'], routes: [targetRoute]}],
+            exemplarRequestIds: [],
+            page: {total: 2, matched: 2, offset: 0, limit: 500, returned: 2, hasMore: false},
+            limitations: []
+          }
+        })
+        return
+      }
+      if (url.pathname.includes('/api/code-paths/requests/')) {
+        await intercept.fulfill({
+          json: {
+            available: true,
+            unavailableReason: null,
+            found: true,
+            route: targetRoute,
+            assemblyOnly: false,
+            topMethods: [
+              {
+                method: handlerMethod,
+                className: 'io.github.jdubois.bootui.sample.catalog.SampleController',
+                methodName: 'productSearch',
+                selfMillis: 4.0,
+                share: 95.2
+              }
+            ]
+          }
+        })
+        return
+      }
+      const precedingRoutes = Array.from({length: 30}, (_, index) => ({
+        route: `GET /api/synthetic/route-${String(index + 1).padStart(2, '0')}`,
+        warmRequests: 5,
+        firstRequestMillis: 120 - index,
+        p50Millis: 100 - index * 2,
+        p95Millis: 110 - index * 2,
+        meanMillis: 100 - index * 2,
+        asyncMillis: 0,
+        assemblyOnly: false,
+        nodes: 2,
+        topMethods: []
+      }))
+      await intercept.fulfill({
+        json: {
+          available: true,
+          unavailableReason: null,
+          status: {
+            generation: 1,
+            fragments: 60,
+            staleFragments: 0,
+            malformedFragments: 0,
+            settledTrees: 60,
+            routedTrees: 60,
+            unroutedTrees: 0,
+            routes: 31,
+            routeNodes: 62,
+            routeNodeBudget: 100000,
+            foldedCalls: 0
+          },
+          routes: [
+            ...precedingRoutes,
+            {
+              route: targetRoute,
+              warmRequests: 6,
+              firstRequestMillis: 18.4,
+              p50Millis: 4.1,
+              p95Millis: 5.0,
+              meanMillis: 4.2,
+              asyncMillis: 0,
+              assemblyOnly: false,
+              nodes: 2,
+              topMethods: [
+                {
+                  method: handlerMethod,
+                  className: 'io.github.jdubois.bootui.sample.catalog.SampleController',
+                  methodName: 'productSearch',
+                  selfMillis: 4.0,
+                  share: 95.2
+                }
+              ]
+            }
+          ],
+          excludedMethods: [],
+          limitations: []
+        }
+      })
+    })
+
+    await openView('activity', 'Live Activity')
+    const searchRow = page.locator('.activity-table tbody tr', {hasText: '/api/sample/product-search'}).first()
+    await expect(searchRow).toBeVisible({timeout: 15_000})
+    await searchRow.getByRole('button', {name: /Profile/}).click()
+
+    const link = page.locator('.activity-drawer').getByRole('link', {name: `Open ${targetRoute} in Code Paths`})
+    await expect(link).toBeVisible()
+    await link.click()
+
+    await expect(page).toHaveURL(/#\/code-paths\?route=GET\+\/api\/sample\/product-search$/)
+    await expect(page.locator('#code-paths-tree-heading')).toHaveText(targetRoute)
+    const openRow = page.locator('.code-paths-route-row.open')
+    await expect(openRow).toBeInViewport()
+    await expect(page.locator('.code-paths-route-detail')).toBeInViewport()
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          if (document.querySelector('.page-slide-enter-active')) return null
+          const workspace = document.querySelector('.bootui-workspace')
+          const topbar = document.querySelector('.topbar')
+          const row = document.querySelector('.code-paths-route-row.open')
+          if (!workspace || !topbar || !row) return null
+          const topbarBottom = topbar.getBoundingClientRect().bottom
+          const rowTop = row.getBoundingClientRect().top
+          return {
+            scrolled: workspace.scrollTop > 500,
+            clearsTopbar: rowTop >= topbarBottom,
+            nearTop: rowTop < topbarBottom + 80
+          }
+        })
+      )
+      .toEqual({scrolled: true, clearsTopbar: true, nearTop: true})
+  })
 })

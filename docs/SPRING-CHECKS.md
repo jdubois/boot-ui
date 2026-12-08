@@ -29,16 +29,16 @@ Collection uses bounded, non-eager bean metadata. It does not create lazy beans,
 database connections, or probe remote services. Missing required evidence is unevaluated rather than a successful
 check, and inspection failures and invalid bindings are reported without raw exception messages or property values.
 
-Rules that mention *production-like* profile names (SPRING-CONFIG-002, SPRING-PROFILE-002, SPRING-DATA-001 and SPRING-DATA-002) match an
-effective profile named `prod`, `production` or `staging`, or one that starts with `prod-` or ends with `-prod` or
-`-production`, ignoring case. Configured default profiles apply when no profile is active.
+Rules that mention *production-like* profile names (SPRING-CONFIG-002, SPRING-PROFILE-002, SPRING-DATA-001 and SPRING-DATA-002) match an effective profile named `prod`,
+`production` or `staging`, or one that starts with `prod-` or ends with `-prod` or `-production`, ignoring case.
+Configured default profiles apply when no profile is active.
 
 Scheduler, cache-provider, and servlet OSIV gaps keep specific bounded explanations in both the inspected observations
 and the coverage limitations. A rule evaluation failure is identified separately from unavailable evidence, and
 neither exposes exception messages or raw settings. Independently observed findings survive incomplete registration or
 provider coverage.
 
-::: details Discovery efficiency (unreleased)
+::: details Discovery efficiency
 
 Repeated bean types share application-type inspection, and async discovery reuses inspected types and methods within
 one scan. Once default async executor applicability is established, it does not inspect unrelated declarations.
@@ -183,6 +183,7 @@ findings from the score.
 - **Learn more**: <https://docs.spring.io/spring-boot/reference/features/logging.html>
 
 ### SPRING-CONFIG-003 - Review renamed or removed Boot 4 properties
+
 
 - **Severity**: MEDIUM
 - **Detects**: Source-verified renamed/removed properties gated by the consumer application's detected Spring Boot `(major, minor)` version (`SpringBootVersion.getVersion()`, falling back to `>= 4.0` entries when version metadata is absent so unknown runtimes never receive false 4.1/4.2 findings):

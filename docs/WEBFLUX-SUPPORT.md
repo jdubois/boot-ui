@@ -27,7 +27,7 @@ action-capable panel behaves identically to the servlet adapter, behind the same
 that reaches its database through R2DBC shows no statements, connections, or SQL timings in the runtime journal: the
 SQL Trace panel stays empty, Runtime Insights names this first among its limitations, and its checks that read SQL
 report `UNAVAILABLE` rather than finding nothing. An application with both a traced JDBC pool and R2DBC sees only its
-JDBC statements counted. R2DBC capture is planned after 2.0, with the other non-JDBC data stores.
+JDBC statements counted. R2DBC capture is deferred, with the other non-JDBC data stores.
 
 **MySQL uses the same shared controller/report on MVC and WebFlux** when the application has a supported **JDBC**
 datasource. Oracle MySQL 8.4 LTS and 9.7 LTS are the tested lines, with 8.4.6 and 9.7.2 live coverage using
@@ -116,6 +116,7 @@ Raw source trust and token admission use Reactor Netty's channel peer even with 
 `server.forward-headers-strategy=native`); framework decorators are unwrapped. A native-forwarded transport without
 verified raw provenance fails closed with a warning (recommending `server.request.header.forwarded.strategy=framework`
 on Spring Boot 4.2+, or `server.forward-headers-strategy=FRAMEWORK` on earlier 4.x lines).
+
 Writes reject same-site browser metadata; Origin-only clients must match scheme/host/effective port, while Vite's
 same-origin metadata permits its upstream port rewrite. Heap capture also requires JSON `{"confirm":true}`.
 
@@ -609,12 +610,12 @@ Platform-aware fidelity notes:
 
 ### 6.6 Security advisor (`security`) — live on WebFlux
 
-The advisor uses a dedicated 32-rule reactive catalogue (`SEC-RXF-*`) over a neutral observation model collected from
-the application's `SecurityWebFilterChain` configuration. It stays distinct from the raw `spring-security` panel: the
-raw panel explains the configured chains and mappings, while the advisor turns the observed posture into bounded,
-deterministic findings across authentication, authorization, CSRF, CORS, headers, method security, Actuator exposure,
-OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all chain is excluded from runtime analysis.
-See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
+The advisor uses a dedicated 39-rule reactive catalogue (`SEC-RXF-*`) over a neutral observation
+model collected from the application's `SecurityWebFilterChain` configuration. It stays distinct from the raw
+`spring-security` panel: the raw panel explains the configured chains and mappings, while the advisor turns the
+observed posture into bounded, deterministic findings across authentication, authorization, CSRF, CORS, headers,
+method security, Actuator exposure, OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all
+chain is excluded from runtime analysis. See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
 
 The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check. An explicit
 scan inspects bounded local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an
@@ -667,6 +668,12 @@ catalogue to 26 rules, followed by six WebFlux parity rules (`SEC-RXF-AUTH-001`,
 recognizes one-time-token login as interactive browser login and limits the framing and CSP reviews to chains with an
 observed browser login, so bearer-only API chains no longer receive a CSP finding.
 
+Cross-advisor alignment added seven rules, bringing the catalogue to 39: `SEC-RXF-AUTH-004`
+and `SEC-RXF-AUTH-005` (Boot default accounts), `SEC-RXF-AUTHZ-006` (`authorizeExchange` shadowing),
+`SEC-RXF-PROXY-001` (forwarded-header proxy trust), and `SEC-RXF-SESSION-002..004` (reactive session cookies). It also
+extended `SEC-RXF-OAUTH2-005` to `issuer-uri`, raised `SEC-RXF-ACT-002` to HIGH, and lowered `SEC-RXF-HEAD-002` and
+`SEC-RXF-CONFIG-002` to LOW.
+
 :::
 
 ### 6.7 Not applicable (1 panel)
@@ -692,7 +699,8 @@ unconditionally in an `@Lazy` `@Bean` method body. Resolving that class-literal 
 On a mixed MVC/WebFlux classpath, the active application context determines the runtime; MVC classes alone do not
 enable servlet metadata. The optional-class guard remains before resolving MVC types.
 Pentesting still evaluates bounded Spring configuration/OAuth metadata plus bounded GET and OPTIONS loopback
-responses across the synthetic missing-resource path and up to 7 mapped route prefixes, but A01 servlet coverage is `NOT_APPLICABLE` and no-finding mixed-category coverage uses WebFlux-specific
+responses across the synthetic missing-resource path and up to 7 mapped route prefixes, A01 renders `HANDOFF` to the
+Security panel, and no-finding mixed-category coverage uses WebFlux-specific
 `INFO` wording. The reactive Security advisor owns `SecurityWebFilterChain`, reactive CORS, and route-policy review. The
 collector uses `spring.webflux.base-path` for the validated loopback target instead of the servlet-only
 `server.servlet.context-path`, and inactive servlet session settings do not produce findings. WebFlux also supports

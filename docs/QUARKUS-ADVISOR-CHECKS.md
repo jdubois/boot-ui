@@ -279,6 +279,7 @@ Remove the production declaration and enable bind logging only temporarily outsi
 
 - **Severity**: LOW
 
+
 A nonblank application configuration declaration uses a deprecated or legacy Quarkus 3.x property name (the Quarkus
 counterpart to `SPRING-CONFIG-003`), including:
 
@@ -542,9 +543,9 @@ and [Agroal default maximum](https://github.com/quarkusio/quarkus/blob/3.33.3.1/
 
 ## Second audit disposition
 
-Subsequent audits re-checked every surviving rule against Quarkus 3.x sources and CDI 4.1. Thirty-two IDs are now
-accounted for: 23 active and 9 retired. Each added rule and severity change was reviewed independently by three
-models before implementation.
+Subsequent audits re-checked every surviving rule against Quarkus 3.x sources and CDI 4.1. Thirty-two IDs
+are now accounted for: 23 active and 9 retired. Each added rule and
+severity change was reviewed independently by three models before implementation.
 
 | Rule | Disposition | Reason |
 | --- | --- | --- |

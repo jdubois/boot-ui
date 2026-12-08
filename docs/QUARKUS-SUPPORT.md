@@ -13,9 +13,6 @@ running console is always the authoritative answer for your own application.
 > of this document is kept as the design record the implementation follows; treat the phased plan in §9 as historical —
 > Phases 0–2 have shipped and Phase 3's capture panels are also live (§5.3).
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 The shipped design record below describes the **Quarkus 3 JVM adapter**. The additive Quarkus 4 adapter preserves
 its shared contract without depending on it; [§12](#quarkus-4) records the separate coordinates, migration,
@@ -41,7 +38,8 @@ Concretely:
 ### Non-goals
 
 - **Native-image BootUI on Quarkus 3.** Dev mode is JVM mode and Quarkus 3 native binaries exclude the console.
-  Quarkus 4 adds only an opt-in local diagnostic native console with a bounded panel set (§12).
+  The Quarkus 4 adapter adds only an opt-in local diagnostic native console with a
+  bounded panel set (§12).
 - **Integrating into Quarkus's built-in Dev UI** (`/q/dev`). BootUI keeps its own standalone console (`/bootui/` by
   default). Quarkus Dev UI uses build-time Lit web components; reusing our Vue UI is what keeps the UI shared.
 - **100% panel parity.** A curated subset ships on Quarkus (§5). Spring-only panels are dropped or replaced.
@@ -235,7 +233,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Database` advisor                                    | Shared rule engine over application JDBC datasources discovered by `QuarkusDatabaseAdvisorDataSourceProvider`, with reflected Agroal names and positional fallback (see the appendix). See [DATABASE-ADVISOR-CHECKS.md](DATABASE-ADVISOR-CHECKS.md) |
 | `PostgreSQL`                                          | Read-only runtime view of the application's own PostgreSQL database (live `pg_stat_activity` sessions plus the `pg_stat_*`/`pg_catalog` statistics tables) via the shared `PostgresInsightService`; the Quarkus adapter adds only the same `DataSource` discovery supplier the Database advisor uses. Available only when a PostgreSQL datasource is configured (an Agroal datasource plus a `postgresql` `db-kind` or a PostgreSQL JDBC URL, read from configuration without opening a connection); any other database reports SKIPPED/empty if reached. The read is user-triggered (`POST /bootui/api/postgresql/read`), single-flighted, row- and wall-clock-bounded, and never runs on page load |
 | `MySQL`                                              | Shared JDBC operational engine and sanitized cache; default/named MySQL datasource required. Explicit blocking read only, no SQL during discovery or cached GET. See [MySQL](features/database.md#mysql). |
-| `Dependencies`                                        | Build-time dependency model and local JAR/POM licence evidence + explicit OSV lookup |
+| `Dependencies`                                        | Build-time dependency model and local JAR/POM licence evidence + explicit OSV lookup (retains `vulnerabilities` API/CLI identifiers) |
 | `HTTP Probe`                                          | Local HTTP probing                                                                |
 | `AI Framework`                                        | —                                                                                 |
 | `Traces`                                              | OTLP — a standard; Quarkus/LangChain4j export it                                  |
@@ -557,7 +555,7 @@ effect.
 | ------------------- | ------------------------------------------------------------------------------------------------------ |
 | `Spring` advisor    | **Implemented** — **`Quarkus` advisor**: 23 evidence-based rules over resolved CDI/REST metadata and bounded configuration observations, with explicit incomplete coverage. Retired dependency/absence-only verdicts do not infer blocking, topology or production configuration. Same panel id `spring` + `/bootui/api/spring` + `SpringReport`. See [QUARKUS-ADVISOR-CHECKS.md](QUARKUS-ADVISOR-CHECKS.md) |
 | `Cache`             | **Implemented** — served over `quarkus-cache` (Caffeine) under the shared id `cache`; cache names + Micrometer metrics + clear, with an empty operations list (caching annotations are build-time woven). Tiering is reported (one local Caffeine tier per cache, with the maximum size and expiry configured under `quarkus.cache.caffeine."<name>".*`), but **native hit/miss statistics are honestly unavailable**: the public `io.quarkus.cache.CaffeineCache` interface exposes only `keySet`/`getIfPresent`/`put`/`setExpireAfter*`/`setMaximumSize` and no statistics accessor, and reaching into the internal `CaffeineCacheImpl` would violate R2. The panel states that reason and points at Micrometer cache metrics instead. |
-| `Security` advisor  | **Implemented** — a 48-rule Quarkus-native ruleset (Elytron/OIDC, `quarkus.http.auth.permission.*`, TLS, CORS, Jakarta security annotations, `@PermissionsAllowed`, and `@AuthorizationPolicy`) under the same panel id `security`, plus shared static-analysis declarations and the `SEC-WS-001` INFO WebSocket origin review. WebSockets Next endpoint presence is observed, but declared origin policy is unavailable: present endpoints limit coverage, never an inferred pass or finding from HTTP CORS. See [QUARKUS-CHECKS.md](QUARKUS-CHECKS.md) |
+| `Security` advisor  | **Implemented** — a 49-rule Quarkus-native ruleset (Elytron/OIDC, `quarkus.http.auth.permission.*`, TLS, CORS, Jakarta security annotations, `@PermissionsAllowed`, and `@AuthorizationPolicy`) under the same panel id `security`, plus shared static-analysis declarations and the `SEC-WS-001` INFO WebSocket origin review. WebSockets Next endpoint presence is observed, but declared origin policy is unavailable: present endpoints limit coverage, never an inferred pass or finding from HTTP CORS. See [QUARKUS-CHECKS.md](QUARKUS-CHECKS.md) |
 
 ### 5.5 Dropped on Quarkus (9)
 
@@ -813,7 +811,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Database            | as-is       | Port    | Database advisor rule engine     | `QuarkusDatabaseAdvisorDataSourceProvider` (Agroal qualifier names read reflectively, positional fallback; SQL Trace wrapper de-duplicated to its physical pool; the JDK `javax.sql.DataSource` needs no capability gate) |
 | PostgreSQL          | as-is       | Port    | `PostgresInsightService`         | Reuses Database Advisor datasource discovery; requires a PostgreSQL declaration (`db-kind=postgresql` or a PostgreSQL JDBC URL) alongside JDBC capability |
 | MySQL               | as-is       | Port    | `MySqlInsightService`            | Reused JDBC datasource discovery; MySQL declaration plus JDBC capability, not a reactive client alone. Shared cached report and explicit blocking read. |
-| Dependencies        | as-is       | Port    | OSV scanner + dependency catalog | —                                           |
+| Dependencies        | as-is       | Port    | OSV scanner + dependency catalog | Retains `vulnerabilities` panel/API id |
 | Pentesting          | as-is       | Port    | Pentesting engine                | Synthetic probes only; QS-* owns Quarkus config; Spring inventory unavailable |
 | HTTP Probe          | as-is       | Port    | HTTP probe service               | —                                           |
 | AI Framework        | as-is       | Port    | TelemetryStore (OTLP)            | —                                           |

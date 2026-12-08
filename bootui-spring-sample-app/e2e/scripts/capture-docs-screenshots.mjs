@@ -25,7 +25,8 @@ const e2ePackagePath = path.join(metadataRoot, 'bootui-spring-sample-app', 'e2e'
 const e2ePackage = JSON.parse(await fs.readFile(e2ePackagePath, 'utf8'))
 const rootPomPath = path.join(metadataRoot, 'pom.xml')
 const rootPom = await fs.readFile(rootPomPath, 'utf8')
-const bootUiVersion = requiredValue(e2ePackage.version, 'version', e2ePackagePath)
+const bootUiVersion =
+  process.env.BOOTUI_SCREENSHOT_VERSION || requiredValue(e2ePackage.version, 'version', e2ePackagePath)
 const springBootVersion = requiredMatch(
   rootPom,
   /<spring-boot\.version>([^<]+)<\/spring-boot\.version>/,
@@ -1571,7 +1572,7 @@ const securityEndpoints = {
 
 const pentesting = {
   localOnly: true,
-  checksRun: 70,
+  checksRun: 63,
   findingsFound: 4,
   disclaimer:
     'Heuristic local checks only against the host application; BootUI /bootui paths are excluded. ' +
@@ -1583,7 +1584,7 @@ const pentesting = {
     message:
       'Local OWASP hygiene checks completed against bounded host-application metadata and two direct loopback requests outside BootUI.',
     scannedAt: nowMillis - 45_000,
-    checksRun: 70,
+    checksRun: 63,
     findingsFound: 4
   },
   severityCounts: [
@@ -1596,8 +1597,9 @@ const pentesting = {
     {
       category: 'A01:2025',
       title: 'Broken Access Control',
-      description: 'Servlet Spring Security CSRF posture was inspected; route authorization still requires review.',
-      status: 'INFO'
+      description:
+        'Use the Security panel to review CSRF and route authorization (SEC-CSRF-*, SEC-AUTHZ-*, SEC-RXF-*, QS-*); CORS preflight and header checks with A01 overlap are reported under A02.',
+      status: 'HANDOFF'
     },
     {
       category: 'A02:2025',
@@ -1707,7 +1709,7 @@ const architecture = {
     'These checks complement, but do not replace, a project-specific ArchUnit test suite or an architecture review.',
   basePackages: ['io.github.jdubois.bootui.sample'],
   classesAnalyzed: 42,
-  rulesEvaluated: 40,
+  rulesEvaluated: 44,
   violationsFound: 4,
   severityCounts: [
     {severity: 'HIGH', count: 1},
@@ -1720,7 +1722,7 @@ const architecture = {
     status: 'SCANNED',
     message: 'Architecture rules completed against 42 application class(es) under the detected base package(s).',
     scannedAt: nowMillis - 35_000,
-    rulesEvaluated: 40,
+    rulesEvaluated: 44,
     classesAnalyzed: 42,
     violationsFound: 4
   },
@@ -1901,7 +1903,7 @@ const restApi = {
   basePackages: ['io.github.jdubois.bootui.sample'],
   controllersAnalyzed: 6,
   handlersAnalyzed: 18,
-  rulesEvaluated: 60,
+  rulesEvaluated: 53,
   violationsFound: 4,
   severityCounts: [
     {severity: 'HIGH', count: 1},
@@ -1915,10 +1917,37 @@ const restApi = {
     message:
       'REST API rules completed against 6 controller(s) and 18 handler method(s) under the detected base package(s).',
     scannedAt: nowMillis - 30_000,
-    rulesEvaluated: 60,
+    rulesEvaluated: 53,
     controllersAnalyzed: 6,
     handlersAnalyzed: 18,
     violationsFound: 4
+  },
+  exposure: {
+    status: 'AVAILABLE',
+    source: 'LIVE',
+    message: 'Evaluated 18 runtime handler mappings against OpenAPI operations and security filter chains.',
+    undocumentedCount: 1,
+    unauthenticatedMutationCount: 1,
+    unclassifiedRoutes: 0,
+    truncated: false,
+    endpoints: [
+      {
+        method: 'POST',
+        path: '/api/orders',
+        documentation: 'UNDOCUMENTED',
+        authentication: 'PUBLIC',
+        undocumented: true,
+        unauthenticatedMutation: true
+      },
+      {
+        method: 'GET',
+        path: '/api/orders/{id}',
+        documentation: 'DOCUMENTED',
+        authentication: 'RESTRICTED',
+        undocumented: false,
+        unauthenticatedMutation: false
+      }
+    ]
   },
   results: [
     restApiResult(
@@ -1982,7 +2011,7 @@ const hibernate = {
     "These checks are review prompts, not verdicts, and should be validated against the application's data access patterns.",
   entityPackages: ['io.github.jdubois.bootui.sample'],
   entitiesAnalyzed: 6,
-  rulesEvaluated: 78,
+  rulesEvaluated: 80,
   violationsFound: 5,
   severityCounts: [
     {severity: 'HIGH', count: 1},
@@ -1994,11 +2023,11 @@ const hibernate = {
     analyzer: 'BootUI Hibernate Advisor',
     status: 'PARTIAL',
     message:
-      'Hibernate Advisor inspected 6 entity mappings across 1 persistence units. Attempted 78 distinct rules ' +
-      '(78 unit/application evaluations); failed 0, required evidence unavailable 3, otherwise skipped 9. ' +
+      'Hibernate Advisor inspected 6 entity mappings across 1 persistence units. Attempted 80 distinct rules ' +
+      '(80 unit/application evaluations); failed 0, required evidence unavailable 3, otherwise skipped 9. ' +
       'See diagnostics for 3 entries naming each affected rule and unit.',
     scannedAt: nowMillis - 28_000,
-    rulesEvaluated: 78,
+    rulesEvaluated: 80,
     entitiesAnalyzed: 6,
     violationsFound: 5
   },
@@ -2103,7 +2132,7 @@ const security = {
     'any request'
   ],
   filterChainsAnalyzed: 2,
-  rulesEvaluated: 50,
+  rulesEvaluated: 54,
   violationsFound: 5,
   severityCounts: [
     {severity: 'HIGH', count: 2},
@@ -2116,7 +2145,7 @@ const security = {
     status: 'SCANNED',
     message: 'Security Advisor completed against 2 application filter chains.',
     scannedAt: nowMillis - 36_000,
-    rulesEvaluated: 50,
+    rulesEvaluated: 54,
     filterChainsAnalyzed: 2,
     violationsFound: 5
   },
@@ -2183,7 +2212,7 @@ const spring = {
   disclaimer:
     'Heuristic, project-agnostic Spring rules run against the running application context and Environment only. ' +
     'These checks are review prompts, not verdicts, and should be validated against the application design and tests.',
-  rulesEvaluated: 41,
+  rulesEvaluated: 46,
   violationsFound: 4,
   componentsAnalyzed: 168,
   inspected: [
@@ -2197,15 +2226,15 @@ const spring = {
   severityCounts: [
     {severity: 'HIGH', count: 0},
     {severity: 'MEDIUM', count: 1},
-    {severity: 'LOW', count: 2},
-    {severity: 'INFO', count: 1}
+    {severity: 'LOW', count: 1},
+    {severity: 'INFO', count: 2}
   ],
   scan: {
     analyzer: 'BootUI Spring Advisor',
     status: 'SCANNED',
-    message: 'Spring Advisor evaluated 41 rules against bounded, non-eager application metadata.',
+    message: 'Spring Advisor evaluated 46 rules against bounded, non-eager application metadata.',
     scannedAt: nowMillis - 28_000,
-    rulesEvaluated: 41,
+    rulesEvaluated: 46,
     componentsAnalyzed: 168,
     violationsFound: 4
   },
@@ -2252,7 +2281,7 @@ const spring = {
       'SPRING-CONFIG-002',
       'Review broad verbose logging configuration',
       'Configuration',
-      'LOW',
+      'INFO',
       'Configured debug/trace intent may increase output and expose internals. It does not establish current runtime logger levels.',
       'VIOLATION',
       1,
@@ -2268,7 +2297,7 @@ const quarkusAdvisor = {
   disclaimer:
     'Heuristic, project-agnostic Quarkus rules run against the running application and its MicroProfile Config only. ' +
     'These checks are review prompts, not verdicts, and should be validated against the application design and tests.',
-  rulesEvaluated: 14,
+  rulesEvaluated: 23,
   violationsFound: 4,
   componentsAnalyzed: 54,
   inspected: [
@@ -2282,15 +2311,15 @@ const quarkusAdvisor = {
   severityCounts: [
     {severity: 'HIGH', count: 1},
     {severity: 'MEDIUM', count: 2},
-    {severity: 'LOW', count: 1},
-    {severity: 'INFO', count: 0}
+    {severity: 'LOW', count: 0},
+    {severity: 'INFO', count: 1}
   ],
   scan: {
     analyzer: 'BootUI Quarkus Advisor',
     status: 'SCANNED',
-    message: 'Quarkus Advisor evaluated 14 rules against the running application.',
+    message: 'Quarkus Advisor evaluated 23 rules against the running application.',
     scannedAt: nowMillis - 28_000,
-    rulesEvaluated: 14,
+    rulesEvaluated: 23,
     componentsAnalyzed: 54,
     violationsFound: 4
   },
@@ -2332,10 +2361,10 @@ const quarkusAdvisor = {
       'https://quarkus.io/guides/hibernate-orm#logging-sql'
     ),
     restApiResult(
-      'QA-WEB-002',
-      'HTTP request-draining timeout is zero',
+      'QA-WEB-004',
+      'HTTP request draining is not configured',
       'Web',
-      'LOW',
+      'INFO',
       'The configured zero shutdown timeout disables waiting for in-flight HTTP requests; zero does not mean waiting without limit.',
       'VIOLATION',
       1,
@@ -2357,20 +2386,20 @@ const quarkusSecurity = {
     '@RolesAllowed → SecureResource#secured [USER]'
   ],
   filterChainsAnalyzed: 3,
-  rulesEvaluated: 48,
+  rulesEvaluated: 51,
   violationsFound: 5,
   severityCounts: [
     {severity: 'CRITICAL', count: 1},
     {severity: 'HIGH', count: 2},
-    {severity: 'MEDIUM', count: 1},
-    {severity: 'LOW', count: 1}
+    {severity: 'MEDIUM', count: 0},
+    {severity: 'LOW', count: 2}
   ],
   scan: {
     analyzer: 'BootUI Quarkus Security Advisor',
     status: 'SCANNED',
     message: 'Security Advisor completed against 3 permission policies.',
     scannedAt: nowMillis - 36_000,
-    rulesEvaluated: 48,
+    rulesEvaluated: 51,
     filterChainsAnalyzed: 3,
     violationsFound: 5
   },
@@ -2409,7 +2438,7 @@ const quarkusSecurity = {
       'QS-CORS-001',
       'CORS allows any origin',
       'CORS',
-      'MEDIUM',
+      'LOW',
       'CORS is configured to allow any origin, so any website can call the API from a browser.',
       1,
       ['quarkus.http.cors.origins = *'],
@@ -2433,7 +2462,7 @@ const memoryAdvisor = {
   disclaimer:
     'Heuristic JVM memory, GC, and thread rules run against the live management beans only. ' +
     'Findings are review prompts; validate against the application workload and a profiler before acting.',
-  rulesEvaluated: 31,
+  rulesEvaluated: 32,
   violationsFound: 3,
   summary: {
     heapUsedPercent: 82,
@@ -2456,9 +2485,9 @@ const memoryAdvisor = {
     analyzer: 'BootUI Memory Advisor',
     includeHistogram: true,
     status: 'SCANNED',
-    message: 'Memory Advisor evaluated 31 rules against the live management beans.',
+    message: 'Memory Advisor evaluated 32 rules against the live management beans.',
     scannedAt: nowMillis - 24_000,
-    rulesEvaluated: 31,
+    rulesEvaluated: 32,
     violationsFound: 3
   },
   results: [
@@ -5077,7 +5106,7 @@ const databaseAdvisor = {
     'Database checks inspect schema metadata only. Review findings against your application workload before changing indexes or mappings.',
   dataSourceNames: ['dataSource (HikariPool-1)'],
   tablesAnalyzed: 14,
-  rulesEvaluated: 28,
+  rulesEvaluated: 59,
   violationsFound: 3,
   severityCounts: [
     {severity: 'HIGH', count: 0},
@@ -5090,7 +5119,7 @@ const databaseAdvisor = {
     status: 'SCANNED',
     message: 'Database Advisor completed.',
     scannedAt: nowMillis - 42_000,
-    rulesEvaluated: 28,
+    rulesEvaluated: 59,
     entitiesAnalyzed: 14,
     violationsFound: 3
   },

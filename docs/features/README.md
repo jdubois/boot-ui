@@ -26,8 +26,6 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 
 ## Home
 
-The Home guide below is an **unreleased source preview**; see [setup](../SETUP.md#open-the-console).
-
 ![BootUI Home offers three diagnostic guides and help from a coding agent](../images/bootui-home.webp)
 
 Home (`#/home`) starts with **Understand this application**, **Follow its behavior**, **Review the code**, and **Let your agent

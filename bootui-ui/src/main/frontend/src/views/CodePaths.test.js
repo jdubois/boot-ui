@@ -322,27 +322,98 @@ describe('Code Paths panel', () => {
     expect(toggles[0].element.focus).toHaveBeenCalled()
   })
 
-  it('opens the route and method a link names, and keeps them across a refresh', async () => {
-    router.state.query = {route: 'GET /api/quote', method: QUOTE}
-    let fetch
-    ;({wrapper, fetch} = mountPanel({
-      'api/code-paths/route?route=GET /api/quote': quoteTree,
-      'api/code-paths': summary
-    }))
-    await flushPromises()
+  it('opens the route and method a link names, scrolls it into view after loading, and keeps them across a refresh', async () => {
+    const scrolled = []
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (options) {
+      scrolled.push({id: this.id, className: this.className, options})
+    }
+    try {
+      router.state.query = {route: 'GET /api/quote', method: QUOTE}
+      let fetch
+      ;({wrapper, fetch} = mountPanel({
+        'api/code-paths/route?route=GET /api/quote': quoteTree,
+        'api/code-paths': summary
+      }))
+      await flushPromises()
 
-    expect(wrapper.get('#code-paths-tree-heading').text()).toBe('GET /api/quote')
-    expect(wrapper.get('.code-paths-node-selected').text()).toContain('SlowPricingService.quote')
-    expect(wrapper.get('.code-paths-method-detail').text()).toContain(QUOTE)
-    const reads = fetch.mock.calls.length
+      expect(wrapper.get('#code-paths-tree-heading').text()).toBe('GET /api/quote')
+      expect(wrapper.get('.code-paths-node-selected').text()).toContain('SlowPricingService.quote')
+      expect(wrapper.get('.code-paths-method-detail').text()).toContain(QUOTE)
+      expect(scrolled).toEqual([
+        {
+          id: 'code-paths-route-GET_20_2Fapi_2Fquote',
+          className: expect.stringContaining('code-paths-route-row'),
+          options: {block: 'start'}
+        }
+      ])
+      const reads = fetch.mock.calls.length
 
-    await wrapper.get('button[aria-label="Refresh panel"]').trigger('click')
-    await flushPromises()
+      await wrapper.get('button[aria-label="Refresh panel"]').trigger('click')
+      await flushPromises()
 
-    expect(fetch.mock.calls.length).toBeGreaterThan(reads)
-    expect(wrapper.get('#code-paths-tree-heading').text()).toBe('GET /api/quote')
-    expect(wrapper.get('.code-paths-node-selected').text()).toContain('SlowPricingService.quote')
-    expect(wrapper.find('.code-paths-method-detail').exists()).toBe(true)
+      expect(fetch.mock.calls.length).toBeGreaterThan(reads)
+      expect(wrapper.get('#code-paths-tree-heading').text()).toBe('GET /api/quote')
+      expect(wrapper.get('.code-paths-node-selected').text()).toContain('SlowPricingService.quote')
+      expect(wrapper.find('.code-paths-method-detail').exists()).toBe(true)
+      // Refreshing keeps the reader's scroll position instead of jumping back to the route row.
+      expect(scrolled).toHaveLength(1)
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    }
+  })
+
+  it('scrolls the workspace using untransformed layout geometry and reveals a deep method inside a tall tree', async () => {
+    const workspace = document.createElement('div')
+    workspace.className = 'bootui-workspace'
+    document.body.appendChild(workspace)
+    try {
+      router.state.query = {route: 'GET /api/quote', method: QUOTE}
+      let resolveSummary
+      const fetch = vi.fn((url) => {
+        const path = decodeURIComponent(String(url))
+        if (path.includes('api/code-paths/route?route=GET /api/stream'))
+          return Promise.resolve(jsonResponse(streamTree))
+        if (path.includes('api/code-paths/route?route=GET /api/quote')) return Promise.resolve(jsonResponse(quoteTree))
+        return new Promise((resolve) => {
+          resolveSummary = () => resolve(jsonResponse(summary))
+        })
+      })
+      vi.stubGlobal('fetch', fetch)
+      wrapper = mount(CodePaths, {
+        attachTo: workspace,
+        global: {stubs: {RouterLink: RouterLinkStub}}
+      })
+      // While initialLoading is true, only the skeleton is mounted.
+      expect(wrapper.find('.code-paths-routes').exists()).toBe(false)
+      expect(workspace.scrollTop).toBe(0)
+
+      const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+        const style = Element.prototype.matches.call(element, '.code-paths-route-row')
+          ? {scrollMarginTop: '112px'}
+          : {scrollMarginTop: '0px'}
+        return /** @type {CSSStyleDeclaration} */ (style)
+      })
+      try {
+        resolveSummary()
+        await flushPromises()
+
+        // Test internal tree scroll when a deep selected method sits below the tree scrollport, and workspace scroll on route query change.
+        const streamRow = wrapper.get('#code-paths-route-GET_20_2Fapi_2Fstream').element
+        Object.defineProperty(streamRow, 'offsetParent', {value: workspace, configurable: true})
+        Object.defineProperty(streamRow, 'offsetTop', {value: 1920, configurable: true})
+        router.state.query = {route: 'GET /api/stream'}
+        await flushPromises()
+        expect(wrapper.get('#code-paths-tree-heading').text()).toBe('GET /api/stream')
+        expect(workspace.scrollTop).toBe(1808)
+      } finally {
+        styleSpy.mockRestore()
+      }
+    } finally {
+      wrapper?.unmount()
+      wrapper = null
+      workspace.remove()
+    }
   })
 
   it('opens the route a probed method runs in, from another panel’s Probe link', async () => {
@@ -359,19 +430,34 @@ describe('Code Paths panel', () => {
     expect(wrapper.get('#code-paths-probe-target').text()).toContain(QUOTE)
   })
 
-  it('offers a probe on a linked method no route reaches, in the Method probes card', async () => {
-    const other = 'shop.Unrouted#run()V'
-    router.state.query = {probe: other}
-    ;({wrapper} = mountPanel({
-      'api/code-paths/probes': {available: true, probes: [], limitations: [], maxActive: 5, shapesAvailable: true},
-      'api/code-paths': summary
-    }))
-    await flushPromises()
+  it('offers a probe on a linked method no route reaches, and scrolls to the Method probes card', async () => {
+    const scrolled = []
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (options) {
+      scrolled.push({className: this.className, options})
+    }
+    try {
+      const other = 'shop.Unrouted#run()V'
+      router.state.query = {probe: other}
+      ;({wrapper} = mountPanel({
+        'api/code-paths/probes': {available: true, probes: [], limitations: [], maxActive: 5, shapesAvailable: true},
+        'api/code-paths': summary
+      }))
+      await flushPromises()
 
-    expect(wrapper.find('.code-paths-tree').exists()).toBe(false)
-    const card = wrapper.get('.code-paths-probes')
-    expect(card.get('#code-paths-probe-target').text()).toContain(other)
-    expect(card.find('.code-paths-probe-start').exists()).toBe(true)
+      expect(wrapper.find('.code-paths-tree').exists()).toBe(false)
+      const card = wrapper.get('.code-paths-probes')
+      expect(card.get('#code-paths-probe-target').text()).toContain(other)
+      expect(card.find('.code-paths-probe-start').exists()).toBe(true)
+      expect(scrolled).toEqual([
+        {
+          className: expect.stringContaining('code-paths-probes-anchor'),
+          options: {block: 'start'}
+        }
+      ])
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    }
   })
 
   /** Holds every tree read until the test settles it. */

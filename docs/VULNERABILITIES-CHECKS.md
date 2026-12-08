@@ -602,7 +602,7 @@ Considered and deliberately not added:
 | Candidate | Reason |
 | --- | --- |
 | CISA KEV flag | A second external source with a feed larger than the 1 MiB body bound, a DTO field, configuration, and UI on every stack. KEV (observed exploitation) is not equivalent to EPSS (predicted exploitation), but the cost outweighs the gain for now. |
-| Alias/duplicate collapsing | Row-level merging stays omitted so `advisoryId::packageName` dismissal identities remain unchanged, while active counts (`RPT-02`) now deduplicate raw `aliases` clusters (excluding `upstream` and `related`). |
+| Alias/duplicate collapsing | Row-level merging stays omitted so `advisoryId::packageName` dismissal identities remain unchanged, while active counts (`RPT-02`) deduplicate raw `aliases` clusters (excluding `upstream` and `related`). |
 | CycloneDX `scope: excluded` filtering | `cyclonedx-maven-plugin` emits `excluded` only with the non-default `detectUnusedForOptionalScope`; SBOM scope attribution stays deferred as INV-05. Superseded by #1177: the CycloneDX Gradle plugin lists test-classpath libraries by default, so `excluded` and test-only components are now filtered unless their JAR is found. |
 | Version provenance for `score` | Originally deferred in the initial audit; subsequently addressed by adding `DependencyVulnerabilityDto.cvssVersion` (`"4.0"`, `"3.1"`, `"3.0"`, or `null`), while full vector string and source provenance stay deferred. |
 

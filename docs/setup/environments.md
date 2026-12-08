@@ -109,6 +109,9 @@ BootUI keeps two developer-local files under `.bootui/` in the application's wor
 | `application-bootui.properties` | Runtime overrides created from the Configuration panel.         |
 | `boot-ui.yml`                   | Advisor rules and findings you dismissed, under `dismissedRules:` and `dismissedFindings:` nodes. |
 
+Vulnerability triage decisions are saved separately in `bootui-vex.cdx.json` in the working directory (configurable
+with `bootui.vulnerabilities.vex-file`), which `bootui.overrides-file` does not move.
+
 Inside a container that directory belongs to the image, so a rebuild starts from a clean slate: toggles return to
 their configured value and dismissed findings reappear. `bootui.overrides-file` fixes both at once, because BootUI
 resolves `boot-ui.yml` in the same directory as the configured overrides file on all three stacks. Point it at a

@@ -34,7 +34,7 @@ the same starter binds to WebFlux. An application with neither starts no web ser
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-spring-boot-starter</artifactId>
-  <version>2.6.0</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
@@ -42,12 +42,12 @@ the same starter binds to WebFlux. An application with neither starts no web ser
 
 ```groovy
 // Groovy DSL (build.gradle)
-runtimeOnly 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.6.0'
+runtimeOnly 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-runtimeOnly("com.julien-dubois.bootui:bootui-spring-boot-starter:2.6.0")
+runtimeOnly("com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0")
 ```
 
 :::
@@ -94,12 +94,6 @@ In `application.yml`, `ON`, `OFF`, `yes`, `no`, `true`, and `false` are booleans
 ## Open the console
 
 BootUI is now available at <http://localhost:8080/bootui>.
-
-::: tip Unreleased source preview
-The Home guides, compact findings, copy previews and startup diagnostic below are unreleased. The published
-dependency above does not include them.
-[Build from source](https://github.com/jdubois/boot-ui/blob/main/CONTRIBUTING.md#build) to preview these changes.
-:::
 
 The [Home guides](features/README.md#home) help you choose a panel: understand the app, follow its behavior, or review
 the code. To start an assessment, follow **Review the code**, open an available advisor and choose its run action
