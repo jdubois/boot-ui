@@ -22,9 +22,13 @@ The Pentesting panel lives under the **Security** group and brings four local-on
   unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and unexercised routes.
 - **Authorization Matrix** — multi-persona BOLA and BFLA verification across configured (`.bootui/personas.properties`)
   or loopback-minted local personas, floating confirmed cross-tenant or function-level outliers to the top.
-- **Verified Proofs & JUnit** — canary sink probes and second-replay oracle verification (`PVF-*`), paired with
-  5-step source-to-sink proof chains, fix retesting, and framework-native JUnit 5 regression test generation
-  (`MockMvcTester`, `WebTestClient`, or `@QuarkusTest`).
+- **Verified Proofs & JUnit** — canary sink probes and second-replay oracle verification (`PVF-*`) covering open
+  redirects, credentialed CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks
+  correlated with `SqlTraceRecorder` and `ExceptionStore`, reflection-synthesized `@RequestBody` mass-assignment and
+  `@Valid` bypass checks, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router path-normalization and
+  rewrite-header desynchronization, and cryptographic JWT/OAuth2/cookie verification, paired with 5-step source-to-sink
+  proof chains, fix retesting, and framework-native JUnit 5 regression test generation (`MockMvcTester`,
+  `WebTestClient`, or `@QuarkusTest`).
 
 Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
 Active Glass-Box probing and loopback persona minting (`bootui.pentesting.active=ON`,
