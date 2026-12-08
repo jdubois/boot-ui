@@ -13,9 +13,6 @@ running console is always the authoritative answer for your own application.
 > of this document is kept as the design record the implementation follows; treat the phased plan in §9 as historical —
 > Phases 0–2 have shipped and Phase 3's capture panels are also live (§5.3).
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 The shipped design record below describes the **Quarkus 3 JVM adapter**. The additive Quarkus 4 adapter preserves
 its shared contract without depending on it; [§12](#quarkus-4) records the separate coordinates, migration,

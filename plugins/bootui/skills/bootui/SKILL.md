@@ -64,9 +64,6 @@ Choose exactly one dependency:
 | Quarkus 3 | `com.julien-dubois.bootui:bootui-quarkus` |
 | Quarkus 4 | `com.julien-dubois.bootui:bootui-quarkus-4` |
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 Verify that the chosen release contains the selected adapter; do not assume a BootUI version published for Quarkus 3
 also contains Quarkus 4. Do not substitute adapters, install both generations, or silently build a source candidate

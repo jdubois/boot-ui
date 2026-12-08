@@ -59,9 +59,6 @@ Published releases through **2.6.0** use the pre-Quarkus-4 distribution: seven c
 `bootui-spring-boot-starter`, `bootui-quarkus`, `bootui-quarkus-deployment`, `bootui-cli` (with its `all` classifier),
 and `bootui-agent`.
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 The additive distribution target is **nine** coordinates: those seven plus `bootui-quarkus-4` and
 `bootui-quarkus-4-deployment`. No release number is assigned here. Only the new runtime and deployment are published;

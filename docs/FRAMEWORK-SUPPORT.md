@@ -15,9 +15,6 @@ BootUI targets **Spring Boot 4.0+ within the 4.x line** with Spring Framework 7,
 the 3.x line**. The build baseline and older LTS coverage are recorded in [Repository and documentation](REPOSITORY.md).
 Supported patches do not need to equal BootUI's build patch.
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 | Quarkus generation | Runtime / deployment artifacts | Java minimum | Declared core range | Build baseline |
 | --- | --- | --- | --- | --- |

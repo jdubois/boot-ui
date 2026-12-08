@@ -3,9 +3,6 @@
 BootUI uses a generation-specific Quarkus extension over the same framework-neutral engine. Both generations retain
 the shared Vue UI, DTO, REST, MCP, and CLI contracts and the platform discriminator `quarkus`.
 
-<!-- bootui-quarkus-4:next-release:start -->
-> **Next release:** Releases before the first Quarkus 4-carrying BootUI release do not include the new coordinates. Select a published release that contains this adapter; until then, using Quarkus 4 requires an explicit source build.
-<!-- bootui-quarkus-4:next-release:end -->
 
 ## Prerequisites
 
@@ -41,7 +38,7 @@ For the separate Quarkus 4 JVM evidence and native boundaries, see
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-quarkus</artifactId>
-  <version>2.6.0</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
@@ -49,12 +46,12 @@ For the separate Quarkus 4 JVM evidence and native boundaries, see
 
 ```groovy
 // Groovy DSL (build.gradle)
-implementation 'com.julien-dubois.bootui:bootui-quarkus:2.6.0'
+implementation 'com.julien-dubois.bootui:bootui-quarkus:2.7.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-implementation("com.julien-dubois.bootui:bootui-quarkus:2.6.0")
+implementation("com.julien-dubois.bootui:bootui-quarkus:2.7.0")
 ```
 
 :::
@@ -64,12 +61,6 @@ artifact for you.
 
 ### Quarkus 4
 
-<!-- bootui-quarkus-4:next-release:start -->
-The snippets deliberately use `NEXT_BOOTUI_RELEASE`, **not a released version**. Replace it only with a published
-BootUI release that actually contains the Quarkus 4 artifacts. Verify that release's artifact set; a version or
-release commit alone does not establish publication. To evaluate the source implementation before publication,
-[build the matching modules from source](https://github.com/jdubois/boot-ui/blob/main/CONTRIBUTING.md#build).
-<!-- bootui-quarkus-4:next-release:end -->
 
 ::: tabs#build
 
@@ -79,7 +70,7 @@ release commit alone does not establish publication. To evaluate the source impl
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-quarkus-4</artifactId>
-  <version>NEXT_BOOTUI_RELEASE</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
@@ -87,12 +78,12 @@ release commit alone does not establish publication. To evaluate the source impl
 
 ```groovy
 // Groovy DSL (build.gradle)
-implementation 'com.julien-dubois.bootui:bootui-quarkus-4:NEXT_BOOTUI_RELEASE'
+implementation 'com.julien-dubois.bootui:bootui-quarkus-4:2.7.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-implementation("com.julien-dubois.bootui:bootui-quarkus-4:NEXT_BOOTUI_RELEASE")
+implementation("com.julien-dubois.bootui:bootui-quarkus-4:2.7.0")
 ```
 
 :::
