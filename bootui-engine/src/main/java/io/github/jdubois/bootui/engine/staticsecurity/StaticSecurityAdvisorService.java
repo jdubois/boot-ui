@@ -41,6 +41,7 @@ public final class StaticSecurityAdvisorService {
     private static List<String> ruleCatalog() {
         List<String> ids = new java.util.ArrayList<>();
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
+        ids.add(SpotBugsAnalyzerVersionRule.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
         ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         ids.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
@@ -159,23 +160,30 @@ public final class StaticSecurityAdvisorService {
                         0,
                         List.of(),
                         StaticSecurityAnalysisRule.addAssessmentLimitation(AdvisorEvidenceDto.unknown()));
-            case CONFIGURED ->
-                report(
+            case CONFIGURED -> {
+                List<SecurityRuleResultDto> findings = StaticSecurityAnalysisRule.evaluate(inspection, collector);
+                String msg = inspection.spotBugsCompatibility().isPresent()
+                        ? "A recognized static analyzer is declared, but the declared SpotBugs version cannot analyze "
+                                + "this Java release, so it produces no findings. BootUI does not verify that it ran; "
+                                + "runtime security was not assessed."
+                        : "A recognized static analyzer is declared. BootUI does not verify that it ran; runtime "
+                                + "security was not assessed.";
+                yield report(
                         "PARTIAL",
-                        "A recognized static analyzer is declared. BootUI does not verify that it ran; runtime security "
-                                + "was not assessed.",
+                        msg,
                         clock.millis(),
-                        1,
-                        List.of(),
+                        inspection.rulesEvaluated(),
+                        findings,
                         AdvisorEvidenceDto.unknown());
+            }
             case NOT_CONFIGURED -> {
-                SecurityRuleResultDto finding = StaticSecurityAnalysisRule.finding(collector);
+                List<SecurityRuleResultDto> findings = StaticSecurityAnalysisRule.evaluate(inspection, collector);
                 yield report(
                         "PARTIAL",
                         "Static analyzer configuration was not found. Runtime security was not assessed.",
                         clock.millis(),
-                        1,
-                        List.of(finding),
+                        inspection.rulesEvaluated(),
+                        findings,
                         AdvisorEvidenceDto.unknown());
             }
         };

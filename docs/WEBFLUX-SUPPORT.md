@@ -617,9 +617,10 @@ observed posture into bounded, deterministic findings across authentication, aut
 method security, Actuator exposure, OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all
 chain is excluded from runtime analysis. See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
 
-The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check. An explicit
-scan inspects bounded local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an
-analyzer. Missing or indeterminate build files produce no absence finding, and static-only results do not assess
+The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check (**Unreleased:**
+and `SEC-STATIC-002` Maven `spotbugs-maven-plugin` Java-release compatibility check). An explicit scan inspects bounded
+local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an analyzer.
+Missing or indeterminate build files produce no absence finding, and static-only results do not assess
 runtime security or create a score. Cached report reads do not inspect project files.
 
 The shared `SEC-WS-001` INFO rule also runs without filter chains or build files. It reviews any declared WebSocket

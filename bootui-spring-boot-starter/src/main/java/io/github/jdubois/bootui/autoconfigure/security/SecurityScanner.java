@@ -23,6 +23,7 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector;
 import io.github.jdubois.bootui.engine.security.CspPolicy;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginRule;
+import io.github.jdubois.bootui.engine.staticsecurity.SpotBugsAnalyzerVersionRule;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAdvisorService;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisDetector;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisRule;
@@ -298,14 +299,14 @@ final class SecurityScanner {
                         List.of(),
                         AdvisorEvidenceDto.unknown());
             }
-            List<SecurityRuleResultDto> staticFindings =
-                    inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED
-                            ? List.of(StaticSecurityAnalysisRule.finding(collector))
-                            : List.of();
+            List<SecurityRuleResultDto> staticFindings = StaticSecurityAnalysisRule.evaluate(inspection, collector);
             String staticMessage;
             if (inspection.state() == StaticSecurityAnalysisDetector.State.CONFIGURED) {
-                staticMessage = "A recognized static analyzer is declared locally, but no Spring Security filter "
-                        + "chain was found to inspect. BootUI does not verify analyzer execution.";
+                staticMessage = inspection.spotBugsCompatibility().isPresent()
+                        ? "A recognized static analyzer is declared locally, but the declared SpotBugs version cannot "
+                                + "analyze this Java release. No Spring Security filter chain was found to inspect."
+                        : "A recognized static analyzer is declared locally, but no Spring Security filter "
+                                + "chain was found to inspect. BootUI does not verify analyzer execution.";
             } else if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
                 staticMessage = "No Spring Security filter chain was found to inspect. No local static analyzer "
                         + "declaration was found.";
@@ -325,7 +326,7 @@ final class SecurityScanner {
                     message,
                     clock.millis(),
                     0,
-                    inspection.evaluated() ? 1 : 0,
+                    inspection.rulesEvaluated(),
                     staticFindings,
                     evidence);
         }
@@ -343,12 +344,8 @@ final class SecurityScanner {
         int chains = context.chains().size();
         AdvisorEvidenceDto evidence = evidence(discovery);
         StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
-        if (inspection.evaluated()) {
-            collector.markConcluded(StaticSecurityAnalysisDetector.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
-        }
-        if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
-            results.add(StaticSecurityAnalysisRule.finding(collector));
-        } else if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
+        results.addAll(StaticSecurityAnalysisRule.evaluate(inspection, collector));
+        if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
             evidence = StaticSecurityAnalysisRule.addAssessmentLimitation(evidence);
         }
         boolean incomplete = !evidence.coverageComplete();
@@ -363,7 +360,7 @@ final class SecurityScanner {
         if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
             message += " Static analyzer configuration could not be assessed.";
         }
-        int rulesEvaluated = SecurityRuleRegistry.activeRules().size() + (inspection.evaluated() ? 1 : 0);
+        int rulesEvaluated = SecurityRuleRegistry.activeRules().size() + inspection.rulesEvaluated();
         return report(status, message, clock.millis(), chains, rulesEvaluated, results, evidence);
     }
 
@@ -379,6 +376,7 @@ final class SecurityScanner {
         List<String> ids = new ArrayList<>(AdvisorScanState.ruleIds(
                 SecurityRuleRegistry.activeRules(), rule -> rule.definition().id()));
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
+        ids.add(SpotBugsAnalyzerVersionRule.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
         ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         ids.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());

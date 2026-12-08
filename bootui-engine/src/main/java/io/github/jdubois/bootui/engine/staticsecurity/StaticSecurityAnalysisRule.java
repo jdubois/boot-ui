@@ -45,6 +45,30 @@ public final class StaticSecurityAnalysisRule {
                 "https://find-sec-bugs.github.io/");
     }
 
+    public static List<SecurityRuleResultDto> evaluate(
+            StaticSecurityAnalysisDetector.Inspection inspection, AdvisorViolationCollector collector) {
+        if (inspection == null) {
+            return List.of();
+        }
+        if (collector != null) {
+            if (inspection.evaluated()) {
+                collector.markConcluded(StaticSecurityAnalysisDetector.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+            }
+            if (inspection.spotBugsEvaluated()) {
+                collector.markConcluded(SpotBugsAnalyzerVersionRule.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
+        if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
+            return List.of(finding(collector));
+        }
+        if (inspection.state() == StaticSecurityAnalysisDetector.State.CONFIGURED
+                && inspection.spotBugsCompatibility().isPresent()) {
+            return List.of(SpotBugsAnalyzerVersionRule.finding(
+                    collector, inspection.spotBugsCompatibility().get()));
+        }
+        return List.of();
+    }
+
     public static AdvisorEvidenceDto addAssessmentLimitation(AdvisorEvidenceDto evidence) {
         List<String> limitations = new ArrayList<>(evidence.limitations());
         limitations.add("Static analyzer configuration could not be assessed from bounded local files.");

@@ -5,6 +5,16 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`SEC-STATIC-002`: SpotBugs analyzer / Java-release compatibility (Maven).** The Security Advisor across Spring MVC,
+  Spring WebFlux, Quarkus, and the static-only fallback now warns (MEDIUM) when an active `spotbugs-maven-plugin`
+  declaration bundles an ASM release too old to read the project's Java release (Java 24 requires ≥ 4.8.6.5; Java 25
+  requires 4.8.6.7+, 4.9.3.1+, or 4.9.4.0+; Java 26 requires 4.8.6.8 or 4.9.7.0+), preventing silent zero-finding runs
+  ([#1629](https://github.com/jdubois/boot-ui/issues/1629), [#1665](https://github.com/jdubois/boot-ui/pull/1665)).
+
 ## [2.7.0] - 2026-12-08
 
 This release adds Quarkus 4 support alongside Quarkus 3, renames Vulnerabilities to Dependencies with CycloneDX VEX
@@ -3193,7 +3203,9 @@ First tagged BootUI alpha. Highlights of the harden-all-visible-panels scope:
   request history, distributed tracing, multi-service orchestration, and live
   Docker Compose lifecycle control are intentionally out of scope for the alpha.
 
-[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/jdubois/boot-ui/compare/v2.6.0...v2.7.0
+[2.6.0]: https://github.com/jdubois/boot-ui/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/jdubois/boot-ui/compare/v2.4.0...v2.5.0
 [2.0.0]: https://github.com/jdubois/boot-ui/compare/v1.21.0...v2.0.0
 [1.20.0]: https://github.com/jdubois/boot-ui/compare/v1.19.0...v1.20.0
