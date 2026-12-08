@@ -275,6 +275,10 @@ the last scan says about it: still reported (**Restore**), no longer reported by
 retention limit), or a rule this advisor no longer has. Each entry can carry a short note (up to 200 characters) that
 stays on your machine.
 
+**Unreleased:** Set `bootui.advisors.require-dismissal-note=true` (off by default) to refuse a finding dismissal or note
+edit with a blank note, prompting for the control or constraint that makes the finding acceptable and where it is
+enforced. Existing dismissals without a note stay valid and are counted in `withoutNote` so a team can review them.
+
 ::: details What gets dismissed, and what cannot be
 - A finding is matched by its rule and its stable [identity](#changes-since-the-previous-scan), so a dismissal survives
   rescans and code changes that do not change the finding's subject. A finding without an identity (unkeyed) is

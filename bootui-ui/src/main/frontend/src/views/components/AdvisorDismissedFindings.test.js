@@ -133,4 +133,86 @@ describe('AdvisorDismissedFindings', () => {
     await open(wrapper)
     expect(wrapper.findAll('li button, li input').every((el) => el.attributes('disabled') !== undefined)).toBe(true)
   })
+
+  it('counts unnoted dismissals and prevents clearing a note when notes are required', async () => {
+    const wrapper = render({
+      suppression: {...suppression, withoutNote: 2, noteRequired: true},
+      listFindings: vi.fn().mockResolvedValue({
+        dismissed: [{ruleId: 'HIB-ID-006', identity: 'v1:unit=app|entity=A|member=id', note: 'Intentional'}],
+        ignored: 0,
+        withoutNote: 2,
+        noteRequired: true
+      })
+    })
+    expect(wrapper.get('summary').text()).toContain('2 without note')
+
+    await open(wrapper)
+    expect(wrapper.get('[data-testid="dismissed-without-note"]').text()).toContain('2 dismissed findings have no note')
+    expect(wrapper.findAll('[data-testid="missing-note-badge"]')).toHaveLength(2)
+
+    const firstInput = wrapper.findAll('input[type="text"]')[0]
+    const firstSave = () => wrapper.findAll('button[aria-label^="Save note for"]')[0]
+    await firstInput.setValue('   ')
+    expect(firstSave().attributes('disabled')).toBeDefined()
+    await firstInput.setValue('Updated control in OrderPolicy')
+    expect(firstSave().attributes('disabled')).toBeUndefined()
+  })
+
+  it('ignores an older in-flight notes response when a newer revision finishes first', async () => {
+    let resolveFirst
+    const listFindings = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve
+          })
+      )
+      .mockResolvedValueOnce({
+        dismissed: [{ruleId: 'HIB-ID-006', identity: 'v1:unit=app|entity=A|member=id', note: 'Newer note'}],
+        ignored: 0
+      })
+    const wrapper = render({listFindings, revision: 0})
+    wrapper.get('details').element.open = true
+    await wrapper.get('details').trigger('toggle')
+
+    await wrapper.setProps({revision: 1})
+    await flushPromises()
+    expect(wrapper.findAll('input[type="text"]')[0].element.value).toBe('Newer note')
+
+    resolveFirst({dismissed: [], ignored: 0})
+    await flushPromises()
+    expect(wrapper.findAll('input[type="text"]')[0].element.value).toBe('Newer note')
+  })
+
+  it('does not inflate withoutNoteCount when closed and a new noted dismissal arrives', async () => {
+    const wrapper = render({
+      suppression: {
+        suppressedFindings: 1,
+        incompleteRules: [],
+        omitted: 0,
+        withoutNote: 0,
+        findings: [{ruleId: 'HIB-ID-006', identity: 'v1:unit=app|entity=A|member=id', state: 'MATCHED'}]
+      }
+    })
+    await open(wrapper)
+    wrapper.get('details').element.open = false
+    await wrapper.get('details').trigger('toggle')
+
+    await wrapper.setProps({
+      revision: 1,
+      suppression: {
+        suppressedFindings: 2,
+        incompleteRules: [],
+        omitted: 0,
+        withoutNote: 0,
+        findings: [
+          {ruleId: 'HIB-ID-006', identity: 'v1:unit=app|entity=A|member=id', state: 'MATCHED'},
+          {ruleId: 'HIB-ID-006', identity: 'v1:unit=app|entity=B|member=id', state: 'MATCHED'}
+        ]
+      }
+    })
+    await flushPromises()
+    expect(wrapper.get('summary').text()).toBe('Dismissed findings (2)')
+  })
 })

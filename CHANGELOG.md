@@ -9,6 +9,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Opt-in required dismissal note (`bootui.advisors.require-dismissal-note`).** Teams can optionally refuse individual
+  advisor finding dismissals with a blank note across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4, prompting
+  for the control that makes the finding acceptable and where it is enforced while keeping existing unnoted dismissals
+  valid and counted (`withoutNote`) for review ([#1796](https://github.com/jdubois/boot-ui/issues/1796)).
+
 - **CI SARIF 2.1.0 report, opt-in runtime observation gates, and unexercised coverage in SARIF.** `bootui ci` now
   writes `sarif.json` alongside `bundle.json`, `summary.md`, and `junit.xml`, supports opt-in
   `runtimeContext.failOnObservations` gates (`request-input-in-sink`, `anonymous-success-on-restricted-route`,

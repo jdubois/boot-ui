@@ -26,12 +26,21 @@ const DEFAULTS = {
   // `danger` gives the confirm button the red "earned-red" treatment and a
   // warning glyph; `irreversible` adds an explicit "cannot be undone" note.
   danger: false,
-  irreversible: false
+  irreversible: false,
+  // Optional single-line text input (for example, a dismissal note).
+  inputLabel: '',
+  inputPlaceholder: '',
+  inputHint: '',
+  inputRequired: false,
+  inputMaxLength: 200
 }
 
 export const confirmState = reactive({
   open: false,
-  options: {...DEFAULTS}
+  options: {...DEFAULTS},
+  inputValue: '',
+  lastInputValue: '',
+  inputError: ''
 })
 
 let resolver = null
@@ -41,13 +50,24 @@ let resolver = null
  * dialog component for the confirm button, cancel button, Escape, and backdrop.
  *
  * @param {boolean} result
+ * @returns {boolean} true when the dialog settled, false when blocked by required input
  */
 export function settleConfirm(result) {
-  if (!confirmState.open && !resolver) return
+  if (!confirmState.open && !resolver) return false
+  if (result && confirmState.options.inputLabel && confirmState.options.inputRequired) {
+    if (!confirmState.inputValue.trim()) {
+      confirmState.inputError =
+        'Enter a note naming the control or constraint that makes this finding acceptable and where it is.'
+      return false
+    }
+  }
+  confirmState.lastInputValue = result ? confirmState.inputValue : ''
+  confirmState.inputError = ''
   confirmState.open = false
   const resolve = resolver
   resolver = null
   if (resolve) resolve(Boolean(result))
+  return true
 }
 
 export function useConfirm() {
@@ -67,6 +87,9 @@ export function useConfirm() {
     // Accept a bare string as shorthand for `{message}`.
     const normalized = typeof options === 'string' ? {message: options} : options
     confirmState.options = {...DEFAULTS, ...normalized}
+    confirmState.inputValue = ''
+    confirmState.lastInputValue = ''
+    confirmState.inputError = ''
     confirmState.open = true
     return new Promise((resolve) => {
       resolver = resolve

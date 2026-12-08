@@ -170,11 +170,20 @@ public final class AdvisorScanState<R> {
      */
     public AdvisorSuppression suppression(
             String scanId, Set<String> dismissedRules, Collection<DismissedFindingDto> dismissed, String rulePrefix) {
+        return suppression(scanId, dismissedRules, dismissed, rulePrefix, false);
+    }
+
+    public AdvisorSuppression suppression(
+            String scanId,
+            Set<String> dismissedRules,
+            Collection<DismissedFindingDto> dismissed,
+            String rulePrefix,
+            boolean noteRequired) {
         Completed<R> snapshot = completed;
         boolean current = snapshot != null
                 && scanId != null
                 && scanId.equals(snapshot.metadata().scanId());
-        return suppressionOf(current ? snapshot : null, dismissedRules, dismissed, rulePrefix);
+        return suppressionOf(current ? snapshot : null, dismissedRules, dismissed, rulePrefix, noteRequired);
     }
 
     /**
@@ -186,15 +195,25 @@ public final class AdvisorScanState<R> {
             Set<String> dismissedRules,
             Collection<DismissedFindingDto> dismissed,
             String rulePrefix) {
+        return current(initial, dismissedRules, dismissed, rulePrefix, false);
+    }
+
+    public Current<R> current(
+            Supplier<R> initial,
+            Set<String> dismissedRules,
+            Collection<DismissedFindingDto> dismissed,
+            String rulePrefix,
+            boolean noteRequired) {
         Completed<R> snapshot = completed;
         if (snapshot == null) {
             R report = currentReport(initial);
             snapshot = completed;
             if (snapshot == null) {
-                return new Current<>(report, suppressionOf(null, dismissedRules, dismissed, rulePrefix));
+                return new Current<>(report, suppressionOf(null, dismissedRules, dismissed, rulePrefix, noteRequired));
             }
         }
-        return new Current<>(snapshot.report(), suppressionOf(snapshot, dismissedRules, dismissed, rulePrefix));
+        return new Current<>(
+                snapshot.report(), suppressionOf(snapshot, dismissedRules, dismissed, rulePrefix, noteRequired));
     }
 
     /** A report and what the dismissed findings do to it. */
@@ -204,7 +223,8 @@ public final class AdvisorScanState<R> {
             Completed<R> snapshot,
             Set<String> dismissedRules,
             Collection<DismissedFindingDto> dismissed,
-            String rulePrefix) {
+            String rulePrefix,
+            boolean noteRequired) {
         Collection<String> known = snapshot != null ? snapshot.ruleCatalog() : ruleCatalog.get();
         Set<String> catalog = known == null ? null : Set.copyOf(known);
         List<DismissedFindingDto> belonging = new ArrayList<>();
@@ -215,8 +235,8 @@ public final class AdvisorScanState<R> {
             }
         }
         return snapshot != null
-                ? AdvisorSuppression.of(snapshot.index(), catalog, dismissedRules, belonging)
-                : AdvisorSuppression.unverified(belonging, catalog);
+                ? AdvisorSuppression.of(snapshot.index(), catalog, dismissedRules, belonging, noteRequired)
+                : AdvisorSuppression.unverified(belonging, catalog, noteRequired);
     }
 
     /**

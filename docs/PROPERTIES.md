@@ -253,6 +253,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Property | Default | Description |
 | --- | --- | --- |
 | `bootui.advisors.max-retained-violations` | `10000` | Positive maximum sanitized violation details retained across all rules in each advisor's latest scan. |
+| `bootui.advisors.require-dismissal-note` | `false` | **Unreleased:** Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
 
 Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, and Database Advisor on
 their supported stacks. The limit is captured when a scan starts, including across Hibernate persistence units;

@@ -260,6 +260,7 @@ function dataSourceStatusLabel(status) {
                 suppressible
                 :disabled="panel.actionsDisabled"
                 :revision="panel.dismissalRevision"
+                :note-required="panel.noteRequired"
                 :dismiss-finding="panel.dismissFinding"
                 :restore-finding="panel.restoreFinding"
               />
@@ -286,6 +287,7 @@ function dataSourceStatusLabel(status) {
               :refresh-report="panel.loadReport"
               :disabled="panel.actionsDisabled"
               :revision="panel.dismissalRevision"
+              :note-required="panel.noteRequired"
               :dismiss-finding="panel.dismissFinding"
               :restore-finding="panel.restoreFinding"
               :status-class="panel.statusClass"

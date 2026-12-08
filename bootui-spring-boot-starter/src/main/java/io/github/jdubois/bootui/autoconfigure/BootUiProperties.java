@@ -2352,6 +2352,8 @@ public class BootUiProperties {
     public static class Advisors {
         private volatile int maxRetainedViolations = 10_000;
 
+        private volatile boolean requireDismissalNote = false;
+
         public int getMaxRetainedViolations() {
             return maxRetainedViolations;
         }
@@ -2361,6 +2363,14 @@ public class BootUiProperties {
                 throw new IllegalArgumentException("bootui.advisors.max-retained-violations must be positive.");
             }
             this.maxRetainedViolations = maxRetainedViolations;
+        }
+
+        public boolean isRequireDismissalNote() {
+            return requireDismissalNote;
+        }
+
+        public void setRequireDismissalNote(boolean requireDismissalNote) {
+            this.requireDismissalNote = requireDismissalNote;
         }
     }
 

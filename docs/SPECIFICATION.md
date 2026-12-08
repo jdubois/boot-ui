@@ -3532,11 +3532,13 @@ rescan or collect new observations.
 
 The Hibernate and Database advisors also let a developer dismiss one finding without hiding its rule, matched by rule
 id and canonical finding identity. Their reports add `suppression {suppressedFindings, incompleteRules, findings (the first 100),
-omitted}`, each rule result adds `suppressedCount` (its `violationCount`, samples, the severity counts and the score then
+omitted, withoutNote, noteRequired}`, each rule result adds `suppressedCount` (its `violationCount`, samples, the severity counts and the score then
 describe the active findings), and a detail page adds `suppressed`, aligned with `violations` and empty when no finding on the page is
 dismissed, and `suppressedCount` while its `violationCount` stays the scan's total. Findings are stored in the strict,
 self-encoded `dismissedFindings` section of `.bootui/boot-ui.yml` (at most 1000, notes of at most 200 characters), and
-`/dismissed-findings` is governed by the global read-only policy like `/dismissed-rules`. Notes are user text served only
+`/dismissed-findings` is governed by the global read-only policy like `/dismissed-rules`. **Unreleased:** Setting
+`bootui.advisors.require-dismissal-note=true` refuses finding dismissals or note updates with a blank note while keeping
+existing unnoted entries active and counted in `withoutNote`. Notes are user text served only
 by `GET /dismissed-findings`; no MCP tool or CLI command dismisses a finding or reads a note.
 
 Architecture, REST API, and Hibernate results add `sampleLocations`, aligned index-for-index with `sampleViolations`,
@@ -3803,6 +3805,7 @@ Initial properties:
 | `bootui.expose-values`                       | `MASKED`                                | One of `MASKED`, `METADATA_ONLY`, `FULL`.                                                         |
 | `bootui.read-only`                           | `false`                                 | Disable all browser-triggered actions while keeping read-only panel data visible.                 |
 | `bootui.advisors.max-retained-violations`     | `10000`                                 | Positive per-advisor latest-scan detail budget across rules; frozen at scan start. Samples/counts are unchanged; missing retained details are explicit. |
+| `bootui.advisors.require-dismissal-note`      | `false`                                 | **Unreleased:** Require a non-blank note when dismissing a single finding or updating its note; existing unnoted dismissals remain valid and are counted in `withoutNote`. |
 | `bootui.show-banner`                         | `true`                                  | Print BootUI URL on startup.                                                                      |
 | `bootui.startup.enabled`                     | `true`                                  | Install a `BufferingApplicationStartup` automatically while BootUI is active.                     |
 | `bootui.startup.capacity`                    | `4096`                                  | Maximum startup steps retained by BootUI's auto-installed startup buffer.                         |

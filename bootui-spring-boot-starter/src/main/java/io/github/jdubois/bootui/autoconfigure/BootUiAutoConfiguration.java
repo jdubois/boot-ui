@@ -691,7 +691,8 @@ public class BootUiAutoConfiguration {
         String vexFile = properties.getVulnerabilities().getVexFile();
         return new DismissedRulesStore(
                 Paths.get(dir, "boot-ui.yml"),
-                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile));
+                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile),
+                () -> properties.getAdvisors().isRequireDismissalNote());
     }
 
     @Bean

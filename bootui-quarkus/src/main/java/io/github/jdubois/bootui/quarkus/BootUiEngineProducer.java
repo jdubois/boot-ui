@@ -192,6 +192,7 @@ public class BootUiEngineProducer {
     void validateAdvisorRetention(
             @jakarta.enterprise.event.Observes io.quarkus.runtime.StartupEvent event, Config config) {
         advisorRetentionLimit(config);
+        advisorRequireDismissalNote(config);
     }
 
     void validatePostgresqlLimits(
@@ -1626,7 +1627,8 @@ public class BootUiEngineProducer {
         String vexFile = config.getOptionalValue("bootui.vulnerabilities.vex-file", String.class)
                 .filter(value -> !value.isBlank())
                 .orElse(CycloneDxVexFile.DEFAULT_FILE);
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile));
+        return new DismissedRulesStore(
+                Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile), () -> advisorRequireDismissalNote(config));
     }
 
     /**
@@ -1727,6 +1729,27 @@ public class BootUiEngineProducer {
             throw new IllegalArgumentException("bootui.advisors.max-retained-violations must be positive.");
         }
         return limit;
+    }
+
+    static boolean advisorRequireDismissalNote(Config config) {
+        String property = DismissedRulesStore.REQUIRE_NOTE_PROPERTY;
+        String raw = config.getOptionalValue(property, String.class).orElse(null);
+        if (raw == null) {
+            try {
+                var value = config.getConfigValue(property);
+                if (value != null && value.getRawValue() != null) {
+                    throw new IllegalArgumentException(property + " must be true or false.");
+                }
+            } catch (UnsupportedOperationException ignored) {
+                // Test double without ConfigValue support.
+            }
+            return false;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true", "yes", "on", "1" -> true;
+            case "false", "no", "off", "0" -> false;
+            default -> throw new IllegalArgumentException(property + " must be true or false.");
+        };
     }
 
     /**

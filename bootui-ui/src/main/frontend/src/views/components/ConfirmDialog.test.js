@@ -96,4 +96,32 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement).toBe(wrapper.get('.btn-outline-secondary').element)
     wrapper.unmount()
   })
+
+  it('requires a non-blank note when inputRequired is true and focuses the input', async () => {
+    const wrapper = mountDialog()
+    const result = confirm({
+      title: 'Dismiss this finding?',
+      inputLabel: 'Dismissal note (required)',
+      inputPlaceholder: 'Name the control that makes this acceptable and where it is',
+      inputHint: 'Required by bootui.advisors.require-dismissal-note=true.',
+      inputRequired: true
+    })
+    await flushPromises()
+
+    const input = wrapper.get('#confirm-dialog-input')
+    expect(document.activeElement).toBe(input.element)
+
+    await wrapper.get('.confirm-actions .btn-primary').trigger('click')
+    expect(confirmState.open).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain('control or constraint')
+
+    await input.setValue('  TenantFilter enforces tenant scope  ')
+    await input.trigger('keydown', {key: 'Enter', isComposing: true})
+    expect(confirmState.open).toBe(true)
+
+    await input.trigger('keydown', {key: 'Enter', isComposing: false})
+    await expect(result).resolves.toBe(true)
+    expect(confirmState.lastInputValue).toBe('  TenantFilter enforces tenant scope  ')
+    wrapper.unmount()
+  })
 })
