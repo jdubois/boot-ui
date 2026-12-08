@@ -1,11 +1,15 @@
 package io.github.jdubois.bootui.cli.ci;
 
+import io.github.jdubois.bootui.client.BootUiClientException;
 import io.github.jdubois.bootui.client.JsonValue;
 import io.github.jdubois.bootui.client.JsonWriter;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -26,35 +30,42 @@ public final class SarifExporter {
     private SarifExporter() {}
 
     public static JsonValue fromCiBundle(JsonValue bundle, String bootUiVersion) {
+        if (bundle == null || !bundle.isObject()) {
+            throw new BootUiClientException("Invalid CI bundle: expected a JSON object.");
+        }
+        String bundleStatus = bundle.get("status").asString("");
+        if ("NOT_ASSESSED".equalsIgnoreCase(bundleStatus)) {
+            throw new BootUiClientException("Refusing to export SARIF from a NOT_ASSESSED CI bundle.");
+        }
+        JsonValue advisors = bundle.get("advisors");
+        if (!advisors.isArray()) {
+            throw new BootUiClientException("Invalid CI bundle: missing 'advisors' array.");
+        }
+
         Map<String, JsonValue> rulesById = new LinkedHashMap<>();
         List<JsonValue> results = new ArrayList<>();
 
-        JsonValue advisors = bundle.get("advisors");
-        if (advisors.isArray()) {
-            for (JsonValue advisor : advisors.values()) {
-                String advisorName = advisor.get("advisor").asString("bootui");
-                JsonValue findings = advisor.get("findings");
-                if (!findings.isArray()) {
-                    continue;
-                }
-                for (JsonValue finding : findings.values()) {
-                    String ruleId =
-                            finding.get("ruleId").asString(finding.get("id").asString("BOOTUI-RULE"));
-                    String severity = finding.get("severity").asString("MEDIUM");
-                    String title =
-                            finding.get("name").asString(finding.get("title").asString(ruleId));
-                    rulesById.putIfAbsent(ruleId, buildRule(ruleId, title, advisorName, severity, null));
+        for (JsonValue advisor : advisors.values()) {
+            String advisorName =
+                    advisor.get("name").asString(advisor.get("advisor").asString("bootui"));
+            JsonValue findings = advisor.get("findings");
+            if (!findings.isArray()) {
+                continue;
+            }
+            for (JsonValue finding : findings.values()) {
+                String ruleId = finding.get("ruleId").asString(finding.get("id").asString("BOOTUI-RULE"));
+                String severity = finding.get("severity").asString("MEDIUM");
+                String title = finding.get("name").asString(finding.get("title").asString(ruleId));
+                rulesById.putIfAbsent(ruleId, buildRule(ruleId, title, advisorName, severity, null));
 
-                    JsonValue details = finding.get("details");
-                    if (details.isArray() && details.size() > 0) {
-                        for (JsonValue detail : details.values()) {
-                            String msg =
-                                    detail.isObject() ? detail.get("text").asString(title) : detail.asString(title);
-                            results.add(buildResult(ruleId, severity, msg, advisorName, List.of()));
-                        }
-                    } else {
-                        results.add(buildResult(ruleId, severity, title, advisorName, List.of()));
+                JsonValue details = finding.get("details");
+                if (details.isArray() && details.size() > 0) {
+                    for (JsonValue detail : details.values()) {
+                        String msg = detail.isObject() ? detail.get("text").asString(title) : detail.asString(title);
+                        results.add(buildResult(ruleId, severity, msg, advisorName, List.of()));
                     }
+                } else {
+                    results.add(buildResult(ruleId, severity, title, advisorName, List.of()));
                 }
             }
         }
@@ -75,7 +86,6 @@ public final class SarifExporter {
             if ("RESOLVED".equalsIgnoreCase(retest)) {
                 continue;
             }
-            String category = f.get("category").asString("SECURITY");
             String cwe = f.get("cwe").asString(null);
             String severity = f.get("severity").asString("HIGH");
             String title = f.get("title").asString(id);
@@ -83,7 +93,7 @@ public final class SarifExporter {
             String handler = f.get("handler").asString("");
             String recommendation = f.get("recommendation").asString("");
 
-            rulesById.putIfAbsent(category, buildRule(category, title, recommendation, severity, cwe));
+            rulesById.putIfAbsent(id, buildRule(id, title, recommendation, severity, cwe));
 
             List<JsonValue> threadLocations = new ArrayList<>();
             JsonValue proofChain = f.get("proofChain");
@@ -93,12 +103,13 @@ public final class SarifExporter {
                     String summary = step.get("summary").asString("");
                     String evidence = step.get("evidence").asString("");
                     threadLocations.add(buildThreadFlowLocation(
-                            stage + ": " + summary + (evidence.isEmpty() ? "" : " [" + evidence + "]"), route));
+                            stage + ": " + summary + (evidence.isEmpty() ? "" : " [" + evidence + "]"),
+                            sanitizeArtifactUri(route)));
                 }
             }
-            String locationUri = handler.isBlank() ? route : handler;
+            String locationUri = sanitizeArtifactUri(handler.isBlank() ? route : handler);
             results.add(buildResult(
-                    category,
+                    id,
                     severity,
                     title + " on " + f.get("method").asString("GET") + " " + route,
                     locationUri,
@@ -109,11 +120,33 @@ public final class SarifExporter {
     }
 
     public static void write(Path output, JsonValue sarifDocument) throws IOException {
-        Path parent = output.toAbsolutePath().normalize().getParent();
+        Path normalized = output.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(normalized)) {
+            throw new IOException("Refusing to write SARIF through symbolic link: " + normalized);
+        }
+        Path parent = normalized.getParent();
         if (parent != null) {
+            if (Files.isSymbolicLink(parent)) {
+                throw new IOException("Refusing to write SARIF into symbolic-link directory: " + parent);
+            }
             Files.createDirectories(parent);
         }
-        Files.writeString(output, JsonWriter.pretty(sarifDocument) + System.lineSeparator(), StandardCharsets.UTF_8);
+        byte[] bytes = (JsonWriter.pretty(sarifDocument) + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);
+        try (OutputStream out = Files.newOutputStream(
+                normalized,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE,
+                LinkOption.NOFOLLOW_LINKS)) {
+            out.write(bytes);
+        }
+    }
+
+    private static String sanitizeArtifactUri(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "/";
+        }
+        return raw.trim().replace(" ", "%20").replace("#", "%23");
     }
 
     private static JsonValue wrapSarif(String version, List<JsonValue> rules, List<JsonValue> results) {

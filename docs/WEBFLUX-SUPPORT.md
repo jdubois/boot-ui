@@ -695,10 +695,12 @@ Pentesting still evaluates bounded Spring configuration/OAuth metadata plus boun
 responses across the synthetic missing-resource path and up to 7 mapped route prefixes, but A01 servlet coverage is `NOT_APPLICABLE` and no-finding mixed-category coverage uses WebFlux-specific
 `INFO` wording. The reactive Security advisor owns `SecurityWebFilterChain`, reactive CORS, and route-policy review. The
 collector uses `spring.webflux.base-path` for the validated loopback target instead of the servlet-only
-`server.servlet.context-path`, and inactive servlet session settings do not produce findings. This is the same defensive
-pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply the first
-Spring-side consumer where an MVC type can be genuinely absent from
-the classpath, not just absent as a bean.
+`server.servlet.context-path`, and inactive servlet session settings do not produce findings. WebFlux also supports
+the shared Glass-Box attack-surface map, reactive loopback persona minting (`ReactivePentestPersonaMintFilter`),
+reactive `TransactionalOperator` rollback sandboxing (`ReactivePentestRollbackFilter`), active canary sink probing, and
+`WebTestClient` JUnit 5 regression test generation when `bootui.pentesting.active=ON` is configured in local dev/test.
+This is the same defensive pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply
+the first Spring-side consumer where an MVC type can be genuinely absent from the classpath, not just absent as a bean.
 
 :::
 

@@ -352,12 +352,14 @@ public final class McpToolDescriptions {
                             + "second-replay verifier oracle."),
             Map.entry(
                     "pentest_retest",
-                    "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id "
-                            + "is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE."),
+                    "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe "
+                            + "(or all retained verified findings when id is omitted) after a code or configuration "
+                            + "fix, marking each RESOLVED or STILL_VULNERABLE."),
             Map.entry(
                     "generate_pentest_test",
                     "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest "
-                            + "MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>."),
+                            + "MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id> "
+                            + "from get_pentest_findings or pentest_probe."),
             Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "

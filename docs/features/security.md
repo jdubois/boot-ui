@@ -62,11 +62,20 @@ because Quarkus has no logout or session equivalent. Filtering, the type summary
 
 ![BootUI Pentesting panel](../images/bootui-pentesting.webp)
 
-The Pentesting panel lives under the **Security** group and maps the running application's attack surface (routes,
-authentication posture, AI/MCP endpoints, `@Tool` methods, runtime-model database and outbound-host reach, and
-unexercised routes) alongside explicit local OWASP verification checks (`PT-*`, also folded into the unified
-[Security advisor](advisors.md) when wire checks are enabled).
+The Pentesting panel lives under the **Security** group and brings four local-only security views into one workspace:
+
+- **Wire Hygiene** — explicit bounded OWASP Top 10:2025 checks (`PT-*`, also folded into the unified
+  [Security advisor](advisors.md) when wire checks are enabled), with scan-to-scan diffing and rule dismissal.
+- **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
+  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and unexercised routes.
+- **Authorization Matrix** — opt-in multi-persona BOLA and BFLA verification across configured (`.bootui/personas.properties`)
+  or loopback-minted local personas, floating confirmed cross-tenant or function-level outliers to the top.
+- **Verified Proofs & JUnit** — opt-in canary sink probes and second-replay oracle verification (`PVF-*`), paired with
+  5-step source-to-sink proof chains, fix retesting, and framework-native JUnit 5 regression test generation
+  (`MockMvcTester`, `WebTestClient`, or `@QuarkusTest`).
 
 Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
-Explicit checks target literal `127.0.0.1` only, never BootUI's `/bootui` paths, and retain no raw response bodies,
-cookie values, or credentials. See [PENTEST-CHECKS.md](../PENTEST-CHECKS.md) for the `PT-*` rule reference.
+Active Glass-Box probing (`bootui.pentesting.active=ON`) is **dormant by default** and permanently disabled in
+production profiles or GraalVM native images. Every probe targets literal `127.0.0.1` only, excludes BootUI's `/bootui`
+paths, uses no proxy, follows no redirects, and retains no raw response bodies, cookie values, or credentials. See
+[PENTEST-CHECKS.md](../PENTEST-CHECKS.md) for the `PT-*` rule reference.

@@ -883,6 +883,15 @@ policy did not request Runtime Insights. Schema-version-2 bundles record `framew
 Both versions require complete advisor evidence.
 Neither the projection nor the identity witness proves workload attribution.
 
+To export an assessed `ci assess` bundle (or emit SARIF directly during `ci assess --sarif <path>`) for GitHub Code
+Scanning, run `bootui ci sarif`:
+
+```bash
+bootui ci sarif \
+  --input "$assessment_root/assessment/bundle.json" \
+  --output "$assessment_root/assessment/bootui.sarif.json"
+```
+
 Both frameworks must point `BOOTUI_OVERRIDES_FILE` at a fresh, empty, absolute per-assessment path outside watched and
 build-output directories; this isolates Quarkus's advisor-dismissal store as well as Spring's overrides. Never reuse
 developer-local dismissals. Spring must explicitly activate BootUI and keep its dependency in a repository-owned
@@ -894,8 +903,35 @@ still prevent collection or publishing; the witness proves identity continuity, 
 The composite Action downloads a pinned stable CLI release and verifies its Maven Central signature against BootUI's
 pinned release signing key. The Action and CLI commands become usable by consumers only after a release containing
 them is published. The lifecycle API and expected-window commands are part of the CLI artifact, not a framework
-plugin; the test suite must call them from its own lifecycle hooks. This increment does not provide comparisons,
-SARIF, or annotations.
+plugin; the test suite must call them from its own lifecycle hooks. This increment does not provide cross-run CI
+comparisons or GitHub PR annotations.
+
+### Multi-Agent Glass-Box Pentesting (`bootui pentest-agent`)
+
+`bootui pentest-agent` is a client-side orchestrator over a running local BootUI instance (loopback only). It chains
+surface reconnaissance (`get_pentest_surface`), multi-persona BOLA/BFLA verification (`pentest_bola_scan`), active
+canary sink probing (`pentest_probe`), retesting (`pentest_retest`), and JUnit 5 source generation
+(`generate_pentest_test`), with optional route-priority ranking via a local Ollama model or an explicitly authorized
+remote HTTPS model (`--provider` + `--allow-remote-llm`, reading `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`,
+or `BOOTUI_LLM_API_KEY` for custom HTTPS endpoints):
+
+```bash
+# Full local campaign (emits JSON/text summary and SARIF 2.1.0 with codeFlows)
+bootui pentest-agent run --sarif target/pentest.sarif.json --fail-on HIGH
+
+# Diff-scoped campaign against routes impacted since origin/main (fails closed to full surface)
+bootui pentest-agent diff --base origin/main --sarif target/diff.sarif.json --fail-on HIGH
+
+# Fast regression retest of previously verified findings (exits 3 if any remain vulnerable)
+bootui pentest-agent retest
+
+# East-west gateway-bypass verification across local instances in ~/.bootui/instances
+bootui pentest-agent mesh --sarif target/mesh.sarif.json --fail-on HIGH
+```
+
+Every active finding requires deterministic reproduction by the running JVM's `PentestVerifierOracle` across two
+independent replays; unproven candidates are discarded, and `DORMANT` or `NOT_ASSESSED` runs exit non-zero without
+writing an empty SARIF file.
 
 ## Every command
 

@@ -75,6 +75,7 @@ public final class McpToolGuide {
             Map.entry("start_method_probe", args("id", "com.example.OrderService#total")),
             Map.entry("get_method_probe", args("id", "<id>")),
             Map.entry("generate_pentest_test", args("id", "<id>")),
+            Map.entry("pentest_retest", args("id", "<id>")),
             Map.entry("get_pentest_surface", args("query", "/api", "limit", 20)),
             Map.entry("pentest_bola_scan", args("limit", 25)),
             Map.entry("pentest_probe", args("limit", 25)),

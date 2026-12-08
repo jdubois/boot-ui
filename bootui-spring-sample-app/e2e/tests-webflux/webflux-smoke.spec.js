@@ -461,14 +461,14 @@ test.describe('BootUI on Spring WebFlux', () => {
     )
     await page.getByRole('button', {name: 'Run security checks'}).click()
     const report = await (await scanResponse).json()
-    expect(report.rulesEvaluated).toBe(40)
+    expect(report.rulesEvaluated).toBe(103)
     expect(report.results.map((result) => result.id)).not.toContain('SEC-STATIC-001')
     expect(report.results.map((result) => result.id)).not.toContain('SEC-WS-001')
     expect(report.evidence.limitations.join(' ')).toContain('WebSocket origin policy coverage is incomplete')
     await expect(
       page.locator('.advisor-summary__metric--status').getByText('Results available', {exact: true})
     ).toBeVisible({timeout: 15_000})
-    await expect(page.getByText('Rules evaluated').locator('..')).toContainText('40')
+    await expect(page.getByText('Rules evaluated').locator('..')).toContainText('103')
   })
 
   test('REST Client records WebClient calls, streams updates, and protects actions with CSRF', async ({

@@ -54,8 +54,16 @@ final class CiCommands {
         @Override
         public Integer call() {
             try {
+                if (Files.isSymbolicLink(input)) {
+                    throw new IOException("Refusing to read symbolic link bundle: " + input);
+                }
+                long size = Files.size(input);
+                if (size > 16L * 1024 * 1024) {
+                    throw new IOException("Bundle exceeds 16 MiB SARIF conversion limit.");
+                }
                 String raw = Files.readString(input, java.nio.charset.StandardCharsets.UTF_8);
-                io.github.jdubois.bootui.client.JsonValue bundle = io.github.jdubois.bootui.client.JsonValue.parse(raw);
+                io.github.jdubois.bootui.client.JsonValue bundle =
+                        io.github.jdubois.bootui.client.JsonValue.parseStrict(raw);
                 io.github.jdubois.bootui.cli.ci.SarifExporter.write(
                         output,
                         io.github.jdubois.bootui.cli.ci.SarifExporter.fromCiBundle(bundle, BootUiCli.version()));
@@ -161,6 +169,12 @@ final class CiCommands {
                 "Fresh directory for bundle.json, summary.md, and junit.xml.",
                 true,
                 value -> command.outputDirectory = value));
+        spec.addOption(pathOption(
+                "--sarif",
+                "<file>",
+                "Optional SARIF 2.1.0 output file converted from the assessed bundle.",
+                false,
+                value -> command.sarif = value));
         return spec;
     }
 
@@ -356,6 +370,7 @@ final class CiCommands {
         private Path policy;
         private Path witness;
         private Path outputDirectory;
+        private Path sarif;
 
         Assess(CliContext context) {
             this.context = context;
@@ -366,6 +381,20 @@ final class CiCommands {
             int result = new CiAssessmentRunner(
                             url[0], apiPath[0], timeoutSeconds[0], assessmentId, policy, witness, outputDirectory)
                     .assess();
+            if ((result == 0 || result == 3) && sarif != null) {
+                try {
+                    String raw = Files.readString(
+                            outputDirectory.resolve("bundle.json"), java.nio.charset.StandardCharsets.UTF_8);
+                    io.github.jdubois.bootui.client.JsonValue bundle =
+                            io.github.jdubois.bootui.client.JsonValue.parseStrict(raw);
+                    io.github.jdubois.bootui.cli.ci.SarifExporter.write(
+                            sarif,
+                            io.github.jdubois.bootui.cli.ci.SarifExporter.fromCiBundle(bundle, BootUiCli.version()));
+                } catch (RuntimeException | IOException ex) {
+                    context.err().println("BootUI assessment failed to write SARIF report: " + ex.getMessage());
+                    return ExitCodes.ERROR;
+                }
+            }
             if (result == 0) {
                 context.out().println("BootUI assessment passed; bounded reports are ready.");
             } else if (result == 3) {

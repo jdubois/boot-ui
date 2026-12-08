@@ -1052,8 +1052,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>.",
-      "description": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id>.",
+      "summary": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id> from get_pentest_findings or pentest_probe.",
+      "description": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id> from get_pentest_findings or pentest_probe.",
       "example": "bootui pentest junit <id>",
       "idHelp": "A verified finding id from 'bootui pentest findings' or 'bootui pentest probe'."
     },
@@ -1113,9 +1113,9 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
-      "description": "Re-verify one oracle-verified pentesting finding <id> (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
-      "example": "bootui pentest retest",
+      "summary": "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "description": "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "example": "bootui pentest retest <id>",
       "idHelp": "A verified finding id (omit to retest all retained findings) from 'bootui pentest findings' or 'bootui pentest probe'."
     },
     {
