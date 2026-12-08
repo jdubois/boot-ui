@@ -1,48 +1,52 @@
 // @ts-check
-import {expect, test} from './fixtures.js'
+import {acceptConfirm, expect, test} from './fixtures.js'
 
 test.describe('Spring DevTools view', () => {
-  test('renders LiveReload and restart status cards without triggering restart', async ({openView, page}) => {
+  test('renders Spring Boot 4 restart, classpath watcher, and property-defaults sections without restarting', async ({
+    openView,
+    page
+  }) => {
     await openView('devtools', 'Spring DevTools')
 
-    const liveReloadCard = page.locator('.card', {hasText: 'Trigger LiveReload'})
-    const restartCard = page.locator('.card', {hasText: 'Restart application'})
+    const restartSection = page.getByRole('region', {name: /Spring Boot DevTools|Application restart/})
+    const watcherSection = page.getByRole('region', {name: 'Classpath file watcher'})
+    const defaultsSection = page.getByRole('region', {name: 'Development property defaults'})
 
-    await expect(liveReloadCard).toBeVisible()
-    await expect(restartCard).toBeVisible()
-    await expect(liveReloadCard.locator('.badge')).toContainText(/Available|Unavailable/)
-    await expect(restartCard.locator('.badge')).toContainText(/Available|Unavailable|Pending/)
-    await expect(page.getByRole('button', {name: /Restart app/})).toBeVisible()
-    await expect(page.getByText('Restart interrupts the current JVM context')).toBeVisible()
+    await expect(restartSection).toBeVisible()
+    await expect(watcherSection).toBeVisible()
+    await expect(defaultsSection).toBeVisible()
+    await expect(restartSection.locator('.badge')).toContainText(/Available|Unavailable|Pending/)
+    await expect(watcherSection.locator('.badge')).toContainText(/Watching|Inactive/)
+    await expect(page.getByRole('button', {name: 'Restart app'})).toBeVisible()
   })
 
-  test('triggering LiveReload shows action feedback and keeps restart guarded', async ({openView, page}) => {
+  test('displays watcher settings and development property defaults from Spring Boot 4', async ({openView, page}) => {
     await page.route(
       (url) => url.pathname === '/bootui/api/devtools',
       async (route) => {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
+            devToolsPresent: true,
             restartAvailable: false,
-            restartUnavailableReason: 'Spring Boot DevTools Restarter is not initialized.',
+            restartUnavailableReason:
+              'Spring Boot DevTools Restarter is disabled (for example via -Dspring.devtools.restart.enabled=false).',
             restartPending: false,
-            liveReloadAvailable: true,
-            liveReloadPort: 35729,
-            liveReloadConnections: 2,
-            liveReloadUnavailableReason: null
-          })
-        })
-      }
-    )
-    await page.route(
-      (url) => url.pathname === '/bootui/api/devtools/livereload',
-      async (route) => {
-        await route.fulfill({
-          contentType: 'application/json',
-          body: JSON.stringify({
-            action: 'livereload',
-            status: 'triggered',
-            message: 'LiveReload command sent to 2 connected clients.'
+            automaticRestartEnabled: true,
+            automaticRestartReason: null,
+            watchedClasspathEntries: 2,
+            pollIntervalMillis: 1000,
+            quietPeriodMillis: 400,
+            triggerFile: '.reloadtrigger',
+            triggerFileOmitted: false,
+            logConditionEvaluationDelta: true,
+            propertyDefaultsActive: true,
+            propertyDefaultsReason: null,
+            valuesOmitted: false,
+            propertyDefaults: [
+              {name: 'spring.thymeleaf.cache', value: 'false', masked: false, effective: true},
+              {name: 'server.error.include-stacktrace', value: 'always', masked: false, effective: false}
+            ]
           })
         })
       }
@@ -50,54 +54,65 @@ test.describe('Spring DevTools view', () => {
 
     await openView('devtools', /^Spring DevTools/)
 
-    await expect(page.getByText('LiveReload port:')).toBeVisible()
-    await expect(page.getByText('Connected clients:')).toBeVisible()
-    await expect(page.getByRole('button', {name: /Restart app/})).toBeDisabled()
-
-    await page.getByRole('button', {name: /Trigger LiveReload/}).click()
-    await expect(page.locator('.alert-success')).toContainText('LiveReload command sent')
+    await expect(page.getByRole('button', {name: 'Restart app'})).toBeDisabled()
+    await expect(page.getByText('1,000 ms')).toBeVisible()
+    await expect(page.getByText('400 ms')).toBeVisible()
+    await expect(page.getByText('.reloadtrigger')).toBeVisible()
+    await expect(page.getByText('spring.thymeleaf.cache')).toBeVisible()
+    await expect(page.getByText('Effective', {exact: true})).toBeVisible()
+    await expect(page.getByText('Overridden', {exact: true})).toBeVisible()
   })
 
-  test('warns when LiveReload has no connected clients', async ({openView, page}) => {
+  test('confirms before scheduling a restart and reconnects once online', async ({openView, page}) => {
+    let restarted = false
     await page.route(
       (url) => url.pathname === '/bootui/api/devtools',
       async (route) => {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
-            restartAvailable: false,
-            restartUnavailableReason: 'Spring Boot DevTools Restarter is not initialized.',
+            devToolsPresent: true,
+            restartAvailable: true,
+            restartUnavailableReason: null,
             restartPending: false,
-            liveReloadAvailable: true,
-            liveReloadPort: 35729,
-            liveReloadConnections: 0,
-            liveReloadUnavailableReason: null
+            automaticRestartEnabled: true,
+            automaticRestartReason: null,
+            watchedClasspathEntries: 2,
+            pollIntervalMillis: 1000,
+            quietPeriodMillis: 400,
+            triggerFile: null,
+            triggerFileOmitted: false,
+            logConditionEvaluationDelta: true,
+            propertyDefaultsActive: true,
+            propertyDefaultsReason: null,
+            valuesOmitted: false,
+            propertyDefaults: [{name: 'spring.thymeleaf.cache', value: 'false', masked: false, effective: true}]
           })
         })
       }
     )
     await page.route(
-      (url) => url.pathname === '/bootui/api/devtools/livereload',
+      (url) => url.pathname === '/bootui/api/devtools/restart',
       async (route) => {
+        restarted = true
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
-            action: 'livereload',
-            status: 'no_clients',
-            message: 'LiveReload command sent, but no browsers are connected on port 35729, so nothing reloaded.'
+            action: 'restart',
+            status: 'scheduled',
+            message: 'Application restart scheduled.'
           })
         })
       }
     )
 
     await openView('devtools', /^Spring DevTools/)
+    await page.getByRole('button', {name: 'Restart app'}).click()
+    await acceptConfirm(page, 'Restart')
 
-    const liveReloadCard = page.locator('.card', {hasText: 'Trigger LiveReload'})
-    await expect(liveReloadCard).toContainText('No browsers are connected to the LiveReload server')
-
-    await page.getByRole('button', {name: /Trigger LiveReload/}).click()
-    await expect(page.locator('.alert-warning', {hasText: 'LiveReload command sent'})).toContainText(
-      'no browsers are connected'
+    expect(restarted).toBe(true)
+    await expect(page.locator('.alert-success')).toContainText(
+      /Application restart scheduled|Application is available again/
     )
   })
 })

@@ -14,8 +14,6 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiHandlerAdap
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiIndexController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiMcpTools;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiStaticResourceConfigurer;
-import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveClaudeCodeController;
-import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveCopilotController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveExceptionsController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveLocalhostOnlyFilter;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveLogTailController;
@@ -27,9 +25,7 @@ import io.github.jdubois.bootui.autoconfigure.spring.SpringController;
 import io.github.jdubois.bootui.autoconfigure.web.AiController;
 import io.github.jdubois.bootui.autoconfigure.web.BeansController;
 import io.github.jdubois.bootui.autoconfigure.web.BootUiHttpExchangeRepository;
-import io.github.jdubois.bootui.autoconfigure.web.ClaudeCodeSessionStore;
 import io.github.jdubois.bootui.autoconfigure.web.ConfigController;
-import io.github.jdubois.bootui.autoconfigure.web.CopilotSessionStore;
 import io.github.jdubois.bootui.autoconfigure.web.DevToolsController;
 import io.github.jdubois.bootui.autoconfigure.web.DismissedFindingsController;
 import io.github.jdubois.bootui.autoconfigure.web.DismissedRulesController;
@@ -107,9 +103,7 @@ class BootUiReactiveAutoConfigurationTests {
             BootUiPanels.EXCEPTIONS,
             List.of("clear_exceptions"),
             BootUiPanels.HEAP_DUMP,
-            List.of("analyze_heap_dump"),
-            BootUiPanels.DEVTOOLS,
-            List.of("trigger_devtools_livereload"));
+            List.of("analyze_heap_dump"));
 
     private final ReactiveWebApplicationContextRunner runner = new ReactiveWebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(BootUiReactiveAutoConfiguration.class));
@@ -793,8 +787,7 @@ class BootUiReactiveAutoConfigurationTests {
         // (ReactiveBootUiChangeStream or a custom Flux.create) instead of a mechanical @Import, plus
         // the reactive exception-capture path. Also asserts the supporting beans each one needed:
         // ExceptionStore/ReactiveBootUiExceptionHandler (Exceptions), SqlTraceRecorder (SQL Trace),
-        // AuditEventRepository (Security Logs, via the duplicated fallback configuration), and the two
-        // agent session stores (Copilot/Claude Code).
+        // and AuditEventRepository (Security Logs, via the duplicated fallback configuration).
         runner.withPropertyValues("bootui.enabled=ON")
                 .run(context -> assertThat(context)
                         .hasSingleBean(ReactiveExceptionsController.class)
@@ -804,21 +797,16 @@ class BootUiReactiveAutoConfigurationTests {
                         .hasSingleBean(SqlTraceRecorder.class)
                         .hasSingleBean(ReactiveSecurityLogsController.class)
                         .hasSingleBean(AuditEventRepository.class)
-                        .hasSingleBean(ReactiveLogTailController.class)
-                        .hasSingleBean(ReactiveCopilotController.class)
-                        .hasSingleBean(CopilotSessionStore.class)
-                        .hasSingleBean(ReactiveClaudeCodeController.class)
-                        .hasSingleBean(ClaudeCodeSessionStore.class));
+                        .hasSingleBean(ReactiveLogTailController.class));
     }
 
     @Test
     void servesThePhase3ReadEndpointsOverHttp() {
         // Genuine HTTP proof (not just hasSingleBean) that DispatcherHandler routes to every Phase 3
         // controller's read endpoint, including the ones behind a @Lazy-marked bean definition
-        // (ReactiveExceptionsController, ReactiveSqlTraceController, ReactiveSecurityLogsController,
-        // ReactiveCopilotController, ReactiveClaudeCodeController - see servesTheLazyControllersThat
-        // NeededNewlyWiredBeans for why hasSingleBean alone cannot catch a missing constructor
-        // dependency on a lazy bean).
+        // (ReactiveExceptionsController, ReactiveSqlTraceController, ReactiveSecurityLogsController -
+        // see servesTheLazyControllersThatNeededNewlyWiredBeans for why hasSingleBean alone cannot catch
+        // a missing constructor dependency on a lazy bean).
         webFluxRunner()
                 .withPropertyValues("bootui.enabled=ON", "bootui.allow-non-localhost=true")
                 .run(context -> {
@@ -850,16 +838,6 @@ class BootUiReactiveAutoConfigurationTests {
                             .isOk();
                     client.get()
                             .uri("/bootui/api/log-tail/recent")
-                            .exchange()
-                            .expectStatus()
-                            .isOk();
-                    client.get()
-                            .uri("/bootui/api/copilot/sessions")
-                            .exchange()
-                            .expectStatus()
-                            .isOk();
-                    client.get()
-                            .uri("/bootui/api/claude-code/sessions")
                             .exchange()
                             .expectStatus()
                             .isOk();

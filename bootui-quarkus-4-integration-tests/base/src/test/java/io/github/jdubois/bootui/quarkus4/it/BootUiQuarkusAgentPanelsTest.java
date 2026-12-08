@@ -11,11 +11,8 @@ import java.net.URL;
 import org.junit.jupiter.api.Test;
 
 /**
- * Real-boot checks for the three Developer-Tools panels lit up on Quarkus: Copilot
- * ({@code CopilotResource}), Claude Code ({@code ClaudeCodeResource}) and MCP Server
- * ({@code McpServerResource}). Copilot/Claude reuse the shared engine {@code AgentSessionStore}; this
- * pins that the GET endpoints render JSON (empty when no local CLI sessions exist) and that the
- * MCP panel reports a live status (HTTP transport + a non-empty tool catalog) — the full JSON-RPC
+ * Real-boot checks for the MCP Server panel ({@code McpServerResource}) on Quarkus. This pins that
+ * the MCP panel reports a live status (HTTP transport + a non-empty tool catalog) — the full JSON-RPC
  * bridge is exercised separately by {@code BootUiQuarkusMcpResourceTest}.
  */
 @QuarkusTest
@@ -26,28 +23,6 @@ class BootUiQuarkusAgentPanelsTest {
 
     private BootUiHttpProbe probe() {
         return new BootUiHttpProbe(baseUrl.toExternalForm());
-    }
-
-    @Test
-    void copilotDashboardRenders() {
-        Response response = probe().get("/bootui/api/copilot/dashboard");
-        assertThat(response.status()).isEqualTo(200);
-        assertThat(response.isJson()).isTrue();
-        assertThat(response.json().has("sessionCount")).isTrue();
-    }
-
-    @Test
-    void copilotSessionsRenders() {
-        Response response = probe().get("/bootui/api/copilot/sessions");
-        assertThat(response.status()).isEqualTo(200);
-        assertThat(response.json().path("sessions").isArray()).isTrue();
-    }
-
-    @Test
-    void claudeCodeDashboardRenders() {
-        Response response = probe().get("/bootui/api/claude-code/dashboard");
-        assertThat(response.status()).isEqualTo(200);
-        assertThat(response.json().has("sessionCount")).isTrue();
     }
 
     @Test

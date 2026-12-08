@@ -24,6 +24,13 @@ class OneXCliCompatibilityTests {
 
     private static final String ONE_X_TOOLS = "/cli-1.x/bootui-tools-1.20.0.tsv";
 
+    /**
+     * Tools from 1.20.0 intentionally removed when the Copilot, Claude Code, and GitHub panels and Spring Boot's
+     * deprecated DevTools LiveReload server were retired.
+     */
+    private static final Set<String> REMOVED_ONE_X_TOOLS = Set.of(
+            "get_claude_code_sessions", "get_copilot_sessions", "get_github_dashboard", "trigger_devtools_livereload");
+
     @Test
     void everyToolTheLastOneXCliKnowsIsStillServedWithACompatibleSchemaItsActionAndItsStacks() throws IOException {
         List<String[]> tools = oneXTools();
@@ -32,6 +39,12 @@ class OneXCliCompatibilityTests {
         for (String[] tool : tools) {
             String name = tool[0];
             McpToolCatalog.Entry entry = McpToolCatalog.byName(name).orElse(null);
+            if (REMOVED_ONE_X_TOOLS.contains(name)) {
+                assertThat(entry)
+                        .as("%s was intentionally retired and must not reappear accidentally", name)
+                        .isNull();
+                continue;
+            }
             assertThat(entry)
                     .as("%s, which a 1.x CLI calls, is still a tool", name)
                     .isNotNull();

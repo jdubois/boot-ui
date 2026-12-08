@@ -1,11 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {
-  advisorAssessment,
-  githubSecurityScore,
-  overallScore,
-  scoreBandTone,
-  scoreFromSeverityCounts
-} from './scannerScore.js'
+import {advisorAssessment, overallScore, scoreBandTone, scoreFromSeverityCounts} from './scannerScore.js'
 
 const report = (overrides = {}) => ({
   scan: {status: 'SCANNED'},
@@ -33,66 +27,6 @@ describe('overallScore', () => {
 
   it.each([undefined, null, [], [null, NaN, '0']])('leaves an unscored collection unscored: %j', (scores) => {
     expect(overallScore(scores)).toBeNull()
-  })
-})
-
-describe('githubSecurityScore', () => {
-  const githubReport = () => ({
-    available: true,
-    connected: true,
-    credential: {authenticated: true},
-    securitySignals: ['Dependabot alerts', 'Code scanning alerts', 'Secret scanning alerts'].map((label) => ({
-      label,
-      status: 'AVAILABLE',
-      count: 0
-    }))
-  })
-
-  it('scores confirmed zero, two alerts, and clamps large counts without assigning severities', () => {
-    const github = githubReport()
-    expect(githubSecurityScore(github)).toBe(100)
-    github.securitySignals[0].count = 1
-    github.securitySignals[1].count = 1
-    expect(githubSecurityScore(github)).toBe(80)
-    github.securitySignals[2].count = Number.MAX_SAFE_INTEGER
-    expect(githubSecurityScore(github)).toBe(0)
-  })
-
-  it.each([undefined, null, [], {}, [null]])('rejects missing or malformed signals: %j', (securitySignals) => {
-    expect(githubSecurityScore({...githubReport(), securitySignals})).toBeNull()
-  })
-
-  it.each([null, undefined, -1, 0.5, '0', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
-    'never interprets an invalid count as zero: %s',
-    (count) => {
-      const github = githubReport()
-      github.securitySignals[1].count = count
-      expect(githubSecurityScore(github)).toBeNull()
-    }
-  )
-
-  it('requires exactly one available result for each canonical signal, even with known alerts', () => {
-    const github = githubReport()
-    github.securitySignals[0].count = 2
-    github.securitySignals[1].status = 'UNAVAILABLE'
-    expect(githubSecurityScore(github)).toBeNull()
-    github.securitySignals[1].status = 'AVAILABLE'
-    github.securitySignals[1].label = 'Dependabot alerts'
-    expect(githubSecurityScore(github)).toBeNull()
-    github.securitySignals.pop()
-    expect(githubSecurityScore(github)).toBeNull()
-  })
-
-  it.each([
-    {available: false},
-    {available: undefined},
-    {connected: false},
-    {connected: 'true'},
-    {credential: {authenticated: false}},
-    {credential: null}
-  ])('requires availability and an authenticated connection: %j', (overrides) => {
-    expect(githubSecurityScore({...githubReport(), ...overrides})).toBeNull()
-    expect(githubSecurityScore(null)).toBeNull()
   })
 })
 

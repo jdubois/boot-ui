@@ -78,7 +78,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       await expect(page.locator('[data-home-choice]')).toHaveCount(4)
     }
     expect(topics).toBe(21)
-    expect(ids.size).toBe(65)
+    expect(ids.size).toBe(62)
     for (const panel of manifest.panels) expect(ids.has(panel.id)).toBe(true)
     expect([...ids]).toEqual(expect.arrayContaining(['startup', 'heap-dump', 'threads']))
     expect(requests).toHaveLength(2)

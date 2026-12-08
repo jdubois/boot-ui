@@ -7,78 +7,59 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 import io.github.jdubois.bootui.core.dto.DevToolsActionResult;
+import io.github.jdubois.bootui.core.dto.DevToolsPropertyDefaultDto;
 import io.github.jdubois.bootui.core.dto.DevToolsStatus;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 class DevToolsControllerTests {
 
+    private static DevToolsStatus sampleStatus(boolean restartAvailable, String unavailableReason) {
+        return new DevToolsStatus(
+                true,
+                restartAvailable,
+                unavailableReason,
+                false,
+                restartAvailable,
+                unavailableReason,
+                restartAvailable ? 2 : 0,
+                1000L,
+                400L,
+                null,
+                false,
+                true,
+                true,
+                null,
+                false,
+                List.of(new DevToolsPropertyDefaultDto("spring.web.resources.chain.cache", "false", false, true)));
+    }
+
     @Test
     void reportsDevToolsStatus() throws Exception {
         MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
-                        new DevToolsStatus(true, null, false, true, 35729, 2, null),
-                        new DevToolsActionResult("livereload", "triggered", "ok"),
-                        new DevToolsActionResult("restart", "scheduled", "ok"))))
+                        sampleStatus(true, null), new DevToolsActionResult("restart", "scheduled", "ok"))))
                 .build();
 
         mvc.perform(get("/bootui/api/devtools"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.devToolsPresent").value(true))
                 .andExpect(jsonPath("$.restartAvailable").value(true))
                 .andExpect(jsonPath("$.restartPending").value(false))
-                .andExpect(jsonPath("$.liveReloadAvailable").value(true))
-                .andExpect(jsonPath("$.liveReloadPort").value(35729))
-                .andExpect(jsonPath("$.liveReloadConnections").value(2));
-    }
-
-    @Test
-    void triggersLiveReloadWhenAvailable() throws Exception {
-        MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
-                        new DevToolsStatus(true, null, false, true, 35729, 1, null),
-                        new DevToolsActionResult("livereload", "triggered", "LiveReload command sent to 1 client."),
-                        new DevToolsActionResult("restart", "scheduled", "ok"))))
-                .build();
-
-        mvc.perform(post("/bootui/api/devtools/livereload"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.action").value("livereload"))
-                .andExpect(jsonPath("$.status").value("triggered"));
-    }
-
-    @Test
-    void reportsNoClientsWhenNoBrowsersConnected() throws Exception {
-        MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
-                        new DevToolsStatus(true, null, false, true, 35729, 0, null),
-                        new DevToolsActionResult("livereload", "no_clients", "no browsers are connected"),
-                        new DevToolsActionResult("restart", "scheduled", "ok"))))
-                .build();
-
-        mvc.perform(post("/bootui/api/devtools/livereload"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("no_clients"))
-                .andExpect(jsonPath("$.message").value("no browsers are connected"));
-    }
-
-    @Test
-    void returnsConflictWhenLiveReloadUnavailable() throws Exception {
-        MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
-                        new DevToolsStatus(false, "no restart", false, false, null, 0, "no livereload"),
-                        new DevToolsActionResult("livereload", "unavailable", "no livereload"),
-                        new DevToolsActionResult("restart", "unavailable", "no restart"))))
-                .build();
-
-        mvc.perform(post("/bootui/api/devtools/livereload"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value("unavailable"))
-                .andExpect(jsonPath("$.message").value("no livereload"));
+                .andExpect(jsonPath("$.automaticRestartEnabled").value(true))
+                .andExpect(jsonPath("$.watchedClasspathEntries").value(2))
+                .andExpect(jsonPath("$.pollIntervalMillis").value(1000))
+                .andExpect(jsonPath("$.quietPeriodMillis").value(400))
+                .andExpect(jsonPath("$.propertyDefaultsActive").value(true))
+                .andExpect(jsonPath("$.propertyDefaults[0].name").value("spring.web.resources.chain.cache"))
+                .andExpect(jsonPath("$.propertyDefaults[0].effective").value(true));
     }
 
     @Test
     void restartRequiresConfirmation() throws Exception {
         MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
-                        new DevToolsStatus(true, null, false, true, 35729, 0, null),
-                        new DevToolsActionResult("livereload", "triggered", "ok"),
-                        new DevToolsActionResult("restart", "scheduled", "ok"))))
+                        sampleStatus(true, null), new DevToolsActionResult("restart", "scheduled", "ok"))))
                 .build();
 
         mvc.perform(post("/bootui/api/devtools/restart")
@@ -91,8 +72,7 @@ class DevToolsControllerTests {
     @Test
     void schedulesRestartWhenConfirmed() throws Exception {
         MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
-                        new DevToolsStatus(true, null, false, true, 35729, 0, null),
-                        new DevToolsActionResult("livereload", "triggered", "ok"),
+                        sampleStatus(true, null),
                         new DevToolsActionResult("restart", "scheduled", "Restart scheduled."))))
                 .build();
 
@@ -104,14 +84,23 @@ class DevToolsControllerTests {
                 .andExpect(jsonPath("$.status").value("scheduled"));
     }
 
-    private record StubDevToolsBridge(
-            DevToolsStatus status, DevToolsActionResult liveReloadResult, DevToolsActionResult restartResult)
-            implements DevToolsBridge {
+    @Test
+    void returnsConflictWhenRestartUnavailable() throws Exception {
+        MockMvc mvc = standaloneSetup(new DevToolsController(new StubDevToolsBridge(
+                        sampleStatus(false, "no restart"),
+                        new DevToolsActionResult("restart", "unavailable", "no restart"))))
+                .build();
 
-        @Override
-        public DevToolsActionResult triggerLiveReload() {
-            return liveReloadResult;
-        }
+        mvc.perform(post("/bootui/api/devtools/restart")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirm\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value("unavailable"))
+                .andExpect(jsonPath("$.message").value("no restart"));
+    }
+
+    private record StubDevToolsBridge(DevToolsStatus status, DevToolsActionResult restartResult)
+            implements DevToolsBridge {
 
         @Override
         public DevToolsActionResult scheduleRestart() {

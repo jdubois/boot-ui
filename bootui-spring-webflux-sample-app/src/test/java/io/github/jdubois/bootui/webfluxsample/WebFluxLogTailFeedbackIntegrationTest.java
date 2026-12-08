@@ -37,8 +37,7 @@ import org.springframework.test.annotation.DirtiesContext;
         properties = {
             "spring.profiles.active=dev",
             "bootui.show-banner=false",
-            "bootui.overrides-file=target/log-tail-feedback/application-bootui.properties",
-            "bootui.claude-code.enabled=OFF"
+            "bootui.overrides-file=target/log-tail-feedback/application-bootui.properties"
         })
 // Web debug logging is switched on only inside the test and reset afterwards, because Logback levels are JVM-wide and
 // test classes share forked JVMs.

@@ -12,7 +12,7 @@ The specs target BootUI views and cross-cutting flows exposed by the sample app.
 | Spec                                                                                         | Verifies                                                                                                                                      |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app-shell.spec.js`                                                                          | Top navbar, sidebar links, deep-linking, navigation between every section                                                                     |
-| `overview.spec.js`                                                                           | Scorecard header, cached reports, explicit scans, score eligibility, and GitHub/MCP guidance                                                  |
+| `overview.spec.js`                                                                           | Scorecard header, cached reports, explicit scans, score eligibility, and MCP guidance                                                         |
 | `health.spec.js`                                                                             | Health tree renders with an overall status badge                                                                                              |
 | `metrics.spec.js`                                                                            | Micrometer meter browser, live graph, measurements, and type filtering                                                                        |
 | `live-memory.spec.js`                                                                        | Heap / non-heap cards, memory pools, and the guarded Free BootUI memory action                                                                |
@@ -39,10 +39,8 @@ The specs target BootUI views and cross-cutting flows exposed by the sample app.
 | `http-probe.spec.js`                                                                         | Probe `/api/hello` and assert the response body is shown                                                                                      |
 | `pentesting.spec.js`                                                                         | OWASP hygiene report rendering, check details, and explicit scan controls                                                                     |
 | `vulnerabilities.spec.js`                                                                    | Vulnerability inventory, severity ordering, OSV scan states, and read-only behavior                                                           |
-| `devtools.spec.js`                                                                           | DevTools LiveReload / restart status cards and guarded action feedback                                                                        |
+| `devtools.spec.js`                                                                           | Spring DevTools restart, classpath watcher settings, property defaults, and guarded restart confirmation                                      |
 | `dev-services.spec.js`                                                                       | Dev Services snapshot, filtering, details, log viewing, and disabled restart controls                                                         |
-| `copilot.spec.js`                                                                            | Copilot dashboard, session explorer, sanitized events, raw reveal gating, and auto-refresh controls                                           |
-| `claude-code.spec.js`                                                                        | Claude Code dashboard, project-log parsing, sanitized events, raw reveal gating, and auto-refresh controls                                    |
 | `read-only.spec.js`                                                                          | Global and per-panel read-only properties block unsafe APIs and lock mutating browser controls                                                |
 | `sample-api.spec.js`                                                                         | Sample REST API (`/api/hello`, `/api/secure`, `/api/secure/products`, `/api/sample/hello`, `/api/sample/products`) and basic-auth on `/admin` |
 | `activity.spec.js`                                                                           | Live Activity correlation, request profiles, live flow, recording status, and durable-history controls                                        |
@@ -188,7 +186,7 @@ npm run screenshots
 To refresh only selected panels, pass route ids, titles, or image filenames:
 
 ```bash
-BOOTUI_SCREENSHOT_ONLY=scorecard,github,http-sessions npm run screenshots
+BOOTUI_SCREENSHOT_ONLY=scorecard,devtools,http-sessions npm run screenshots
 ```
 
 The script starts its own Vite server, not a sample backend, and stops it after capture. For an isolated worktree,

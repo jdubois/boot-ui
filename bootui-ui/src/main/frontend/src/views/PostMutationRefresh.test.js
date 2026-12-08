@@ -133,21 +133,6 @@ const cases = [
         {id: 'service', name, type: 'Database', status: 'RUNNING', ports: [], connectionDetails: {}, restartable: true}
       ]
     })
-  },
-  {
-    name: 'DevTools',
-    component: DevTools,
-    endpoint: 'api/devtools',
-    button: 'Trigger LiveReload',
-    acknowledgement: {action: 'livereload', status: 'triggered', message: 'LiveReload triggered.'},
-    report: (name) => ({
-      restartAvailable: false,
-      restartPending: false,
-      restartUnavailableReason: name,
-      liveReloadAvailable: true,
-      liveReloadPort: 35729,
-      liveReloadConnections: 1
-    })
   }
 ]
 
@@ -210,18 +195,29 @@ describe('post-mutation polling refresh', () => {
   )
 
   const jsonActions = [
-    ...cases.filter((panel) => ['Cache', 'Dev Services', 'DevTools'].includes(panel.name)),
+    ...cases.filter((panel) => ['Cache', 'Dev Services'].includes(panel.name)),
     {
-      ...cases.find((panel) => panel.name === 'DevTools'),
       name: 'DevTools restart',
+      component: DevTools,
+      endpoint: 'api/devtools',
       button: 'Restart app',
       report: (name) => ({
+        devToolsPresent: true,
         restartAvailable: true,
+        restartUnavailableReason: null,
         restartPending: false,
-        restartUnavailableReason: name,
-        liveReloadAvailable: true,
-        liveReloadPort: 35729,
-        liveReloadConnections: 1
+        automaticRestartEnabled: false,
+        automaticRestartReason: name,
+        watchedClasspathEntries: 0,
+        pollIntervalMillis: null,
+        quietPeriodMillis: null,
+        triggerFile: null,
+        triggerFileOmitted: false,
+        logConditionEvaluationDelta: null,
+        propertyDefaultsActive: false,
+        propertyDefaultsReason: null,
+        valuesOmitted: false,
+        propertyDefaults: []
       })
     }
   ]
@@ -297,10 +293,22 @@ describe('post-mutation polling refresh', () => {
   it('keeps a scheduled restart pending until a valid status report arrives', async () => {
     let reads = 0
     const status = {
+      devToolsPresent: true,
       restartAvailable: true,
+      restartUnavailableReason: null,
       restartPending: false,
-      liveReloadAvailable: false,
-      liveReloadConnections: 0
+      automaticRestartEnabled: false,
+      automaticRestartReason: 'Restarter is disabled.',
+      watchedClasspathEntries: 0,
+      pollIntervalMillis: null,
+      quietPeriodMillis: null,
+      triggerFile: null,
+      triggerFileOmitted: false,
+      logConditionEvaluationDelta: null,
+      propertyDefaultsActive: false,
+      propertyDefaultsReason: null,
+      valuesOmitted: false,
+      propertyDefaults: []
     }
     vi.stubGlobal(
       'fetch',

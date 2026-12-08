@@ -887,8 +887,6 @@ PANEL_CONTRACTS = {
     "ai": ("/ai/overview", ("enabled", "aiFrameworkDetected", "recent")),
     "vulnerabilities": ("/vulnerabilities", ("dependencies",)),
     "dev-services": ("/dev-services", ("services",)),
-    "copilot": ("/copilot/sessions", ("available", "sessions")),
-    "claude-code": ("/claude-code/sessions", ("available", "sessions")),
 }
 REQUIRED_PANELS = {"overview", "config", "beans", "mappings", "database-connection-pools", "log-tail",
                    "http-exchanges", "http-probe", "sql-trace", "exceptions", "traces", "mcp-server", "cli"}
@@ -898,7 +896,7 @@ READ_TOOL_CONTRACTS = {
     "get_traces": "traces", "get_log_tail": "log-tail", "get_exceptions": "exceptions",
     "get_http_exchanges": "http-exchanges", "get_sql_traces": "sql-trace", "get_profile_diff": "profile-diff",
     "get_live_activity": "activity", "get_ai_overview": "ai", "get_vulnerabilities_report": "vulnerabilities",
-    "get_dev_services": "dev-services", "get_copilot_sessions": "copilot", "get_claude_code_sessions": "claude-code",
+    "get_dev_services": "dev-services",
     "get_request_profile": "activity", "get_exception_detail": "exceptions", "get_http_routes": "http-exchanges",
 }
 ACTION_TOOL_CONTRACTS = {

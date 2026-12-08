@@ -37,10 +37,9 @@ import org.springframework.web.bind.annotation.RestController;
             "bootui.show-banner=false",
             "bootui.overrides-file=target/custom-path-conformance/application-bootui.properties",
             "bootui.vulnerabilities.vex-file=target/custom-path-conformance/bootui-vex.cdx.json",
-            "bootui.panels.copilot.enabled=false",
+            "bootui.panels.profile-diff.enabled=false",
             "bootui.panels.heap-dump.read-only=true",
             "bootui.heap-dump.capture-enabled=false",
-            "bootui.claude-code.enabled=OFF",
             "bootui.conformance.api-token=conformance-raw-secret-value"
         })
 class WebFluxCustomPathIntegrationTest extends AbstractBootUiApiConformanceTest {

@@ -23,6 +23,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Spring DevTools panel for Spring Boot 4** drops Spring Boot's deprecated LiveReload server controls (port 35729 and
+  `trigger_devtools_livereload`) and inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
+  classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
+  effective/overridden status and exposure-policy masking ([Developer tools](docs/features/developer-tools.md#spring-devtools)).
 - **Dependencies advisor name** replaces Vulnerabilities across the console and MCP descriptions while keeping
   existing API identifiers ([#1827](https://github.com/jdubois/boot-ui/issues/1827)).
 - **Quarkus 3 build baseline** advances to 3.40.2 on the 3.40 LTS stream; declared compatibility remains unchanged.
@@ -32,6 +36,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Copilot, Claude Code, and GitHub panels** and their REST endpoints, configuration properties, Scorecard card, MCP
+  tools (`get_copilot_sessions`, `get_claude_code_sessions`, `get_github_dashboard`), and CLI commands (`bootui sessions
+  copilot`, `bootui sessions claude`, `bootui github`) are removed to focus BootUI on local JVM/application diagnostics
+  ([Developer tools](docs/features/developer-tools.md)).
+- **Spring DevTools LiveReload controls** (`POST /bootui/api/devtools/livereload`, `liveReload*` status fields, the
+  `trigger_devtools_livereload` MCP tool, and `bootui devtools livereload`), deprecated for removal in Spring Boot 4.1+,
+  are removed in favor of Spring Boot 4 restart, watcher, and development property-default diagnostics
+  ([Developer tools](docs/features/developer-tools.md#spring-devtools)).
 - **Duplicate Pentesting and retired REST stubs** retire nine Spring-configuration duplicates in favor of Security
   checks (without copying `PT-*` dismissals) and move fifteen retired `RAPI-*` stubs out of active scan counts
   ([Pentesting checks](docs/PENTEST-CHECKS.md), [REST API checks](docs/REST-API-CHECKS.md)).

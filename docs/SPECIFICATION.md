@@ -350,81 +350,10 @@ Acceptance criteria:
 - Shows a useful overview without requiring any configuration beyond adding the starter.
 - Clearly marks missing optional data as unavailable, not as an error.
 - Does not expose environment secrets.
-- Scorecard scan/connect/refresh actions use each target advisor's enabled, available, and read-only policy, not the
+- Scorecard scan actions use each target advisor's enabled, available, and read-only policy, not the
   aggregate `overview` policy. Unknown target permissions fail closed. Read-only cards retain cached results,
   navigation, and an accessible action explanation. Run-all skips prohibited targets and is disabled if none can run.
 - A late canonical panel denial displays its reason and HTTP status as text and preserves the last accepted report.
-
-### 5.1.1 GitHub
-
-Purpose: summarize the current repository's GitHub project state from the local git origin, in the Developer tools
-group.
-
-Data sources:
-
-- Local `.git` metadata for repository detection and branch/upstream information.
-- GitHub REST API during explicitly authorized manual or one-minute refreshes.
-- Host-bound local credentials: `GITHUB_TOKEN` / `GH_TOKEN` for github.com, Enterprise token variables only with a
-  matching `GH_HOST`, or the host's stored `gh auth token --hostname <host>` login, never persisted or returned to
-  the browser.
-
-Features:
-
-- Show repository identity, visibility, default branch, local branch, stars, forks, watchers, and recent push time.
-- Keep origin as the default. Label security cards as fork data only when GitHub returns `fork: true`; null fork status
-  stays unknown. Offer a validated, allow-listed local `upstream` remote as an explicit connection choice, with its host
-  and repository shown, without inferring that it is the fork's parent or contacting it on render.
-- Show bounded open pull requests, issue buckets and the bounded open issue list, latest GitHub Actions executions,
-  configured workflow links, and permission-aware security signals.
-- Render every resource returned by `/rate_limit` dynamically, plus best-effort repository/owner quota cards when
-  authorized.
-- Skip optional sections when remaining core API quota is at or below the safety threshold.
-
-Acceptance criteria:
-
-- Initial page load and `/bootui/api/panels` do not spawn subprocesses or call GitHub.
-- Entering GitHub reads only the cached GET. Connect authorizes refresh for the current page lifetime, held only
-  in memory and never inferred from cached connection state. Stop or read-only policy revokes permission.
-- External timers pause while the panel/page is inactive or hidden. Returning reads cache first without an
-  activation-triggered POST; subsequent scheduled refreshes may use existing consent. Reload/new tab clears consent.
-- Cached reads retain the report's actual `refreshedAt`, including null before the first live refresh. Failed
-  refreshes, including HTTP-200 reports with status `ERROR`, retain the last good data and timestamp with a visible
-  error; an initial error does not create fresh data. Other report statuses remain authoritative.
-- GET and refresh POST accept optional `remote=origin|upstream`, defaulting to origin for existing callers. Additive
-  `repositoryContext` metadata exposes safe origin/upstream identities and the selected remote, not raw remote URLs,
-  embedded credentials or filesystem paths. Local git reads are bounded. Missing/invalid upstream metadata stays
-  unknown; arbitrary remote names/URLs are rejected. Selection never bypasses read-only or host-aware credential
-  policy. A present `remote` must occur exactly once with the exact value `origin` or `upstream`; empty, bare,
-  duplicated and case-alias parameters are rejected before repository/cache work. Each selection caches independently
-  by API host and repository; errors cannot overwrite either good cache.
-  Switching targets is explicit and requires Connect for that target; reopening starts on origin.
-- Returning to origin remains available when the selected upstream becomes unavailable. Read-only recovery uses only
-  the cached origin GET and does not enable polling.
-- Cached recovery never enables live refresh or polling.
-- Outbound GitHub calls happen only through `POST /bootui/api/github/refresh` and are blocked by read-only settings.
-- Scorecard's GitHub controls, including GitHub-only run-all, honor that same target policy without hiding cached data.
-- The quotas/rate-limits drawer is hidden by default and highlights resources at quota or with 10% or less remaining.
-- Private repositories, missing credentials, rate limits, denied quota endpoints, and unsupported GitHub Enterprise
-  endpoints produce stable unavailable states instead of raw errors.
-- Malformed, blank, or non-array successful security-alert responses are `UNAVAILABLE` with a null count, never a
-  clean zero. Valid empty arrays remain `AVAILABLE` with count zero. Failed alert signals add warnings and make the
-  dashboard `PARTIAL`, retaining independent successful sections.
-- Security-alert counts sum every observed page, including next-only forward cursors, without extrapolating from
-  first/last page sizes. Pagination preserves the original repository API origin, prefix, endpoint, state and page size;
-  numeric repository aliases require the matching positive integral ID from fetched metadata, never a first-seen Link.
-  Valid initial-page first/previous links are accepted without a forward selector, after the same validation.
-- Unsafe, malformed, contradictory, cyclic or repeated pagination, failed/truncated/oversized first or later alert
-  responses, and traversal-budget stops leave a null total. Completed pages retain an explicit lower-bound reason and
-  bounded Dependabot details; first-page I/O failure invents no observed lower bound. Independent loaded sections survive.
-  Code and secret scanning remain count-only. Completed counts are non-atomic observations, not a consistent snapshot.
-- Extra alert pages preserve capacity for remaining baseline alert, cache, artifact, billing and applicable Copilot
-  requests without consuming a refused reservation or increasing the shared hard budget. A dedicated traversal-budget
-  reason distinguishes reservation from global exhaustion. Very small budgets can still leave baseline sections unavailable.
-- HTTP errors retain their status regardless of body format; decode failures use sanitized section errors without
-  exposing response text. A 403 or 404 alone does not establish whether an alert feature is disabled or unauthorized.
-- Tokens, authorization headers, response bodies, and subprocess stderr are never exposed to the browser.
-- A token for one repository host is never silently reused for another; CLI fallback ignores generic token
-  environment variables and does not use the CLI's default host.
 
 ### 5.2 Beans Explorer
 
@@ -674,18 +603,24 @@ Acceptance criteria:
 
 ### 5.7.1 Spring DevTools Controls
 
-Purpose: answer "Can I trigger local LiveReload or restart this app from the console?"
+Purpose: answer "Is Spring Boot DevTools active, how is automatic restart configured, which development property defaults
+are in effect, and can I restart this app from the console?"
 
 Data sources:
 
-- Spring Boot DevTools restart APIs when present and initialized.
-- Spring Boot DevTools LiveReload server when present.
+- Spring Boot 4 DevTools `Restarter` state (`enabled` and initialized restart URLs), `ClassPathFileSystemWatcher`, and
+  `DevToolsProperties` singletons when present and initialized, inspected passively without triggering lazy or
+  `FactoryBean` initialization.
+- The `devtools` `EnumerablePropertySource` (`spring.devtools.add-properties`) in the Spring `Environment`, filtered
+  through `SecretMasker` and `bootui.expose-values`.
 
 Features:
 
-- Show whether DevTools restart is available.
-- Show whether LiveReload is available and which port it uses when reported.
-- Trigger a LiveReload notification for connected browsers.
+- Show whether `spring-boot-devtools` is on the classpath and whether `Restarter` is active.
+- Show automatic classpath file-watcher status, watched classpath entry count, poll interval, quiet period, trigger
+  file, and condition-evaluation delta logging.
+- Show active `devtools` development property defaults with masked/omitted value governance and whether each default is
+  effective or overridden by a higher-precedence property source.
 - Restart the local application through DevTools after explicit confirmation.
 - Poll for the application to return after a restart is scheduled.
 - Explain unavailable states instead of hiding the panel.
@@ -693,9 +628,10 @@ Features:
 Acceptance criteria:
 
 - DevTools is optional; BootUI must still start when DevTools is absent.
-- Restart actions require explicit confirmation and are intended for local development only.
+- Restart is reported available only when `Restarter` is enabled and has non-empty `initialUrls`.
+- Restart actions require explicit confirmation (`{"confirm":true}`) and are intended for local development only.
 - Restart scheduling returns an API response before DevTools tears down the running context.
-- LiveReload is clearly described as a notification to connected browser tooling, not a forced BootUI page reload.
+- Spring Boot's deprecated LiveReload server (`35729`) is not exposed.
 
 ### 5.7.2 Java Agent
 
@@ -1335,7 +1271,7 @@ Features:
   coverage incomplete. Penalties stay CRITICAL/HIGH/MEDIUM/LOW/INFO/NONE = 25/10/3/1/0/0 with unchanged clamp,
   and rounding. Numbers are **Known-findings scores**, not app-health grades; advisor panels keep neutral
   numbers, including for partial 100. The Scorecard restores a prominent **Overall score**:
-  the rounded arithmetic mean of eligible available visible advisor scores and eligible GitHub, with **Average of N
+  the rounded arithmetic mean of eligible available visible advisor scores, with **Average of N
   scores**. No eligible scores means **Not scored**, with a prompt to run an available scanner. Invalid, missing,
   unscanned, and confirmed-empty reports are excluded, not replaced with zero or 100. Usable partial scores retain
   their existing penalties. Retained finding severities and advisor assessment counts remain visible.
@@ -1346,23 +1282,15 @@ Features:
   points deducted from any score** when all are). Each deduction is that contributor's score minus 100, not an additive
   overall-score calculation.
   Overall gauge bands are **Good** (80–100), **Needs attention** (50–79), and **At risk** (0–49), qualified as
-  descriptions of scored results rather than application safety or completeness. Individual Scorecard scores,
-  including GitHub, use the same green/amber/red thresholds with theme-aware text colors, visible numbers,
+  descriptions of scored results rather than application safety or completeness. Individual Scorecard scores
+  use the same green/amber/red thresholds with theme-aware text colors, visible numbers,
   and retained severity labels. Keep assessed, failed, retained-severity, and scan-notes counts visible in the compact summary.
-  The Scorecard uses **Scan complete** for scored report badges and **Connected** for GitHub's connected badge; scan
+  The Scorecard uses **Scan complete** for scored report badges; scan
   completion does not assert complete coverage. Light-theme score numbers use saturated semantic colors.
   Confirmed empty scope (`usable: false`, `coverageComplete: true`, no limitations) counts as assessed, not incomplete;
   unscanned reports and request failures remain distinct.
   The average is not an application-health or completeness verdict.
-  GitHub is outside advisor counts and severity totals. Its **Security-alert score** is 100 minus 10 per reported
-  alert, clamped to 0–100, not a severity assignment. It requires an available, connected, authenticated report with
-  exactly one `AVAILABLE` signal and a nonnegative safe integer count for each of `Dependabot alerts`,
-  `Code scanning alerts`, and `Secret scanning alerts`. Missing, empty, duplicate, malformed, or unavailable
-  signals leave GitHub unscored and excluded from the average; known available zeros score 100. Connection state,
-  actual counts, unavailable states, and failures remain visible. Refresh is user-triggered only. Retain the last
-  accepted GitHub report and score while refreshing or on request failure; an authoritative unavailable report clears
-  its score. GitHub's numeric score uses the shared green/amber/red thresholds, but has no separate health-grade
-  badge. Unavailable counts are not zero. Coverage status and
+  Coverage status and
   reasons remain visible with numeric results in each advisor panel. Do not infer percentages, comparable cross-advisor rule counts, or
   confidence weights. Dismissals change penalties, not application safety or coverage.
 - Report refresh after dismissal is GET-only. Preserve the last accepted report on busy or transport failure, but
@@ -3581,8 +3509,6 @@ Initial endpoints:
 | -------------------------------------------- | ------ | -------------------------------------------------------------------------------------- |
 | `/bootui/api/overview`                       | GET    | App, runtime, framework name/version, profiles, BootUI status, and the current run    |
 | `/bootui/api/panels`                         | GET    | Panel availability, enabled state, and read-only state                                 |
-| `/bootui/api/github`                         | GET    | Local GitHub origin metadata and the latest cached dashboard snapshot                  |
-| `/bootui/api/github/refresh`                 | POST   | Explicit bounded GitHub API refresh for project metrics and quotas                     |
 | `/bootui/api/beans`                          | GET    | Searchable bean summary                                                                |
 | `/bootui/api/conditions`                     | GET    | Auto-configuration conditions                                                          |
 | `/bootui/api/config`                         | GET    | Effective configuration values                                                         |
@@ -3617,8 +3543,7 @@ Initial endpoints:
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
 | `/bootui/api/vulnerabilities/triage`            | POST, DELETE | **Unreleased.** Set or clear one vulnerability triage decision                   |
-| `/bootui/api/devtools`                       | GET    | Spring Boot DevTools status                                                            |
-| `/bootui/api/devtools/livereload`            | POST   | Trigger a DevTools LiveReload notification when available                              |
+| `/bootui/api/devtools`                       | GET    | Spring Boot 4 DevTools restart, classpath watcher, and development property-default status |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |
 | `/bootui/api/live-memory`                         | GET    | JVM memory report                                                                      |
 | `/bootui/api/live-memory/offload`                 | POST   | Clear BootUI's in-memory capture buffers and request a GC; blocked in read-only mode   |
@@ -3723,10 +3648,6 @@ Initial endpoints:
 | `/bootui/api/dismissed-findings`                | GET    | Single advisor findings dismissed in `.bootui/boot-ui.yml`, with their notes (no MCP or CLI binding) |
 | `/bootui/api/dismissed-findings`                | POST   | Dismiss one Hibernate or Database advisor finding (`ruleId`, `identity`, optional `note`), or replace its note |
 | `/bootui/api/dismissed-findings`                | DELETE | Restore one dismissed finding (`ruleId`, `identity`)                                   |
-| `/bootui/api/copilot/dashboard`                 | GET    | Sanitized GitHub Copilot CLI activity dashboard                                        |
-| `/bootui/api/copilot/**`                     | GET    | Sanitized GitHub Copilot CLI session dashboard, token usage, explorer, raw reveal, SSE |
-| `/bootui/api/claude-code/dashboard`             | GET    | Sanitized Claude Code activity dashboard                                               |
-| `/bootui/api/claude-code/**`                 | GET    | Sanitized Claude Code project-log dashboard, token usage, explorer and SSE; raw reveal can be opted into on Spring but is always disabled on Quarkus |
 | `/bootui/api/mcp-server`                     | GET    | MCP Server panel status (enabled state, configured mode, transport, advertised tools)  |
 | `/bootui/api/mcp-server/toggle`              | POST   | Enable/disable the MCP server at runtime, overriding `bootui.mcp.enabled`               |
 | `/bootui/api/mcp`                            | POST | Local-only MCP JSON-RPC 2.0 transport (served only while the server is enabled; status lives at `/bootui/api/mcp-server`) |
@@ -3839,15 +3760,6 @@ Initial properties:
 | `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
 | `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | **Unreleased.** CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory. |
-| `bootui.github.api-enabled`                  | `true`                                  | Allow GitHub panel refresh calls to GitHub APIs.                                                  |
-| `bootui.github.request-timeout`              | `5s`                                    | Timeout for each GitHub API request and local `gh auth token` lookup.                             |
-| `bootui.github.max-pull-requests`            | `10`                                    | Maximum open pull requests returned in one GitHub refresh.                                        |
-| `bootui.github.max-issues`                   | `25`                                    | Maximum open issues fetched for the issue buckets and open issue list.                            |
-| `bootui.github.max-security-alerts`          | `50`                                    | Maximum Dependabot details retained; a total is available only after complete bounded traversal. |
-| `bootui.github.max-workflow-runs`            | `20`                                    | Maximum recent workflow runs returned in one GitHub refresh.                                      |
-| `bootui.github.quota-safety-threshold`       | `10`                                    | Skip optional GitHub calls when remaining core quota is at or below this value.                   |
-| `bootui.github.max-api-calls`                | `17`                                    | Maximum GitHub API calls per refresh, including every alert page; incomplete totals stay unknown. |
-| `bootui.github.allowed-api-hosts`            | `api.github.com`                        | Allowed GitHub API hosts; add a GitHub Enterprise host to enable enterprise remotes.              |
 | `bootui.dev-services.restart-enabled`        | `false`                                 | Enables restart controls for bean-backed Testcontainers services.                                 |
 | `bootui.dev-services.log-tail-bytes`         | `65536`                                 | Maximum bytes returned by one Dev Services log request.                                           |
 | `bootui.telemetry.enabled`                   | `true`                                  | Enables local trace capture and the OTLP/HTTP receiver used by the Traces and AI Framework panels. |
@@ -3860,20 +3772,6 @@ Initial properties:
 | `bootui.ai.token-series-minutes`             | `60`                                    | Default token-usage chart window for the AI Framework panel, capped by the API.                   |
 | `bootui.ai.max-recent-chats`                 | `100`                                   | Maximum recent chat rows surfaced by the AI Framework panel, capped by the API.                   |
 | `bootui.ai.show-content-capture-banner`      | `true`                                  | Shows guidance when Spring AI or LangChain4j prompt/completion content is not captured in spans.  |
-| `bootui.copilot.enabled`                     | `AUTO`                                  | Enable the Copilot panel when local Copilot CLI session state exists.                             |
-| `bootui.copilot.session-state-dir`           | `~/.copilot/session-state`              | Directory scanned for Copilot CLI session directories and `events.jsonl` files.                   |
-| `bootui.copilot.max-events-per-session`      | `2000`                                  | Maximum Copilot events retained per parsed session.                                               |
-| `bootui.copilot.max-sessions`                | `100`                                   | Maximum recent sessions returned by the Copilot session explorer.                                 |
-| `bootui.copilot.max-parsed-sessions`         | `100`                                   | Maximum recent Copilot session files parsed and retained in memory.                               |
-| `bootui.copilot.stream-debounce`             | `400ms`                                 | Debounce window before refreshing parsed Copilot sessions and notifying stream subscribers.       |
-| `bootui.copilot.allow-raw-reveal`            | `true`                                  | Allows opt-in raw Copilot event JSON reveal on loopback.                                          |
-| `bootui.claude-code.enabled`                 | `AUTO`                                  | Enable the Claude Code panel when local Claude Code project logs exist.                           |
-| `bootui.claude-code.session-state-dir`       | `~/.claude/projects`                    | Directory scanned for Claude Code project JSONL logs.                                             |
-| `bootui.claude-code.max-events-per-session`  | `2000`                                  | Maximum Claude Code events retained per parsed session.                                           |
-| `bootui.claude-code.max-sessions`            | `100`                                   | Maximum recent sessions returned by the Claude Code session explorer.                             |
-| `bootui.claude-code.max-parsed-sessions`     | `100`                                   | Maximum recent Claude Code JSONL files parsed and retained in memory.                             |
-| `bootui.claude-code.stream-debounce`         | `400ms`                                 | Debounce window before refreshing parsed Claude Code sessions and notifying stream subscribers.   |
-| `bootui.claude-code.allow-raw-reveal`        | `false`                                 | Allows opt-in raw Claude Code JSONL reveal on Spring; Quarkus always disables it. Logs can include content. |
 | `bootui.mcp.enabled`                         | `OFF`                                   | Initial state of the local-only MCP server for AI agents. `OFF`/`AUTO` start it disabled; `ON` starts it enabled. The MCP Server panel can toggle it at runtime, overriding this value. |
 | `bootui.mcp.max-results`                     | `200`                                   | Maximum items returned by paginated MCP read tools (config, beans, mappings, logs, traces, etc.). |
 | `bootui.mcp.max-payload-bytes`               | `1048576`                               | Maximum incoming JSON-RPC request bytes, enforced before full body materialization. |
@@ -4010,7 +3908,7 @@ Design rules:
     `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
     `get_kafka_activity`, `get_rabbitmq_activity`, `get_jms_activity`, `get_agent_status`, `get_code_inventory`,
     `get_code_paths`, `get_method_probe`, `get_side_effects`, `get_devtools_status`,
-    `get_dev_services`, `get_github_dashboard`, `get_copilot_sessions`, `get_claude_code_sessions`,
+    `get_dev_services`,
     `get_hibernate_statistics`, and `get_websockets`.
   - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
@@ -4022,7 +3920,7 @@ Design rules:
   - Bounded actions: `clear_exceptions`, `clear_sql_traces`, `pause_sql_trace_recording`,
     `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`,
     `resume_transaction_recording`, `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`,
-    `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, `analyze_heap_dump`, `trigger_devtools_livereload`,
+    `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, `analyze_heap_dump`,
     and `start_method_probe`, which retransforms one application method for at most 20 invocations or 60 seconds and
     needs the user's separate approval (refused by read-only policy, metadata only in every exposure mode).
 
@@ -4035,7 +3933,7 @@ Design rules:
   `bootui db mysql report` and `bootui db mysql read`. Agents must request approval before active collection and
   interpret partial evidence and server scope rather than applying advisor-score semantics.
 
-  Heap capture/download, HTTP probes, database/cache mutations, GitHub writes, dev-service restarts, and arbitrary agent
+  Heap capture/download, HTTP probes, database/cache mutations, dev-service restarts, and arbitrary agent
   commands are deliberately excluded, as are Profile resources (JFR), enabling Hibernate statistics, the WebSockets
   capture switch, and logger-level changes, which stay browser-only. Java agent sensor switches are bounded MCP/CLI
   actions, guarded by the Java Agent panel's enabled and read-only policy. Tools whose
@@ -4216,7 +4114,7 @@ Design rules:
   `app-command`/external `none` mode), waits for the loopback BootUI endpoint, attaches, optionally executes a caller's
   workload, assesses, stops its owned process, and publishes bounded reports. Its built-in policy runs every available
   CI-capable local advisor, with Architecture required and stack/data-source-specific advisors optional by availability;
-  it excludes the GitHub and vulnerability sources and gates individual findings rather than the browser's aggregate
+  it excludes the vulnerability source and gates individual findings rather than the browser's aggregate
   score. The `prepare-cli` phase exports a
   signature-verified CLI for later workflow steps by default; an explicit trusted local `cli-jar` input supports
   source-build testing without release download or signature verification. Its `offline` phase revalidates a saved bundle without
@@ -4318,9 +4216,6 @@ collapsible:
   - Command Line.
   - Spring DevTools.
   - Dev Services.
-  - Copilot.
-  - Claude Code.
-  - GitHub.
 - Disabled / unavailable:
   - Panels outside Home whose backing infrastructure is unavailable, or that configuration disables. A Java agent panel
     that is unavailable only because the agent is not attached stays in the Instrumentation group, dimmed, with its reason.

@@ -17,7 +17,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
  * Phase 0 in-place refactor, and the Quarkus sample app will later run the very same contract so both
  * platforms keep serving one stable {@code /bootui/api/**} shape to the shared Vue UI.
  *
- * <p>Panel-access conformance properties: {@code bootui.panels.copilot.enabled=false} enables
+ * <p>Panel-access conformance properties: {@code bootui.panels.profile-diff.enabled=false} enables
  * {@link AbstractBootUiApiConformanceTest#panelDisabledRequestIsRejectedWithCanonicalBody}; {@code
  * bootui.panels.heap-dump.read-only=true} enables
  * {@link AbstractBootUiApiConformanceTest#panelReadOnlyActionIsRejectedWithCanonicalBody}. Both are
@@ -33,10 +33,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
             "bootui.show-banner=false",
             "bootui.overrides-file=target/api-conformance/application-bootui.properties",
             "bootui.vulnerabilities.vex-file=target/api-conformance/bootui-vex.cdx.json",
-            "bootui.panels.copilot.enabled=false",
+            "bootui.panels.profile-diff.enabled=false",
             "bootui.panels.heap-dump.read-only=true",
             "bootui.heap-dump.capture-enabled=false",
-            "bootui.claude-code.enabled=OFF",
             "bootui.conformance.api-token=conformance-raw-secret-value"
         })
 class SpringApiConformanceTest extends AbstractBootUiApiConformanceTest {
