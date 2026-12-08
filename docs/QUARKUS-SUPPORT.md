@@ -884,8 +884,8 @@ The [version-specific release announcement][q4-release] and [pinned migration gu
 Jackson 3, Vert.x 5, CDI 5, Jakarta REST 4, SmallRye Config 4, and the new persistence stack.
 The stable Quarkus **4.0.1** [BOM][q4-bom] manages Hibernate **8.0.0.CR2** and Jakarta Persistence **4.0.0-M8**;
 Quarkus core **4.0.0** [pins][q4-minimum-pom] ORM **8.0.0.CR1**. A stable platform does not make its managed
-candidates/milestones final releases. The sample's optional Quarkiverse LangChain4j **2.0.0.CR1** is a separate
-candidate extension, aligned with LangChain4j core **1.24.0**, not a Quarkus-platform stable-component claim.
+candidates/milestones final releases. The sample's optional Quarkiverse LangChain4j **2.0.0** is a separate
+Quarkiverse extension, aligned with LangChain4j core **1.24.0**, outside the Quarkus platform BOM.
 
 Two removed configuration keys must not retain Quarkus 3 fallback semantics:
 `quarkus.hibernate-orm.database.generation` and `quarkus.hibernate-orm.log.bind-param`.

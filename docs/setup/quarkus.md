@@ -202,8 +202,8 @@ Likewise, removed OIDC/OIDC-client `tls.verification` declarations do not descri
 Use the TLS registry, and use `quarkus.http.cors.enabled` rather than the removed `quarkus.http.cors` root.
 
 The stable Quarkus **4.0.1** platform manages Hibernate **8.0.0.CR2** and Persistence **4.0.0-M8**. These components
-are candidates/milestones, not final ORM/Persistence releases. The sample's optional Quarkiverse LangChain4j
-**2.0.0.CR1** is also a candidate. See the [version-backed assessment](../QUARKUS-SUPPORT.md#quarkus-4).
+are candidates/milestones, not final ORM/Persistence releases; the sample's optional Quarkiverse LangChain4j
+**2.0.0** is a separate Quarkiverse extension. See the [version-backed assessment](../QUARKUS-SUPPORT.md#quarkus-4).
 
 ## Quarkus Dev UI
 
