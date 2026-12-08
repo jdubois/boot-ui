@@ -5,6 +5,26 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
+  classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
+  effective/overridden status and exposure-policy masking
+  ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+
+### Removed
+
+- **Copilot, Claude Code, and GitHub panels** and their REST endpoints, configuration properties, Scorecard card, MCP
+  tools (`get_copilot_sessions`, `get_claude_code_sessions`, `get_github_dashboard`), and CLI commands (`bootui sessions
+  copilot`, `bootui sessions claude`, `bootui github`) are removed to focus BootUI on local JVM/application diagnostics
+  ([Developer tools](docs/features/developer-tools.md); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+- **Spring DevTools LiveReload controls** (`POST /bootui/api/devtools/livereload`, `liveReload*` status fields, the
+  `trigger_devtools_livereload` MCP tool, and `bootui devtools livereload`), deprecated for removal in Spring Boot 4.1+,
+  are removed in favor of Spring Boot 4 restart, watcher, and development property-default diagnostics
+  ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+
 ## [2.7.0] - 2026-12-08
 
 This release adds Quarkus 4 support alongside Quarkus 3, renames Vulnerabilities to Dependencies with CycloneDX VEX

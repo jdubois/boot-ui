@@ -25,7 +25,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
             "spring.profiles.active=dev",
             "bootui.show-banner=false",
             "bootui.overrides-file=target/transactions-it/application-bootui.properties",
-            "bootui.claude-code.enabled=OFF",
             "bootui.mcp.enabled=ON"
         })
 class WebFluxTransactionsIntegrationTest {

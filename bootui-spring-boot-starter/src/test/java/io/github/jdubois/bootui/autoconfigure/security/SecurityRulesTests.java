@@ -1967,7 +1967,8 @@ class SecurityRulesTests {
 
     @Test
     void hardcodedSecretPropertyIgnoresBootUiOwnProperties() {
-        MockEnvironment environment = new MockEnvironment().withProperty("bootui.github.token", "internal-value");
+        MockEnvironment environment =
+                new MockEnvironment().withProperty("bootui.authentication.token", "internal-value");
 
         SecurityRuleResultDto result = new HardcodedSecretPropertyRule().evaluate(context(environment));
 

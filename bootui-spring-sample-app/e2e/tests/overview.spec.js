@@ -52,15 +52,6 @@ test.describe('Scorecard view', () => {
     await expect(architectureCard).toContainText('/ 100')
   })
 
-  test('GitHub card exposes a connect button when the repository is detected', async ({openView, page}) => {
-    await openView('scorecard', 'Scorecard')
-
-    const githubCard = page.locator('.scanner-card', {hasText: 'GitHub'})
-    if (await githubCard.count()) {
-      await expect(githubCard.getByRole('button', {name: /Connect to GitHub/})).toBeVisible()
-    }
-  })
-
   test('reveals an MCP Server tip after running all scanners', async ({openView, page}) => {
     await openView('scorecard', 'Scorecard')
 

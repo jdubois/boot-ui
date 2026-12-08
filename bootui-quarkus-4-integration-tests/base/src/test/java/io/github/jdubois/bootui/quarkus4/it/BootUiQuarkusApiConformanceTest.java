@@ -35,11 +35,11 @@ import org.junit.jupiter.api.Test;
  * stable shape. {@code @QuarkusTest} boots in {@code LaunchMode.TEST}, so the console's build steps are
  * registered (they are gated off only in production) and the engine-backed endpoints are live.</p>
  *
- * <p>The dedicated test profile sets {@code bootui.panels.copilot.enabled=false} to enable
+ * <p>The dedicated test profile sets {@code bootui.panels.profile-diff.enabled=false} to enable
  * {@link AbstractBootUiApiConformanceTest#panelDisabledRequestIsRejectedWithCanonicalBody}; {@code
  * bootui.panels.heap-dump.read-only=true} enables
  * {@link AbstractBootUiApiConformanceTest#panelReadOnlyActionIsRejectedWithCanonicalBody}. The profile
- * disables heap-dump capture and real Claude Code session discovery, and isolates conformance mutations
+ * disables heap-dump capture and isolates conformance mutations
  * (logger level, cached scan report, telemetry clear) from the adapter's other {@code @QuarkusTest}
  * classes. A profile-only plain H2 datasource exercises the persistence confirmation gate and gives the
  * Database Advisor one real, retained keyed finding. No datasource extension is added, so the other base
@@ -57,10 +57,9 @@ class BootUiQuarkusApiConformanceTest extends AbstractBootUiApiConformanceTest {
             return Map.of(
                     "bootui.overrides-file", "target/api-conformance/application-bootui.properties",
                     "bootui.vulnerabilities.vex-file", "target/api-conformance/bootui-vex.cdx.json",
-                    "bootui.panels.copilot.enabled", "false",
+                    "bootui.panels.profile-diff.enabled", "false",
                     "bootui.panels.heap-dump.read-only", "true",
                     "bootui.heap-dump.capture-enabled", "false",
-                    "bootui.claude-code.enabled", "OFF",
                     "bootui.conformance.api-token", "conformance-raw-secret-value");
         }
 

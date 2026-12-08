@@ -59,7 +59,7 @@ The repository already separates "what the data means" (framework-neutral) from 
 | The advisor **engines** are framework-neutral    | `bootui-engine` advisor packages contain no Spring imports; framework collection and base-package discovery live in the adapters                                                                        |
 | Hibernate analysis uses neutral observations      | `JpaMetamodelReader` is the engine's sole optional Jakarta Persistence reader; `HibernateScanner` consumes the neutral model and adapter observations, not Hibernate ORM types                                                                                       |
 | Safety decision logic is already Spring-free      | `CidrRange` and `ContainerGatewayDetector` carry no Spring dependency; only `LocalhostOnlyFilter` / `PanelAccessFilter` bind to `jakarta.servlet`                                                       |
-| Several data sources are framework-neutral today  | OSV scanner, OTLP receiver + `TelemetryStore`, `DependencyCatalog` (reads the CycloneDX SBOM + `META-INF/maven/*/pom.properties` + `java.class.path`), JVM MXBean readers, GitHub `HttpClient`, Copilot/Claude log readers   |
+| Several data sources are framework-neutral today  | OSV scanner, OTLP receiver + `TelemetryStore`, `DependencyCatalog` (reads the CycloneDX SBOM + `META-INF/maven/*/pom.properties` + `java.class.path`), JVM MXBean readers |
 
 The coupling that remains is concentrated in: the web layer (`@RestController`), the Actuator/`ApplicationContext`/
 `Environment` data readers, the servlet safety filters, and the `EnvironmentPostProcessor`-based config plumbing. That is
@@ -220,7 +220,7 @@ profile; default H2/Docker-free coverage remains independent.
 The Docker-required selector is `BootUiQuarkusMySqlLiveTest`, isolated under `src/mysql-live/java`.
 See [MySQL](features/database.md#mysql) for partial evidence, permissions, and execution bounds.
 
-### 5.1 Ported as-is — framework-agnostic or same library (26)
+### 5.1 Ported as-is — framework-agnostic or same library (23)
 
 Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a trivial supplier.
 
@@ -238,18 +238,15 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `AI Framework`                                        | —                                                                                 |
 | `Traces`                                              | OTLP — a standard; Quarkus/LangChain4j export it                                  |
 | `Runtime Insights`                                    | The shared `RuntimeInsightsService` over the runtime journal; available while the journal is enabled. Quarkus records no transactions, so `split-transaction-writes`, `transaction-across-remote-call`, and `readonly-candidate-transaction` report themselves not applicable, `connection-reacquisition` keeps its count but omits its call sites, `unbatched-write-loop` counts only executed JDBC writes, per request, and never Hibernate's prepared ones, and lazy loads after the handler surface as `LazyInitializationException` in `exception-hotspots`. Hibernate SQL is recorded on preparation: `anonymous-data-reach` labels those targets as unverified rather than proving a write, `paged-without-order` leaves them out and counts them in its reason, and zero-duration DML does not produce observed model edges; timed JDBC writes remain judgeable. Without a JDBC (Agroal) data source, as with Hibernate Reactive or a reactive SQL client, the checks that read SQL report `UNAVAILABLE`, since BootUI records only JDBC statements. A request that reached no Quarkus REST resource method, such as a `/q/` endpoint, a Vert.x route, or a static resource, is not split into phases by `route-time-breakdown`. With the BootUI agent attached in dev or test mode, `work-after-response` applies as on Spring. Quarkus records which observers ran for an application event but not who published it, so the runtime model draws no `PUBLISHES` edge and a change impact that reaches code only through an event says so in its limitations. A panel this application cannot serve, such as Security Logs without `quarkus.security.events.enabled`, is reported as unavailable with that reason rather than as disabled |
-| `GitHub`                                              | `HttpClient`                                                                      |
 | `Code Inventory`                                      | The shared `CodeInventoryService`: the BootUI agent's inventory sensor, the scan of the application's class files (Quarkus dev mode's `target/classes` through the application class loader), and the run history kept across live reloads. Detector-gated: available while the agent's inventory sensor records this start, in dev and test mode only; otherwise unavailable with the Java Agent panel's reason. Declared dependencies come from the build-time application model (`QuarkusDependencyProvider`) |
 | `Code Paths`                                          | The shared `CodePathsService`: route trees from the BootUI agent's code-paths sensor, and method probes, its only actions, refused by `bootui.panels.code-paths.read-only`. Detector-gated: available while the sensor records this start, in dev and test mode only; otherwise unavailable with the Java Agent panel's reason. A resource method on a worker that returns a plain value is timed as executed; one on the event loop, one returning `Uni`, `Multi`, `CompletionStage`, or a publisher, and one Quarkus cannot identify are marked assembly only and kept out of `route-time-breakdown`'s handler split. A blocking method's tree starts at its first bean call on the worker. The REST client stamps a call where its request filter runs, on the thread that issues it; Beans at runtime reads ArC's beans and their injection points |
 | `Side Effects`                                        | The shared `SideEffectsService`, view-only and detector-gated while the agent is armed with Side Effects support in dev/test. All nine sensors ship: `processes`, `network`, `blocking`, `files`, and `resources` by default; `environment`, `thread-activity`, `thread-locals`, and `security-sinks` opt-in. Vert.x event loops are registered from their first request; response-body end drives thread/resource end checks. Thread-local scans cover blocking resource workers, managed executor tasks, and scheduled runs, never event loops. Security-sinks JDK checks record as on Spring; separate startup opt-in `bootui.agent.security-sinks.request-values=true` holds decoded query and matched path parameters until response end to check SQL text, commands, file paths and REST client URLs. Form values are not held. Runtime sensor controls use the Java Agent panel's policy, not a Side Effects read-only switch |
-| `Copilot`, `Claude Code`                              | Read `~/.copilot` / `~/.claude`                                                   |
 | `Pentesting`                                          | Shared 70-check engine (see below)                                                |
 | `MCP Server`                                          | **Implemented** — full JSON-RPC bridge (see below)                                |
 | `Command Line`                                        | Shared `CliService`; the Quarkus resource only routes                             |
 | `Dev Services`                                        | **Implemented** — Quarkus-native concept (see below)                             |
 
-Claude Code raw JSONL reveal is always disabled on Quarkus, even when
-`bootui.claude-code.allow-raw-reveal=true`; Spring can opt into it. Code Inventory also retains a configuration
+Code Inventory retains a configuration
 asymmetry: Quarkus passes its limits through shared `CodeInventorySettings`, which normalizes nonpositive
 class/timeout limits to defaults, while Spring's property setters reject them. These differences do not change the
 sanitized report contract.
@@ -568,7 +565,7 @@ No equivalent, low value, or superseded by Quarkus's own tooling:
   - `CRaC` — BootUI's advisor and generated assets depend on Spring `LifecycleProcessor`, Spring scheduling, Spring Boot
     Hikari integration, and `spring.context.checkpoint=onRefresh`, so partial reuse would be misleading.
   - `Spring DevTools` (**Implemented as `NOT_APPLICABLE`**) — Quarkus has built-in dev-mode live reload, so there is no
-    Spring-style DevTools restart/LiveReload to expose; the panel reports *not applicable* rather than *not yet*.
+    Spring-style DevTools restart to expose; the panel reports *not applicable* rather than *not yet*.
 - **No comparable capture hook:** `Transactions` — capture relies on Spring Framework's `TransactionExecutionListener`,
   registered against `ConfigurableTransactionManager` beans. Quarkus's transaction management goes through Narayana's
   JTA `TransactionManager`/`Synchronization` or the CDI `@Transactional` interceptor, neither of which exposes a
@@ -581,10 +578,10 @@ No equivalent, low value, or superseded by Quarkus's own tooling:
 - `JMS` uses Spring JMS (`JmsTemplate` and `@JmsListener`) today. Quarkus users can use the implemented Kafka and RabbitMQ
   panels while a Quarkus-native JMS capture layer remains unimplemented.
 
-**Result:** 55 of the 65 panels ship on Quarkus: 28 are statically available and 27 are capability/detector-gated. The
+**Result:** 52 of the 62 panels ship on Quarkus: 28 are statically available and 24 are capability/detector-gated. The
 remaining 10 panels do not ship: 9 are intentionally not applicable (GraalVM, CRaC, Conditions, Startup Timeline, HTTP
 Sessions, Spring Data, Spring Security, Spring DevTools, Transactions), and 1 (`JMS`) is not yet available. By portability
-strategy, the 55 supported entries comprise 26 ported as-is, 13 source-swapped, 13 capture-rebuilt, and 3 replaced with a
+strategy, the 52 supported entries comprise 23 ported as-is, 13 source-swapped, 13 capture-rebuilt, and 3 replaced with a
 Quarkus-native panel. The Scorecard panel is available (its scoring dashboard renders client-side from the
 advisor endpoints, and the shell-chrome `GET /bootui/api/overview` endpoint is served on both adapters).
 
@@ -725,7 +722,7 @@ counterpart; ingredients for dropped/replaced panels are swapped or omitted.
 | `spring-boot-starter-actuator`                                                     | Health, Metrics, Loggers               | `quarkus-smallrye-health`, `quarkus-micrometer`                          |
 | `crac`, `NativeHintsConfiguration`                                                 | CRaC, GraalVM                          | omitted (panels dropped on Quarkus)                                      |
 
-Pure-JVM panels (Memory, Threads, Heap Dump, …) and host-level panels (GitHub, Copilot, Claude Code, Dependencies,
+Pure-JVM panels (Memory, Threads, Heap Dump, …) and host-level panels (Dependencies,
 Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work against any running Quarkus dev app.
 
 ### 8.2 Dev loop & CI
@@ -811,12 +808,9 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | AI Framework        | as-is       | Port    | TelemetryStore (OTLP)            | —                                           |
 | Traces              | as-is       | Port    | OTLP receiver + TelemetryStore   | —                                           |
 | Runtime Insights    | as-is       | Port    | `RuntimeInsightsService`         | Same journal projection; available while `bootui.runtime-journal.enabled`; transaction observations not applicable; no application-event publications; a panel the application cannot serve is reported unavailable with its reason |
-| GitHub              | as-is       | Port    | GitHub `HttpClient` service      | —                                           |
 | Code Inventory      | as-is       | Port    | `CodeInventoryService`           | Available while the BootUI agent's inventory sensor records this start (dev/test) |
 | Code Paths          | as-is       | Port    | `CodePathsService`               | Available while the BootUI agent's code-paths sensor records this start (dev/test); reactive and event-loop endpoints are assembly only |
 | Side Effects        | as-is       | Port    | `SideEffectsService`             | Armed agent in dev/test; all nine sensors ship with the defaults and opt-ins described in §5.1; view-only, with runtime sensor buttons guarded by Java Agent policy |
-| Copilot             | as-is       | Port    | CLI log reader                   | —                                           |
-| Claude Code         | as-is       | Port    | CLI log reader                   | —                                           |
 | MCP Server          | as-is       | Port    | BootUI MCP server                | —                                           |
 | Command Line        | as-is       | Port    | BootUI CLI endpoint              | —                                           |
 | Dev Services        | as-is       | Port    | Dev Services model               | Quarkus Dev Services source                 |

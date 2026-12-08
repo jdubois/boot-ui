@@ -328,12 +328,12 @@ class BootUiClientTests {
     @Test
     void surfacesTheServersErrorMessage() {
         status = 403;
-        responseBody = "{\"error\":\"Panel 'copilot' is disabled\"}";
+        responseBody = "{\"error\":\"Panel 'profile-diff' is disabled\"}";
 
-        ToolResult result = client().invoke("get_copilot_sessions");
+        ToolResult result = client().invoke("get_profile_diff");
 
-        assertThat(result.error()).isEqualTo("Panel 'copilot' is disabled");
-        assertThat(result.errorMessage()).isEqualTo("Panel 'copilot' is disabled");
+        assertThat(result.error()).isEqualTo("Panel 'profile-diff' is disabled");
+        assertThat(result.errorMessage()).isEqualTo("Panel 'profile-diff' is disabled");
     }
 
     @Test

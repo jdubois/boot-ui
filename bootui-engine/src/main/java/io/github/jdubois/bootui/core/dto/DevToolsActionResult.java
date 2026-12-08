@@ -1,6 +1,6 @@
 package io.github.jdubois.bootui.core.dto;
 
 /**
- * Result of a DevTools reload or restart action.
+ * Result of a DevTools restart action.
  */
 public record DevToolsActionResult(String action, String status, String message) {}

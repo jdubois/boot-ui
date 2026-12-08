@@ -9,8 +9,7 @@ const scannerIds = [
   'hibernate',
   'security',
   'pentesting',
-  'vulnerabilities',
-  'github'
+  'vulnerabilities'
 ]
 const reason = 'BootUI is read-only via bootui.read-only=true'
 const report = {
@@ -22,17 +21,6 @@ const report = {
   dependencies: [
     {assessment: {queryComplete: true, detailAssessmentComplete: true}, vulnerabilities: [{severity: 'HIGH'}]}
   ]
-}
-const githubReport = {
-  available: true,
-  connected: true,
-  status: 'CONNECTED',
-  credential: {authenticated: true},
-  securitySignals: ['Dependabot alerts', 'Code scanning alerts', 'Secret scanning alerts'].map((label) => ({
-    label,
-    status: 'AVAILABLE',
-    count: 0
-  }))
 }
 
 /**
@@ -65,13 +53,11 @@ async function stubPolicies(page, visible, writable, denial = null) {
     const request = route.request()
     const id = new URL(request.url()).pathname.split('/')[3]
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
-      return scannerIds.includes(id) ? route.fulfill({json: id === 'github' ? githubReport : report}) : route.fallback()
+      return scannerIds.includes(id) ? route.fulfill({json: report}) : route.fallback()
     }
     writes.push(new URL(request.url()).pathname.replace('/bootui/api/', ''))
     return route.fulfill(
-      denial
-        ? {status: 403, json: {error: 'BootUI panel access denied', panel: id, reason: denial}}
-        : {json: id === 'github' ? githubReport : report}
+      denial ? {status: 403, json: {error: 'BootUI panel access denied', panel: id, reason: denial}} : {json: report}
     )
   })
   return writes
@@ -85,19 +71,19 @@ export function registerActionPolicyTests(test, expect) {
   test.describe('Scorecard action policy', () => {
     for (const theme of ['light', 'dark']) {
       test(`read-only actions explain their policy without hiding cached results (${theme})`, async ({page}) => {
-        const writes = await stubPolicies(page, ['architecture', 'memory', 'github'], [])
+        const writes = await stubPolicies(page, ['architecture', 'memory'], [])
         await page.goto('/bootui/#/scorecard')
         await page.locator('.scanner-card').first().waitFor()
         await page.evaluate((value) => document.documentElement.setAttribute('data-bootui-theme', value), theme)
         const cards = page.locator('.scanner-card')
-        await expect(cards).toHaveCount(3)
+        await expect(cards).toHaveCount(2)
         await expect(page.locator('.overall-card')).toContainText('Average of 2 scores')
         const controls = page.locator('.overview-scores button[aria-describedby]')
-        await expect(controls).toHaveCount(4)
+        await expect(controls).toHaveCount(3)
         const ids = await controls.evaluateAll((elements) =>
           elements.map((element) => element.getAttribute('aria-describedby'))
         )
-        expect(new Set(ids).size).toBe(4)
+        expect(new Set(ids).size).toBe(3)
         for (const control of await controls.all()) {
           await expect(control).toBeDisabled()
           const descriptionIds = (await control.getAttribute('aria-describedby')).trim().split(/\s+/)
@@ -122,13 +108,10 @@ export function registerActionPolicyTests(test, expect) {
     }
 
     test('run-all skips read-only targets and uses only permitted action endpoints', async ({page}) => {
-      const writes = await stubPolicies(page, ['architecture', 'memory', 'github'], ['memory'])
+      const writes = await stubPolicies(page, ['architecture', 'memory'], ['memory'])
       await page.goto('/bootui/#/scorecard')
       const architecture = page.locator('.scanner-card', {hasText: 'Architecture'})
       await expect(architecture.getByRole('button', {name: /scan/i})).toBeDisabled()
-      await expect(
-        page.locator('.scanner-card', {hasText: 'GitHub'}).getByRole('button', {name: /Connect to GitHub|Refresh/})
-      ).toBeDisabled()
       await page
         .locator('.overall-card')
         .getByRole('button', {name: /all scanners/})
@@ -137,24 +120,6 @@ export function registerActionPolicyTests(test, expect) {
       await expect(page.locator('.overall-card').getByRole('button', {name: /all scanners/})).toBeEnabled()
       await expect(architecture).toContainText('90')
     })
-
-    for (const writable of [false, true]) {
-      test(`GitHub-only run-all is ${writable ? 'enabled' : 'disabled'} by its own policy`, async ({page}) => {
-        const writes = await stubPolicies(page, ['github'], writable ? ['github'] : [])
-        await page.goto('/bootui/#/scorecard')
-        const runAll = page.locator('.overall-card').getByRole('button', {name: /all scanners/})
-        await expect(page.locator('.scanner-card')).toHaveCount(1)
-        if (writable) {
-          await expect(runAll).toBeEnabled()
-          await runAll.click()
-          await expect.poll(() => writes).toEqual(['github/refresh'])
-          await expect(runAll).toBeEnabled()
-        } else {
-          await expect(runAll).toBeDisabled()
-          expect(writes).toEqual([])
-        }
-      })
-    }
 
     test('late policy denials stay readable and escaped without dropping the cached score', async ({page}) => {
       const denial = 'Panel is read-only via bootui.panels.architecture.read-only=true <img src=x onerror=alert(1)>'

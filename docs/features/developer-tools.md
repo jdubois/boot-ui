@@ -56,13 +56,12 @@ Tools whose backing panel is absent are not advertised, so the live panel is the
   `get_security_logs`, `get_sql_traces`, `get_traces`, `get_log_tail`, `get_http_exchanges`, `get_http_routes`, and
   `get_rest_client_traces`.
 - **Runtime and integration reads** for most other panels, such as `get_overview`, `get_health`, `get_config`,
-  `get_beans`, `get_metrics`, `get_threads`, and `get_github_dashboard`.
+  `get_beans`, `get_metrics`, and `get_threads`.
 - **Java agent reads**: `get_code_inventory`, `get_code_paths`, `get_side_effects`, `get_agent_status`, and
   `get_method_probe`.
-- **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, heap dump analysis, and
-  `trigger_devtools_livereload`.
+- **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, and heap dump analysis.
 
-Destructive, database-mutating, arbitrary-command, heap-capture and download, HTTP-probe, GitHub-write, and
+Destructive, database-mutating, arbitrary-command, heap-capture and download, HTTP-probe, and
 dev-service-restart operations are not exposed.
 
 Clients with prompt support can also select `diagnose_runtime_issue`, `verify_after_change`, `review_application`, or
@@ -94,8 +93,8 @@ stall.
 
 **Runtime and integration reads** are named `get_<panel>`, such as `get_overview`, `get_health`, `get_config`,
 `get_beans`, `get_mappings`, `get_loggers`, `get_metrics`, `get_threads`, `get_flyway_migrations`, `get_emails`,
-`get_kafka_activity`, `get_websockets`, and `get_github_dashboard`. The other read tools are `get_ai_overview`,
-`get_cache_stats`, `get_claude_code_sessions`, `get_conditions`, `get_copilot_sessions`, `get_crac_report`,
+`get_kafka_activity`, and `get_websockets`. The other read tools are `get_ai_overview`,
+`get_cache_stats`, `get_conditions`, `get_crac_report`,
 `get_database_advisor_report`, `get_database_connection_pools`, `get_dev_services`, `get_devtools_status`,
 `get_fault_tolerance`, `get_graalvm_report`, `get_heap_dump_report`, `get_hibernate_report`,
 `get_hibernate_statistics`, `get_http_sessions`, `get_jms_activity`, `get_jvm_tuning`, `get_liquibase_changesets`,
@@ -119,8 +118,7 @@ bounded runtime switches, require an attached, armed agent, and follow the Java 
 [Runtime switches](java-agent.md#switching-sensors-at-run-time)).
 
 **Bounded controls** — `clear_*`, `pause_*_recording`, and `resume_*_recording` for exceptions, SQL traces,
-transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
-`trigger_devtools_livereload`.
+transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, and `analyze_heap_dump`.
 
 :::
 
@@ -155,7 +153,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 100 tools against Spring MVC's 116, before runtime capability filtering, and withholds tools behind Spring-only
+declares 97 tools against Spring MVC's 112, before runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
 The additive Quarkus 4 adapter retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's
@@ -222,16 +220,18 @@ no response-limit counter, because the command-line facade applies no response b
 
 ![BootUI Spring DevTools panel](../images/bootui-devtools.webp)
 
-The Spring DevTools panel reports DevTools availability, LiveReload status, and restart support. Restart actions appear
-only when available and require confirmation. They require the documented JSON acknowledgement; an unrecognized reply
-reports an unknown outcome and re-reads status without retrying.
+> **Unreleased change:** Spring DevTools drops Spring Boot's deprecated LiveReload server controls (port 35729 and
+> `trigger_devtools_livereload`, present in the latest release) and adds Spring Boot 4 `Restarter` validation,
+> classpath file-watcher telemetry, and `devtools` development property defaults.
 
-Spring Boot 4 disables LiveReload by default, so when DevTools is on the classpath and the LiveReload server is not
-running, the panel suggests `spring.devtools.livereload.enabled=true`.
+The Spring DevTools panel inspects `spring-boot-devtools` on Spring Boot 4: whether `Restarter` is active with
+initialized restart URLs, the automatic classpath file-watcher settings (`spring.devtools.restart.*` poll interval,
+quiet period, trigger file, watched entries, and condition-evaluation delta logging), and the active `devtools`
+development property defaults (`spring.devtools.add-properties`) with effective vs. overridden status and secret
+masking.
 
-The LiveReload card reports how many browsers are connected. Spring Boot does not inject `livereload.js`, so a browser
-needs the LiveReload extension to connect on port 35729. With no clients connected, triggering a reload returns a
-warning rather than a misleading success.
+Manual restart is enabled only when `Restarter` is active and requires explicit confirmation. It demands the documented
+JSON acknowledgement; an unrecognized reply reports an unknown outcome and re-reads status without retrying.
 
 This panel is not applicable on Quarkus, which has its own dev-mode live reload.
 
@@ -258,128 +258,3 @@ key, or a credential inside a connection string still surfaces here.
 On Quarkus the panel reports the framework's native Dev Services, captured from the build-time
 `DevServicesResultBuildItem` snapshot, with the service name, container id, and masked injected configuration. Quarkus
 manages live logs and restarts itself, so those controls are unavailable there.
-
-## Copilot
-
-![BootUI Copilot panel](../images/bootui-copilot.webp)
-
-The Copilot panel shows sanitized signals from local [GitHub Copilot CLI](https://github.com/github/copilot-cli)
-sessions. It reads the session directories and `events.jsonl` files under `~/.copilot/session-state/`, which
-`bootui.copilot.session-state-dir` relocates, and aggregates active sessions, events, failures, 24-hour and 7-day
-activity, top tools, model usage, and recent sessions. Token usage appears when the local logs include it.
-
-Each event row shows an allowlisted summary only. Raw prompts, tool arguments, command output, and diffs are excluded.
-The per-event **Reveal raw** action is a local-only escape hatch; disable it with
-`bootui.copilot.allow-raw-reveal=false`. It is also blocked under `bootui.expose-values=METADATA_ONLY`.
-
-The sidebar dims the panel when no session-state directory is found. Data is read-only: BootUI never modifies anything
-under `~/.copilot/`.
-
-::: details Explorer and limits
-
-The session explorer drills into tool calls, edits, searches, shell commands, MCP tool calls, hooks, skills, and
-sub-agents. It returns the most recent `bootui.copilot.max-sessions` sessions, and `bootui.copilot.max-parsed-sessions`
-caps how many session files are parsed and retained in heap. The activity charts default to token usage and toggle back
-to events and failures; selecting an hour or day filters the explorer. Inspired by
-[copilot-mission-control](https://github.com/DanWahlin/copilot-mission-control).
-
-:::
-
-## Claude Code
-
-![BootUI Claude Code panel](../images/bootui-claude-code.webp)
-
-The Claude Code panel mirrors the Copilot dashboard for local [Claude Code](https://www.anthropic.com/claude-code)
-project logs. It reads the JSONL session files under `~/.claude/projects/`, configurable with
-`bootui.claude-code.session-state-dir`, and shows sanitized activity trends, tool, model, and token usage, failures,
-recent sessions, and per-session drill-downs.
-
-BootUI treats these logs as especially sensitive. Prompts, assistant text, tool inputs, file contents, command output,
-and tool results are excluded, and the raw JSONL reveal is disabled by default with
-`bootui.claude-code.allow-raw-reveal=false`. Enabling it is a local-only escape hatch, still blocked under
-`bootui.expose-values=METADATA_ONLY`.
-
-`bootui.claude-code.max-parsed-sessions` caps how many JSONL files are parsed and retained in heap. The sidebar dims
-the panel when no projects directory is found. Data is read-only: BootUI never modifies anything under `~/.claude/`.
-
-## GitHub
-
-![BootUI GitHub panel](../images/bootui-github.webp)
-
-_Illustrative sample data._
-
-Summarizes the current project's GitHub state, read from the local `origin` remote. Opening the panel reads only
-`GET /bootui/api/github`, which never contacts GitHub. **Connect** explicitly starts an external refresh and permits
-the existing one-minute refresh while this panel is active and the browser page is visible. **Stop** ends that
-permission. Cached server connection state alone never authorizes external access.
-
-Consent is held in memory until the BootUI page reloads, not in browser storage. Leaving the panel pauses external
-refresh; returning reads the cache first, with later scheduled refreshes allowed by the same consent. A reload or new
-tab requires Connect again. Only `POST /bootui/api/github/refresh` reaches GitHub, gated by panel read-only policy,
-`bootui.github.api-enabled`, and the host allow-list. Failed refreshes keep the last cached report and its timestamp
-with a clear error.
-
-Origin remains the default. When GitHub reports `fork: true`, security cards are labelled **Fork data**, not upstream
-evidence. A validated, allowed local remote named `upstream` is offered as **Connect to configured upstream**, showing
-its host and repository before any request. This is a local configuration choice, not proof of the fork's parent.
-Clicking explicitly refreshes that target under the same page consent; **Connect to origin** returns to origin.
-Missing or malformed upstream metadata and unknown fork status remain unknown. Read-only mode blocks live connections.
-If upstream becomes unavailable, returning to origin stays available; **Read cached origin** uses only GET in read-only
-mode and never enables live refresh.
-
-The existing GET and refresh POST accept optional `remote=origin|upstream`; old callers still use origin. GET stays
-network-free for either selection. Additive `repositoryContext` metadata contains only sanitized identities, never
-raw remote URLs or user-info. Each target retains its own last successful cache, matched by API host and repository;
-an upstream refresh cannot replace origin's cached data, and an error retains the prior report. Credentials are
-resolved afresh for the selected host, never forwarded from origin to another host.
-
-The panel shows repository metadata and an eight-card summary grid, each card opening a detail drawer:
-
-- **Open pull requests** and **open issues**, with labels, staleness buckets, author, comment count, and last update.
-- **GitHub Actions**, with rows linking to the run. The failure count considers only the latest execution per workflow
-  and branch.
-- **Quotas**, showing the lowest remaining percentage, with every resource from `/rate_limit` in the drawer.
-- **Copilot usage**, with the report window and link count only. Signed report URLs are never downloaded or exposed.
-- **Three security signals** linking to the alert pages. Dependabot also lists open alerts, capped by
-  `bootui.github.max-security-alerts`. Code scanning and secret scanning stay count-only and never show secret values or
-  code snippets.
-
-An unavailable alert signal has an unknown count, not zero, and makes the refresh **Partial** while retaining other
-successful sections. Malformed, blank, or non-array alert responses are unavailable; a valid empty array is a known
-zero. HTTP failures show only the status and section, never the response body. A 403 or 404 alone does not distinguish
-missing permission from a disabled feature. This behavior is the same on Spring MVC, WebFlux, and Quarkus.
-
-Counts sum all pages of a completed traversal, including next-only cursor pagination. Requests stay on the original
-repository API endpoint and preserve the open-state filter and page size. Repository-ID Link aliases are accepted only
-when their ID matches fetched repository metadata and their API origin, prefix and alert endpoint match; missing or
-invalid metadata IDs never authorize an alias. Named repository links do not need that ID.
-
-Failed, truncated or oversized first or later alert responses, unsafe or contradictory links, repeated pages/cursors,
-and bounded traversal stops leave the signal unavailable with a null total. A lower-bound reason and capped Dependabot
-details are retained only when complete pages were observed. Other independently loaded sections remain intact.
-Even a completed traversal is a non-atomic remote observation, not a transactionally consistent GitHub snapshot.
-
-Credentials are read from the current device only and bound to the detected repository host. For github.com
-(including its SSH alias), BootUI checks `GITHUB_TOKEN`, then `GH_TOKEN`. For an allow-listed Enterprise host,
-`GH_ENTERPRISE_TOKEN`, then `GITHUB_ENTERPRISE_TOKEN`, are used only when `GH_HOST` explicitly names that same host.
-Otherwise BootUI uses the host's stored CLI login through `gh auth token --hostname <host>`, with token environment
-variables removed from that subprocess so they cannot override its host-specific login. Generic tokens and another
-host's credentials are never reused for Enterprise. Host matching is case-insensitive; Git transport ports are not
-part of the detected host.
-
-The token is never sent to the browser, persisted by BootUI, or included in warnings. Missing credentials remain
-unauthenticated; public repositories use GitHub's unauthenticated rate limits. Custom legacy token providers remain
-usable for github.com, but must implement host-aware lookup to authenticate an Enterprise repository.
-
-::: details Refresh bounds and Quarkus
-
-Refreshes are bounded by per-request timeouts, a 2 MiB response limit per request, a maximum API-call budget shared
-with alert pagination, and a quota safety threshold that skips optional sections before exhausting the core API quota.
-Optional alert continuation leaves request capacity for the remaining alert first pages, cache, artifacts, billing and
-applicable Copilot calls. This does not raise the hard budget or guarantee all sections under a very small budget;
-a traversal-budget reason distinguishes this stop from global exhaustion. `bootui.github.max-security-alerts` caps
-Dependabot details, not the number of pages counted. Best-effort cards for Actions cache, artifacts, and billing
-appear when the credential can reach those endpoints. The panel is identical on Quarkus, over the same
-`/bootui/api/github` contract.
-
-:::

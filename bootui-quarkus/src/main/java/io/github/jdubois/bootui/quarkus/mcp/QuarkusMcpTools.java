@@ -19,19 +19,16 @@ import io.github.jdubois.bootui.quarkus.web.AiResource;
 import io.github.jdubois.bootui.quarkus.web.ArchitectureResource;
 import io.github.jdubois.bootui.quarkus.web.BeansResource;
 import io.github.jdubois.bootui.quarkus.web.CacheResource;
-import io.github.jdubois.bootui.quarkus.web.ClaudeCodeResource;
 import io.github.jdubois.bootui.quarkus.web.CodeInventoryResource;
 import io.github.jdubois.bootui.quarkus.web.CodePathsResource;
 import io.github.jdubois.bootui.quarkus.web.ConfigResource;
 import io.github.jdubois.bootui.quarkus.web.ConnectionPoolsResource;
-import io.github.jdubois.bootui.quarkus.web.CopilotResource;
 import io.github.jdubois.bootui.quarkus.web.DatabaseAdvisorResource;
 import io.github.jdubois.bootui.quarkus.web.DevServicesResource;
 import io.github.jdubois.bootui.quarkus.web.EmailResource;
 import io.github.jdubois.bootui.quarkus.web.ExceptionsResource;
 import io.github.jdubois.bootui.quarkus.web.FaultToleranceResource;
 import io.github.jdubois.bootui.quarkus.web.FlywayResource;
-import io.github.jdubois.bootui.quarkus.web.GitHubResource;
 import io.github.jdubois.bootui.quarkus.web.HealthResource;
 import io.github.jdubois.bootui.quarkus.web.HeapDumpResource;
 import io.github.jdubois.bootui.quarkus.web.HibernateResource;
@@ -67,7 +64,6 @@ import io.github.jdubois.bootui.quarkus.web.ThreadsResource;
 import io.github.jdubois.bootui.quarkus.web.TracesResource;
 import io.github.jdubois.bootui.quarkus.web.VulnerabilitiesResource;
 import io.github.jdubois.bootui.quarkus.web.WebSocketsResource;
-import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
 import java.util.ArrayList;
 import java.util.List;
@@ -149,11 +145,6 @@ public class QuarkusMcpTools {
             KafkaResource kafka,
             RabbitResource rabbit,
             DevServicesResource devServices,
-            GitHubResource github,
-            // Resolved on their tool's first call: building them starts their session stores, whose first read
-            // scans the CLIs' local session files, which every first MCP call would otherwise wait for.
-            Provider<CopilotResource> copilot,
-            Provider<ClaudeCodeResource> claudeCode,
             RuntimeInsightsResource runtimeInsights,
             JavaAgentResource javaAgent,
             CodeInventoryResource codeInventory,
@@ -759,29 +750,6 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool("get_dev_services", McpToolDescriptions.quarkus("get_dev_services"), args -> devServices.list()));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "get_github_dashboard",
-                        McpToolDescriptions.quarkus("get_github_dashboard"),
-                        args -> github.dashboard()));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "get_copilot_sessions",
-                        McpToolDescriptions.quarkus("get_copilot_sessions"),
-                        args -> McpAgentViews.sessions(
-                                copilot.get().sessions(null, null), args.query(), args.limit())));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "get_claude_code_sessions",
-                        McpToolDescriptions.quarkus("get_claude_code_sessions"),
-                        args -> McpAgentViews.sessions(
-                                claudeCode.get().sessions(null, null), args.query(), args.limit())));
 
         addIfAvailable(
                 registry,

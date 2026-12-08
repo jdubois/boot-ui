@@ -62,9 +62,6 @@ public final class BootUiPanels {
     public static final String VULNERABILITIES = "vulnerabilities";
     public static final String DEVTOOLS = "devtools";
     public static final String DEV_SERVICES = "dev-services";
-    public static final String COPILOT = "copilot";
-    public static final String CLAUDE_CODE = "claude-code";
-    public static final String GITHUB = "github";
     public static final String SPRING = "spring";
     public static final String CRAC = "crac";
     public static final String SQL_TRACE = "sql-trace";
@@ -131,11 +128,8 @@ public final class BootUiPanels {
             new Panel(VULNERABILITIES, "Dependencies", true, "/vulnerabilities"),
             new Panel(DEVTOOLS, "Spring DevTools", true, "/devtools"),
             new Panel(DEV_SERVICES, "Dev Services", true, "/dev-services"),
-            new Panel(COPILOT, "Copilot", false, "/copilot"),
-            new Panel(CLAUDE_CODE, "Claude Code", false, "/claude-code"),
             new Panel(FLYWAY, "Flyway", true, "/flyway"),
             new Panel(LIQUIBASE, "Liquibase", true, "/liquibase"),
-            new Panel(GITHUB, "GitHub", true, "/github"),
             new Panel(REST_API, "REST API", true, "/rest-api"),
             new Panel(SPRING, "Spring", true, "/spring"),
             new Panel(CRAC, "CRaC", true, "/crac"),

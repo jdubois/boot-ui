@@ -16,7 +16,7 @@ status where they don't.
 
 ## 2. Current status
 
-The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
+The WebFlux adapter serves the large majority of the panel surface — the same 62-panel manifest the servlet adapter
 reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
 the view-only **Code Inventory** panel, and **Code Paths** with its method probes, minus the one panel
@@ -81,7 +81,7 @@ turn, the sidebar tooltip and the panel's own alert banner (§6.7). `docs/featur
 - The handful of panels that needed new code all needed it for one reason: a servlet-only streaming or eventing
   primitive (`SseEmitter`, `HandlerExceptionResolver`, `ServletRequestHandledEvent`) with no reactive equivalent wired.
   Each has a reactive analog in Spring itself (`Flux<ServerSentEvent<T>>`, `WebExceptionHandler`). The engine services
-  underneath (`SqlTraceRecorder`, `ExceptionStore`, `LogTailBuffer`, `AgentSessionStore`, …) needed no changes at all.
+  underneath (`SqlTraceRecorder`, `ExceptionStore`, `LogTailBuffer`, …) needed no changes at all.
 
 ## 4. Module topology
 
@@ -185,14 +185,14 @@ WebFlux blocking-execution policy, and requests rejected by the preceding safety
 | `Not yet ported` | Deliberately deferred, no reactive implementation wired yet                      |
 | `Not applicable` | No faithful reactive analog exists for this panel's concept                      |
 
-### 6.1 Ported as-is (49 panels)
+### 6.1 Ported as-is (48 panels)
 
 Bulk-imported from the servlet adapter's `@RestController`s with no code changes at all — confirming these controllers
 were already framework-neutral in practice, not just in the engine underneath them.
 
 | Panels ported unchanged |
 | ----------------------- |
-| Scorecard, GitHub, Beans, Conditions, Configuration, Mappings[^mappings-reactive], Health, Loggers, Startup Timeline, Spring Data |
+| Scorecard, Beans, Conditions, Configuration, Mappings[^mappings-reactive], Health, Loggers, Startup Timeline, Spring Data |
 | Database, Hibernate, Hibernate Statistics, PostgreSQL, MySQL, Flyway, Liquibase, Database Connection Pools, Cache, Dev Services |
 | Dependencies, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
 | Profile Diff, Spring advisor[^spring-advisor-reactive], Live Memory, JVM Tuning, Metrics, Spring DevTools, Traces, AI Framework |
@@ -356,7 +356,7 @@ ignores the reason, and still writes the body. The rule therefore reports on Spr
 
 :::
 
-### 6.3 Rebuilt with a new reactive capture layer (9 panels)
+### 6.3 Rebuilt with a new reactive capture layer (7 panels)
 
 The DTO and UI are reused unchanged; only the capture/streaming source was rewritten because the servlet original
 depended on `SseEmitter` (SQL Trace, Log Tail, Security Logs, Exceptions, REST Client, Transactions) or
@@ -364,7 +364,7 @@ depended on `SseEmitter` (SQL Trace, Log Tail, Security Logs, Exceptions, REST C
 
 For panels that send `update` notifications, healthy clients keep receiving refreshes even when another subscriber
 falls behind. A lagging subscriber keeps only its latest pending refresh. This applies to refresh notifications,
-not log lines or agent-session snapshots.
+not log lines.
 
 | Panel         | Reactive source                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -373,16 +373,11 @@ not log lines or agent-session snapshots.
 | Log Tail      | `ReactiveLogTailController` — same `LogTailBuffer`/Logback appender, with a separate SSE stream of log lines.                |
 | Security Logs | `ReactiveSecurityLogsController` over a fallback `InMemoryAuditEventRepository` (Spring's audit-event bus is framework-neutral, so no reactive-specific capture code was needed). |
 | Exceptions    | `ReactiveExceptionsController` + new `ReactiveBootUiExceptionHandler` (a `WebExceptionHandler` at `HIGHEST_PRECEDENCE`, replacing the servlet `HandlerExceptionResolver`); see the fidelity note below. The **Caught in application code** section (`GET /exceptions/caught`) is shared; a cancelled request, published with status 0 before the error handlers run, keeps its caught exceptions unknown, and a log written on a Reactor thread without a request id counts only on the catching thread. |
-| Copilot       | `ReactiveCopilotController` over the same `AgentSessionStore`, SSE via `ReactiveAgentSessionController`.                 |
-| Claude Code   | `ReactiveClaudeCodeController` over the same `AgentSessionStore`, SSE via `ReactiveAgentSessionController`.              |
 | REST Client   | `ReactiveRestClientTraceController` — same `RestClientTraceRecorder`, SSE via `ReactiveBootUiChangeStream`. See the fidelity note below. |
 | WebSockets    | `ReactiveWebSocketController` + `ReactiveWebSocketMetadataProvider` — same `WebSocketService`, SSE via `ReactiveBootUiChangeStream`. See the fidelity note below. |
 
 `ReactiveBootUiChangeStream` is a small shared `Sinks.Many`-backed SSE broadcaster (`open()` / `signal()` / `close()`)
 used by panels that send `update` notifications. It centralizes coalescing, back-pressure, and a concurrency limit.
-The Copilot and Claude Code streams send the initial state and periodic refreshes as `sessions` / `dashboard` event
-pairs. Once a pair starts, the stream finishes it before starting another. When a slow subscriber is ready for a new
-pair, the stream sends the latest pending refresh rather than replaying older ones.
 
 ::: details Per-panel fidelity notes (SQL Trace, Transactions, Exceptions, REST Client, WebSockets)
 

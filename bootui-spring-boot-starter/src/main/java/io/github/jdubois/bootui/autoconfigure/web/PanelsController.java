@@ -4,9 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.datasource.DataSourceDeclarations;
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
-import io.github.jdubois.bootui.engine.agent.AgentSessionStore;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
-import io.github.jdubois.bootui.engine.github.GitHubRepositoryDetector;
 import io.github.jdubois.bootui.engine.heapdump.HeapDumpService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
@@ -19,7 +17,6 @@ import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.sideeffects.SideEffectsService;
 import io.github.jdubois.bootui.engine.telemetry.AiFrameworkDetector;
 import io.github.jdubois.bootui.engine.websocket.WebSocketService;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -228,7 +225,6 @@ public class PanelsController {
     // Panels backed by a dedicated scanner/service availability check, plus the unknown-panel fallback.
     private Availability scannerAvailability(String id) {
         return switch (id) {
-            case BootUiPanels.GITHUB -> availability(githubAvailable(), githubUnavailableReason());
             case BootUiPanels.HEAP_DUMP ->
                 availability(HeapDumpService.hotspotAvailable(), "Heap dumps are not supported on this JVM");
             case BootUiPanels.ARCHITECTURE -> availability(architectureAvailable(), architectureUnavailableReason());
@@ -270,14 +266,6 @@ public class PanelsController {
             case BootUiPanels.WEBSOCKETS -> availability(webSocketsAvailable(), webSocketsUnavailableReason());
             case BootUiPanels.SECURITY -> availability(securityAvailable(), securityUnavailableReason());
             case BootUiPanels.AI -> availability(aiAvailable(), aiUnavailableReason());
-            case BootUiPanels.COPILOT ->
-                availability(
-                        cliSessionPanelAvailable(properties.getCopilot()),
-                        cliSessionUnavailableReason(properties.getCopilot()));
-            case BootUiPanels.CLAUDE_CODE ->
-                availability(
-                        cliSessionPanelAvailable(properties.getClaudeCode()),
-                        cliSessionUnavailableReason(properties.getClaudeCode()));
             default -> availability(false, "Unknown BootUI panel");
         };
     }
@@ -327,19 +315,6 @@ public class PanelsController {
 
     private boolean scheduledAvailable() {
         return beanPresent(ScheduledTaskHolder.class) || beanPresent(ScheduledAnnotationBeanPostProcessor.class);
-    }
-
-    private boolean githubAvailable() {
-        return GitHubRepositoryDetector.detect(
-                        Path.of(System.getProperty("user.dir", ".")),
-                        Arrays.asList(properties.getGithub().getAllowedApiHosts()))
-                .isPresent();
-    }
-
-    private String githubUnavailableReason() {
-        return GitHubRepositoryDetector.unavailableReason(
-                Path.of(System.getProperty("user.dir", ".")),
-                Arrays.asList(properties.getGithub().getAllowedApiHosts()));
     }
 
     private boolean aiAvailable() {
@@ -725,22 +700,6 @@ public class PanelsController {
             return "Telemetry receiver is disabled";
         }
         return "Spring AI or LangChain4j is not on the classpath";
-    }
-
-    private boolean cliSessionPanelAvailable(BootUiProperties.Copilot settings) {
-        if (settings.getEnabled() == BootUiProperties.Mode.OFF) {
-            return false;
-        }
-        java.nio.file.Path dir = AgentSessionStore.resolveDir(settings);
-        return java.nio.file.Files.isDirectory(dir);
-    }
-
-    private String cliSessionUnavailableReason(BootUiProperties.Copilot settings) {
-        if (settings.getEnabled() == BootUiProperties.Mode.OFF) {
-            return settings.getPanelTitle() + " panel is disabled via configuration";
-        }
-        return settings.getSessionSourceName() + " session directory not found at "
-                + AgentSessionStore.resolveDir(settings);
     }
 
     boolean nativeImageDetected() {

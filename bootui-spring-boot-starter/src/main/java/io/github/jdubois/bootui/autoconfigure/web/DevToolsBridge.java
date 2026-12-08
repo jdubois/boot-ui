@@ -10,7 +10,5 @@ public interface DevToolsBridge {
 
     DevToolsStatus status();
 
-    DevToolsActionResult triggerLiveReload();
-
     DevToolsActionResult scheduleRestart();
 }

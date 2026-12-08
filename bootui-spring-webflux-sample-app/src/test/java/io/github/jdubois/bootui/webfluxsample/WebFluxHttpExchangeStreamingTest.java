@@ -31,8 +31,7 @@ import reactor.core.publisher.Flux;
         properties = {
             "spring.profiles.active=dev",
             "bootui.show-banner=false",
-            "bootui.overrides-file=target/streaming-capture/application-bootui.properties",
-            "bootui.claude-code.enabled=OFF"
+            "bootui.overrides-file=target/streaming-capture/application-bootui.properties"
         })
 @ExtendWith(OutputCaptureExtension.class)
 class WebFluxHttpExchangeStreamingTest {

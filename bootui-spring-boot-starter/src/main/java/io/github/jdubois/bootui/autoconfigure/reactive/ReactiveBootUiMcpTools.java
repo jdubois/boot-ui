@@ -32,7 +32,6 @@ import io.github.jdubois.bootui.autoconfigure.web.DevServicesController;
 import io.github.jdubois.bootui.autoconfigure.web.DevToolsController;
 import io.github.jdubois.bootui.autoconfigure.web.FaultToleranceController;
 import io.github.jdubois.bootui.autoconfigure.web.FlywayController;
-import io.github.jdubois.bootui.autoconfigure.web.GitHubController;
 import io.github.jdubois.bootui.autoconfigure.web.HealthController;
 import io.github.jdubois.bootui.autoconfigure.web.HeapDumpController;
 import io.github.jdubois.bootui.autoconfigure.web.HttpExchangesController;
@@ -582,9 +581,6 @@ public class ReactiveBootUiMcpTools {
             ObjectProvider<JmsController> jms,
             ObjectProvider<DevToolsController> devTools,
             ObjectProvider<DevServicesController> devServices,
-            ObjectProvider<GitHubController> github,
-            ObjectProvider<ReactiveCopilotController> copilot,
-            ObjectProvider<ReactiveClaudeCodeController> claudeCode,
             ObjectProvider<HibernateStatisticsController> hibernateStatistics,
             ObjectProvider<ReactiveWebSocketController> webSockets,
             ObjectProvider<LowFootprintService> lowFootprint) {
@@ -736,11 +732,6 @@ public class ReactiveBootUiMcpTools {
                     "get_devtools_status",
                     McpToolDescriptions.spring("get_devtools_status"),
                     args -> devToolsBean.status()));
-            registry.add(tool(
-                    "trigger_devtools_livereload",
-                    McpToolDescriptions.spring("trigger_devtools_livereload"),
-                    args -> McpAgentViews.devToolsAction(
-                            devToolsBean.triggerLiveReload().getBody())));
         }
         DevServicesController devServicesBean = devServices.getIfAvailable();
         if (devServicesBean != null) {
@@ -748,27 +739,6 @@ public class ReactiveBootUiMcpTools {
                     "get_dev_services",
                     McpToolDescriptions.spring("get_dev_services"),
                     args -> devServicesBean.list()));
-        }
-        GitHubController githubBean = github.getIfAvailable();
-        if (githubBean != null) {
-            registry.add(tool(
-                    "get_github_dashboard",
-                    McpToolDescriptions.spring("get_github_dashboard"),
-                    args -> githubBean.dashboard()));
-        }
-        ReactiveCopilotController copilotBean = copilot.getIfAvailable();
-        if (copilotBean != null) {
-            registry.add(tool(
-                    "get_copilot_sessions",
-                    McpToolDescriptions.spring("get_copilot_sessions"),
-                    args -> McpAgentViews.sessions(copilotBean.sessions(null, null), args.query(), args.limit())));
-        }
-        ReactiveClaudeCodeController claudeCodeBean = claudeCode.getIfAvailable();
-        if (claudeCodeBean != null) {
-            registry.add(tool(
-                    "get_claude_code_sessions",
-                    McpToolDescriptions.spring("get_claude_code_sessions"),
-                    args -> McpAgentViews.sessions(claudeCodeBean.sessions(null, null), args.query(), args.limit())));
         }
         HibernateStatisticsController hibernateStatisticsBean = hibernateStatistics.getIfAvailable();
         if (hibernateStatisticsBean != null) {

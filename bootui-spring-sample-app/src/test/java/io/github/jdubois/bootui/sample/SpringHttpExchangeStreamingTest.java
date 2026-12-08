@@ -44,7 +44,6 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
             "spring.docker.compose.enabled=false",
             "bootui.show-banner=false",
             "bootui.overrides-file=target/streaming-capture/application-bootui.properties",
-            "bootui.claude-code.enabled=OFF",
             "management.httpexchanges.recording.include=request-headers,response-headers,time-taken"
         })
 @ExtendWith(OutputCaptureExtension.class)

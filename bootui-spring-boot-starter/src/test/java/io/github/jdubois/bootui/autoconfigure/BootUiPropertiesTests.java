@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -290,19 +289,6 @@ class BootUiPropertiesTests {
     }
 
     @Test
-    void defaultGithubSettingsAreBoundedAndEnabledForExplicitRefresh() {
-        BootUiProperties props = new BootUiProperties();
-        assertThat(props.getGithub().isApiEnabled()).isTrue();
-        assertThat(props.getGithub().getRequestTimeout()).isEqualTo(Duration.ofSeconds(5));
-        assertThat(props.getGithub().getMaxPullRequests()).isEqualTo(10);
-        assertThat(props.getGithub().getMaxIssues()).isEqualTo(25);
-        assertThat(props.getGithub().getMaxWorkflowRuns()).isEqualTo(20);
-        assertThat(props.getGithub().getQuotaSafetyThreshold()).isEqualTo(10);
-        assertThat(props.getGithub().getMaxApiCalls()).isEqualTo(17);
-        assertThat(props.getGithub().getAllowedApiHosts()).containsExactly("api.github.com");
-    }
-
-    @Test
     void defaultHttpExchangesMaxExchangesIs200() {
         BootUiProperties props = new BootUiProperties();
         assertThat(props.getHttpExchanges().getMaxExchanges()).isEqualTo(200);
@@ -339,20 +325,6 @@ class BootUiPropertiesTests {
         assertThat(kafka.isCaptureKey()).isTrue();
         assertThat(kafka.getMaxEntries()).isEqualTo(200);
         assertThat(kafka.getMaxKeyLength()).isEqualTo(16);
-    }
-
-    @Test
-    void defaultClaudeCodeRawRevealIsFalse() {
-        BootUiProperties props = new BootUiProperties();
-        assertThat(props.getClaudeCode().isAllowRawReveal()).isFalse();
-    }
-
-    @Test
-    void defaultClaudeCodeSessionDirectoryIsProjectsDirectory() {
-        BootUiProperties props = new BootUiProperties();
-        Path defaultSessionStateDir = props.getClaudeCode().defaultSessionStateDir();
-        assertThat(defaultSessionStateDir.getFileName()).hasToString("projects");
-        assertThat(defaultSessionStateDir.getParent().getFileName()).hasToString(".claude");
     }
 
     @Test
@@ -471,30 +443,6 @@ class BootUiPropertiesTests {
         BootUiProperties props = bind(env);
 
         assertThat(props.getRestClientTrace().isCaptureHeaders()).isTrue();
-    }
-
-    @Test
-    void bindsGithubSettings() {
-        MockEnvironment env = new MockEnvironment();
-        env.setProperty("bootui.github.api-enabled", "false");
-        env.setProperty("bootui.github.request-timeout", "3s");
-        env.setProperty("bootui.github.max-pull-requests", "5");
-        env.setProperty("bootui.github.max-issues", "6");
-        env.setProperty("bootui.github.max-workflow-runs", "7");
-        env.setProperty("bootui.github.quota-safety-threshold", "4");
-        env.setProperty("bootui.github.max-api-calls", "8");
-        env.setProperty("bootui.github.allowed-api-hosts", "api.github.com,ghe.example.com");
-
-        BootUiProperties props = bind(env);
-
-        assertThat(props.getGithub().isApiEnabled()).isFalse();
-        assertThat(props.getGithub().getRequestTimeout()).isEqualTo(Duration.ofSeconds(3));
-        assertThat(props.getGithub().getMaxPullRequests()).isEqualTo(5);
-        assertThat(props.getGithub().getMaxIssues()).isEqualTo(6);
-        assertThat(props.getGithub().getMaxWorkflowRuns()).isEqualTo(7);
-        assertThat(props.getGithub().getQuotaSafetyThreshold()).isEqualTo(4);
-        assertThat(props.getGithub().getMaxApiCalls()).isEqualTo(8);
-        assertThat(props.getGithub().getAllowedApiHosts()).containsExactly("api.github.com", "ghe.example.com");
     }
 
     @Test
@@ -641,22 +589,6 @@ class BootUiPropertiesTests {
         BootUiProperties props = bind(env);
 
         assertThat(props.getVulnerabilities().getMaxAdvisories()).isEqualTo(50);
-    }
-
-    @Test
-    void bindsClaudeCodeSettings() {
-        MockEnvironment env = new MockEnvironment();
-        env.setProperty("bootui.claude-code.enabled", "ON");
-        env.setProperty("bootui.claude-code.session-state-dir", "/tmp/claude-projects");
-        env.setProperty("bootui.claude-code.max-sessions", "25");
-        env.setProperty("bootui.claude-code.allow-raw-reveal", "true");
-
-        BootUiProperties props = bind(env);
-
-        assertThat(props.getClaudeCode().getEnabled()).isEqualTo(BootUiProperties.Mode.ON);
-        assertThat(props.getClaudeCode().getSessionStateDir()).isEqualTo("/tmp/claude-projects");
-        assertThat(props.getClaudeCode().getMaxSessions()).isEqualTo(25);
-        assertThat(props.getClaudeCode().isAllowRawReveal()).isTrue();
     }
 
     // -------------------------------------------------------------------------

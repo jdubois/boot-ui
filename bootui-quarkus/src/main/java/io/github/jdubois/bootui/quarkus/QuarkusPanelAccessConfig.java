@@ -20,7 +20,7 @@ import org.jboss.logging.Logger;
  * <p>This is a plain class (not itself a CDI bean, so it needs no producer/qualifier wiring), constructed
  * inline wherever it is needed ({@link QuarkusPanelAccessFilter}, {@link QuarkusPanelAvailability}, and
  * {@code QuarkusMcpPanelPolicy} in the sibling {@code mcp} package) — mirroring how
- * {@code QuarkusCopilotProperties} is used elsewhere in this adapter — so all three call sites share
+ * {@link QuarkusExposurePolicy} is used elsewhere in this adapter — so all three call sites share
  * byte-identical enable/read-only semantics without duplicating the MicroProfile Config reads.
  */
 public final class QuarkusPanelAccessConfig {

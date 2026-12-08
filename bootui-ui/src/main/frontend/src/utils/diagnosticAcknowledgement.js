@@ -124,11 +124,12 @@ export function isHttpSessionAcknowledgement(value, action, sessionKey) {
   )
 }
 
-export function isDevToolsAcknowledgement(value, action) {
+export function isDevToolsAcknowledgement(value, action = 'restart') {
   return (
     isRecord(value) &&
-    value.action === action &&
-    (action === 'restart' ? value.status === 'scheduled' : ['triggered', 'no_clients'].includes(value.status)) &&
+    action === 'restart' &&
+    value.action === 'restart' &&
+    value.status === 'scheduled' &&
     isNonemptyString(value.message)
   )
 }
@@ -136,9 +137,30 @@ export function isDevToolsAcknowledgement(value, action) {
 export function isDevToolsStatus(value) {
   return (
     isRecord(value) &&
-    ['restartAvailable', 'restartPending', 'liveReloadAvailable'].every((key) => typeof value[key] === 'boolean') &&
-    Number.isSafeInteger(value.liveReloadConnections) &&
-    value.liveReloadConnections >= 0
+    [
+      'devToolsPresent',
+      'restartAvailable',
+      'restartPending',
+      'automaticRestartEnabled',
+      'triggerFileOmitted',
+      'propertyDefaultsActive',
+      'valuesOmitted'
+    ].every((key) => typeof value[key] === 'boolean') &&
+    isNullableString(value.restartUnavailableReason) &&
+    isNullableString(value.automaticRestartReason) &&
+    isNullableString(value.triggerFile) &&
+    isNullableString(value.propertyDefaultsReason) &&
+    Number.isSafeInteger(value.watchedClasspathEntries) &&
+    value.watchedClasspathEntries >= 0 &&
+    Array.isArray(value.propertyDefaults) &&
+    value.propertyDefaults.every(
+      (entry) =>
+        isRecord(entry) &&
+        isNonemptyString(entry.name) &&
+        isNullableString(entry.value) &&
+        typeof entry.masked === 'boolean' &&
+        typeof entry.effective === 'boolean'
+    )
   )
 }
 

@@ -9,8 +9,7 @@ const scannerIds = [
   'hibernate',
   'security',
   'pentesting',
-  'vulnerabilities',
-  'github'
+  'vulnerabilities'
 ]
 
 export function expectedAdvisorScore(report) {
@@ -68,7 +67,7 @@ function unscannedReport() {
 
 /** @param {import('@playwright/test').Page} page */
 export async function stubUnscannedAdvisorReports(page, apiPath = '/bootui/api') {
-  for (const id of scannerIds.filter((id) => id !== 'github')) {
+  for (const id of scannerIds) {
     await page.route(`**${apiPath}/${id}`, (route) => route.fulfill({json: unscannedReport()}))
   }
 }
@@ -359,7 +358,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       test(`keeps unscored advisor cards compact and opens their details in ${theme}`, async ({page}, testInfo) => {
         await page.addInitScript((value) => localStorage.setItem('bootui.theme', value), theme)
         await page.setViewportSize({width: theme === 'dark' ? 390 : 1600, height: 900})
-        const ids = scannerIds.filter((id) => id !== 'github')
+        const ids = scannerIds
         const limitations = Array.from(
           {length: 20},
           (_, index) => `Required security observation ${index + 1} could not be inspected in this runtime.`
@@ -443,7 +442,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       test(`restores individual score colors in ${theme}`, async ({page}, testInfo) => {
         await page.addInitScript((value) => localStorage.setItem('bootui.theme', value), theme)
         await page.setViewportSize({width: theme === 'dark' ? 390 : 1600, height: 900})
-        await showAdvisors(page, 'architecture', 'memory', 'rest-api', 'github')
+        await showAdvisors(page, 'architecture', 'memory', 'rest-api')
         const scores = [
           ['architecture', 'Architecture', 80, 'success'],
           ['memory', 'Memory', 50, 'warning'],
@@ -454,36 +453,14 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
           report.severityCounts = [{severity: 'LOW', count: 100 - Number(score)}]
           await page.route(`**${apiPath}/${id}`, (route) => route.fulfill({json: report}))
         }
-        await page.route(`**${apiPath}/github/refresh`, (route) =>
-          route.fulfill({
-            json: {
-              available: true,
-              connected: true,
-              credential: {authenticated: true},
-              status: 'CONNECTED',
-              securitySignals: ['Dependabot alerts', 'Code scanning alerts', 'Secret scanning alerts'].map(
-                (label, index) => ({
-                  label,
-                  status: 'AVAILABLE',
-                  count: index === 0 ? 5 : 0
-                })
-              )
-            }
-          })
-        )
         await page.goto(`${uiPath}/#/scorecard`)
         await expect(page.locator('html')).toHaveAttribute('data-bootui-theme', theme)
-        await page
-          .locator('.scanner-card')
-          .filter({hasText: 'GitHub'})
-          .getByRole('button', {name: /Connect to GitHub$/})
-          .click()
-        for (const [, title, score, tone] of [...scores, ['github', 'GitHub', 50, 'warning']]) {
+        for (const [, title, score, tone] of scores) {
           const card = page.locator('.scanner-card').filter({hasText: String(title)})
           const number = card.locator('.scanner-score')
           await expect(number).toHaveText(String(score))
           await expect(number).toHaveClass(new RegExp(`\\btext-${tone}-emphasis\\b`))
-          await expect(card.locator('.scanner-status')).toHaveText(title === 'GitHub' ? 'Connected' : 'Scan complete')
+          await expect(card.locator('.scanner-status')).toHaveText('Scan complete')
           if (theme === 'light') {
             await expect(number).toHaveCSS(
               'color',
@@ -521,62 +498,6 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
         await page.screenshot({path: testInfo.outputPath(`overview-score-colors-${theme}.png`), animations: 'disabled'})
       })
     }
-
-    test('scores only complete GitHub signals and keeps unknown counts outside the average', async ({page}) => {
-      await showAdvisors(page, 'github')
-      let refreshes = 0
-      await page.route(`**${apiPath}/github/refresh`, (route) => {
-        refreshes++
-        return route.fulfill({
-          json: {
-            available: true,
-            connected: true,
-            credential: {authenticated: true},
-            status: 'CONNECTED',
-            securitySignals:
-              refreshes === 4
-                ? []
-                : [
-                    {label: 'Dependabot alerts', status: 'AVAILABLE', count: refreshes === 3 ? 0 : 3},
-                    {label: 'Secret scanning alerts', status: refreshes === 3 ? 'AVAILABLE' : 'UNAVAILABLE', count: 0},
-                    {label: 'Code scanning alerts', status: 'AVAILABLE', count: refreshes === 1 ? null : 0}
-                  ]
-          }
-        })
-      })
-      await page.goto(`${uiPath}/#/scorecard`)
-      const card = page.locator('.scanner-card').filter({hasText: 'GitHub'})
-      await expect(card).toBeVisible()
-      expect(refreshes).toBe(0)
-      await expect(page.locator('.overall-card')).toContainText('0 of 0 advisors assessed')
-      await page.getByRole('button', {name: 'Run all scanners', exact: true}).click()
-      await expect(card).toContainText('Connected · Authenticated')
-      await expect(card).toContainText('Dependabot alerts: 3 open')
-      await expect(card).toContainText('Secret scanning alerts: Unavailable')
-      await expect(card).toContainText('Code scanning alerts: Unavailable')
-      await expect(card.locator('.scanner-score')).toHaveCount(0)
-      await expect(page.locator('.overall-card').getByRole('img')).toHaveCount(0)
-      await expect(card).not.toContainText('Good')
-      await card.getByRole('button', {name: /Refresh$/}).click()
-      await expect(card).toContainText('Code scanning alerts: 0 open')
-      await expect(card).toContainText('Secret scanning alerts: Unavailable')
-      expect(refreshes).toBe(2)
-      await expect(page.locator('.overall-card').getByRole('img')).toHaveCount(0)
-      await card.getByRole('button', {name: /Refresh$/}).click()
-      await expect(
-        card.getByRole('img', {name: 'GitHub security-alert score: 100 out of 100', exact: true})
-      ).toHaveCount(1)
-      await expect(
-        page
-          .locator('.overall-card')
-          .getByRole('img', {name: 'Overall score: 100 out of 100 — Average of 1 score', exact: true})
-      ).toHaveCount(1)
-      await card.getByRole('button', {name: /Refresh$/}).click()
-      await expect(card).toContainText('Security signals unavailable.')
-      await expect(card.getByRole('img')).toHaveCount(0)
-      await expect(page.locator('.overall-card').getByRole('img')).toHaveCount(0)
-      expect(refreshes).toBe(4)
-    })
 
     for (const [theme, width] of [
       ['light', 1600],
@@ -1231,29 +1152,7 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
       test(`keeps scan notes readable in ${theme} at ${width}px`, async ({page}, testInfo) => {
         await page.setViewportSize({width: Number(width), height: 900})
         await page.emulateMedia({colorScheme: theme === 'dark' ? 'dark' : 'light', reducedMotion: 'reduce'})
-        await showAdvisors(page, 'architecture', 'vulnerabilities', 'github')
-        let githubRefreshes = 0
-        let signalsAvailable = true
-        await page.route(`**${apiPath}/github/refresh`, (route) => {
-          githubRefreshes++
-          return route.fulfill({
-            json: {
-              available: true,
-              connected: true,
-              credential: {authenticated: true},
-              status: 'CONNECTED',
-              securitySignals: [
-                {label: 'Dependabot alerts', status: 'AVAILABLE', count: 2},
-                {
-                  label: 'Code scanning alerts',
-                  status: signalsAvailable ? 'AVAILABLE' : 'UNAVAILABLE',
-                  count: signalsAvailable ? 0 : null
-                },
-                {label: 'Secret scanning alerts', status: 'AVAILABLE', count: 0}
-              ]
-            }
-          })
-        })
+        await showAdvisors(page, 'architecture', 'vulnerabilities')
         const report = architectureReport('PARTIAL')
         report.results = ['Use constructor injection', 'Keep controllers focused', 'Isolate persistence access'].map(
           (name, index) => ({
@@ -1352,41 +1251,10 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
         ).toHaveCount(1)
         await expectOverallGauge(overall, 91, 1)
         await expect(overall.locator('.overall-deductions > li')).toHaveText([/^Architecture\s*\u22129 points$/])
-        const github = page.locator('.scanner-card').filter({hasText: 'GitHub'})
-        expect(githubRefreshes).toBe(0)
-        const connect = github.getByRole('button', {name: /Connect to GitHub$/})
-        await connect.focus()
-        await expect(connect).toBeFocused()
-        await page.keyboard.press('Enter')
-        await expect(
-          github.getByRole('img', {name: 'GitHub security-alert score: 80 out of 100', exact: true})
-        ).toHaveCount(1)
-        await expect(
-          overall.getByRole('img', {name: 'Overall score: 86 out of 100 — Average of 2 scores', exact: true})
-        ).toHaveCount(1)
-        await expectOverallGauge(overall, 86, 2)
-        await expect(overall.locator('.overall-deductions > li')).toHaveText([
-          /^GitHub\s*\u221220 points$/,
-          /^Architecture\s*\u22129 points$/
-        ])
-        await expect(overall.getByRole('img')).toHaveCount(1)
-        await expect(github.getByRole('img')).toHaveCount(1)
-        await expect(github).not.toContainText('high')
         await expect(overall).toContainText('3 medium')
         await expect(overall).toContainText('1 of 2 advisors assessed')
         await expect(card.locator('.scanner-score')).toHaveText('91')
         await capture('overview')
-        signalsAvailable = false
-        await github.getByRole('button', {name: /Refresh$/}).click()
-        await expect(github).toContainText('Not scored')
-        await expect(github).toContainText('Dependabot alerts: 2 open')
-        await expect(github).toContainText('Code scanning alerts: Unavailable')
-        await expect(github.getByRole('img')).toHaveCount(0)
-        await expect(
-          overall.getByRole('img', {name: 'Overall score: 91 out of 100 — Average of 1 score', exact: true})
-        ).toHaveCount(1)
-        expect(githubRefreshes).toBe(2)
-        await expect(overall.locator('.overall-deductions > li')).toHaveText([/^Architecture\s*\u22129 points$/])
         const run = card.getByRole('button', {name: 'Re-run scan', exact: true})
         await run.focus()
         await expect(run).toBeFocused()
