@@ -5,7 +5,7 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.7.0] - 2026-12-07
+## [2.7.0] - 2026-12-08
 
 This release adds Quarkus 4 support alongside Quarkus 3, renames Vulnerabilities to Dependencies with CycloneDX VEX
 triage and local licence evidence, and adds a REST API exposure inventory. It also expands checks across all nine
@@ -47,6 +47,8 @@ advisors and redesigns the documentation website.
 
 ### Fixed
 
+- **Code Paths deep links** scroll directly to the selected route or method probe when opened from Live Activity or
+  Runtime Insights ([Java Agent](docs/features/java-agent.md#code-paths); [#1852](https://github.com/jdubois/boot-ui/pull/1852)).
 - **Advisor accuracy and OSV clustering** refine REST action, Hibernate sequence, PostgreSQL 17+ timeout, JPA 3.2 enum,
   Dev Services OIDC, and container heap checks, honor repository-scoped OSV provenance, and deduplicate aliased counts
   ([Vulnerabilities checks](docs/VULNERABILITIES-CHECKS.md); [#1830](https://github.com/jdubois/boot-ui/pull/1830), [#1833](https://github.com/jdubois/boot-ui/pull/1833)).

@@ -1,6 +1,6 @@
 # BootUI Roadmap
 
-Current as of **2026-12-07**, for **2.7.0**. This is the current roadmap, not a release commitment.
+Current as of **2026-12-08**, for **2.7.0**. This is the current roadmap, not a release commitment.
 [CHANGELOG.md](https://github.com/jdubois/boot-ui/blob/main/CHANGELOG.md) records shipped behavior;
 [PLAN-v2.md](PLAN-v2.md) is the historical 2.0 design and
 delivery record. Its section identifiers remain valid, but its branch instructions, milestone statuses, and deferred
