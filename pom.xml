@@ -99,9 +99,13 @@
         <!-- Test-scope only: compiles the engine's Kotlin advisor fixtures. No BootUI module ships Kotlin.
              Keep within the Kotlin version currently supported by CodeQL. -->
         <kotlin.version>2.4.20</kotlin.version>
-        <!-- Compile Kotlin in-process: with a per-worktree .m2 every build gets a differently-classpathed daemon that is
-             never reused and outlives the build for hours. -->
-        <kotlin.compiler.daemon>false</kotlin.compiler.daemon>
+        <!-- Run kotlinc in a short-lived, bounded daemon (1 s idle shutdown delay after Maven disconnects, matching
+             kotlinc's mvnd default) rather than in-process, where its shaded IntelliJ Unsafe and FastJarFileSystem call
+             sun.misc.Unsafe inside Maven's JVM (warning on JDK 24+), or with the default 30-minute daemon timeout that
+             lingered per worktree. Entries in kotlin.compiler.daemon.jvmArgs omit the leading '-' because
+             KotlinCompilerClient prepends '-'. -->
+        <kotlin.compiler.daemon.shutdownDelayMs>1000</kotlin.compiler.daemon.shutdownDelayMs>
+        <kotlin.compiler.daemon.jvmArgs>Xmx512m</kotlin.compiler.daemon.jvmArgs>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <!-- Test-only: the agents the BootUI agent must coexist with (PLAN-v2 §5.13), in bootui-agent's forked-JVM tests
              and beside the Spring sample in its agent companion browser legs. JaCoCo's agent follows the plugin. -->
@@ -537,6 +541,17 @@
     </build>
 
     <profiles>
+        <profile>
+            <id>kotlin-daemon-jdk24plus</id>
+            <activation>
+                <jdk>[24,)</jdk>
+            </activation>
+            <properties>
+                <!-- KotlinCompilerClient prepends '-' to each entry, so '-sun-misc-unsafe-memory-access=allow'
+                     passes JEP 498's double-dash sun-misc-unsafe-memory-access=allow option to the daemon JVM. -->
+                <kotlin.compiler.daemon.jvmArgs>Xmx512m,-sun-misc-unsafe-memory-access=allow</kotlin.compiler.daemon.jvmArgs>
+            </properties>
+        </profile>
         <profile>
             <id>quarkus-4</id>
             <activation>
