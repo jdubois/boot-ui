@@ -15,6 +15,7 @@ import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.exceptions.LogCoverage;
 import io.github.jdubois.bootui.engine.insights.ChangeImpactService;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
+import io.github.jdubois.bootui.engine.insights.PoolFacts;
 import io.github.jdubois.bootui.engine.insights.ResourceProfileService;
 import io.github.jdubois.bootui.engine.insights.RunComparisonService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
@@ -34,7 +35,9 @@ import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.model.RuntimeModelService;
 import io.github.jdubois.bootui.engine.model.StructureSnapshots;
 import io.github.jdubois.bootui.engine.sideeffects.SideEffectsService;
+import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.spi.BeanProvider;
+import io.github.jdubois.bootui.spi.ConnectionPoolProvider;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
 import io.github.jdubois.bootui.spi.MappingProvider;
 import java.util.List;
@@ -116,7 +119,16 @@ public class RuntimeInsightsController {
                         : InsightsStack.SPRING_MVC,
                 () -> RunHistory.shared().summaries(journalAggregates == null ? null : journalAggregates.application()),
                 properties.getRuntimeInsights().getAiTokenThreshold());
-        this.insights.setPoolSizes(new DataSourcePoolSizes(context));
+        DataSourcePoolSizes fallbackSizes = new DataSourcePoolSizes(context);
+        this.insights.setPoolSizes(fallbackSizes);
+        ObjectProvider<ConnectionPoolProvider> poolProviders = context.getBeanProvider(ConnectionPoolProvider.class);
+        this.insights.setPoolFacts(name -> PoolFacts.fromProvider(poolProviders.getIfAvailable(), fallbackSizes)
+                .apply(name));
+        ObjectProvider<SqlTraceRecorder> sqlRecorder = context.getBeanProvider(SqlTraceRecorder.class);
+        this.insights.setOpenConnections(() -> {
+            SqlTraceRecorder recorder = sqlRecorder.getIfAvailable();
+            return recorder == null ? null : recorder.openConnectionsSnapshot();
+        });
         this.insights.setSqlCapture(new SpringSqlCapture(context));
         this.insights.setCacheCapture(new SpringCacheCapture(context));
         this.insights.setLogCoverage(() -> logCoverage(context));

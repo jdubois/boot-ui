@@ -35,6 +35,16 @@ public interface ConnectionPoolProvider {
     List<ConnectionPoolInfo> pools();
 
     /**
+     * Already-created connection pools safe to inspect on passive background or summary reads (such as Runtime Insights
+     * and durable-journal metadata heartbeats) without instantiating lazy beans, resolving dynamic AOP targets, or
+     * borrowing connections. Defaults to {@link #pools()} for runtimes whose active-pool enumeration is already
+     * passive.
+     */
+    default List<ConnectionPoolInfo> existingPools() {
+        return pools();
+    }
+
+    /**
      * The pool that physically backs {@code dataSource}, so a consumer that holds a datasource (the Hibernate
      * advisor, through the persistence unit's connection provider) can read that pool's settings. The scalar
      * {@link ConnectionPoolInfo} carries no {@code DataSource} reference, so this lookup is the only seam from a

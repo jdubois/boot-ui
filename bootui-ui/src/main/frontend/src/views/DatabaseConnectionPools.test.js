@@ -105,4 +105,74 @@ describe('Database connection pools panel', () => {
     expect(text).toContain('read-only — · auto-commit yes')
     expect(wrapper.find('.badge.text-bg-info').exists()).toBe(false)
   })
+
+  it('links each pool sizing row passively to Runtime Insights only when Runtime Insights is usable', async () => {
+    const pool = {
+      beanName: 'ordersDataSource',
+      poolName: 'HikariPool-1',
+      implementation: 'HikariCP',
+      jdbcUrl: 'jdbc:postgresql://localhost/orders',
+      username: '******',
+      driverClassName: 'org.postgresql.Driver',
+      minimumIdle: 5,
+      maximumPoolSize: 20,
+      connectionTimeoutMs: 30000,
+      idleTimeoutMs: 600000,
+      maxLifetimeMs: 1800000,
+      validationTimeoutMs: 5000,
+      keepaliveTimeMs: 0,
+      readOnly: false,
+      autoCommit: true,
+      available: false,
+      unavailableReason: 'Idle',
+      snapshot: null
+    }
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(jsonResponse({poolLibraryPresent: true, total: 1, pools: [pool]})))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const mountWithInsights = (insightsEntry) =>
+      mount(DatabaseConnectionPools, {
+        props: {panel: {id: 'database-connection-pools', enabled: true, available: true, unavailableReason: null}},
+        global: {
+          provide: {
+            panels: {
+              value: {panels: insightsEntry ? [insightsEntry] : []}
+            }
+          },
+          stubs: {
+            RouterLink: {
+              props: ['to'],
+              template: '<a :data-to="JSON.stringify(to)"><slot /></a>'
+            }
+          }
+        }
+      })
+
+    wrapper = mountWithInsights({id: 'runtime-insights', enabled: true, available: true})
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const link = wrapper.find('.pool-sizing-link')
+    expect(link.exists()).toBe(true)
+    expect(link.text()).toContain('Sizing evidence → Runtime Insights')
+    expect(JSON.parse(link.attributes('data-to'))).toEqual({
+      path: '/runtime-insights',
+      query: {theme: 'transactions', q: 'ordersDataSource', all: '1'}
+    })
+    wrapper.unmount()
+
+    for (const unusable of [
+      {id: 'runtime-insights', enabled: false, available: true},
+      {id: 'runtime-insights', enabled: true, available: false},
+      null
+    ]) {
+      wrapper = mountWithInsights(unusable)
+      await flushPromises()
+      expect(wrapper.find('.pool-sizing-link').exists()).toBe(false)
+      wrapper.unmount()
+    }
+    wrapper = null
+  })
 })

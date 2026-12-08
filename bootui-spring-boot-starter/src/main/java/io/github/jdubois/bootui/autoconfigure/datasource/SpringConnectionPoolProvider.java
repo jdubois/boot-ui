@@ -57,6 +57,17 @@ public final class SpringConnectionPoolProvider implements ConnectionPoolProvide
                 .toList();
     }
 
+    @Override
+    public List<ConnectionPoolInfo> existingPools() {
+        ListableBeanFactory factory = beanFactoryProvider.getIfAvailable();
+        if (factory == null) {
+            return List.of();
+        }
+        return HikariDataSourceDiscovery.discoverExisting(factory).stream()
+                .map(this::toInfo)
+                .toList();
+    }
+
     /**
      * Matches {@code dataSource} to a Hikari pool by identity, after looking through BootUI's SQL Trace proxy,
      * Spring's single-target {@code DataSource} wrappers and static AOP proxies. A wrapper with a second, read-only

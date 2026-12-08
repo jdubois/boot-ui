@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.autoconfigure.activity;
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
+import io.github.jdubois.bootui.engine.insights.PoolFacts;
 import io.github.jdubois.bootui.engine.journal.DurableJournalCapture;
 import io.github.jdubois.bootui.engine.journal.DurableJournalCaptureSettings;
 import io.github.jdubois.bootui.engine.journal.DurableJournalDetailProvider;
@@ -16,9 +17,9 @@ import io.github.jdubois.bootui.engine.journal.JournalActivityFeed;
 import io.github.jdubois.bootui.engine.journal.JournalAggregates;
 import io.github.jdubois.bootui.engine.journal.RunHistory;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
+import io.github.jdubois.bootui.spi.ConnectionPoolProvider;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -33,6 +34,19 @@ public final class BootUiDurableJournalStartup {
             DurableJournalRuntime runtime,
             ObjectProvider<DurableJournalStore> stores,
             ObjectProvider<ExceptionStore> exceptions,
+            InsightsStack stack) {
+        this(properties, journal, aggregates, settings, runtime, stores, exceptions, null, stack);
+    }
+
+    public BootUiDurableJournalStartup(
+            BootUiProperties properties,
+            RuntimeJournal journal,
+            JournalAggregates aggregates,
+            DurableJournalSettings settings,
+            DurableJournalRuntime runtime,
+            ObjectProvider<DurableJournalStore> stores,
+            ObjectProvider<ExceptionStore> exceptions,
+            ObjectProvider<ConnectionPoolProvider> connectionPools,
             InsightsStack stack) {
         if (!settings.enabled()) {
             return;
@@ -61,7 +75,7 @@ public final class BootUiDurableJournalStartup {
                             journal,
                             settings.identity(),
                             stack,
-                            Map.of(),
+                            PoolFacts.sizesMap(connectionPools == null ? null : connectionPools.getIfAvailable()),
                             null,
                             phase == DurableJournalRunMetadata.Phase.END
                                     ? RunHistory.shared().summaries().stream()

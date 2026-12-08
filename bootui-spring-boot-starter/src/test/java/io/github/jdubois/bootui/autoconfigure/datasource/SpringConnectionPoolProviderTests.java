@@ -330,9 +330,19 @@ class SpringConnectionPoolProviderTests {
         lazy.setLazyInit(true);
         beans.registerBeanDefinition("lazyPool", lazy);
 
-        Optional<ConnectionPoolInfo> match = new SpringConnectionPoolProvider(provider(beans)).poolFor(hikari);
+        SpringConnectionPoolProvider poolProvider = new SpringConnectionPoolProvider(provider(beans));
+        Optional<ConnectionPoolInfo> match = poolProvider.poolFor(hikari);
 
         assertThat(match).get().extracting(ConnectionPoolInfo::beanName).isEqualTo("dataSource");
+        assertThat(poolProvider.existingPools())
+                .extracting(ConnectionPoolInfo::beanName)
+                .containsExactly("dataSource");
+        assertThat(io.github.jdubois.bootui.engine.insights.PoolFacts.sizesMap(poolProvider))
+                .containsKey("dataSource")
+                .doesNotContainKey("lazyPool");
+        assertThat(io.github.jdubois.bootui.engine.insights.PoolFacts.fromProvider(poolProvider, null)
+                        .apply("dataSource"))
+                .isNotNull();
     }
 
     @Test

@@ -1,7 +1,8 @@
 <script setup>
 import {apiFetch, getJson} from '../api.js'
-import {computed, ref, watch} from 'vue'
+import {computed, inject, ref, watch} from 'vue'
 import {formatNumber, shortName} from '../utils/format.js'
+import {insightsUsable} from '../utils/insightsPanel.js'
 import {describeLoadError} from '../utils/loadError.js'
 import PanelHeader from './components/PanelHeader.vue'
 import FoldedInsightsLink from './components/FoldedInsightsLink.vue'
@@ -11,6 +12,9 @@ import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 const props = defineProps({
   panel: {type: Object, default: null}
 })
+
+const panels = inject('panels', ref(null))
+const runtimeInsightsAvailable = computed(() => insightsUsable(panels.value))
 
 const report = ref(null)
 const error = ref(null)
@@ -319,7 +323,25 @@ watch(
                     </tr>
                     <tr>
                       <th class="text-muted">Sizing</th>
-                      <td>min idle {{ selectedPool.minimumIdle }} · max pool {{ selectedPool.maximumPoolSize }}</td>
+                      <td>
+                        <span>
+                          min idle {{ selectedPool.minimumIdle }} · max pool {{ selectedPool.maximumPoolSize }}
+                        </span>
+                        <RouterLink
+                          v-if="runtimeInsightsAvailable"
+                          :to="{
+                            path: '/runtime-insights',
+                            query: {
+                              theme: 'transactions',
+                              q: selectedPool.beanName || selectedPool.poolName,
+                              all: '1'
+                            }
+                          }"
+                          class="ms-2 small pool-sizing-link"
+                        >
+                          Sizing evidence → Runtime Insights
+                        </RouterLink>
+                      </td>
                     </tr>
                     <tr>
                       <th class="text-muted">Timeouts</th>

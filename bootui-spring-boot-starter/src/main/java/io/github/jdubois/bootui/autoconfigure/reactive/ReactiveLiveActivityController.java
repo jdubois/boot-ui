@@ -434,6 +434,9 @@ public class ReactiveLiveActivityController implements InitializingBean {
         return null;
     }
 
+    @Autowired(required = false)
+    private ObjectProvider<io.github.jdubois.bootui.spi.ConnectionPoolProvider> connectionPools;
+
     private DurableJournalCapture startDurablePersistence(RuntimeJournal journal, DurableJournalStore store) {
         store.verifySchema();
         List<DurableJournalDetailProvider> providers = new ArrayList<>();
@@ -456,7 +459,8 @@ public class ReactiveLiveActivityController implements InitializingBean {
                         journal,
                         durableJournalSettings.identity(),
                         InsightsStack.SPRING_WEBFLUX,
-                        Map.of(),
+                        io.github.jdubois.bootui.engine.insights.PoolFacts.sizesMap(
+                                connectionPools == null ? null : connectionPools.getIfAvailable()),
                         null,
                         phase == DurableJournalRunMetadata.Phase.END
                                 ? RunHistory.shared().summaries().stream()

@@ -800,6 +800,9 @@ public final class RequestJournalProfiles {
                 } else if (payload instanceof ConnectionPayload connection) {
                     metrics.hasConnection = true;
                     metrics.connectionWaitMicros += Math.max(0, connection.waitNanos()) / 1_000L;
+                } else if (payload instanceof ConnectionFailurePayload failure) {
+                    metrics.hasConnection = true;
+                    metrics.connectionWaitMicros += Math.max(0, failure.waitNanos()) / 1_000L;
                 } else if (payload instanceof CachePayload cache) {
                     metrics.hasCache = true;
                     if ("HIT".equalsIgnoreCase(cache.operation())) {
@@ -1070,6 +1073,29 @@ public final class RequestJournalProfiles {
                     event.thread(),
                     threadKind);
         }
+        if (event.payload() instanceof ConnectionFailurePayload failure) {
+            StringBuilder detail = new StringBuilder("checkout failed after ")
+                    .append(Math.max(0L, failure.waitNanos()) / 1_000L)
+                    .append(" µs");
+            if (failure.exceptionClass() != null) {
+                detail.append(" (").append(failure.exceptionClass());
+                if (failure.sqlState() != null) {
+                    detail.append(", SQLState ").append(failure.sqlState());
+                }
+                detail.append(')');
+            }
+            long waitMicros = Math.max(0L, failure.waitNanos()) / 1_000L;
+            return new RequestTimelineItemDto(
+                    event.source().propertyName(),
+                    "Connection checkout failed"
+                            + (failure.dataSource() == null ? "" : " from " + failure.dataSource()),
+                    detail.toString(),
+                    startMillis - requestStart,
+                    waitMicros,
+                    JournalActivityFeed.SEVERITY_ERROR,
+                    event.thread(),
+                    threadKind);
+        }
         if (event.payload() instanceof AuthorizationPayload decision) {
             return new RequestTimelineItemDto(
                     event.source().propertyName(),
@@ -1188,6 +1214,8 @@ public final class RequestJournalProfiles {
                 add(dataSources, sql.dataSource());
             } else if (payload instanceof ConnectionPayload connection) {
                 add(dataSources, connection.dataSource());
+            } else if (payload instanceof ConnectionFailurePayload failure) {
+                add(dataSources, failure.dataSource());
             } else if (payload instanceof TransactionPayload transaction) {
                 add(
                         transactions,

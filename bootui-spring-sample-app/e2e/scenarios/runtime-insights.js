@@ -288,3 +288,75 @@ export async function verifyInsightGroups(page, expect, openView) {
   await expect(sole).toHaveCSS('margin-top', '0px')
   await expect(sole).toHaveCSS('margin-bottom', '0px')
 }
+
+/**
+ * @param {import('@playwright/test').Page} page
+ * @param {typeof import('@playwright/test').expect} expect
+ * @param {(view: string, title: string) => Promise<void>} openView
+ */
+export async function verifyPoolSizingInsightsLink(page, expect, openView) {
+  const insightsRequestsOnPoolPage = []
+  const listener = (req) => {
+    if (req.url().includes('/api/runtime-insights')) {
+      insightsRequestsOnPoolPage.push(req.url())
+    }
+  }
+  page.on('request', listener)
+  try {
+    await openView('database-connection-pools', 'Database Connection Pools')
+    const link = page.locator('.pool-sizing-link').first()
+    await expect(link).toBeVisible()
+    await expect(link).toContainText('Sizing evidence → Runtime Insights')
+    expect(insightsRequestsOnPoolPage).toEqual([])
+  } finally {
+    page.off('request', listener)
+  }
+
+  const link = page.locator('.pool-sizing-link').first()
+  const href = await link.getAttribute('href')
+  expect(href).toBeTruthy()
+  const destination = new URL(new URL(String(href), 'http://localhost').hash.slice(1), 'http://localhost')
+  expect(destination.pathname).toBe('/runtime-insights')
+  expect(destination.searchParams.get('theme')).toBe('transactions')
+  expect(destination.searchParams.get('all')).toBe('1')
+  const expectedPoolName = String(destination.searchParams.get('q') || '')
+  expect(expectedPoolName).toBeTruthy()
+
+  await page.route('**/bootui/api/runtime-insights', (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        window: {requests: 12, retainedEvents: 36},
+        checks: [{kind: 'pool-demand', title: 'Connection pool demand', status: 'EVALUATED'}],
+        observations: [
+          {
+            id: `pool-demand:${expectedPoolName}`,
+            kind: 'pool-demand',
+            subject: expectedPoolName,
+            status: 'OBSERVED',
+            sentence: `\`${expectedPoolName}\`: 3 of 12 checkouts timed out while all connections were in use.`,
+            eligible: 12,
+            affected: 3,
+            minimumTier: 'REQUEST_ID',
+            whatToCheck: ['Check DB-POOL-002 before raising maximumPoolSize.'],
+            exemplarRequestIds: [],
+            evidenceRows: 1,
+            limitations: [],
+            listed: false,
+            unlistedReason: 'Agent default selection excludes this observation.'
+          }
+        ],
+        coverage: [],
+        limitations: [],
+        notExercised: [],
+        notExercisedOmitted: 0
+      }
+    })
+  )
+
+  await link.click()
+  const main = page.locator('main')
+  await expect(main.getByRole('combobox', {name: 'Topic', exact: true})).toHaveValue('transactions')
+  await expect(main.getByRole('searchbox', {name: 'Search observations', exact: true})).toHaveValue(expectedPoolName)
+  await expect(main.locator('.insight-group-title')).toHaveText(['Connection pool demand'])
+}

@@ -2089,7 +2089,7 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   `unbatched-write-loop`, `readonly-candidate-transaction`, `paged-without-order`, `framework-warnings-by-route`,
   `anonymous-data-reach`), `NOT_LISTED`
   (`gc-inflated-latency`, `heap-growth-after-gc`,
-  reached from the Memory panel), and `NOT_JUDGED` (`slow-flush`, `connection-reacquisition`, the M5 panel-row kinds, and any kind the registry does not name) are not.
+  reached from the Memory panel), and `NOT_JUDGED` (`slow-flush`, `connection-reacquisition`, `pool-demand` (**Unreleased** — added after the latest release), the M5 panel-row kinds, and any kind the registry does not name) are not.
   Every observation carries `listed`, whether the agents' default selection shows it, and, when it does
   not, `unlistedReason`: for a kind that is not listed, where its evidence is shown (the panel it is
   folded into, the Memory panel, its own panel, or the full list, a search, or a query naming it), or else the kind's own rule. Within the kinds, a `route-time-breakdown` is prominent with a warm median of 20 ms or more, authorization

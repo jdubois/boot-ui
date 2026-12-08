@@ -117,6 +117,8 @@ public final class RuntimeInsightsService {
     private final Supplier<List<RunSummary>> runs;
     private Cached cached;
     private volatile Function<String, Integer> poolSizes;
+    private volatile Function<String, PoolFacts> poolFacts;
+    private volatile Supplier<io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot> openConnections;
     private volatile ExposurePolicy exposure;
     private volatile Supplier<List<MappingDto>> declaredMappings;
     private volatile Supplier<JournalAggregates.RouteLabels> runRoutes;
@@ -353,6 +355,44 @@ public final class RuntimeInsightsService {
         this.cached = null;
     }
 
+    /** Installs secret-free connection-pool configuration and live-counter facts, keyed by datasource name. */
+    public synchronized void setPoolFacts(Function<String, PoolFacts> poolFacts) {
+        this.poolFacts = poolFacts;
+        this.cached = null;
+    }
+
+    /** Installs a live supplier of unclosed JDBC connection checkouts for the running JVM. */
+    public synchronized void setOpenConnections(
+            Supplier<io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot> openConnections) {
+        this.openConnections = openConnections;
+        this.cached = null;
+    }
+
+    private io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot safeOpenConnections() {
+        Supplier<io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot> supplier = openConnections;
+        if (supplier == null) {
+            return null;
+        }
+        try {
+            return supplier.get();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static long openConnectionsFingerprint(
+            io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot snap) {
+        if (snap == null) {
+            return 0L;
+        }
+        long base = snap.collectedUnclosed() * 31L + snap.leases().size();
+        if (snap.leases().isEmpty()) {
+            return base;
+        }
+        // Advance every 50 ms while unclosed leases remain active so hold durations refresh promptly.
+        return base * 1_000_003L + (snap.snapshotNanos() / 50_000_000L);
+    }
+
     /**
      * Installs why a panel is off in this application, by its id, {@code null} when the user simply disabled it or it
      * is on. An observation whose evidence belongs to an unavailable panel is then reported as such, naming what would
@@ -465,6 +505,7 @@ public final class RuntimeInsightsService {
                 new ErrorsBehind2xx(),
                 new RepeatedSelects(),
                 new ConnectionsPerRequest(),
+                new PoolDemand(),
                 new SafeMethodDml(),
                 new ProxyBypass(),
                 new AnonymousDataReach(),
@@ -539,7 +580,8 @@ public final class RuntimeInsightsService {
                     logGaps(evidence.entries(), visibility),
                     appEvents,
                     CacheCapture.read(cacheCapture),
-                    text);
+                    text,
+                    null);
         } finally {
             codePathsRead = null;
             codeInventoryRead = null;
@@ -722,9 +764,12 @@ public final class RuntimeInsightsService {
         AppEventCapture appEvents = appEventCapture();
         // So is a live change of the exposure policy, which changes what recorded text may be quoted (§8).
         JournalTextExposure text = JournalTextExposure.of(exposure);
+        io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot liveOpen = safeOpenConnections();
         // And so is what Code Inventory reports, which the agent's hit flags change without any journal event.
-        // And so are the Code Paths route trees, which settle a little after their requests' journal events.
-        long inventory = codeInventoryFingerprint() * 1_000_003L + codePathsFingerprint();
+        // And so are the Code Paths route trees, which settle a little after their requests' journal events, plus any
+        // in-flight borrowed JDBC connections not yet published to the journal.
+        long inventory = (codeInventoryFingerprint() * 1_000_003L + codePathsFingerprint()) * 1_000_003L
+                + openConnectionsFingerprint(liveOpen);
         if (cached != null
                 && cached.watermark() == watermark
                 && cached.evicted() == evicted
@@ -770,7 +815,8 @@ public final class RuntimeInsightsService {
                         logGaps,
                         appEvents,
                         stableCaches,
-                        text)
+                        text,
+                        liveOpen)
                 .withInventory(inventory);
         return cached;
     }
@@ -951,10 +997,17 @@ public final class RuntimeInsightsService {
         // on last, as framework-warnings-by-route does.
         Map<String, TreeMap<Long, RuntimeEvent>> requestsByThread = new HashMap<>();
         Map<ProjectedRequest.Kind, Set<String>> hiddenPanels = new EnumMap<>(ProjectedRequest.Kind.class);
+        Set<String> anchoredUnits = new HashSet<>();
         AiCallOwners aiCallOwners = new AiCallOwners(evidence::evictedARequestOf);
         for (JournalEntry entry : entries) {
             RuntimeEvent event = entry.event();
             aiCallOwners.learn(event);
+            if (anchorsAUnitOfWork(event)) {
+                String anchored = unitOf(event);
+                if (anchored != null) {
+                    anchoredUnits.add(anchored);
+                }
+            }
             if (event.source() == JournalSource.HTTP
                     && event.requestId() != null
                     && event.thread() != null
@@ -986,6 +1039,14 @@ public final class RuntimeInsightsService {
             }
             String unit = unitOf(event);
             if (unit != null && (hidden.contains(unit) || incomplete.contains(unit))) {
+                continue;
+            }
+            if (event.source() == JournalSource.CONNECTION
+                    && (beforeLoss(event, lossHorizon)
+                            || (unit != null
+                                    && lossHorizon != null
+                                    && lossHorizon > 0
+                                    && !anchoredUnits.contains(unit)))) {
                 continue;
             }
             if (unit == null
@@ -1131,7 +1192,8 @@ public final class RuntimeInsightsService {
             Map<Long, Optional<String>> logGaps,
             AppEventCapture appEvents,
             CacheCapture caches,
-            JournalTextExposure text) {
+            JournalTextExposure text,
+            io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot preReadOpen) {
         JournalStatus status = evidence.status();
         List<JournalEntry> entries = evidence.entries();
         RouteTemplateResolver resolver;
@@ -1147,6 +1209,12 @@ public final class RuntimeInsightsService {
                 evidence.lossHorizonMillis(),
                 evidence.lostRequestEndMillis(),
                 evidence::lostARequestOn);
+        boolean isLiveJournal = journal != null
+                && status.runId() != null
+                && status.runId().equals(journal.run().id());
+        io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot liveOpen = preReadOpen != null
+                ? preReadOpen
+                : (isLiveJournal && openConnections != null ? safeOpenConnections() : null);
         InsightsSnapshot snapshot = InsightsSnapshot.of(
                         projected.entries(),
                         status,
@@ -1157,6 +1225,8 @@ public final class RuntimeInsightsService {
                         previousRun(status.runId()),
                         poolSizes,
                         evidence::evictedARequestOf)
+                .withPoolFacts(poolFacts)
+                .withOpenConnections(liveOpen)
                 .withCacheCapture(caches)
                 .withSqlCapture(capture, sqlScope)
                 .withLogGaps(logGaps)

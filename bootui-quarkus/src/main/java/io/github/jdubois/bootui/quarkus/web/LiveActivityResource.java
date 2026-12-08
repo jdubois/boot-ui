@@ -114,7 +114,6 @@ import jakarta.ws.rs.sse.OutboundSseEvent;
 import jakarta.ws.rs.sse.Sse;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -220,6 +219,7 @@ public class LiveActivityResource {
     private volatile ActivityCapture switchCapture;
     private DurableJournalSettings durableJournalSettings;
     private Instance<DurableJournalStore> durableJournalStores;
+    private Instance<io.github.jdubois.bootui.spi.ConnectionPoolProvider> connectionPools;
     private DurableJournalRuntime durableJournalRuntime = new DurableJournalRuntime();
     private Supplier<RouteTemplateResolver> declaredRoutes = RouteTemplateResolver::empty;
     private ActivityFeedSource feedSource = ActivityFeedSource.DEFAULT;
@@ -324,6 +324,11 @@ public class LiveActivityResource {
     @Inject
     void setAgentEvidence(Instance<AgentEvidence> agentEvidence) {
         this.agentEvidence = agentEvidence;
+    }
+
+    @Inject
+    void setConnectionPools(Instance<io.github.jdubois.bootui.spi.ConnectionPoolProvider> connectionPools) {
+        this.connectionPools = connectionPools;
     }
 
     @Inject
@@ -916,7 +921,10 @@ public class LiveActivityResource {
                         journal,
                         durableJournalSettings.identity(),
                         InsightsStack.QUARKUS,
-                        Map.of(),
+                        io.github.jdubois.bootui.engine.insights.PoolFacts.sizesMap(
+                                connectionPools != null && connectionPools.isResolvable()
+                                        ? connectionPools.get()
+                                        : null),
                         null,
                         phase == DurableJournalRunMetadata.Phase.END
                                 ? RunHistory.shared().summaries().stream()

@@ -13,6 +13,7 @@ import io.github.jdubois.bootui.engine.journal.ApplicationFrames;
 import io.github.jdubois.bootui.engine.journal.AsyncHandoffPayload;
 import io.github.jdubois.bootui.engine.journal.AuthorizationPayload;
 import io.github.jdubois.bootui.engine.journal.CachePayload;
+import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.ExceptionPayload;
 import io.github.jdubois.bootui.engine.journal.FaultTolerancePayload;
@@ -106,6 +107,7 @@ final class ObservationFixtures {
         errorsBehind2xx(fixtures);
         repeatedSelects(fixtures);
         connectionsPerRequest(fixtures);
+        poolDemand(fixtures);
         safeMethodDml(fixtures);
         proxyBypass(fixtures);
         anonymousAccess(fixtures);
@@ -409,6 +411,70 @@ final class ObservationFixtures {
 
     private static Ev connection(String dataSource, long checkoutNanos, long heldNanos) {
         return new Ev(JournalSource.CONNECTION, heldNanos, new ConnectionPayload(dataSource, 0, 1, checkoutNanos));
+    }
+
+    // ---- pool-demand --------------------------------------------------------------------------------------------
+
+    private static void poolDemand(List<Fixture> fixtures) {
+        Consumer<RuntimeInsightsService> poolOfTwo = service ->
+                service.setPoolFacts(name -> "db".equals(name) ? new PoolFacts("db", 2, 250L, true, null) : null);
+        fixtures.add(positive(PoolDemand.KIND, "an acquisition timeout while both pooled connections are held")
+                .setup(poolOfTwo)
+                .seed(recording -> {
+                    recording
+                            .get("/api/insights/pool/hold-1")
+                            .duration(400 * MS)
+                            .children(new Ev(
+                                    JournalSource.CONNECTION, 380 * MS, new ConnectionPayload("db", MS, 1, 10 * MS)));
+                    recording
+                            .get("/api/insights/pool/hold-2")
+                            .duration(400 * MS)
+                            .children(new Ev(
+                                    JournalSource.CONNECTION, 380 * MS, new ConnectionPayload("db", MS, 1, 12 * MS)));
+                    recording
+                            .get("/api/insights/pool/waiter")
+                            .duration(270 * MS)
+                            .children(new Ev(
+                                    JournalSource.CONNECTION,
+                                    0L,
+                                    new ConnectionFailurePayload(
+                                            "db",
+                                            250 * MS,
+                                            20 * MS,
+                                            "java.sql.SQLTransientConnectionException",
+                                            null)));
+                }));
+        fixtures.add(counterexample(
+                        PoolDemand.KIND,
+                        "unreachable database SQLState 08001 and fast checkouts with headroom do not flag pool demand")
+                .setup(service -> service.setPoolFacts(
+                        name -> "db".equals(name) ? new PoolFacts("db", 10, 250L, true, null) : null))
+                .seed(recording -> {
+                    for (int r = 0; r < 4; r++) {
+                        for (int i = 0; i < 3; i++) {
+                            long start = (r * 3L + i) * 15 * MS + MS;
+                            recording
+                                    .get("/api/insights/pool/fast-" + r)
+                                    .duration(10 * MS)
+                                    .children(new Ev(
+                                            JournalSource.CONNECTION,
+                                            5 * MS,
+                                            new ConnectionPayload("db", 200_000L, 1, start)));
+                        }
+                    }
+                    recording
+                            .get("/api/insights/pool/down")
+                            .duration(260 * MS)
+                            .children(new Ev(
+                                    JournalSource.CONNECTION,
+                                    0L,
+                                    new ConnectionFailurePayload(
+                                            "db",
+                                            250 * MS,
+                                            500 * MS,
+                                            "java.sql.SQLNonTransientConnectionException",
+                                            "08001")));
+                }));
     }
 
     // ---- safe-method-dml ----------------------------------------------------------------------------------------
@@ -2309,6 +2375,9 @@ final class ObservationFixtures {
             if (payload instanceof LogPayload log) {
                 // As the log recorders mark them, so they stay in the reserved share as routine events are evicted.
                 return "ERROR".equals(log.level());
+            }
+            if (payload instanceof ConnectionFailurePayload) {
+                return true;
             }
             return payload instanceof FaultTolerancePayload policy && policy.failure();
         }

@@ -348,10 +348,46 @@ public final class JournalAggregates implements JournalListener {
             sqlUnscopedExecutions++;
             windowSqlUnscopedExecutions++;
         }
-        runCounts[source]++;
-        runNanos[source] += Math.max(0, event.durationNanos());
+        if (payload instanceof ConnectionFailurePayload failure) {
+            String failureOwner = ObservedEdges.ownerKey(event);
+            if (failureOwner != null
+                    && (crossingOwners.containsKey(failureOwner)
+                            || (clearBoundary.clears() > 0 && event.epochMillis() <= clearBoundary.epochMillis()))) {
+                return;
+            }
+            firstEpochMillis = Math.min(firstEpochMillis, event.epochMillis());
+            lastEpochMillis = Math.max(lastEpochMillis, event.epochMillis());
+            CompletedRequest completedRequest = event.requestId() == null ? null : completed.get(event.requestId());
+            boolean expiredRequest = event.requestId() != null
+                    && completedRequest == null
+                    && expiredRequestIds.containsKey(event.requestId());
+            if (expiredRequest) {
+                lateAttributionExpiry++;
+            }
+            PendingRequest children = event.requestId() == null
+                    ? executionChildren(event.executionId())
+                    : completedRequest != null
+                            ? completedRequest.children
+                            : expiredRequest ? null : pendingFor(event.requestId());
+            long wait = Math.max(0L, failure.waitNanos());
+            if (children != null) {
+                children.connectionWaitNanos += wait;
+            }
+            if (completedRequest != null) {
+                completedRequest.route.connectionWaitNanos += wait;
+            } else {
+                Route completedExecution =
+                        event.requestId() == null ? completedExecutions.get(event.executionId()) : null;
+                if (completedExecution != null) {
+                    completedExecution.connectionWaitNanos += wait;
+                }
+            }
+            return;
+        }
         firstEpochMillis = Math.min(firstEpochMillis, event.epochMillis());
         lastEpochMillis = Math.max(lastEpochMillis, event.epochMillis());
+        runCounts[source]++;
+        runNanos[source] += Math.max(0, event.durationNanos());
         if (payload instanceof GcPayload gc) {
             collected(gc, Math.max(0, event.durationNanos()));
             return;

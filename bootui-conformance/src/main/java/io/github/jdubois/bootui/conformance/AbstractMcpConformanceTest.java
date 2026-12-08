@@ -1267,6 +1267,7 @@ public abstract class AbstractMcpConformanceTest {
                                 "exception-hotspots",
                                 "connections-per-request",
                                 "connection-reacquisition",
+                                "pool-demand",
                                 "slow-flush",
                                 "ai-usage-by-route",
                                 "repeated-selects",

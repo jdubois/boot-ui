@@ -165,6 +165,10 @@ final class JournalEntryDiskView {
         if (payload instanceof ConnectionPayload p) {
             return new ConnectionPayload(p.dataSource(), p.waitNanos(), p.statements(), p.checkoutNanos());
         }
+        if (payload instanceof ConnectionFailurePayload p) {
+            return new ConnectionFailurePayload(
+                    p.dataSource(), p.waitNanos(), p.startNanos(), p.exceptionClass(), p.sqlState());
+        }
         if (payload instanceof MailPayload p) {
             return new MailPayload(p.recipients(), p.attachments(), p.sent());
         }

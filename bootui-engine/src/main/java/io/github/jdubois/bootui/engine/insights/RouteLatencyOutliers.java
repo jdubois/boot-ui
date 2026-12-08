@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.engine.insights;
 
 import io.github.jdubois.bootui.engine.journal.CachePayload;
+import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.JournalTextExposure;
@@ -435,6 +436,9 @@ public final class RouteLatencyOutliers implements Observation {
                 } else if (payload instanceof ConnectionPayload connection) {
                     metrics.hasConnection = true;
                     metrics.connectionWaitNanos += Math.max(0, connection.waitNanos());
+                } else if (payload instanceof ConnectionFailurePayload failure) {
+                    metrics.hasConnection = true;
+                    metrics.connectionWaitNanos += Math.max(0, failure.waitNanos());
                 } else if (payload instanceof CachePayload cache) {
                     metrics.hasCache = true;
                     if ("HIT".equalsIgnoreCase(cache.operation())) {

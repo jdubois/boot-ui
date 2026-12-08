@@ -2070,6 +2070,7 @@ public class BootUiEngineConfiguration {
                     runtime,
                     stores,
                     exceptions,
+                    context.getBeanProvider(ConnectionPoolProvider.class),
                     context instanceof ReactiveWebApplicationContext
                             ? InsightsStack.SPRING_WEBFLUX
                             : InsightsStack.SPRING_MVC);

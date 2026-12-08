@@ -11,6 +11,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
   cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+- **Connection pool demand insights** report datasource checkout timeouts, queueing waits, hold-time splits, and USL
+  pool-size evidence in Runtime Insights, linked passively from Database Connection Pools ([Runtime Insights](docs/features/runtime-insights.md); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 
 ### Changed
 
@@ -3218,7 +3220,8 @@ First tagged BootUI alpha. Highlights of the harden-all-visible-panels scope:
   request history, distributed tracing, multi-service orchestration, and live
   Docker Compose lifecycle control are intentionally out of scope for the alpha.
 
-[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/jdubois/boot-ui/compare/v2.6.0...v2.7.0
 [2.5.0]: https://github.com/jdubois/boot-ui/compare/v2.4.0...v2.5.0
 [2.0.0]: https://github.com/jdubois/boot-ui/compare/v1.21.0...v2.0.0
 [1.20.0]: https://github.com/jdubois/boot-ui/compare/v1.19.0...v1.20.0

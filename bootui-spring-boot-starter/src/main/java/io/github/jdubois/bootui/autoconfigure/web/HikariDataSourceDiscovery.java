@@ -12,6 +12,7 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
 public final class HikariDataSourceDiscovery {
 
@@ -21,12 +22,50 @@ public final class HikariDataSourceDiscovery {
         return !discover(factory).isEmpty();
     }
 
+    private static final int MAX_SINGLETON_NAMES = 4_096;
+
     public static List<PoolEntry> discover(ListableBeanFactory factory) {
         List<PoolEntry> entries = new ArrayList<>();
         Set<String> seenBeanNames = new HashSet<>();
         Set<HikariDataSource> seenDataSources = Collections.newSetFromMap(new IdentityHashMap<>());
         addDirectHikariBeans(factory, entries, seenBeanNames, seenDataSources);
         addDataSourceBeans(factory, entries, seenBeanNames, seenDataSources);
+        return entries;
+    }
+
+    /**
+     * Discovers only already-instantiated singleton Hikari pools without calling {@code getBean} or
+     * {@code getBeanNamesForType}, so lazy {@code DataSource} beans, initialized {@code FactoryBean} type callbacks,
+     * and dynamic AOP targets are never triggered on passive reads.
+     */
+    public static List<PoolEntry> discoverExisting(ListableBeanFactory factory) {
+        if (!(factory instanceof SingletonBeanRegistry registry)) {
+            return List.of();
+        }
+        if (registry.getSingletonCount() > MAX_SINGLETON_NAMES) {
+            return List.of();
+        }
+        String[] names = registry.getSingletonNames();
+        if (names == null || names.length > MAX_SINGLETON_NAMES) {
+            return List.of();
+        }
+        List<PoolEntry> entries = new ArrayList<>();
+        Set<String> seenBeanNames = new HashSet<>();
+        Set<HikariDataSource> seenDataSources = Collections.newSetFromMap(new IdentityHashMap<>());
+        // First pass: direct HikariDataSource singletons, matching discover()'s ordering.
+        for (String name : names) {
+            Object singleton = registry.containsSingleton(name) ? registry.getSingleton(name) : null;
+            if (singleton instanceof HikariDataSource hikari) {
+                add(entries, seenBeanNames, seenDataSources, name, hikari);
+            }
+        }
+        // Second pass: wrapped/proxied DataSource singletons whose target already exists in memory.
+        for (String name : names) {
+            Object singleton = registry.containsSingleton(name) ? registry.getSingleton(name) : null;
+            if (singleton instanceof DataSource candidate && !(singleton instanceof HikariDataSource)) {
+                add(entries, seenBeanNames, seenDataSources, name, existingHikariTarget(candidate));
+            }
+        }
         return entries;
     }
 
@@ -164,7 +203,14 @@ public final class HikariDataSourceDiscovery {
         if (advisedTarget != null) {
             return advisedTarget;
         }
-        return !existingOnly || isBootUiTracingProxy(dataSource) ? wrapperTarget(dataSource) : null;
+        if (existingOnly) {
+            if (!isBootUiTracingProxy(dataSource)) {
+                return null;
+            }
+            DataSource target = tracedTarget(dataSource);
+            return target == null ? null : hikariTarget(target, true);
+        }
+        return wrapperTarget(dataSource);
     }
 
     private static HikariDataSource advisedTarget(DataSource dataSource, boolean existingOnly) {

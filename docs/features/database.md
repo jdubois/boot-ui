@@ -19,7 +19,9 @@ size agree with the database server's limits is checked by the
 [Connection pool rules](../DATABASE-ADVISOR-CHECKS.md#connection-pool) of the Database advisor.
 
 The connections each request held at once are in [Runtime Insights](runtime-insights.md) (`connections-per-request`);
-this panel links to them.
+this panel links to them. **Unreleased:** each pool's **Sizing** row also links passively to its `pool-demand`
+contention and sizing evidence in Runtime Insights when Runtime Insights is enabled and available (not in the latest
+release).
 
 ::: details On Quarkus: served over Agroal
 

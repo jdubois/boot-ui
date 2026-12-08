@@ -1,6 +1,10 @@
 // @ts-check
 import {expect, test} from './fixtures.js'
-import {openInsightObservation, verifyInsightGroups} from '../scenarios/runtime-insights.js'
+import {
+  openInsightObservation,
+  verifyInsightGroups,
+  verifyPoolSizingInsightsLink
+} from '../scenarios/runtime-insights.js'
 
 for (const platform of ['spring-boot', 'spring-boot-reactive', 'quarkus']) {
   for (const state of ['available', 'detached', 'disabled']) {
@@ -81,6 +85,10 @@ test.describe('Runtime Insights view', () => {
     page
   }) => {
     await verifyInsightGroups(page, expect, openView)
+  })
+
+  test('links pool sizing passively from Database Connection Pools to Runtime Insights', async ({openView, page}) => {
+    await verifyPoolSizingInsightsLink(page, expect, openView)
   })
 
   test('lists a route time breakdown with its window, coverage, checks, and evidence', async ({

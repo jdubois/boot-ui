@@ -529,7 +529,10 @@ public final class DurableJournalArchiveService {
                         + (routes.incompleteReason() == null ? "" : " (" + routes.incompleteReason() + ")")
                         + "; unexercised route names are unavailable.");
             }
-            if (snapshot.entries().stream().anyMatch(entry -> entry.event().payload() instanceof ConnectionPayload)
+            if (snapshot.entries().stream().anyMatch(entry -> {
+                        RuntimeEventPayload p = entry.event().payload();
+                        return p instanceof ConnectionPayload || p instanceof ConnectionFailurePayload;
+                    })
                     && metadata.poolSizes().isEmpty()) {
                 result.add(
                         "Historical connection-pool maxima are absent, so exhaustion-rate estimates are unavailable.");

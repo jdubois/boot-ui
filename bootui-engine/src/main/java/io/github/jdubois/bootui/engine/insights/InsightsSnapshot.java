@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.engine.insights;
 
 import io.github.jdubois.bootui.engine.journal.AiCallOwners;
+import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.GcPayload;
 import io.github.jdubois.bootui.engine.journal.HttpPayload;
@@ -11,6 +12,7 @@ import io.github.jdubois.bootui.engine.journal.JournalTextExposure;
 import io.github.jdubois.bootui.engine.journal.LifecyclePayload;
 import io.github.jdubois.bootui.engine.journal.LogPayload;
 import io.github.jdubois.bootui.engine.journal.MessagingPayload;
+import io.github.jdubois.bootui.engine.journal.OpenConnectionLease;
 import io.github.jdubois.bootui.engine.journal.RunSummary;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.ScheduledPayload;
@@ -43,6 +45,7 @@ public final class InsightsSnapshot {
     private final List<RuntimeEvent> collections;
     private final List<RuntimeEvent> markers;
     private final List<RuntimeEvent> unownedErrorLogs;
+    private final List<RuntimeEvent> connectionEvents;
     private final Map<String, List<ProjectedRequest>> byRoute;
     private final List<ProjectedRequest> httpRequests;
     private final Map<String, List<ProjectedRequest>> httpByRoute;
@@ -53,6 +56,8 @@ public final class InsightsSnapshot {
     private final InsightsStack stack;
     private final RunSummary previousRun;
     private final Function<String, Integer> poolSizes;
+    private Function<String, PoolFacts> poolFacts;
+    private OpenConnectionLease.Snapshot openConnections = OpenConnectionLease.Snapshot.EMPTY;
     private JournalTextExposure exposure = JournalTextExposure.masked();
     private CacheCapture cacheCapture = CacheCapture.notRecorded(CacheCapture.NOT_RECORDED);
     private boolean declaredSqlZero;
@@ -64,6 +69,7 @@ public final class InsightsSnapshot {
             List<RuntimeEvent> collections,
             List<RuntimeEvent> markers,
             List<RuntimeEvent> unownedErrorLogs,
+            List<RuntimeEvent> connectionEvents,
             Map<JournalSource, long[]> coverage,
             JournalStatus status,
             Predicate<JournalSource> recorded,
@@ -75,6 +81,7 @@ public final class InsightsSnapshot {
         this.collections = Collections.unmodifiableList(collections);
         this.markers = Collections.unmodifiableList(markers);
         this.unownedErrorLogs = Collections.unmodifiableList(unownedErrorLogs);
+        this.connectionEvents = Collections.unmodifiableList(connectionEvents);
         Map<String, List<ProjectedRequest>> routes = new LinkedHashMap<>();
         for (ProjectedRequest request : requests) {
             routes.computeIfAbsent(request.route(), route -> new ArrayList<>()).add(request);
@@ -177,10 +184,16 @@ public final class InsightsSnapshot {
         List<RuntimeEvent> collections = new ArrayList<>();
         List<RuntimeEvent> markers = new ArrayList<>();
         List<RuntimeEvent> unownedErrorLogs = new ArrayList<>();
+        List<RuntimeEvent> connectionEvents = new ArrayList<>();
         AiCallOwners aiCallOwners = new AiCallOwners(evictedRequestTraces);
         for (JournalEntry entry : ordered) {
             RuntimeEvent event = entry.event();
             aiCallOwners.learn(event);
+            if (event.source() == JournalSource.CONNECTION
+                    && (event.payload() instanceof ConnectionPayload
+                            || event.payload() instanceof ConnectionFailurePayload)) {
+                connectionEvents.add(event);
+            }
             long[] counts = coverage.computeIfAbsent(event.source(), source -> new long[4]);
             if (event.requestId() != null) {
                 counts[0]++;
@@ -286,6 +299,7 @@ public final class InsightsSnapshot {
                 collections,
                 markers,
                 unownedErrorLogs,
+                connectionEvents,
                 coverage,
                 status,
                 recorded,
@@ -293,6 +307,29 @@ public final class InsightsSnapshot {
                 stack,
                 previousRun,
                 poolSizes);
+    }
+
+    /**
+     * Every retained {@link JournalSource#CONNECTION} checkout or failure event (including unowned background work and
+     * children of still-running requests), in sequence order.
+     */
+    public List<RuntimeEvent> connectionEvents() {
+        return connectionEvents;
+    }
+
+    /** Live unclosed connection leases captured at snapshot time, or {@link OpenConnectionLease.Snapshot#EMPTY}. */
+    public OpenConnectionLease.Snapshot openConnections() {
+        return openConnections;
+    }
+
+    InsightsSnapshot withPoolFacts(Function<String, PoolFacts> facts) {
+        this.poolFacts = facts;
+        return this;
+    }
+
+    InsightsSnapshot withOpenConnections(OpenConnectionLease.Snapshot open) {
+        this.openConnections = open == null ? OpenConnectionLease.Snapshot.EMPTY : open;
+        return this;
     }
 
     /** Every garbage collection retained, in the order the journal recorded them, each with a {@link GcPayload}. */
@@ -388,15 +425,51 @@ public final class InsightsSnapshot {
 
     /** The maximum size of {@code dataSource}'s connection pool, when known. */
     public Optional<Integer> poolSize(String dataSource) {
+        Optional<PoolFacts> facts = poolFacts(dataSource);
+        if (facts.isPresent() && facts.get().maximumPoolSize() != null) {
+            return Optional.of(facts.get().maximumPoolSize());
+        }
         if (poolSizes == null) {
             return Optional.empty();
         }
         try {
             Integer size = poolSizes.apply(dataSource);
+            if ((size == null || size <= 0) && dataSource != null) {
+                String canonical = PoolFacts.canonicalizeDataSourceName(dataSource);
+                if (canonical != null && !canonical.equals(dataSource)) {
+                    size = poolSizes.apply(canonical);
+                } else if (PoolFacts.DEFAULT_DATASOURCE.equals(canonical)) {
+                    size = poolSizes.apply(PoolFacts.QUARKUS_DEFAULT_TOKEN);
+                }
+            }
             return size == null || size <= 0 ? Optional.empty() : Optional.of(size);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
+    }
+
+    /** Configuration and live-counter metadata for {@code dataSource}'s connection pool, when known. */
+    public Optional<PoolFacts> poolFacts(String dataSource) {
+        if (dataSource == null) {
+            return Optional.empty();
+        }
+        if (poolFacts != null) {
+            try {
+                PoolFacts resolved = poolFacts.apply(dataSource);
+                if (resolved != null) {
+                    return Optional.of(resolved);
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to poolSizes when poolFacts lookup fails.
+            }
+        }
+        if (poolSizes != null) {
+            PoolFacts fallback = PoolFacts.fromProvider(null, poolSizes).apply(dataSource);
+            if (fallback != null) {
+                return Optional.of(fallback);
+            }
+        }
+        return Optional.empty();
     }
 
     /** The summary of the run before this one in the same JVM, when one is kept. */
