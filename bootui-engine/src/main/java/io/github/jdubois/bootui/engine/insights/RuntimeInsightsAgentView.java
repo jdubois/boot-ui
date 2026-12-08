@@ -411,6 +411,13 @@ public final class RuntimeInsightsAgentView {
                     "the evidence rows behind this " + kind + " observation, call sites included");
         }
         next.add("get_request_profile", "id", exemplar, "one request or execution that shows it, step by step");
+        if (SECURITY_KINDS.contains(kind)) {
+            next.add(
+                    "get_pentest_surface",
+                    "query",
+                    routePath(subject),
+                    "the attack-surface authorization posture for " + subject);
+        }
     }
 
     private static List<RuntimeNextStepDto> comparisonNext(

@@ -657,8 +657,9 @@ and cannot consult the current Java agent.
 **Every answer names the next call.** Each of the four answers carries `next`: at most three follow-up calls, each
 with the `bootui` `command` line, the MCP `tool` and its `arguments`, and `why`. The list names the lead observation's
 evidence (`get_runtime_insight`, call sites included), one request that shows it (`get_request_profile`), the kind a
-`limit` left out, and for an anonymous-access observation the security rules (`get_spring_security`, on Spring) and
-the route's mapping. An `AMBIGUOUS` or `NOT_FOUND` impact names the candidates, `get_beans`, or `get_mappings`. An
+`limit` left out, and for an anonymous-access observation the security rules (`get_spring_security`, on Spring),
+the route's mapping (`get_mappings`), and the route's attack-surface authorization posture (`get_pentest_surface`
+when `get_spring_security` is absent). An `AMBIGUOUS` or `NOT_FOUND` impact names the candidates, `get_beans`, or `get_mappings`. An
 unknown or evicted observation id, and a run id no kept run has, are tool errors instead, whose message names
 `get_runtime_insights` or `previous` and the runs still kept. Only tools the application advertises are named, so Quarkus is never told to call a Spring-only tool;
 a named tool whose panel is disabled is still refused like any other call.

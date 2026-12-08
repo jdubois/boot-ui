@@ -9,6 +9,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Runtime Insights → Pentesting Authorization Matrix deep-link.** Opening an `anonymous-data-reach` or
+  `anonymous-success-on-restricted-route` observation now links passively to **Pentesting → Authorization Matrix**
+  (`?tab=matrix&route=<route>`), highlighting the route's declared posture, handler, and touched tables without sending
+  traffic on load, offering targeted persona replay on safe `GET` routes and Attack Surface inspection on write-only
+  routes, and adding `get_pentest_surface` as a fallback MCP/CLI next step when `get_spring_security` is absent
+  ([#1841](https://github.com/jdubois/boot-ui/issues/1841)).
+
 - **BootUI plugin agents (`bootui-operator`, `bootui-performance`, `bootui-database`, `bootui-security`), start-up
   performance playbook, and security review playbook.** Ships review-first plugin agents for Claude Code and GitHub
   Copilot CLI without edit or built-in web tools over one shared `references/agent-core.md` contract (routing

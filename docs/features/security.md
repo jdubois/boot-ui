@@ -23,7 +23,9 @@ into one console (while passive `PT-*` HTTP header, cookie, CORS, and configurat
   with inline single-route **Probe** and **Probe all routes** actions.
 - **Authorization Matrix** — multi-persona BOLA (IDOR) and BFLA verification across configured
   (`.bootui/personas.properties`) or loopback-minted local personas, floating confirmed cross-tenant or missing-role
-  outliers to the top with plain-English tooltips and inline per-row **Proof** drawers.
+  outliers to the top with plain-English tooltips, inline per-row **Proof** drawers, and passive route focus from
+  Runtime Insights (`?tab=matrix&route=<route>`) with single-route persona replay that merges cleanly into retained
+  matrix results.
 - **Verified Proofs & JUnit** — canary sink probes and two-replay verification (`PVF-*`) covering open
   redirects, credentialed CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks
   correlated with `SqlTraceRecorder` and `ExceptionStore`, reflection-synthesized `@RequestBody` mass-assignment and

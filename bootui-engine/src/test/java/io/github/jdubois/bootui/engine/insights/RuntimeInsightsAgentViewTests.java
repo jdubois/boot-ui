@@ -461,7 +461,16 @@ class RuntimeInsightsAgentViewTests {
                         "bootui request-profile r-9");
         assertThat(RuntimeInsightsAgentView.detail(anonymous, tool -> !tool.equals("get_spring_security"))
                         .next())
-                .as("Quarkus has no get_spring_security, so it is never named there")
+                .as("Quarkus has no get_spring_security, so it falls back to get_pentest_surface")
+                .extracting(step -> step.command())
+                .containsExactly(
+                        "bootui mappings --query /api/payroll/report",
+                        "bootui request-profile r-9",
+                        "bootui pentest surface --query /api/payroll/report");
+        assertThat(RuntimeInsightsAgentView.detail(
+                                anonymous,
+                                tool -> !tool.equals("get_spring_security") && !tool.equals("get_pentest_surface"))
+                        .next())
                 .extracting(step -> step.tool())
                 .containsExactly("get_mappings", "get_request_profile");
     }

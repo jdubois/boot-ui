@@ -309,6 +309,102 @@ describe('Runtime Insights panel', () => {
     }
   )
 
+  it.each(['anonymous-data-reach', 'anonymous-success-on-restricted-route'])(
+    'links %s passively to Pentesting Authorization Matrix without firing POST requests',
+    async (kind) => {
+      const accessObs = {
+        ...report.observations[0],
+        kind,
+        subject: 'GET /api/orders/{id}',
+        listed: true
+      }
+      const fetchMock = vi.fn((url) =>
+        Promise.resolve(
+          jsonResponse(
+            String(url).includes('/insights/')
+              ? {...detail, observation: accessObs}
+              : {...report, observations: [accessObs]}
+          )
+        )
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      wrapper = mountPanel({}, {panels: [{id: 'pentesting', available: true, enabled: true}]})
+      await flushPromises()
+      await openRow(wrapper, 'GET /api/orders/{id}')
+
+      const section = wrapper.get('.insight-authz-deep-dives')
+      expect(section.text()).toContain('Authorization deep dive')
+      expect(section.text()).toContain('without sending probes')
+      expect(JSON.parse(section.get('a').attributes('data-to'))).toEqual({
+        path: '/pentesting',
+        query: {tab: 'matrix', route: 'GET /api/orders/{id}'}
+      })
+      expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    }
+  )
+
+  it.each([
+    {
+      name: 'disabled panel',
+      panel: {enabled: false, available: true},
+      reason: 'bootui.panels.pentesting.enabled=false'
+    },
+    {
+      name: 'unavailable runtime',
+      panel: {available: false, unavailableReason: 'Pentesting is unavailable in native mode.'},
+      reason: 'Pentesting is unavailable in native mode.'
+    },
+    {name: 'missing panel', panel: null, reason: 'Pentesting is not available in this runtime.'},
+    {name: 'unknown manifest', manifest: null, reason: 'Pentesting availability is not known yet.'}
+  ])('shows honest guidance when Pentesting is unavailable ($name)', async ({panel, manifest, reason}) => {
+    const accessObs = {...report.observations[0], kind: 'anonymous-data-reach', subject: 'POST /api/orders'}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) =>
+        Promise.resolve(
+          jsonResponse(
+            String(url).includes('/insights/')
+              ? {...detail, observation: accessObs}
+              : {...report, observations: [accessObs]}
+          )
+        )
+      )
+    )
+    wrapper = mountPanel(
+      {},
+      manifest === null ? null : {panels: panel ? [{id: 'pentesting', enabled: true, ...panel}] : []}
+    )
+    await flushPromises()
+    await openRow(wrapper, 'POST /api/orders')
+
+    const section = wrapper.get('.insight-authz-deep-dives')
+    expect(section.text()).toContain(reason)
+    expect(section.find('a').exists()).toBe(false)
+  })
+
+  it('explains missing route subject on anonymous-access observation without rendering an Authorization Matrix link', async () => {
+    const noSubjectObs = {...report.observations[0], kind: 'anonymous-data-reach', subject: null}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) =>
+        Promise.resolve(
+          jsonResponse(
+            String(url).includes('/insights/')
+              ? {...detail, observation: noSubjectObs}
+              : {...report, observations: [noSubjectObs]}
+          )
+        )
+      )
+    )
+    wrapper = mountPanel({}, {panels: [{id: 'pentesting', available: true, enabled: true}]})
+    await flushPromises()
+    await openRow(wrapper)
+
+    const section = wrapper.get('.insight-authz-deep-dives')
+    expect(section.text()).toContain('This observation has no known route for the Authorization Matrix view.')
+    expect(section.find('a').exists()).toBe(false)
+  })
+
   it('shows the window, the coverage, the selected observation with its evidence, and checks that did not run', async () => {
     const fetchMock = vi.fn((url) =>
       Promise.resolve(jsonResponse(String(url).includes('/insights/') ? detail : report))
