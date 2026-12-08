@@ -653,6 +653,14 @@ public final class RestClientTraceRecorder implements IdleReclaimable, RuntimeEv
      * Whether a call is worth observing: the panel captures now, or, while it is paused or idle-suspended, the runtime
      * journal still records outbound calls ({@code docs/PLAN-v2.md} §5.2).
      */
+    private static boolean isSyntheticPentestCallback(String host, String path) {
+        if (host == null || path == null) {
+            return false;
+        }
+        return (host.equals("127.0.0.1") || host.startsWith("127.0.0.1:"))
+                && (path.equals("/bui-cb") || path.startsWith("/bui-cb/"));
+    }
+
     private boolean shouldRecord() {
         return enabled && (capturesForPanel() || journal.records(JournalSource.REST_CLIENT));
     }
@@ -678,6 +686,9 @@ public final class RestClientTraceRecorder implements IdleReclaimable, RuntimeEv
             CorrelationContext caller,
             ThreadKind threadKind,
             long codePathStamp) {
+        if (isSyntheticPentestCallback(host, path)) {
+            return;
+        }
         boolean panel = capturesForPanel();
         boolean toJournal = journal.records(JournalSource.REST_CLIENT);
         // The stack is walked only for what keeps it: the panel's call sites, or the journal's application frames.
