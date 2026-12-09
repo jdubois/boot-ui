@@ -75,7 +75,7 @@ final class HelpListing {
     }
 
     static String literal(String text) {
-        return text.replace("%", "%%");
+        return text;
     }
 
     static String shorten(String summary) {

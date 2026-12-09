@@ -7,32 +7,30 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Callable;
-import picocli.CommandLine;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Model.OptionSpec;
+import java.util.function.Consumer;
 
 /** Adds the explicitly client-side {@code ci} orchestration commands, outside the MCP projection. */
 final class CiCommands {
 
     private CiCommands() {}
 
-    static void add(CliContext context, CommandSpec root) {
-        CommandSpec ci = newGroup(
+    static void add(CliContext context, CliEngine.Spec root) {
+        CliEngine.Spec ci = newGroup(
                 "ci", "Assess one explicitly selected live local Spring Boot or Quarkus application or saved bundle.");
-        ci.addSubcommand("attach", new CommandLine(attach(context)));
-        ci.addSubcommand("assess", new CommandLine(assess(context)));
-        ci.addSubcommand("check", new CommandLine(check(context)));
-        ci.addSubcommand("sarif", new CommandLine(sarif(context)));
-        ci.addSubcommand("prepare-contexts", new CommandLine(prepareContexts(context)));
-        ci.addSubcommand("check-contexts", new CommandLine(checkContexts(context)));
-        root.addSubcommand("ci", new CommandLine(ci));
+        ci.addSubcommand(attach(context));
+        ci.addSubcommand(assess(context));
+        ci.addSubcommand(check(context));
+        ci.addSubcommand(sarif(context));
+        ci.addSubcommand(prepareContexts(context));
+        ci.addSubcommand(checkContexts(context));
+        root.addSubcommand(ci);
     }
 
-    private static CommandSpec sarif(CliContext context) {
+    private static CliEngine.Spec sarif(CliContext context) {
         SarifCmd command = new SarifCmd(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("sarif");
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command("sarif", command)
                 .description(
                         "Convert a saved CI assessment bundle.json into a location-independent SARIF 2.1.0 report.");
         configure(spec);
@@ -75,10 +73,9 @@ final class CiCommands {
         }
     }
 
-    private static CommandSpec attach(CliContext context) {
+    private static CliEngine.Spec attach(CliContext context) {
         Attach command = new Attach(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("attach");
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command("attach", command)
                 .description(
                         "Preflight a local Spring Boot or Quarkus development application and atomically create an identity witness; runs no scans.")
                 .footer(
@@ -105,10 +102,9 @@ final class CiCommands {
         return spec;
     }
 
-    private static CommandSpec check(CliContext context) {
+    private static CliEngine.Spec check(CliContext context) {
         Check command = new Check(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("check");
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command("check", command)
                 .description(
                         "Revalidate a saved assessment bundle against its exact policy without contacting the application.")
                 .footer(
@@ -137,10 +133,9 @@ final class CiCommands {
         return spec;
     }
 
-    private static CommandSpec assess(CliContext context) {
+    private static CliEngine.Spec assess(CliContext context) {
         Assess command = new Assess(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("assess");
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command("assess", command)
                 .description(
                         "Verify the pre-workload witness, run selected advisor scans and opt-in runtime observation gates, and write bounded JSON, Markdown, JUnit, and location-independent SARIF.")
                 .footer(
@@ -195,10 +190,9 @@ final class CiCommands {
         return spec;
     }
 
-    private static CommandSpec prepareContexts(CliContext context) {
+    private static CliEngine.Spec prepareContexts(CliContext context) {
         PrepareContexts command = new PrepareContexts(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("prepare-contexts");
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command("prepare-contexts", command)
                 .description("Prepare a fresh expected-window evidence root and print its plan SHA-256.")
                 .footer("", "Retain the printed digest independently of the writable evidence root.");
         configure(spec);
@@ -229,10 +223,9 @@ final class CiCommands {
         return spec;
     }
 
-    private static CommandSpec checkContexts(CliContext context) {
+    private static CliEngine.Spec checkContexts(CliContext context) {
         CheckContexts command = new CheckContexts(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("check-contexts");
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command("check-contexts", command)
                 .description("Check every expected collection window offline after all producers have finished.")
                 .footer(
                         "",
@@ -251,100 +244,63 @@ final class CiCommands {
         return spec;
     }
 
-    private static CommandSpec newGroup(String name, String description) {
-        UsageCommand command = new UsageCommand();
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name(name);
-        command.spec = spec;
-        spec.usageMessage().description(description).autoWidth(true);
-        spec.mixinStandardHelpOptions(true);
-        return spec;
+    private static CliEngine.Spec newGroup(String name, String description) {
+        return CliEngine.Spec.group(name).description(description).standardHelpOptions();
     }
 
-    private static void configure(CommandSpec spec) {
-        spec.mixinStandardHelpOptions(true);
-        spec.exitCodeOnInvalidInput(ExitCodes.ERROR);
-        spec.exitCodeOnExecutionException(ExitCodes.ERROR);
-        spec.usageMessage().autoWidth(true);
+    private static void configure(CliEngine.Spec spec) {
+        spec.standardHelpOptions();
     }
 
-    private static OptionSpec url(String[] target) {
-        return OptionSpec.builder("--url")
-                .paramLabel("<url>")
-                .type(String.class)
-                .required(true)
-                .description("Explicit HTTP(S) URL with a literal loopback address and port.")
-                .setter(setter((String value) -> target[0] = value))
-                .build();
+    private static CliEngine.Option url(String[] target) {
+        return CliEngine.Option.string(
+                List.of("--url"),
+                "<url>",
+                true,
+                null,
+                "Explicit HTTP(S) URL with a literal loopback address and port.",
+                value -> target[0] = value);
     }
 
-    private static OptionSpec apiPath(String[] target) {
-        return OptionSpec.builder("--api-path")
-                .paramLabel("<path>")
-                .type(String.class)
-                .defaultValue("/bootui/api")
-                .description("BootUI API path; default /bootui/api.")
-                .setter(setter((String value) -> target[0] = value))
-                .build();
+    private static CliEngine.Option apiPath(String[] target) {
+        return CliEngine.Option.string(
+                List.of("--api-path"),
+                "<path>",
+                false,
+                "/bootui/api",
+                "BootUI API path; default /bootui/api.",
+                value -> target[0] = value);
     }
 
-    private static OptionSpec timeout(int[] target) {
-        return OptionSpec.builder("--timeout")
-                .paramLabel("<seconds>")
-                .type(Integer.class)
-                .defaultValue("60")
-                .description("Per-request timeout in seconds (1-180); total collection budget is three minutes.")
-                .converters(value -> {
+    private static CliEngine.Option timeout(int[] target) {
+        return CliEngine.Option.typed(
+                List.of("--timeout"),
+                "<seconds>",
+                false,
+                "60",
+                "Per-request timeout in seconds (1-180); total collection budget is three minutes.",
+                value -> {
                     try {
                         int seconds = Integer.parseInt(value);
                         if (seconds < 1 || seconds > 180) {
-                            throw new CommandLine.TypeConversionException("must be between 1 and 180 seconds");
+                            throw new CliEngine.ConversionException("must be between 1 and 180 seconds");
                         }
                         return seconds;
                     } catch (NumberFormatException invalid) {
-                        throw new CommandLine.TypeConversionException("'" + value + "' is not a number of seconds");
+                        throw new CliEngine.ConversionException("'" + value + "' is not a number of seconds");
                     }
-                })
-                .setter(setter((Integer value) -> target[0] = value))
-                .build();
+                },
+                value -> target[0] = value);
     }
 
-    private static OptionSpec stringOption(
-            String name,
-            String label,
-            String description,
-            boolean required,
-            java.util.function.Consumer<String> target) {
-        return OptionSpec.builder(name)
-                .paramLabel(label)
-                .type(String.class)
-                .required(required)
-                .description(description)
-                .setter(setter((String value) -> target.accept(value)))
-                .build();
+    private static CliEngine.Option stringOption(
+            String name, String label, String description, boolean required, Consumer<String> target) {
+        return CliEngine.Option.string(List.of(name), label, required, null, description, target);
     }
 
-    private static OptionSpec pathOption(
-            String name, String label, String description, boolean required, java.util.function.Consumer<Path> target) {
-        return OptionSpec.builder(name)
-                .paramLabel(label)
-                .type(Path.class)
-                .required(required)
-                .description(description)
-                .setter(setter((Path value) -> target.accept(value)))
-                .build();
-    }
-
-    private static <T> CommandLine.Model.ISetter setter(java.util.function.Consumer<T> consumer) {
-        return new CommandLine.Model.ISetter() {
-            @Override
-            @SuppressWarnings("unchecked")
-            public <V> V set(V value) {
-                if (value != null) {
-                    consumer.accept((T) value);
-                }
-                return null;
-            }
-        };
+    private static CliEngine.Option pathOption(
+            String name, String label, String description, boolean required, Consumer<Path> target) {
+        return CliEngine.Option.path(name, label, required, description, target);
     }
 
     private static final class Attach implements Callable<Integer> {
@@ -524,17 +480,6 @@ final class CiCommands {
                 context.err().println("BootUI collection error: " + error);
             }
             return result.exitCode();
-        }
-    }
-
-    private static final class UsageCommand implements Callable<Integer> {
-
-        private CommandSpec spec;
-
-        @Override
-        public Integer call() {
-            spec.commandLine().usage(spec.commandLine().getErr());
-            return ExitCodes.ERROR;
         }
     }
 }

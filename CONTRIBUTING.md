@@ -941,7 +941,7 @@ This is a per-release budget, not a guarantee of monthly capacity:
 across namespaces, and its published percentile data is not an entitlement. Check the organization's current
 thresholds and usage in the [Usage Center](https://central.sonatype.com/publishing/usage) before each release,
 including other projects' usage and urgent fixes.
-The CLI's picocli command-line classes, tool manifest, and offline docs ship only in its runnable `all` JAR, not in
+The CLI's command-line classes, tool manifest, and offline docs ship only in its runnable `all` JAR, not in
 the thin client or sources JAR.
 
 The agent packs only its relocated Byte Buddy classes into private 128 KiB-target compression shards. The JDK-only

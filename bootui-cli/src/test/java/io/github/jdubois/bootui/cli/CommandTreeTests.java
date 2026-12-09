@@ -314,6 +314,33 @@ class CommandTreeTests {
         assertThat(paths).isEmpty();
     }
 
+    @Test
+    void endOfOptionsAndArgFilesPreserveQuotedAndDashPrefixedArguments(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws IOException {
+        bodies.clear();
+        assertThat(run(List.of("insights", "show", "--", "-leading-dash"))).isEqualTo(ExitCodes.SUCCESS);
+        assertThat(bodies).containsExactly("{\"id\":\"-leading-dash\"}");
+
+        bodies.clear();
+        java.nio.file.Path argFile = tempDir.resolve("query.args");
+        java.nio.file.Files.writeString(argFile, """
+                # comment line ignored
+                beans --query="data source" -n5
+                """);
+        assertThat(run(List.of("@" + argFile))).isEqualTo(ExitCodes.SUCCESS);
+        assertThat(bodies).containsExactly("{\"query\":\"data source\",\"limit\":5}");
+
+        StringWriter versionOut = new StringWriter();
+        assertThat(BootUiCli.run(
+                        new String[] {"-V"},
+                        Map.of(),
+                        false,
+                        new PrintWriter(versionOut, true),
+                        new PrintWriter(versionOut, true)))
+                .isEqualTo(ExitCodes.SUCCESS);
+        assertThat(versionOut.toString().strip()).startsWith("bootui ");
+    }
+
     /** {@code line} split the way a POSIX shell splits it, for the single-quoting the examples use. */
     private static List<String> shellWords(String line) {
         List<String> words = new ArrayList<>();

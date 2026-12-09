@@ -192,7 +192,7 @@ assess the pull request again.
 - Workflow actions stay SHA-pinned or on trusted major tags, and generated `*.lock.yml` files change only through
   `gh aw compile`.
 - No dependency change leaks Spring, Quarkus, or a JSON library into `bootui-engine`, and
-  the client package of `bootui-cli` stays dependency-free (picocli stays optional).
+  `bootui-cli` stays completely dependency-free.
 - Nothing is published and no project version changes. Releases go through `bootui-release`.
 
 ## Handoff

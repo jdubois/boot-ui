@@ -27,22 +27,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import picocli.CommandLine;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Model.OptionSpec;
-import picocli.CommandLine.Model.PositionalParamSpec;
 
 final class CommandTree {
 
     private CommandTree() {}
 
-    static CommandSpec build(CliContext context) {
-        CommandSpec root = group(context, "bootui", "Ask a running Spring Boot or Quarkus application a question.");
-        root.usageMessage()
+    static CliEngine.Spec build(CliContext context) {
+        CliEngine.Spec root = group(context, "bootui", "Ask a running Spring Boot or Quarkus application a question.")
                 .description(
                         "Ask a running Spring Boot or Quarkus application a question.",
                         "",
@@ -59,23 +53,22 @@ final class CommandTree {
                         "Run 'bootui tools' to see what a specific application actually exposes.",
                         "CI aggregate exits: 0 pass, 1 not assessed/error, 3 policy violation.");
 
-        List<CommandSpec> toolGroups = new ArrayList<>();
+        List<CliEngine.Spec> toolGroups = new ArrayList<>();
         for (ToolManifest.Tool tool : context.manifest().tools()) {
             List<String> path = tool.path();
-            CommandSpec parent = root;
+            CliEngine.Spec parent = root;
             for (int i = 0; i < path.size() - 1; i++) {
                 parent = childGroup(context, parent, path.get(i), toolGroups);
             }
-            parent.addSubcommand(path.get(path.size() - 1), new CommandLine(toolCommand(context, tool)));
+            parent.addSubcommand(toolCommand(context, tool));
         }
 
-        for (CommandSpec group : toolGroups) {
-            group.usageMessage()
-                    .description(String.join(
-                            ", ",
-                            group.subcommands().keySet().stream()
-                                    .filter(name -> !name.startsWith("-"))
-                                    .toList()));
+        for (CliEngine.Spec group : toolGroups) {
+            group.description(String.join(
+                    ", ",
+                    group.subcommands().keySet().stream()
+                            .filter(name -> !name.startsWith("-"))
+                            .toList()));
             String prefix = String.join(" ", groupPath(group)) + " ";
             listCommands(
                     group,
@@ -85,9 +78,9 @@ final class CommandTree {
                     false);
         }
 
-        root.addSubcommand("tools", new CommandLine(toolsCommand(context)));
-        root.addSubcommand("mcp", new CommandLine(mcpCommand(context)));
-        root.addSubcommand("instances", new CommandLine(instancesCommand(context)));
+        root.addSubcommand(toolsCommand(context));
+        root.addSubcommand(mcpCommand(context));
+        root.addSubcommand(instancesCommand(context));
         InitCommand.add(context, root);
         CiCommands.add(context, root);
         DocsCommand.add(context, root);
@@ -96,135 +89,117 @@ final class CommandTree {
         return root;
     }
 
-    private static List<String> groupPath(CommandSpec group) {
+    private static List<String> groupPath(CliEngine.Spec group) {
         List<String> words = new ArrayList<>();
-        for (CommandSpec spec = group; spec.parent() != null; spec = spec.parent()) {
+        for (CliEngine.Spec spec = group; spec.parent() != null; spec = spec.parent()) {
             words.add(0, spec.name());
         }
         return words;
     }
 
-    private static void listCommands(CommandSpec spec, List<ToolManifest.Tool> tools, boolean root) {
-        Map<String, CommandLine.IHelpSectionRenderer> sections =
-                new LinkedHashMap<>(spec.usageMessage().sectionMap());
-        sections.put(CommandLine.Model.UsageMessageSpec.SECTION_KEY_COMMAND_LIST_HEADING, help -> "");
-        sections.put(
-                CommandLine.Model.UsageMessageSpec.SECTION_KEY_COMMAND_LIST,
-                help -> HelpListing.render(
-                        tools, root, help.commandSpec().usageMessage().width()));
-        spec.usageMessage().sectionMap(sections);
+    private static void listCommands(CliEngine.Spec spec, List<ToolManifest.Tool> tools, boolean root) {
+        spec.commandList(width -> HelpListing.render(tools, root, width));
     }
 
-    private static CommandSpec childGroup(
-            CliContext context, CommandSpec parent, String name, List<CommandSpec> groups) {
-        CommandLine existing = parent.subcommands().get(name);
+    private static CliEngine.Spec childGroup(
+            CliContext context, CliEngine.Spec parent, String name, List<CliEngine.Spec> groups) {
+        CliEngine.Spec existing = parent.subcommands().get(name);
         if (existing != null) {
-            return existing.getCommandSpec();
+            return existing;
         }
-        CommandSpec child = group(context, name, "");
-        parent.addSubcommand(name, new CommandLine(child));
+        CliEngine.Spec child = group(context, name, "");
+        parent.addSubcommand(child);
         groups.add(child);
         return child;
     }
 
-    private static CommandSpec group(CliContext context, String name, String description) {
-        UsageCommand usage = new UsageCommand();
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(usage).name(name);
-        usage.spec = spec;
-        spec.usageMessage().description(description);
+    private static CliEngine.Spec group(CliContext context, String name, String description) {
+        CliEngine.Spec spec = CliEngine.Spec.group(name).description(description);
         configure(context, spec);
         return spec;
     }
 
-    private static CommandSpec toolCommand(CliContext context, ToolManifest.Tool tool) {
+    private static CliEngine.Spec toolCommand(CliContext context, ToolManifest.Tool tool) {
         ToolCommand command = new ToolCommand(context, tool);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command)
-                .name(tool.path().get(tool.path().size() - 1));
-        spec.usageMessage()
+        CliEngine.Spec spec = CliEngine.Spec.command(tool.path().get(tool.path().size() - 1), command)
                 .description(HelpListing.literal(tool.helpDescription()))
                 .footer(
                         "",
                         HelpListing.literal("Example: " + tool.example()),
                         "MCP tool: " + tool.name() + stackNote(tool));
         if (tool.takesQuery()) {
-            spec.addOption(OptionSpec.builder("-q", "--query")
-                    .paramLabel("<text>")
-                    .type(String.class)
-                    .description(
-                            tool.queryHelp().isEmpty()
-                                    ? "Filter the results, matched case-insensitively by the application."
-                                    : HelpListing.literal("Filter the results: " + tool.queryHelp() + "."))
-                    .setter(setter((String value) -> command.query = value))
-                    .build());
+            spec.addOption(CliEngine.Option.string(
+                    List.of("-q", "--query"),
+                    "<text>",
+                    false,
+                    null,
+                    tool.queryHelp().isEmpty()
+                            ? "Filter the results, matched case-insensitively by the application."
+                            : HelpListing.literal("Filter the results: " + tool.queryHelp() + "."),
+                    value -> command.query = value));
         }
         if (tool.takesLimit()) {
-            spec.addOption(OptionSpec.builder("-n", "--limit")
-                    .paramLabel("<count>")
-                    .type(Integer.class)
-                    .description("Return at most this many results; the application caps it at its own maximum.")
-                    .setter(setter((Integer value) -> command.limit = value))
-                    .build());
+            spec.addOption(CliEngine.Option.integer(
+                    List.of("-n", "--limit"),
+                    "<count>",
+                    false,
+                    "Return at most this many results; the application caps it at its own maximum.",
+                    value -> command.limit = value));
         }
         if (tool.ignoresLimit()) {
-            spec.addOption(OptionSpec.builder("-n", "--limit")
-                    .paramLabel("<count>")
-                    .type(Integer.class)
-                    .hidden(true)
-                    .description("Ignored: this command lists every match.")
-                    .setter(setter((Integer value) -> {}))
-                    .build());
+            spec.addOption(CliEngine.Option.integer(
+                    List.of("-n", "--limit"),
+                    "<count>",
+                    true,
+                    "Ignored: this command lists every match.",
+                    value -> {}));
         }
         if (tool.takesId()) {
-            spec.addPositional(PositionalParamSpec.builder()
-                    .paramLabel("<id>")
-                    .index("0")
-                    .arity(tool.optionalId() ? "0..1" : "1")
-                    .required(!tool.optionalId())
-                    .type(String.class)
-                    .description(
-                            !tool.idHelp().isEmpty()
-                                    ? HelpListing.literal(tool.idHelp())
-                                    : tool.optionalId()
-                                            ? "Run id to compare with (default: previous)."
-                                            : "The identifier of the resource to read.")
-                    .setter(setter((String value) -> command.id = value))
-                    .build());
+            spec.positional(new CliEngine.Positional(
+                    "<id>",
+                    !tool.optionalId(),
+                    !tool.idHelp().isEmpty()
+                            ? HelpListing.literal(tool.idHelp())
+                            : tool.optionalId()
+                                    ? "Run id to compare with (default: previous)."
+                                    : "The identifier of the resource to read.",
+                    value -> command.id = value));
         }
         if (tool.takesScanId()) {
-            spec.addOption(OptionSpec.builder("--scan-id")
-                    .paramLabel("<scanId>")
-                    .type(String.class)
-                    .required(true)
-                    .description("The cached report's violationDetails.scanId; does not start a scan.")
-                    .setter(setter((String value) -> command.scanId = value))
-                    .build());
+            spec.addOption(CliEngine.Option.string(
+                    List.of("--scan-id"),
+                    "<scanId>",
+                    true,
+                    null,
+                    "The cached report's violationDetails.scanId; does not start a scan.",
+                    value -> command.scanId = value));
         }
         if (tool.takesOffset()) {
-            spec.addOption(OptionSpec.builder("--offset")
-                    .paramLabel("<offset>")
-                    .type(Integer.class)
-                    .description("Zero-based retained violation offset (default 0).")
-                    .setter(setter((Integer value) -> command.offset = value))
-                    .build());
+            spec.addOption(CliEngine.Option.integer(
+                    List.of("--offset"),
+                    "<offset>",
+                    false,
+                    "Zero-based retained violation offset (default 0).",
+                    value -> command.offset = value));
         }
         if (FailOnTools.supports(tool.name())) {
-            spec.addOption(OptionSpec.builder("--fail-on")
-                    .paramLabel(FailOnTools.supportsInsufficient(tool.name()) ? "<criterion>" : "<severity>")
-                    .type(FailOn.Criterion.class)
-                    .description(
-                            FailOnTools.supportsInsufficient(tool.name())
-                                    ? "Use insufficient to exit 3 when evidence is insufficient or partial; exits 1 when "
-                                            + "evidence cannot be evaluated. The tool response is not rewritten."
-                                            + ("get_runtime_insights".equals(tool.name())
-                                                    ? " When --query is omitted, the gate checks all observation kinds."
-                                                    : "")
-                                    : "Exit 3 when a retained finding is at or above this severity ("
-                                            + FailOn.accepted()
-                                            + "). Exits 1 when the scan cannot be evaluated, such as a report that was "
-                                            + "never scanned. The output is unchanged.")
-                    .converters(value -> criterion(tool.name(), value))
-                    .setter(setter((FailOn.Criterion value) -> command.failOn = value))
-                    .build());
+            spec.addOption(CliEngine.Option.typed(
+                    List.of("--fail-on"),
+                    FailOnTools.supportsInsufficient(tool.name()) ? "<criterion>" : "<severity>",
+                    false,
+                    null,
+                    FailOnTools.supportsInsufficient(tool.name())
+                            ? "Use insufficient to exit 3 when evidence is insufficient or partial; exits 1 when "
+                                    + "evidence cannot be evaluated. The tool response is not rewritten."
+                                    + ("get_runtime_insights".equals(tool.name())
+                                            ? " When --query is omitted, the gate checks all observation kinds."
+                                            : "")
+                            : "Exit 3 when a retained finding is at or above this severity ("
+                                    + FailOn.accepted()
+                                    + "). Exits 1 when the scan cannot be evaluated, such as a report that was "
+                                    + "never scanned. The output is unchanged.",
+                    value -> criterion(tool.name(), value),
+                    value -> command.failOn = value));
         }
         configure(context, spec);
         return spec;
@@ -234,7 +209,7 @@ final class CommandTree {
         try {
             return FailOn.parse(toolName, value);
         } catch (IllegalArgumentException invalid) {
-            throw new CommandLine.TypeConversionException(invalid.getMessage());
+            throw new CliEngine.ConversionException(invalid.getMessage());
         }
     }
 
@@ -247,19 +222,15 @@ final class CommandTree {
         return " (only on " + stacks + ")";
     }
 
-    private static CommandSpec toolsCommand(CliContext context) {
-        Callable<Integer> command = context::listTools;
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("tools");
-        spec.usageMessage()
+    private static CliEngine.Spec toolsCommand(CliContext context) {
+        CliEngine.Spec spec = CliEngine.Spec.command("tools", context::listTools)
                 .description("List the tools this application exposes, and whether its panels allow each one.");
         configure(context, spec);
         return spec;
     }
 
-    private static CommandSpec instancesCommand(CliContext context) {
-        Callable<Integer> command = context::listInstances;
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("instances");
-        spec.usageMessage()
+    private static CliEngine.Spec instancesCommand(CliContext context) {
+        CliEngine.Spec spec = CliEngine.Spec.command("instances", context::listInstances)
                 .description(
                         "List running local BootUI instances discovered in ~/.bootui/instances.",
                         "Stale leases whose process has exited or whose start timestamp does not match are pruned automatically.")
@@ -271,114 +242,100 @@ final class CommandTree {
         return spec;
     }
 
-    private static CommandSpec mcpCommand(CliContext context) {
-        CommandSpec spec = group(context, "mcp", "Inspect and toggle the application's MCP server.");
+    private static CliEngine.Spec mcpCommand(CliContext context) {
+        CliEngine.Spec spec = group(context, "mcp", "Inspect and toggle the application's MCP server.");
 
-        CommandSpec status =
+        CliEngine.Spec status =
                 leaf(context, "status", "Show the MCP server state and advertised tools.", context::mcpStatus);
-        CommandSpec enable = leaf(
+        CliEngine.Spec enable = leaf(
                 context,
                 "enable",
                 "Turn the MCP server on for this running application.",
                 () -> context.mcpToggle(true));
-        CommandSpec disable = leaf(
+        CliEngine.Spec disable = leaf(
                 context,
                 "disable",
                 "Turn the MCP server off for this running application.",
                 () -> context.mcpToggle(false));
 
-        spec.addSubcommand("status", new CommandLine(status));
-        spec.addSubcommand("enable", new CommandLine(enable));
-        spec.addSubcommand("disable", new CommandLine(disable));
+        spec.addSubcommand(status);
+        spec.addSubcommand(enable);
+        spec.addSubcommand(disable);
         return spec;
     }
 
-    private static CommandSpec leaf(CliContext context, String name, String description, Callable<Integer> action) {
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(action).name(name);
-        spec.usageMessage().description(description);
+    private static CliEngine.Spec leaf(CliContext context, String name, String description, Callable<Integer> action) {
+        CliEngine.Spec spec = CliEngine.Spec.command(name, action).description(description);
         configure(context, spec);
         return spec;
     }
 
-    static void configure(CliContext context, CommandSpec spec) {
+    static void configure(CliContext context, CliEngine.Spec spec) {
         GlobalOptions options = context.options();
-        spec.mixinStandardHelpOptions(true);
-        spec.exitCodeOnInvalidInput(ExitCodes.ERROR);
-        spec.exitCodeOnExecutionException(ExitCodes.ERROR);
-        spec.usageMessage().autoWidth(true);
+        spec.standardHelpOptions();
 
-        Map<String, OptionSpec> globals = new LinkedHashMap<>();
+        Map<String, CliEngine.Option> globals = new LinkedHashMap<>();
         globals.put(
                 "--url",
-                OptionSpec.builder("--url")
-                        .paramLabel("<url>")
-                        .type(String.class)
-                        .description("Base URL of the application. Default http://localhost:8080, or $BOOTUI_URL.")
-                        .setter(setter(options::setUrl))
-                        .build());
+                CliEngine.Option.string(
+                        "--url",
+                        "<url>",
+                        "Base URL of the application. Default http://localhost:8080, or $BOOTUI_URL.",
+                        options::setUrl));
         globals.put(
                 "--app",
-                OptionSpec.builder("--app")
-                        .paramLabel("<name>")
-                        .type(String.class)
-                        .description("Target a running local application by application name or instanceId prefix.")
-                        .setter(setter(options::setApp))
-                        .build());
+                CliEngine.Option.string(
+                        "--app",
+                        "<name>",
+                        "Target a running local application by application name or instanceId prefix.",
+                        options::setApp));
         globals.put(
                 "--api-path",
-                OptionSpec.builder("--api-path")
-                        .paramLabel("<path>")
-                        .type(String.class)
-                        .description("BootUI API path when bootui.api-path is customised. "
-                                + "Default /bootui/api, or $BOOTUI_API_PATH.")
-                        .setter(setter(options::setApiPath))
-                        .build());
+                CliEngine.Option.string(
+                        "--api-path",
+                        "<path>",
+                        "BootUI API path when bootui.api-path is customised. "
+                                + "Default /bootui/api, or $BOOTUI_API_PATH.",
+                        options::setApiPath));
         globals.put(
                 "--token",
-                OptionSpec.builder("--token")
-                        .paramLabel("<token>")
-                        .type(String.class)
-                        .description(
-                                "Sent as an Authorization header when bootui.authentication.token is set. Or $BOOTUI_TOKEN.")
-                        .setter(setter(options::setToken))
-                        .build());
+                CliEngine.Option.string(
+                        "--token",
+                        "<token>",
+                        "Sent as an Authorization header when bootui.authentication.token is set. Or $BOOTUI_TOKEN.",
+                        options::setToken));
         globals.put(
                 "--timeout",
-                OptionSpec.builder("--timeout")
-                        .paramLabel("<seconds>")
-                        .type(Integer.class)
-                        .description("How long to wait for an answer. Default 60.")
-                        .converters(CommandTree::positiveSeconds)
-                        .setter(setter(options::setTimeoutSeconds))
-                        .build());
+                CliEngine.Option.typed(
+                        List.of("--timeout"),
+                        "<seconds>",
+                        false,
+                        null,
+                        "How long to wait for an answer. Default 60.",
+                        CommandTree::positiveSeconds,
+                        options::setTimeoutSeconds));
         globals.put(
                 "--json",
-                OptionSpec.builder("--json")
-                        .type(boolean.class)
-                        .description(
-                                "docs".equals(spec.name()) || "init".equals(spec.name())
-                                        ? "Print structured JSON instead of raw Markdown or text. Never implied when piped."
-                                        : "update".equals(spec.name())
-                                                ? "Print structured update status. Implied when output is not a terminal."
-                                                : "Print the application's JSON verbatim. Implied when output is not a terminal.")
-                        .setter(booleanSetter(options::setJson))
-                        .build());
+                CliEngine.Option.flag(
+                        "--json",
+                        "docs".equals(spec.name()) || "init".equals(spec.name())
+                                ? "Print structured JSON instead of raw Markdown or text. Never implied when piped."
+                                : "update".equals(spec.name())
+                                        ? "Print structured update status. Implied when output is not a terminal."
+                                        : "Print the application's JSON verbatim. Implied when output is not a terminal.",
+                        options::setJson));
         globals.put(
                 "--no-color",
-                OptionSpec.builder("--no-color")
-                        .type(boolean.class)
-                        .description("Disable ANSI colour. Also honours $NO_COLOR.")
-                        .setter(booleanSetter(options::setNoColor))
-                        .build());
+                CliEngine.Option.flag(
+                        "--no-color", "Disable ANSI colour. Also honours $NO_COLOR.", options::setNoColor));
         globals.put(
                 "--verbose",
-                OptionSpec.builder("-v", "--verbose")
-                        .type(boolean.class)
-                        .description("Print the underlying failure when a request does not complete.")
-                        .setter(booleanSetter(options::setVerbose))
-                        .build());
+                CliEngine.Option.flag(
+                        List.of("-v", "--verbose"),
+                        "Print the underlying failure when a request does not complete.",
+                        options::setVerbose));
 
-        for (OptionSpec option : globals.values()) {
+        for (CliEngine.Option option : globals.values()) {
             if (("docs".equals(spec.name()) || "update".equals(spec.name()) || "instances".equals(spec.name()))
                     && List.of("--url", "--app", "--api-path", "--token", "--timeout")
                             .contains(option.longestName())) {
@@ -393,49 +350,12 @@ final class CommandTree {
         try {
             seconds = Integer.parseInt(value.trim());
         } catch (NumberFormatException notANumber) {
-            throw new CommandLine.TypeConversionException("'" + value + "' is not a number of seconds");
+            throw new CliEngine.ConversionException("'" + value + "' is not a number of seconds");
         }
         if (seconds <= 0) {
-            throw new CommandLine.TypeConversionException("must be a positive number of seconds, not " + seconds);
+            throw new CliEngine.ConversionException("must be a positive number of seconds, not " + seconds);
         }
         return seconds;
-    }
-
-    static <T> CommandLine.Model.ISetter setter(Consumer<T> consumer) {
-        return new CommandLine.Model.ISetter() {
-            @Override
-            @SuppressWarnings("unchecked")
-            public <V> V set(V value) {
-                if (value != null) {
-                    consumer.accept((T) value);
-                }
-                return null;
-            }
-        };
-    }
-
-    private static CommandLine.Model.ISetter booleanSetter(Consumer<Boolean> consumer) {
-        return new CommandLine.Model.ISetter() {
-            @Override
-            @SuppressWarnings("unchecked")
-            public <V> V set(V value) {
-                if (Boolean.TRUE.equals(value)) {
-                    consumer.accept(true);
-                }
-                return null;
-            }
-        };
-    }
-
-    private static final class UsageCommand implements Callable<Integer> {
-
-        private CommandSpec spec;
-
-        @Override
-        public Integer call() {
-            spec.commandLine().usage(spec.commandLine().getErr());
-            return ExitCodes.ERROR;
-        }
     }
 
     private static final class ToolCommand implements Callable<Integer> {
@@ -478,12 +398,11 @@ final class InitCommand implements Callable<Integer> {
         this.context = context;
     }
 
-    static void add(CliContext context, CommandSpec root) {
+    static void add(CliContext context, CliEngine.Spec root) {
         InitCommand command = new InitCommand(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("init");
+        CliEngine.Spec spec = CliEngine.Spec.command("init", command);
         CommandTree.configure(context, spec);
-        spec.usageMessage()
-                .description(
+        spec.description(
                         "Preview or idempotently write IDE/agent MCP configuration for BootUI.",
                         "Preserves existing MCP servers when merging into .vscode/mcp.json or ~/.cursor/mcp.json, "
                                 + "and never writes authentication tokens or headers to disk.")
@@ -492,32 +411,27 @@ final class InitCommand implements Callable<Integer> {
                         "          bootui init --cursor --url http://localhost:8081",
                         "          bootui init --claude --print",
                         "          bootui init --app order-service --vscode");
-        spec.addOption(OptionSpec.builder("--vscode")
-                .type(boolean.class)
-                .description("Write or preview .vscode/mcp.json (default when no client flag is given).")
-                .setter(CommandTree.setter((Boolean value) -> command.vscode = Boolean.TRUE.equals(value)))
-                .build());
-        spec.addOption(OptionSpec.builder("--cursor")
-                .type(boolean.class)
-                .description("Write or preview ~/.cursor/mcp.json.")
-                .setter(CommandTree.setter((Boolean value) -> command.cursor = Boolean.TRUE.equals(value)))
-                .build());
-        spec.addOption(OptionSpec.builder("--claude")
-                .type(boolean.class)
-                .description("Print the 'claude mcp add' command for Claude Code.")
-                .setter(CommandTree.setter((Boolean value) -> command.claude = Boolean.TRUE.equals(value)))
-                .build());
-        spec.addOption(OptionSpec.builder("--print")
-                .type(boolean.class)
-                .description("Print the configuration without writing any file.")
-                .setter(CommandTree.setter((Boolean value) -> command.print = Boolean.TRUE.equals(value)))
-                .build());
-        spec.addOption(OptionSpec.builder("--dry-run")
-                .type(boolean.class)
-                .description("Alias for --print: preview the configuration without writing any file.")
-                .setter(CommandTree.setter((Boolean value) -> command.dryRun = Boolean.TRUE.equals(value)))
-                .build());
-        root.addSubcommand("init", new CommandLine(spec));
+        spec.addOption(CliEngine.Option.flag(
+                "--vscode",
+                "Write or preview .vscode/mcp.json (default when no client flag is given).",
+                value -> command.vscode = Boolean.TRUE.equals(value)));
+        spec.addOption(CliEngine.Option.flag(
+                "--cursor",
+                "Write or preview ~/.cursor/mcp.json.",
+                value -> command.cursor = Boolean.TRUE.equals(value)));
+        spec.addOption(CliEngine.Option.flag(
+                "--claude",
+                "Print the 'claude mcp add' command for Claude Code.",
+                value -> command.claude = Boolean.TRUE.equals(value)));
+        spec.addOption(CliEngine.Option.flag(
+                "--print",
+                "Print the configuration without writing any file.",
+                value -> command.print = Boolean.TRUE.equals(value)));
+        spec.addOption(CliEngine.Option.flag(
+                "--dry-run",
+                "Alias for --print: preview the configuration without writing any file.",
+                value -> command.dryRun = Boolean.TRUE.equals(value)));
+        root.addSubcommand(spec);
     }
 
     @Override
