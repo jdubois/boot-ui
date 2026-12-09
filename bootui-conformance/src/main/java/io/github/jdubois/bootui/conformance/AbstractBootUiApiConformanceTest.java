@@ -3584,6 +3584,51 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void jvmTuningAdvisorServesMaskedEvidenceCandidatesAndRejectsInvalidParameters() {
+        assertThat(isPanelUsableInLiveManifest("jvm-tuning")).isTrue();
+        Response defaultResponse = probe().get(api("/jvm-tuning/advisor"));
+        assertThat(defaultResponse.status()).isEqualTo(200);
+        JsonNode defaultReport = defaultResponse.json();
+        assertThat(defaultReport.path("status").asText()).isIn("AVAILABLE", "UNAVAILABLE");
+        assertThat(defaultReport.path("targetJavaVersion").isNull()).isTrue();
+        assertThat(defaultReport.path("objective").isNull()).isTrue();
+        assertThat(defaultReport.path("memoryPlanning").isObject()).isTrue();
+        assertThat(defaultReport.path("workloadEvidence").isObject()).isTrue();
+        assertThat(defaultReport.path("candidates").isArray()).isTrue();
+        assertThat(defaultReport.path("runComparison").isObject()).isTrue();
+        assertThat(defaultReport.path("maskedJvmInputArguments").isArray()).isTrue();
+        assertThat(defaultResponse.body())
+                .as("advisor must mask secret JVM arguments under default exposure policy")
+                .doesNotContain(JVM_SECRET_ARGUMENT_VALUE);
+        List<String> maskedArgs = new java.util.ArrayList<>();
+        defaultReport.path("maskedJvmInputArguments").forEach(node -> maskedArgs.add(node.asText()));
+        String expectedSecretPrefix = "-D" + JVM_SECRET_ARGUMENT_KEY + "=";
+        if (maskedArgs.stream().anyMatch(arg -> arg.startsWith(expectedSecretPrefix))) {
+            assertThat(maskedArgs).contains(expectedSecretPrefix + "******");
+        }
+
+        Response targeted = probe().get(
+                        api(
+                                "/jvm-tuning/advisor?targetJavaVersion=25&targetJvmVendor=temurin&cpuCores=4&memoryBudgetMb=2048&objective=LATENCY&latencySloMs=25"));
+        assertThat(targeted.status()).isEqualTo(200);
+        JsonNode targetedJson = targeted.json();
+        assertThat(targetedJson.path("targetJavaVersion").asInt()).isEqualTo(25);
+        assertThat(targetedJson.path("targetJvmVendor").asText()).isEqualTo("temurin");
+        assertThat(targetedJson.path("objective").asText()).isEqualTo("LATENCY");
+
+        Response invalid = probe().get(api("/jvm-tuning/advisor?objective=BOGUS"));
+        assertThat(invalid.status()).isEqualTo(400);
+        assertThat(invalid.json().path("error").asText()).contains("objective");
+
+        for (String badQuery : List.of("cpuCores=abc", "memoryBudgetMb=1.5", "targetJavaVersion=99999999999")) {
+            String paramName = badQuery.substring(0, badQuery.indexOf('='));
+            Response badNumeric = probe().get(api("/jvm-tuning/advisor?" + badQuery));
+            assertThat(badNumeric.status()).as(badQuery).isEqualTo(400);
+            assertThat(badNumeric.json().path("error").asText()).contains(paramName);
+        }
+    }
+
+    @Test
     void jvmMetaspaceReservationMatchesBothOptionFormsAndExplainsTheHardCap() {
         Response response = probe().get(api("/jvm-tuning?totalMemoryMb=65536&threadCount=250&headRoomPercent=10"));
         assertThat(response.status()).isEqualTo(200);

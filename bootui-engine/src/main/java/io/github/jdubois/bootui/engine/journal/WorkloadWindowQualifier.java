@@ -23,7 +23,60 @@ public final class WorkloadWindowQualifier {
         UNKNOWN
     }
 
+    private static volatile BiFunction<String, Long, GcOrigin> defaultLiveOriginClassifier;
+
     private WorkloadWindowQualifier() {}
+
+    /**
+     * Registers the JVM-wide live diagnostic GC origin classifier so {@code engine.journal} listeners can classify
+     * diagnostic collections without importing {@code engine.memory}.
+     */
+    public static void registerDefaultLiveOriginClassifier(BiFunction<String, Long, GcOrigin> classifier) {
+        defaultLiveOriginClassifier = classifier;
+    }
+
+    /** Classifies {@code gc} using the registered default live classifier when present. */
+    public static GcOrigin classifyGc(GcPayload gc) {
+        return classifyGc(gc, defaultLiveOriginClassifier);
+    }
+
+    /**
+     * Whether {@code gc} reclaimed old-generation space or completed a full/major heap collection cycle whose
+     * {@code heapAfterBytes} reflects whole-heap post-GC occupancy rather than young-generation promotion.
+     */
+    public static boolean isMajorOrOldGenReclaimingGc(GcPayload gc) {
+        if (gc == null || gc.heapAfterBytes() < 0) {
+            return false;
+        }
+        String collector = gc.collector() == null ? "" : gc.collector().toLowerCase(Locale.ROOT);
+        String action = gc.action() == null ? "" : gc.action().toLowerCase(Locale.ROOT);
+        // Pause checkpoint beans (ZGC Pauses / Shenandoah Pauses) and minor/young evacuations never establish a
+        // whole-heap live set even if old-gen pool bytes shifted during humongous reclamation or concurrent relocation.
+        if (collector.contains("pauses")
+                || action.contains("minor")
+                || collector.contains("minor")
+                || collector.contains("young")
+                || collector.equals("ps scavenge")
+                || collector.equals("copy")) {
+            return false;
+        }
+        if (gc.reclaimedOldGeneration()) {
+            return true;
+        }
+        // Single-generation ZGC ("ZGC Cycles"), Generational ZGC ("ZGC Major Cycles"), and Shenandoah global/major
+        // cycles ("Shenandoah Cycles", "Shenandoah Global", "Shenandoah Old") report whole-heap reclamation on the
+        // cycle notification rather than pause checkpoints.
+        if (collector.equals("zgc cycles")
+                || collector.equals("zgc major cycles")
+                || collector.equals("shenandoah cycles")
+                || collector.contains("shenandoah global")
+                || collector.contains("shenandoah old")) {
+            return gc.heapBeforeBytes() < 0 || gc.heapAfterBytes() <= gc.heapBeforeBytes();
+        }
+        // Full/major stop-the-world collections (such as G1 Old Generation, PS MarkSweep, MarkSweepCompact) measure
+        // post-compaction live heap even on a saturated heap where oldGenAfterBytes did not decrease.
+        return action.contains("major") && gc.pause();
+    }
 
     /**
      * Earliest epoch millisecond strictly after {@code lossHorizonMillis} (since events at or before the horizon may
@@ -89,7 +142,25 @@ public final class WorkloadWindowQualifier {
             return GcOrigin.UNKNOWN;
         }
         GcOrigin origin = liveOriginClassifier.apply(gc.collector(), gc.gcId());
-        return origin == null ? GcOrigin.UNKNOWN : origin;
+        if (origin == GcOrigin.DIAGNOSTIC || origin == GcOrigin.ORGANIC) {
+            return origin;
+        }
+        // After a tracker reset or diagnostic-window ring truncation, only explicit/ambiguous causes (such as
+        // System.gc() or missing cause text) have uncertain provenance; organic ergonomic/allocation causes could not
+        // have been triggered by BootUI's diagnostic actions.
+        return couldBeExplicitOrDiagnosticCause(gc.cause()) ? GcOrigin.UNKNOWN : GcOrigin.ORGANIC;
+    }
+
+    private static boolean couldBeExplicitOrDiagnosticCause(String cause) {
+        if (cause == null || cause.isBlank()) {
+            return true;
+        }
+        String lower = cause.toLowerCase(Locale.ROOT);
+        return lower.contains("system.gc")
+                || lower.contains("explicit")
+                || lower.contains("jcmd")
+                || lower.contains("dcmd")
+                || isDiagnosticGcCause(cause);
     }
 
     /**

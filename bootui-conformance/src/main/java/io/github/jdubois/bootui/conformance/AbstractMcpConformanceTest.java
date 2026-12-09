@@ -136,6 +136,49 @@ public abstract class AbstractMcpConformanceTest {
         }
     }
 
+    @Test
+    void testJvmTuningAdvisorToolAcceptsQualifiersAndReportsInvalidQueryInBand() throws Exception {
+        assertThat(enableMcp()).isTrue();
+        try (var cleanup = new ConformanceCleanup(this::disableMcp)) {
+            Response legacyOk = probe().request(
+                            "POST",
+                            "/bootui/api/mcp",
+                            Map.of("Content-Type", "application/json"),
+                            McpCompactAnswerContract.call(
+                                    "get_jvm_tuning_advisor",
+                                    "{\"query\":\"jdk:25 vendor:temurin cores:4 memory:2048 objective:latency slo:25\"}"));
+            assertThat(legacyOk.status()).isEqualTo(200);
+            JsonNode legacyPayload = new ObjectMapper()
+                    .readTree(legacyOk.json()
+                            .path("result")
+                            .path("content")
+                            .get(0)
+                            .path("text")
+                            .asText());
+            assertThat(legacyPayload.path("targetJavaVersion").asInt()).isEqualTo(25);
+            assertThat(legacyPayload.path("targetJvmVendor").asText()).isEqualTo("temurin");
+            assertThat(legacyPayload.path("objective").asText()).isEqualTo("LATENCY");
+
+            Response modernOk = modernRequest(
+                    "tools/call", "1", "get_jvm_tuning_advisor", "\"arguments\":{\"query\":\"jdk:25 latency\"}");
+            assertThat(modernOk.status()).isEqualTo(200);
+            JsonNode okResult = modernOk.json().path("result");
+            assertThat(okResult.path("isError").asBoolean()).as(modernOk.body()).isFalse();
+            JsonNode payload = new ObjectMapper()
+                    .readTree(okResult.path("content").get(0).path("text").asText());
+            assertThat(payload.path("targetJavaVersion").asInt()).isEqualTo(25);
+            assertThat(payload.path("objective").asText()).isEqualTo("LATENCY");
+            assertThat(payload.path("candidates").isArray()).isTrue();
+
+            Response invalid = modernRequest(
+                    "tools/call", "2", "get_jvm_tuning_advisor", "\"arguments\":{\"query\":\"objective:bogus\"}");
+            assertThat(invalid.status()).isEqualTo(200);
+            JsonNode errResult = invalid.json().path("result");
+            assertThat(errResult.path("isError").asBoolean()).isTrue();
+            assertThat(errResult.path("content").get(0).path("text").asText()).contains("objective");
+        }
+    }
+
     private Response modernRequest(String method, String id, String name, String params) {
         Map<String, String> headers = new java.util.LinkedHashMap<>();
         headers.put("Content-Type", "application/json");

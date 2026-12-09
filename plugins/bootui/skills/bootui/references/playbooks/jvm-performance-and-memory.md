@@ -30,6 +30,7 @@ before any such call. Use already available JVM arguments for initial NMT config
 | `get_live_memory` | `bootui memory live --json` | Passive heap/non-heap/pool usage; no requested GC |
 | `get_metrics` | `bootui metrics --query jvm --limit 25 --json` | Bounded available meters; narrow further and record missing signals |
 | `get_jvm_tuning` | `bootui jvm tuning --json` | Current sizing facts and suggestions, not a measured bottleneck or configuration change |
+| `get_jvm_tuning_advisor` | `bootui jvm advisor --json` | Passive memory planning bounds, steady-state GC/workload evidence, target-JDK/vendor GC candidate hypotheses (`--query "jdk:25 vendor:temurin objective:latency"`), and comparability-gated run comparisons; no GC or thread dump requested |
 | `get_startup_check` | `bootui jvm startup --json` | Launch-level start-up signals (nested-JAR loader, AOT/CDS archive requested and mapped, agent attached) and suggested optimizations; derived values only |
 | `get_threads` | `bootui threads --limit 25 --json` | Platform-thread page; read totals/pagination and masking limits before interpreting absence |
 | `get_heap_dump_report` | `bootui memory heap report --json` | Passive dump status/metadata and cached analysis |

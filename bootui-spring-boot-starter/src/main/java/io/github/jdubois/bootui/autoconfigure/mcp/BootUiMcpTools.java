@@ -834,6 +834,10 @@ public class BootUiMcpTools {
                     McpToolDescriptions.spring("get_jvm_tuning"),
                     args -> MemoryAgentViews.jvmTuning(jvmTuningBean.get().jvmTuning(null, null, null, null, null))));
             registry.add(tool(
+                    "get_jvm_tuning_advisor",
+                    McpToolDescriptions.spring("get_jvm_tuning_advisor"),
+                    args -> jvmTuningBean.get().advisorForMcp(args.query())));
+            registry.add(tool(
                     "get_startup_check",
                     McpToolDescriptions.spring("get_startup_check"),
                     args -> jvmTuningBean.get().startupCheck()));

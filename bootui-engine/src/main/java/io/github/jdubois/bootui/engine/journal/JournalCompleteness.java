@@ -46,6 +46,10 @@ public final class JournalCompleteness {
         return snapshot.overflowed().getOrDefault(VERIFIED, 0L) == 1;
     }
 
+    public static boolean sourceRecorded(AggregatesSnapshot snapshot, JournalSource source) {
+        return snapshot.overflowed().getOrDefault(SOURCE + source.propertyName(), 0L) == 1;
+    }
+
     public static long clears(AggregatesSnapshot snapshot) {
         return snapshot.overflowed().getOrDefault(CLEARS, 0L);
     }

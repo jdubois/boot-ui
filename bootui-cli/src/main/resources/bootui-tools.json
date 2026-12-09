@@ -726,6 +726,22 @@
       "example": "bootui jms"
     },
     {
+      "name": "get_jvm_tuning_advisor",
+      "command": "jvm advisor",
+      "schema": "QUERY",
+      "panel": "jvm-tuning",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return passive, evidence-driven JVM memory planning notes, steady-state workload and organic GC observations, version- and vendor-gated garbage-collector candidate hypotheses, and comparability-gated previous-versus-current run comparisons without requesting GC, class histograms, thread dumps, or JFR recordings.",
+      "description": "Return passive, evidence-driven JVM memory planning notes, steady-state workload and organic GC observations, version- and vendor-gated garbage-collector candidate hypotheses, and comparability-gated previous-versus-current run comparisons without requesting GC, class histograms, thread dumps, or JFR recordings. Optional query qualifiers (jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, objective:<latency|throughput|footprint|balanced>, slo:<ms>) evaluate a target deployment; omitted qualifiers stay null rather than assumed. Candidate flags are hypotheses that require a JVM restart and controlled before/after run comparison; recommendedWinner is non-null only when comparable runs with at least 30 HTTP requests demonstrate a clear improvement without regressions. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui jvm advisor --query 'jdk:25 vendor:temurin cores:4 memory:2048 objective:latency slo:25'",
+      "queryHelp": "optional whitespace-separated key:value qualifiers: jdk:<version>, vendor:<temurin|redhat|corretto|zulu|liberica|microsoft|oracle|semeru|native-image>, cores:<count>, memory:<mib>, objective:<latency|throughput|footprint|balanced>, and slo:<ms>; omit query to evaluate observed defaults without inventing target constraints"
+    },
+    {
       "name": "get_startup_check",
       "command": "jvm startup",
       "schema": "NONE",

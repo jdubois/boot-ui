@@ -46,6 +46,8 @@ public final class RunHistory {
     private final ArrayDeque<byte[]> runs = new ArrayDeque<>();
     private volatile String baselineNote;
     private volatile String baselineRunId;
+    private volatile java.nio.file.Path configuredBaselinePath;
+    private volatile boolean configuredBaselineMissing;
 
     RunHistory(int maxRuns, int maxSummaryBytes, String unavailableReason) {
         this.maxRuns = maxRuns;
@@ -86,6 +88,7 @@ public final class RunHistory {
                 }
             }
             runs.addFirst(encoded);
+            configuredBaselineMissing = false;
             while (runs.size() > maxRuns) {
                 evictOne();
             }
@@ -124,12 +127,16 @@ public final class RunHistory {
      * {@link #loadBaseline(RunBaselineFile)} does for any application.
      */
     public void loadBaseline(RunBaselineFile baseline, String application) {
-        if (baseline == null) {
-            return;
-        }
         synchronized (runs) {
+            if (baseline == null) {
+                configuredBaselinePath = null;
+                configuredBaselineMissing = false;
+                return;
+            }
+            configuredBaselinePath = baseline.path();
             for (byte[] run : runs) {
                 if (RunSummaryCodec.header(run).comparableWith(application)) {
+                    configuredBaselineMissing = false;
                     return;
                 }
             }
@@ -138,13 +145,28 @@ public final class RunHistory {
                 record(read.summary());
                 baselineRunId = read.summary().header().runId();
                 baselineNote = "The previous run was read from the baseline file " + baseline.path() + ".";
+                configuredBaselineMissing = false;
             } else {
                 baselineNote = read.ignoredReason();
+                configuredBaselineMissing = read.ignoredReason() == null;
                 if (read.ignoredReason() != null) {
                     log.info(read.ignoredReason());
                 }
             }
         }
+    }
+
+    /** The configured baseline file path most recently passed to {@link #loadBaseline}, or {@code null}. */
+    public java.nio.file.Path configuredBaselinePath() {
+        return configuredBaselinePath;
+    }
+
+    /**
+     * Whether a baseline file was configured on startup, no in-memory run existed, and the baseline file was absent on
+     * disk (for example on the first run, or after an abrupt termination or container OOM kill before {@code onClose()}).
+     */
+    public boolean configuredBaselineMissing() {
+        return configuredBaselineMissing;
     }
 
     /**
@@ -223,6 +245,8 @@ public final class RunHistory {
             runs.clear();
             baselineNote = null;
             baselineRunId = null;
+            configuredBaselinePath = null;
+            configuredBaselineMissing = false;
         }
     }
 

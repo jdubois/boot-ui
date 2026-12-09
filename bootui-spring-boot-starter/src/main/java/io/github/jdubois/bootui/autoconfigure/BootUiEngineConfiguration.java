@@ -121,6 +121,7 @@ import io.github.jdubois.bootui.engine.kafka.KafkaActivityRecorder;
 import io.github.jdubois.bootui.engine.liquibase.LiquibaseService;
 import io.github.jdubois.bootui.engine.loggers.LoggersService;
 import io.github.jdubois.bootui.engine.mappings.MappingsService;
+import io.github.jdubois.bootui.engine.memory.JvmTuningAdvisorService;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.memory.MemoryOffloadService;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
@@ -1080,6 +1081,16 @@ public class BootUiEngineConfiguration {
         // and the exposure policy masking JVM input arguments is re-read the same way.
         return new MemoryReportProvider(
                 new SpringMemoryRuntimeConfig(environment, applicationContext.getClassLoader()), exposure);
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    JvmTuningAdvisorService bootUiJvmTuningAdvisorService(
+            ObjectProvider<RuntimeJournal> journal,
+            ObjectProvider<JournalAggregates> aggregates,
+            BootUiExposure exposure) {
+        return new JvmTuningAdvisorService(journal.getIfAvailable(), aggregates.getIfAvailable(), exposure);
     }
 
     /**

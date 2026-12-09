@@ -236,7 +236,7 @@ class RunSummaryTests {
                 RunSummary.of(new RunIdentity("sql-shapes", 2, 1000), aggregates.snapshot(), 2000),
                 RunHistory.MAX_SUMMARY_BYTES);
 
-        assertThat(encoded[4]).isEqualTo((byte) 15);
+        assertThat(encoded[4]).isEqualTo((byte) 16);
         assertThat(new String(encoded, StandardCharsets.UTF_8)).doesNotContain("zzsecretzz", "secondsecret");
         RunSummary decoded = RunSummaryCodec.decode(encoded);
         assertThat(decoded.aggregates().statements()).singleElement().satisfies(statement -> {
@@ -330,9 +330,9 @@ class RunSummaryTests {
                 RunSummary.of(new RunIdentity("old", 1, 1), new JournalAggregates().snapshot(), 2),
                 RunHistory.MAX_SUMMARY_BYTES);
         // The empty v8 layout matches the newer formats, without the header's application, up to their
-        // execution-capability flag, empty list, and the absent side effects.
+        // execution-capability flag, empty list, absent side effects, and absent JVM facts.
         byte[] withoutApplication = LegacyRunSummaries.asVersion(encoded, 8);
-        byte[] old = java.util.Arrays.copyOf(withoutApplication, withoutApplication.length - 3);
+        byte[] old = java.util.Arrays.copyOf(withoutApplication, withoutApplication.length - 4);
         RunSummary decoded = RunSummaryCodec.decode(old);
         assertThat(decoded.header().runId()).isEqualTo("old");
         assertThat(decoded.aggregates().executionsRecorded()).isFalse();

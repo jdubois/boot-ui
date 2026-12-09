@@ -26,8 +26,9 @@ public final class McpLowFootprint {
             "resume_rest_client_recording",
             "start_method_probe");
 
-    private static final Map<String, Set<String>> TOOL_COMPONENTS =
-            Map.of("get_database_connection_pool_sizing", Set.of("runtime-journal", "sql-trace"));
+    private static final Map<String, Set<String>> TOOL_COMPONENTS = Map.of(
+            "get_database_connection_pool_sizing", Set.of("runtime-journal", "sql-trace"),
+            "get_jvm_tuning_advisor", Set.of("runtime-journal", "resource-sampler", "gc-events"));
 
     private static final Map<String, Set<String>> PANEL_COMPONENTS = Map.ofEntries(
             Map.entry(BootUiPanels.ACTIVITY, Set.of("runtime-journal", "live-activity")),
@@ -77,8 +78,8 @@ public final class McpLowFootprint {
     public static Set<String> classifiedComponents() {
         Set<String> ids = new java.util.HashSet<>(
                 Set.of("idle-buffers", "RequestCorrelationRegistry", "SecurityEventCorrelationRegistry"));
-        PANEL_COMPONENTS.values().forEach(ids::addAll);
         TOOL_COMPONENTS.values().forEach(ids::addAll);
+        PANEL_COMPONENTS.values().forEach(ids::addAll);
         return Set.copyOf(ids);
     }
 

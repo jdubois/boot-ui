@@ -346,6 +346,33 @@ export const routes = [
     }
   },
   {
+    path: '/jvm-tuning',
+    name: 'jvm-tuning',
+    component: JvmTuning,
+    meta: {
+      group: groups.runtime,
+      icon: 'bi-sliders2-vertical',
+      title: 'JVM Tuning',
+      shortcut: 'jv',
+      keywords: [
+        'jvm args',
+        'flags',
+        'xmx',
+        'xms',
+        'sizing',
+        'kubernetes',
+        'container',
+        'virtual threads',
+        'ram percentage',
+        'java options',
+        'tuning',
+        'startup',
+        'aot',
+        'cds'
+      ]
+    }
+  },
+  {
     path: '/health',
     name: 'health',
     component: Health,
@@ -391,33 +418,6 @@ export const routes = [
       title: 'Live Memory',
       shortcut: 'lm',
       keywords: ['heap', 'non-heap', 'pools', 'usage', 'ram', 'memory usage']
-    }
-  },
-  {
-    path: '/jvm-tuning',
-    name: 'jvm-tuning',
-    component: JvmTuning,
-    meta: {
-      group: groups.runtime,
-      icon: 'bi-sliders2-vertical',
-      title: 'JVM Tuning',
-      shortcut: 'jv',
-      keywords: [
-        'jvm args',
-        'flags',
-        'xmx',
-        'xms',
-        'sizing',
-        'kubernetes',
-        'container',
-        'virtual threads',
-        'ram percentage',
-        'java options',
-        'tuning',
-        'startup',
-        'aot',
-        'cds'
-      ]
     }
   },
   {

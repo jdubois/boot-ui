@@ -30,6 +30,11 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     expect(defaultResult.status()).toBe(200)
     const defaultReport = await defaultResult.json()
 
+    const budgetTab = page.getByRole('tab', {name: /^Budget$/})
+    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    await budgetTab.click()
+
     // Quarkus has no application-wide virtual-threads switch (only per-endpoint
     // @RunOnVirtualThread), so QuarkusMemoryRuntimeConfig.virtualThreadsProperty() is always
     // null and the panel deliberately omits the "Virtual threads enabled/not enabled" advisory
@@ -38,12 +43,9 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     // than porting Spring's "Virtual threads enabled" text check.
     await expect(page.locator('.virtual-threads-status')).toHaveCount(0)
 
-    const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
-    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
-    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
-    const kubernetesCard = page.locator('.card', {hasText: 'Kubernetes calculator'}).first()
+    const jvmOptionsCard = page.locator('#bare-metal-options-card')
+    const kubernetesCard = page.locator('#kubernetes-calculator-card')
     const kubernetesYaml = kubernetesCard.locator('.options-box code')
-    await expect(jvmOptionsCard).toBeVisible()
     expect(typeof defaultReport.calculation.valid).toBe('boolean')
     if (defaultReport.calculation.valid) {
       expect(defaultReport.calculation.error).toBeNull()
@@ -59,20 +61,23 @@ test.describe('JVM Tuning view (Quarkus)', () => {
       expect(defaultReport.kubernetes.qosClass).toBe('Unavailable')
       expect(defaultReport.kubernetes.warnings).toContain(defaultReport.calculation.error)
       await expect(page.locator('.jvm-budget-card')).toContainText('Insufficient heap budget')
-      await expect(jvmOptionsCard.getByRole('button', {name: /Copy/})).toBeDisabled()
+      await bareMetalTab.click()
+      await expect(jvmOptionsCard.getByRole('button', {name: /^Copy$/})).toBeDisabled()
       await kubernetesTab.click()
       await expect(kubernetesYaml).toContainText('Adjust calculator inputs until a valid heap is available.')
-      await bareMetalTab.click()
+      await budgetTab.click()
     }
 
     await page.locator('#jvm-target-memory').fill('32768')
     await page.locator('#jvm-target-memory').blur()
 
+    await bareMetalTab.click()
+    await expect(jvmOptionsCard).toBeVisible()
     const optionsBlock = jvmOptionsCard.locator('.options-box code')
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     await expect(optionsBlock).not.toContainText('spring.threads.virtual.enabled=true')
 
-    const copyButton = jvmOptionsCard.getByRole('button', {name: /Copy/})
+    const copyButton = jvmOptionsCard.getByRole('button', {name: /^Copy$/})
     await copyButton.click()
     await expect(page.getByRole('button', {name: /Copied!/})).toBeVisible({timeout: 5_000})
 
@@ -103,19 +108,21 @@ test.describe('JVM Tuning view (Quarkus)', () => {
 
   test('Kubernetes toggles update the deployment snippet', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
-    await page.getByRole('tab', {name: /^Kubernetes$/}).click()
-
-    const kubernetesCard = page.locator('.card', {hasText: 'Kubernetes calculator'}).first()
-    const yamlBlock = kubernetesCard.locator('.options-box code')
-    const burstableToggle = kubernetesCard.locator('#kubernetesBurstableEnabled')
-    const actuatorToggle = kubernetesCard.locator('#kubernetesActuatorEnabled')
-
-    await expect(kubernetesCard).toBeVisible()
+    await page.getByRole('tab', {name: /^Budget$/}).click()
     // The default calculator total is capped at 2048 MiB, while the burstable request follows the JVM's
     // committed memory. After a long suite a JVM on a large-RAM machine can commit more than that cap,
     // so pin a limit comfortably above any e2e snapshot before asserting that burstable lowers the request.
     await page.locator('#jvm-target-memory').fill('32768')
     await page.locator('#jvm-target-memory').blur()
+
+    await page.getByRole('tab', {name: /^Kubernetes$/}).click()
+
+    const kubernetesCard = page.locator('#kubernetes-calculator-card')
+    const yamlBlock = kubernetesCard.locator('.options-box code')
+    const burstableToggle = kubernetesCard.locator('#kubernetesBurstableEnabled')
+    const actuatorToggle = kubernetesCard.locator('#kubernetesActuatorEnabled')
+
+    await expect(kubernetesCard).toBeVisible()
     await expect(yamlBlock).toContainText('memory: "32768Mi"')
     const equalRequestYaml = await yamlBlock.innerText()
     const equalRequest = equalRequestYaml.match(/requests:\s+memory: "([^"]+)"/)?.[1]
@@ -148,11 +155,13 @@ test.describe('JVM Tuning view (Quarkus)', () => {
 
   test('editing total memory updates the recommended -Xmx', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
+    const budgetTab = page.getByRole('tab', {name: /^Budget$/})
+    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    await budgetTab.click()
 
     const calculatorCard = page.locator('.jvm-budget-card')
-    const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
-    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
-    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
+    const jvmOptionsCard = page.locator('#bare-metal-options-card')
     await expect(calculatorCard).toBeVisible()
 
     const totalInput = calculatorCard.locator('input[type="number"]').first()
@@ -160,9 +169,10 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     await expect(totalInput).not.toHaveValue('')
 
     const optionsBlock = jvmOptionsCard.locator('.options-box code')
-    const kubernetesYaml = page.locator('.card', {hasText: 'Kubernetes calculator'}).locator('.options-box code')
+    const kubernetesYaml = page.locator('#kubernetes-calculator-card .options-box code')
     await totalInput.fill('32768')
     await totalInput.blur()
+    await bareMetalTab.click()
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     const before = await optionsBlock.innerText()
     const beforeMatch = before.match(/-Xmx([1-9]\d*)m/)
@@ -171,8 +181,8 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     expect(beforeXmx).toBeGreaterThan(0)
     await kubernetesTab.click()
     await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
-    await bareMetalTab.click()
 
+    await budgetTab.click()
     await totalInput.fill('65536')
     await totalInput.blur()
     await kubernetesTab.click()
@@ -184,7 +194,10 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     expect(parseInt(afterMatch[1], 10)).toBeGreaterThan(beforeXmx)
   })
 
-  test('shows the start-up check tab on Quarkus with Spring-only signals marked Unknown', async ({openView, page}) => {
+  test('shows the start-up check card inside Launch on Quarkus with Spring-only signals marked Unknown', async ({
+    openView,
+    page
+  }) => {
     const startupResponse = page.waitForResponse(
       (response) =>
         response.request().method() === 'GET' &&
@@ -196,7 +209,7 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     const report = await startupResult.json()
     expect(report.applicable).toBe(true)
 
-    await page.getByRole('tab', {name: /^Start-up check/}).click()
+    await page.getByRole('tab', {name: /^Launch/}).click()
     const card = page.locator('.startup-check')
     await expect(card.getByRole('heading', {name: 'Start-up check'})).toBeVisible()
     await expect(card.locator('dt', {hasText: 'Time to ready'}).locator('+ dd')).toHaveText('Unknown')

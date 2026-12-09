@@ -41,10 +41,12 @@ public final class ResourceTrack {
     private int next;
     private int size;
     private long sweeps;
+    private long measuredProcessCpuSweeps;
     private long processCpuNanos;
     private long requestCpuNanos;
     private long internalCpuNanos;
     private boolean internalCpuKnown = true;
+    private long peakHeapUsedBytes = -1L;
     private long[] familyCpuNanos = new long[0];
 
     /** The index of {@code family}, registering it while there is room, else the index of {@link #OTHER_FAMILY}. */
@@ -66,7 +68,11 @@ public final class ResourceTrack {
         size = Math.min(size + 1, CAPACITY);
         sweeps++;
         if (point.processCpuNanos() >= 0) {
+            measuredProcessCpuSweeps++;
             processCpuNanos += point.processCpuNanos();
+        }
+        if (point.heapUsedBytes() >= 0) {
+            peakHeapUsedBytes = Math.max(peakHeapUsedBytes, point.heapUsedBytes());
         }
         if (point.processCpuNanos() < 0 || point.internalCpuNanos() < 0) {
             internalCpuKnown = false;
@@ -107,7 +113,14 @@ public final class ResourceTrack {
                 byFamily.put(families.get(i), familyCpuNanos[i]);
             }
         }
-        return new Totals(sweeps, processCpuNanos, requestCpuNanos, internalCpuKnown ? internalCpuNanos : -1, byFamily);
+        return new Totals(
+                sweeps,
+                measuredProcessCpuSweeps,
+                processCpuNanos,
+                requestCpuNanos,
+                internalCpuKnown ? internalCpuNanos : -1,
+                peakHeapUsedBytes,
+                byFamily);
     }
 
     /** Drops every point and total, for <b>Clear recording</b>; the family names are kept. */
@@ -116,10 +129,12 @@ public final class ResourceTrack {
         next = 0;
         size = 0;
         sweeps = 0;
+        measuredProcessCpuSweeps = 0;
         processCpuNanos = 0;
         requestCpuNanos = 0;
         internalCpuNanos = 0;
         internalCpuKnown = true;
+        peakHeapUsedBytes = -1L;
         familyCpuNanos = new long[0];
     }
 
@@ -190,10 +205,28 @@ public final class ResourceTrack {
      */
     public record Totals(
             long sweeps,
+            long measuredProcessCpuSweeps,
             long processCpuNanos,
             long requestCpuNanos,
             long internalCpuNanos,
+            long peakHeapUsedBytes,
             Map<String, Long> familyCpuNanos) {
+
+        public Totals(
+                long sweeps,
+                long processCpuNanos,
+                long requestCpuNanos,
+                long internalCpuNanos,
+                Map<String, Long> familyCpuNanos) {
+            this(
+                    sweeps,
+                    processCpuNanos > 0 ? sweeps : 0,
+                    processCpuNanos,
+                    requestCpuNanos,
+                    internalCpuNanos,
+                    -1L,
+                    familyCpuNanos);
+        }
 
         public Totals {
             familyCpuNanos = Collections.unmodifiableMap(new LinkedHashMap<>(familyCpuNanos));

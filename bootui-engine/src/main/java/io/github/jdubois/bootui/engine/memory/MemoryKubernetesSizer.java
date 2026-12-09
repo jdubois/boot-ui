@@ -225,7 +225,9 @@ final class MemoryKubernetesSizer {
             warnings.add(healthProbeManifest.deploymentWarning());
         }
         warnings.add(
-                "JAVA_TOOL_OPTIONS uses MaxRAMPercentage, MinRAMPercentage, and InitialRAMPercentage against JVM-visible RAM, not the memory request. The percentages assume the selected memory limit: recalculate and replace the snippet whenever that limit changes. Verify container support; existing -Xmx, -Xms, or RAM-sizing overrides can change the result.");
+                "Kubernetes requests.memory drives scheduler placement and Pod QoS (Guaranteed QoS requires equal, non-zero CPU and memory requests and limits on every container), whereas limits.memory is the kernel cgroup OOM-kill enforcement boundary; a local runtime snapshot does not represent production peak demand.");
+        warnings.add(
+                "JAVA_TOOL_OPTIONS uses MaxRAMPercentage, MinRAMPercentage, and InitialRAMPercentage against JVM-visible RAM, not the memory request. The percentages assume the selected memory limit: recalculate and replace the snippet whenever that limit changes. Setting InitialRAMPercentage equal to MaxRAMPercentage sizes InitialHeapSize without setting MinHeapSize (-Xms), whereas fixed host -Xms equal to -Xmx commits the full heap and prevents ZGC heap uncommit; verify container support and existing -Xmx, -Xms, or RAM-sizing overrides.");
         warnings.add(
                 "Image launchers such as Paketo Java buildpacks' memory calculator and Red Hat UBI OpenJDK run-java.sh can add heap flags. Review the final merged JVM command and environment; using Spring Boot or Quarkus alone does not imply either launcher.");
         warnings.add(

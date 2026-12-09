@@ -39,7 +39,8 @@ import java.util.function.ToLongFunction;
  * buckets. When the summary exceeds the bound, the least-used entries of each aggregate and the least-observed edges are
  * left out, halving how many are kept until it fits, and the header counts what was left out, and how many edges.</p>
  *
- * <p>Version 15 adds qualified pending-owner completeness to side effects; older summaries have unknown absence,
+ * <p>Version 16 adds derived, secret-free JVM launch and run-end facts ({@link RunJvmFacts}); earlier summaries read
+ * with {@code null} rather than invented runtime facts. Version 15 adds qualified pending-owner completeness to side effects; older summaries have unknown absence,
  * never verified empty pending ownership. Version 14 keeps explicit aggregate-completeness metadata in a reserved limit-map namespace: admission drops,
  * recorded sources, and clear boundaries. Earlier versions have unknown completeness, never verified zero loss.
  * Version 13 adds the run's application to its header, so runs of different applications sharing a JVM are never
@@ -54,18 +55,29 @@ final class RunSummaryCodec {
 
     private static final int MAGIC = 0x42555253;
 
-    private static final int VERSION = 15;
+    static final int VERSION = 16;
 
     /** The most bytes a summary's side effects take, so they never crowd out the aggregates. */
     static final int SIDE_EFFECTS_MAX_BYTES = 48 * 1024;
 
     private RunSummaryCodec() {}
 
+    /** Returns the codec version byte of {@code bytes}, or {@code -1} when {@code bytes} has no run-summary magic. */
+    static int codecVersion(byte[] bytes) {
+        if (bytes == null || bytes.length < 5) {
+            return -1;
+        }
+        int magic =
+                ((bytes[0] & 0xFF) << 24) | ((bytes[1] & 0xFF) << 16) | ((bytes[2] & 0xFF) << 8) | (bytes[3] & 0xFF);
+        return magic == MAGIC ? (bytes[4] & 0xFF) : -1;
+    }
+
     /** Encodes {@code summary} within {@code maxBytes}, leaving out its least-used entries if it must. */
     static byte[] encode(RunSummary summary, int maxBytes) {
         AggregatesSnapshot full = summary.aggregates();
         RunSideEffects sideEffects = fitSideEffects(summary.sideEffects(), SIDE_EFFECTS_MAX_BYTES);
-        byte[] bytes = encode(summary.header(), full, 0, 0, sideEffects);
+        RunJvmFacts jvmFacts = summary.jvmFacts();
+        byte[] bytes = encode(summary.header(), full, 0, 0, sideEffects, jvmFacts);
         int limit = largestDimension(full);
         AggregatesSnapshot kept = full;
         while (bytes.length > maxBytes && limit > 0) {
@@ -76,7 +88,8 @@ final class RunSummaryCodec {
                     kept,
                     entries(full) - entries(kept),
                     full.edges().size() - kept.edges().size(),
-                    sideEffects);
+                    sideEffects,
+                    jvmFacts);
         }
         if (bytes.length > maxBytes && sideEffects != null) {
             int fixed = encode(
@@ -84,7 +97,8 @@ final class RunSummaryCodec {
                             kept,
                             entries(full) - entries(kept),
                             full.edges().size() - kept.edges().size(),
-                            null)
+                            null,
+                            jvmFacts)
                     .length;
             sideEffects = fitSideEffects(sideEffects, Math.max(0, maxBytes - fixed));
             bytes = encode(
@@ -92,7 +106,8 @@ final class RunSummaryCodec {
                     kept,
                     entries(full) - entries(kept),
                     full.edges().size() - kept.edges().size(),
-                    sideEffects);
+                    sideEffects,
+                    jvmFacts);
         }
         if (bytes.length > maxBytes) {
             throw new IllegalArgumentException("A run summary needs at least " + bytes.length + " bytes");
@@ -152,6 +167,7 @@ final class RunSummaryCodec {
                 ? in.list(() -> new ExecutionStats(In.SOURCES.get(in.string()), in.route()))
                 : List.of();
         RunSideEffects sideEffects = in.version >= 12 ? in.sideEffects() : null;
+        RunJvmFacts jvmFacts = in.version >= 16 ? in.jvmFacts() : null;
         RunSummary summary = new RunSummary(
                 header,
                 new AggregatesSnapshot(
@@ -165,7 +181,8 @@ final class RunSummaryCodec {
                         overflowed,
                         executions,
                         executionsRecorded),
-                sideEffects);
+                sideEffects,
+                jvmFacts);
         if (strict) {
             in.finish();
         }
@@ -204,7 +221,8 @@ final class RunSummaryCodec {
             AggregatesSnapshot aggregates,
             int omitted,
             int omittedEdges,
-            RunSideEffects sideEffects) {
+            RunSideEffects sideEffects,
+            RunJvmFacts jvmFacts) {
         Out body = new Out();
         RunStats run = aggregates.run();
         body.sourceMap(run.events());
@@ -269,6 +287,7 @@ final class RunSummaryCodec {
             writeRoute(body, execution.stats());
         }
         body.sideEffects(sideEffects);
+        body.jvmFacts(jvmFacts);
 
         Out out = new Out();
         out.fixedInt(MAGIC);
@@ -727,6 +746,49 @@ final class RunSummaryCodec {
             }
         }
 
+        void sentinelLong(long value) {
+            if (value < 0) {
+                number(0);
+            } else {
+                number(1);
+                number(value);
+            }
+        }
+
+        void jvmFacts(RunJvmFacts jvmFacts) {
+            if (jvmFacts == null) {
+                number(0);
+                return;
+            }
+            number(1);
+            string(jvmFacts.collector());
+            number(jvmFacts.generational() ? 1 : 0);
+            sentinelLong(jvmFacts.maxHeapBytes());
+            sentinelLong(jvmFacts.initialHeapBytes());
+            number(Math.max(0, jvmFacts.availableProcessors()));
+            sentinelLong(jvmFacts.containerMemoryLimitBytes());
+            sentinelLong(jvmFacts.containerCpuQuotaMillicores());
+            number(Math.max(0, jvmFacts.javaFeatureVersion()));
+            string(jvmFacts.jvmVendor());
+            string(jvmFacts.vmName());
+            number(jvmFacts.stwGcPauseCount());
+            number(jvmFacts.stwGcPauseTotalNanos());
+            sentinelLong(jvmFacts.stwGcPauseMaxNanos());
+            number(jvmFacts.concurrentGcCycleCount());
+            number(jvmFacts.concurrentGcCycleTotalNanos());
+            number(jvmFacts.diagnosticGcCount());
+            number(jvmFacts.unknownOriginGcCount());
+            sentinelLong(jvmFacts.peakPostGcHeapBytes());
+            sentinelLong(jvmFacts.peakHeapUsedBytes());
+            sentinelLong(jvmFacts.processCpuNanos());
+            sentinelLong(jvmFacts.httpFirstEpochMillis());
+            sentinelLong(jvmFacts.httpLastEpochMillis());
+            number(jvmFacts.tuningFlags().size());
+            for (String flag : jvmFacts.tuningFlags()) {
+                string(flag);
+            }
+        }
+
         void histogram(LatencyHistogram histogram) {
             number(histogram.count());
             number(histogram.totalMicros());
@@ -1025,6 +1087,97 @@ final class RunSummaryCodec {
                 }
             }
             return new RunSideEffects(unavailable, routesHidden, sensors, keys, pending, unknown);
+        }
+
+        long sentinelLong() {
+            long flag = number();
+            if (flag == 0) {
+                return -1L;
+            }
+            if (flag != 1) {
+                throw new IllegalArgumentException("Invalid sentinel flag in run summary: " + flag);
+            }
+            long value = number();
+            if (value < 0) {
+                throw new IllegalArgumentException("Negative non-sentinel value in run summary");
+            }
+            return value;
+        }
+
+        RunJvmFacts jvmFacts() {
+            long present = number();
+            if (present == 0) {
+                return null;
+            }
+            if (present != 1) {
+                throw new IllegalArgumentException("Invalid JVM facts presence flag in run summary: " + present);
+            }
+            String collector = string();
+            long generationalFlag = number();
+            if (generationalFlag != 0 && generationalFlag != 1) {
+                throw new IllegalArgumentException("Invalid generational flag in run summary: " + generationalFlag);
+            }
+            long maxHeapBytes = sentinelLong();
+            long initialHeapBytes = sentinelLong();
+            long processors = number();
+            if (processors < 0 || processors > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("Invalid processor count in run summary: " + processors);
+            }
+            long containerMemoryLimitBytes = sentinelLong();
+            long containerCpuQuotaMillicores = sentinelLong();
+            long javaFeature = number();
+            if (javaFeature < 0 || javaFeature > 10_000) {
+                throw new IllegalArgumentException("Invalid Java feature version in run summary: " + javaFeature);
+            }
+            String jvmVendor = string();
+            String vmName = string();
+            long stwGcPauseCount = number();
+            long stwGcPauseTotalNanos = number();
+            long stwGcPauseMaxNanos = sentinelLong();
+            long concurrentGcCycleCount = number();
+            long concurrentGcCycleTotalNanos = number();
+            long diagnosticGcCount = number();
+            long unknownOriginGcCount = number();
+            long peakPostGcHeapBytes = sentinelLong();
+            long peakHeapUsedBytes = sentinelLong();
+            long processCpuNanos = sentinelLong();
+            long httpFirstEpochMillis = sentinelLong();
+            long httpLastEpochMillis = sentinelLong();
+            long flagCount = number();
+            if (flagCount < 0 || flagCount > RunJvmFacts.MAX_TUNING_FLAGS || flagCount > (bytes.length - position)) {
+                throw new IllegalArgumentException("Invalid tuning flag count in run summary: " + flagCount);
+            }
+            List<String> tuningFlags = new ArrayList<>((int) flagCount);
+            for (int i = 0; i < flagCount; i++) {
+                String flag = string();
+                if (flag != null) {
+                    tuningFlags.add(flag);
+                }
+            }
+            return new RunJvmFacts(
+                    collector,
+                    generationalFlag == 1,
+                    maxHeapBytes,
+                    initialHeapBytes,
+                    (int) processors,
+                    containerMemoryLimitBytes,
+                    containerCpuQuotaMillicores,
+                    (int) javaFeature,
+                    jvmVendor,
+                    vmName,
+                    stwGcPauseCount,
+                    stwGcPauseTotalNanos,
+                    stwGcPauseMaxNanos,
+                    concurrentGcCycleCount,
+                    concurrentGcCycleTotalNanos,
+                    diagnosticGcCount,
+                    unknownOriginGcCount,
+                    peakPostGcHeapBytes,
+                    peakHeapUsedBytes,
+                    processCpuNanos,
+                    httpFirstEpochMillis,
+                    httpLastEpochMillis,
+                    tuningFlags);
         }
 
         LatencyHistogram histogram() {
