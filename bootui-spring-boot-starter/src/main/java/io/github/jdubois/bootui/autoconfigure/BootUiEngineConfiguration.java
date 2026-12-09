@@ -66,6 +66,7 @@ import io.github.jdubois.bootui.engine.beans.BeansService;
 import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
 import io.github.jdubois.bootui.engine.cache.CacheService;
 import io.github.jdubois.bootui.engine.cli.CliService;
+import io.github.jdubois.bootui.engine.codepaths.CodePathsBaselineStore;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.codepaths.JournalRequestOutcomes;
 import io.github.jdubois.bootui.engine.config.ConfigService;
@@ -646,6 +647,8 @@ public class BootUiEngineConfiguration {
                 // (docs/PLAN-v2.md §8).
                 evidence);
         JournalAggregates journalAggregates = aggregates.getIfAvailable();
+        service.setBaselineStore(
+                CodePathsBaselineStore.shared(), journalAggregates == null ? null : journalAggregates.application());
         service.setRequestOutcomes(JournalRequestOutcomes.of(
                 journal.getIfAvailable(), journalAggregates == null ? null : journalAggregates.declaredRoutes()));
         // Beans at runtime reads the Beans panel's beans and their declared dependencies (M5-4c).

@@ -533,6 +533,18 @@ public class BootUiMcpTools {
                     McpToolDescriptions.spring("get_code_paths"),
                     args -> codePathsBean.get().agentReport(args.query(), args.limit())));
             registry.add(tool(
+                    "compare_code_paths",
+                    McpToolDescriptions.spring("compare_code_paths"),
+                    args -> codePathsBean.get().agentCompareReport(args.query(), args.limit())));
+            registry.add(tool(
+                    "pin_code_paths_baseline",
+                    McpToolDescriptions.spring("pin_code_paths_baseline"),
+                    args -> codePathsBean.get().agentPinBaseline()));
+            registry.add(tool(
+                    "clear_code_paths_baseline",
+                    McpToolDescriptions.spring("clear_code_paths_baseline"),
+                    args -> codePathsBean.get().agentClearBaseline()));
+            registry.add(tool(
                     "start_method_probe",
                     McpToolDescriptions.spring("start_method_probe"),
                     args -> codePathsBean.get().agentStartProbe(args.id())));
@@ -574,6 +586,26 @@ public class BootUiMcpTools {
                             runtimeInsightsBean.get().comparison(RuntimeInsightsAgentView.runId(args.id())),
                             args.id(),
                             advertised)));
+            registry.add(tool(
+                    "get_resource_profile",
+                    McpToolDescriptions.spring("get_resource_profile"),
+                    args -> runtimeInsightsBean.get().agentResourceProfile(args.query())));
+            registry.add(tool(
+                    "start_resource_profile",
+                    McpToolDescriptions.spring("start_resource_profile"),
+                    args -> runtimeInsightsBean.get().startResourceProfile()));
+            registry.add(tool(
+                    "stop_resource_profile",
+                    McpToolDescriptions.spring("stop_resource_profile"),
+                    args -> runtimeInsightsBean.get().stopResourceProfile()));
+            registry.add(tool(
+                    "pin_resource_profile_baseline",
+                    McpToolDescriptions.spring("pin_resource_profile_baseline"),
+                    args -> runtimeInsightsBean.get().agentPinResourceProfileBaseline()));
+            registry.add(tool(
+                    "clear_resource_profile_baseline",
+                    McpToolDescriptions.spring("clear_resource_profile_baseline"),
+                    args -> runtimeInsightsBean.get().agentClearResourceProfileBaseline()));
         }
         if (exceptionsBean != null) {
             registry.add(tool(

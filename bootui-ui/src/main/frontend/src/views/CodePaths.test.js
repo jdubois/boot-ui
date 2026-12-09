@@ -518,6 +518,133 @@ describe('Code Paths panel', () => {
     expect(wrapper.get('.code-paths-tree').text()).toContain('SlowPricingService.quote')
   })
 
+  it('pins and clears a baseline, renders route diff badges and deltas, and honors read-only mode', async () => {
+    document.cookie = 'XSRF-TOKEN=code-paths-test; path=/'
+    const pinnedSummary = {
+      ...summary,
+      baseline: {
+        source: 'PINNED',
+        capturedAt: 1_700_000_000_000,
+        generation: 4,
+        routes: 2,
+        settledTrees: 12,
+        postPinWindowActive: true,
+        postPinWarmRequests: 4
+      },
+      routes: [
+        {
+          ...summary.routes[0],
+          p50Millis: 122.4,
+          diff: {
+            status: 'SLOWER',
+            baselineWarmRequests: 5,
+            baselineP50Millis: 52.4,
+            deltaP50Millis: 70,
+            deltaP50Percent: 133.6,
+            baselineMeanMillis: 53,
+            deltaMeanMillis: 70,
+            deltaMeanPercent: 132.1,
+            baselineP95Millis: 58.1,
+            deltaP95Millis: 72
+          }
+        },
+        {
+          ...summary.routes[1],
+          warmRequests: 0,
+          p50Millis: 0,
+          diff: {
+            status: 'NOT_EXERCISED',
+            baselineWarmRequests: 3,
+            baselineP50Millis: 1.2,
+            deltaP50Millis: null,
+            deltaP50Percent: null,
+            baselineMeanMillis: 1.3,
+            deltaMeanMillis: null,
+            deltaMeanPercent: null,
+            baselineP95Millis: 1.6,
+            deltaP95Millis: null
+          }
+        }
+      ]
+    }
+    const diffQuoteTree = {
+      ...quoteTree,
+      baseline: pinnedSummary.baseline,
+      routeDiff: pinnedSummary.routes[0].diff,
+      nodes: quoteTree.nodes.map((entry) =>
+        entry.method === QUOTE
+          ? {
+              ...entry,
+              totalMillis: 120.1,
+              selfMillis: 120.1,
+              ownMillis: 120.1,
+              diff: {
+                status: 'SLOWER',
+                baselineCallsPerRequest: 1,
+                deltaCallsPerRequest: 0,
+                baselineTotalMillis: 50.1,
+                deltaTotalMillis: 70,
+                deltaTotalPercent: 139.7,
+                baselineOwnMillis: 50.1,
+                deltaOwnMillis: 70,
+                deltaOwnPercent: 139.7,
+                baselineSelfMillis: 50.1,
+                deltaSelfMillis: 70,
+                deltaSelfPercent: 139.7
+              }
+            }
+          : {...entry, ownMillis: entry.selfMillis}
+      )
+    }
+
+    try {
+      const fetch = vi.fn((url, init) => {
+        const path = decodeURIComponent(String(url))
+        const method = init?.method ?? 'GET'
+        if (path.includes('api/code-paths/baseline') && method === 'POST') {
+          return Promise.resolve(jsonResponse(pinnedSummary))
+        }
+        if (path.includes('api/code-paths/baseline') && method === 'DELETE') {
+          return Promise.resolve(jsonResponse(summary))
+        }
+        if (path.includes('api/code-paths/route') && path.includes('compare=true')) {
+          return Promise.resolve(jsonResponse(diffQuoteTree))
+        }
+        if (path.includes('api/code-paths/route')) {
+          return Promise.resolve(jsonResponse(quoteTree))
+        }
+        if (path.includes('compare=true')) {
+          return Promise.resolve(jsonResponse(pinnedSummary))
+        }
+        return Promise.resolve(jsonResponse(summary))
+      })
+      vi.stubGlobal('fetch', fetch)
+      wrapper = mount(CodePaths, {global: {stubs: {RouterLink: RouterLinkStub}}})
+      await flushPromises()
+      await openRoute('GET /api/quote')
+
+      await wrapper.get('.code-paths-pin-baseline').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="code-paths-baseline-bar"]').text()).toContain('Pinned baseline')
+      expect(wrapper.get('[data-testid="code-paths-baseline-bar"]').text()).toContain('comparing 4 warm requests')
+      expect(routeRows()[0].text()).toContain('Slower')
+      expect(routeRows()[0].text()).toContain('52.4 → 122 ms')
+      expect(routeRows()[0].text()).toContain('+70.0 ms (+133.6%)')
+      expect(routeRows()[1].text()).toContain('Not exercised')
+      expect(wrapper.get('.code-paths-tree').text()).toContain('50.1 → 120')
+
+      await wrapper.get('.code-paths-clear-baseline').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="code-paths-baseline-bar"]').exists()).toBe(false)
+
+      await wrapper.setProps({panel: {available: true, enabled: true, readOnly: true}})
+      expect(wrapper.get('.code-paths-pin-baseline').attributes('disabled')).toBeDefined()
+    } finally {
+      document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/'
+    }
+  })
+
   it('shows a method’s detail and Probe this method under its row, and follows a route', async () => {
     ;({wrapper} = mountPanel({
       'api/code-paths/probes': {available: true, probes: [], limitations: [], maxActive: 5, shapesAvailable: true},

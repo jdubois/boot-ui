@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.engine.architecture.ArchitecturePlatform;
 import io.github.jdubois.bootui.engine.architecture.ArchitectureScanner;
 import io.github.jdubois.bootui.engine.beans.BeansService;
 import io.github.jdubois.bootui.engine.cache.CacheService;
+import io.github.jdubois.bootui.engine.codepaths.CodePathsBaselineStore;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.codepaths.JournalRequestOutcomes;
 import io.github.jdubois.bootui.engine.config.ConfigService;
@@ -386,6 +387,8 @@ public class BootUiEngineProducer {
         CodePathsService service = new CodePathsService(
                 AgentBridgeAccess.locate(), current::claim, javaAgent::codePathsUnavailableReason, evidence);
         JournalAggregates journalAggregates = aggregates.isResolvable() ? aggregates.get() : null;
+        service.setBaselineStore(
+                CodePathsBaselineStore.shared(), journalAggregates == null ? null : journalAggregates.application());
         service.setRequestOutcomes(JournalRequestOutcomes.of(
                 journal.isResolvable() ? journal.get() : null,
                 journalAggregates == null ? null : journalAggregates.declaredRoutes()));

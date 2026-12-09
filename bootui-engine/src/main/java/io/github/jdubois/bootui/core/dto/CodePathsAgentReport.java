@@ -16,6 +16,7 @@ import java.util.List;
  * @param hottestNodes when exactly one route is listed, its method nodes with the most self time, at most {@code limit}
  * @param excludedMethods the methods adaptively excluded in this run
  * @param limitations what the trees cannot see
+ * @param baseline the retained Baseline vs. Current snapshot metadata when present, or {@code null}
  */
 public record CodePathsAgentReport(
         boolean available,
@@ -26,7 +27,8 @@ public record CodePathsAgentReport(
         int omitted,
         List<CodePathsNodeDto> hottestNodes,
         List<String> excludedMethods,
-        List<String> limitations) {
+        List<String> limitations,
+        CodePathsBaselineDto baseline) {
 
     /** The routes an agent gets when it asks for no limit. */
     public static final int DEFAULT_LIMIT = 10;
@@ -36,5 +38,28 @@ public record CodePathsAgentReport(
         hottestNodes = DtoCollections.immutableCopy(hottestNodes);
         excludedMethods = DtoCollections.immutableCopy(excludedMethods);
         limitations = DtoCollections.immutableCopy(limitations);
+    }
+
+    public CodePathsAgentReport(
+            boolean available,
+            String unavailableReason,
+            String query,
+            int matched,
+            List<CodePathsRouteDto> routes,
+            int omitted,
+            List<CodePathsNodeDto> hottestNodes,
+            List<String> excludedMethods,
+            List<String> limitations) {
+        this(
+                available,
+                unavailableReason,
+                query,
+                matched,
+                routes,
+                omitted,
+                hottestNodes,
+                excludedMethods,
+                limitations,
+                null);
     }
 }

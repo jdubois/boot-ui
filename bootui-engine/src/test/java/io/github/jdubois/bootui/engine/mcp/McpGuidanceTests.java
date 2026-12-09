@@ -193,8 +193,11 @@ class McpGuidanceTests {
                 .satisfies(prompt -> assertThat(prompt.text())
                         .contains("For a slow route whose time is in its handler, call get_code_paths")
                         .contains("it needs the BootUI agent")
+                        .contains("compare_code_paths", "get_resource_profile", "start_resource_profile")
                         .as("the default list leaves rows out, so the prompt says how to reach them (M4-19)")
                         .contains("the query all or the route"));
+        assertThat(McpGuidance.instructions(framework))
+                .contains("pin_code_paths_baseline", "compare_code_paths", "get_resource_profile");
     }
 
     @ParameterizedTest

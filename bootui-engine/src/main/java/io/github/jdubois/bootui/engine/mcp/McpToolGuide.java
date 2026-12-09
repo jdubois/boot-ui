@@ -64,6 +64,8 @@ public final class McpToolGuide {
             Map.entry("cancel_thread_observation", args("id", "<id>")),
             Map.entry("get_code_inventory", args("query", "changed")),
             Map.entry("get_code_paths", args("query", "GET /orders")),
+            Map.entry("compare_code_paths", args("query", "GET /orders")),
+            Map.entry("get_resource_profile", args("query", "GET /orders")),
             Map.entry("get_side_effects", args("query", "processes", "limit", 20)),
             Map.entry("get_request_profile", args("id", "<id>")),
             Map.entry("get_runtime_insight", args("id", "<id>")),
@@ -178,6 +180,14 @@ public final class McpToolGuide {
                     "changed (the default), never-executed, not-tracked, executed, dependencies, or a package,"
                             + " class, or method name"),
             Map.entry("get_code_paths", "empty (the slowest routes), or a route or method name"),
+            Map.entry(
+                    "compare_code_paths",
+                    "empty (changed routes first), slower, faster, new, not-exercised, unchanged, or a route or"
+                            + " method name"),
+            Map.entry(
+                    "get_resource_profile",
+                    "empty (top sampled and most-changed routes), grew, shrank, new, gone, unchanged, or part of a"
+                            + " route or hot frame"),
             Map.entry(
                     "get_side_effects",
                     "a sensor id such as processes, network, files, environment, blocking, thread-activity,"

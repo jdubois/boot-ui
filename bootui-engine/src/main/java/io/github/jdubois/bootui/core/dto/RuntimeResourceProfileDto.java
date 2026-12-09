@@ -26,6 +26,11 @@ import java.util.List;
  * @param routes those requests by route, most CPU samples first, at most {@value #MAX_ROUTES}
  * @param routesOmitted the routes beyond them
  * @param limitations what the session cannot see
+ * @param baselinePinned whether a completed JFR session is explicitly pinned as baseline
+ * @param baselineStartedAt when the retained baseline recording started, in epoch milliseconds, or {@code null}
+ * @param baselineFinishedAt when the retained baseline recording finished, in epoch milliseconds, or {@code null}
+ * @param comparison Baseline vs. Current comparison when a completed recording and a distinct baseline exist, or
+ *     {@code null}
  */
 public record RuntimeResourceProfileDto(
         String state,
@@ -44,7 +49,11 @@ public record RuntimeResourceProfileDto(
         long pinnedDurationMicros,
         List<RuntimeResourceProfileRouteDto> routes,
         int routesOmitted,
-        List<String> limitations) {
+        List<String> limitations,
+        boolean baselinePinned,
+        Long baselineStartedAt,
+        Long baselineFinishedAt,
+        RuntimeResourceProfileComparisonDto comparison) {
 
     /** The routes listed at most. */
     public static final int MAX_ROUTES = 20;
@@ -52,5 +61,47 @@ public record RuntimeResourceProfileDto(
     public RuntimeResourceProfileDto {
         routes = DtoCollections.immutableCopy(routes);
         limitations = DtoCollections.immutableCopy(limitations);
+    }
+
+    public RuntimeResourceProfileDto(
+            String state,
+            String reason,
+            String sampler,
+            Long startedAt,
+            Long endsAt,
+            Long finishedAt,
+            long maxDurationSeconds,
+            long cpuSamples,
+            long outsideSamples,
+            long requests,
+            boolean virtualThreadPinningSupported,
+            long pinnedEvents,
+            long outsidePinnedEvents,
+            long pinnedDurationMicros,
+            List<RuntimeResourceProfileRouteDto> routes,
+            int routesOmitted,
+            List<String> limitations) {
+        this(
+                state,
+                reason,
+                sampler,
+                startedAt,
+                endsAt,
+                finishedAt,
+                maxDurationSeconds,
+                cpuSamples,
+                outsideSamples,
+                requests,
+                virtualThreadPinningSupported,
+                pinnedEvents,
+                outsidePinnedEvents,
+                pinnedDurationMicros,
+                routes,
+                routesOmitted,
+                limitations,
+                false,
+                null,
+                null,
+                null);
     }
 }

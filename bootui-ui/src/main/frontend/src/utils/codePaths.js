@@ -49,3 +49,65 @@ export function hotPath(nodes) {
   }
   return path
 }
+
+const DIFF_BADGES = {
+  SLOWER: {status: 'SLOWER', label: 'Slower', icon: 'bi-arrow-up-right', tone: 'slower'},
+  FASTER: {status: 'FASTER', label: 'Faster', icon: 'bi-arrow-down-right', tone: 'faster'},
+  NEW: {status: 'NEW', label: 'New', icon: 'bi-plus-lg', tone: 'new'},
+  REMOVED: {status: 'REMOVED', label: 'Removed', icon: 'bi-dash-lg', tone: 'removed'},
+  NOT_EXERCISED: {status: 'NOT_EXERCISED', label: 'Not exercised', icon: 'bi-hourglass', tone: 'removed'}
+}
+
+/** Accessible badge metadata (text + icon + tone) for a route or node diff status, or null when unchanged. */
+export function diffBadge(status) {
+  return DIFF_BADGES[status] ?? null
+}
+
+/** Formats a signed millisecond delta with explicit + or − sign. */
+export function formatSignedMillis(delta, formatFn) {
+  if (delta == null || !Number.isFinite(delta)) return null
+  if (delta === 0) return '0 ms'
+  const sign = delta > 0 ? '+' : '−'
+  return `${sign}${formatFn(Math.abs(delta))} ms`
+}
+
+/** Formats a signed percentage delta, such as "+140.2%" or "−75%". */
+export function formatSignedPercent(percent) {
+  if (percent == null || !Number.isFinite(percent)) return null
+  if (percent === 0) return '0%'
+  const abs = Math.abs(percent)
+  const formatted = Number.isInteger(abs) ? String(abs) : abs.toFixed(1)
+  return `${percent > 0 ? '+' : '−'}${formatted}%`
+}
+
+/** Formats a signed calls-per-request delta, or null when zero/absent. */
+export function formatSignedCalls(delta, formatNumberFn) {
+  if (delta == null || !Number.isFinite(delta) || delta === 0) return null
+  return `${delta > 0 ? '+' : '−'}${formatNumberFn(Math.abs(delta))}`
+}
+
+/**
+ * Node ids belonging to changed paths (nodes whose status is SLOWER, FASTER, NEW, or REMOVED, or whose calls per
+ * request changed, together with their caller chain up to the request root so tree hierarchy stays intact).
+ */
+export function changedPathNodeIds(nodes) {
+  const byId = new Map((nodes ?? []).map((node) => [node.id, node]))
+  const kept = new Set()
+  for (const node of nodes ?? []) {
+    if (node.kind === 'REQUEST') {
+      kept.add(node.id)
+      continue
+    }
+    const status = node.diff?.status
+    const callsDelta = node.diff?.deltaCallsPerRequest ?? 0
+    const statusChanged = Boolean(status && status !== 'UNCHANGED' && status !== 'NOT_EXERCISED')
+    const callsChanged = Number.isFinite(callsDelta) && Math.abs(callsDelta) > 0
+    if (!statusChanged && !callsChanged) continue
+    let cursor = node
+    while (cursor && !kept.has(cursor.id)) {
+      kept.add(cursor.id)
+      cursor = cursor.parent == null ? null : byId.get(cursor.parent)
+    }
+  }
+  return kept
+}

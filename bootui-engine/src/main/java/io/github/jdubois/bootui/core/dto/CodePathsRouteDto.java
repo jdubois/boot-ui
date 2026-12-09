@@ -18,6 +18,7 @@ import java.util.List;
  *     asynchronous result, or BootUI could not tell where its work ran; the tree times the assembly, not the work, and the route is kept out of {@code route-time-breakdown}'s handler split
  * @param nodes the tree's nodes
  * @param topMethods its methods with the most self time, at most five
+ * @param diff Baseline vs. Current comparison when requested and a baseline exists, or {@code null}
  */
 public record CodePathsRouteDto(
         String route,
@@ -29,9 +30,35 @@ public record CodePathsRouteDto(
         double asyncMillis,
         boolean assemblyOnly,
         int nodes,
-        List<CodePathsMethodTimeDto> topMethods) {
+        List<CodePathsMethodTimeDto> topMethods,
+        CodePathsRouteDiffDto diff) {
 
     public CodePathsRouteDto {
         topMethods = DtoCollections.immutableCopy(topMethods);
+    }
+
+    public CodePathsRouteDto(
+            String route,
+            long warmRequests,
+            Double firstRequestMillis,
+            double p50Millis,
+            double p95Millis,
+            double meanMillis,
+            double asyncMillis,
+            boolean assemblyOnly,
+            int nodes,
+            List<CodePathsMethodTimeDto> topMethods) {
+        this(
+                route,
+                warmRequests,
+                firstRequestMillis,
+                p50Millis,
+                p95Millis,
+                meanMillis,
+                asyncMillis,
+                assemblyOnly,
+                nodes,
+                topMethods,
+                null);
     }
 }

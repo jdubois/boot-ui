@@ -14,7 +14,13 @@ public class QuoteService {
 
     /** A quote for {@code sku}, in cents. */
     public Quote quote(String sku) {
-        return new Quote(sku, pricing.quote(sku));
+        int cents = pricing.quote(sku);
+        if (sku != null && sku.startsWith("audit-")) {
+            cents += pricing.audit(sku);
+        } else if (sku != null && sku.startsWith("discount-")) {
+            cents = Math.max(1, cents - pricing.applyDiscount(sku));
+        }
+        return new Quote(sku, cents);
     }
 
     /** A price quote. */

@@ -199,6 +199,8 @@ bootui --url http://127.0.0.1:8080 overview
 bootui agent status --json                      # optional BootUI Java agent attachment/claim state
 bootui code inventory --json                    # with the agent: did the methods changed since the last restart run?
 bootui code paths --json                        # with the agent: which methods each route spends its time in
+bootui code compare --json                      # Unreleased (not in the latest release): route/method deltas vs baseline
+bootui resource-profile status --json           # Unreleased (not in the latest release): JFR route samples & baseline diff
 bootui side-effects --json                      # with the agent: processes, hosts, files, env reads per route or work
 bootui hibernate statistics --json              # Hibernate ORM counters, when statistics are enabled
 bootui websockets --json                        # WebSocket endpoints, sessions, and frame metadata
@@ -391,9 +393,13 @@ approval. The override applies now and to later claims until the JVM exits; it i
 evidence exists and may make a sensor's run comparison not comparable. Verify with `get_agent_status` /
 `bootui agent status`, and turn the sensor off after the investigation if it is no longer needed. Both actions are
 refused unless the agent is attached and armed with runtime-switch support, or if the Java Agent panel is disabled or
-read-only; report the refusal rather than working around policy. Other controls remain browser-only: HTTP Probe (it sends
-requests the user composes), Profile resources and its JDK Flight Recorder results in Runtime Insights, enabling Hibernate
-statistics, the WebSockets capture switch, changing a logger level, and panel controls without a documented MCP tool.
+read-only; report the refusal rather than working around policy. **Unreleased** (not in the latest release): Code Paths
+baseline actions (`pin_code_paths_baseline` / `clear_code_paths_baseline`) and Runtime Insights' bounded JFR
+`Profile resources` controls (`start_resource_profile`, `stop_resource_profile`, `pin_resource_profile_baseline`,
+`clear_resource_profile_baseline`, paired with passive `get_resource_profile`) are also MCP/CLI actions requiring user
+approval and writable panel policy. Other controls remain browser-only: HTTP Probe (it sends requests the user
+composes), enabling Hibernate statistics, the WebSockets capture switch, changing a logger level, and panel controls
+without a documented MCP tool.
 
 ### Analyze what a run did
 

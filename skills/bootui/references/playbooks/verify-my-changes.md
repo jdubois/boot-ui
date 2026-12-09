@@ -22,8 +22,11 @@ If the change already happened without a baseline, report that limitation; do no
 | `get_runtime_impact` | `bootui insights impact <name> --json` | Routes through a bean/class/repository/table or an agent-observed method |
 | `get_agent_status` | `bootui agent status --json` | Whether code-execution and side-effect evidence is available |
 | `get_code_inventory` | `bootui code inventory --json` | Changed/added methods and whether this run executed them |
+| `pin_code_paths_baseline` | `bootui code baseline pin --json` | **Action** (**Unreleased**, not in the latest release): pin warm Code Paths trees before editing or replaying |
+| `compare_code_paths` | `bootui code compare --json` | **Unreleased** (not in the latest release): route and per-method own-time/call-count deltas against `PINNED` or `PREVIOUS_RUN` baseline |
 | `get_runtime_insights` | `bootui insights list --query repeated-selects --json` | Repeated SQL omitted from the default list |
 | `get_runtime_run_comparison` | `bootui insights compare previous --json` | Retained before/after evidence and comparability |
+| `get_resource_profile` | `bootui resource-profile status --json` | **Unreleased** (not in the latest release): retained JFR route CPU/allocation/pinning and hot-frame baseline comparison; starts nothing |
 | `get_side_effects` | `bootui side-effects --json` | Current coverage and attributed process/host/file/variable metadata |
 
 1. Before editing, query impact for the affected name. Resolve `AMBIGUOUS` candidates explicitly. Impact describes
@@ -53,6 +56,12 @@ If the change already happened without a baseline, report that limitation; do no
    statement fingerprints/counts. Explain or fix additional work within the authorized scope.
 7. Inspect side-effect changes marked `ADDED` only for sensors whose comparison status is `COMPARED`. A disabled,
    failed, or changed sensor cannot establish that a host/file/process/variable access disappeared.
+8. For performance-sensitive changes (**Unreleased**, not in the latest release), pin a warm baseline before editing
+   with `pin_code_paths_baseline` (when the Java agent is attached, so multiple reloads do not overwrite `PREVIOUS_RUN`),
+   then read `compare_code_paths` (`--query "<route>"` for single-route `hottestNodes` own-time and call-count deltas)
+   after replaying the workload. Treat `NOT_EXERCISED` as unverified, never as faster or removed. When JFR baselines
+   were captured under the originating playbook, read `get_resource_profile` to verify CPU sample share, allocated
+   bytes, virtual-thread pinning, and hot-frame changes (`GREW`, `SHRANK`, `NEW`, `GONE`).
 
 ## Fix and verify
 

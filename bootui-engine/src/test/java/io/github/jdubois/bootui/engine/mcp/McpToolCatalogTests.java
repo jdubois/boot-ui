@@ -15,10 +15,10 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(121);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(121);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(120);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(106);
+        assertThat(McpToolCatalog.entries()).hasSize(129);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(129);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(128);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(114);
     }
 
     @Test
@@ -111,13 +111,63 @@ class McpToolCatalogTests {
     @Test
     void codePathsIsAReadOnTheExistingQueryLimitSchemaOnEveryStackWithACompactDefault() {
         McpToolCatalog.Entry codePaths = McpToolCatalog.byName("get_code_paths").orElseThrow();
+        McpToolCatalog.Entry compare =
+                McpToolCatalog.byName("compare_code_paths").orElseThrow();
+        McpToolCatalog.Entry pin =
+                McpToolCatalog.byName("pin_code_paths_baseline").orElseThrow();
+        McpToolCatalog.Entry clear =
+                McpToolCatalog.byName("clear_code_paths_baseline").orElseThrow();
 
-        // The published CLI binds options by schema name, so the tool reuses the existing QUERY_LIMIT schema.
+        // The published CLI binds options by schema name, so the tools reuse existing schemas.
         assertThat(codePaths.schema()).isEqualTo(McpToolSchema.QUERY_LIMIT);
         assertThat(codePaths.action()).isFalse();
         assertThat(codePaths.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
         assertThat(codePaths.stacks()).containsExactlyInAnyOrder(Stack.values());
         assertThat(McpToolCatalog.defaultLimit("get_code_paths")).isEqualTo(10);
+
+        assertThat(compare.schema()).isEqualTo(McpToolSchema.QUERY_LIMIT);
+        assertThat(compare.action()).isFalse();
+        assertThat(compare.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
+        assertThat(compare.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(McpToolCatalog.defaultLimit("compare_code_paths")).isEqualTo(10);
+        assertThat(CliCommandPaths.command("compare_code_paths", Map.of())).isEqualTo("bootui code compare");
+
+        assertThat(pin.schema()).isEqualTo(McpToolSchema.NONE);
+        assertThat(pin.action()).isTrue();
+        assertThat(pin.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
+        assertThat(pin.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(CliCommandPaths.command("pin_code_paths_baseline", Map.of())).isEqualTo("bootui code baseline pin");
+
+        assertThat(clear.schema()).isEqualTo(McpToolSchema.NONE);
+        assertThat(clear.action()).isTrue();
+        assertThat(clear.panelId()).isEqualTo(BootUiPanels.CODE_PATHS);
+        assertThat(clear.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(CliCommandPaths.command("clear_code_paths_baseline", Map.of()))
+                .isEqualTo("bootui code baseline clear");
+    }
+
+    @Test
+    void resourceProfileReadAndBoundedControlsShareRuntimeInsightsOnEveryStack() {
+        McpToolCatalog.Entry status =
+                McpToolCatalog.byName("get_resource_profile").orElseThrow();
+        assertThat(status.schema()).isEqualTo(McpToolSchema.QUERY);
+        assertThat(status.action()).isFalse();
+        assertThat(status.panelId()).isEqualTo(BootUiPanels.RUNTIME_INSIGHTS);
+        assertThat(status.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(CliCommandPaths.command("get_resource_profile", Map.of()))
+                .isEqualTo("bootui resource-profile status");
+
+        for (String action : List.of(
+                "start_resource_profile",
+                "stop_resource_profile",
+                "pin_resource_profile_baseline",
+                "clear_resource_profile_baseline")) {
+            McpToolCatalog.Entry entry = McpToolCatalog.byName(action).orElseThrow();
+            assertThat(entry.schema()).as(action).isEqualTo(McpToolSchema.NONE);
+            assertThat(entry.action()).as(action).isTrue();
+            assertThat(entry.panelId()).as(action).isEqualTo(BootUiPanels.RUNTIME_INSIGHTS);
+            assertThat(entry.stacks()).as(action).containsExactlyInAnyOrder(Stack.values());
+        }
     }
 
     @Test

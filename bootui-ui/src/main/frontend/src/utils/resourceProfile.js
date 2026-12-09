@@ -2,7 +2,7 @@
  * Helpers for Runtime Insights' Profile resources session (docs/PLAN-v2.md §5.11): an opt-in JFR recording whose CPU,
  * allocation, and virtual-thread pinning events are joined to the requests that ran during it.
  */
-import {formatDuration, formatNumber} from './format.js'
+import {formatBytes, formatDuration, formatNumber} from './format.js'
 
 /** Whether a response is a resource profile rather than an error body. */
 export function isResourceProfile(value) {
@@ -86,4 +86,45 @@ export function frameLabel(frame) {
   const method = value.lastIndexOf('.', value.includes(':') ? value.lastIndexOf(':') : value.length)
   const type = method > 0 ? value.lastIndexOf('.', method - 1) : -1
   return type >= 0 ? value.substring(type + 1) : value
+}
+
+const JFR_DIFF_BADGES = {
+  GREW: {status: 'GREW', label: 'Grew', shortLabel: 'grew', icon: 'bi-arrow-up-right', tone: 'grew'},
+  SHRANK: {status: 'SHRANK', label: 'Shrank', shortLabel: 'shrank', icon: 'bi-arrow-down-right', tone: 'shrank'},
+  NEW: {status: 'NEW', label: 'New', shortLabel: 'new', icon: 'bi-plus-lg', tone: 'new'},
+  GONE: {status: 'GONE', label: 'Gone', shortLabel: 'gone', icon: 'bi-dash-lg', tone: 'gone'}
+}
+
+/** Accessible badge metadata for a JFR route or hot-frame change, or null when unchanged. */
+export function jfrDiffBadge(status) {
+  return JFR_DIFF_BADGES[status] ?? null
+}
+
+/** Formats a signed integer count delta, such as "+36" or "−12". */
+export function formatSignedCount(delta) {
+  if (delta == null || !Number.isFinite(delta)) return '0'
+  if (delta === 0) return '0'
+  return `${delta > 0 ? '+' : '−'}${formatNumber(Math.abs(delta))}`
+}
+
+/** Formats a signed percentage-point delta, such as "+24.5 pts" or "−10 pts". */
+export function formatSignedPoints(delta) {
+  if (delta == null || !Number.isFinite(delta)) return '0 pts'
+  if (delta === 0) return '0 pts'
+  const abs = Math.abs(delta)
+  const text = Number.isInteger(abs) ? String(abs) : abs.toFixed(1)
+  return `${delta > 0 ? '+' : '−'}${text} pts`
+}
+
+/** Formats a signed byte-count delta, such as "+512.0 KB" or "−1.2 MB". */
+export function formatSignedBytes(delta) {
+  if (delta == null || !Number.isFinite(delta)) return '0 B'
+  if (delta === 0) return '0 B'
+  return `${delta > 0 ? '+' : '−'}${formatBytes(Math.abs(delta))}`
+}
+
+/** Formats a signed microsecond duration delta, such as "+12.0 ms" or "−450.0 µs". */
+export function formatSignedMicros(deltaMicros) {
+  if (deltaMicros == null || !Number.isFinite(deltaMicros) || deltaMicros === 0) return '0 ms'
+  return `${deltaMicros > 0 ? '+' : '−'}${formatDuration(Math.abs(deltaMicros) * 1000)}`
 }

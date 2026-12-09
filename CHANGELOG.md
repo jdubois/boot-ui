@@ -9,6 +9,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
+  CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
+  ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
+  [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
+
 - **Persistent background Pentesting runs, live per-route probing animations, and How Probes Work tab.** Active
   Pentesting runs (`Run all checks`, persona matrix, and route probes) now continue uninterrupted when navigating across
   BootUI panels and reconnect automatically on return or reload via live `PentestStatusDto` route telemetry (`running`,

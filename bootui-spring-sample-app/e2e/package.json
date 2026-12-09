@@ -22,7 +22,7 @@
     "test:proxy": "node ../../.github/scripts/test_vite_proxy.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "prettier": "3.10.1",
     "sharp": "0.35.6"
   }

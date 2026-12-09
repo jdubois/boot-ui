@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntSupplier;
 
 /**
  * The route trees of one run ({@code docs/PLAN-v2.md} §5.14, M5-4b): each settled request tree whose route the journal
@@ -39,6 +40,8 @@ public final class RouteTrees {
     private final int maxNodesPerRoute;
     private final int maxNodes;
     private final int maxRoutes;
+    private final boolean warmFromStart;
+    private IntSupplier peerNodes = () -> 0;
     private final Map<String, RouteTree> routes = new LinkedHashMap<>();
     private int nodes;
     private long merged;
@@ -68,9 +71,33 @@ public final class RouteTrees {
     }
 
     RouteTrees(int maxNodesPerRoute, int maxNodes, int maxRoutes) {
+        this(maxNodesPerRoute, maxNodes, maxRoutes, false);
+    }
+
+    RouteTrees(int maxNodesPerRoute, int maxNodes, int maxRoutes, boolean warmFromStart) {
         this.maxNodesPerRoute = maxNodesPerRoute;
         this.maxNodes = maxNodes;
         this.maxRoutes = maxRoutes;
+        this.warmFromStart = warmFromStart;
+    }
+
+    /**
+     * Opens a post-pin measurement window where the run is already warm (no cold first-request discard) and shares
+     * {@code primary}'s node budget so both stay within the configured {@code AgentEvidence} ceiling.
+     */
+    static RouteTrees warmWindow(RouteTrees primary, IntSupplier extraNodes) {
+        RouteTrees window = new RouteTrees(primary.maxNodesPerRoute, primary.maxNodes, primary.maxRoutes, true);
+        window.peerNodes = () -> primary.nodes + extraNodes.getAsInt();
+        primary.peerNodes = () -> window.nodes + extraNodes.getAsInt();
+        return window;
+    }
+
+    void detachPeerNodes() {
+        this.peerNodes = () -> 0;
+    }
+
+    boolean warmFromStart() {
+        return warmFromStart;
     }
 
     /**
@@ -88,7 +115,7 @@ public final class RouteTrees {
         }
         RouteTree routeTree = routes.get(route);
         if (routeTree == null) {
-            if (routes.size() >= maxRoutes || nodes >= maxNodes) {
+            if (routes.size() >= maxRoutes || usedNodes() >= maxNodes) {
                 routesDropped++;
                 countUnrouted(tree.method());
                 return;
@@ -249,7 +276,7 @@ public final class RouteTrees {
 
     /** Takes one node of the global budget for a regular node, if regular nodes remain. */
     boolean reserveRegular() {
-        if (nodes >= maxNodes - Math.min(GLOBAL_OTHER_RESERVE, maxNodes / 10)) {
+        if (usedNodes() >= maxNodes - Math.min(GLOBAL_OTHER_RESERVE, maxNodes / 10)) {
             return false;
         }
         nodes++;
@@ -258,10 +285,14 @@ public final class RouteTrees {
 
     /** Takes one node of the global budget for an Other node, if any remain. */
     boolean reserveOther() {
-        if (nodes >= maxNodes) {
+        if (usedNodes() >= maxNodes) {
             return false;
         }
         nodes++;
         return true;
+    }
+
+    private int usedNodes() {
+        return nodes + Math.max(0, peerNodes.getAsInt());
     }
 }

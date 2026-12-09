@@ -50,16 +50,19 @@ Tools whose backing panel is absent are not advertised, so the live panel is the
 
 - **Advisor scans, cached reports, and per-rule violations** for each advisor, such as `architecture_scan`,
   `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` also calls OSV.dev.
-- **Runtime Insights reads**: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`, and
-  `get_runtime_run_comparison`. See [Runtime Insights](runtime-insights.md).
+- **Runtime Insights reads**: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
+  `get_runtime_run_comparison`, and (**Unreleased**, not in the latest release) `get_resource_profile`. See
+  [Runtime Insights](runtime-insights.md).
 - **Diagnostics reads**: `get_live_activity`, `get_request_profile`, `get_exceptions`, `get_exception_detail`,
   `get_security_logs`, `get_sql_traces`, `get_traces`, `get_log_tail`, `get_http_exchanges`, `get_http_routes`, and
   `get_rest_client_traces`.
 - **Runtime and integration reads** for most other panels, such as `get_overview`, `get_health`, `get_config`,
   `get_beans`, `get_metrics`, and `get_threads`.
-- **Java agent reads**: `get_code_inventory`, `get_code_paths`, `get_side_effects`, `get_agent_status`, and
-  `get_method_probe`.
-- **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, and heap dump analysis.
+- **Java agent reads**: `get_code_inventory`, `get_code_paths`, `compare_code_paths` (**Unreleased**, not in the latest
+  release), `get_side_effects`, `get_agent_status`, and `get_method_probe`.
+- **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, heap dump analysis, and
+  (**Unreleased**, not in the latest release) Code Paths baseline pin/clear and JFR `Profile resources` start/stop/baseline
+  controls.
 
 Destructive, database-mutating, arbitrary-command, heap-capture and download, HTTP-probe, and
 dev-service-restart operations are not exposed.
@@ -112,9 +115,10 @@ probing state, test users, and cached verified proofs; `pentest_bola_scan`, `pen
 `clear_transactions`, `pause_rest_client_recording`, `pause_sql_trace_recording`, `pause_transaction_recording`,
 `resume_rest_client_recording`, `resume_sql_trace_recording`, and `resume_transaction_recording`.
 
-**Java agent** — `get_code_inventory`, `get_code_paths`, and `get_side_effects` (see
+**Java agent** — `get_code_inventory`, `get_code_paths`, `compare_code_paths`, `pin_code_paths_baseline`,
+`clear_code_paths_baseline`, and `get_side_effects` (see
 [Code Inventory](java-agent.md#code-inventory), [Code Paths](java-agent.md#code-paths), and
-[Side Effects](java-agent.md#side-effects)).
+[Side Effects](java-agent.md#side-effects); baseline and comparison tools are **Unreleased**, not in the latest release).
 `start_method_probe` records one application method's next 20 invocations for at most 60 seconds, metadata only; it
 needs the user's separate approval and read-only policy refuses it, and `get_method_probe` reads the result (see
 [Method probes](java-agent.md#method-probes)). `enable_agent_sensor` and `disable_agent_sensor` apply the panel's
@@ -123,7 +127,9 @@ bounded runtime switches, require an attached, armed agent, and follow the Java 
 [Runtime switches](java-agent.md#switching-sensors-at-run-time)).
 
 **Bounded controls** — `clear_*`, `pause_*_recording`, and `resume_*_recording` for exceptions, SQL traces,
-transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, and `analyze_heap_dump`.
+transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
+(**Unreleased**, not in the latest release) `start_resource_profile`, `stop_resource_profile`,
+`pin_resource_profile_baseline`, and `clear_resource_profile_baseline`.
 
 :::
 
@@ -158,7 +164,8 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 106 tools against Spring MVC's 121, before runtime capability filtering, and withholds tools behind Spring-only
+declares 114 tools against Spring MVC's 129 (**Unreleased change**: 98 against 113 in the latest release), before
+runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
 The additive Quarkus 4 adapter retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's

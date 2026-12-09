@@ -21,6 +21,11 @@ class McpToolDescriptionsTests {
             assertThat(provider.apply("get_live_memory")).doesNotContain("partially paused");
             assertThat(provider.apply("get_method_probe")).doesNotContain("partially paused");
             assertThat(provider.apply("start_method_probe")).contains("Refused", "disable_low_footprint");
+            assertThat(provider.apply("start_resource_profile")).contains("Refused", "disable_low_footprint");
+            assertThat(provider.apply("compare_code_paths"))
+                    .contains("pin_code_paths_baseline", "NOT_EXERCISED", "lowFootprint");
+            assertThat(provider.apply("get_resource_profile"))
+                    .contains("without starting a recording", "comparison", "JEP 491", "lowFootprint");
         }
     }
 

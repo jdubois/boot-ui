@@ -980,9 +980,10 @@ that scan. On Spring they are read when the context starts, on Quarkus at runtim
 The Code Paths panel needs the BootUI agent's `code-paths` sensor (`bootui.agent.sensors`) and has no property of its
 own: its route trees are bounded in code, at 2,000 nodes a route, 100,000 nodes and 500 routes a run, and its method
 probes at 20 invocations, 60 seconds, and five probes at once; a smaller agent-evidence byte bound shrinks tree limits.
-Method probes are its only actions:
-`bootui.panels.code-paths.read-only=true`, or the global `bootui.read-only=true`, refuses starting and stopping them,
-in the browser/API, and starting through MCP/CLI. Stopping has no MCP tool or CLI command.
+Method probes and baseline pin/clear controls (**Unreleased** after the latest release) are its actions:
+`bootui.panels.code-paths.read-only=true`, or the global `bootui.read-only=true`, refuses starting and stopping probes
+and pinning or clearing baselines in the browser/API, and starting probes through MCP/CLI. Stopping probes and baseline
+controls have no MCP tool or CLI command.
 Disabling it with `bootui.panels.code-paths.enabled=false` also stops
 `route-time-breakdown` from splitting the handler by method.
 

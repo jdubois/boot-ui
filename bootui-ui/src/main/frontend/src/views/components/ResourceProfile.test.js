@@ -474,4 +474,160 @@ describe('ResourceProfile', () => {
     expect(wrapper.text()).not.toContain('http-exchanges panel is disabled')
     expect(wrapper.text()).not.toContain('No request ran')
   })
+
+  it('pins and clears a JFR baseline recording and renders per-route CPU, allocation, pinning, and hot frame diffs', async () => {
+    const pinnedFirst = {
+      ...completed,
+      baselinePinned: true,
+      baselineStartedAt: 1_000,
+      baselineFinishedAt: 20_000,
+      comparison: null
+    }
+    const comparedSecond = {
+      ...completed,
+      startedAt: 40_000,
+      endsAt: 70_000,
+      finishedAt: 65_000,
+      cpuSamples: 620,
+      requests: 15,
+      pinnedEvents: 5,
+      pinnedDurationMicros: 28_500,
+      baselinePinned: true,
+      baselineStartedAt: 1_000,
+      baselineFinishedAt: 20_000,
+      comparison: {
+        baselineSource: 'PINNED',
+        baselineSampler: 'jdk.ExecutionSample',
+        baselineStartedAt: 1_000,
+        baselineFinishedAt: 20_000,
+        baselineCpuSamples: 400,
+        deltaCpuSamples: 220,
+        baselineRequests: 12,
+        deltaRequests: 3,
+        baselinePinnedEvents: 3,
+        deltaPinnedEvents: 2,
+        baselinePinnedDurationMicros: 14_500,
+        deltaPinnedDurationMicros: 14_000,
+        routesOmitted: 0,
+        routes: [
+          {
+            route: 'GET /api/report/{id}',
+            status: 'GREW',
+            baselineRequests: 10,
+            currentRequests: 12,
+            deltaRequests: 2,
+            baselineCpuSamples: 270,
+            currentCpuSamples: 480,
+            deltaCpuSamples: 210,
+            baselineCpuShare: 90,
+            currentCpuShare: 96,
+            deltaCpuShare: 6,
+            baselineAllocatedBytes: 5 * 1024 * 1024,
+            currentAllocatedBytes: 9 * 1024 * 1024,
+            deltaAllocatedBytes: 4 * 1024 * 1024,
+            baselinePinnedEvents: 2,
+            currentPinnedEvents: 4,
+            deltaPinnedEvents: 2,
+            baselinePinnedDurationMicros: 12_000,
+            currentPinnedDurationMicros: 26_000,
+            deltaPinnedDurationMicros: 14_000,
+            frameChanges: [
+              {
+                frame: 'com.example.ReportService.render:42',
+                status: 'GREW',
+                baselineSamples: 200,
+                currentSamples: 380,
+                deltaSamples: 180,
+                baselineShare: 74.1,
+                currentShare: 79.2,
+                deltaShare: 5.1
+              },
+              {
+                frame: 'com.example.ReportService.applyDiscount:91',
+                status: 'NEW',
+                baselineSamples: 0,
+                currentSamples: 100,
+                deltaSamples: 100,
+                baselineShare: 0,
+                currentShare: 20.8,
+                deltaShare: 20.8
+              },
+              {
+                frame: 'com.example.ReportService.load:17',
+                status: 'GONE',
+                baselineSamples: 50,
+                currentSamples: 0,
+                deltaSamples: -50,
+                baselineShare: 18.5,
+                currentShare: 0,
+                deltaShare: -18.5
+              }
+            ]
+          },
+          {
+            route: 'GET /api/health',
+            status: 'GONE',
+            baselineRequests: 2,
+            currentRequests: 0,
+            deltaRequests: -2,
+            baselineCpuSamples: 30,
+            currentCpuSamples: 0,
+            deltaCpuSamples: -30,
+            baselineCpuShare: 10,
+            currentCpuShare: 0,
+            deltaCpuShare: -10,
+            baselineAllocatedBytes: 2048,
+            currentAllocatedBytes: 0,
+            deltaAllocatedBytes: -2048,
+            baselinePinnedEvents: 0,
+            currentPinnedEvents: 0,
+            deltaPinnedEvents: 0,
+            baselinePinnedDurationMicros: 0,
+            currentPinnedDurationMicros: 0,
+            deltaPinnedDurationMicros: 0,
+            frameChanges: []
+          }
+        ]
+      }
+    }
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(completed))
+      .mockResolvedValueOnce(jsonResponse(pinnedFirst))
+      .mockResolvedValueOnce(jsonResponse(comparedSecond))
+      .mockResolvedValueOnce(jsonResponse(completed))
+    vi.stubGlobal('fetch', fetchMock)
+    wrapper = mount(ResourceProfile)
+    await flushPromises()
+
+    await wrapper.get('.insight-profile-pin-baseline').trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls[1][0]).toContain('api/runtime-insights/resource-profile/baseline')
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
+    expect(wrapper.get('[data-testid="jfr-baseline-pinned-note"]').text()).toContain('Pinned as baseline recording')
+
+    // Simulate second recording completion.
+    await wrapper.vm.load()
+    await flushPromises()
+    const diffSection = wrapper.get('[data-testid="jfr-comparison"]')
+    expect(diffSection.text()).toContain('Compared with baseline recording')
+    expect(diffSection.text()).toContain('Pinned baseline')
+    expect(diffSection.text()).toContain('400 → 620 (+220)')
+    expect(diffSection.text()).toContain('Grew')
+    expect(diffSection.text()).toContain('90 % → 96 %')
+    expect(diffSection.text()).toContain('+4.0 MB')
+    expect(diffSection.text()).toContain('2 → 4 pins')
+    expect(diffSection.text()).toContain('grew')
+    expect(diffSection.text()).toContain('ReportService.render:42')
+    expect(diffSection.text()).toContain('new')
+    expect(diffSection.text()).toContain('ReportService.applyDiscount:91')
+    expect(diffSection.text()).toContain('gone')
+    expect(diffSection.text()).toContain('ReportService.load:17')
+
+    await wrapper.get('.insight-profile-clear-baseline').trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE')
+    expect(wrapper.find('[data-testid="jfr-comparison"]').exists()).toBe(false)
+  })
 })
