@@ -1,18 +1,70 @@
 <script setup>
-import {computed} from 'vue'
+import {computed, nextTick, ref} from 'vue'
 import UnavailableState from './UnavailableState.vue'
 import {formatNumber} from '../../utils/format.js'
 import {formatBytes} from '../../utils/memoryReport.js'
 
 const props = defineProps({
   comparison: {type: Object, default: null},
+  evidence: {type: Object, default: null},
   loading: {type: Boolean, default: false},
+  syncPending: {type: Boolean, default: false},
   error: {type: String, default: null},
+  hasInvalidTargetInputs: {type: Boolean, default: false},
   unavailableReason: {type: String, default: null},
-  copiedKey: {type: String, default: null}
+  copiedKey: {type: String, default: null},
+  objective: {type: String, default: ''},
+  latencySloMs: {type: [String, Number], default: ''},
+  hasCriteriaChanges: {type: Boolean, default: false},
+  hasCommittedCriteria: {type: Boolean, default: false}
 })
 
-const emit = defineEmits(['copy-baseline-prop'])
+const emit = defineEmits([
+  'update:objective',
+  'update:latencySloMs',
+  'evaluate-criteria',
+  'reset-criteria',
+  'review-target-inputs',
+  'copy-baseline-prop'
+])
+
+const scoreButtonRef = ref(null)
+
+const hasDraftCriteria = computed(
+  () => String(props.objective ?? '').trim() !== '' || String(props.latencySloMs ?? '').trim() !== ''
+)
+const canScore = computed(() => props.hasCriteriaChanges || (!props.loading && Boolean(props.error)))
+const canResetCriteria = computed(() => hasDraftCriteria.value || props.hasCommittedCriteria || Boolean(props.error))
+
+async function handleScoreSubmit() {
+  if (!canScore.value) return
+  const fromButton = document.activeElement === scoreButtonRef.value
+  emit('evaluate-criteria')
+  await nextTick()
+  if (fromButton || !document.activeElement || document.activeElement === document.body) {
+    document.getElementById('comparison-objective')?.focus()
+  }
+}
+
+async function handleResetCriteria() {
+  emit('reset-criteria')
+  await nextTick()
+  document.getElementById('comparison-objective')?.focus()
+}
+
+function emitField(eventName, event) {
+  emit(eventName, event.target.value)
+}
+
+const steadyStateBadge = computed(() => {
+  if (!props.evidence) return null
+  if (!props.evidence.journalEnabled) return {label: 'Journal disabled', cls: 'text-bg-warning'}
+  const count = props.evidence.steadyStateRequestCount ?? 0
+  if (props.evidence.steadyStateReached && count >= 20) {
+    return {label: `Steady-state ready (${formatNumber(count)} req)`, cls: 'text-bg-success'}
+  }
+  return {label: `Warmup (${formatNumber(count)} / 20 post-warmup req)`, cls: 'text-bg-secondary'}
+})
 
 const STATUS_BADGE = {
   CURRENT_BETTER: 'text-bg-success',
@@ -62,19 +114,106 @@ function formatOptionalBytes(bytes) {
 
 <template>
   <div class="jvm-run-comparison">
-    <div v-if="error" role="alert" class="alert alert-warning small mb-3">
-      <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ error }}
+    <div class="card mb-3 jvm-comparison-criteria-card">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3><i class="bi bi-bullseye me-2 text-primary" aria-hidden="true"></i>Comparison scoring criteria</h3>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span v-if="hasCriteriaChanges" class="badge text-bg-primary" data-testid="comparison-unapplied-badge">
+            Unapplied edits
+          </span>
+          <span v-else-if="syncPending" class="badge text-bg-secondary">Scoring…</span>
+          <span v-if="steadyStateBadge" :class="['badge', steadyStateBadge.cls]">
+            {{ steadyStateBadge.label }}
+          </span>
+        </div>
+      </div>
+      <div class="card-body">
+        <form novalidate @submit.prevent="handleScoreSubmit">
+          <div class="row g-3 align-items-end">
+            <div class="col-sm-5">
+              <label class="form-label small fw-semibold" for="comparison-objective">Optimization objective</label>
+              <select
+                id="comparison-objective"
+                :value="objective"
+                class="form-select form-select-sm"
+                @change="emitField('update:objective', $event)"
+              >
+                <option value="">Unspecified (metric deltas only)</option>
+                <option value="LATENCY">Low tail latency</option>
+                <option value="THROUGHPUT">Request / batch throughput</option>
+                <option value="FOOTPRINT">Minimal memory footprint</option>
+                <option value="BALANCED">Balanced</option>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold" for="comparison-latency-slo">p99 latency SLO (ms)</label>
+              <input
+                id="comparison-latency-slo"
+                :value="latencySloMs"
+                class="form-control form-control-sm"
+                min="1"
+                max="60000"
+                step="1"
+                type="number"
+                placeholder="Optional, e.g. 50"
+                @input="emitField('update:latencySloMs', $event)"
+              />
+            </div>
+            <div class="col-sm-3 d-flex flex-wrap gap-2">
+              <button
+                id="comparison-evaluate-btn"
+                ref="scoreButtonRef"
+                type="submit"
+                class="btn btn-primary btn-sm"
+                :disabled="!canScore"
+              >
+                Score
+              </button>
+              <button
+                id="comparison-reset-btn"
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                :disabled="!canResetCriteria"
+                @click="handleResetCriteria"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div v-if="error" role="alert" class="alert alert-warning small mt-3 mb-0">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ error }}
+              <span v-if="hasInvalidTargetInputs" class="d-block mt-1">
+                A target runtime input in <strong>Size &amp; configure</strong> failed validation. Update or reset it
+                there to resume run comparison.
+              </span>
+            </div>
+            <button
+              v-if="hasInvalidTargetInputs"
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              data-testid="comparison-fix-target-btn"
+              @click="emit('review-target-inputs')"
+            >
+              Fix target inputs in Size &amp; configure
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div v-else-if="loading && !comparison" class="card mb-3">
+    <div v-if="loading && !comparison && !error" class="card mb-3">
       <div class="card-body text-muted small" role="status" aria-live="polite">Loading run comparison…</div>
     </div>
 
-    <div v-else-if="unavailableReason && !comparison" class="alert alert-secondary small mb-3">
+    <div v-else-if="unavailableReason && !comparison && !error" class="alert alert-secondary small mb-3">
       <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ unavailableReason }}
     </div>
 
-    <template v-else-if="comparison">
+    <template v-else-if="comparison && !error">
       <div class="card mb-3 jvm-comparison-verdict-card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <h3>
@@ -211,7 +350,7 @@ function formatOptionalBytes(bytes) {
       </div>
     </template>
 
-    <UnavailableState v-else message="Run comparison data is unavailable. Refresh this panel to retry." />
+    <UnavailableState v-else-if="!error" message="Run comparison data is unavailable. Refresh this panel to retry." />
   </div>
 </template>
 

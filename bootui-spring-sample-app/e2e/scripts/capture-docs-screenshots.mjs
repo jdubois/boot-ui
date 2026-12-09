@@ -5979,7 +5979,7 @@ const screenshots = [
     }
   ],
   ['live-memory', 'Live Memory', 'bootui-live-memory.webp', waitForText('Memory Pools')],
-  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('JVM memory budget')],
+  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Passive workload & GC observations')],
   [
     'heap-dump',
     'Heap Dump',
@@ -6734,6 +6734,97 @@ async function handleApiRoute(route) {
             'BootUI reports the cache as requested and the shared archive as mapped; compare the start-up duration with and without it.'
         }
       ]
+    })
+  if (endpoint.startsWith('jvm-tuning/advisor'))
+    return fulfillJson(route, {
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 21,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 8,
+      targetJavaVersion: null,
+      targetJvmVendor: null,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective: null,
+      latencySloMs: null,
+      maskedJvmInputArguments: ['-Xms512m', '-Xmx1024m', '-XX:+UseG1GC'],
+      memoryPlanning: {
+        budgetFeasible: true,
+        infeasibilityReason: null,
+        targetBudgetBytes: 2048 * 1024 * 1024,
+        modeledReservedBytes: 640 * 1024 * 1024,
+        observedHeapUsedBytes: 184 * 1024 * 1024,
+        observedHeapCommittedBytes: 512 * 1024 * 1024,
+        observedHeapMaxBytes: 1024 * 1024 * 1024,
+        observedMetaspaceUsedBytes: 62 * 1024 * 1024,
+        observedMetaspaceCommittedBytes: 68 * 1024 * 1024,
+        observedCodeCacheCommittedBytes: 42 * 1024 * 1024,
+        observedDirectBufferUsedBytes: 12 * 1024 * 1024,
+        cgroupLimitBytes: 2048 * 1024 * 1024,
+        cgroupCurrentBytes: 792 * 1024 * 1024,
+        recommendedMinHeapBytes: 320 * 1024 * 1024,
+        recommendedMaxHeapBytes: 1280 * 1024 * 1024,
+        heapRangeBasis:
+          'Lower bound (320 MiB) applies 2.0x headroom to observed post-GC live set (160 MiB); upper bound leaves 640 MiB for non-heap regions, thread stacks, and container headroom.',
+        initialMaxHeapNote:
+          'Setting -Xms equal to -Xmx avoids resize pauses on G1/Parallel, whereas ZGC needs -Xms below -Xmx if you expect idle heap uncommit.',
+        metaspaceCapNote:
+          'A snapshot-derived MaxMetaspaceSize hard cap can trigger OutOfMemoryError: Metaspace if lazy routes or proxies load classes later.',
+        kubernetesRequestsVsLimitsNote:
+          'requests.memory governs Pod scheduling and QoS class; limits.memory enforces the Linux kernel cgroup OOM kill boundary.',
+        accountingNotes: [],
+        warnings: []
+      },
+      workloadEvidence: {
+        journalEnabled: true,
+        runId: 'run-2026-04',
+        windowStartEpochMillis: nowMillis - 180000,
+        windowEndEpochMillis: nowMillis,
+        warmupMillis: 15000,
+        steadyStateReached: true,
+        windowQualificationNote: 'Steady-state window excludes the first 15 s after application readiness.',
+        collectorFamily: 'G1',
+        collectorBeanNames: ['G1 Young Generation', 'G1 Old Generation'],
+        generationalCollector: true,
+        organicStwGcCount: 8,
+        organicStwGcTotalMillis: 112,
+        organicStwGcMaxMillis: 24,
+        organicStwGcP95Millis: 19,
+        concurrentCycleCount: 2,
+        concurrentCycleTotalMillis: 38,
+        diagnosticGcExcludedCount: 0,
+        unknownOriginGcCount: 0,
+        allocationStallCount: 0,
+        pauseQuantizationApplies: false,
+        liveSetEstimateBytes: 160 * 1024 * 1024,
+        liveSetBasis: 'Peak heap occupancy immediately after steady-state old-generation GC.',
+        allocationRateBytesPerSec: 28 * 1024 * 1024,
+        steadyStateRequestCount: 420,
+        steadyStateErrorCount: 1,
+        requestThroughputPerSec: 14.2,
+        requestLatencyP50Micros: 4800,
+        requestLatencyP95Micros: 18400,
+        requestLatencyP99Micros: 41200,
+        gcOverlappingRequestCount: 2,
+        livePlatformThreads: 38,
+        peakPlatformThreads: 44,
+        cgroupCpuQuotaCores: 4,
+        cgroupCpuPeriods: 1200,
+        cgroupCpuThrottledPeriods: 6,
+        cgroupCpuThrottledMillis: 18,
+        cgroupMemoryOomEvents: 0,
+        jfrSessionAvailable: false,
+        jfrCpuSamples: null,
+        jfrAllocatedBytes: null,
+        jfrPinnedEvents: null,
+        unavailableSignals: [],
+        limitations: []
+      },
+      candidates: [],
+      runComparison: null,
+      guidance: []
     })
   if (endpoint.startsWith('live-memory') || endpoint.startsWith('jvm-tuning')) return fulfillJson(route, memory)
   if (endpoint === 'health') return fulfillJson(route, health)
