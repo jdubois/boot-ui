@@ -17,9 +17,12 @@ updates:
           - 'org.apache.maven.plugins:*'
           - 'com.github.eirslett:frontend-maven-plugin'
     ignore:
-      # quarkus.platform.version (Quarkus 3) and quarkus4.platform.version (Quarkus 4) share these coordinates.
+      # quarkus.platform.version (Quarkus 3) and quarkus4.platform.version (Quarkus 4) share these coordinates,
+      # and bootui-quarkus-sample-app (1.x) and bootui-quarkus-4-sample-app (2.x) share io.quarkiverse.langchain4j.
       # A new Quarkus major is a new adapter generation, never a version bump of an existing one.
       - dependency-name: 'io.quarkus*'
+        update-types: [ 'version-update:semver-major' ]
+      - dependency-name: 'io.quarkiverse.langchain4j*'
         update-types: [ 'version-update:semver-major' ]
 
   - package-ecosystem: npm

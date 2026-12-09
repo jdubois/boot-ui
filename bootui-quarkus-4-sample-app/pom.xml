@@ -23,8 +23,8 @@
         JDK 21 to 27; the unsupported-JDK profile below preserves plain compilation and unit tests on
         newer JDKs without claiming that the resulting artifact is runnable.
 
-        The platform comes from the independent Quarkus 4 parent. LangChain4j 2.0.0.CR1 is the published
-        Quarkus-4-compatible extension candidate; its core 1.24.0 must match the listener's compile baseline.
+        The platform comes from the independent Quarkus 4 parent. LangChain4j 2.0.0 is the published
+        Quarkus-4-compatible extension release; its core 1.24.0 must match the listener's compile baseline.
     -->
 
     <properties>
@@ -32,7 +32,7 @@
         <maven.deploy.skip>true</maven.deploy.skip>
 
         <!-- Keep the provided core baseline in bootui-quarkus-4-parent aligned with this BOM. -->
-        <quarkus-langchain4j.version>2.0.0.CR1</quarkus-langchain4j.version>
+        <quarkus-langchain4j.version>2.0.0</quarkus-langchain4j.version>
     </properties>
 
     <dependencyManagement>

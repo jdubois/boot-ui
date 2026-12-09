@@ -8,8 +8,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** Low-footprint controls and capture provenance shared by MCP and CLI on every request stack. */
 public final class McpLowFootprint {
@@ -24,8 +26,9 @@ public final class McpLowFootprint {
             "resume_rest_client_recording",
             "start_method_probe");
 
-    private static final Map<String, Set<String>> TOOL_COMPONENTS =
-            Map.of("get_jvm_tuning_advisor", Set.of("runtime-journal", "resource-sampler", "gc-events"));
+    private static final Map<String, Set<String>> TOOL_COMPONENTS = Map.of(
+            "get_database_connection_pool_sizing", Set.of("runtime-journal", "sql-trace"),
+            "get_jvm_tuning_advisor", Set.of("runtime-journal", "resource-sampler", "gc-events"));
 
     private static final Map<String, Set<String>> PANEL_COMPONENTS = Map.ofEntries(
             Map.entry(BootUiPanels.ACTIVITY, Set.of("runtime-journal", "live-activity")),
@@ -81,16 +84,24 @@ public final class McpLowFootprint {
     }
 
     public static List<McpTool> tools(LowFootprintService service, McpToolCatalog.Stack stack) {
+        Objects.requireNonNull(service, "service");
+        return tools(() -> service, stack);
+    }
+
+    public static List<McpTool> tools(Supplier<LowFootprintService> service, McpToolCatalog.Stack stack) {
+        Objects.requireNonNull(service, "service");
         return List.of(
-                control("get_low_footprint", stack, args -> service.status()),
+                control("get_low_footprint", stack, args -> service.get().status()),
                 control(
                         "enable_low_footprint",
                         stack,
-                        args -> McpControlAcks.lowFootprint("enabled", service.enable())),
+                        args -> McpControlAcks.lowFootprint(
+                                "enabled", service.get().enable())),
                 control(
                         "disable_low_footprint",
                         stack,
-                        args -> McpControlAcks.lowFootprint("disabled", service.disable())));
+                        args -> McpControlAcks.lowFootprint(
+                                "disabled", service.get().disable())));
     }
 
     private static McpTool control(String name, McpToolCatalog.Stack stack, Function<McpArguments, Object> handler) {
@@ -108,10 +119,18 @@ public final class McpLowFootprint {
 
     /** Decorates the handler, so every dispatch path applies the same hold and metadata policy. */
     public static McpTool decorate(McpTool tool, LowFootprintService service) {
+        Objects.requireNonNull(service, "service");
+        return decorate(tool, () -> service);
+    }
+
+    /** Decorates the handler while keeping {@link LowFootprintService} uninstantiated until an affected call runs. */
+    public static McpTool decorate(McpTool tool, Supplier<LowFootprintService> service) {
+        Objects.requireNonNull(service, "service");
         return new McpTool(tool.name(), tool.description(), tool.schema(), tool.panelId(), tool.action(), args -> {
             if (BLOCKED.contains(tool.name())) {
-                synchronized (service) {
-                    if (service.active()) {
+                LowFootprintService target = service.get();
+                synchronized (target) {
+                    if (target.active()) {
                         throw new McpToolClientException(409, "Cannot run " + tool.name() + ". " + RESUME_HINT);
                     }
                     return tool.invoke(args);
@@ -120,9 +139,10 @@ public final class McpLowFootprint {
             if (!affected(tool.name())) {
                 return tool.invoke(args);
             }
-            LowFootprintStatus before = activeStatus(service);
+            LowFootprintService target = service.get();
+            LowFootprintStatus before = activeStatus(target);
             Object payload = tool.invoke(args);
-            LowFootprintStatus status = before != null ? before : activeStatus(service);
+            LowFootprintStatus status = before != null ? before : activeStatus(target);
             return status == null ? payload : annotate(tool, payload, status);
         });
     }

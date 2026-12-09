@@ -1374,6 +1374,42 @@ public abstract class AbstractMcpConformanceTest {
         }
     }
 
+    @Test
+    void testMcpPoolSizingMatchesRestContractWhenConnectionPoolsAreAvailable() throws Exception {
+        Response manifest = probe().get("/bootui/api/panels");
+        boolean poolsAvailable = false;
+        for (JsonNode p : manifest.json().path("panels")) {
+            if ("database-connection-pools".equals(p.path("id").asText())) {
+                poolsAvailable =
+                        p.path("enabled").asBoolean() && p.path("available").asBoolean();
+                break;
+            }
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                poolsAvailable, "database-connection-pools is not usable in this test fixture");
+        assertThat(enableMcp()).as("this adapter claims MCP support").isTrue();
+        try (var cleanup = new ConformanceCleanup(this::disableMcp)) {
+            JsonNode restSizing =
+                    probe().get("/bootui/api/database-connection-pools/sizing").json();
+            JsonNode mcpSizing = callTool("get_database_connection_pool_sizing", "{}");
+            assertThat(mcpSizing.path("framework")).isEqualTo(restSizing.path("framework"));
+            assertThat(mcpSizing.path("poolLibraryPresent")).isEqualTo(restSizing.path("poolLibraryPresent"));
+            assertThat(mcpSizing.path("pools").size())
+                    .isEqualTo(restSizing.path("pools").size());
+            for (int i = 0; i < restSizing.path("pools").size(); i++) {
+                JsonNode rPool = restSizing.path("pools").get(i);
+                JsonNode mPool = mcpSizing.path("pools").get(i);
+                assertThat(mPool.path("beanName")).isEqualTo(rPool.path("beanName"));
+                assertThat(mPool.path("status")).isEqualTo(rPool.path("status"));
+                assertThat(mPool.path("candidateMaximumPoolSize")).isEqualTo(rPool.path("candidateMaximumPoolSize"));
+                assertThat(mPool.path("configuration").path("propertyKey"))
+                        .isEqualTo(rPool.path("configuration").path("propertyKey"));
+                assertThat(mPool.path("configuration").path("snippet"))
+                        .isEqualTo(rPool.path("configuration").path("snippet"));
+            }
+        }
+    }
+
     /**
      * The agent's tools without the BootUI agent ({@code docs/PLAN-v2.md} M5-10's acceptance pass): only
      * {@code get_agent_status} is advertised, and it says the agent is not attached and why; a tool that needs one of

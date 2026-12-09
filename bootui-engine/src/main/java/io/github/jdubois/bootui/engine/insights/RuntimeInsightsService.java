@@ -473,6 +473,55 @@ public final class RuntimeInsightsService {
     }
 
     /**
+     * Projects the hot {@code journal} with the exact same source-panel visibility and unit-aware loss-horizon
+     * filtering as {@link #report()}, for passive pool-sizing evaluation in {@code engine.datasource}.
+     */
+    public static InsightsSnapshot projectHotForPoolSizing(
+            RuntimeJournal journal,
+            Supplier<RouteTemplateResolver> routes,
+            Predicate<String> panelEnabled,
+            InsightsStack stack,
+            Function<String, PoolFacts> poolFacts,
+            io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot openConnections) {
+        RuntimeInsightsService projector = new RuntimeInsightsService(journal, routes, panelEnabled, stack, null);
+        PanelVisibility visibility = projector.panelVisibility();
+        JournalEvidenceSnapshot evidence = JournalEvidenceSnapshot.hot(journal);
+        VisibleEntries filtered = projector.visibleEntries(
+                evidence,
+                evidence.entries(),
+                visibility,
+                evidence.lossHorizonMillis(),
+                evidence.lostRequestEndMillis(),
+                evidence::lostARequestOn);
+        Function<String, Integer> sizes = poolFacts == null
+                ? null
+                : name -> {
+                    PoolFacts f = poolFacts.apply(name);
+                    return f == null ? null : f.maximumPoolSize();
+                };
+        RouteTemplateResolver resolver = null;
+        if (routes != null) {
+            try {
+                resolver = routes.get();
+            } catch (RuntimeException ignored) {
+                resolver = null;
+            }
+        }
+        return InsightsSnapshot.of(
+                        filtered.entries(),
+                        evidence.status(),
+                        resolver,
+                        evidence::records,
+                        visibility::visible,
+                        stack,
+                        null,
+                        sizes,
+                        evidence::evictedARequestOf)
+                .withPoolFacts(poolFacts)
+                .withOpenConnections(openConnections);
+    }
+
+    /**
      * Installs the application's declared routes and the route labels of every request this run completed, which
      * together list the routes no request reached, and name the routes mapped to a changed method that has not run.
      * Without them, the report lists none. {@code declaredMappings}

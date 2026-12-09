@@ -16,8 +16,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   comparability-gated across-restart run comparisons ([JVM Tuning](docs/features/runtime.md#jvm-tuning); [#1840](https://github.com/jdubois/boot-ui/issues/1840)).
 - **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
   cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
-- **Connection pool demand insights** report datasource checkout timeouts, queueing waits, hold-time splits, and USL
-  pool-size evidence in Runtime Insights, linked passively from Database Connection Pools ([Runtime Insights](docs/features/runtime-insights.md); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
+- **Connection pool demand insights and sizing guidance** report JDBC checkout contention in Runtime Insights and add
+  evidence-qualified **Pool sizing** guidance with verified `.properties` snippets across UI, MCP, and CLI
+  ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 
 ### Changed
 

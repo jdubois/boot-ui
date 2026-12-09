@@ -14,6 +14,7 @@ import io.github.jdubois.bootui.autoconfigure.javaagent.SideEffectsController;
 import io.github.jdubois.bootui.autoconfigure.jms.JmsController;
 import io.github.jdubois.bootui.autoconfigure.kafka.KafkaController;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
+import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpBeanLookup;
 import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpToolFailures;
 import io.github.jdubois.bootui.autoconfigure.memory.MemoryController;
 import io.github.jdubois.bootui.autoconfigure.mysql.MySqlController;
@@ -72,8 +73,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 
 /**
  * Reactive (WebFlux) MCP tool catalog: mirrors {@code BootUiMcpTools} but binds the handful of
@@ -81,8 +84,18 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 public class ReactiveBootUiMcpTools {
 
-    private volatile List<McpTool> tools;
+    @FunctionalInterface
+    private interface ToolRegistration {
+        void register(SpringMcpBeanLookup lookup, List<McpTool> registry);
+    }
+
+    private final ToolRegistration coreRegistration;
+    private volatile ToolRegistration passiveRegistration;
+    private volatile ConfigurableListableBeanFactory beanFactory;
+    private volatile ObjectProvider<PanelsController> panels;
+    private volatile ObjectProvider<LowFootprintService> lowFootprint;
     private volatile PanelsController panelsController;
+    private volatile List<McpTool> tools;
 
     public ReactiveBootUiMcpTools(
             ObjectProvider<OverviewController> overview,
@@ -122,260 +135,360 @@ public class ReactiveBootUiMcpTools {
             ObjectProvider<CodeInventoryController> codeInventory,
             ObjectProvider<CodePathsController> codePaths,
             ObjectProvider<SideEffectsController> sideEffects) {
-        OverviewController overviewBean = overview.getIfAvailable();
-        HealthController healthBean = health.getIfAvailable();
-        ConfigController configBean = config.getIfAvailable();
-        BeansController beansBean = beans.getIfAvailable();
-        MappingsController mappingsBean = mappings.getIfAvailable();
-        ReactiveExceptionsController exceptionsBean = exceptions.getIfAvailable();
-        ReactiveLiveActivityController liveActivityBean = liveActivity.getIfAvailable();
-        ReactiveSecurityLogsController securityLogsBean = securityLogs.getIfAvailable();
-        ReactiveSqlTraceController sqlTraceBean = sqlTrace.getIfAvailable();
-        ReactiveTransactionsController transactionsBean = transactions.getIfAvailable();
-        TracesController tracesBean = traces.getIfAvailable();
-        ReactiveLogTailController logTailBean = logTail.getIfAvailable();
-        HttpExchangesController httpExchangesBean = httpExchanges.getIfAvailable();
-        ArchitectureController architectureBean = architecture.getIfAvailable();
-        SpringController springBean = spring.getIfAvailable();
-        HibernateController hibernateBean = hibernate.getIfAvailable();
-        MemoryController memoryBean = memory.getIfAvailable();
-        ReactiveSecurityAdvisorService securityBean = security.getIfAvailable();
-        PentestingController pentestingBean = pentesting.getIfAvailable();
-        RestApiController restApiBean = restApi.getIfAvailable();
-        GraalVmController graalvmBean = graalvm.getIfAvailable();
-        CracController cracBean = crac.getIfAvailable();
-        DatabaseAdvisorController databaseAdvisorBean = databaseAdvisor.getIfAvailable();
-        PostgresqlController postgresqlBean = postgresql.getIfAvailable();
-        MySqlController mysqlBean = mysql.getIfAvailable();
-        VulnerabilitiesController vulnerabilitiesBean = vulnerabilities.getIfAvailable();
-        LoggersController loggersBean = loggers.getIfAvailable();
-        ConditionsController conditionsBean = conditions.getIfAvailable();
-        ScheduledController scheduledBean = scheduled.getIfAvailable();
-        FaultToleranceController faultToleranceBean = faultTolerance.getIfAvailable();
-        SpringCacheController cacheBean = cache.getIfAvailable();
-        DatabaseConnectionPoolsController connectionPoolsBean = connectionPools.getIfAvailable();
-        RuntimeInsightsController runtimeInsightsBean = runtimeInsights.getIfAvailable();
-        JavaAgentController javaAgentBean = javaAgent.getIfAvailable();
-        CodeInventoryController codeInventoryBean = codeInventory.getIfAvailable();
-        CodePathsController codePathsBean = codePaths.getIfAvailable();
-        SideEffectsController sideEffectsBean = sideEffects.getIfAvailable();
+        this.coreRegistration = (lookup, registry) -> registerCoreTools(
+                lookup,
+                registry,
+                overview,
+                health,
+                config,
+                beans,
+                mappings,
+                exceptions,
+                liveActivity,
+                securityLogs,
+                sqlTrace,
+                transactions,
+                traces,
+                logTail,
+                httpExchanges,
+                architecture,
+                spring,
+                hibernate,
+                memory,
+                security,
+                pentesting,
+                restApi,
+                graalvm,
+                crac,
+                databaseAdvisor,
+                postgresql,
+                mysql,
+                vulnerabilities,
+                loggers,
+                conditions,
+                scheduled,
+                faultTolerance,
+                cache,
+                connectionPools,
+                runtimeInsights,
+                javaAgent,
+                codeInventory,
+                codePaths,
+                sideEffects);
+    }
 
-        List<McpTool> registry = new ArrayList<>();
+    private void registerCoreTools(
+            SpringMcpBeanLookup lookup,
+            List<McpTool> registry,
+            ObjectProvider<OverviewController> overview,
+            ObjectProvider<HealthController> health,
+            ObjectProvider<ConfigController> config,
+            ObjectProvider<BeansController> beans,
+            ObjectProvider<MappingsController> mappings,
+            ObjectProvider<ReactiveExceptionsController> exceptions,
+            ObjectProvider<ReactiveLiveActivityController> liveActivity,
+            ObjectProvider<ReactiveSecurityLogsController> securityLogs,
+            ObjectProvider<ReactiveSqlTraceController> sqlTrace,
+            ObjectProvider<ReactiveTransactionsController> transactions,
+            ObjectProvider<TracesController> traces,
+            ObjectProvider<ReactiveLogTailController> logTail,
+            ObjectProvider<HttpExchangesController> httpExchanges,
+            ObjectProvider<ArchitectureController> architecture,
+            ObjectProvider<SpringController> spring,
+            ObjectProvider<HibernateController> hibernate,
+            ObjectProvider<MemoryController> memory,
+            ObjectProvider<ReactiveSecurityAdvisorService> security,
+            ObjectProvider<PentestingController> pentesting,
+            ObjectProvider<RestApiController> restApi,
+            ObjectProvider<GraalVmController> graalvm,
+            ObjectProvider<CracController> crac,
+            ObjectProvider<DatabaseAdvisorController> databaseAdvisor,
+            ObjectProvider<PostgresqlController> postgresql,
+            ObjectProvider<MySqlController> mysql,
+            ObjectProvider<VulnerabilitiesController> vulnerabilities,
+            ObjectProvider<LoggersController> loggers,
+            ObjectProvider<ConditionsController> conditions,
+            ObjectProvider<ScheduledController> scheduled,
+            ObjectProvider<FaultToleranceController> faultTolerance,
+            ObjectProvider<SpringCacheController> cache,
+            ObjectProvider<DatabaseConnectionPoolsController> connectionPools,
+            ObjectProvider<RuntimeInsightsController> runtimeInsights,
+            ObjectProvider<JavaAgentController> javaAgent,
+            ObjectProvider<CodeInventoryController> codeInventory,
+            ObjectProvider<CodePathsController> codePaths,
+            ObjectProvider<SideEffectsController> sideEffects) {
+        var overviewBean = lookup.lazy(overview, OverviewController.class);
+        var healthBean = lookup.lazy(health, HealthController.class);
+        var configBean = lookup.lazy(config, ConfigController.class);
+        var beansBean = lookup.lazy(beans, BeansController.class);
+        var mappingsBean = lookup.lazy(mappings, MappingsController.class);
+        var exceptionsBean = lookup.lazy(exceptions, ReactiveExceptionsController.class);
+        var liveActivityBean = lookup.lazy(liveActivity, ReactiveLiveActivityController.class);
+        var securityLogsBean = lookup.lazy(securityLogs, ReactiveSecurityLogsController.class);
+        var sqlTraceBean = lookup.lazy(sqlTrace, ReactiveSqlTraceController.class);
+        var transactionsBean = lookup.lazy(transactions, ReactiveTransactionsController.class);
+        var tracesBean = lookup.lazy(traces, TracesController.class);
+        var logTailBean = lookup.lazy(logTail, ReactiveLogTailController.class);
+        var httpExchangesBean = lookup.lazy(httpExchanges, HttpExchangesController.class);
+        var architectureBean = lookup.lazy(architecture, ArchitectureController.class);
+        var springBean = lookup.lazy(spring, SpringController.class);
+        var hibernateBean = lookup.lazy(hibernate, HibernateController.class);
+        var memoryBean = lookup.lazy(memory, MemoryController.class);
+        var securityBean = lookup.lazy(security, ReactiveSecurityAdvisorService.class);
+        var pentestingBean = lookup.lazy(pentesting, PentestingController.class);
+        var restApiBean = lookup.lazy(restApi, RestApiController.class);
+        var graalvmBean = lookup.lazy(graalvm, GraalVmController.class);
+        var cracBean = lookup.lazy(crac, CracController.class);
+        var databaseAdvisorBean = lookup.lazy(databaseAdvisor, DatabaseAdvisorController.class);
+        var postgresqlBean = lookup.lazy(postgresql, PostgresqlController.class);
+        var mysqlBean = lookup.lazy(mysql, MySqlController.class);
+        var vulnerabilitiesBean = lookup.lazy(vulnerabilities, VulnerabilitiesController.class);
+        var loggersBean = lookup.lazy(loggers, LoggersController.class);
+        var conditionsBean = lookup.lazy(conditions, ConditionsController.class);
+        var scheduledBean = lookup.lazy(scheduled, ScheduledController.class);
+        var faultToleranceBean = lookup.lazy(faultTolerance, FaultToleranceController.class);
+        var cacheBean = lookup.lazy(cache, SpringCacheController.class);
+        var connectionPoolsBean = lookup.lazy(connectionPools, DatabaseConnectionPoolsController.class);
+        var runtimeInsightsBean = lookup.lazy(runtimeInsights, RuntimeInsightsController.class);
+        var javaAgentBean = lookup.lazy(javaAgent, JavaAgentController.class);
+        var codeInventoryBean = lookup.lazy(codeInventory, CodeInventoryController.class);
+        var codePathsBean = lookup.lazy(codePaths, CodePathsController.class);
+        var sideEffectsBean = lookup.lazy(sideEffects, SideEffectsController.class);
 
         if (architectureBean != null) {
             registry.add(tool(
                     "get_architecture_rule_violations",
                     McpToolDescriptions.spring("get_architecture_rule_violations"),
-                    args -> architectureBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> architectureBean
+                            .get()
+                            .ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
             registry.add(tool(
                     "architecture_scan",
                     McpToolDescriptions.spring("architecture_scan"),
-                    args -> McpScanSummaries.architecture(architectureBean.scan())));
+                    args -> McpScanSummaries.architecture(architectureBean.get().scan())));
             registry.add(tool(
                     "get_architecture_report",
                     McpToolDescriptions.spring("get_architecture_report"),
-                    args -> architectureBean.architecture()));
+                    args -> architectureBean.get().architecture()));
         }
         if (springBean != null) {
             registry.add(tool(
                     "get_spring_rule_violations",
                     McpToolDescriptions.spring("get_spring_rule_violations"),
-                    args -> springBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> springBean.get().ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
             registry.add(tool(
                     "spring_scan",
                     McpToolDescriptions.spring("spring_scan"),
-                    args -> McpScanSummaries.spring(springBean.scan())));
+                    args -> McpScanSummaries.spring(springBean.get().scan())));
             registry.add(tool(
-                    "get_spring_report", McpToolDescriptions.spring("get_spring_report"), args -> springBean.spring()));
+                    "get_spring_report",
+                    McpToolDescriptions.spring("get_spring_report"),
+                    args -> springBean.get().spring()));
         }
         if (hibernateBean != null) {
             registry.add(tool(
                     "get_hibernate_rule_violations",
                     McpToolDescriptions.spring("get_hibernate_rule_violations"),
-                    args -> hibernateBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> hibernateBean.get().ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
             registry.add(tool(
                     "hibernate_scan",
                     McpToolDescriptions.spring("hibernate_scan"),
-                    args -> McpScanSummaries.hibernate(hibernateBean.scan())));
+                    args -> McpScanSummaries.hibernate(hibernateBean.get().scan())));
             registry.add(tool(
                     "get_hibernate_report",
                     McpToolDescriptions.spring("get_hibernate_report"),
-                    args -> hibernateBean.hibernate()));
+                    args -> hibernateBean.get().hibernate()));
         }
         if (memoryBean != null) {
             registry.add(tool(
                     "get_memory_rule_violations",
                     McpToolDescriptions.spring("get_memory_rule_violations"),
-                    args -> memoryBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> memoryBean.get().ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
             registry.add(tool(
                     "memory_scan",
                     McpToolDescriptions.spring("memory_scan"),
-                    args -> McpScanSummaries.memory(memoryBean.scan())));
+                    args -> McpScanSummaries.memory(memoryBean.get().scan())));
             registry.add(tool(
-                    "get_memory_report", McpToolDescriptions.spring("get_memory_report"), args -> memoryBean.memory()));
+                    "get_memory_report",
+                    McpToolDescriptions.spring("get_memory_report"),
+                    args -> memoryBean.get().memory()));
         }
         if (securityBean != null) {
             registry.add(tool(
                     "security_scan",
                     McpToolDescriptions.spring("security_scan"),
-                    args -> McpScanSummaries.security(securityBean.scan())));
+                    args -> McpScanSummaries.security(securityBean.get().scan())));
             registry.add(tool(
                     "get_security_report",
                     McpToolDescriptions.spring("get_security_report"),
-                    args -> securityBean.report()));
+                    args -> securityBean.get().report()));
         }
         if (pentestingBean != null) {
             registry.add(tool(
                     "pentest_scan",
                     McpToolDescriptions.spring("pentest_scan"),
-                    args -> McpScanSummaries.pentest(pentestingBean.scan())));
+                    args -> McpScanSummaries.pentest(pentestingBean.get().scan())));
             registry.add(tool(
                     "get_pentest_report",
                     McpToolDescriptions.spring("get_pentest_report"),
-                    args -> pentestingBean.pentesting()));
+                    args -> pentestingBean.get().pentesting()));
         }
         if (restApiBean != null) {
             registry.add(tool(
                     "get_rest_api_rule_violations",
                     McpToolDescriptions.spring("get_rest_api_rule_violations"),
-                    args -> restApiBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> restApiBean.get().ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
             registry.add(tool(
                     "rest_api_scan",
                     McpToolDescriptions.spring("rest_api_scan"),
-                    args -> McpScanSummaries.restApi(restApiBean.scan())));
+                    args -> McpScanSummaries.restApi(restApiBean.get().scan())));
             registry.add(tool(
                     "get_rest_api_report",
                     McpToolDescriptions.spring("get_rest_api_report"),
-                    args -> restApiBean.restApi()));
+                    args -> restApiBean.get().restApi()));
         }
         if (graalvmBean != null) {
             registry.add(tool(
                     "graalvm_scan",
                     McpToolDescriptions.spring("graalvm_scan"),
-                    args -> McpScanSummaries.graalvm(graalvmBean.scan(false))));
+                    args -> McpScanSummaries.graalvm(graalvmBean.get().scan(false))));
             registry.add(tool(
                     "get_graalvm_report",
                     McpToolDescriptions.spring("get_graalvm_report"),
-                    args -> graalvmBean.graalvm()));
+                    args -> graalvmBean.get().graalvm()));
         }
         if (cracBean != null) {
             registry.add(tool(
                     "crac_scan",
                     McpToolDescriptions.spring("crac_scan"),
-                    args -> McpScanSummaries.crac(cracBean.scan())));
-            registry.add(
-                    tool("get_crac_report", McpToolDescriptions.spring("get_crac_report"), args -> cracBean.crac()));
+                    args -> McpScanSummaries.crac(cracBean.get().scan())));
+            registry.add(tool(
+                    "get_crac_report",
+                    McpToolDescriptions.spring("get_crac_report"),
+                    args -> cracBean.get().crac()));
         }
         if (databaseAdvisorBean != null) {
             registry.add(tool(
                     "get_database_advisor_rule_violations",
                     McpToolDescriptions.spring("get_database_advisor_rule_violations"),
-                    args -> databaseAdvisorBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> databaseAdvisorBean
+                            .get()
+                            .ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
             registry.add(tool(
                     "database_advisor_scan",
                     McpToolDescriptions.spring("database_advisor_scan"),
-                    args -> McpScanSummaries.databaseAdvisor(databaseAdvisorBean.scan())));
+                    args -> McpScanSummaries.databaseAdvisor(
+                            databaseAdvisorBean.get().scan())));
             registry.add(tool(
                     "get_database_advisor_report",
                     McpToolDescriptions.spring("get_database_advisor_report"),
-                    args -> databaseAdvisorBean.databaseAdvisor()));
+                    args -> databaseAdvisorBean.get().databaseAdvisor()));
         }
         if (postgresqlBean != null) {
             registry.add(tool(
                     "postgresql_read",
                     McpToolDescriptions.spring("postgresql_read"),
-                    args -> McpScanSummaries.postgresql(postgresqlBean.read())));
+                    args -> McpScanSummaries.postgresql(postgresqlBean.get().read())));
             registry.add(tool(
                     "get_postgresql_report",
                     McpToolDescriptions.spring("get_postgresql_report"),
-                    args -> postgresqlBean.postgresql()));
+                    args -> postgresqlBean.get().postgresql()));
         }
         if (mysqlBean != null) {
             registry.add(tool(
                     "mysql_read",
                     McpToolDescriptions.spring("mysql_read"),
-                    args -> McpScanSummaries.mysql(mysqlBean.read())));
+                    args -> McpScanSummaries.mysql(mysqlBean.get().read())));
             registry.add(tool(
-                    "get_mysql_report", McpToolDescriptions.spring("get_mysql_report"), args -> mysqlBean.report()));
+                    "get_mysql_report",
+                    McpToolDescriptions.spring("get_mysql_report"),
+                    args -> mysqlBean.get().report()));
         }
         if (vulnerabilitiesBean != null) {
             registry.add(tool(
                     "vulnerabilities_scan",
                     McpToolDescriptions.spring("vulnerabilities_scan"),
-                    args -> McpScanSummaries.vulnerabilities(vulnerabilitiesBean.scan())));
+                    args -> McpScanSummaries.vulnerabilities(
+                            vulnerabilitiesBean.get().scan())));
             registry.add(tool(
                     "get_vulnerabilities_report",
                     McpToolDescriptions.spring("get_vulnerabilities_report"),
                     args -> McpAgentViews.vulnerabilities(
-                            vulnerabilitiesBean.dependencies(), args.query(), args.limit())));
+                            vulnerabilitiesBean.get().dependencies(), args.query(), args.limit())));
         }
 
         if (liveActivityBean != null) {
             registry.add(tool("get_live_activity", McpToolDescriptions.spring("get_live_activity"), args -> {
                 McpAgentViews.ActivityFilter filter = McpAgentViews.ActivityFilter.of(args.query());
                 return McpAgentViews.liveActivity(
-                        liveActivityBean.activityForMcp(
-                                McpAgentViews.liveActivityFetch(filter, args.limit()),
-                                McpAgentViews.adapterType(filter),
-                                filter.text(),
-                                filter.route(),
-                                filter.namespace(),
-                                filter.application(),
-                                filter.instance(),
-                                filter.run()),
+                        liveActivityBean
+                                .get()
+                                .activityForMcp(
+                                        McpAgentViews.liveActivityFetch(filter, args.limit()),
+                                        McpAgentViews.adapterType(filter),
+                                        filter.text(),
+                                        filter.route(),
+                                        filter.namespace(),
+                                        filter.application(),
+                                        filter.instance(),
+                                        filter.run()),
                         filter,
                         args.limit());
             }));
             registry.add(tool(
                     "get_request_profile",
                     McpToolDescriptions.spring("get_request_profile"),
-                    args -> liveActivityBean.agentProfile(args.id())));
+                    args -> liveActivityBean.get().agentProfile(args.id())));
         }
         // --- The BootUI Java agent (docs/PLAN-v2.md §5.13) ---
         if (javaAgentBean != null) {
             registry.add(tool(
                     "get_agent_status",
                     McpToolDescriptions.spring("get_agent_status"),
-                    args -> McpAgentViews.agentStatus(javaAgentBean.report(), args.query())));
+                    args -> McpAgentViews.agentStatus(javaAgentBean.get().report(), args.query())));
             registry.add(tool(
                     "enable_agent_sensor",
                     McpToolDescriptions.spring("enable_agent_sensor"),
                     args -> McpAgentSensorSwitches.invoke(
                             args.id(),
-                            () -> javaAgentBean.switchSensor(args.id(), new JavaAgentSensorSwitchRequest(true)))));
+                            () -> javaAgentBean
+                                    .get()
+                                    .switchSensor(args.id(), new JavaAgentSensorSwitchRequest(true)))));
             registry.add(tool(
                     "disable_agent_sensor",
                     McpToolDescriptions.spring("disable_agent_sensor"),
                     args -> McpAgentSensorSwitches.invoke(
                             args.id(),
-                            () -> javaAgentBean.switchSensor(args.id(), new JavaAgentSensorSwitchRequest(false)))));
+                            () -> javaAgentBean
+                                    .get()
+                                    .switchSensor(args.id(), new JavaAgentSensorSwitchRequest(false)))));
         }
         if (codeInventoryBean != null) {
             registry.add(tool(
                     "get_code_inventory",
                     McpToolDescriptions.spring("get_code_inventory"),
-                    args -> codeInventoryBean.agentReport(args.query(), args.limit())));
+                    args -> codeInventoryBean.get().agentReport(args.query(), args.limit())));
         }
         if (codePathsBean != null) {
             registry.add(tool(
                     "get_code_paths",
                     McpToolDescriptions.spring("get_code_paths"),
-                    args -> codePathsBean.agentReport(args.query(), args.limit())));
+                    args -> codePathsBean.get().agentReport(args.query(), args.limit())));
             registry.add(tool(
                     "start_method_probe",
                     McpToolDescriptions.spring("start_method_probe"),
-                    args -> codePathsBean.agentStartProbe(args.id())));
+                    args -> codePathsBean.get().agentStartProbe(args.id())));
             registry.add(tool(
                     "get_method_probe",
                     McpToolDescriptions.spring("get_method_probe"),
-                    args -> codePathsBean.agentProbe(args.id())));
+                    args -> codePathsBean.get().agentProbe(args.id())));
         }
         // Side Effects, advertised while the BootUI agent is armed for this run (docs/PLAN-v2.md §5.16).
         if (sideEffectsBean != null) {
             registry.add(tool(
                     "get_side_effects",
                     McpToolDescriptions.spring("get_side_effects"),
-                    args -> sideEffectsBean.agentReport(args.query(), args.limit())));
+                    args -> sideEffectsBean.get().agentReport(args.query(), args.limit())));
         }
         // --- Runtime Insights for agents (docs/PLAN-v2.md §5.6) ---
         // Read at call time, so a next step never names a tool this application does not advertise (M4-21).
@@ -385,169 +498,187 @@ public class ReactiveBootUiMcpTools {
                     "get_runtime_insights",
                     McpToolDescriptions.spring("get_runtime_insights"),
                     args -> RuntimeInsightsAgentView.list(
-                            runtimeInsightsBean.report(), args.query(), args.limit(), advertised)));
+                            runtimeInsightsBean.get().report(), args.query(), args.limit(), advertised)));
             registry.add(tool(
                     "get_runtime_insight",
                     McpToolDescriptions.spring("get_runtime_insight"),
-                    args -> RuntimeInsightsAgentView.detail(runtimeInsightsBean.insight(args.id()), advertised)));
+                    args -> RuntimeInsightsAgentView.detail(
+                            runtimeInsightsBean.get().insight(args.id()), advertised)));
             registry.add(tool(
                     "get_runtime_impact",
                     McpToolDescriptions.spring("get_runtime_impact"),
-                    args -> RuntimeInsightsAgentView.impact(runtimeInsightsBean.impact(args.id()), advertised)));
+                    args -> RuntimeInsightsAgentView.impact(
+                            runtimeInsightsBean.get().impact(args.id()), advertised)));
             registry.add(tool(
                     "get_runtime_run_comparison",
                     McpToolDescriptions.spring("get_runtime_run_comparison"),
                     args -> RuntimeInsightsAgentView.comparison(
-                            runtimeInsightsBean.comparison(RuntimeInsightsAgentView.runId(args.id())),
+                            runtimeInsightsBean.get().comparison(RuntimeInsightsAgentView.runId(args.id())),
                             args.id(),
                             advertised)));
         }
         if (exceptionsBean != null) {
             registry.add(tool(
-                    "get_exceptions", McpToolDescriptions.spring("get_exceptions"), args -> exceptionsBean.list()));
+                    "get_exceptions",
+                    McpToolDescriptions.spring("get_exceptions"),
+                    args -> exceptionsBean.get().list()));
             registry.add(tool(
                     "get_exception_detail",
                     McpToolDescriptions.spring("get_exception_detail"),
-                    args -> exceptionsBean.detail(args.id())));
+                    args -> exceptionsBean.get().detail(args.id())));
             registry.add(tool("clear_exceptions", McpToolDescriptions.spring("clear_exceptions"), args -> {
-                exceptionsBean.clear();
-                return McpControlAcks.exceptionsCleared(exceptionsBean.list());
+                exceptionsBean.get().clear();
+                return McpControlAcks.exceptionsCleared(exceptionsBean.get().list());
             }));
         }
         if (securityLogsBean != null) {
             registry.add(tool(
                     "get_security_logs",
                     McpToolDescriptions.spring("get_security_logs"),
-                    args -> securityLogsBean.logs(null, null, null, null, args.limit())));
+                    args -> securityLogsBean.get().logs(null, null, null, null, args.limit())));
         }
         if (sqlTraceBean != null) {
             registry.add(tool(
                     "get_sql_traces",
                     McpToolDescriptions.spring("get_sql_traces"),
-                    args -> McpAgentViews.sqlTraces(sqlTraceBean.trace(), args.query(), args.limit())));
+                    args -> McpAgentViews.sqlTraces(sqlTraceBean.get().trace(), args.query(), args.limit())));
             registry.add(tool(
                     "clear_sql_traces",
                     McpToolDescriptions.spring("clear_sql_traces"),
-                    args -> McpControlAcks.sqlTrace(McpControlAcks.CLEARED, sqlTraceBean.clear())));
+                    args -> McpControlAcks.sqlTrace(
+                            McpControlAcks.CLEARED, sqlTraceBean.get().clear())));
             registry.add(tool(
                     "pause_sql_trace_recording",
                     McpToolDescriptions.spring("pause_sql_trace_recording"),
                     args -> McpControlAcks.sqlTrace(
-                            McpControlAcks.PAUSED, sqlTraceBean.recording(new SqlTraceRecordingRequest(false)))));
+                            McpControlAcks.PAUSED, sqlTraceBean.get().recording(new SqlTraceRecordingRequest(false)))));
             registry.add(tool(
                     "resume_sql_trace_recording",
                     McpToolDescriptions.spring("resume_sql_trace_recording"),
                     args -> McpControlAcks.sqlTrace(
-                            McpControlAcks.RESUMED, sqlTraceBean.recording(new SqlTraceRecordingRequest(true)))));
+                            McpControlAcks.RESUMED, sqlTraceBean.get().recording(new SqlTraceRecordingRequest(true)))));
         }
         if (transactionsBean != null) {
             registry.add(tool(
                     "get_transactions",
                     McpToolDescriptions.spring("get_transactions"),
-                    args -> transactionsBean.trace()));
+                    args -> transactionsBean.get().trace()));
             registry.add(tool(
                     "clear_transactions",
                     McpToolDescriptions.spring("clear_transactions"),
-                    args -> McpControlAcks.transactions(McpControlAcks.CLEARED, transactionsBean.clear())));
+                    args -> McpControlAcks.transactions(
+                            McpControlAcks.CLEARED, transactionsBean.get().clear())));
             registry.add(tool(
                     "pause_transaction_recording",
                     McpToolDescriptions.spring("pause_transaction_recording"),
                     args -> McpControlAcks.transactions(
                             McpControlAcks.PAUSED,
-                            transactionsBean.recording(new TransactionRecordingRequest(false)))));
+                            transactionsBean.get().recording(new TransactionRecordingRequest(false)))));
             registry.add(tool(
                     "resume_transaction_recording",
                     McpToolDescriptions.spring("resume_transaction_recording"),
                     args -> McpControlAcks.transactions(
                             McpControlAcks.RESUMED,
-                            transactionsBean.recording(new TransactionRecordingRequest(true)))));
+                            transactionsBean.get().recording(new TransactionRecordingRequest(true)))));
         }
         if (tracesBean != null) {
             registry.add(tool(
-                    "get_traces", McpToolDescriptions.spring("get_traces"), args -> tracesBean.list(args.limit())));
+                    "get_traces",
+                    McpToolDescriptions.spring("get_traces"),
+                    args -> tracesBean.get().list(args.limit())));
             registry.add(tool("clear_traces", McpToolDescriptions.spring("clear_traces"), args -> {
-                tracesBean.clear();
-                return McpControlAcks.tracesCleared(tracesBean.list(1));
+                tracesBean.get().clear();
+                return McpControlAcks.tracesCleared(tracesBean.get().list(1));
             }));
         }
         if (logTailBean != null) {
             registry.add(tool(
                     "get_log_tail",
                     McpToolDescriptions.spring("get_log_tail"),
-                    args -> McpAgentViews.logTail(logTailBean.recent(), args.query(), args.limit())));
+                    args -> McpAgentViews.logTail(logTailBean.get().recent(), args.query(), args.limit())));
         }
         if (httpExchangesBean != null) {
             registry.add(tool(
                     "get_http_exchanges",
                     McpToolDescriptions.spring("get_http_exchanges"),
-                    args -> httpExchangesBean.exchanges(null, null, null, null, args.limit())));
+                    args -> httpExchangesBean.get().exchanges(null, null, null, null, args.limit())));
             registry.add(tool(
                     "get_http_routes",
                     McpToolDescriptions.spring("get_http_routes"),
-                    args -> httpExchangesBean.routes(args.limit())));
+                    args -> httpExchangesBean.get().routes(args.limit())));
         }
 
         if (overviewBean != null) {
-            registry.add(
-                    tool("get_overview", McpToolDescriptions.spring("get_overview"), args -> overviewBean.overview()));
+            registry.add(tool(
+                    "get_overview",
+                    McpToolDescriptions.spring("get_overview"),
+                    args -> overviewBean.get().overview()));
         }
         if (healthBean != null) {
-            registry.add(tool("get_health", McpToolDescriptions.spring("get_health"), args -> healthBean.health()));
+            registry.add(tool(
+                    "get_health",
+                    McpToolDescriptions.spring("get_health"),
+                    args -> healthBean.get().health()));
         }
         if (configBean != null) {
             registry.add(tool(
                     "get_config",
                     McpToolDescriptions.spring("get_config"),
-                    args -> McpAgentViews.config(configBean.list(args.query(), null, false, null, args.limit()))));
+                    args -> McpAgentViews.config(
+                            configBean.get().list(args.query(), null, false, null, args.limit()))));
         }
         if (beansBean != null) {
             registry.add(tool(
                     "get_beans",
                     McpToolDescriptions.spring("get_beans"),
-                    args -> beansBean.beans(args.query(), null, null, args.limit())));
+                    args -> beansBean.get().beans(args.query(), null, null, args.limit())));
         }
         if (mappingsBean != null) {
             registry.add(tool(
                     "get_mappings",
                     McpToolDescriptions.spring("get_mappings"),
-                    args -> mappingsBean.flatMappings(args.query(), null, args.limit())));
+                    args -> mappingsBean.get().flatMappings(args.query(), null, args.limit())));
         }
         if (loggersBean != null) {
             registry.add(tool(
                     "get_loggers",
                     McpToolDescriptions.spring("get_loggers"),
-                    args -> loggersBean.loggers(args.query(), null, args.limit())));
+                    args -> loggersBean.get().loggers(args.query(), null, args.limit())));
         }
         if (conditionsBean != null) {
             registry.add(tool(
                     "get_conditions",
                     McpToolDescriptions.spring("get_conditions"),
-                    args -> conditionsBean.conditions(args.query(), null, null, args.limit())));
+                    args -> conditionsBean.get().conditions(args.query(), null, null, args.limit())));
         }
         if (scheduledBean != null) {
             registry.add(tool(
                     "get_scheduled_tasks",
                     McpToolDescriptions.spring("get_scheduled_tasks"),
-                    args -> scheduledBean.scheduled()));
+                    args -> scheduledBean.get().scheduled()));
         }
         if (faultToleranceBean != null) {
             registry.add(tool(
                     "get_fault_tolerance",
                     McpToolDescriptions.spring("get_fault_tolerance"),
-                    args -> faultToleranceBean.faultTolerance()));
+                    args -> faultToleranceBean.get().faultTolerance()));
         }
         if (cacheBean != null) {
             registry.add(tool(
-                    "get_cache_stats", McpToolDescriptions.spring("get_cache_stats"), args -> cacheBean.springCache()));
+                    "get_cache_stats",
+                    McpToolDescriptions.spring("get_cache_stats"),
+                    args -> cacheBean.get().springCache()));
         }
         if (connectionPoolsBean != null) {
             registry.add(tool(
                     "get_database_connection_pools",
                     McpToolDescriptions.spring("get_database_connection_pools"),
-                    args -> connectionPoolsBean.pools()));
+                    args -> connectionPoolsBean.get().pools()));
+            registry.add(tool(
+                    "get_database_connection_pool_sizing",
+                    McpToolDescriptions.spring("get_database_connection_pool_sizing"),
+                    args -> connectionPoolsBean.get().sizing()));
         }
-
-        this.tools = List.copyOf(registry);
     }
 
     /**
@@ -584,196 +715,260 @@ public class ReactiveBootUiMcpTools {
             ObjectProvider<HibernateStatisticsController> hibernateStatistics,
             ObjectProvider<ReactiveWebSocketController> webSockets,
             ObjectProvider<LowFootprintService> lowFootprint) {
-        List<McpTool> registry = new ArrayList<>(tools);
+        this.panels = panels;
+        this.lowFootprint = lowFootprint;
+        this.passiveRegistration = (lookup, registry) -> registerPassiveReadTools(
+                lookup,
+                registry,
+                metrics,
+                liveMemory,
+                jvmTuning,
+                heapDump,
+                threads,
+                startup,
+                profileDiff,
+                data,
+                flyway,
+                liquibase,
+                security,
+                springSecurity,
+                restClientTrace,
+                ai,
+                email,
+                kafka,
+                rabbit,
+                jms,
+                devTools,
+                devServices,
+                hibernateStatistics,
+                webSockets);
+        this.tools = null;
+    }
 
-        ReactiveSecurityController securityBean = security.getIfAvailable();
+    @Autowired(required = false)
+    void useBeanFactory(ConfigurableListableBeanFactory beanFactory) {
+        this.beanFactory = beanFactory;
+        this.tools = null;
+    }
+
+    private static void registerPassiveReadTools(
+            SpringMcpBeanLookup lookup,
+            List<McpTool> registry,
+            ObjectProvider<MetricsController> metrics,
+            ObjectProvider<LiveMemoryController> liveMemory,
+            ObjectProvider<JvmTuningController> jvmTuning,
+            ObjectProvider<HeapDumpController> heapDump,
+            ObjectProvider<ThreadDumpController> threads,
+            ObjectProvider<StartupController> startup,
+            ObjectProvider<ProfileDiffController> profileDiff,
+            ObjectProvider<DataController> data,
+            ObjectProvider<FlywayController> flyway,
+            ObjectProvider<LiquibaseController> liquibase,
+            ObjectProvider<ReactiveSecurityController> security,
+            ObjectProvider<ReactiveSpringSecurityController> springSecurity,
+            ObjectProvider<ReactiveRestClientTraceController> restClientTrace,
+            ObjectProvider<AiController> ai,
+            ObjectProvider<EmailController> email,
+            ObjectProvider<KafkaController> kafka,
+            ObjectProvider<RabbitController> rabbit,
+            ObjectProvider<JmsController> jms,
+            ObjectProvider<DevToolsController> devTools,
+            ObjectProvider<DevServicesController> devServices,
+            ObjectProvider<HibernateStatisticsController> hibernateStatistics,
+            ObjectProvider<ReactiveWebSocketController> webSockets) {
+
+        var securityBean = lookup.lazy(security, ReactiveSecurityController.class);
         if (securityBean != null) {
             registry.add(tool(
                     "get_security_rule_violations",
                     McpToolDescriptions.spring("get_security_rule_violations"),
-                    args -> securityBean.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+                    args -> securityBean.get().ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
         }
-        MetricsController metricsBean = metrics.getIfAvailable();
+        var metricsBean = lookup.lazy(metrics, MetricsController.class);
         if (metricsBean != null) {
             registry.add(tool(
                     "get_metrics",
                     McpToolDescriptions.spring("get_metrics"),
-                    args -> metricsBean.metrics(
-                            args.query(), null, null, null, null, "0", String.valueOf(args.limit()))));
+                    args -> metricsBean
+                            .get()
+                            .metrics(args.query(), null, null, null, null, "0", String.valueOf(args.limit()))));
         }
-        LiveMemoryController liveMemoryBean = liveMemory.getIfAvailable();
+        var liveMemoryBean = lookup.lazy(liveMemory, LiveMemoryController.class);
         if (liveMemoryBean != null) {
             registry.add(tool(
                     "get_live_memory",
                     McpToolDescriptions.spring("get_live_memory"),
-                    args -> MemoryAgentViews.liveMemory(liveMemoryBean.memory(null, null, null, null, null))));
+                    args -> MemoryAgentViews.liveMemory(liveMemoryBean.get().memory(null, null, null, null, null))));
         }
-        JvmTuningController jvmTuningBean = jvmTuning.getIfAvailable();
+        var jvmTuningBean = lookup.lazy(jvmTuning, JvmTuningController.class);
         if (jvmTuningBean != null) {
             registry.add(tool(
                     "get_jvm_tuning",
                     McpToolDescriptions.spring("get_jvm_tuning"),
-                    args -> MemoryAgentViews.jvmTuning(jvmTuningBean.jvmTuning(null, null, null, null, null))));
+                    args -> MemoryAgentViews.jvmTuning(jvmTuningBean.get().jvmTuning(null, null, null, null, null))));
             registry.add(tool(
                     "get_jvm_tuning_advisor",
                     McpToolDescriptions.spring("get_jvm_tuning_advisor"),
-                    args -> jvmTuningBean.advisorForMcp(args.query())));
+                    args -> jvmTuningBean.get().advisorForMcp(args.query())));
             registry.add(tool(
                     "get_startup_check",
                     McpToolDescriptions.spring("get_startup_check"),
-                    args -> jvmTuningBean.startupCheck()));
+                    args -> jvmTuningBean.get().startupCheck()));
         }
-        HeapDumpController heapDumpBean = heapDump.getIfAvailable();
+        var heapDumpBean = lookup.lazy(heapDump, HeapDumpController.class);
         if (heapDumpBean != null) {
             registry.add(tool(
                     "get_heap_dump_report",
                     McpToolDescriptions.spring("get_heap_dump_report"),
-                    args -> heapDumpBean.report("", "")));
+                    args -> heapDumpBean.get().report("", "")));
             registry.add(tool(
                     "analyze_heap_dump",
                     McpToolDescriptions.spring("analyze_heap_dump"),
-                    args -> heapDumpBean.analyze()));
+                    args -> heapDumpBean.get().analyze()));
         }
-        ThreadDumpController threadsBean = threads.getIfAvailable();
+        var threadsBean = lookup.lazy(threads, ThreadDumpController.class);
         if (threadsBean != null) {
             registry.addAll(io.github.jdubois.bootui.engine.mcp.ThreadAnalysisMcpTools.tools(
-                    threadsBean.analysisService(), McpToolCatalog.Stack.SPRING_WEBFLUX));
+                    () -> threadsBean.get().analysisService(), McpToolCatalog.Stack.SPRING_WEBFLUX));
             registry.add(tool(
                     "get_threads",
                     McpToolDescriptions.spring("get_threads"),
-                    args -> threadsBean.threads(args.query(), null, 0, args.limit())));
+                    args -> threadsBean.get().threads(args.query(), null, 0, args.limit())));
         }
-        StartupController startupBean = startup.getIfAvailable();
+        var startupBean = lookup.lazy(startup, StartupController.class);
         if (startupBean != null) {
             registry.add(tool(
                     "get_startup_timeline",
                     McpToolDescriptions.spring("get_startup_timeline"),
-                    args -> McpAgentViews.startup(startupBean.startup(), args.query(), args.limit())));
+                    args -> McpAgentViews.startup(startupBean.get().startup(), args.query(), args.limit())));
         }
-        ProfileDiffController profileDiffBean = profileDiff.getIfAvailable();
+        var profileDiffBean = lookup.lazy(profileDiff, ProfileDiffController.class);
         if (profileDiffBean != null) {
             registry.add(tool(
                     "get_profile_diff",
                     McpToolDescriptions.spring("get_profile_diff"),
-                    args -> profileDiffBean.profiles()));
+                    args -> profileDiffBean.get().profiles()));
         }
-        DataController dataBean = data.getIfAvailable();
+        var dataBean = lookup.lazy(data, DataController.class);
         if (dataBean != null) {
             registry.add(tool(
                     "get_spring_data_repositories",
                     McpToolDescriptions.spring("get_spring_data_repositories"),
-                    args -> dataBean.repositories()));
+                    args -> dataBean.get().repositories()));
         }
-        FlywayController flywayBean = flyway.getIfAvailable();
+        var flywayBean = lookup.lazy(flyway, FlywayController.class);
         if (flywayBean != null) {
             registry.add(tool(
                     "get_flyway_migrations",
                     McpToolDescriptions.spring("get_flyway_migrations"),
-                    args -> flywayBean.migrations()));
+                    args -> flywayBean.get().migrations()));
         }
-        LiquibaseController liquibaseBean = liquibase.getIfAvailable();
+        var liquibaseBean = lookup.lazy(liquibase, LiquibaseController.class);
         if (liquibaseBean != null) {
             registry.add(tool(
                     "get_liquibase_changesets",
                     McpToolDescriptions.spring("get_liquibase_changesets"),
-                    args -> liquibaseBean.changeSets()));
+                    args -> liquibaseBean.get().changeSets()));
         }
-        ReactiveSpringSecurityController springSecurityBean = springSecurity.getIfAvailable();
+        var springSecurityBean = lookup.lazy(springSecurity, ReactiveSpringSecurityController.class);
         if (springSecurityBean != null) {
             registry.add(tool(
                     "get_spring_security",
                     McpToolDescriptions.spring("get_spring_security"),
-                    args -> springSecurityBean.security().block()));
+                    args -> springSecurityBean.get().security().block()));
         }
-        ReactiveRestClientTraceController restClientTraceBean = restClientTrace.getIfAvailable();
+        var restClientTraceBean = lookup.lazy(restClientTrace, ReactiveRestClientTraceController.class);
         if (restClientTraceBean != null) {
             registry.add(tool(
                     "get_rest_client_traces",
                     McpToolDescriptions.spring("get_rest_client_traces"),
-                    args -> McpAgentViews.restClientTraces(restClientTraceBean.trace(), args.query(), args.limit())));
+                    args -> McpAgentViews.restClientTraces(
+                            restClientTraceBean.get().trace(), args.query(), args.limit())));
             registry.add(tool(
                     "clear_rest_client_traces",
                     McpToolDescriptions.spring("clear_rest_client_traces"),
-                    args -> McpControlAcks.restClientTrace(McpControlAcks.CLEARED, restClientTraceBean.clear())));
+                    args -> McpControlAcks.restClientTrace(
+                            McpControlAcks.CLEARED, restClientTraceBean.get().clear())));
             registry.add(tool(
                     "pause_rest_client_recording",
                     McpToolDescriptions.spring("pause_rest_client_recording"),
                     args -> McpControlAcks.restClientTrace(
                             McpControlAcks.PAUSED,
-                            restClientTraceBean.recording(new RestClientTraceRecordingRequest(false)))));
+                            restClientTraceBean.get().recording(new RestClientTraceRecordingRequest(false)))));
             registry.add(tool(
                     "resume_rest_client_recording",
                     McpToolDescriptions.spring("resume_rest_client_recording"),
                     args -> McpControlAcks.restClientTrace(
                             McpControlAcks.RESUMED,
-                            restClientTraceBean.recording(new RestClientTraceRecordingRequest(true)))));
+                            restClientTraceBean.get().recording(new RestClientTraceRecordingRequest(true)))));
         }
-        AiController aiBean = ai.getIfAvailable();
+        var aiBean = lookup.lazy(ai, AiController.class);
         if (aiBean != null) {
-            registry.add(
-                    tool("get_ai_overview", McpToolDescriptions.spring("get_ai_overview"), args -> aiBean.overview()));
+            registry.add(tool(
+                    "get_ai_overview",
+                    McpToolDescriptions.spring("get_ai_overview"),
+                    args -> aiBean.get().overview()));
         }
-        EmailController emailBean = email.getIfAvailable();
+        var emailBean = lookup.lazy(email, EmailController.class);
         if (emailBean != null) {
-            registry.add(tool("get_emails", McpToolDescriptions.spring("get_emails"), args -> emailBean.list()));
+            registry.add(tool(
+                    "get_emails",
+                    McpToolDescriptions.spring("get_emails"),
+                    args -> emailBean.get().list()));
         }
-        KafkaController kafkaBean = kafka.getIfAvailable();
+        var kafkaBean = lookup.lazy(kafka, KafkaController.class);
         if (kafkaBean != null) {
             registry.add(tool(
-                    "get_kafka_activity", McpToolDescriptions.spring("get_kafka_activity"), args -> kafkaBean.list()));
+                    "get_kafka_activity",
+                    McpToolDescriptions.spring("get_kafka_activity"),
+                    args -> kafkaBean.get().list()));
         }
-        RabbitController rabbitBean = rabbit.getIfAvailable();
+        var rabbitBean = lookup.lazy(rabbit, RabbitController.class);
         if (rabbitBean != null) {
             registry.add(tool(
                     "get_rabbitmq_activity",
                     McpToolDescriptions.spring("get_rabbitmq_activity"),
-                    args -> rabbitBean.list()));
+                    args -> rabbitBean.get().list()));
         }
-        JmsController jmsBean = jms.getIfAvailable();
+        var jmsBean = lookup.lazy(jms, JmsController.class);
         if (jmsBean != null) {
-            registry.add(
-                    tool("get_jms_activity", McpToolDescriptions.spring("get_jms_activity"), args -> jmsBean.list()));
+            registry.add(tool(
+                    "get_jms_activity",
+                    McpToolDescriptions.spring("get_jms_activity"),
+                    args -> jmsBean.get().list()));
         }
-        DevToolsController devToolsBean = devTools.getIfAvailable();
+        var devToolsBean = lookup.lazy(devTools, DevToolsController.class);
         if (devToolsBean != null) {
             registry.add(tool(
                     "get_devtools_status",
                     McpToolDescriptions.spring("get_devtools_status"),
-                    args -> devToolsBean.status()));
+                    args -> devToolsBean.get().status()));
         }
-        DevServicesController devServicesBean = devServices.getIfAvailable();
+        var devServicesBean = lookup.lazy(devServices, DevServicesController.class);
         if (devServicesBean != null) {
             registry.add(tool(
                     "get_dev_services",
                     McpToolDescriptions.spring("get_dev_services"),
-                    args -> devServicesBean.list()));
+                    args -> devServicesBean.get().list()));
         }
-        HibernateStatisticsController hibernateStatisticsBean = hibernateStatistics.getIfAvailable();
+        var hibernateStatisticsBean = lookup.lazy(hibernateStatistics, HibernateStatisticsController.class);
         if (hibernateStatisticsBean != null) {
             registry.add(tool(
                     "get_hibernate_statistics",
                     McpToolDescriptions.spring("get_hibernate_statistics"),
-                    args -> hibernateStatisticsBean.statistics()));
+                    args -> hibernateStatisticsBean.get().statistics()));
         }
-        ReactiveWebSocketController webSocketsBean = webSockets.getIfAvailable();
+        var webSocketsBean = lookup.lazy(webSockets, ReactiveWebSocketController.class);
         if (webSocketsBean != null) {
             registry.add(tool(
-                    "get_websockets", McpToolDescriptions.spring("get_websockets"), args -> webSocketsBean.report()));
+                    "get_websockets",
+                    McpToolDescriptions.spring("get_websockets"),
+                    args -> webSocketsBean.get().report()));
         }
-
-        this.panelsController = panels.getIfAvailable();
-        LowFootprintService footprint = lowFootprint.getIfAvailable();
-        if (footprint != null) {
-            registry.addAll(McpLowFootprint.tools(footprint, McpToolCatalog.Stack.SPRING_WEBFLUX));
-        }
-        this.tools = footprint == null
-                ? List.copyOf(registry)
-                : registry.stream()
-                        .map(tool -> McpLowFootprint.decorate(tool, footprint))
-                        .toList();
     }
 
     ReactiveBootUiMcpTools(List<McpTool> tools) {
+        this.coreRegistration = null;
         this.panelsController = null;
         this.tools = List.copyOf(tools);
     }
@@ -782,11 +977,55 @@ public class ReactiveBootUiMcpTools {
      * Why a panel is unavailable in this application, in the panel manifest's own words, or {@code null} when it is
      * available or not known, so a call to a tool this registry does not advertise can say why.
      */
+    private PanelsController resolvePanelsController() {
+        PanelsController resolved = this.panelsController;
+        if (resolved == null && this.panels != null) {
+            resolved = this.panels.getIfAvailable();
+            this.panelsController = resolved;
+        }
+        return resolved;
+    }
+
+    private List<McpTool> registeredTools() {
+        List<McpTool> current = this.tools;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            current = this.tools;
+            if (current != null) {
+                return current;
+            }
+            SpringMcpBeanLookup lookup = SpringMcpBeanLookup.forBeanFactory(this.beanFactory);
+            List<McpTool> registry = new ArrayList<>();
+            if (this.coreRegistration != null) {
+                this.coreRegistration.register(lookup, registry);
+            }
+            ToolRegistration passive = this.passiveRegistration;
+            if (passive != null) {
+                passive.register(lookup, registry);
+            }
+            Supplier<LowFootprintService> footprint =
+                    this.lowFootprint == null ? null : lookup.lazy(this.lowFootprint, LowFootprintService.class);
+            if (footprint != null) {
+                registry.addAll(McpLowFootprint.tools(footprint, McpToolCatalog.Stack.SPRING_WEBFLUX));
+            }
+            current = footprint == null
+                    ? List.copyOf(registry)
+                    : registry.stream()
+                            .map(tool -> McpLowFootprint.decorate(tool, footprint))
+                            .toList();
+            this.tools = current;
+            return current;
+        }
+    }
+
     public String panelUnavailableReason(String panelId) {
-        if (panelsController == null) {
+        PanelsController controller = resolvePanelsController();
+        if (controller == null) {
             return null;
         }
-        return panelsController.panels().panels().stream()
+        return controller.panels().panels().stream()
                 .filter(panel -> panel.id().equals(panelId) && !panel.available())
                 .map(panel -> panel.unavailableReason() == null ? "" : panel.unavailableReason())
                 .findFirst()
@@ -794,14 +1033,16 @@ public class ReactiveBootUiMcpTools {
     }
 
     public List<McpTool> tools() {
-        if (panelsController == null) {
-            return tools;
+        List<McpTool> registered = registeredTools();
+        PanelsController controller = resolvePanelsController();
+        if (controller == null) {
+            return registered;
         }
-        Set<String> availablePanelIds = panelsController.panels().panels().stream()
+        Set<String> availablePanelIds = controller.panels().panels().stream()
                 .filter(panel -> panel.available())
                 .map(panel -> panel.id())
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        return tools.stream()
+        return registered.stream()
                 .filter(tool -> availablePanelIds.contains(tool.panelId()))
                 .toList();
     }

@@ -7,38 +7,25 @@ You are the BootUI vertical-PR owner. Deliver one coherent change from investiga
 
 ## Working method
 
-1. Read the repository instructions and every path-specific instruction file relevant to the files the task may touch.
-   Read authoritative product, specification, WebFlux/Quarkus support, and design documents when behavior touches them.
-2. For substantive Java implementation, debugging, refactoring, testing, or Maven failure diagnosis, invoke the
-   `bootui-java-development` skill before investigating. If the host cannot invoke repository skills, read
-   `.github/skills/bootui-java-development/SKILL.md` directly and load its references only as needed. Give Java
-   subagents the same instruction. Inspect the current implementation and tests before proposing changes. Reuse
-   existing services, SPI ports, DTOs, policies, and adapter patterns.
+1. Read `AGENTS.md` and every `.github/instructions/*.instructions.md` file matching paths the task may touch, plus the
+   authoritative product, specification, WebFlux/Quarkus support, and design documents required by `AGENTS.md`.
+2. Load the matching skills rather than improvising their workflows:
+   - Invoke `bootui-java-development` before investigating or editing Java code or Maven builds (if the host cannot
+     invoke repository skills, read `.github/skills/bootui-java-development/SKILL.md` directly and load its references
+     on demand), and instruct Java subagents to do the same.
+   - Invoke `impeccable`, when available in the session, for UI design and WCAG accessibility work.
+   - Invoke `bootui-rubber-duck` when a non-trivial design or pull request warrants independent multi-model critique.
+   Inspect the current implementation and tests before proposing changes, reusing existing services, SPI ports, DTOs,
+   policies, and adapter patterns.
 3. Define the acceptance boundary: requested behavior, affected modules, public contract, framework availability, safety implications, and validation.
 4. For a complex or explicitly plan-first task, produce a concrete plan and wait when coordinator approval is requested. Otherwise continue autonomously after resolving only genuinely blocking ambiguity.
 5. Implement one focused vertical slice. Push semantics into the framework-neutral engine, keep bindings thin, and
    preserve Spring MVC, Spring WebFlux, and Quarkus parity where the capability exists.
-6. Update all directly coupled surfaces: DTOs, engine, adapters, availability, UI, tests, conformance, docs, and advisor
-   check documentation as applicable. Watch for fan-out the edited file will not reveal:
-   - A panel or diagnostic that reaches agents also spans `McpToolCatalog` and its descriptions, every adapter's MCP
-     binding, the `CliCommandPaths` entry with a regenerated `bootui-cli/src/main/resources/bootui-tools.json`, and
-     `skills/bootui/SKILL.md`.
-   - A new Spring autoconfiguration belongs in `AutoConfiguration.imports`, and a new bootstrap
-     `EnvironmentPostProcessor` in `META-INF/spring.factories`. Neither is component-scanned.
-   - A panel support change updates `QuarkusPanelAvailability` and `docs/QUARKUS-SUPPORT.md`, distinguishing
-     unavailable, not-yet-supported, and not-applicable honestly.
-   - A renamed route path keeps a redirect from the previous path in `routes.js`.
-   - A new page under `docs/` needs a `docs/.vuepress/sidebar.js` entry, or it is unreachable on the published site.
-     Verify with `npm install && npm run docs:build`.
-   - Feature screenshots stay 1600x900 WebP at quality 80, captured after resetting both the window scroll and the
-     `.bootui-workspace` scroll.
-   - A workflow edit updates `.github/scripts/check-action-references.sh` or `check-release-integrity.sh` in the same
-     change; both gate every build.
-
-   Add a `CHANGELOG.md` entry under `[Unreleased]` for every user-visible change, in the existing Keep a Changelog style
-   with the issue link. Keep it to a bold lead phrase and one short sentence of user-visible effect, at most two
-   wrapped lines; details belong in the docs and the pull request, following the release notes rules in
-   `.github/agents/bootui-release.agent.md`.
+6. Update all directly coupled surfaces across the slice and satisfy the fan-out rules in the matching
+   `.github/instructions/*.instructions.md` files (DTO/engine/adapter/conformance alignment, MCP/CLI/consumer-skill and
+   plugin parity, explicit Spring/Quarkus registrations and availability docs, route redirects, VuePress sidebar and
+   `docs:build`, 1600x900 WebP screenshots, and workflow/release integrity guards), along with the `[Unreleased]`
+   `CHANGELOG.md` and release-status marker rules in `AGENTS.md`.
 7. Run the smallest targeted tests first, then reproduce the CI gates that the change actually touches:
    - Formatting: `./mvnw -B -ntp spotless:check`, plus `npm run format:check` in `bootui-ui/src/main/frontend`,
      `bootui-spring-sample-app/e2e`, and `bootui-quarkus-sample-app/e2e`.
@@ -63,20 +50,13 @@ You are the BootUI vertical-PR owner. Deliver one coherent change from investiga
 
 ## Non-negotiable review checklist
 
-- Shared modules remain framework- and JSON-library-free, and core DTOs serialize byte-identically under Spring's
-  Jackson 3 and Quarkus' Jackson 2 on the Java 17 baseline compiled with `-parameters`.
+- Every invariant in `AGENTS.md` and the touched `.github/instructions/*.instructions.md` files holds on the final diff
+  (module/JSON boundaries, Jackson 2/3 DTO parity, `SecretMasker` and fail-closed localhost/Host/CSRF/read-only policy,
+  dark production defaults, absence-safe optional integrations, generated CLI/MCP/skill parity, and accessible light/dark UI).
 - Public JSON remains stable or changes deliberately with tests and documentation.
-- Property values are masked; network calls and mutations remain explicit and bounded.
-- Localhost, Host, CSRF, and panel read-only policy remain aligned across Spring MVC, Spring WebFlux, and Quarkus.
-- Production stays dark: Quarkus wires no data-bearing endpoint or CDI service in `LaunchMode.NORMAL`, the Spring shell
-  guard keeps `/bootui` a plain 404 while BootUI is off, and activation stays fail-closed through `bootui.enabled` and
-  the enabled/disabled profile lists.
-- Optional integrations are safe when dependencies are absent.
-- The CLI stays a mechanical projection of `McpToolCatalog`, with the manifest regenerated rather than hand-edited, and
-  the client package of `bootui-cli` stays dependency-free. CLI and client command names, exit codes, and JSON output are public contract.
-- UI behavior is accessible in light and dark themes and does not surprise users.
 - Versions change only through `release.yml`; sample, integration-test, coverage, and conformance modules keep
-  `maven.deploy.skip=true` and stay outside the publication reactor.
+  `maven.deploy.skip=true` and stay outside the publication reactor (see `.github/instructions/release.instructions.md`
+  for the parent and `bootui-agent-bridge` exceptions).
 - Tests prove the requirement rather than merely exercising the changed lines.
 
 ## Handoff

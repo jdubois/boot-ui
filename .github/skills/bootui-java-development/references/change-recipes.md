@@ -39,8 +39,10 @@ exercise the changed shape. Run that contract through all affected adapters; one
 evidence of Jackson 2/3 parity.
 
 Check MCP descriptions/bindings, the generated CLI projection, UI consumption, and documentation when they expose the
-response. Follow their path-scoped instructions and the vertical-PR agent's integration checklist rather than
-maintaining another list of generation commands here.
+response. Follow [panel-contracts.instructions.md](../../../instructions/panel-contracts.instructions.md),
+[cli-and-mcp.instructions.md](../../../instructions/cli-and-mcp.instructions.md), and
+[frontend-design.instructions.md](../../../instructions/frontend-design.instructions.md) rather than maintaining another
+list of generation commands here.
 
 ## Fix an advisor's false positive or missing evidence
 

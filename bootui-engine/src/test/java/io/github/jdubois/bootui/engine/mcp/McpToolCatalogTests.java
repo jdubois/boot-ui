@@ -15,10 +15,24 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(114);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(114);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(113);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(99);
+        assertThat(McpToolCatalog.entries()).hasSize(115);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(115);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(114);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(100);
+    }
+
+    @Test
+    void databaseConnectionPoolSizingIsAPassiveReadOnEveryStack() {
+        McpToolCatalog.Entry entry =
+                McpToolCatalog.byName("get_database_connection_pool_sizing").orElseThrow();
+        assertThat(entry.schema()).isEqualTo(McpToolSchema.NONE);
+        assertThat(entry.action()).isFalse();
+        assertThat(entry.panelId()).isEqualTo(BootUiPanels.DATABASE_CONNECTION_POOLS);
+        assertThat(entry.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(McpLowFootprint.affected("get_database_connection_pool_sizing"))
+                .isTrue();
+        assertThat(CliCommandPaths.command("get_database_connection_pool_sizing", Map.of()))
+                .isEqualTo("bootui db pool-sizing");
     }
 
     @Test

@@ -154,6 +154,19 @@ class TextRendererTests {
     }
 
     @Test
+    void multilineObjectValuesPreserveLineBreaksWithoutAllowingControlEscapes() {
+        String text = render("{\"snippet\":\"# Spring Boot: default Hikari datasource\\n"
+                + "spring.datasource.hikari.maximum-pool-size=24\\u001b[31m\"}");
+
+        assertThat(text).doesNotContain("\u001B");
+        assertThat(text.lines().toList())
+                .containsExactly(
+                        "snippet:",
+                        "  # Spring Boot: default Hikari datasource",
+                        "  spring.datasource.hikari.maximum-pool-size=24 [31m");
+    }
+
+    @Test
     void advisorViolationLocationsStayReadableBesideTheirViolations() {
         String text = render("{\"violations\":[\"Method <a.B.place()> calls System.out\",\"Cycle a -> b\"],"
                 + "\"locations\":[{\"className\":\"a.B\",\"memberName\":\"place\",\"kind\":\"METHOD\","

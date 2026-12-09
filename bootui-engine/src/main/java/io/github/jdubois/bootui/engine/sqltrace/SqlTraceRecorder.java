@@ -377,6 +377,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     private final AtomicInteger openCheckoutCount = new AtomicInteger();
     private final AtomicBoolean openCheckoutsOverflowed = new AtomicBoolean();
     private final AtomicLong collectedUnclosedCount = new AtomicLong();
+    private final ConcurrentHashMap<String, AtomicLong> collectedUnclosedByDataSource = new ConcurrentHashMap<>();
     private volatile RequestPhases requestPhases;
     private volatile SpanEnricher spanEnricher = SpanEnricher.NO_OP;
     private volatile RuntimeEventSink journal = RuntimeEventSink.NONE;
@@ -1066,7 +1067,8 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         long snapshotNanos = System.nanoTime();
         if (openCheckouts.isEmpty()) {
             openCheckoutsOverflowed.set(false);
-            return new OpenConnectionLease.Snapshot(List.of(), snapshotNanos, false, collectedUnclosedCount.get());
+            return new OpenConnectionLease.Snapshot(
+                    List.of(), snapshotNanos, false, collectedUnclosedCount.get(), snapshotCollectedUnclosedByDs());
         }
         List<OpenConnectionLease> active = new ArrayList<>(openCheckouts.size());
         for (Map.Entry<ConnectionCheckout, CheckoutRef> entry : openCheckouts.entrySet()) {
@@ -1082,7 +1084,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
                 if (openCheckouts.remove(checkout, ref)) {
                     openCheckoutCount.decrementAndGet();
                     if (!checkout.released().get()) {
-                        collectedUnclosedCount.incrementAndGet();
+                        recordCollectedUnclosed(checkout);
                     }
                 }
                 continue;
@@ -1100,7 +1102,11 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
             openCheckoutsOverflowed.set(false);
         }
         return new OpenConnectionLease.Snapshot(
-                active, snapshotNanos, openCheckoutsOverflowed.get(), collectedUnclosedCount.get());
+                active,
+                snapshotNanos,
+                openCheckoutsOverflowed.get(),
+                collectedUnclosedCount.get(),
+                snapshotCollectedUnclosedByDs());
     }
 
     private void drainCollectedCheckouts() {
@@ -1109,10 +1115,31 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
             if (openCheckouts.remove(ref.checkout, ref)) {
                 openCheckoutCount.decrementAndGet();
                 if (!ref.checkout.released().get()) {
-                    collectedUnclosedCount.incrementAndGet();
+                    recordCollectedUnclosed(ref.checkout);
                 }
             }
         }
+    }
+
+    private void recordCollectedUnclosed(ConnectionCheckout checkout) {
+        collectedUnclosedCount.incrementAndGet();
+        String ds = io.github.jdubois.bootui.engine.insights.PoolFacts.canonicalizeDataSourceName(
+                checkout == null ? null : checkout.dataSource());
+        if (ds != null
+                && (collectedUnclosedByDataSource.containsKey(ds) || collectedUnclosedByDataSource.size() < 64)) {
+            collectedUnclosedByDataSource
+                    .computeIfAbsent(ds, k -> new AtomicLong())
+                    .incrementAndGet();
+        }
+    }
+
+    private Map<String, Long> snapshotCollectedUnclosedByDs() {
+        if (collectedUnclosedByDataSource.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Long> copy = new java.util.LinkedHashMap<>();
+        collectedUnclosedByDataSource.forEach((k, v) -> copy.put(k, v.get()));
+        return Map.copyOf(copy);
     }
 
     /**

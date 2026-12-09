@@ -2703,8 +2703,9 @@ Features:
   compare the connection pool with the server's limits (six `DB-POOL-*` rules), and flag server
   settings or EOL major versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven
   `DB-SERVER-*` rules). These rules never run on missing evidence: they are `SKIPPED` with a
-  reason, and the Database Connection Pools, PostgreSQL and MySQL panels stay neutral, since the verdict belongs to the
-  scored advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
+  reason, while PostgreSQL and MySQL stay neutral and Database Connection Pools keeps its configuration table neutral
+  alongside its unscored, evidence-qualified Pool sizing guidance (**Unreleased change:** added after the latest
+  release), since scored rule verdicts belong to the advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
   application advisor), `DB-POOL-007` checks Quarkus transaction requirement, and `DB-SERVER-009` flags EOL server major
   versions.
 - When a Hibernate metamodel is available, compare only entities with explicit `@Table(name = ...)` (and
@@ -3526,6 +3527,7 @@ Initial endpoints:
 | `/bootui/api/metrics/detail`                 | GET    | Meter detail with tag filters and samples paged at 100 by default (1,000 maximum)       |
 | `/bootui/api/database-connection-pools/pools` | GET    | JDBC connection pool metadata                                                          |
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
+| `/bootui/api/database-connection-pools/sizing` | GET   | **Unreleased:** Evidence-qualified JDBC pool-sizing report and verified `.properties` mapping (added after the latest release) |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
 | `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                   |
@@ -3890,7 +3892,7 @@ Design rules:
   - Runtime and integration reads: `get_overview`, `get_health`, `get_config`, `get_beans`, `get_mappings`,
     `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
     `get_cache_stats`,
-    `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_jvm_tuning_advisor`, `get_startup_check`, `get_heap_dump_report`,
+    `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release, serving `GET /bootui/api/database-connection-pools/sizing`), `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — added after the latest release, serving `GET /bootui/api/jvm-tuning/advisor`), `get_startup_check`, `get_heap_dump_report`,
     `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
     `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
     `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,

@@ -12,6 +12,7 @@ import {
   inlineCode,
   loadExceptionCorrelation,
   loadProfileExceptionDetails,
+  poolSizingMarkdown,
   profileMarkdown
 } from './markdownExport.js'
 
@@ -662,5 +663,86 @@ describe('insightMarkdown', () => {
   it('says why an observation is unavailable instead of exporting nothing', () => {
     const {markdown} = insightMarkdown({available: false, unavailableReason: 'No observation x.'})
     expect(markdown).toContain('No observation x.')
+  })
+
+  it('exports DTO-shaped pool sizing guidance without undefined or NaN placeholders', () => {
+    const {markdown, omissions} = poolSizingMarkdown(
+      {
+        beanName: 'dataSource',
+        poolName: 'HikariPool-1',
+        canonicalDataSource: 'default',
+        implementation: 'HikariCP',
+        currentMaximumPoolSize: 20,
+        currentMinimumIdle: 20,
+        connectionTimeoutMs: 30000,
+        status: 'CANDIDATE_EXPERIMENT',
+        candidateMaximumPoolSize: 12,
+        candidateRangeMin: 10,
+        candidateRangeMax: 14,
+        candidateIsLowerBound: false,
+        headline: 'Current maximum: 20 · Candidate experiment: 12 (range 10–14).',
+        explanation: 'Fitted USL curve observed retrograde lease-time stretch above 12 connections.',
+        runtimeInsightsObservationId: 'pool-demand:abc12345',
+        observed: {
+          captureActive: true,
+          staleOrIncomplete: false,
+          completedCheckouts: 240,
+          inFlightCheckouts: 2,
+          poolTimeoutFailures: 0,
+          connectionErrors: 0,
+          unclassifiedFailures: 0,
+          peakActiveConnections: 20,
+          p99ActiveConnections: 19,
+          meanActiveConnections: 14.5,
+          peakQueuedWaiters: 0,
+          p99QueueWaitMs: 4,
+          maxTimeoutWaitMs: null,
+          nonSqlHoldPercent: 18,
+          outboundCallHoldPercent: 6,
+          maxConcurrentConnectionsPerRequest: 1
+        },
+        simulated: {
+          model: 'FIFO arrival replay',
+          targetQueueWaitP99Ms: 50,
+          estimatedConnectionsForTarget: 12,
+          targetMet: true,
+          lowerBound: false
+        },
+        fitted: {
+          model: 'Universal Scalability Law',
+          steadyWindows: 10,
+          rSquared: 0.94,
+          contentionSigma: 0.032,
+          coherencyKappa: 0.0085,
+          kappaSignificantAt95: true,
+          littleLawFloor: 8,
+          diminishingReturnsConnections: 10,
+          plateau99Connections: 12,
+          estimatedPeakThroughputConnections: 12,
+          retrogradeObserved: true,
+          coLocatedHostCpuConfounded: false
+        },
+        configuration: {
+          framework: 'spring-boot',
+          mappingVerified: true,
+          propertyKey: 'spring.datasource.hikari.maximum-pool-size',
+          snippet: '# Spring Boot: default Hikari datasource\nspring.datasource.hikari.maximum-pool-size=12',
+          mappingNote: 'Verified @ConfigurationProperties(prefix = "spring.datasource.hikari") binding.',
+          reloadRequirement: 'Requires an application restart.'
+        },
+        limitations: ['Local development traffic may not match production concurrency.'],
+        validationSteps: ['Obtain explicit user authorization before editing configuration files.']
+      },
+      {framework: 'spring-boot'}
+    )
+
+    expect(markdown).not.toContain('undefined')
+    expect(markdown).not.toContain('NaN')
+    expect(markdown).toContain('18% outside SQL, 6% during outbound HTTP/RPC')
+    expect(markdown).toContain('- **Candidate pool size:** 12')
+    expect(markdown).toContain('contention σ=0.032, coherency κ=0.0085 (significant at 95%)')
+    expect(markdown).toContain('Little floor 8, 95% knee 10, 99% plateau 12, peak N* 12')
+    expect(markdown).toContain('spring.datasource.hikari.maximum-pool-size=12')
+    expect(omissions.length).toBeGreaterThanOrEqual(2)
   })
 })

@@ -1674,9 +1674,24 @@ public class BootUiEngineProducer {
     @Produces
     @Singleton
     public ConnectionPoolService connectionPoolService(
-            Instance<ConnectionPoolProvider> providers, QuarkusExposurePolicy exposure) {
+            Instance<ConnectionPoolProvider> providers,
+            QuarkusExposurePolicy exposure,
+            Instance<RuntimeJournal> journal,
+            Instance<JournalAggregates> aggregates,
+            Instance<SqlTraceRecorder> sqlTraceRecorder,
+            QuarkusPanelAvailability panelAvailability) {
         ConnectionPoolProvider provider = providers.isUnsatisfied() ? null : providers.get();
-        return new ConnectionPoolService(provider, exposure);
+        ConnectionPoolService service = new ConnectionPoolService(provider, exposure);
+        JournalAggregates agg = aggregates.isResolvable() ? aggregates.get() : null;
+        service.setSizingService(new io.github.jdubois.bootui.engine.datasource.PoolSizingRecommendationService(
+                provider,
+                io.github.jdubois.bootui.engine.datasource.PoolSizingRecommendationService.FRAMEWORK_QUARKUS,
+                io.github.jdubois.bootui.engine.insights.InsightsStack.QUARKUS,
+                journal.isResolvable() ? journal.get() : null,
+                sqlTraceRecorder.isResolvable() ? sqlTraceRecorder.get() : null,
+                agg == null ? null : agg.declaredRoutes(),
+                panel -> panelAvailability.isPanelAvailable(panel) && panelAvailability.isPanelEnabled(panel)));
+        return service;
     }
 
     private static List<String> activeProfiles(Config config) {
