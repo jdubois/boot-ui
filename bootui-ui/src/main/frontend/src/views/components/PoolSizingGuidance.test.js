@@ -145,8 +145,8 @@ describe('PoolSizingGuidance', () => {
         snippet: null
       },
       {
-        status: 'NO_CHANGE_SUPPORTED',
-        label: 'No change supported',
+        status: 'NO_RESIZE_NEEDED',
+        label: 'No resize needed',
         candidateMaximumPoolSize: null,
         snippet: null
       },
@@ -221,6 +221,9 @@ describe('PoolSizingGuidance', () => {
     })
 
     expect(wrapper.get('[data-testid="pool-sizing-measured"]').text()).toContain('120 completed')
+    expect(wrapper.get('[data-testid="pool-sizing-measured"]').text()).toContain(
+      '12% held outside SQL (4% during outbound calls)'
+    )
     expect(wrapper.get('[data-testid="pool-sizing-simulated"]').text()).toContain('FIFO arrival replay: 16 connections')
     expect(wrapper.get('[data-testid="pool-sizing-fitted"]').text()).toContain('Little floor 8')
     expect(wrapper.get('[data-testid="pool-sizing-fitted"]').text()).not.toContain('peak N*')
@@ -229,7 +232,7 @@ describe('PoolSizingGuidance', () => {
     const viewEvidence = wrapper.get('[data-testid="pool-sizing-view-evidence"]')
     expect(JSON.parse(viewEvidence.attributes('data-to'))).toEqual({
       path: '/runtime-insights',
-      query: {theme: 'transactions', q: 'dataSource', all: '1'}
+      query: {theme: 'transactions', insight: 'pool-demand:1a2b3c4d', all: '1'}
     })
 
     const copyBtn = wrapper.get('[data-testid="pool-sizing-copy-config"]')

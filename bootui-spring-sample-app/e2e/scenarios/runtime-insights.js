@@ -335,7 +335,7 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
 
     // Cards must never nest inside another card.
     expect(await sizingCard.evaluate((el) => Boolean(el.parentElement?.closest('.card')))).toBe(false)
-    await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText(/Insufficient evidence|No change supported/)
+    await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText(/Insufficient evidence|No resize needed/)
     await expect(sizingCard.getByTestId('pool-sizing-config-note')).toContainText(
       liveSizingJson.pools[0].configuration.propertyKey
     )
@@ -618,8 +618,25 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   expect(destination.pathname).toBe('/runtime-insights')
   expect(destination.searchParams.get('theme')).toBe('transactions')
   expect(destination.searchParams.get('all')).toBe('1')
-  const expectedPoolName = String(destination.searchParams.get('q') || '')
-  expect(expectedPoolName).toBeTruthy()
+  const expectedInsightId = String(destination.searchParams.get('insight') || '')
+  expect(expectedInsightId).toBe(`pool-demand:${primaryPool.beanName}`)
+
+  await page.route('**/bootui/api/runtime-insights/insights/**', (route) =>
+    route.fulfill({
+      json: {
+        observation: {
+          id: expectedInsightId,
+          kind: 'pool-demand',
+          subject: primaryPool.beanName,
+          status: 'OBSERVED',
+          sentence: `\`${primaryPool.beanName}\`: 3 of 12 checkouts timed out while all connections were in use.`
+        },
+        columns: ['Route or source', 'Checkouts', 'Timeouts', 'p99 wait (ms)', 'Median hold (ms)'],
+        rows: [['GET /api/orders', '12', '3', '92', '48']],
+        exemplars: []
+      }
+    })
+  )
 
   await page.route('**/bootui/api/runtime-insights', (route) =>
     route.fulfill({
@@ -629,11 +646,11 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
         checks: [{kind: 'pool-demand', title: 'Connection pool demand', status: 'EVALUATED'}],
         observations: [
           {
-            id: `pool-demand:${expectedPoolName}`,
+            id: expectedInsightId,
             kind: 'pool-demand',
-            subject: expectedPoolName,
+            subject: primaryPool.beanName,
             status: 'OBSERVED',
-            sentence: `\`${expectedPoolName}\`: 3 of 12 checkouts timed out while all connections were in use.`,
+            sentence: `\`${primaryPool.beanName}\`: 3 of 12 checkouts timed out while all connections were in use.`,
             eligible: 12,
             affected: 3,
             minimumTier: 'REQUEST_ID',
@@ -656,6 +673,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   await viewEvidence.click()
   const main = page.locator('main')
   await expect(main.getByRole('combobox', {name: 'Topic', exact: true})).toHaveValue('transactions')
-  await expect(main.getByRole('searchbox', {name: 'Search observations', exact: true})).toHaveValue(expectedPoolName)
   await expect(main.locator('.insight-group-title')).toHaveText(['Connection pool demand'])
+  await expect(main.locator('#insight-group-pool-demand')).toHaveAttribute('aria-expanded', 'true')
 }

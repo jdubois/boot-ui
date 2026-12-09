@@ -26,7 +26,7 @@ const aiPreviewOpen = ref(false)
 
 const STATUS_META = {
   INSUFFICIENT_EVIDENCE: {label: 'Insufficient evidence', badgeClass: 'text-bg-secondary'},
-  NO_CHANGE_SUPPORTED: {label: 'No change supported', badgeClass: 'text-bg-success'},
+  NO_RESIZE_NEEDED: {label: 'No resize needed', badgeClass: 'text-bg-success'},
   SHORTEN_HOLD_TIME_FIRST: {label: 'Shorten hold time first', badgeClass: 'text-bg-warning'},
   CANDIDATE_EXPERIMENT: {label: 'Candidate experiment', badgeClass: 'text-bg-primary'}
 }
@@ -40,13 +40,12 @@ const snippet = computed(() => props.recommendation?.configuration?.snippet || n
 
 const evidenceRoute = computed(() => {
   if (!props.runtimeInsightsAvailable) return null
-  const queryTarget = props.recommendation?.beanName || props.pool?.beanName || props.pool?.poolName
-  if (!queryTarget) return null
+  const insight = props.recommendation?.runtimeInsightsObservationId
   return {
     path: '/runtime-insights',
     query: {
       theme: 'transactions',
-      q: queryTarget,
+      ...(insight ? {insight} : {}),
       all: '1'
     }
   }
@@ -286,7 +285,11 @@ watch(
                     {{ formatNumber(recommendation.observed.peakQueuedWaiters) }} · p99 wait
                     {{ formatMillis(recommendation.observed.p99QueueWaitMs) }}
                     <span v-if="recommendation.observed.nonSqlHoldPercent != null">
-                      · {{ recommendation.observed.nonSqlHoldPercent }}% held outside SQL
+                      · {{ recommendation.observed.nonSqlHoldPercent }}% held outside SQL<template
+                        v-if="recommendation.observed.outboundCallHoldPercent"
+                      >
+                        ({{ recommendation.observed.outboundCallHoldPercent }}% during outbound calls)</template
+                      >
                     </span>
                     <span v-if="recommendation.observed.maxConcurrentConnectionsPerRequest > 1">
                       · up to {{ recommendation.observed.maxConcurrentConnectionsPerRequest }} concurrent/request

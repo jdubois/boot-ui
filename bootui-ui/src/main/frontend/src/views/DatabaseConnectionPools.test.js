@@ -240,7 +240,7 @@ describe('Database connection pools panel', () => {
     expect(link.text()).toContain('Sizing evidence → Runtime Insights')
     expect(JSON.parse(link.attributes('data-to'))).toEqual({
       path: '/runtime-insights',
-      query: {theme: 'transactions', q: 'ordersDataSource', all: '1'}
+      query: {theme: 'transactions', all: '1'}
     })
     wrapper.unmount()
 
@@ -384,7 +384,7 @@ describe('Database connection pools panel', () => {
               {
                 beanName: 'catalogDataSource',
                 poolName: 'HikariPool-Catalog',
-                status: 'NO_CHANGE_SUPPORTED',
+                status: 'NO_RESIZE_NEEDED',
                 currentMaximumPoolSize: 12,
                 currentMinimumIdle: 4,
                 connectionTimeoutMs: 30000,
@@ -392,7 +392,7 @@ describe('Database connection pools panel', () => {
                 candidateRangeMin: null,
                 candidateRangeMax: null,
                 candidateIsLowerBound: false,
-                headline: 'No change supported',
+                headline: 'No resize needed',
                 explanation: 'Healthy.',
                 observed: null,
                 simulated: null,
@@ -619,7 +619,7 @@ describe('Database connection pools panel', () => {
               {
                 beanName: 'dataSource',
                 poolName: 'HikariPool-1',
-                status: 'NO_CHANGE_SUPPORTED',
+                status: 'NO_RESIZE_NEEDED',
                 currentMaximumPoolSize: 10,
                 currentMinimumIdle: 5,
                 connectionTimeoutMs: 30000,
@@ -627,7 +627,7 @@ describe('Database connection pools panel', () => {
                 candidateRangeMin: null,
                 candidateRangeMax: null,
                 candidateIsLowerBound: false,
-                headline: 'Current maximum: 10 · No pool-size change is supported.',
+                headline: 'Current maximum: 10 · No resize needed under observed traffic.',
                 explanation: 'No timeouts observed.',
                 observed: {
                   captureActive: true,

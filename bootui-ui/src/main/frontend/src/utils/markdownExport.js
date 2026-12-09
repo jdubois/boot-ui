@@ -1099,7 +1099,7 @@ export function insightMarkdown(detail, {title, checkReason} = {}) {
 
 const POOL_SIZING_STATUS_LABELS = {
   INSUFFICIENT_EVIDENCE: 'Insufficient evidence',
-  NO_CHANGE_SUPPORTED: 'No change supported',
+  NO_RESIZE_NEEDED: 'No resize needed',
   SHORTEN_HOLD_TIME_FIRST: 'Shorten hold time first',
   CANDIDATE_EXPERIMENT: 'Candidate experiment'
 }

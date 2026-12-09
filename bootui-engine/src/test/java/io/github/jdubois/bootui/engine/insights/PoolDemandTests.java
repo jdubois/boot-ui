@@ -442,4 +442,143 @@ class PoolDemandTests {
             assertThat(obs.whatToCheck()).anyMatch(c -> c.contains("verify whether those checkouts were nested"));
         });
     }
+
+    @Test
+    void doesNotCountMicrosecondSubCapacityHandoffSpinsAsQueuedWaiters() throws Exception {
+        // 8 concurrent checkouts on a max-10 pool where all 8 call getConnection() within the same 5 microseconds.
+        long baseObtain = 50 * MS;
+        for (int i = 0; i < 8; i++) {
+            String reqId = String.format("%016x", 70_000 + i);
+            CorrelationContext ctx = CorrelationContext.forRequest(reqId);
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    5_000L,
+                    20 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new ConnectionPayload("subCapPool", 5_000L, 1, baseObtain + i * 500L)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    5_000L,
+                    22 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new HttpPayload("GET", "/fast", "/fast", null, 200)));
+        }
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+
+        InsightsSnapshot snapshot = RuntimeInsightsService.projectHotForPoolSizing(
+                journal,
+                null,
+                panel -> true,
+                InsightsStack.SPRING_MVC,
+                name -> "subCapPool".equals(name) ? new PoolFacts("subCapPool", 10, 30_000L, true, 10) : null,
+                OpenConnectionLease.Snapshot.EMPTY);
+
+        PoolDemand.Measurement m = PoolDemand.measure(snapshot).get("subCapPool");
+        assertThat(m).isNotNull();
+        assertThat(m.peakActiveConnections()).isEqualTo(8);
+        assertThat(m.peakQueuedWaiters()).isZero();
+        assertThat(m.p99QueueWaitNanos()).isZero();
+    }
+
+    @Test
+    void countsSimultaneousBurstFullPoolWaitersAndAttributesTopNonSqlHoldRoute() throws Exception {
+        // Simultaneous burst on a max-2 pool: all 4 requests call getConnection() at t = 10 ms before the first 2
+        // finish obtaining connections at t = 10.01 ms; requests 3 and 4 wait 80 ms until t = 90.01 ms.
+        long burstStart = 10 * MS;
+        for (int i = 0; i < 4; i++) {
+            String reqId = String.format("%016x", 80_000 + i);
+            CorrelationContext ctx = CorrelationContext.forRequest(reqId);
+            boolean waiter = i >= 2;
+            long obtain = waiter ? burstStart + 80 * MS + i * 1_000L : burstStart + 10_000L + i * 1_000L;
+            long wait = obtain - burstStart;
+            long hold = 80 * MS;
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    6_000L,
+                    5 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new SqlPayload("select 1", null, "burstPool", true, null, null, obtain + 5 * MS, 1)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.REST_CLIENT,
+                    6_000L,
+                    70 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new RestClientPayload(
+                            "GET", "pricing:8080", "/quote", 200, "RestClient", false, null, obtain + 78 * MS, 0)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    6_000L,
+                    hold,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new ConnectionPayload("burstPool", wait, 1, obtain)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    6_000L,
+                    wait + hold + MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new HttpPayload("GET", "/orders/quote", "/orders/quote", null, 200)));
+        }
+        for (int i = 0; i < 12; i++) {
+            String reqId = String.format("%016x", 81_000 + i);
+            CorrelationContext ctx = CorrelationContext.forRequest(reqId);
+            long obtain = 500 * MS + i * 10 * MS;
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    6_500L + i,
+                    2 * MS,
+                    ctx,
+                    "w-fast",
+                    ThreadKind.WORKER,
+                    false,
+                    new SqlPayload("select 1", null, "burstPool", true, null, null, obtain + 2 * MS, 1)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    6_500L + i,
+                    2 * MS,
+                    ctx,
+                    "w-fast",
+                    ThreadKind.WORKER,
+                    false,
+                    new ConnectionPayload("burstPool", 1_000L, 1, obtain)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    6_500L + i,
+                    3 * MS,
+                    ctx,
+                    "w-fast",
+                    ThreadKind.WORKER,
+                    false,
+                    new HttpPayload("GET", "/orders/fast", "/orders/fast", null, 200)));
+        }
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+
+        RuntimeInsightsService service =
+                new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null);
+        service.setPoolFacts(name -> "burstPool".equals(name) ? new PoolFacts("burstPool", 2, 30_000L, true, 2) : null);
+
+        RuntimeObservationDto obs = service.report().observations().stream()
+                .filter(o -> o.kind().equals(PoolDemand.KIND) && "burstPool".equals(o.subject()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(obs.sentence()).contains("peak queue 2");
+        assertThat(obs.whatToCheck()).anyMatch(c -> c.contains("led by `GET /orders/quote`"));
+    }
 }

@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Evidence-qualified maximum-pool-size assessment for one JDBC connection pool.
  *
- * <p>{@code status} is one of {@code INSUFFICIENT_EVIDENCE}, {@code NO_CHANGE_SUPPORTED},
+ * <p>{@code status} is one of {@code INSUFFICIENT_EVIDENCE}, {@code NO_RESIZE_NEEDED},
  * {@code SHORTEN_HOLD_TIME_FIRST}, or {@code CANDIDATE_EXPERIMENT}. {@code candidateMaximumPoolSize} is populated only
  * for {@code CANDIDATE_EXPERIMENT}.</p>
  */

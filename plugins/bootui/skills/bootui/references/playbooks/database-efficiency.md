@@ -52,7 +52,7 @@ Do not install JDBC or enable statistics just to populate diagnostics. Ask befor
    (`bootui insights show <id> --json`). Respect the four statuses strictly:
    - `INSUFFICIENT_EVIDENCE`: do not propose a number; exercise representative concurrent traffic first or resolve
      paused/inactive capture.
-   - `NO_CHANGE_SUPPORTED`: report that no pool-size change is supported by the retained window; never claim this proves
+   - `NO_RESIZE_NEEDED`: report that no pool resize is needed under the retained window; never claim this proves
      the pool is optimal for production peak load.
    - `SHORTEN_HOLD_TIME_FIRST`: fix non-SQL hold time (outbound calls inside transactions), unclosed connection leaks, or
      nested `REQUIRES_NEW` checkouts before raising `maximumPoolSize`.

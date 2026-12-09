@@ -2683,7 +2683,7 @@ public abstract class AbstractBootUiApiConformanceTest {
             assertThat(entry.path("status").asText())
                     .isIn(
                             "INSUFFICIENT_EVIDENCE",
-                            "NO_CHANGE_SUPPORTED",
+                            "NO_RESIZE_NEEDED",
                             "SHORTEN_HOLD_TIME_FIRST",
                             "CANDIDATE_EXPERIMENT");
             assertThat(entry.path("headline").asText()).isNotBlank();

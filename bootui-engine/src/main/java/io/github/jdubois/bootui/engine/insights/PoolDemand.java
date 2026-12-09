@@ -149,6 +149,7 @@ public final class PoolDemand implements Observation {
             long sqlHeldNanos,
             long outboundHeldNanos,
             long nonSqlHeldNanos,
+            String topNonSqlHoldRoute,
             long gcPausedLeases,
             int maxConcurrentConnectionsPerRequest,
             boolean sameThreadNestedOverlap,
@@ -315,49 +316,6 @@ public final class PoolDemand implements Observation {
         }
         SweepStats occupancy = sweepIntervals(holdStarts, holdEnds);
 
-        // 2. Continuous-time wait queue sweep line.
-        int waitSpanCount = 0;
-        for (CompletedLease lease : ds.leases) {
-            if (lease.waitNanos > 0L && lease.obtainedNanos >= lease.waitNanos) {
-                waitSpanCount++;
-            }
-        }
-        for (OpenSpan open : ds.openLeases) {
-            if (open.waitNanos > 0L && open.obtainedNanos >= open.waitNanos) {
-                waitSpanCount++;
-            }
-        }
-        for (FailedAttempt fail : ds.failures) {
-            if (fail.waitNanos > 0L) {
-                waitSpanCount++;
-            }
-        }
-        long[] waitStarts = new long[waitSpanCount];
-        long[] waitEnds = new long[waitSpanCount];
-        int wIdx = 0;
-        for (CompletedLease lease : ds.leases) {
-            if (lease.waitNanos > 0L && lease.obtainedNanos >= lease.waitNanos) {
-                waitStarts[wIdx] = lease.obtainedNanos - lease.waitNanos;
-                waitEnds[wIdx] = lease.obtainedNanos;
-                wIdx++;
-            }
-        }
-        for (OpenSpan open : ds.openLeases) {
-            if (open.waitNanos > 0L && open.obtainedNanos >= open.waitNanos) {
-                waitStarts[wIdx] = open.obtainedNanos - open.waitNanos;
-                waitEnds[wIdx] = open.obtainedNanos;
-                wIdx++;
-            }
-        }
-        for (FailedAttempt fail : ds.failures) {
-            if (fail.waitNanos > 0L) {
-                waitStarts[wIdx] = fail.startNanos;
-                waitEnds[wIdx] = saturatedAdd(fail.startNanos, fail.waitNanos);
-                wIdx++;
-            }
-        }
-        SweepStats waitQueue = sweepIntervals(waitStarts, waitEnds);
-
         // Right-edge censoring horizon when open leases were not captured (e.g. archived runs).
         boolean openLeasesAvailable = openSnap != null && openSnap.snapshotNanos() >= 0L;
         long maxObservedNano = occupancy.spanEnd;
@@ -368,7 +326,7 @@ public final class PoolDemand implements Observation {
                 ? Long.MAX_VALUE
                 : maxObservedNano - Math.max(maxHoldNanos, Math.max(0L, timeoutNanos));
 
-        // 3. Classify failed checkouts (using left-limit occupancy so an exact-tie release at failEnd still counts).
+        // 2. Classify failed checkouts (using left-limit occupancy so an exact-tie release at failEnd still counts).
         int exhaustedFailures = 0;
         int connectErrors = 0;
         int unknownFailures = 0;
@@ -401,16 +359,21 @@ public final class PoolDemand implements Observation {
             }
         }
 
-        // 4. Split successful waits (creation/validation while active < poolMax vs. queueing at saturation).
+        // 3. Split successful waits (creation/validation while active < poolMax vs. queueing at saturation) and build
+        // the continuous-time waiting-queue sweep line strictly from full-pool waits (excluding sub-capacity bag
+        // spins).
         long[] queueOnlyWaits = new long[completedCount + exhaustedFailures];
         int queueSampleCount = 0;
         long queueingWaitCount = 0L;
         long creationWaitCount = 0L;
         long overTargetQueueWaits = 0L;
+        long[] rawWaitStarts = new long[completedCount + openCount + exhaustedFailures];
+        long[] rawWaitEnds = new long[completedCount + openCount + exhaustedFailures];
+        int wIdx = 0;
         for (CompletedLease lease : ds.leases) {
             long startWait = Math.max(0L, lease.obtainedNanos - lease.waitNanos);
-            int activeAtStart = occupancy.concurrencyAt(startWait);
-            boolean queuedAtFullPool = poolMax != null && activeAtStart >= poolMax;
+            int peakActiveDuringWait = occupancy.peakBetween(startWait, lease.obtainedNanos);
+            boolean queuedAtFullPool = poolMax != null && peakActiveDuringWait >= poolMax;
             if (queuedAtFullPool) {
                 queueOnlyWaits[queueSampleCount++] = lease.waitNanos;
                 if (lease.waitNanos >= 1_000_000L) {
@@ -419,11 +382,33 @@ public final class PoolDemand implements Observation {
                 if (lease.waitNanos > WAIT_TARGET_NANOS) {
                     overTargetQueueWaits++;
                 }
+                if (lease.waitNanos > 0L && lease.obtainedNanos >= lease.waitNanos) {
+                    rawWaitStarts[wIdx] = startWait;
+                    rawWaitEnds[wIdx] = lease.obtainedNanos;
+                    wIdx++;
+                }
             } else {
                 // Non-saturated checkouts contribute 0 queueing wait to the pool-queueing distribution.
                 queueOnlyWaits[queueSampleCount++] = 0L;
                 if (poolMax != null && lease.waitNanos >= 1_000_000L) {
                     creationWaitCount++;
+                } else if (poolMax == null && lease.waitNanos >= 1_000_000L && lease.obtainedNanos >= lease.waitNanos) {
+                    rawWaitStarts[wIdx] = startWait;
+                    rawWaitEnds[wIdx] = lease.obtainedNanos;
+                    wIdx++;
+                }
+            }
+        }
+        for (OpenSpan open : ds.openLeases) {
+            if (open.waitNanos > 0L && open.obtainedNanos >= open.waitNanos) {
+                long startWait = open.obtainedNanos - open.waitNanos;
+                boolean queuedAtFullPool = poolMax != null
+                        ? occupancy.peakBetween(startWait, open.obtainedNanos) >= poolMax
+                        : open.waitNanos >= 1_000_000L;
+                if (queuedAtFullPool) {
+                    rawWaitStarts[wIdx] = startWait;
+                    rawWaitEnds[wIdx] = open.obtainedNanos;
+                    wIdx++;
                 }
             }
         }
@@ -433,7 +418,13 @@ public final class PoolDemand implements Observation {
             if (ex.waitNanos > WAIT_TARGET_NANOS) {
                 overTargetQueueWaits++;
             }
+            if (ex.waitNanos > 0L) {
+                rawWaitStarts[wIdx] = ex.startNanos;
+                rawWaitEnds[wIdx] = saturatedAdd(ex.startNanos, ex.waitNanos);
+                wIdx++;
+            }
         }
+        SweepStats waitQueue = sweepIntervals(Arrays.copyOf(rawWaitStarts, wIdx), Arrays.copyOf(rawWaitEnds, wIdx));
         Arrays.sort(queueOnlyWaits, 0, queueSampleCount);
         long p99QueueWaitNanos = percentileSorted(queueOnlyWaits, queueSampleCount, 0.99);
 
@@ -499,6 +490,7 @@ public final class PoolDemand implements Observation {
                     holdBreakdown.sqlHeldNanos,
                     holdBreakdown.outboundHeldNanos,
                     holdBreakdown.nonSqlHeldNanos,
+                    holdBreakdown.topNonSqlHoldRoute,
                     holdBreakdown.gcPausedLeases,
                     maxPerRequest,
                     sameThreadNested,
@@ -551,6 +543,7 @@ public final class PoolDemand implements Observation {
                 holdBreakdown.sqlHeldNanos,
                 holdBreakdown.outboundHeldNanos,
                 holdBreakdown.nonSqlHeldNanos,
+                holdBreakdown.topNonSqlHoldRoute,
                 holdBreakdown.gcPausedLeases,
                 maxPerRequest,
                 sameThreadNested,
@@ -687,9 +680,13 @@ public final class PoolDemand implements Observation {
         List<String> checks = new ArrayList<>();
         if (holdBreakdown.decomposedHeldNanos > 0L && holdBreakdown.nonSqlHeldNanos > holdBreakdown.sqlHeldNanos) {
             long nonSqlPct = Math.round(100.0 * holdBreakdown.nonSqlHeldNanos / holdBreakdown.decomposedHeldNanos);
+            String topRouteClause = holdBreakdown.topNonSqlHoldRoute != null
+                    ? "led by `" + holdBreakdown.topNonSqlHoldRoute + "`; "
+                    : "";
             checks.add("Connections spent "
                     + nonSqlPct
                     + "% of their SQL-qualified hold time outside SQL execution ("
+                    + topRouteClause
                     + (holdBreakdown.outboundHeldNanos > 0L ? "including outbound remote/AI calls; " : "")
                     + "check `transaction-across-remote-call` and the Transactions panel to shorten lease time before"
                     + " growing the pool).");
@@ -1256,6 +1253,7 @@ public final class PoolDemand implements Observation {
 
         Set<ProjectedRequest> overlappingRequests = findOverlappingLeaseRequests(leases);
         Map<ProjectedRequest, RequestChildSpans> childIndex = new java.util.IdentityHashMap<>();
+        Map<String, Long> nonSqlByRoute = new HashMap<>();
         for (CompletedLease lease : leases) {
             if (lease.gcPaused) {
                 gcPausedCount++;
@@ -1278,12 +1276,23 @@ public final class PoolDemand implements Observation {
             long reqOutbound = spans.overlapOutbound(leaseStart, leaseEnd);
             long cappedSql = Math.min(lease.heldNanos, reqSql);
             long cappedOut = Math.min(lease.heldNanos - cappedSql, reqOutbound);
+            long leaseNonSql = Math.max(0L, lease.heldNanos - cappedSql);
+            if (leaseNonSql > 0L
+                    && lease.unit.route() != null
+                    && !lease.unit.route().isBlank()) {
+                nonSqlByRoute.merge(lease.unit.route(), leaseNonSql, PoolDemand::saturatedAdd);
+            }
             decomposedHeld = saturatedAdd(decomposedHeld, lease.heldNanos);
             sqlHeld = saturatedAdd(sqlHeld, cappedSql);
             outboundHeld = saturatedAdd(outboundHeld, cappedOut);
         }
+        String topNonSqlRoute = nonSqlByRoute.entrySet().stream()
+                .max(Comparator.<Map.Entry<String, Long>>comparingLong(Map.Entry::getValue)
+                        .thenComparing(Map.Entry.<String, Long>comparingByKey().reversed()))
+                .map(Map.Entry::getKey)
+                .orElse(null);
         long nonSql = Math.max(0L, decomposedHeld - sqlHeld);
-        return new HoldBreakdown(decomposedHeld, sqlHeld, outboundHeld, nonSql, gcPausedCount);
+        return new HoldBreakdown(decomposedHeld, sqlHeld, outboundHeld, nonSql, topNonSqlRoute, gcPausedCount);
     }
 
     private static Set<ProjectedRequest> findOverlappingLeaseRequests(List<CompletedLease> leases) {
@@ -1747,6 +1756,20 @@ public final class PoolDemand implements Observation {
             int ins = -idx - 2;
             return ins >= 0 ? stepValues[ins] : 0;
         }
+
+        int peakBetween(long startInclusive, long endExclusive) {
+            int max = concurrencyAt(startInclusive);
+            if (stepTimes.length == 0 || endExclusive <= startInclusive) {
+                return max;
+            }
+            int idx = Arrays.binarySearch(stepTimes, startInclusive + 1L);
+            int i = idx >= 0 ? idx : -idx - 1;
+            while (i < stepTimes.length && stepTimes[i] < endExclusive) {
+                max = Math.max(max, stepValues[i]);
+                i++;
+            }
+            return max;
+        }
     }
 
     private record HoldBreakdown(
@@ -1754,6 +1777,7 @@ public final class PoolDemand implements Observation {
             long sqlHeldNanos,
             long outboundHeldNanos,
             long nonSqlHeldNanos,
+            String topNonSqlHoldRoute,
             long gcPausedLeases) {}
 
     private record UslAssessment(

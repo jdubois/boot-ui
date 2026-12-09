@@ -45,6 +45,23 @@ test.describe('Sample application REST API', () => {
     await expect(page.locator('#sample-action-status')).toContainText(/Observed \d+ second-level cache hit/)
     await expect(page.locator('#sample-action-result')).toContainText('Hits: +1')
 
+    await page.getByRole('button', {name: '1. Run within-capacity SQL load'}).click()
+    await expect(page.locator('#sample-action-status')).toContainText('Completed 24/24 requests')
+    await expect(page.locator('#sample-action-result')).toContainText('Pool sizing status: NO_RESIZE_NEEDED')
+
+    await page.getByRole('button', {name: '2. Saturate pool with slow SQL'}).click()
+    await expect(page.locator('#sample-action-status')).toContainText('Completed 36/36 requests')
+    await expect(page.locator('#sample-action-result')).toContainText('Pool sizing status: CANDIDATE_EXPERIMENT')
+    await expect(page.locator('#sample-action-result')).toContainText('spring.datasource.hikari.maximum-pool-size=')
+
+    await page.getByRole('button', {name: '3. Saturate pool across remote calls'}).click()
+    await expect(page.locator('#sample-action-status')).toContainText('Completed 36/36 requests')
+    await expect(page.locator('#sample-action-result')).toContainText('Pool sizing status: SHORTEN_HOLD_TIME_FIRST')
+    await expect(page.locator('#sample-action-result')).toContainText('GET /api/sample/pool-scenarios/remote-hold')
+
+    const poolLabLink = page.locator('#pool-sizing-lab a[href="/bootui/#/database-connection-pools"]')
+    await expect(poolLabLink).toBeVisible()
+
     await page.getByRole('tab', {name: 'Runtime', exact: true}).click()
     await page.getByRole('button', {name: 'Trigger a retry'}).click()
     await expect(page.locator('#sample-action-status')).toContainText(
@@ -207,6 +224,22 @@ test.describe('Sample application REST API', () => {
     const body = await response.json()
     expect(body.queries).toBe(4)
     expect(body.elapsedMillis).toBeGreaterThanOrEqual(0)
+  })
+
+  test('GET /api/sample/pool-scenarios endpoints exercise steady, SQL-bound, and remote-hold pool workloads', async ({
+    request
+  }) => {
+    const steady = await request.get('/api/sample/pool-scenarios/steady?requests=4')
+    expect(steady.status()).toBe(200)
+    expect(await steady.json()).toMatchObject({scenario: 'steady', requests: 4, succeeded: 4})
+
+    const sqlBurst = await request.get('/api/sample/pool-scenarios/sql-burst?requests=4&ms=20')
+    expect(sqlBurst.status()).toBe(200)
+    expect(await sqlBurst.json()).toMatchObject({scenario: 'sql-burst', requests: 4, succeeded: 4})
+
+    const remoteHold = await request.get('/api/sample/pool-scenarios/remote-hold-burst?requests=4&ms=30')
+    expect(remoteHold.status()).toBe(200)
+    expect(await remoteHold.json()).toMatchObject({scenario: 'remote-hold-burst', requests: 4, succeeded: 4})
   })
 
   test('GET /api/sample/chained performs a multi-step request', async ({request}) => {

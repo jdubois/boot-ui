@@ -162,7 +162,7 @@ class PoolSizingRecommendationServiceTests {
 
     @Test
     void distinguishesHealthyNoChangeInsufficientSampleDisabledSqlTraceAndShortenHoldTimeFirst() throws Exception {
-        // 1. Healthy pool with 25 fast checkouts -> NO_CHANGE_SUPPORTED (never recommends shrinking idle capacity).
+        // 1. Healthy pool with 25 fast checkouts -> NO_RESIZE_NEEDED (never recommends shrinking idle capacity).
         for (int i = 0; i < 25; i++) {
             String reqId = String.format("%016x", 1_000 + i);
             CorrelationContext ctx = CorrelationContext.forRequest(reqId);
@@ -292,7 +292,8 @@ class PoolSizingRecommendationServiceTests {
         report.pools().forEach(p -> byBean.put(p.beanName(), p));
 
         assertThat(byBean.get("healthyPool").status())
-                .isEqualTo(PoolSizingRecommendationService.STATUS_NO_CHANGE_SUPPORTED);
+                .isEqualTo(PoolSizingRecommendationService.STATUS_NO_RESIZE_NEEDED);
+        assertThat(byBean.get("healthyPool").headline()).contains("No resize needed under observed traffic.");
         assertThat(byBean.get("healthyPool").candidateMaximumPoolSize()).isNull();
         assertThat(byBean.get("healthyPool").explanation()).contains("does not prove the pool is sized for production");
 
@@ -308,6 +309,7 @@ class PoolSizingRecommendationServiceTests {
         assertThat(holdFirst.candidateMaximumPoolSize()).isNull();
         assertThat(holdFirst.configuration().snippet()).isNull();
         assertThat(holdFirst.observed().nonSqlHoldPercent()).isGreaterThan(80);
+        assertThat(holdFirst.explanation()).contains("(led by `POST /checkout`)");
 
         // Disabling sql-trace panel hides connection evidence fail-closed across every pool.
         PoolSizingReportDto gated = new PoolSizingRecommendationService(

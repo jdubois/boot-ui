@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
 public final class PoolSizingRecommendationService {
 
     public static final String STATUS_INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE";
-    public static final String STATUS_NO_CHANGE_SUPPORTED = "NO_CHANGE_SUPPORTED";
+    public static final String STATUS_NO_RESIZE_NEEDED = "NO_RESIZE_NEEDED";
     public static final String STATUS_SHORTEN_HOLD_TIME_FIRST = "SHORTEN_HOLD_TIME_FIRST";
     public static final String STATUS_CANDIDATE_EXPERIMENT = "CANDIDATE_EXPERIMENT";
 
@@ -370,11 +370,12 @@ public final class PoolSizingRecommendationService {
                         .append(usl.peakThroughputConnections())
                         .append(" connections — raising maximumPoolSize risks worsening server-side lease stretch.");
             } else if (nonSqlDominant && nonSqlPct != null) {
+                String routeNote = m.topNonSqlHoldRoute() != null ? " (led by `" + m.topNonSqlHoldRoute() + "`)" : "";
                 reason.append(", while connections spent ")
                         .append(nonSqlPct)
-                        .append(
-                                "% of SQL-qualified hold time outside SQL execution — shorten transaction or remote-call"
-                                        + " hold time before raising maximumPoolSize.");
+                        .append("% of SQL-qualified hold time outside SQL execution")
+                        .append(routeNote)
+                        .append(" — shorten transaction or remote-call hold time before raising maximumPoolSize.");
             } else {
                 reason.append(", while at least one request acquired or awaited a second connection on the same worker"
                         + " thread while still holding an open connection — eliminate nested checkouts"
@@ -510,13 +511,13 @@ public final class PoolSizingRecommendationService {
                         exp);
             }
             return Decision.noCandidate(
-                    STATUS_NO_CHANGE_SUPPORTED,
-                    "Current maximum: " + currentMax + " · No change supported by observed traffic.",
+                    STATUS_NO_RESIZE_NEEDED,
+                    "Current maximum: " + currentMax + " · No resize needed under observed traffic.",
                     String.format(
                             Locale.ROOT,
                             "Lease time stretched across concurrency windows, and the fitted USL peak (%d"
                                     + " connections, R²=%.2f) is already at or above the current maximum (%d); no"
-                                    + " pool-size change is supported by this window.",
+                                    + " pool resize is needed for this window.",
                             nStar,
                             usl.rSquared(),
                             currentMax));
@@ -559,8 +560,8 @@ public final class PoolSizingRecommendationService {
                 ? " (" + m.connectionErrors() + " database/network connection errors were excluded from sizing.)"
                 : "";
         return Decision.noCandidate(
-                STATUS_NO_CHANGE_SUPPORTED,
-                "Current maximum: " + currentMax + " · No change supported by observed traffic.",
+                STATUS_NO_RESIZE_NEEDED,
+                "Current maximum: " + currentMax + " · No resize needed under observed traffic.",
                 "Across "
                         + cleanAttempts
                         + " recorded checkouts (peak "

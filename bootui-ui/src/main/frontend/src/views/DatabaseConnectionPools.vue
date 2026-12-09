@@ -479,7 +479,9 @@ watch(
                               path: '/runtime-insights',
                               query: {
                                 theme: 'transactions',
-                                q: selectedPool.beanName || selectedPool.poolName,
+                                ...(selectedSizing?.runtimeInsightsObservationId
+                                  ? {insight: selectedSizing.runtimeInsightsObservationId}
+                                  : {}),
                                 all: '1'
                               }
                             }"

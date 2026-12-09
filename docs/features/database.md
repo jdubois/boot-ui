@@ -27,7 +27,7 @@ acquisition timeout and size agree with the database server's limits is checked 
 **Unreleased:** Added after the latest release, the **Pool sizing** tab
 (`GET /bootui/api/database-connection-pools/sizing`, MCP `get_database_connection_pool_sizing`, CLI
 `bootui db pool-sizing`) evaluates the same retained checkout evidence as [Runtime Insights](runtime-insights.md)
-(`pool-demand`). It classifies each datasource as `INSUFFICIENT_EVIDENCE`, `NO_CHANGE_SUPPORTED`,
+(`pool-demand`). It classifies each datasource as `INSUFFICIENT_EVIDENCE`, `NO_RESIZE_NEEDED`,
 `SHORTEN_HOLD_TIME_FIRST`, or `CANDIDATE_EXPERIMENT`, keeping measured checkouts, FIFO arrival replay, and Universal
 Scalability Law (USL) fits distinct without claiming an uneventful local window proves optimal production sizing. When
 `CANDIDATE_EXPERIMENT` applies and the datasource's property prefix is verified (`spring.datasource.hikari.maximum-pool-size`,
@@ -38,7 +38,8 @@ reload, and re-testing an equivalent workload.
 
 The connections each request held at once are in [Runtime Insights](runtime-insights.md) (`connections-per-request`);
 this panel links to them, and (**Unreleased** — not in the latest release) both the **Sizing** row and **View evidence**
-open Runtime Insights filtered to the selected datasource when Runtime Insights is enabled and available.
+open Runtime Insights on the **Transactions** topic (expanding the datasource's `pool-demand` observation when present)
+when Runtime Insights is enabled and available.
 
 ::: details On Quarkus: served over Agroal
 

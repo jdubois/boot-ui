@@ -347,10 +347,12 @@ public final class SqlTracingProxies {
             String name = method.getName();
             if (("close".equals(name) && method.getParameterCount() == 0) || "abort".equals(name)) {
                 finishPendingResults();
+                long releaseEndNanos = System.nanoTime();
+                recorder.beginReleaseConnection(checkout, releaseEndNanos);
                 try {
                     return invokeTarget(method, args);
                 } finally {
-                    recorder.releaseConnection(checkout);
+                    recorder.releaseConnection(checkout, releaseEndNanos);
                 }
             }
             if ("commit".equals(name)
