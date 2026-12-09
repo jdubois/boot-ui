@@ -43,7 +43,7 @@ class DurableJournalCaptureTests {
         journal.dispatchPending();
 
         capture.flushNow();
-        await(() -> writer.entries.stream().map(JournalEntry::sequence).toList().equals(List.of(1L, 2L)));
+        await(() -> writer.checkpoints.contains(2L) && !writer.runs.isEmpty());
         assertThat(writer.entries).extracting(JournalEntry::sequence).containsExactly(1L, 2L);
         assertThat(writer.entries.get(0)).isEqualTo(journal.entries().get(1));
         assertThat(writer.events)
@@ -482,7 +482,7 @@ class DurableJournalCaptureTests {
                         new HttpPayload("GET", "/orders/42?token=raw", "/orders/{id}", "readOrders token=raw", 200)))));
         capture.flushNow();
 
-        await(() -> capture.status().durableWatermark() == 1 && !writer.details.isEmpty());
+        await(() -> writer.checkpoints.contains(1L));
 
         assertThat(writer.operations).containsExactly("append", "detail", "checkpoint");
         assertThat(writer.details).singleElement().satisfies(detail -> {
@@ -491,6 +491,55 @@ class DurableJournalCaptureTests {
             assertThat(detail.operation()).doesNotContain("raw");
             assertThat(detail.toString()).doesNotContain("/orders/42", "token=raw");
         });
+    }
+
+    @Test
+    void acknowledgedChunkReleasesPendingCapacityBeforePostAckDetailsFinish() throws Exception {
+        RuntimeJournal journal = journal();
+        RecordingWriter writer = new RecordingWriter();
+        CountDownLatch detailEntered = new CountDownLatch(1);
+        CountDownLatch releaseDetail = new CountDownLatch(1);
+        DurableJournalIdentity identity = new DurableJournalIdentity("local", "orders", "run-1", "1234", "instance");
+        DurableJournalCapture capture = DurableJournalCapture.start(
+                journal,
+                identity,
+                writer,
+                new JournalActivityFeed(0, 2, null),
+                settings(1, 16_000, 1, 1, seconds(60), seconds(60)),
+                List.of((scope, entries) -> {
+                    detailEntered.countDown();
+                    try {
+                        if (!releaseDetail.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("timed out waiting for detail release");
+                        }
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return List.of(
+                            DurableJournalDetail.request(scope, entries.get(0).sequence(), "GET", "/a", null, 200));
+                }));
+        captures.add(capture);
+
+        try {
+            journal.offer(event(10, "acknowledged"));
+            journal.dispatchPending();
+            assertThat(detailEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(capture.status().durableWatermark()).isEqualTo(1);
+            assertThat(capture.status().pending()).isZero();
+
+            journal.offer(event(20, "queued-during-detail"));
+            journal.dispatchPending();
+            assertThat(capture.status().pending()).isEqualTo(1);
+            assertThat(capture.status().dropped()).isZero();
+        } finally {
+            releaseDetail.countDown();
+        }
+
+        await(() -> writer.checkpoints.contains(2L));
+        assertThat(writer.entries).extracting(JournalEntry::sequence).containsExactly(1L, 2L);
+        assertThat(capture.status().pending()).isZero();
+        assertThat(capture.status().dropped()).isZero();
     }
 
     @Test
@@ -578,8 +627,8 @@ class DurableJournalCaptureTests {
         journal.dispatchPending();
 
         writer.blockAppend.countDown();
-        await(() -> writer.entries.stream().map(JournalEntry::sequence).toList().equals(List.of(3L)));
-        await(() -> capture.status().durableWatermark() == 3);
+        await(() -> writer.checkpoints.contains(3L));
+        assertThat(capture.status().durableWatermark()).isEqualTo(3);
 
         assertThat(writer.clearAttempts).hasValue(1);
         assertThat(writer.operations.indexOf("clear")).isGreaterThan(writer.operations.indexOf("append"));
@@ -661,7 +710,8 @@ class DurableJournalCaptureTests {
         journal.offer(event(10, "pending"));
         journal.dispatchPending();
 
-        await(() -> writer.entries.size() == 1);
+        await(() -> writer.checkpoints.contains(1L));
+        assertThat(writer.entries).hasSize(1);
         assertThat(capture.status().pending()).isZero();
     }
 
@@ -676,7 +726,8 @@ class DurableJournalCaptureTests {
         journal.offer(event(10, "pending-after-heartbeat-error"));
         journal.dispatchPending();
 
-        await(() -> writer.entries.size() == 1);
+        await(() -> writer.checkpoints.contains(1L));
+        assertThat(writer.entries).hasSize(1);
         assertThat(capture.status().pending()).isZero();
         assertThat(capture.status().lastError()).contains("heartbeat failure", "next heartbeat will retry");
     }
@@ -714,7 +765,8 @@ class DurableJournalCaptureTests {
         journal.offer(event(10, "still-durable"));
         journal.dispatchPending();
 
-        await(() -> writer.entries.size() == 1);
+        await(() -> writer.checkpoints.contains(1L));
+        assertThat(writer.entries).hasSize(1);
         assertThat(capture.status().pending()).isZero();
         assertThat(capture.status().lastError()).contains("heartbeat continues without metadata");
     }

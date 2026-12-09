@@ -652,11 +652,8 @@ public final class DurableJournalCapture implements JournalListener, AutoCloseab
             while (!entries.isEmpty()) {
                 try {
                     store.appendEvents(scope, entries);
-                    for (DurableJournalEvent event : entries) {
-                        durableWatermark.accumulateAndGet(event.entry().sequence(), Math::max);
-                    }
-                    persistDetails(entries);
                     completed(chunk, entries);
+                    persistDetails(entries);
                     checkpoint();
                     journal.offloadDurableThrough(durableWatermark.get(), hotMaxEntries);
                     return true;
@@ -732,6 +729,9 @@ public final class DurableJournalCapture implements JournalListener, AutoCloseab
                 .map(JournalEntry::sequence)
                 .toList();
         synchronized (pendingLock) {
+            for (Long sequence : durable) {
+                durableWatermark.accumulateAndGet(sequence, Math::max);
+            }
             for (PendingEntry entry : chunk) {
                 if (durable.contains(entry.event().entry().sequence()) && inFlight.remove(entry)) {
                     pending--;
