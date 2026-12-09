@@ -9,6 +9,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Persistent background Pentesting runs, live per-route probing animations, and How Probes Work tab.** Active
+  Pentesting runs (`Run all checks`, persona matrix, and route probes) now continue uninterrupted when navigating across
+  BootUI panels and reconnect automatically on return or reload via live `PentestStatusDto` route telemetry (`running`,
+  `activePhase`, `activeRoute`, `routesCompleted`, `routesTotal`, `completedRoutes`), paired with GPU-composited
+  per-route probing animations (`prefers-reduced-motion` safe) and a concise **How Probes Work** tab explaining what
+  each of the 8 check families sends and proves on `127.0.0.1`.
+
 - **Runtime Insights → Pentesting Authorization Matrix deep-link.** Opening an `anonymous-data-reach` or
   `anonymous-success-on-restricted-route` observation now links passively to **Pentesting → Authorization Matrix**
   (`?tab=matrix&route=<route>`), highlighting the route's declared posture, handler, and touched tables without sending

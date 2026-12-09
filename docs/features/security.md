@@ -14,13 +14,14 @@ skipped, and UNKNOWN-only evidence cannot establish a score, even after dismissa
 
 ![BootUI Pentesting panel](../images/bootui-pentesting.webp)
 
-The Pentesting panel lives first under the **Security** group and brings three active local-only Glass-Box workspaces
-into one console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules run inside the unified
+The Pentesting panel lives first under the **Security** group and brings four workspaces into one local-only Glass-Box
+console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules run inside the unified
 [Security advisor](advisors.md)):
 
 - **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
   unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and untested routes, paired
-  with inline single-route **Probe** and **Probe all routes** actions.
+  with inline single-route **Probe**, **Probe all routes**, and live per-route telemetry animations (`Probing…` →
+  settled verified state).
 - **Authorization Matrix** — multi-persona BOLA (IDOR) and BFLA verification across configured
   (`.bootui/personas.properties`) or loopback-minted local personas, floating confirmed cross-tenant or missing-role
   outliers to the top with plain-English tooltips, inline per-row **Proof** drawers, and passive route focus from
@@ -33,9 +34,14 @@ into one console (while passive `PT-*` HTTP header, cookie, CORS, and configurat
   rewrite-header desynchronization, and cryptographic JWT/OAuth2/cookie verification, paired with 5-step source-to-sink
   proof chains, fix retesting, and framework-native JUnit 5 regression test generation (`MockMvcTester`,
   `WebTestClient`, or `@QuarkusTest`).
+- **How Probes Work** — concise specification of all eight check families, what each probe sends on `127.0.0.1`, how
+  inside-JVM two-replay verification eliminates false positives, and which checks are active under the current safety
+  tier (`READ_ONLY`, `ROLLBACK_SANDBOX`, `DISPOSABLE_ENV`) and optional `-javaagent`.
 
-A top-level **Run all checks** button runs all three steps sequentially across up to 200 mapped routes while displaying
-a live progress and **Stop run** bar strictly during active execution. When the optional BootUI Java agent
+A top-level **Run all checks** button runs all three verification stages sequentially across up to 200 mapped routes,
+continuing in the background if you navigate to another BootUI panel (with a live sidebar indicator; a full browser
+reload reconnects to whichever stage is currently executing on the server) and displaying a live route ticker, progress
+counters, and **Stop run** bar while active. When the optional BootUI Java agent
 (`-javaagent:bootui-agent.jar`) is not attached, the panel explains what works out of the box versus which deeper
 bytecode sinks (`ProcessBuilder`, `Files`, JNDI, XML/XXE, deserialization) attaching the agent unlocks, with a direct
 link to **Java Agent** setup.
