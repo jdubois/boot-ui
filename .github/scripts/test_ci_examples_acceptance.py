@@ -33,6 +33,7 @@ class ExampleAcceptanceTests(unittest.TestCase):
         self.assertIn("<bootui.version>9.9.9</bootui.version>", (self.root / "spring/pom.xml").read_text())
         self.assertFalse((self.root / "ci-release.json").exists())
         self.assertTrue((self.root / ".mvn/wrapper/maven-wrapper.properties").is_file())
+        self.assertTrue((self.root / ".mvn/wrapper/maven-wrapper.jar").is_file())
 
     def test_accepts_complete_reports_and_preserves_a_failed_workload(self):
         self.write_reports(workload=1)

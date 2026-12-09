@@ -85,11 +85,13 @@ RUN chmod +x mvnw
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.
-ARG MAVEN_OPTS="-Daether.transport.http.connectTimeout=30000 \
+ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
+    -Daether.transport.http.maxConnectionsPerRoute=8 \
+    -Daether.transport.http.connectTimeout=30000 \
     -Daether.transport.http.requestTimeout=120000 \
-    -Daether.transport.http.retryHandler.count=5 \
+    -Daether.transport.http.retryHandler.count=10 \
     -Daether.transport.http.retryHandler.interval=10000 \
-    -Daether.transport.http.retryHandler.intervalMax=60000 \
+    -Daether.transport.http.retryHandler.intervalMax=90000 \
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504"
 
 # Build the sample app and its reactor dependencies. The Maven local repository

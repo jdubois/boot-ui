@@ -23,20 +23,23 @@ concurrency:
   cancel-in-progress: true
 
 # Maven Central sometimes answers 429 or 5xx for a moment: Maven's resolver (2.0.x, Maven 3.10) retries such an answer
-# five times, waiting 10 s more each time (at most 60 s), so a short outage does not fail a job. Only those answers are
-# retried: a 404, a refused connection, and a timeout are not (the HTTP client never retries an interrupted transfer), and
-# a transfer that sends nothing for two minutes now fails then instead of hanging for the default thirty. The
-# repository's mvnw passes MAVEN_OPTS to the JVM that runs Maven, whose resolver reads these as system properties
+# ten times, waiting 10 s more each time (at most 90 s, jittered per runner by maven-cache/restore), while capping
+# concurrent connections per JVM so parallel CI legs do not trip Central's rate limiter or retry in lockstep. Only those
+# answers are retried: a 404, a refused connection, and a timeout are not (the HTTP client never retries an interrupted
+# transfer), and a transfer that sends nothing for two minutes now fails then instead of hanging for the default thirty.
+# The repository's mvnw passes MAVEN_OPTS to the JVM that runs Maven, whose resolver reads these as system properties
 # (MAVEN_ARGS is not read by it).
 # JBoss's optional prefix metadata can return persistent 503s. Skip only its auto-discovery, keeping configured prefix
 # filters, Central's discovery, and normal artifact/checksum resolution; retrying each JBoss alias exhausts the job.
 env:
   MAVEN_OPTS: >-
+    -Daether.connector.basic.threads=2
+    -Daether.transport.http.maxConnectionsPerRoute=8
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
-    -Daether.transport.http.retryHandler.count=5
+    -Daether.transport.http.retryHandler.count=10
     -Daether.transport.http.retryHandler.interval=10000
-    -Daether.transport.http.retryHandler.intervalMax=60000
+    -Daether.transport.http.retryHandler.intervalMax=90000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false

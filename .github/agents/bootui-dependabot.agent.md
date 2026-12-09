@@ -81,8 +81,9 @@ several BootUI versions are held back on purpose, and some files that Dependabot
    - **Optional integrations:** a bump to an optional Spring or Quarkus integration must keep classloading safe when
      that dependency is absent.
    - **npm groups:** `vitest` and `@vitest/*`, and the `vue`, `bootstrap`, `vuepress`, and `playwright` groups, must
-     move together, as `.github/dependabot.yml` defines. A single-package bump that splits a group, or a group bump
-     that conflicts with a pinned sibling such as `sass-embedded`, is a problem even when `npm ci` passes. Also run
+     move together, as `.github/dependabot.yml` defines. Verify the seven-day npm publication age rule in `AGENTS.md`
+     for every added or updated direct and transitive package. A single-package bump that splits a group, or a group
+     bump that conflicts with a pinned sibling such as `sass-embedded`, is a problem even when `npm ci` passes. Also run
      `npm install --ignore-scripts --dry-run` in the affected directory, on a temporary checkout of the pull request
      head, to catch `ERESOLVE` on the normal install path. Green CI does not replace this check, because CI only runs
      `npm ci`.
@@ -99,7 +100,7 @@ several BootUI versions are held back on purpose, and some files that Dependabot
         `gh extension install github/gh-aw --pin v0.89.17 --force`, and confirm it with `gh aw version`. Do not compile
         with a newer or older compiler than the target, or the result drifts from the pull request title.
      3. Run `gh aw compile` for every workflow `.md` under `.github/workflows` whose lock file the pull request
-        changes, for example `gh aw compile code-simplifier`. Do not use `--fix` or `--dependabot` unless you meant
+        changes, for example `gh aw compile ci-healer`. Do not use `--fix` or `--dependabot` unless you meant
         to, and do not edit the `.md` source just to upgrade the action.
      4. Review the diff. The header, `compiler_version`, manifest, and every `github/gh-aw-actions/*` `uses:` line
         must name the target version. Each SHA must be the peeled commit of that tag. Compiler changes beyond the
@@ -114,7 +115,9 @@ several BootUI versions are held back on purpose, and some files that Dependabot
 4. Classify the pull request as **merge**, **repair**, **wait**, or **close**. This is the verdict on the change itself.
    **Risk tiers and actions** then decides whether you act on it alone, ask first, or only comment.
    - **Merge:** the diff is safe, it complies with policy, and every required check is green on the current head.
-   - **Repair:** the bump is wanted but needs coupled code, test, format, or documentation changes. Push those fixes as
+   - **Repair:** the bump is wanted but needs coupled code, test, format, or documentation changes. Load the
+     `bootui-java-development` skill (and the matching `.github/instructions/*.instructions.md` files) when diagnosing
+     Maven failures or repairing Java code, as well as when opening a Quarkus upgrade pull request. Push those fixes as
      extra commits to the Dependabot branch. Dependabot stops rebasing a branch that has human commits, so from then on
      you rebase or resolve conflicts on that branch yourself.
    - **Wait:** the bump is legitimate but blocked by something outside BootUI, such as a toolchain not being supported
@@ -133,7 +136,8 @@ After the audit and any repair, give every pull request exactly one risk tier. W
     linter or formatter that changes no files, or a Maven plugin outside the release, signing, and publication path.
   - Dependabot's diff is unchanged, with no repair commits, and touches only the version and its lock file.
   - No deliberate pin, policy, or past audit applies, and it does not split an npm group.
-  - For npm, `npm install --ignore-scripts --dry-run` passes on the pull request head.
+  - For npm, every updated direct and transitive package satisfies the seven-day npm publication age rule in
+    `AGENTS.md`, and `npm install --ignore-scripts --dry-run` passes on the pull request head.
   - Every required check is green on the current head SHA, and the pull request is mergeable without a rebase.
 
   Post a short audit comment, then squash merge.

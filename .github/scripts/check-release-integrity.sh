@@ -928,7 +928,7 @@ done
 if grep -Eq '^    if:|^[[:space:]]*continue-on-error:|^[[:space:]]*exclude:|setup-qemu|platforms:' <<<"$q4_native"; then
   report_workflow_error "$BUILD_WORKFLOW" 'native acceptance must be blocking real-target execution of every fixture leg, never emulation'
 fi
-for step in 'Install checksum-pinned GraalVM CE 25.2.4' 'Compile and execute the actual native console'; do
+for step in 'Install checksum-pinned Mandrel 25.0.5.1-Final' 'Compile and execute the actual native console'; do
   if grep -Eq '^[[:space:]]*if:' <<<"$(step_block "$BUILD_WORKFLOW" quarkus-4-native "$step")"; then
     report_workflow_error "$BUILD_WORKFLOW" "native acceptance must run '$step' unconditionally in every fixture leg"
   fi
