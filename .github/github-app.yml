@@ -6,8 +6,9 @@
 # scripts execute from the repository root and receive helper env vars such as
 # $COPILOT_WORKSPACE_PATH. Do not bind servers to $COPILOT_PORT: it is the
 # app's own WebSocket port, not a free port. Server scripts instead derive a
-# stable per-worktree port from $COPILOT_WORKSPACE_PATH (20000-29999), so
-# concurrent sessions do not collide and every script agrees on the same port:
+# stable per-worktree port pair from $COPILOT_WORKSPACE_PATH (20000-29999), so
+# every script agrees on the same ports. Hash collisions remain possible; a
+# server fails to start if its assigned port is already in use.
 #   sample app = BOOTUI_PORT, Vite UI = BOOTUI_PORT + 1.
 #
 # `server_ready_pattern` is matched against each run script's output; capture
@@ -45,7 +46,8 @@ scripts:
   # MAVEN_OPTS still keeps every Maven invocation isolated from the shared ~/.m2.
   - name: Dev server (sample app)
     command: >-
-      BOOTUI_PORT=$((20000 + $(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 10000))
+      BOOTUI_PORT=$((20000 + ($(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 5000) * 2))
+      && if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2)); fi
       && export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
       && ./mvnw -B -ntp -pl bootui-spring-sample-app -am
       -DskipTests install
@@ -53,13 +55,38 @@ scripts:
       -Dmaven.test.skip=true spring-boot:run -Dspring-boot.run.profiles=dev
       -Dspring-boot.run.arguments=--server.port=$BOOTUI_PORT
 
-  # Manual escape hatch: stops a stray sample-app or Vite process still bound to
-  # this session's ports (e.g. left running after a crashed session).
+  # Manual escape hatch: stops sample-app or Vite listeners whose working
+  # directory is inside this worktree.
   - name: Stop session dev servers
-    command: >-
-      BOOTUI_PORT=$((20000 + $(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 10000))
-      && PIDS=$(lsof -ti tcp:$BOOTUI_PORT,$((BOOTUI_PORT + 1)) -sTCP:LISTEN)
-      ; if [ -n "$PIDS" ]; then kill $PIDS; else echo "No server listening on ports $BOOTUI_PORT-$((BOOTUI_PORT + 1))"; fi
+    command: |-
+      WORKSPACE=${COPILOT_WORKSPACE_PATH:-$PWD}
+      WORKSPACE_ROOT=$(cd "$WORKSPACE" && pwd -P) || { echo "Cannot resolve workspace path: $WORKSPACE" >&2; exit 1; }
+      BOOTUI_PORT=$((20000 + ($(printf %s "$WORKSPACE" | cksum | cut -d" " -f1) % 5000) * 2))
+      if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then
+        BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2))
+      fi
+      if PIDS=$(lsof -ti "tcp:$BOOTUI_PORT,$((BOOTUI_PORT + 1))" -sTCP:LISTEN 2>/dev/null); then
+        :
+      else
+        STATUS=$?
+        if [ "$STATUS" -ne 1 ]; then
+          echo "Failed to inspect listeners with lsof (exit $STATUS)" >&2
+          exit "$STATUS"
+        fi
+        PIDS=
+      fi
+      if [ -z "$PIDS" ]; then
+        echo "No server listening on ports $BOOTUI_PORT-$((BOOTUI_PORT + 1))"
+      else
+        printf '%s\n' "$PIDS" | while IFS= read -r PID; do
+          [ -n "$PID" ] || continue
+          CWD=$(lsof -a -p "$PID" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+          case "$CWD" in
+            "$WORKSPACE_ROOT"|"$WORKSPACE_ROOT"/*) kill "$PID" ;;
+            *) printf 'Skipping PID %s: working directory is outside this workspace\n' "$PID" ;;
+          esac
+        done
+      fi
 
   # Vite dev server for the Vue UI (hot-module reload) at
   # http://localhost:<BOOTUI_PORT + 1>/bootui/. It proxies /bootui/api to the
@@ -67,7 +94,8 @@ scripts:
   # session for live API data.
   - name: Vite UI dev server
     command: >-
-      BOOTUI_PORT=$((20000 + $(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 10000))
+      BOOTUI_PORT=$((20000 + ($(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 5000) * 2))
+      && if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2)); fi
       && cd bootui-ui/src/main/frontend
       && BOOTUI_API_PROXY_TARGET="http://localhost:$BOOTUI_PORT"
       npm run dev -- --port $((BOOTUI_PORT + 1)) --strictPort
