@@ -238,8 +238,10 @@ public final class SideEffectsService implements AutoCloseable {
                     + " request routes through it, so route rows are merged under one hidden route, without request ids.";
 
     static final String LIMITATION_SECURITY_SINKS = "Security sinks: request input is matched only while"
-            + " bootui.agent.security-sinks.request-values is on, against the current request's query and path parameter"
-            + " values of 4 to 256 characters, at most 32 of them, never form values, headers, or bodies, and only"
+            + " bootui.agent.security-sinks.request-values is on, against the current request's non-sensitive query and"
+            + " path parameter values, safe custom headers, already-bound structured body fields, and on Spring MVC the"
+            + " form values of a handler that binds them as parameters, of 4 to 256 characters (from 1 on a request"
+            + " tagged with the X-BootUI-Assessment-Id header, whose value is never read), at most 32 of them, and only"
             + " verbatim: a value encoded, trimmed, or changed in case is not seen. The values are compared, never stored,"
             + " and forgotten when the response completes. SQL text is checked where SQL Trace captures a statement,"
             + " never with R2DBC; a command where the processes sensor sees it start; a file path only with the files"
@@ -247,7 +249,8 @@ public final class SideEffectsService implements AutoCloseable {
             + " managed executor still matches, until the response completes; a task the agent propagates never does. A"
             + " row's target is the redacted text, the value replaced by the parameter's name, and SQL literals masked;"
             + " when a text was scanned only in part or held more matches than could be redacted, no text is kept. A"
-            + " value outside an SQL literal, or made of digits only, is shown once a second request confirms the text"
+            + " value outside an SQL literal, made of digits only, or from a request tagged with the header is shown once"
+            + " a second request confirms the text"
             + " varies with it.";
 
     static final String LIMITATION_SECURITY_CHECKS = "Security sinks' JDK checks: a deserialization is one outermost"
@@ -1121,15 +1124,22 @@ public final class SideEffectsService implements AutoCloseable {
         List<SideEffectsSensorDto> sensors = agentSensors(report.sensors(), bySensor ? asked : null);
         if (!report.available()) {
             return new SideEffectsAgentReport(
-                    false, report.unavailableReason(), asked, sensors, 0, List.of(), 0, List.of());
+                    false, report.unavailableReason(), asked, sensors, 0, List.of(), 0, List.of(), null, 0, 0, 0, 0);
         }
         String needle = asked.toLowerCase(Locale.ROOT);
         List<SideEffectsRowDto> matching = new ArrayList<>();
+        long unconfirmed = 0;
+        boolean discontinuous = true;
         Run current = settledRun();
         if (current != null) {
             Function<String, String[]> captures = captures();
             boolean codePaths = codePathsShown();
             synchronized (lock) {
+                unconfirmed = current.store.unconfirmed();
+                discontinuous = replaced
+                        || lastClearedAt != Long.MIN_VALUE
+                        || current.reinstalled
+                        || current.switched.contains(SideEffectsCatalog.SECURITY_SINKS_ID);
                 for (SideEffectsCatalog.Sensor sensor : SideEffectsCatalog.SENSORS) {
                     if (!sensor.available() || (bySensor && !sensor.id().equals(asked))) {
                         continue;
@@ -1158,6 +1168,29 @@ public final class SideEffectsService implements AutoCloseable {
                                     + " three each."
                             : ""));
         }
+        Map<String, Object> holder = AgentRequestValues.status();
+        long skipped = holderCount(
+                holder,
+                "tableFull",
+                "valuesTooLong",
+                "valuesOverCount",
+                "expired",
+                "partial",
+                "overflow",
+                "stopped",
+                "busy",
+                "refusedHandoff",
+                "refusedExecution",
+                "lockTakeovers",
+                "dropped",
+                "notKept",
+                "errors");
+        if (skipped >= 0) {
+            skipped = Math.addExact(skipped, AgentRequestValues.adapterSkipped());
+            if (discontinuous) {
+                skipped = Math.addExact(skipped, 1);
+            }
+        }
         return new SideEffectsAgentReport(
                 true,
                 null,
@@ -1166,7 +1199,24 @@ public final class SideEffectsService implements AutoCloseable {
                 matching.size(),
                 List.copyOf(listed),
                 matching.size() - listed.size(),
-                limitations);
+                limitations,
+                AgentRequestValues.active(),
+                unconfirmed,
+                holderCount(holder, "values"),
+                skipped,
+                holderCount(holder, "checks"));
+    }
+
+    /** A missing counter cannot establish complete capture for a CI gate. */
+    private static long holderCount(Map<String, Object> holder, String... keys) {
+        long total = 0;
+        for (String key : keys) {
+            if (!(holder.get(key) instanceof Number number) || number.longValue() < 0) {
+                return -1;
+            }
+            total = Math.addExact(total, number.longValue());
+        }
+        return total;
     }
 
     /** The sensors whose rows each fixed limitation describes; the others apply to every row. */
@@ -1747,7 +1797,8 @@ public final class SideEffectsService implements AutoCloseable {
                 if (unconfirmed > 0) {
                     limitations.add(unconfirmed
                             + (unconfirmed == 1 ? " security-sinks match is" : " security-sinks" + " matches are")
-                            + " not shown yet: a value outside an SQL literal, a number, or one whose place in the text"
+                            + " not shown yet: a value outside an SQL literal, a number, a scanner's probe, or one"
+                            + " whose place in the text"
                             + " is not known may be a word the text always holds, until a second request confirms the"
                             + " text varies with it.");
                 }

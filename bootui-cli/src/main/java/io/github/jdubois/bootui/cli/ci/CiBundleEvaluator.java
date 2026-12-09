@@ -11,6 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -56,7 +59,8 @@ public final class CiBundleEvaluator {
             "policySha256",
             "advisors",
             "errors",
-            "runtimeContext");
+            "runtimeContext",
+            "baseline");
     private static final Set<String> ALLOWED_ROOT_KEYS_V2 = Set.of(
             "schemaVersion",
             "assessmentId",
@@ -68,7 +72,20 @@ public final class CiBundleEvaluator {
             "policySha256",
             "advisors",
             "errors",
-            "runtimeContext");
+            "runtimeContext",
+            "baseline");
+    private static final Set<String> BASELINE_KEYS = Set.of(
+            "baselineSha256",
+            "newCount",
+            "presentCount",
+            "fixedCount",
+            "inconclusiveCount",
+            "findings",
+            "omittedFindings");
+    private static final Set<String> BASELINE_FINDING_KEYS =
+            Set.of("fingerprint", "source", "category", "ruleId", "severity", "state", "reason");
+    private static final Set<String> BASELINE_STATES =
+            Set.of(CiBaseline.NEW, CiBaseline.PRESENT, CiBaseline.FIXED, CiBaseline.INCONCLUSIVE);
     private static final Set<String> RUNTIME_CONTEXT_KEYS = Set.of(
             "status",
             "workloadAttribution",
@@ -81,6 +98,8 @@ public final class CiBundleEvaluator {
             "checksNotRunCount",
             "notExercisedRouteCount",
             "limitationsCount");
+    private static final Set<String> RUNTIME_CONTEXT_KEYS_WITH_GATE = union(RUNTIME_CONTEXT_KEYS, "gate");
+    private static final Set<String> RUNTIME_GATE_KEYS = Set.of("kind", "result", "reason", "affected", "callSites");
     private static final Set<String> RUNTIME_COVERAGE_KEYS = Set.of(
             "sources", "retainedEvents", "byRequestId", "byExecutionId", "byTraceId", "unlinked", "droppedEvents");
     private static final Set<String> RUNTIME_OBSERVATION_KEYS = Set.of("kind", "status", "eligible", "affected");
@@ -125,10 +144,16 @@ public final class CiBundleEvaluator {
     private CiBundleEvaluator() {}
 
     public static Result evaluate(Path bundlePath, String expectedAssessmentId, Path policyPath) throws IOException {
+        return evaluate(bundlePath, expectedAssessmentId, policyPath, null);
+    }
+
+    public static Result evaluate(Path bundlePath, String expectedAssessmentId, Path policyPath, Path baselinePath)
+            throws IOException {
         JsonValue bundle;
         try {
             bundle = readBundle(bundlePath);
-            return evaluate(bundle, expectedAssessmentId, CiPolicy.read(policyPath));
+            CiBaseline baseline = baselinePath == null ? null : CiBaseline.read(baselinePath);
+            return evaluate(bundle, expectedAssessmentId, CiPolicy.read(policyPath), baseline);
         } catch (JsonParseException | IllegalArgumentException | ArithmeticException invalid) {
             return new Result("NOT_ASSESSED", 1);
         }
@@ -136,13 +161,14 @@ public final class CiBundleEvaluator {
 
     static Result evaluateSnapshot(byte[] bundleBytes, String expectedAssessmentId, CiPolicy policy) {
         try {
-            return evaluate(parseBundle(bundleBytes), expectedAssessmentId, policy);
+            return evaluate(parseBundle(bundleBytes), expectedAssessmentId, policy, null);
         } catch (JsonParseException | IllegalArgumentException | ArithmeticException invalid) {
             return new Result("NOT_ASSESSED", 1);
         }
     }
 
-    private static Result evaluate(JsonValue bundle, String expectedAssessmentId, CiPolicy policy) {
+    private static Result evaluate(
+            JsonValue bundle, String expectedAssessmentId, CiPolicy policy, CiBaseline expectedBaseline) {
         requireObject(bundle);
         int schemaVersion = schemaVersion(bundle.get("schemaVersion"));
         requireKeys(
@@ -179,14 +205,14 @@ public final class CiBundleEvaluator {
                 || !isRunId(bundle.get("runId").asString(null))) {
             throw invalid();
         }
-        validateRuntimeContext(bundle.get("runtimeContext"), policy);
+        boolean gateViolation = validateRuntimeContext(bundle.get("runtimeContext"), policy);
 
         JsonValue advisors = bundle.get("advisors");
         if (!advisors.isArray() || advisors.size() != policy.advisors().size()) {
             throw invalid();
         }
         Set<CiPolicy.Advisor> seen = new HashSet<>();
-        boolean violation = false;
+        boolean violation = gateViolation;
         long totalFindingCount = 0;
         for (JsonValue advisor : advisors.values()) {
             CiPolicy.Advisor name = validateAdvisor(advisor, policy);
@@ -214,11 +240,183 @@ public final class CiBundleEvaluator {
         if (seen.size() != policy.advisors().size()) {
             throw invalid();
         }
+        JsonValue baselineJson = bundle.get("baseline");
+        if (!baselineJson.isMissing()) {
+            if (expectedBaseline == null) {
+                throw invalid();
+            }
+            violation =
+                    validateBaseline(baselineJson, expectedBaseline, policy, advisors, bundle.get("runtimeContext"));
+        } else if (expectedBaseline != null) {
+            throw invalid();
+        }
         String status = violation ? "VIOLATION" : "PASS";
         if (!status.equals(reportedStatus)) {
             throw invalid();
         }
         return new Result(status, violation ? 3 : 0);
+    }
+
+    private static final Set<String> BASELINE_REASONS = Set.of(
+            "-",
+            "ADVISOR_NOT_ASSESSED",
+            "RULE_NOT_EVALUATED",
+            "WINDOW_INCOMPLETE",
+            "CHECK_NOT_EVALUATED",
+            "INSUFFICIENT_EVIDENCE",
+            "OWNER_NOT_EXERCISED");
+
+    private static boolean validateBaseline(
+            JsonValue baselineJson,
+            CiBaseline expectedBaseline,
+            CiPolicy policy,
+            JsonValue advisors,
+            JsonValue runtimeContext) {
+        requireObject(baselineJson);
+        requireKeys(baselineJson, BASELINE_KEYS);
+        if (!expectedBaseline.sha256().equals(baselineJson.get("baselineSha256").asString(null))) {
+            throw invalid();
+        }
+        long newCount = integer(baselineJson.get("newCount"));
+        long presentCount = integer(baselineJson.get("presentCount"));
+        long fixedCount = integer(baselineJson.get("fixedCount"));
+        long inconclusiveCount = integer(baselineJson.get("inconclusiveCount"));
+        long omittedFindings = integer(baselineJson.get("omittedFindings"));
+        JsonValue findings = baselineJson.get("findings");
+        if (newCount < 0
+                || presentCount < 0
+                || fixedCount < 0
+                || inconclusiveCount < 0
+                || omittedFindings != 0
+                || !findings.isArray()
+                || Math.addExact(Math.addExact(newCount, presentCount), Math.addExact(fixedCount, inconclusiveCount))
+                        != findings.size()) {
+            throw invalid();
+        }
+        Map<String, CiBaseline.Entry> priorByFp = new LinkedHashMap<>();
+        for (CiBaseline.Entry entry : expectedBaseline.entries()) {
+            priorByFp.put(entry.fingerprint(), entry);
+        }
+        Set<String> assessedAdvisors = new HashSet<>();
+        Set<String> requiredAdvisorRules = new HashSet<>();
+        for (JsonValue advisor : advisors.values()) {
+            String name = advisor.get("name").asString("");
+            if ("ASSESSED".equals(advisor.get("status").asString(null))) {
+                assessedAdvisors.add(name);
+                for (JsonValue f : advisor.get("findings").values()) {
+                    requiredAdvisorRules.add(name + ":" + f.get("ruleId").asString(""));
+                }
+            }
+        }
+        Set<String> requiredGateKinds = new HashSet<>();
+        if (runtimeContext.isObject() && runtimeContext.get("gate").isArray()) {
+            for (JsonValue gate : runtimeContext.get("gate").values()) {
+                if (CiRuntimeGate.VIOLATION.equals(gate.get("result").asString(null))) {
+                    requiredGateKinds.add(gate.get("kind").asString(""));
+                }
+            }
+        }
+
+        Set<String> seenFp = new HashSet<>();
+        Set<String> matchedPriorFp = new HashSet<>();
+        Set<String> seenActiveAdvisorRules = new HashSet<>();
+        Set<String> seenActiveRuntimeRules = new HashSet<>();
+        long observedNew = 0;
+        long observedPresent = 0;
+        long observedFixed = 0;
+        long observedInconclusive = 0;
+        boolean hasNewViolation = false;
+        for (JsonValue item : findings.values()) {
+            requireObject(item);
+            requireKeys(item, BASELINE_FINDING_KEYS);
+            String fp = item.get("fingerprint").asString(null);
+            String source = item.get("source").asString(null);
+            String category = item.get("category").asString(null);
+            String ruleId = item.get("ruleId").asString(null);
+            String severityText = item.get("severity").asString(null);
+            String state = item.get("state").asString(null);
+            String reason = item.get("reason").asString(null);
+            if (fp == null
+                    || !isHexDigest(fp)
+                    || !seenFp.add(fp)
+                    || source == null
+                    || !Set.of(CiBaseline.SOURCE_ADVISOR, CiBaseline.SOURCE_RUNTIME)
+                            .contains(source)
+                    || category == null
+                    || !RUNTIME_KIND.matcher(category).matches()
+                    || ruleId == null
+                    || !RULE_ID.matcher(ruleId).matches()
+                    || severityText == null
+                    || state == null
+                    || !BASELINE_STATES.contains(state)
+                    || reason == null
+                    || !BASELINE_REASONS.contains(reason)) {
+                throw invalid();
+            }
+            CiPolicy.Severity severity = CiPolicy.Severity.valueOf(severityText);
+            CiBaseline.Entry prior = priorByFp.get(fp);
+            if (CiBaseline.NEW.equals(state)) {
+                if (prior != null || !"-".equals(reason)) {
+                    throw invalid();
+                }
+                observedNew++;
+                if (CiBaseline.SOURCE_ADVISOR.equals(source)) {
+                    seenActiveAdvisorRules.add(category + ":" + ruleId);
+                    for (var entry : policy.advisors().entrySet()) {
+                        if (entry.getKey().policyName().equals(category)
+                                && severity.meets(entry.getValue().failOn())) {
+                            hasNewViolation = true;
+                        }
+                    }
+                } else {
+                    seenActiveRuntimeRules.add(ruleId);
+                    if (policy.failOnObservations().contains(ruleId)) {
+                        hasNewViolation = true;
+                    }
+                }
+            } else {
+                if (prior == null
+                        || !prior.source().equals(source)
+                        || !prior.category().equals(category)
+                        || !prior.ruleId().equals(ruleId)
+                        || !prior.severity().equals(severityText)) {
+                    throw invalid();
+                }
+                matchedPriorFp.add(fp);
+                if (CiBaseline.PRESENT.equals(state)) {
+                    if (!"-".equals(reason)) {
+                        throw invalid();
+                    }
+                    observedPresent++;
+                    if (CiBaseline.SOURCE_ADVISOR.equals(source)) {
+                        seenActiveAdvisorRules.add(category + ":" + ruleId);
+                    } else {
+                        seenActiveRuntimeRules.add(ruleId);
+                    }
+                } else if (CiBaseline.FIXED.equals(state)) {
+                    if (!"-".equals(reason)
+                            || (CiBaseline.SOURCE_ADVISOR.equals(source) && !assessedAdvisors.contains(category))) {
+                        throw invalid();
+                    }
+                    observedFixed++;
+                } else {
+                    if ("-".equals(reason)) {
+                        throw invalid();
+                    }
+                    observedInconclusive++;
+                }
+            }
+        }
+        if (observedNew != newCount
+                || observedPresent != presentCount
+                || observedFixed != fixedCount
+                || observedInconclusive != inconclusiveCount
+                || matchedPriorFp.size() != priorByFp.size()
+                || !seenActiveAdvisorRules.containsAll(requiredAdvisorRules)
+                || !seenActiveRuntimeRules.containsAll(requiredGateKinds)) {
+            throw invalid();
+        }
+        return hasNewViolation;
     }
 
     private static int schemaVersion(JsonValue value) {
@@ -329,15 +527,17 @@ public final class CiBundleEvaluator {
         return violation;
     }
 
-    private static void validateRuntimeContext(JsonValue context, CiPolicy policy) {
+    /** Validates the runtime context and returns whether its runtime gate holds a violation. */
+    private static boolean validateRuntimeContext(JsonValue context, CiPolicy policy) {
         if (context.isMissing()) {
-            if (policy.includeInsights()) {
+            if (policy.includeInsights() || !policy.failOnObservations().isEmpty()) {
                 throw invalid();
             }
-            return;
+            return false;
         }
         requireObject(context);
-        requireKeys(context, RUNTIME_CONTEXT_KEYS);
+        requireKeys(
+                context, policy.failOnObservations().isEmpty() ? RUNTIME_CONTEXT_KEYS : RUNTIME_CONTEXT_KEYS_WITH_GATE);
         String status = context.get("status").asString(null);
         if (status == null
                 || !"UNVERIFIED".equals(context.get("workloadAttribution").asString(null))
@@ -415,6 +615,52 @@ public final class CiBundleEvaluator {
                         || limitationsCount != 0)) {
             throw invalid();
         }
+        return validateRuntimeGate(context.get("gate"), policy);
+    }
+
+    /** A completed assessment's gate rows: one per policy kind, in order, each passed or violated. */
+    private static boolean validateRuntimeGate(JsonValue gate, CiPolicy policy) {
+        List<String> kinds = policy.failOnObservations();
+        if (kinds.isEmpty()) {
+            return false;
+        }
+        if (!gate.isArray() || gate.size() != kinds.size()) {
+            throw invalid();
+        }
+        boolean violation = false;
+        for (int index = 0; index < kinds.size(); index++) {
+            JsonValue row = gate.get(index);
+            requireObject(row);
+            requireKeys(row, RUNTIME_GATE_KEYS);
+            String result = row.get("result").asString(null);
+            long affected = nonnegative(integer(row.get("affected")));
+            JsonValue callSites = row.get("callSites");
+            if (!callSites.isArray() || callSites.size() > CiRuntimeGate.MAX_CALL_SITES) {
+                throw invalid();
+            }
+            for (JsonValue callSite : callSites.values()) {
+                if (!CiRuntimeGate.CALL_SITE.matcher(callSite.asString("")).matches()) {
+                    throw invalid();
+                }
+            }
+            boolean passed = CiRuntimeGate.PASS.equals(result) && affected == 0 && callSites.size() == 0;
+            boolean violated = CiRuntimeGate.VIOLATION.equals(result)
+                    && affected > 0
+                    && (CiRuntimeGate.SINK_KIND.equals(kinds.get(index)) || callSites.size() == 0);
+            if (!kinds.get(index).equals(row.get("kind").asString(null))
+                    || !"-".equals(row.get("reason").asString(null))
+                    || !passed && !violated) {
+                throw invalid();
+            }
+            violation |= violated;
+        }
+        return violation;
+    }
+
+    private static Set<String> union(Set<String> keys, String key) {
+        Set<String> all = new HashSet<>(keys);
+        all.add(key);
+        return Set.copyOf(all);
     }
 
     private static long nonnegative(long value) {

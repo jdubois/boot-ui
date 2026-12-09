@@ -82,6 +82,17 @@ offers only the JFR action.
 
 :::
 
+### Authorization deep dives
+
+Opening an `anonymous-data-reach` or `anonymous-success-on-restricted-route` observation adds an **Authorization deep
+dive** action when Pentesting is available and enabled:
+
+- **Open `<route>` in Authorization Matrix** navigates passively to `#/pentesting?tab=matrix&route=<route>` without
+  sending probes.
+- On the Authorization Matrix tab, Pentesting highlights the route's declared posture, handler, and touched tables,
+  replays safe `GET` routes across configured or simulated test users only when explicitly requested, and pivots
+  write-only routes to Attack Surface rather than sending mutating requests automatically.
+
 ### The observations
 
 Twenty-nine observations examine the journal's retained completed work and garbage collections, plus Code Inventory's

@@ -34,6 +34,25 @@ public class BootUiReactiveStaticSecurityAutoConfiguration {
         staticAdvisor.setWebSocketOriginsSupplier(
                 new io.github.jdubois.bootui.autoconfigure.security.SpringWebSocketOriginCollector(
                         applicationContext, properties)::collect);
+        staticAdvisor.setAgenticSecuritySupplier(
+                new io.github.jdubois.bootui.autoconfigure.security.SpringAgenticSecurityCollector(
+                        applicationContext, properties)::collect);
+        staticAdvisor.setPentestingHygieneSupplier(() -> {
+            if (!properties.isPanelEnabled("pentesting")) {
+                return null;
+            }
+            var pt = applicationContext
+                    .getBeanProvider(io.github.jdubois.bootui.engine.pentesting.PentestingScanner.class)
+                    .getIfAvailable();
+            if (pt == null) {
+                return null;
+            }
+            boolean liveServer = applicationContext
+                            instanceof org.springframework.boot.web.server.context.WebServerApplicationContext web
+                    && web.getWebServer() != null
+                    && web.getWebServer().getPort() > 0;
+            return liveServer ? pt.scanForSecurityAdvisor() : pt.scanPassiveAndCached();
+        });
         ReactiveSecurityAdvisorService advisor = new ReactiveSecurityAdvisorService(staticAdvisor, dismissedRules);
         advisor.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         return advisor;

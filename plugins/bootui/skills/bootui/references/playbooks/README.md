@@ -11,6 +11,8 @@ diagnostic endpoints, install tools, or enforce host permissions.
 | Investigate visible or hidden failures | [Errors and hidden failures](errors-and-hidden-failures.md) |
 | Verify changed code and runtime behavior | [Verify my changes](verify-my-changes.md) |
 | Diagnose CPU, memory, GC, or threads | [JVM performance and memory](jvm-performance-and-memory.md) |
+| Make start-up faster and measure the gain | [Start-up performance](startup-performance.md) |
+| Review security findings, verify authorization/sink boundaries, and retest fixes | [Security review](security-review.md) |
 
 ## Context and tool access
 
@@ -65,7 +67,9 @@ Generic server prompts and onboarding hints do not broaden permission: apply the
 suggested live read, scan, or traffic generation.
 
 Keep separate explicit approval for memory/GC actions, pentest probes, outbound vulnerability queries, database metadata
-collection, and **each** method probe. Raw heap capture needs a dedicated approval explaining pauses, uncertain disk
+collection, and **each** method probe (for the read-only BootUI plugin agents, see [`agent-core.md`](../agent-core.md)
+for how explicit ownership, active-pentest grants, and outbound-lookup grants map to playbook scans while keeping
+mutating tiers, clears, sensor switches, and method probes under Approval). Raw heap capture needs a dedicated approval explaining pauses, uncertain disk
 usage, and sensitive contents. Local attachment/JFR recordings, new installations, sensor changes, destructive actions,
 and scope expansion also require explicit permission. An initial request can name these separately; generic delegation
 cannot substitute for it. Never enable MCP, sensors, statistics, or infrastructure merely to fill a panel.

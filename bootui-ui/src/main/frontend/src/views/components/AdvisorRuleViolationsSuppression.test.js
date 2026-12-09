@@ -133,6 +133,28 @@ describe('AdvisorRuleViolations per-finding dismissal', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
+  it('requires and forwards a trimmed note when noteRequired is true', async () => {
+    fetch.mockResolvedValue(response(page()))
+    const dismissFinding = vi.fn().mockResolvedValue(true)
+    const wrapper = render({dismissFinding, noteRequired: true})
+    await openPage(wrapper)
+
+    wrapper.get(`button[aria-label="Dismiss finding 1 of ${ruleId}"]`).trigger('click')
+    await flushPromises()
+    expect(confirmState.options.inputRequired).toBe(true)
+    expect(settleConfirm(true)).toBe(false)
+    expect(dismissFinding).not.toHaveBeenCalled()
+
+    confirmState.inputValue = '  Scoped by TenantFilter  '
+    expect(settleConfirm(true)).toBe(true)
+    await flushPromises()
+    expect(dismissFinding).toHaveBeenCalledWith(
+      expect.objectContaining({id: ruleId}),
+      'v1:i=1',
+      'Scoped by TenantFilter'
+    )
+  })
+
   it('marks a dismissed finding with a text badge and restores it without a confirmation', async () => {
     fetch.mockResolvedValue(response(page({suppressed: [true, false, false]})))
     const restoreFinding = vi.fn().mockResolvedValue(true)

@@ -628,17 +628,22 @@ public final class HibernateScanner {
      * scan: the report and the retained findings it is projected from always belong to the same scan.
      */
     public HibernateReport dismissedReport(Set<String> dismissedIds, List<DismissedFindingDto> dismissedFindings) {
+        return dismissedReport(dismissedIds, dismissedFindings, false);
+    }
+
+    public HibernateReport dismissedReport(
+            Set<String> dismissedIds, List<DismissedFindingDto> dismissedFindings, boolean noteRequired) {
         boolean rules = dismissedIds != null && !dismissedIds.isEmpty();
         boolean findings = dismissedFindings != null && !dismissedFindings.isEmpty();
-        if (!rules && !findings) {
+        if (!rules && !findings && !noteRequired) {
             return lastReport();
         }
         Set<String> ruleIds = rules ? dismissedIds : Set.of();
         if (!findings) {
-            return applyDismissals(lastReport(), ruleIds, (AdvisorSuppression) null);
+            return applyDismissals(lastReport(), ruleIds, noteRequired ? AdvisorSuppression.policyOnly(true) : null);
         }
         AdvisorScanState.Current<HibernateReport> current =
-                violationState.current(this::initialReport, ruleIds, dismissedFindings, "HIB-");
+                violationState.current(this::initialReport, ruleIds, dismissedFindings, "HIB-", noteRequired);
         return applyDismissals(current.report(), ruleIds, current.suppression());
     }
 

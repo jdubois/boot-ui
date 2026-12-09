@@ -101,6 +101,17 @@ class BootUiPropertiesTests {
                             new MockEnvironment().withProperty("bootui.advisors.max-retained-violations", invalid)))
                     .isInstanceOf(RuntimeException.class);
         }
+        assertThat(new BootUiProperties().getAdvisors().isRequireDismissalNote())
+                .isFalse();
+        assertThat(bind(new MockEnvironment().withProperty("bootui.advisors.require-dismissal-note", "true"))
+                        .getAdvisors()
+                        .isRequireDismissalNote())
+                .isTrue();
+        for (String invalid : new String[] {"maybe", ""}) {
+            assertThatThrownBy(() ->
+                            bind(new MockEnvironment().withProperty("bootui.advisors.require-dismissal-note", invalid)))
+                    .isInstanceOf(RuntimeException.class);
+        }
     }
 
     @Test

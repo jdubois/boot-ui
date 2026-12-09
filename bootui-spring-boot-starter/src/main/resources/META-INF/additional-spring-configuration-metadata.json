@@ -24,5 +24,20 @@
       "description": "Trust the auto-detected container default gateway as a single /32 so BootUI can be reached inside a container with a published port (host->container traffic is SNAT'd to the gateway) without a broad bootui.trusted-proxies CIDR. Defaults to OFF (fail closed); AUTO and ON are explicit opt-ins. OFF never trusts it; AUTO trusts it only when running inside a container; ON trusts a detected gateway even if container heuristics are inconclusive. Relaxes only the source-address check; the Host allow-list and cross-site write protections stay in force.",
       "defaultValue": "OFF"
     }
+  ],
+  "hints": [
+    {
+      "name": "bootui.pentesting.safety-tier",
+      "values": [
+        {
+          "value": "READ_ONLY",
+          "description": "Default safe tier: sends GET, HEAD, and OPTIONS probes only."
+        },
+        {
+          "value": "DISPOSABLE_ENV",
+          "description": "Unlocks POST/PUT/PATCH loopback SSRF callback probes when backed by an ephemeral database or explicit disposable attestation."
+        }
+      ]
+    }
   ]
 }

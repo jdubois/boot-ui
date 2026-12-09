@@ -358,8 +358,46 @@ public final class McpToolDescriptions {
                             + "WebSocket wildcard origins; local-analyzer-only advice does not assess runtime security."),
             Map.entry(
                     "get_pentest_report",
-                    "Return the last completed Pentesting advisor report without sending any HTTP probes. Use this "
+                    "Return the last completed Pentesting report without sending any HTTP probes. Use this "
                             + "cached evidence before deciding whether an active pentest_scan is necessary."),
+            Map.entry(
+                    "get_pentest_surface",
+                    "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication "
+                            + "posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, "
+                            + "and unexercised routes) with optional query filtering and bounded limit. Performs no "
+                            + "network calls or mutations."),
+            Map.entry(
+                    "get_pentest_status",
+                    "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective "
+                            + "safety tier READ_ONLY/DISPOSABLE_ENV, RPS and request-budget limits, and copyable setup "
+                            + "snippets) without executing any probes."),
+            Map.entry(
+                    "pentest_abort",
+                    "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight "
+                            + "active probe run and returning the updated supervisor status."),
+            Map.entry(
+                    "get_pentest_personas",
+                    "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant "
+                            + "tags, and credential-presence flags without exposing raw tokens or cookies)."),
+            Map.entry(
+                    "pentest_bola_scan",
+                    "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function "
+                            + "Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when "
+                            + "bootui.pentesting.active=ON, confirming leaks via an independent second replay."),
+            Map.entry(
+                    "get_pentest_findings",
+                    "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink "
+                            + "proof chains, and count of discarded unproven candidates) without executing probes."),
+            Map.entry(
+                    "pentest_probe",
+                    "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when "
+                            + "bootui.pentesting.active=ON, discarding any candidate that fails independent "
+                            + "two-replay verification."),
+            Map.entry(
+                    "pentest_retest",
+                    "Re-verify one replay-verified pentesting finding <id> from get_pentest_findings or pentest_probe "
+                            + "(or all retained verified findings when id is omitted) after a code or configuration "
+                            + "fix, marking each RESOLVED or STILL_VULNERABLE."),
             Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "

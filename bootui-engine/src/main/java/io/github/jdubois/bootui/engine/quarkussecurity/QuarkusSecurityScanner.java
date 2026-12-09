@@ -12,6 +12,7 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginRule;
+import io.github.jdubois.bootui.engine.staticsecurity.SpotBugsAnalyzerVersionRule;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisDetector;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisRule;
 import io.github.jdubois.bootui.engine.support.DetailText;
@@ -50,9 +51,21 @@ public final class QuarkusSecurityScanner {
     private final StaticSecurityAnalysisDetector staticSecurityDetector = new StaticSecurityAnalysisDetector();
     private final Clock clock;
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
+    private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
+            io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
+    private Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> hygieneScan = null;
 
     public void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
+    }
+
+    public void setAgenticSecuritySupplier(
+            Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> supplier) {
+        this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
+    }
+
+    public void setPentestingHygieneSupplier(Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> supplier) {
+        this.hygieneScan = supplier;
     }
 
     private final SingleFlightAction singleFlight = new SingleFlightAction();
@@ -91,7 +104,13 @@ public final class QuarkusSecurityScanner {
     public SecurityReport scan() {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
-            return state.publish(WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector), collector);
+            SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
+            SecurityReport withAi = io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                    withWs, agenticSecurity, collector);
+            return state.publish(
+                    io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
+                            withAi, hygieneScan, collector),
+                    collector);
         });
     }
 
@@ -116,7 +135,7 @@ public final class QuarkusSecurityScanner {
             }
         } catch (RuntimeException | LinkageError ex) {
             StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
-            List<SecurityRuleResultDto> findings = staticFindings(inspection, collector);
+            List<SecurityRuleResultDto> findings = StaticSecurityAnalysisRule.evaluate(inspection, collector);
             List<SecurityRuleResultDto> errors = List.of(error("Quarkus security configuration could not be read."));
             if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
                 return report(
@@ -127,7 +146,7 @@ public final class QuarkusSecurityScanner {
                         findings,
                         errors,
                         StaticSecurityAnalysisRule.addAssessmentLimitation(AdvisorEvidenceDto.unknown()),
-                        inspection.evaluated() ? 1 : 0);
+                        inspection.rulesEvaluated());
             }
             return report(
                     "ERROR",
@@ -137,12 +156,12 @@ public final class QuarkusSecurityScanner {
                     findings,
                     errors,
                     AdvisorEvidenceDto.unknown(),
-                    inspection.evaluated() ? 1 : 0);
+                    inspection.rulesEvaluated());
         }
         QuarkusSecurityChecks.Evaluation evaluation = QuarkusSecurityChecks.evaluateObserved(snap, collector);
         List<SecurityRuleResultDto> violations = new java.util.ArrayList<>(evaluation.findings());
         StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
-        violations.addAll(staticFindings(inspection, collector));
+        violations.addAll(StaticSecurityAnalysisRule.evaluate(inspection, collector));
         List<String> policyLabels = snap.permissions().stream()
                 .map(QuarkusSecurityScanner::policyLabel)
                 .distinct()
@@ -169,14 +188,7 @@ public final class QuarkusSecurityScanner {
                 violations,
                 errors,
                 evidence,
-                inspection.evaluated() ? QuarkusSecurityChecks.ruleCount() + 1 : QuarkusSecurityChecks.ruleCount());
-    }
-
-    private List<SecurityRuleResultDto> staticFindings(
-            StaticSecurityAnalysisDetector.Inspection inspection, AdvisorViolationCollector collector) {
-        return inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED
-                ? List.of(StaticSecurityAnalysisRule.finding(collector))
-                : List.of();
+                QuarkusSecurityChecks.ruleCount() + inspection.rulesEvaluated());
     }
 
     private StaticSecurityAnalysisDetector.Inspection inspectStaticSecurity() {
@@ -234,7 +246,10 @@ public final class QuarkusSecurityScanner {
         List<String> catalog = new java.util.ArrayList<>(QuarkusSecurityChecks.ruleIds());
         catalog.add(ANALYSIS_RULE_ID);
         catalog.add(StaticSecurityAnalysisDetector.RULE_ID);
+        catalog.add(SpotBugsAnalyzerVersionRule.RULE_ID);
         catalog.add(WebSocketOriginRule.ID);
+        catalog.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
+        catalog.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
         return catalog;
     }
 

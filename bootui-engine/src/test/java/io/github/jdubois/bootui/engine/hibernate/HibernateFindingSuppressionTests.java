@@ -523,6 +523,40 @@ class HibernateFindingSuppressionTests {
                 .isEqualTo(pageBefore);
     }
 
+    @Test
+    void suppressionCountsFindingsWithoutNoteAndPropagatesNoteRequiredPolicyEvenWhenEmpty() {
+        HibernateScanner scanner = scanner(100);
+        HibernateReport raw = scanner.scan();
+        List<String> identities = identities(scanner, raw.violationDetails().scanId());
+
+        HibernateReport emptyRequired = scanner.dismissedReport(Set.of(), List.of(), true);
+        assertThat(emptyRequired.suppression().noteRequired()).isTrue();
+        assertThat(emptyRequired.suppression().withoutNote()).isZero();
+        assertThat(emptyRequired.suppression().suppressedFindings()).isZero();
+
+        HibernateReport mixed = scanner.dismissedReport(
+                Set.of(),
+                List.of(
+                        new DismissedFindingDto(RULE, identities.get(0), null),
+                        new DismissedFindingDto(RULE, identities.get(1), "Optimistic lock enforced at service layer"),
+                        new DismissedFindingDto("DB-SCHEMA-001", "v1:ds=primary|table=orders", null)),
+                true);
+        assertThat(mixed.suppression().noteRequired()).isTrue();
+        assertThat(mixed.suppression().withoutNote()).isEqualTo(1);
+        assertThat(mixed.suppression().suppressedFindings()).isEqualTo(2);
+
+        List<DismissedFindingDto> overOneHundred = new java.util.ArrayList<>();
+        for (int i = 0; i < AdvisorSuppression.MAX_LISTED; i++) {
+            overOneHundred.add(new DismissedFindingDto(RULE, "v1:unit=orders|member=noted" + i, "Noted " + i));
+        }
+        overOneHundred.add(new DismissedFindingDto(RULE, "v1:unit=orders|member=unnotedTail", null));
+        HibernateReport prioritized = scanner.dismissedReport(Set.of(), overOneHundred, true);
+        assertThat(prioritized.suppression().withoutNote()).isEqualTo(1);
+        assertThat(prioritized.suppression().omitted()).isEqualTo(1);
+        assertThat(prioritized.suppression().findings().get(0).identity())
+                .isEqualTo("v1:unit=orders|member=unnotedTail");
+    }
+
     private static DismissedFindingDto finding(String identity) {
         return new DismissedFindingDto(RULE, identity, null);
     }

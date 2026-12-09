@@ -71,6 +71,9 @@ public final class SecuritySinks {
     /** An {@code SSLContext} initialized with a known library trust manager that accepts every certificate. */
     public static final int KIND_TRUST_ALL = 11;
 
+    /** An XML parser factory used without disabling external entities or DOCTYPE declarations. */
+    public static final int KIND_XXE = 15;
+
     /** Outcome bits 0–1: who asked; bit 2: the deserialization threw. */
     public static final int ORIGIN_APPLICATION = 1;
 
@@ -991,6 +994,7 @@ public final class SecuritySinks {
                 || name.startsWith("javax.crypto.")
                 || name.startsWith("javax.net.")
                 || name.startsWith("javax.security.")
+                || name.startsWith("javax.xml.")
                 || name.startsWith("jdk.")
                 || name.startsWith("sun.")
                 || name.startsWith("com.sun.crypto.provider.")
@@ -1003,6 +1007,147 @@ public final class SecuritySinks {
                 || name.startsWith("com.sun.rowset.")
                 || name.startsWith("com.sun.naming.")
                 || name.startsWith("com.sun.proxy.");
+    }
+
+    /**
+     * An XML parser factory ({@code DocumentBuilderFactory}, {@code SAXParserFactory}, or {@code XMLInputFactory})
+     * creating a parser: records {@link #KIND_XXE} when external entities / DTDs remain enabled and the requester is
+     * outside the JDK. Never throws.
+     */
+    public static void xmlFactory(Object factory) {
+        if (factory == null || (SideEffects.gate & SideEffects.MASK_SECURITY_SINKS) == 0) {
+            return;
+        }
+        CodePaths.Frame frame = null;
+        boolean opened = false;
+        try {
+            Claim claim = recording();
+            if (claim == null) {
+                return;
+            }
+            frame = CodePaths.frame();
+            if (!open(frame)) {
+                return;
+            }
+            opened = true;
+            if (xmlExternalEntitiesDisabled(factory)) {
+                return;
+            }
+            String advised = factory.getClass().getName();
+            long[] who = attribute(claim, 99, advised, advised.hashCode());
+            if (who == null) {
+                return;
+            }
+            SideEffects.Owner owner = SideEffects.owner(frame, claim);
+            SideEffects.record(
+                    frame,
+                    owner,
+                    SideEffects.SENSOR_SECURITY_SINKS,
+                    KIND_XXE,
+                    intern(advised.length() > MAX_NAME ? advised.substring(0, MAX_NAME) : advised, claim.generation),
+                    (int) who[1],
+                    0,
+                    CodePaths.stamp(),
+                    who[0],
+                    0L);
+        } catch (Throwable ignored) {
+            // Diagnostics only; parser creation proceeds untouched.
+        } finally {
+            if (opened) {
+                frame.sideEffectOpen &= ~SideEffects.MASK_SECURITY_SINKS;
+            }
+        }
+    }
+
+    private static boolean xmlExternalEntitiesDisabled(Object factory) {
+        if (factory == null) {
+            return true;
+        }
+        try {
+            Class<?> domType = resolveXmlType("javax.xml.parsers.DocumentBuilderFactory", factory);
+            if (domType != null && domType.isInstance(factory)) {
+                java.lang.reflect.Method getFeature = domType.getMethod("getFeature", String.class);
+                if (hasBooleanValue(
+                        getFeature, factory, "http://apache.org/xml/features/disallow-doctype-decl", true)) {
+                    return true;
+                }
+                if (hasBooleanValue(getFeature, factory, "http://xml.org/sax/features/external-general-entities", false)
+                        && hasBooleanValue(
+                                getFeature, factory, "http://xml.org/sax/features/external-parameter-entities", false)
+                        && hasBooleanValue(
+                                getFeature,
+                                factory,
+                                "http://apache.org/xml/features/nonvalidating/load-external-dtd",
+                                false)) {
+                    return true;
+                }
+                try {
+                    java.lang.reflect.Method getAttr = domType.getMethod("getAttribute", String.class);
+                    return ""
+                            .equals(getAttr.invoke(
+                                    factory, "http://javax.xml.XMLConstants/property/accessExternalDTD"));
+                } catch (Throwable ignored) {
+                    // On JDK 17/21 DocumentBuilderFactoryImpl.getAttribute throws NullPointerException when unset.
+                    return false;
+                }
+            }
+            Class<?> saxType = resolveXmlType("javax.xml.parsers.SAXParserFactory", factory);
+            if (saxType != null && saxType.isInstance(factory)) {
+                java.lang.reflect.Method getFeature = saxType.getMethod("getFeature", String.class);
+                if (hasBooleanValue(
+                        getFeature, factory, "http://apache.org/xml/features/disallow-doctype-decl", true)) {
+                    return true;
+                }
+                return hasBooleanValue(
+                                getFeature, factory, "http://xml.org/sax/features/external-general-entities", false)
+                        && hasBooleanValue(
+                                getFeature, factory, "http://xml.org/sax/features/external-parameter-entities", false);
+            }
+            Class<?> staxType = resolveXmlType("javax.xml.stream.XMLInputFactory", factory);
+            if (staxType != null && staxType.isInstance(factory)) {
+                java.lang.reflect.Method getProperty = staxType.getMethod("getProperty", String.class);
+                if (hasBooleanValue(getProperty, factory, "javax.xml.stream.supportDTD", false)
+                        || hasBooleanValue(
+                                getProperty, factory, "javax.xml.stream.isSupportingExternalEntities", false)) {
+                    return true;
+                }
+                try {
+                    Object dtd =
+                            getProperty.invoke(factory, "http://javax.xml.XMLConstants/property/accessExternalDTD");
+                    if ("".equals(dtd)) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                    // Property unsupported on this StAX implementation.
+                }
+                return false;
+            }
+        } catch (Throwable ignored) {
+            return true;
+        }
+        return true;
+    }
+
+    private static Class<?> resolveXmlType(String className, Object factory) {
+        try {
+            return Class.forName(className, false, ClassLoader.getPlatformClassLoader());
+        } catch (Throwable ignored) {
+            ClassLoader fallback = factory.getClass().getClassLoader();
+            if (fallback == null) {
+                return null;
+            }
+            try {
+                return Class.forName(className, false, fallback);
+            } catch (Throwable ignoredAgain) {
+                return null;
+            }
+        }
+    }
+
+    private static boolean hasBooleanValue(
+            java.lang.reflect.Method getter, Object factory, String name, boolean expected) throws Exception {
+        Object val = getter.invoke(factory, name);
+        return Boolean.valueOf(expected).equals(val);
     }
 
     private static void record(

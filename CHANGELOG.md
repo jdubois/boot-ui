@@ -13,6 +13,67 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
   ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
   [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
+
+- **Persistent background Pentesting runs, live per-route probing animations, and How Probes Work tab.** Active
+  Pentesting runs (`Run all checks`, persona matrix, and route probes) now continue uninterrupted when navigating across
+  BootUI panels and reconnect automatically on return or reload via live `PentestStatusDto` route telemetry (`running`,
+  `activePhase`, `activeRoute`, `routesCompleted`, `routesTotal`, `completedRoutes`), paired with GPU-composited
+  per-route probing animations (`prefers-reduced-motion` safe) and a concise **How Probes Work** tab showing the active
+  safety tier (`READ_ONLY` vs `DISPOSABLE_ENV`), how to change it via configuration, and what each of the 7 check
+  families sends and proves on `127.0.0.1`.
+
+- **Runtime Insights → Pentesting Authorization Matrix deep-link.** Opening an `anonymous-data-reach` or
+  `anonymous-success-on-restricted-route` observation now links passively to **Pentesting → Authorization Matrix**
+  (`?tab=matrix&route=<route>`), highlighting the route's declared posture, handler, and touched tables without sending
+  traffic on load, offering targeted persona replay on safe `GET` routes and Attack Surface inspection on write-only
+  routes, and adding `get_pentest_surface` as a fallback MCP/CLI next step when `get_spring_security` is absent
+  ([#1841](https://github.com/jdubois/boot-ui/issues/1841)).
+
+- **BootUI plugin agents (`bootui-operator`, `bootui-performance`, `bootui-database`, `bootui-security`), start-up
+  performance playbook, and unified security review playbook.** Ships review-first plugin agents for Claude Code and
+  GitHub Copilot CLI without edit or built-in web tools over one shared `references/agent-core.md` contract (routing
+  `bootui-security` to the unified `security-review` playbook covering both posture review and Glass-Box pentest
+  verification, gating active `READ_ONLY` pentest runs on explicit delegation and clean `safe-method-dml` checks while
+  keeping mutating tiers behind approval), adds the start-up performance option ladder and security review playbook, and
+  points the skill and MCP server instructions at the agents ([#1816](https://github.com/jdubois/boot-ui/issues/1816),
+  [#1818](https://github.com/jdubois/boot-ui/pull/1818)).
+
+- **`PT-A05-074`: AI assistant credentials and MCP configuration file exposure check.** Explicit Pentesting and Security
+  scans across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4 now probe the 10 `.claude`, `.cursor`, `.vscode`,
+  and `.mcp` dotfile paths under the application base path, reporting HTTP `200` responses matching `"claudeAiOauth"`
+  (CRITICAL) or `"(mcpServers|servers)"\s*:\s*\{` (HIGH) within a 64 KiB in-memory read while discarding bodies and
+  headers immediately and excluding self-probes from the request journal ([#1839](https://github.com/jdubois/boot-ui/issues/1839)).
+
+- **CI finding baseline with exercised-owner verification (`bootui ci assess --baseline` / `--write-baseline`).**
+  `bootui ci` now supports SHA-256 fingerprinted baselines (`new`, `present`, `fixed`, `inconclusive`), marking an
+  absent runtime finding `fixed` only when its owner route or method was exercised in a complete capture window (and
+  static advisor findings only when the advisor assessed the whole application), while keeping unexercised or incomplete
+  absences `inconclusive` in updated baselines and SARIF reports ([#1795](https://github.com/jdubois/boot-ui/issues/1795)).
+
+- **Opt-in required dismissal note (`bootui.advisors.require-dismissal-note`).** Teams can optionally refuse individual
+  advisor finding dismissals with a blank note across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4, prompting
+  for the control that makes the finding acceptable and where it is enforced while keeping existing unnoted dismissals
+  valid and counted (`withoutNote`) for review ([#1796](https://github.com/jdubois/boot-ui/issues/1796)).
+
+- **CI SARIF 2.1.0 report, opt-in runtime observation gates, and unexercised coverage in SARIF.** `bootui ci` now
+  writes `sarif.json` alongside `bundle.json`, `summary.md`, and `junit.xml`, supports opt-in
+  `runtimeContext.failOnObservations` gates (`request-input-in-sink`, `anonymous-success-on-restricted-route`,
+  `anonymous-data-reach`) backed by attach-time witness floors and positive completeness checks, and carries
+  `routesNotExercised`, `checksNotRun`, and `eventsDropped` into SARIF run properties with a `note` notification when
+  any is non-zero ([#1629](https://github.com/jdubois/boot-ui/issues/1629),
+  [#1666](https://github.com/jdubois/boot-ui/pull/1666), [#1794](https://github.com/jdubois/boot-ui/issues/1794)).
+- **Assessment-driven `security-sinks` request-value matching (`X-BootUI-Assessment-Id` & Spring MVC form values).**
+  Requests tagged with `X-BootUI-Assessment-Id` (by an external DAST scanner or BootUI's loopback `PentestSupervisor`)
+  hold probe values down to 1 character, require two-request raw-hash variation to eliminate constant-literal false
+  positives, evict least-recently-seen unconfirmed sink rows at the store cap, and capture safe Spring MVC
+  `application/x-www-form-urlencoded` handler parameters alongside cross-platform `/` / `\` file-sink matching across
+  Spring MVC, WebFlux, Quarkus 3, and Quarkus 4 ([#1629](https://github.com/jdubois/boot-ui/issues/1629),
+  [#1701](https://github.com/jdubois/boot-ui/pull/1701)).
+- **`SEC-STATIC-002`: SpotBugs analyzer / Java-release compatibility (Maven).** The Security Advisor across Spring MVC,
+  Spring WebFlux, Quarkus, and the static-only fallback now warns (MEDIUM) when an active `spotbugs-maven-plugin`
+  declaration bundles an ASM release too old to read the project's Java release (Java 24 requires ≥ 4.8.6.5; Java 25
+  requires 4.8.6.7+, 4.9.3.1+, or 4.9.4.0+; Java 26 requires 4.8.6.8 or 4.9.7.0+), preventing silent zero-finding runs
+  ([#1629](https://github.com/jdubois/boot-ui/issues/1629), [#1665](https://github.com/jdubois/boot-ui/pull/1665)).
 - **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
   cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 
@@ -3222,7 +3283,9 @@ First tagged BootUI alpha. Highlights of the harden-all-visible-panels scope:
   request history, distributed tracing, multi-service orchestration, and live
   Docker Compose lifecycle control are intentionally out of scope for the alpha.
 
-[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/jdubois/boot-ui/compare/v2.6.0...v2.7.0
+[2.6.0]: https://github.com/jdubois/boot-ui/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/jdubois/boot-ui/compare/v2.4.0...v2.5.0
 [2.0.0]: https://github.com/jdubois/boot-ui/compare/v1.21.0...v2.0.0
 [1.20.0]: https://github.com/jdubois/boot-ui/compare/v1.19.0...v1.20.0

@@ -1029,6 +1029,81 @@
       "example": "bootui overview"
     },
     {
+      "name": "pentest_abort",
+      "command": "pentest abort",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight active probe run and returning the updated supervisor status.",
+      "description": "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight active probe run and returning the updated supervisor status.",
+      "example": "bootui pentest abort"
+    },
+    {
+      "name": "pentest_bola_scan",
+      "command": "pentest bola",
+      "schema": "QUERY_LIMIT",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
+      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
+      "example": "bootui pentest bola --limit 25"
+    },
+    {
+      "name": "get_pentest_findings",
+      "command": "pentest findings",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
+      "description": "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
+      "example": "bootui pentest findings"
+    },
+    {
+      "name": "get_pentest_personas",
+      "command": "pentest personas",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
+      "description": "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
+      "example": "bootui pentest personas"
+    },
+    {
+      "name": "pentest_probe",
+      "command": "pentest probe",
+      "schema": "QUERY_LIMIT",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails independent two-replay verification.",
+      "description": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails independent two-replay verification.",
+      "example": "bootui pentest probe --limit 25"
+    },
+    {
       "name": "get_pentest_report",
       "command": "pentest report",
       "schema": "NONE",
@@ -1039,9 +1114,25 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Return the last completed Pentesting advisor report without sending any HTTP probes.",
-      "description": "Return the last completed Pentesting advisor report without sending any HTTP probes. Use this cached evidence before deciding whether an active pentest_scan is necessary.",
+      "summary": "Return the last completed Pentesting report without sending any HTTP probes.",
+      "description": "Return the last completed Pentesting report without sending any HTTP probes. Use this cached evidence before deciding whether an active pentest_scan is necessary.",
       "example": "bootui pentest report"
+    },
+    {
+      "name": "pentest_retest",
+      "command": "pentest retest",
+      "schema": "OPTIONAL_ID",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Re-verify one replay-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "description": "Re-verify one replay-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "example": "bootui pentest retest <id>",
+      "idHelp": "A verified finding id (omit to retest all retained findings) from 'bootui pentest findings' or 'bootui pentest probe'."
     },
     {
       "name": "pentest_scan",
@@ -1057,6 +1148,36 @@
       "summary": "Actively send bounded synthetic probes to this application's loopback endpoint and return security findings.",
       "description": "Actively send bounded synthetic probes to this application's loopback endpoint and return security findings. Run only with permission and verify findings before remediation. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence. Read the cached report with get_pentest_report without scanning again.",
       "example": "bootui pentest scan"
+    },
+    {
+      "name": "get_pentest_status",
+      "command": "pentest status",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/DISPOSABLE_ENV, RPS and request-budget limits, and copyable setup snippets) without executing any probes.",
+      "description": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/DISPOSABLE_ENV, RPS and request-budget limits, and copyable setup snippets) without executing any probes.",
+      "example": "bootui pentest status"
+    },
+    {
+      "name": "get_pentest_surface",
+      "command": "pentest surface",
+      "schema": "QUERY_LIMIT",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit.",
+      "description": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit. Performs no network calls or mutations.",
+      "example": "bootui pentest surface --query /api --limit 20"
     },
     {
       "name": "get_method_probe",

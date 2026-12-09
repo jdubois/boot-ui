@@ -958,4 +958,24 @@ describe('App shell footer', () => {
     expect(wrapper.find('.bootui-footer__context').text()).toContain('Quarkus')
     expect(wrapper.find('.bootui-footer a').text()).toContain('View BootUI on GitHub')
   })
+
+  it('shows the live sidebar dot and accessible description on Pentesting while checks run in background', async () => {
+    mockShellFetch('spring-boot')
+    const {wrapper} = await mountApp()
+    const {resetPentestSessionForTests, usePentestSession} = await import('./utils/usePentestSession.js')
+    try {
+      expect(wrapper.find('.bootui-nav-live-dot').exists()).toBe(false)
+
+      const session = usePentestSession()
+      session.fullRunLoading.value = true
+      await flushPromises()
+
+      const pentestLink = wrapper.get('a[href="/pentesting"]')
+      expect(pentestLink.find('.bootui-nav-live-dot').exists()).toBe(true)
+      expect(pentestLink.attributes('aria-describedby')).toBe('bootui-pentest-running-desc')
+      expect(wrapper.get('#bootui-pentest-running-desc').text()).toContain('Pentesting checks running in background')
+    } finally {
+      resetPentestSessionForTests()
+    }
+  })
 })

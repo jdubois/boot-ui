@@ -12,6 +12,7 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginRule;
+import io.github.jdubois.bootui.engine.staticsecurity.SpotBugsAnalyzerVersionRule;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAdvisorService;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisDetector;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAnalysisRule;
@@ -60,9 +61,21 @@ public final class ReactiveSecurityScanner {
     private final StaticSecurityAnalysisDetector staticSecurityDetector = new StaticSecurityAnalysisDetector();
     private final Clock clock;
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
+    private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
+            io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
+    private Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> hygieneScan = null;
 
     public void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
         this.webSocketOrigins = java.util.Objects.requireNonNull(supplier);
+    }
+
+    public void setAgenticSecuritySupplier(
+            Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> supplier) {
+        this.agenticSecurity = java.util.Objects.requireNonNull(supplier);
+    }
+
+    public void setPentestingHygieneSupplier(Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> supplier) {
+        this.hygieneScan = supplier;
     }
 
     private final SingleFlightAction singleFlight = new SingleFlightAction();
@@ -112,7 +125,13 @@ public final class ReactiveSecurityScanner {
     public SecurityReport scan() {
         return singleFlight.run(ActionOperations.SECURITY_SCAN, () -> {
             AdvisorViolationCollector collector = state.collector();
-            return state.publish(WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector), collector);
+            SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
+            SecurityReport withAi = io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
+                    withWs, agenticSecurity, collector);
+            return state.publish(
+                    io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
+                            withAi, hygieneScan, collector),
+                    collector);
         });
     }
 
@@ -153,14 +172,14 @@ public final class ReactiveSecurityScanner {
                         AdvisorEvidenceDto.unknown(),
                         List.of());
             }
-            List<SecurityRuleResultDto> staticFindings =
-                    inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED
-                            ? List.of(StaticSecurityAnalysisRule.finding(collector))
-                            : List.of();
+            List<SecurityRuleResultDto> staticFindings = StaticSecurityAnalysisRule.evaluate(inspection, collector);
             String staticMessage;
             if (inspection.state() == StaticSecurityAnalysisDetector.State.CONFIGURED) {
-                staticMessage = "A recognized static analyzer is declared locally, but no Spring Security web filter "
-                        + "chain was found to inspect. BootUI does not verify analyzer execution.";
+                staticMessage = inspection.spotBugsCompatibility().isPresent()
+                        ? "A recognized static analyzer is declared locally, but the declared SpotBugs version cannot "
+                                + "analyze this Java release. No Spring Security web filter chain was found to inspect."
+                        : "A recognized static analyzer is declared locally, but no Spring Security web filter "
+                                + "chain was found to inspect. BootUI does not verify analyzer execution.";
             } else if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
                 staticMessage = "No Spring Security web filter chain was found to inspect. No local static analyzer "
                         + "declaration was found.";
@@ -180,7 +199,7 @@ public final class ReactiveSecurityScanner {
                     message,
                     clock.millis(),
                     0,
-                    inspection.evaluated() ? 1 : 0,
+                    inspection.rulesEvaluated(),
                     staticFindings,
                     evidence,
                     List.of());
@@ -189,15 +208,19 @@ public final class ReactiveSecurityScanner {
         List<SecurityRuleResultDto> results = new ArrayList<>(ReactiveSecurityRuleRegistry.activeRules().stream()
                 .map(rule -> rule.evaluate(context))
                 .toList());
+        for (SecurityRuleResultDto result : results) {
+            if ("PASS".equals(result.status()) || "VIOLATION".equals(result.status())) {
+                collector.markConcluded(result.id(), AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
         int chains = context.chains().size();
         long inconclusive = results.stream()
                 .filter(result -> "SKIPPED".equals(result.status()))
                 .count();
         AdvisorEvidenceDto evidence = evidence(observation, context);
         StaticSecurityAnalysisDetector.Inspection inspection = inspectStaticSecurity();
-        if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
-            results.add(StaticSecurityAnalysisRule.finding(collector));
-        } else if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
+        results.addAll(StaticSecurityAnalysisRule.evaluate(inspection, collector));
+        if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
             evidence = StaticSecurityAnalysisRule.addAssessmentLimitation(evidence);
         }
         String status = evidence.coverageComplete() ? "SCANNED" : "PARTIAL";
@@ -215,7 +238,7 @@ public final class ReactiveSecurityScanner {
         if (inspection.state() == StaticSecurityAnalysisDetector.State.INDETERMINATE) {
             message += " Static analyzer configuration could not be assessed.";
         }
-        int rulesEvaluated = ReactiveSecurityRuleRegistry.activeRules().size() + (inspection.evaluated() ? 1 : 0);
+        int rulesEvaluated = ReactiveSecurityRuleRegistry.activeRules().size() + inspection.rulesEvaluated();
         return report(
                 status, message, clock.millis(), chains, rulesEvaluated, results, evidence, chainDescriptions(context));
     }
@@ -233,7 +256,10 @@ public final class ReactiveSecurityScanner {
                 ReactiveSecurityRuleRegistry.activeRules(),
                 rule -> rule.definition().id()));
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
+        ids.add(SpotBugsAnalyzerVersionRule.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
+        ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
+        ids.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
         return List.copyOf(ids);
     }
 

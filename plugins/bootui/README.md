@@ -2,16 +2,25 @@
 
 This plugin lets an agent consult running Spring Boot and Quarkus applications through BootUI. It installs:
 
-- the `bootui` skill and its six improvement playbooks, which teach the agent how to add, configure, investigate, and
+- the `bootui` skill and its eight improvement playbooks, which teach the agent how to add, configure, investigate, and
   verify BootUI-backed application changes safely;
-- the local MCP server connection at `http://127.0.0.1:8080/bootui/api/mcp`.
+- the local MCP server connection at `http://127.0.0.1:8080/bootui/api/mcp`;
+- in Claude Code and GitHub Copilot CLI, four agents without edit tools (shell access is limited by instruction), `bootui-operator`, `bootui-performance`,
+  `bootui-database`, and `bootui-security`, which investigate a running application and return evidence with a ranked
+  plan. They act only on your request; see
+  [BootUI agents](https://www.julien-dubois.com/boot-ui/ai-agents#bootui-agents).
+
+The plugin alone does not give the agents anything to read: the application must declare the BootUI dependency and
+run locally with BootUI active. Enabling BootUI's MCP server or installing the `bootui` CLI is recommended; without
+either, the agents use plain HTTP to the running application. See
+[Requirements and recommended setup](https://www.julien-dubois.com/boot-ui/ai-agents#requirements-and-recommended-setup).
 
 The payload follows the [Agent Plugins standard](https://agent-plugins.org), so it can load in Cursor and other
 compatible clients. It also carries a Claude Code manifest for installation from this repository's marketplace.
 
 The playbooks cover application checkup, database efficiency, slow endpoints, errors and hidden failures, change
-verification, and JVM performance/memory. They default to an evidence-backed plan before edits; bounded automatic fixes
-require explicit permission. The JVM guide may need separately available local JDK tools and a heap analyzer.
+verification, JVM performance/memory, start-up performance, and security & pentest review. They default to an evidence-backed
+plan before edits; bounded automatic fixes require explicit permission. The JVM guide may need separately available local JDK tools and a heap analyzer.
 The plugin installs neither those tools nor BootUI's optional Java agent.
 
 ## Before using the plugin

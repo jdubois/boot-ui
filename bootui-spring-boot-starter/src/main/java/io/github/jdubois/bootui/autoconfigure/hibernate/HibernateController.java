@@ -55,6 +55,8 @@ public class HibernateController implements AdvisorViolationsEndpoint {
 
     private HibernateReport dismissedReport() {
         DismissedRulesStore.Snapshot dismissed = dismissedRules.snapshot();
-        return scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+        return dismissed.noteRequired()
+                ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
+                : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
     }
 }

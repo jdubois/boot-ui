@@ -79,6 +79,41 @@ class AgentRequestValuesTests {
     }
 
     @Test
+    void anAssessmentRequestPushesItsShortProbesAndAnUntaggedRequestDoesNot() {
+        claim();
+        sensor(true);
+        AgentRequestValues.configure(true);
+        int[] spans = new int[AgentRequestValues.SPANS_LENGTH];
+        String[] names = new String[AgentRequestValues.MAX_VALUES];
+
+        AgentRequestValues.begin(
+                REQUEST, new AgentRequestValues.Values().assessment(" ").add("q", "bar"));
+        assertThat(AgentRequestValues.match("where q = 'bar'", AgentRequestValues.SINK_SQL, spans, names))
+                .as("a blank header is no assessment")
+                .isZero();
+        AgentRequestValues.end(REQUEST);
+
+        AgentRequestValues.begin(
+                REQUEST, new AgentRequestValues.Values().assessment("zap-1").add("q", "bar"));
+        assertThat(AgentRequestValues.match("where q = 'bar'", AgentRequestValues.SINK_SQL, spans, names))
+                .isEqualTo(1);
+        assertThat(AgentRequestValues.status().get("assessmentRequests")).isEqualTo(1L);
+        AgentRequestValues.end(REQUEST);
+    }
+
+    @Test
+    void aServletParameterMapIsFlattened() {
+        java.util.Map<String, String[]> form = new java.util.LinkedHashMap<>();
+        form.put("q", new String[] {"bar'", null, "baz"});
+        form.put("empty", null);
+        AgentRequestValues.Values values =
+                new AgentRequestValues.Values().addForm(form).addForm(null);
+
+        assertThat(List.of(values.names())).containsExactly("q", "q");
+        assertThat(List.of(values.values())).containsExactly("bar'", "baz");
+    }
+
+    @Test
     void queryStringsAreDecodedAsFormsAndBadPairsSkipped() {
         AgentRequestValues.Values values =
                 new AgentRequestValues.Values().addQuery("a=hello+world&b=%E2%82%AC100&bad=%zz&flag&=anon&c=x%26y&&d=");
@@ -115,6 +150,48 @@ class AgentRequestValuesTests {
 
         assertThat(List.of(values.names())).containsExactly("tag", "tag", "id");
         assertThat(List.of(values.values())).containsExactly("red", "blue", "1234");
+    }
+
+    public record SearchPayload(String filter, String apiSecret) {}
+
+    @Test
+    void structuredBodiesCustomHeadersAndCrossPlatformFilePathsPreserveRedactionAndFilterSecrets() {
+        AgentRequestValues.Values values = new AgentRequestValues.Values()
+                .add("password", "hunter2-secret")
+                .addSafeCustomHeaders(Map.of(
+                        "Authorization", List.of("Bearer secret-jwt"),
+                        "Cookie", List.of("JSESSIONID=secret"),
+                        "X-BootUI-Attack-Auth-Token", List.of("ticket-1234"),
+                        "Host", List.of("localhost:8080"),
+                        "X-Tenant-Filter", List.of("acme-corp")))
+                .addStructuredObject(null, new SearchPayload("orders/../../etc/passwd", "top-secret-token"))
+                .addJsonBody("{\"expression\":\"T(Runtime).getRuntime()\",\"clientSecret\":\"dont-keep\"}");
+
+        assertThat(List.of(values.names()))
+                .containsExactly("header:X-Tenant-Filter", "json:filter", "json:expression")
+                .doesNotContain("password", "header:Authorization", "json:apiSecret", "json:clientSecret");
+        assertThat(List.of(values.values())).doesNotContain("hunter2-secret", "Bearer secret-jwt", "top-secret-token");
+
+        claim();
+        sensor(true);
+        AgentRequestValues.configure(true);
+        AgentRequestValues.begin(REQUEST, values);
+
+        int[] spans = new int[AgentRequestValues.SPANS_LENGTH];
+        String[] names = new String[AgentRequestValues.MAX_VALUES];
+        // Cross-platform separator normalization matches '/' against '\\' in SINK_FILE with identical span length.
+        int fileMask = AgentRequestValues.match(
+                "C:\\var\\data\\orders\\..\\..\\etc\\passwd", AgentRequestValues.SINK_FILE, spans, names);
+        assertThat(fileMask).isPositive();
+        assertThat(names[1]).isEqualTo("json:filter");
+        assertThat(RequestInputSinks.redact("C:\\var\\data\\orders\\..\\..\\etc\\passwd", spans, names))
+                .isEqualTo("C:\\var\\data\\{json:filter}");
+
+        int exprMask = AgentRequestValues.match(
+                "eval: T(Runtime).getRuntime()", AgentRequestValues.SINK_EXPRESSION, spans, names);
+        assertThat(exprMask).isPositive();
+        assertThat(names[2]).isEqualTo("json:expression");
+        AgentRequestValues.end(REQUEST);
     }
 
     private void claim() {

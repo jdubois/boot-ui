@@ -45,17 +45,33 @@ public final class AdvisorSuppression {
         this.dto = dto;
     }
 
-    /** A projection that suppresses nothing and lists the dismissed findings of this advisor as unverified. */
     static AdvisorSuppression unverified(List<DismissedFindingDto> belonging, Set<String> catalog) {
+        return unverified(belonging, catalog, false);
+    }
+
+    /** A projection that suppresses nothing and lists the dismissed findings of this advisor as unverified. */
+    static AdvisorSuppression unverified(
+            List<DismissedFindingDto> belonging, Set<String> catalog, boolean noteRequired) {
         List<AdvisorSuppressedFindingDto> findings = new ArrayList<>();
-        for (DismissedFindingDto finding : belonging.subList(0, Math.min(belonging.size(), MAX_LISTED))) {
+        for (DismissedFindingDto finding : listed(belonging)) {
             boolean unknown = catalog != null && !catalog.contains(finding.ruleId());
             findings.add(new AdvisorSuppressedFindingDto(
                     finding.ruleId(), finding.identity(), unknown ? UNKNOWN_RULE : UNVERIFIED));
         }
         return new AdvisorSuppression(
                 Map.of(),
-                new AdvisorSuppressionDto(0, List.of(), findings, Math.max(0, belonging.size() - MAX_LISTED)));
+                new AdvisorSuppressionDto(
+                        0,
+                        List.of(),
+                        findings,
+                        Math.max(0, belonging.size() - MAX_LISTED),
+                        DismissedRulesStore.countWithoutNote(belonging),
+                        noteRequired));
+    }
+
+    /** Policy-only projection when no findings are dismissed yet but {@code noteRequired} is enabled. */
+    public static AdvisorSuppression policyOnly(boolean noteRequired) {
+        return new AdvisorSuppression(Map.of(), new AdvisorSuppressionDto(0, List.of(), List.of(), 0, 0, noteRequired));
     }
 
     /** The suppression of {@code ruleId}, or {@code null} when none of its retained findings is dismissed. */
@@ -142,6 +158,15 @@ public final class AdvisorSuppression {
             Set<String> catalog,
             Set<String> dismissedRules,
             List<DismissedFindingDto> belonging) {
+        return of(index, catalog, dismissedRules, belonging, false);
+    }
+
+    static AdvisorSuppression of(
+            AdvisorViolationCollector.Snapshot index,
+            Set<String> catalog,
+            Set<String> dismissedRules,
+            List<DismissedFindingDto> belonging,
+            boolean noteRequired) {
         Map<String, Set<String>> byRule = new HashMap<>();
         for (DismissedFindingDto finding : belonging) {
             byRule.computeIfAbsent(finding.ruleId(), id -> new HashSet<>()).add(finding.identity());
@@ -168,13 +193,43 @@ public final class AdvisorSuppression {
             }
         }
         List<AdvisorSuppressedFindingDto> findings = new ArrayList<>();
-        for (DismissedFindingDto finding : belonging.subList(0, Math.min(belonging.size(), MAX_LISTED))) {
+        for (DismissedFindingDto finding : listed(belonging)) {
             findings.add(new AdvisorSuppressedFindingDto(
                     finding.ruleId(), finding.identity(), state(index, catalog, finding)));
         }
         return new AdvisorSuppression(
                 rules,
-                new AdvisorSuppressionDto(total, incomplete, findings, Math.max(0, belonging.size() - MAX_LISTED)));
+                new AdvisorSuppressionDto(
+                        total,
+                        incomplete,
+                        findings,
+                        Math.max(0, belonging.size() - MAX_LISTED),
+                        DismissedRulesStore.countWithoutNote(belonging),
+                        noteRequired));
+    }
+
+    /**
+     * Keeps insertion order when all entries fit, and prioritizes entries without a note when truncating to
+     * {@value #MAX_LISTED} so unnoted dismissals are never hidden behind noted ones.
+     */
+    private static List<DismissedFindingDto> listed(List<DismissedFindingDto> belonging) {
+        if (belonging.size() <= MAX_LISTED) {
+            return belonging;
+        }
+        List<DismissedFindingDto> selected = new ArrayList<>(MAX_LISTED);
+        for (DismissedFindingDto finding : belonging) {
+            if (DismissedRulesStore.isBlankNote(finding.note())) {
+                selected.add(finding);
+                if (selected.size() == MAX_LISTED) return selected;
+            }
+        }
+        for (DismissedFindingDto finding : belonging) {
+            if (!DismissedRulesStore.isBlankNote(finding.note())) {
+                selected.add(finding);
+                if (selected.size() == MAX_LISTED) return selected;
+            }
+        }
+        return selected;
     }
 
     private static String state(

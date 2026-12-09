@@ -1,5 +1,6 @@
 <script setup>
 import {computed, inject, ref} from 'vue'
+import {createPanelLookup} from '../utils/panelNavigation.js'
 import {useAdvisorPanel} from '../utils/useAdvisorPanel.js'
 import {panelProps} from '../utils/panelState.js'
 import AdvisorSummary from './components/AdvisorSummary.vue'
@@ -13,6 +14,10 @@ import UnavailableState from './components/UnavailableState.vue'
 const props = defineProps(panelProps)
 const panels = inject('panels', ref(null))
 const isQuarkus = computed(() => panels.value?.platform === 'quarkus')
+const pentestingAvailable = computed(() => {
+  const panelInfo = createPanelLookup(panels.value).get('pentesting')
+  return Boolean(panelInfo && panelInfo.available !== false && panelInfo.enabled !== false)
+})
 const staticOnlyReport = computed(() => panel.report?.scan?.analyzer === 'BootUI Static Security Advisor')
 const fwName = computed(() => (isQuarkus.value ? 'Quarkus' : 'Spring Security'))
 const policyNoun = computed(() => (isQuarkus.value ? 'Permission policies' : 'Filter chains'))
@@ -32,7 +37,7 @@ const panel = useAdvisorPanel(props, {
     <PanelHeader
       icon="bi-shield-check"
       title="Security"
-      subtitle="Review security configuration and local static-analysis setup with bounded checks."
+      subtitle="Review security configuration, HTTP & cookie protections, and local static-analysis setup with bounded checks."
       :loading="panel.loading"
       :error="panel.error"
     >
@@ -75,13 +80,27 @@ const panel = useAdvisorPanel(props, {
           {label: 'Advisor findings', value: panel.report.violationsFound},
           {label: policyMetricLabel, value: panel.report.filterChainsAnalyzed}
         ]"
+        :scanned="panel.hasScanData"
       />
-      <div class="alert alert-info">
-        <strong v-if="staticOnlyReport">Limited security declaration checks.</strong>
-        <strong v-else>Heuristic {{ fwName }} rules.</strong>
-        {{ panel.report.disclaimer }}
-        <span v-if="staticOnlyReport"> {{ panel.report.scan.message }}</span>
-        <span v-if="panel.readOnly">Scanning is read-only. {{ panel.readOnlyReason }}</span>
+      <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="security-info-copy">
+          <strong v-if="staticOnlyReport">Limited security declaration checks.</strong>
+          <strong v-else>Heuristic {{ fwName }} rules.</strong>
+          {{ panel.report.disclaimer }}
+          <span v-if="staticOnlyReport"> {{ panel.report.scan.message }}</span>
+          <span v-if="pentestingAvailable">
+            For live route discovery, multi-user authorization (BOLA/BFLA) replays, and active exploit verification on
+            <code class="font-monospace">127.0.0.1</code>, use Pentesting.
+          </span>
+          <span v-if="panel.readOnly"> Scanning is read-only. {{ panel.readOnlyReason }}</span>
+        </div>
+        <RouterLink
+          v-if="pentestingAvailable"
+          to="/pentesting"
+          class="btn btn-sm btn-outline-secondary security-pentest-cta flex-shrink-0 ms-auto"
+        >
+          <i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Open Pentesting
+        </RouterLink>
       </div>
 
       <div class="row g-3 mb-3">
@@ -254,3 +273,23 @@ const panel = useAdvisorPanel(props, {
     </template>
   </div>
 </template>
+
+<style scoped>
+.security-info-copy {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.security-pentest-cta {
+  background: var(--bootui-surface-solid);
+  border-color: var(--bootui-border);
+  color: var(--bootui-text);
+}
+
+.security-pentest-cta:hover,
+.security-pentest-cta:focus-visible {
+  background: var(--bootui-nav-hover-bg);
+  border-color: var(--bootui-border);
+  color: var(--bootui-text);
+}
+</style>

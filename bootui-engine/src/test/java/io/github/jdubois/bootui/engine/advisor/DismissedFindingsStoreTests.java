@@ -261,6 +261,52 @@ class DismissedFindingsStoreTests {
         assertThat(snapshot.rules()).containsExactly("SPRING-001");
         assertThat(snapshot.findings()).containsExactly(new DismissedFindingDto(RULE, IDENTITY, "n"));
         assertThat(snapshot.ignored()).isZero();
+        assertThat(snapshot.noteRequired()).isFalse();
+    }
+
+    @Test
+    void requireDismissalNoteRefusesBlankNotesWhileKeepingExistingUnnotedEntriesValidAndCounted(@TempDir Path dir) {
+        Path file = dir.resolve("boot-ui.yml");
+        java.util.concurrent.atomic.AtomicBoolean required = new java.util.concurrent.atomic.AtomicBoolean(false);
+        DismissedRulesStore store = new DismissedRulesStore(file, dir.resolve("bootui-vex.cdx.json"), required::get);
+
+        // Pre-existing unnoted dismissal recorded while the setting was off.
+        DismissedRulesStore.Findings before = store.dismissFinding(RULE, IDENTITY, null);
+        assertThat(before.withoutNote()).isEqualTo(1);
+        assertThat(before.noteRequired()).isFalse();
+
+        required.set(true);
+        assertThat(store.snapshot().noteRequired()).isTrue();
+        assertThat(store.loadFindings().withoutNote()).isEqualTo(1);
+        assertThat(store.loadFindings().noteRequired()).isTrue();
+        assertThat(store.loadFindings().findings()).containsExactly(new DismissedFindingDto(RULE, IDENTITY, null));
+
+        // New blank-note dismissals (including U+00A0 non-breaking space) and clearing an existing note are refused.
+        for (String blank : new String[] {null, "", "   ", "\u00A0\u202F"}) {
+            assertThatThrownBy(() -> store.dismissFinding("HIB-MAP-006", OTHER, blank))
+                    .isInstanceOfSatisfying(AdvisorViolationException.class, e -> {
+                        assertThat(e.status()).isEqualTo(400);
+                        assertThat(e.getMessage())
+                                .isEqualTo(DismissedRulesStore.NOTE_REQUIRED_MESSAGE)
+                                .contains(DismissedRulesStore.REQUIRE_NOTE_PROPERTY);
+                    });
+        }
+        assertThat(store.loadFindings().findings()).hasSize(1);
+
+        // Dismissing with a compensating-control note succeeds, and clearing that note back to blank is refused.
+        DismissedRulesStore.Findings withNote =
+                store.dismissFinding("HIB-MAP-006", OTHER, "TenantFilter enforces tenant_id on every query");
+        assertThat(withNote.findings()).hasSize(2);
+        assertThat(withNote.withoutNote()).isEqualTo(1);
+        assertThatThrownBy(() -> store.dismissFinding("HIB-MAP-006", OTHER, "   "))
+                .isInstanceOfSatisfying(
+                        AdvisorViolationException.class,
+                        e -> assertThat(e.status()).isEqualTo(400));
+
+        // Restoring an existing unnoted dismissal still works without any note.
+        DismissedRulesStore.Findings afterRestore = store.restoreFinding(RULE, IDENTITY);
+        assertThat(afterRestore.findings()).hasSize(1);
+        assertThat(afterRestore.withoutNote()).isZero();
     }
 
     /** What the store did before the findings section existed: manage only {@code dismissedRules}. */

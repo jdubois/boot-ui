@@ -20,7 +20,9 @@ class KeyedFindingsGuardTests {
     private static final JavaClasses KEYED_ADVISORS = new ClassFileImporter()
             .withImportOption(new ImportOption.DoNotIncludeTests())
             .importPackages(
-                    "io.github.jdubois.bootui.engine.hibernate", "io.github.jdubois.bootui.engine.databaseadvisor");
+                    "io.github.jdubois.bootui.engine.hibernate",
+                    "io.github.jdubois.bootui.engine.databaseadvisor",
+                    "io.github.jdubois.bootui.engine.pentesting");
 
     @Test
     void onlyTheKeyedAdvisorsTrackChangesBetweenScans() {
@@ -32,6 +34,8 @@ class KeyedFindingsGuardTests {
                 .doNotHaveFullyQualifiedName("io.github.jdubois.bootui.engine.hibernate.HibernateScanner")
                 .and()
                 .doNotHaveFullyQualifiedName("io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorScanner")
+                .and()
+                .doNotHaveFullyQualifiedName("io.github.jdubois.bootui.engine.pentesting.PentestingScanner")
                 .should()
                 .callMethod(AdvisorScanState.class, "trackingChanges")
                 .because("the other advisors do not key their findings, so a comparison would be noise")

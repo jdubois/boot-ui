@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.core.dto;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The Runtime Insights report ({@code docs/PLAN-v2.md} §5.5): what this run did that no single panel shows, projected on
@@ -17,6 +18,9 @@ import java.util.List;
  * @param notExercised the application's declared routes no request of this run reached, such as
  *     {@code DELETE /api/orders/{id}}, at most {@value #MAX_NOT_EXERCISED}
  * @param notExercisedOmitted the declared routes not reached beyond those listed
+ * @param exercisedOwnerCounts SHA-256 digests of exercised routes, non-HTTP executions, and transactional method owners
+ *     mapped to their retained sample counts (at most {@value #MAX_EXERCISED_OWNERS}; empty when unavailable or
+ *     overflowed so baseline comparison fails closed to inconclusive)
  */
 public record RuntimeInsightsReportDto(
         boolean available,
@@ -27,10 +31,14 @@ public record RuntimeInsightsReportDto(
         List<RuntimeObservationDto> observations,
         List<String> limitations,
         List<String> notExercised,
-        int notExercisedOmitted) {
+        int notExercisedOmitted,
+        Map<String, Long> exercisedOwnerCounts) {
 
     /** The declared routes not reached that a report lists at most. */
     public static final int MAX_NOT_EXERCISED = 100;
+
+    /** Maximum distinct owner digests carried for CI baseline comparison before failing closed. */
+    public static final int MAX_EXERCISED_OWNERS = 1024;
 
     public RuntimeInsightsReportDto {
         notExercised = DtoCollections.immutableCopy(notExercised);
@@ -38,5 +46,29 @@ public record RuntimeInsightsReportDto(
         checks = DtoCollections.immutableCopy(checks);
         observations = DtoCollections.immutableCopy(observations);
         limitations = DtoCollections.immutableCopy(limitations);
+        exercisedOwnerCounts = DtoCollections.immutableCopy(exercisedOwnerCounts);
+    }
+
+    public RuntimeInsightsReportDto(
+            boolean available,
+            String unavailableReason,
+            RuntimeInsightsWindowDto window,
+            List<RuntimeInsightCoverageDto> coverage,
+            List<RuntimeInsightCheckDto> checks,
+            List<RuntimeObservationDto> observations,
+            List<String> limitations,
+            List<String> notExercised,
+            int notExercisedOmitted) {
+        this(
+                available,
+                unavailableReason,
+                window,
+                coverage,
+                checks,
+                observations,
+                limitations,
+                notExercised,
+                notExercisedOmitted,
+                Map.of());
     }
 }

@@ -619,6 +619,64 @@ class SecuritySinksTests {
         assertThat(SideEffects.bit(SideEffects.SECURITY_SINKS)).isEqualTo(SideEffects.MASK_SECURITY_SINKS);
     }
 
+    @Test
+    void xmlFactoriesRecordXxeOnlyWhenExternalEntitiesRemainEnabled() throws Exception {
+        long token = enabledClaim(SecuritySinks.GROUPS);
+
+        var hardenedDom = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        hardenedDom.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        Shop.xml(hardenedDom);
+
+        var hardenedEntityDom = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        hardenedEntityDom.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        hardenedEntityDom.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        hardenedEntityDom.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        Shop.xml(hardenedEntityDom);
+
+        var hardenedStax = javax.xml.stream.XMLInputFactory.newInstance();
+        hardenedStax.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        Shop.xml(hardenedStax);
+
+        assertThat(drain(token))
+                .as("hardened XML factories must not be flagged")
+                .isEmpty();
+
+        var unhardenedDom = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        Shop.xml(unhardenedDom);
+
+        List<long[]> records = drain(token);
+        assertThat(records).hasSize(1);
+        assertThat(records.get(0)[SideEffects.R_KIND]).isEqualTo(SecuritySinks.KIND_XXE);
+
+        // Simulate JDK 17/21 DocumentBuilderFactoryImpl where getAttribute(ACCESS_EXTERNAL_DTD) throws NPE when unset.
+        var jdk17UnhardenedDom = new javax.xml.parsers.DocumentBuilderFactory() {
+            @Override
+            public javax.xml.parsers.DocumentBuilder newDocumentBuilder() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void setAttribute(String name, Object value) {}
+
+            @Override
+            public Object getAttribute(String name) {
+                throw new NullPointerException("attributes is null");
+            }
+
+            @Override
+            public void setFeature(String name, boolean value) {}
+
+            @Override
+            public boolean getFeature(String name) {
+                return !"http://apache.org/xml/features/disallow-doctype-decl".equals(name);
+            }
+        };
+        Shop.xml(jdk17UnhardenedDom);
+        List<long[]> jdk17Records = drain(token);
+        assertThat(jdk17Records).hasSize(1);
+        assertThat(jdk17Records.get(0)[SideEffects.R_KIND]).isEqualTo(SecuritySinks.KIND_XXE);
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
 
     private long enabledToken;

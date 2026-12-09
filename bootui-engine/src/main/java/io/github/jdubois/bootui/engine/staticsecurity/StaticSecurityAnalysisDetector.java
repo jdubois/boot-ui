@@ -5,9 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
@@ -69,15 +72,28 @@ public final class StaticSecurityAnalysisDetector {
         INDETERMINATE
     }
 
-    public record Inspection(State state) {
+    /** A declared {@code spotbugs-maven-plugin} version too old to read the project's Java release. */
+    public record SpotBugsCompatibility(String declaredPlugin, String recommendedMinimum, int javaRelease) {}
+
+    public record Inspection(
+            State state, boolean spotBugsEvaluated, Optional<SpotBugsCompatibility> spotBugsCompatibility) {
+        public Inspection(State state) {
+            this(state, false, Optional.empty());
+        }
+
         public Inspection {
             if (state == null) {
                 throw new IllegalArgumentException("Static analyzer inspection state is required.");
             }
+            spotBugsCompatibility = spotBugsCompatibility == null ? Optional.empty() : spotBugsCompatibility;
         }
 
         public boolean evaluated() {
             return state == State.CONFIGURED || state == State.NOT_CONFIGURED;
+        }
+
+        public int rulesEvaluated() {
+            return (evaluated() ? 1 : 0) + (spotBugsEvaluated ? 1 : 0);
         }
     }
 
@@ -102,7 +118,7 @@ public final class StaticSecurityAnalysisDetector {
                 if (buildFile.getFileName().toString().equals("pom.xml")) {
                     MavenInspection inspection = inspectMaven(buildFile, repositoryRoot);
                     if (inspection.configured()) {
-                        return new Inspection(State.CONFIGURED);
+                        return configuredWithSpotBugsCheck(buildFiles, repositoryRoot);
                     }
                     indeterminate |= inspection.indeterminate();
                 } else {
@@ -118,7 +134,7 @@ public final class StaticSecurityAnalysisDetector {
                 for (Path config : SEMGREP_CONFIGS) {
                     FileInspection inspection = inspectDeclaredFile(repositoryRoot, candidate.resolve(config));
                     if (inspection == FileInspection.PRESENT) {
-                        return new Inspection(State.CONFIGURED);
+                        return configuredWithSpotBugsCheck(buildFiles, repositoryRoot);
                     }
                     indeterminate |= inspection == FileInspection.INDETERMINATE;
                 }
@@ -126,7 +142,7 @@ public final class StaticSecurityAnalysisDetector {
                 FileInspection sonar =
                         inspectDeclaredFile(repositoryRoot, candidate.resolve("sonar-project.properties"));
                 if (sonar == FileInspection.PRESENT) {
-                    return new Inspection(State.CONFIGURED);
+                    return configuredWithSpotBugsCheck(buildFiles, repositoryRoot);
                 }
                 indeterminate |= sonar == FileInspection.INDETERMINATE;
 
@@ -142,14 +158,14 @@ public final class StaticSecurityAnalysisDetector {
                     }
                     TextInspection inspection = inspectGradle(gradleBuild, repositoryRoot);
                     if (inspection.configured()) {
-                        return new Inspection(State.CONFIGURED);
+                        return configuredWithSpotBugsCheck(buildFiles, repositoryRoot);
                     }
                     indeterminate |= inspection.indeterminate();
                 }
 
                 WorkflowInspection workflows = inspectWorkflows(repositoryRoot, candidate.resolve(".github/workflows"));
                 if (workflows.configured()) {
-                    return new Inspection(State.CONFIGURED);
+                    return configuredWithSpotBugsCheck(buildFiles, repositoryRoot);
                 }
                 indeterminate |= workflows.indeterminate();
             }
@@ -158,6 +174,53 @@ public final class StaticSecurityAnalysisDetector {
         } catch (RuntimeException | LinkageError | javax.xml.parsers.FactoryConfigurationError ex) {
             return new Inspection(State.INDETERMINATE);
         }
+    }
+
+    /**
+     * Checks whether a declared Maven {@code spotbugs-maven-plugin} version can analyze the project's Java release.
+     *
+     * <p>Returns empty when no concrete plugin version is declared, the version or Java release cannot be resolved from
+     * bounded local files, or the release is outside the range with a known minimum — so this never raises a false
+     * warning. See {@link SpotBugsJavaCompatibility} for the sourced thresholds.
+     */
+    public Optional<SpotBugsCompatibility> inspectSpotBugsCompatibility(Path projectRoot) {
+        if (projectRoot == null) {
+            return Optional.empty();
+        }
+        try {
+            Path root = projectRoot.toAbsolutePath().normalize();
+            if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(root)) {
+                return Optional.empty();
+            }
+            Path repositoryRoot = repositoryRoot(root);
+            for (Path buildFile : buildFiles(root)) {
+                if (buildFile.getFileName().toString().equals("pom.xml")) {
+                    SpotBugsPomInspection pomInspection = inspectSpotBugsPom(buildFile, repositoryRoot);
+                    if (pomInspection.compatibility().isPresent()) {
+                        return pomInspection.compatibility();
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError | javax.xml.parsers.FactoryConfigurationError ex) {
+            return Optional.empty();
+        }
+        return Optional.empty();
+    }
+
+    private static Inspection configuredWithSpotBugsCheck(List<Path> buildFiles, Path repositoryRoot) {
+        try {
+            for (Path buildFile : buildFiles) {
+                if (buildFile.getFileName().toString().equals("pom.xml")) {
+                    SpotBugsPomInspection pomInspection = inspectSpotBugsPom(buildFile, repositoryRoot);
+                    if (pomInspection.evaluated()) {
+                        return new Inspection(State.CONFIGURED, true, pomInspection.compatibility());
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            return new Inspection(State.CONFIGURED);
+        }
+        return new Inspection(State.CONFIGURED);
     }
 
     private static List<Path> buildFiles(Path root) {
@@ -185,6 +248,413 @@ public final class StaticSecurityAnalysisDetector {
 
     private static List<Path> repositoryRoots(Path projectRoot, Path repositoryRoot) {
         return repositoryRoot.equals(projectRoot) ? List.of(projectRoot) : List.of(projectRoot, repositoryRoot);
+    }
+
+    private record SpotBugsPomInspection(boolean evaluated, Optional<SpotBugsCompatibility> compatibility) {}
+
+    private static SpotBugsPomInspection inspectSpotBugsPom(Path initialPom, Path repositoryRoot) {
+        if (containsSymbolicLink(repositoryRoot, initialPom)
+                || !Files.isRegularFile(initialPom, LinkOption.NOFOLLOW_LINKS)) {
+            return new SpotBugsPomInspection(false, Optional.empty());
+        }
+        Map<String, String> properties = new HashMap<>();
+        Set<String> profilePropertyNames = new LinkedHashSet<>();
+        boolean profilePluginAmbiguity = false;
+        boolean buildSpotBugsActive = false;
+        String buildPluginVersion = null;
+        boolean buildAsmOverridden = false;
+        boolean reportingSpotBugsActive = false;
+        String reportingPluginVersion = null;
+        String managedPluginVersion = null;
+        boolean managedAsmOverridden = false;
+        String compilerPluginRelease = null;
+        String compilerPluginTarget = null;
+        Path pom = initialPom;
+        List<Path> visited = new ArrayList<>();
+        MavenCoordinate expectedParent = null;
+
+        for (int depth = 0; depth < MAX_PARENT_POMS; depth++) {
+            if (pom == null || visited.contains(pom)) {
+                break;
+            }
+            visited.add(pom);
+            Document document;
+            try {
+                document = parsePom(pom);
+            } catch (IOException | ParserConfigurationException | SAXException ex) {
+                break;
+            }
+            if (expectedParent != null) {
+                MavenCoordinate actualParent = mavenProjectCoordinate(document);
+                if (!actualParent.concrete() || !expectedParent.concrete() || !expectedParent.equals(actualParent)) {
+                    break;
+                }
+            }
+            mergeTopLevelProperties(document, properties);
+            collectProfileAmbiguities(document, profilePropertyNames);
+            if (hasProfileCompilerOrSpotBugsPlugin(document)) {
+                profilePluginAmbiguity = true;
+            }
+            Element project = document.getDocumentElement();
+            Element build = directChild(project, "build");
+            Element reporting = directChild(project, "reporting");
+            Element pluginManagement = build == null ? null : directChild(build, "pluginManagement");
+            boolean skipNonInherited = depth > 0;
+
+            SpotBugsDeclaration buildDecl =
+                    findSpotBugsInPlugins(build == null ? null : directChild(build, "plugins"), skipNonInherited);
+            if (buildDecl.present()) {
+                buildSpotBugsActive = true;
+                buildAsmOverridden |= buildDecl.asmOverridden();
+                if (buildPluginVersion == null && !buildDecl.pluginVersion().isEmpty()) {
+                    buildPluginVersion = buildDecl.pluginVersion();
+                }
+            }
+
+            SpotBugsDeclaration reportingDecl = findSpotBugsInPlugins(
+                    reporting == null ? null : directChild(reporting, "plugins"), skipNonInherited);
+            if (reportingDecl.present()) {
+                reportingSpotBugsActive = true;
+                if (reportingPluginVersion == null
+                        && !reportingDecl.pluginVersion().isEmpty()) {
+                    reportingPluginVersion = reportingDecl.pluginVersion();
+                }
+            }
+
+            SpotBugsDeclaration managed = findSpotBugsInPlugins(
+                    pluginManagement == null ? null : directChild(pluginManagement, "plugins"), false);
+            if (managed.present()) {
+                managedAsmOverridden |= managed.asmOverridden();
+                if (managedPluginVersion == null && !managed.pluginVersion().isEmpty()) {
+                    managedPluginVersion = managed.pluginVersion();
+                }
+            }
+
+            CompilerSetting compiler =
+                    findCompilerPluginSetting(build == null ? null : directChild(build, "plugins"), skipNonInherited);
+            if (compilerPluginRelease == null && compiler.release() != null) {
+                compilerPluginRelease = compiler.release();
+            }
+            if (compilerPluginTarget == null && compiler.target() != null) {
+                compilerPluginTarget = compiler.target();
+            }
+            if (pluginManagement != null) {
+                CompilerSetting managedCompiler =
+                        findCompilerPluginSetting(directChild(pluginManagement, "plugins"), false);
+                if (compilerPluginRelease == null && managedCompiler.release() != null) {
+                    compilerPluginRelease = managedCompiler.release();
+                }
+                if (compilerPluginTarget == null && managedCompiler.target() != null) {
+                    compilerPluginTarget = managedCompiler.target();
+                }
+            }
+
+            Element parent = directChild(project, "parent");
+            if (parent == null) {
+                break;
+            }
+            Element relativePathElement = directChild(parent, "relativePath");
+            String relativePath = relativePathElement == null
+                    ? "../pom.xml"
+                    : relativePathElement.getTextContent().strip();
+            if (relativePath.isEmpty()) {
+                break;
+            }
+            Path parentPom = pom.getParent().resolve(relativePath).normalize();
+            if (!parentPom.startsWith(repositoryRoot)) {
+                break;
+            }
+            if (Files.isDirectory(parentPom, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(parentPom)) {
+                parentPom = parentPom.resolve("pom.xml");
+            }
+            if (!Files.isRegularFile(parentPom, LinkOption.NOFOLLOW_LINKS)
+                    || containsSymbolicLink(repositoryRoot, parentPom)) {
+                break;
+            }
+            expectedParent = mavenCoordinate(parent);
+            if (!expectedParent.concrete()) {
+                break;
+            }
+            pom = parentPom;
+        }
+
+        if (profilePluginAmbiguity || (!buildSpotBugsActive && !reportingSpotBugsActive)) {
+            return new SpotBugsPomInspection(false, Optional.empty());
+        }
+
+        Set<String> referencedKeys = new LinkedHashSet<>();
+        String releaseKeyUsed = null;
+        String releaseRaw;
+        if (compilerPluginRelease != null) {
+            releaseRaw = compilerPluginRelease;
+        } else if (properties.containsKey("maven.compiler.release")) {
+            releaseKeyUsed = "maven.compiler.release";
+            releaseRaw = properties.get(releaseKeyUsed);
+        } else if (compilerPluginTarget != null) {
+            releaseRaw = compilerPluginTarget;
+        } else if (properties.containsKey("maven.compiler.target")) {
+            releaseKeyUsed = "maven.compiler.target";
+            releaseRaw = properties.get(releaseKeyUsed);
+        } else {
+            releaseKeyUsed = "java.version";
+            releaseRaw = properties.get(releaseKeyUsed);
+        }
+        if (releaseKeyUsed != null) {
+            referencedKeys.add(releaseKeyUsed);
+        }
+        int javaRelease = parseJavaRelease(resolveProperty(releaseRaw, properties, referencedKeys));
+
+        boolean allConclusive = true;
+        if (buildSpotBugsActive) {
+            if (buildAsmOverridden || managedAsmOverridden) {
+                return new SpotBugsPomInspection(false, Optional.empty());
+            }
+            String rawBuildVersion = buildPluginVersion != null ? buildPluginVersion : managedPluginVersion;
+            String resolvedBuildVersion = resolveProperty(rawBuildVersion, properties, referencedKeys);
+            if (intersectsProfileProperties(referencedKeys, profilePropertyNames)) {
+                return new SpotBugsPomInspection(false, Optional.empty());
+            }
+            SpotBugsJavaCompatibility.Assessment assessment =
+                    SpotBugsJavaCompatibility.assess(resolvedBuildVersion, javaRelease);
+            if (assessment.state() == SpotBugsJavaCompatibility.AssessmentState.INCOMPATIBLE) {
+                SpotBugsJavaCompatibility.Result result = assessment.incompatible();
+                return new SpotBugsPomInspection(
+                        true,
+                        Optional.of(new SpotBugsCompatibility(
+                                result.declaredPlugin(), result.recommendedMinimum(), javaRelease)));
+            }
+            allConclusive &= assessment.state() == SpotBugsJavaCompatibility.AssessmentState.COMPATIBLE;
+        }
+
+        if (reportingSpotBugsActive) {
+            String rawReportingVersion = reportingPluginVersion != null ? reportingPluginVersion : managedPluginVersion;
+            String resolvedReportingVersion = resolveProperty(rawReportingVersion, properties, referencedKeys);
+            if (intersectsProfileProperties(referencedKeys, profilePropertyNames)) {
+                return new SpotBugsPomInspection(false, Optional.empty());
+            }
+            SpotBugsJavaCompatibility.Assessment assessment =
+                    SpotBugsJavaCompatibility.assess(resolvedReportingVersion, javaRelease);
+            if (assessment.state() == SpotBugsJavaCompatibility.AssessmentState.INCOMPATIBLE) {
+                SpotBugsJavaCompatibility.Result result = assessment.incompatible();
+                return new SpotBugsPomInspection(
+                        true,
+                        Optional.of(new SpotBugsCompatibility(
+                                result.declaredPlugin(), result.recommendedMinimum(), javaRelease)));
+            }
+            allConclusive &= assessment.state() == SpotBugsJavaCompatibility.AssessmentState.COMPATIBLE;
+        }
+
+        return new SpotBugsPomInspection(allConclusive, Optional.empty());
+    }
+
+    private static boolean intersectsProfileProperties(Set<String> referenced, Set<String> profileDefined) {
+        for (String key : referenced) {
+            if (profileDefined.contains(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void collectProfileAmbiguities(Document document, Set<String> profileProperties) {
+        Element profiles = directChild(document.getDocumentElement(), "profiles");
+        if (profiles == null) {
+            return;
+        }
+        for (Node pNode = profiles.getFirstChild(); pNode != null; pNode = pNode.getNextSibling()) {
+            if (!(pNode instanceof Element profile) || !localName(profile).equals("profile")) {
+                continue;
+            }
+            Element props = directChild(profile, "properties");
+            if (props != null) {
+                for (Node child = props.getFirstChild(); child != null; child = child.getNextSibling()) {
+                    if (child instanceof Element element) {
+                        profileProperties.add(localName(element));
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean hasProfileCompilerOrSpotBugsPlugin(Document document) {
+        Element profiles = directChild(document.getDocumentElement(), "profiles");
+        if (profiles == null) {
+            return false;
+        }
+        NodeList plugins = profiles.getElementsByTagNameNS("*", "plugin");
+        for (int i = 0; i < plugins.getLength(); i++) {
+            if (plugins.item(i) instanceof Element plugin) {
+                String artifactId = text(directChild(plugin, "artifactId"));
+                if (artifactId.equals("spotbugs-maven-plugin") || artifactId.equals("maven-compiler-plugin")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private record SpotBugsDeclaration(boolean present, String pluginVersion, boolean asmOverridden) {}
+
+    private static SpotBugsDeclaration findSpotBugsInPlugins(Element pluginsElement, boolean skipNonInherited) {
+        if (pluginsElement == null) {
+            return new SpotBugsDeclaration(false, "", false);
+        }
+        for (Node node = pluginsElement.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (!(node instanceof Element plugin) || !localName(plugin).equals("plugin")) {
+                continue;
+            }
+            String groupId = text(directChild(plugin, "groupId"));
+            String artifactId = text(directChild(plugin, "artifactId"));
+            if (!artifactId.equals("spotbugs-maven-plugin")
+                    || (!groupId.isEmpty() && !groupId.equals("com.github.spotbugs"))) {
+                continue;
+            }
+            if (skipNonInherited && "false".equalsIgnoreCase(text(directChild(plugin, "inherited")))) {
+                continue;
+            }
+            boolean asmOverridden = hasAsmDependencyOverride(directChild(plugin, "dependencies"));
+            return new SpotBugsDeclaration(true, text(directChild(plugin, "version")), asmOverridden);
+        }
+        return new SpotBugsDeclaration(false, "", false);
+    }
+
+    private static boolean hasAsmDependencyOverride(Element dependenciesElement) {
+        if (dependenciesElement == null) {
+            return false;
+        }
+        for (Node node = dependenciesElement.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (!(node instanceof Element dep) || !localName(dep).equals("dependency")) {
+                continue;
+            }
+            if (text(directChild(dep, "groupId")).equals("org.ow2.asm")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record CompilerSetting(String release, String target) {}
+
+    private static CompilerSetting findCompilerPluginSetting(Element pluginsElement, boolean skipNonInherited) {
+        if (pluginsElement == null) {
+            return new CompilerSetting(null, null);
+        }
+        for (Node node = pluginsElement.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (!(node instanceof Element plugin) || !localName(plugin).equals("plugin")) {
+                continue;
+            }
+            String groupId = text(directChild(plugin, "groupId"));
+            String artifactId = text(directChild(plugin, "artifactId"));
+            if (!artifactId.equals("maven-compiler-plugin")
+                    || (!groupId.isEmpty() && !groupId.equals("org.apache.maven.plugins"))) {
+                continue;
+            }
+            if (skipNonInherited && "false".equalsIgnoreCase(text(directChild(plugin, "inherited")))) {
+                continue;
+            }
+            String release = null;
+            String target = null;
+            Element executions = directChild(plugin, "executions");
+            if (executions != null) {
+                for (Node execNode = executions.getFirstChild();
+                        execNode != null;
+                        execNode = execNode.getNextSibling()) {
+                    if (execNode instanceof Element exec
+                            && localName(exec).equals("execution")
+                            && text(directChild(exec, "id")).equals("default-compile")) {
+                        Element execCfg = directChild(exec, "configuration");
+                        if (execCfg != null) {
+                            String r = text(directChild(execCfg, "release"));
+                            if (!r.isEmpty()) release = r;
+                            String t = text(directChild(execCfg, "target"));
+                            if (!t.isEmpty()) target = t;
+                        }
+                    }
+                }
+            }
+            Element configuration = directChild(plugin, "configuration");
+            if (configuration != null) {
+                if (release == null) {
+                    String r = text(directChild(configuration, "release"));
+                    if (!r.isEmpty()) release = r;
+                }
+                if (target == null) {
+                    String t = text(directChild(configuration, "target"));
+                    if (!t.isEmpty()) target = t;
+                }
+            }
+            return new CompilerSetting(release, target);
+        }
+        return new CompilerSetting(null, null);
+    }
+
+    private static void mergeTopLevelProperties(Document document, Map<String, String> into) {
+        Element propertiesElement = directChild(document.getDocumentElement(), "properties");
+        if (propertiesElement == null) {
+            return;
+        }
+        for (Node child = propertiesElement.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element element) {
+                into.putIfAbsent(localName(element), element.getTextContent().strip());
+            }
+        }
+    }
+
+    private static final int MAX_PROPERTY_VALUE_CHARS = 128;
+    private static final Pattern MAVEN_EXPRESSION = Pattern.compile("\\$\\{([^}]+)}");
+
+    private static String resolveProperty(String value, Map<String, String> properties, Set<String> referencedKeys) {
+        if (value == null) {
+            return null;
+        }
+        String current = value.strip();
+        if (current.length() > MAX_PROPERTY_VALUE_CHARS) {
+            return null;
+        }
+        for (int hop = 0; hop < 5; hop++) {
+            var matcher = MAVEN_EXPRESSION.matcher(current);
+            if (!matcher.find()) {
+                return current;
+            }
+            matcher.reset();
+            StringBuilder sb = new StringBuilder();
+            int lastEnd = 0;
+            while (matcher.find()) {
+                String key = matcher.group(1);
+                referencedKeys.add(key);
+                String resolved = properties.get(key);
+                if (resolved == null || resolved.length() > MAX_PROPERTY_VALUE_CHARS) {
+                    return null;
+                }
+                sb.append(current, lastEnd, matcher.start());
+                sb.append(resolved.strip());
+                if (sb.length() > MAX_PROPERTY_VALUE_CHARS) {
+                    return null;
+                }
+                lastEnd = matcher.end();
+            }
+            sb.append(current, lastEnd, current.length());
+            if (sb.length() > MAX_PROPERTY_VALUE_CHARS) {
+                return null;
+            }
+            current = sb.toString();
+        }
+        return null;
+    }
+
+    private static int parseJavaRelease(String value) {
+        if (value == null || value.isBlank()) {
+            return 0;
+        }
+        String release = value.strip();
+        if (release.startsWith("1.")) {
+            release = release.substring(2);
+        }
+        try {
+            return Integer.parseInt(release);
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     private static MavenInspection inspectMaven(Path initialPom, Path repositoryRoot) {

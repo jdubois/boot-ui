@@ -59,7 +59,8 @@ public class DismissedFindingsController {
     }
 
     private static DismissedFindingsDto dto(DismissedRulesStore.Findings findings) {
-        return new DismissedFindingsDto(findings.findings(), findings.ignored());
+        return new DismissedFindingsDto(
+                findings.findings(), findings.ignored(), findings.withoutNote(), findings.noteRequired());
     }
 
     private static JsonNode parse(byte[] body) {

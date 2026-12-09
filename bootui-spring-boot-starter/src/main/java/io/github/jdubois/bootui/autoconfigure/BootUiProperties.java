@@ -245,6 +245,10 @@ public class BootUiProperties {
      * Free-on-idle memory reclamation settings.
      */
     private FreeOnIdle freeOnIdle = new FreeOnIdle();
+    /**
+     * Glass-Box active pentesting supervisor settings (dormant by default).
+     */
+    private Pentesting pentesting = new Pentesting();
 
     public Mode getEnabled() {
         return enabled;
@@ -665,6 +669,14 @@ public class BootUiProperties {
 
     public void setResources(Resources resources) {
         this.resources = resources == null ? new Resources() : resources;
+    }
+
+    public Pentesting getPentesting() {
+        return pentesting;
+    }
+
+    public void setPentesting(Pentesting pentesting) {
+        this.pentesting = pentesting == null ? new Pentesting() : pentesting;
     }
 
     public Agent getAgent() {
@@ -2179,6 +2191,8 @@ public class BootUiProperties {
     public static class Advisors {
         private volatile int maxRetainedViolations = 10_000;
 
+        private volatile boolean requireDismissalNote = false;
+
         public int getMaxRetainedViolations() {
             return maxRetainedViolations;
         }
@@ -2188,6 +2202,14 @@ public class BootUiProperties {
                 throw new IllegalArgumentException("bootui.advisors.max-retained-violations must be positive.");
             }
             this.maxRetainedViolations = maxRetainedViolations;
+        }
+
+        public boolean isRequireDismissalNote() {
+            return requireDismissalNote;
+        }
+
+        public void setRequireDismissalNote(boolean requireDismissalNote) {
+            this.requireDismissalNote = requireDismissalNote;
         }
     }
 
@@ -2349,6 +2371,127 @@ public class BootUiProperties {
 
         public void setMaxRequestBytes(int maxRequestBytes) {
             this.maxRequestBytes = maxRequestBytes;
+        }
+    }
+
+    public static class Pentesting {
+
+        /** Active Glass-Box pentesting toggle ({@link Mode#ON} by default in local dev/test; permanently disabled in prod/native). */
+        private Mode active = Mode.ON;
+
+        /** Safety isolation tier ({@code READ_ONLY} or {@code DISPOSABLE_ENV}; unknown values degrade to {@code READ_ONLY}). */
+        private String safetyTier = "READ_ONLY";
+
+        /** Explicit attestation that the target database/environment is disposable. */
+        private boolean disposableAttested = false;
+
+        /** Loopback dev/test persona minting ({@link Mode#ON} by default; permanently disabled in prod/native). */
+        private Mode personaMinting = Mode.ON;
+
+        /** Path to optional local personas properties file. */
+        private String personasFile = ".bootui/personas.properties";
+
+        /** Maximum requests per second across active probes (1..100). */
+        private int maxRps = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_RPS;
+
+        /** Maximum total requests per active pentest run (1..5000). */
+        private int maxRequests = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_REQUESTS;
+
+        /** Per-probe HTTP timeout (1ms..15s). */
+        private Duration requestTimeout =
+                io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_REQUEST_TIMEOUT;
+
+        /** Local ports permitted strictly for persona token acquisition, never attacked. */
+        private List<Integer> accessiblePorts = List.of();
+
+        public Mode getActive() {
+            return active;
+        }
+
+        public void setActive(Mode active) {
+            this.active = active == null ? Mode.ON : active;
+        }
+
+        public String getSafetyTier() {
+            return safetyTier;
+        }
+
+        public void setSafetyTier(String safetyTier) {
+            this.safetyTier = safetyTier == null || safetyTier.isBlank() ? "READ_ONLY" : safetyTier.trim();
+        }
+
+        public io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier resolvedSafetyTier() {
+            return io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.parse(safetyTier);
+        }
+
+        public boolean isDisposableAttested() {
+            return disposableAttested;
+        }
+
+        public void setDisposableAttested(boolean disposableAttested) {
+            this.disposableAttested = disposableAttested;
+        }
+
+        public Mode getPersonaMinting() {
+            return personaMinting;
+        }
+
+        public void setPersonaMinting(Mode personaMinting) {
+            this.personaMinting = personaMinting == null ? Mode.ON : personaMinting;
+        }
+
+        public String getPersonasFile() {
+            return personasFile;
+        }
+
+        public void setPersonasFile(String personasFile) {
+            this.personasFile = personasFile == null || personasFile.isBlank()
+                    ? ".bootui/personas.properties"
+                    : personasFile.trim();
+        }
+
+        public int getMaxRps() {
+            return maxRps;
+        }
+
+        public void setMaxRps(int maxRps) {
+            if (maxRps < 1 || maxRps > 100) {
+                throw new IllegalArgumentException("bootui.pentesting.max-rps must be between 1 and 100");
+            }
+            this.maxRps = maxRps;
+        }
+
+        public int getMaxRequests() {
+            return maxRequests;
+        }
+
+        public void setMaxRequests(int maxRequests) {
+            if (maxRequests < 1 || maxRequests > 5_000) {
+                throw new IllegalArgumentException("bootui.pentesting.max-requests must be between 1 and 5000");
+            }
+            this.maxRequests = maxRequests;
+        }
+
+        public Duration getRequestTimeout() {
+            return requestTimeout;
+        }
+
+        public void setRequestTimeout(Duration requestTimeout) {
+            if (requestTimeout == null
+                    || requestTimeout.isZero()
+                    || requestTimeout.isNegative()
+                    || requestTimeout.compareTo(Duration.ofSeconds(15)) > 0) {
+                throw new IllegalArgumentException("bootui.pentesting.request-timeout must be between 1ms and 15s");
+            }
+            this.requestTimeout = requestTimeout;
+        }
+
+        public List<Integer> getAccessiblePorts() {
+            return accessiblePorts;
+        }
+
+        public void setAccessiblePorts(List<Integer> accessiblePorts) {
+            this.accessiblePorts = accessiblePorts == null ? List.of() : List.copyOf(accessiblePorts);
         }
     }
 

@@ -45,17 +45,24 @@ public final class WebSocketOriginRule {
                 endpoints.merge(endpoint.identity(), endpoint, (first, next) -> next.unrestricted() ? next : first);
             }
         }
-        List<String> details = endpoints.values().stream()
-                .map(endpoint -> endpoint.path()
-                        + (endpoint.unrestricted()
-                                ? ": declares the unrestricted '*' origin."
-                                : ": declares a constrained wildcard origin (not necessarily every origin)."))
+        List<io.github.jdubois.bootui.engine.advisor.AdvisorViolation> violations = endpoints.values().stream()
+                .map(endpoint -> io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(
+                        endpoint.path()
+                                + (endpoint.unrestricted()
+                                        ? ": declares the unrestricted '*' origin."
+                                        : ": declares a constrained wildcard origin (not necessarily every origin)."),
+                        io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of(
+                                "v1", "scope=app", "endpoint=" + endpoint.identity())))
                 .toList();
+        List<String> details = io.github.jdubois.bootui.engine.advisor.AdvisorViolation.texts(violations);
         List<SecurityRuleResultDto> results = new ArrayList<>(report.results());
         if (!details.isEmpty()) {
-            collector.record(ID, details.size(), details, value -> value);
+            collector.record(ID, violations.size(), violations, value -> value, 10);
             results.add(result(
                     "VIOLATION", details.size(), details.stream().limit(10).toList()));
+        }
+        if (complete && (known || !details.isEmpty())) {
+            collector.markConcluded(ID, AdvisorViolationCollector.ALL_SCOPES);
         }
         results.sort(Comparator.comparingInt((SecurityRuleResultDto result) -> SeverityOrder.rank(result.severity()))
                 .thenComparing(Comparator.comparingInt(SecurityRuleResultDto::violationCount)

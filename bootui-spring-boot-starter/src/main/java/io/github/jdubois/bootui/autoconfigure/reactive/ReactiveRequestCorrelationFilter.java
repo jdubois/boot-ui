@@ -286,8 +286,16 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
      */
     static void pushRequestValues(ServerWebExchange exchange, String requestId) {
         try {
-            AgentRequestValues.Values values =
-                    new AgentRequestValues.Values().addAll(exchange.getRequest().getQueryParams());
+            AgentRequestValues.Values values = new AgentRequestValues.Values()
+                    .assessment(exchange.getRequest().getHeaders().getFirst(AgentRequestValues.ASSESSMENT_HEADER))
+                    .addAll(exchange.getRequest().getQueryParams());
+            exchange.getRequest().getHeaders().forEach((headerName, headerValues) -> {
+                if (AgentRequestValues.Values.isSafeCustomHeader(headerName) && headerValues != null) {
+                    for (String val : headerValues) {
+                        values.add("header:" + headerName, val);
+                    }
+                }
+            });
             AgentRequestValues.begin(requestId, values, exchange.getAttributes(), PATH_VARIABLE_ATTRIBUTES);
         } catch (RuntimeException | LinkageError ex) {
             // Request-value matching is diagnostics only; the request continues untouched.
@@ -470,6 +478,16 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
     }
 
     private boolean isBootUiPath(ServerHttpRequest request) {
+        if (io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                remoteAddress(request),
+                request.getMethod() == null ? null : request.getMethod().name(),
+                request.getURI().getRawPath(),
+                request.getHeaders()
+                        .getFirst(
+                                io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                        .SELF_PROBE_HEADER))) {
+            return true;
+        }
         return BootUiMounts.contains(pathWithinApplication(request), properties.getPath(), properties.getApiPath());
     }
 }

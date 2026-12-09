@@ -102,6 +102,10 @@ final class CliContext {
         return clientFactory.apply(options.toClientOptions(environment));
     }
 
+    BootUiClient newDirectClient(BootUiClientOptions clientOptions) {
+        return directClientFactory.apply(clientOptions);
+    }
+
     BootUiInstances.Instance resolveTargetInstance() {
         return BootUiInstances.resolve(
                 BootUiInstances.resolveInstancesDir(environment),

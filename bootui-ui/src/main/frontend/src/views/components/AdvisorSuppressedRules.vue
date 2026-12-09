@@ -8,6 +8,7 @@ defineProps({
   refreshReport: {type: Function, required: true},
   disabled: {type: Boolean, default: false},
   revision: {type: Number, default: 0},
+  noteRequired: {type: Boolean, default: false},
   dismissFinding: {type: Function, required: true},
   restoreFinding: {type: Function, required: true},
   statusClass: {type: Function, required: true},
@@ -46,6 +47,7 @@ defineProps({
           suppressible
           :disabled="disabled"
           :revision="revision"
+          :note-required="noteRequired"
           :dismiss-finding="dismissFinding"
           :restore-finding="restoreFinding"
         />

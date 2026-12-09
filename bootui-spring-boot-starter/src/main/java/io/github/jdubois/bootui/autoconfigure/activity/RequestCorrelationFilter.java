@@ -242,7 +242,7 @@ public final class RequestCorrelationFilter extends OncePerRequestFilter {
      * Unwraps any {@link ServletRequestWrapper} (such as Spring's {@code ForwardedHeaderFilter}) so the
      * trusted-source check always inspects the underlying socket peer address rather than a forwarded header.
      */
-    private static String rawRemoteAddr(HttpServletRequest request) {
+    public static String rawRemoteAddr(HttpServletRequest request) {
         ServletRequest current = request;
         while (current instanceof ServletRequestWrapper wrapper && wrapper.getRequest() != null) {
             current = wrapper.getRequest();
@@ -619,6 +619,14 @@ public final class RequestCorrelationFilter extends OncePerRequestFilter {
      * server trace id or route template, as before.
      */
     private boolean isBootUiRequest(HttpServletRequest request) {
+        if (io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                rawRemoteAddr(request),
+                request.getMethod(),
+                request.getRequestURI(),
+                request.getHeader(
+                        io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER))) {
+            return true;
+        }
         return BootUiMounts.contains(
                 UrlPathHelper.defaultInstance.getPathWithinApplication(request), bootUiPath, bootUiApiPath);
     }

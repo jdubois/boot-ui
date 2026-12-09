@@ -63,6 +63,16 @@ class BootUiEngineProducerAdvisorConfigTest {
             assertThatThrownBy(() -> new BootUiEngineProducer().validateAdvisorRetention(null, config))
                     .isInstanceOf(RuntimeException.class);
         }
+        assertThat(BootUiEngineProducer.advisorRequireDismissalNote(StubConfig.empty()))
+                .isFalse();
+        assertThat(BootUiEngineProducer.advisorRequireDismissalNote(
+                        new StubConfig(Map.of("bootui.advisors.require-dismissal-note", "true"))))
+                .isTrue();
+        for (String invalid : new String[] {"maybe", ""}) {
+            Config config = new StubConfig(Map.of("bootui.advisors.require-dismissal-note", invalid));
+            assertThatThrownBy(() -> new BootUiEngineProducer().validateAdvisorRetention(null, config))
+                    .isInstanceOf(RuntimeException.class);
+        }
     }
 
     @Test

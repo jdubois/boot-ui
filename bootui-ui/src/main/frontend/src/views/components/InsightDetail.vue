@@ -27,6 +27,18 @@ const agentSetupAvailable = computed(() => {
   return !!panel && panel.enabled !== false && panel.available !== false
 })
 
+const ACCESS_OBSERVATION_KINDS = new Set(['anonymous-data-reach', 'anonymous-success-on-restricted-route'])
+const isAccessObservation = computed(() => ACCESS_OBSERVATION_KINDS.has(ctx.selected?.kind))
+const pentestingPanel = computed(() => panels.value?.panels?.find((panel) => panel.id === 'pentesting'))
+const pentestingUnavailableReason = computed(() => {
+  if (!Array.isArray(panels.value?.panels)) return 'Pentesting availability is not known yet.'
+  const panel = pentestingPanel.value
+  if (!panel) return 'Pentesting is not available in this runtime.'
+  if (panel.enabled === false) return panelDisabledReason(panel)
+  if (panel.available === false) return panel.unavailableReason || 'Pentesting is unavailable in this runtime.'
+  return null
+})
+
 function exemplarQuery(requestId) {
   const q = {request: requestId}
   if (ctx.selected?.id) q.fromInsight = ctx.selected.id
@@ -130,6 +142,33 @@ function exemplarMeta(requestId) {
             <p v-else class="text-muted mb-0">This observation has no known route for the Code Paths view.</p>
           </li>
         </ul>
+      </section>
+
+      <section
+        v-if="isAccessObservation"
+        class="mb-3 insight-authz-deep-dives"
+        aria-labelledby="insight-authz-deep-dives-heading"
+      >
+        <h3 id="insight-authz-deep-dives-heading" class="h6">Authorization deep dive</h3>
+        <template v-if="pentestingUnavailableReason">
+          <p class="small text-muted mb-0">Pentesting unavailable: {{ pentestingUnavailableReason }}</p>
+        </template>
+        <template v-else-if="ctx.selected.subject">
+          <router-link
+            :to="{path: '/pentesting', query: {tab: 'matrix', route: ctx.selected.subject}}"
+            class="btn btn-outline-secondary btn-sm bootui-break-anywhere"
+          >
+            <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+            Open <code>{{ ctx.selected.subject }}</code> in Authorization Matrix
+          </router-link>
+          <p class="small text-muted mt-1 mb-0">
+            Opens the Authorization Matrix tab passively without sending probes; persona replay runs only when you start
+            a check and covers safe GET routes.
+          </p>
+        </template>
+        <p v-else class="small text-muted mb-0">
+          This observation has no known route for the Authorization Matrix view.
+        </p>
       </section>
 
       <template v-if="ctx.selected.exemplarRequestIds.length">

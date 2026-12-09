@@ -1362,6 +1362,8 @@ public abstract class AbstractBootUiApiConformanceTest {
                 Response dismissed = probe.request("POST", api("/dismissed-findings"), headers, body);
                 assertThat(dismissed.status()).as(panel + " dismiss finding").isEqualTo(200);
                 assertThat(dismissed.json().path("dismissed")).hasSize(1);
+                assertThat(dismissed.json().path("withoutNote").asInt()).isZero();
+                assertThat(dismissed.json().path("noteRequired").isBoolean()).isTrue();
                 assertThat(dismissed
                                 .json()
                                 .path("dismissed")
@@ -1378,6 +1380,10 @@ public abstract class AbstractBootUiApiConformanceTest {
                 assertThat(afterRule.path("suppressedCount").asInt()).isEqualTo(1);
                 assertThat(after.path("suppression").path("suppressedFindings").asInt())
                         .isEqualTo(1);
+                assertThat(after.path("suppression").path("withoutNote").asInt())
+                        .isZero();
+                assertThat(after.path("suppression").path("noteRequired").isBoolean())
+                        .isTrue();
                 assertThat(after.path("suppression")
                                 .path("findings")
                                 .get(0)
@@ -1432,6 +1438,8 @@ public abstract class AbstractBootUiApiConformanceTest {
         assertThat(listed.status()).isEqualTo(200);
         assertThat(listed.json().path("dismissed").isArray()).isTrue();
         assertThat(listed.json().path("ignored").isInt()).isTrue();
+        assertThat(listed.json().path("withoutNote").isInt()).isTrue();
+        assertThat(listed.json().path("noteRequired").isBoolean()).isTrue();
 
         String canary = "PrivateDismissalReason";
         String valid = "\"ruleId\":\"HIB-ID-006\",\"identity\":\"v1:unit=a|b=c\"";

@@ -23,8 +23,18 @@ public final class SensitiveNames {
      * Names treated as sensitive even though {@link SecretMasker#isSecret(String)} does not recognize them by
      * keyword.
      */
-    private static final Set<String> SENSITIVE_HEADER_NAMES =
-            Set.of("authorization", "proxy-authorization", "cookie", "set-cookie", "x-xsrf-token", "x-csrf-token");
+    private static final Set<String> SENSITIVE_HEADER_NAMES = Set.of(
+            "authorization",
+            "proxy-authorization",
+            "cookie",
+            "set-cookie",
+            "x-xsrf-token",
+            "x-csrf-token",
+            "x-bootui-attack-auth-token",
+            "x-bootui-sandbox-token",
+            "x-bootui-assessment-token",
+            "x-bootui-assessment-id",
+            "x-bootui-pentest-self");
 
     private static final SecretMasker MASKER = new SecretMasker();
 

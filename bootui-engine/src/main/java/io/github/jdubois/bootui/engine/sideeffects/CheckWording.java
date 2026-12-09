@@ -21,7 +21,8 @@ final class CheckWording {
             SideEffectsCatalog.TRUST_MANAGER,
             SideEffectsCatalog.HOSTNAME_VERIFIER,
             SideEffectsCatalog.SOCKET_FACTORY,
-            SideEffectsCatalog.TRUST_ALL);
+            SideEffectsCatalog.TRUST_ALL,
+            SideEffectsCatalog.XXE_PARSER);
 
     private CheckWording() {}
 
@@ -99,6 +100,16 @@ final class CheckWording {
             return "Application code set the default SSL socket factory (" + target + ")" + at + ". Every"
                     + " HttpsURLConnection opened afterwards uses it: check that its trust managers validate"
                     + " certificates.";
+        }
+        if (SideEffectsCatalog.XXE_PARSER.equals(kind)) {
+            String who = library
+                    ? "Library code " + libraryFrame
+                            + (callSite == null || callSite.equals(location)
+                                    ? ""
+                                    : " for application frame `" + callSite + "`")
+                    : "Application code" + at;
+            return who + " created an XML parser from " + target + " without disabling DOCTYPE declarations or"
+                    + " external entity resolution. Disable external entities and DTDs when parsing untrusted XML.";
         }
         return kind + " (" + target + ")" + at + ".";
     }

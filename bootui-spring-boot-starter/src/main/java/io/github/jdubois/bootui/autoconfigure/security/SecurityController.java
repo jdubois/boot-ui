@@ -51,6 +51,23 @@ public class SecurityController implements SecurityAdvisorOperations {
         scanner.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
         scanner.setWebSocketOriginsSupplier(
                 new SpringWebSocketOriginCollector(applicationContext, properties)::collect);
+        scanner.setAgenticSecuritySupplier(new SpringAgenticSecurityCollector(applicationContext, properties)::collect);
+        scanner.setPentestingHygieneSupplier(() -> {
+            if (!properties.isPanelEnabled("pentesting")) {
+                return null;
+            }
+            var pt = applicationContext
+                    .getBeanProvider(io.github.jdubois.bootui.engine.pentesting.PentestingScanner.class)
+                    .getIfAvailable();
+            if (pt == null) {
+                return null;
+            }
+            boolean liveServer = applicationContext
+                            instanceof org.springframework.boot.web.server.context.WebServerApplicationContext web
+                    && web.getWebServer() != null
+                    && web.getWebServer().getPort() > 0;
+            return liveServer ? pt.scanForSecurityAdvisor() : pt.scanPassiveAndCached();
+        });
     }
 
     SecurityController(SecurityScanner scanner, DismissedRulesStore dismissedRules) {
