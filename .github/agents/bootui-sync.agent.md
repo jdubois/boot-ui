@@ -101,8 +101,8 @@ bloating prose, or weakening gates.
      modules, `.github/workflows/*.yml`, and `.github/scripts/*`. Keep roles separated (`AGENTS.md` universal,
      `.github/instructions/` path-scoped, `.github/skills/` on-demand procedures, `.github/agents/` session-owning
      personas) with zero broken relative links. When `.github/agents/*.agent.md` frontmatter or files change and the
-     pinned `gh aw` compiler (matching `.github/workflows/code-simplifier.lock.yml`'s `compiler_version`) is available,
-     run `gh aw compile code-simplifier` so `agent_metadata` stays current.
+     pinned `gh aw` compiler (matching `.github/workflows/ci-healer.lock.yml`'s `compiler_version`) is available,
+     run `gh aw compile ci-healer` so `agent_metadata` stays current.
    - **Screenshots and synthetic UI fixtures:** reconcile `bootui-ui/src/main/frontend` (`src/routes.js`, sidebar
      groups, panel layouts, DTO fields) with `bootui-spring-sample-app/e2e/scripts/capture-docs-screenshots.mjs`,
      `bootui-spring-sample-app/e2e/README.md`, and every image referenced from `README.md` and `docs/`. Update stale
