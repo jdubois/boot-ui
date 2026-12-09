@@ -4,7 +4,12 @@
 # `session.create` trigger runs automatically when a new session (worktree) is
 # created; scripts without triggers show up as manual "run" buttons. Run
 # scripts execute from the repository root and receive helper env vars such as
-# $COPILOT_PORT (a free port unique to the session).
+# $COPILOT_WORKSPACE_PATH. Do not bind servers to $COPILOT_PORT: it is the
+# app's own WebSocket port, not a free port. Server scripts instead derive a
+# stable per-worktree port pair from $COPILOT_WORKSPACE_PATH (20000-29999), so
+# every script agrees on the same ports. Hash collisions remain possible; a
+# server fails to start if its assigned port is already in use.
+#   sample app = BOOTUI_PORT, Vite UI = BOOTUI_PORT + 1.
 #
 # `server_ready_pattern` is matched against each run script's output; capture
 # group 1 must be the server URL (or a bare port). When a URL is detected and
@@ -28,11 +33,10 @@ scripts:
   # Spring Boot sample app: the full, bundled BootUI console at /bootui.
   # Rebuilds the core/autoconfigure/ui/starter modules first (into the
   # per-worktree .m2/) so the app always reflects local changes, then launches
-  # on $COPILOT_PORT -- a free port unique to this session -- so concurrent
-  # sessions never collide on the HTTP port. Uses the Docker-free "dev" profile
-  # (H2, in-memory cache, no Compose services), so Docker is not required. On
-  # startup it logs "BootUI is available at http://localhost:<port>/bootui",
-  # which is auto-opened.
+  # on the session's BOOTUI_PORT (see the header). Uses the Docker-free "dev"
+  # profile (H2, in-memory cache, no Compose services), so Docker is not
+  # required. On startup it logs "BootUI is available at
+  # http://localhost:<port>/bootui", which is auto-opened.
   #
   # Runs online (no -o) so it is self-healing: if the "Setup" script has not yet
   # finished populating the per-worktree .m2/ (e.g. launched during or before
@@ -42,29 +46,62 @@ scripts:
   # MAVEN_OPTS still keeps every Maven invocation isolated from the shared ~/.m2.
   - name: Dev server (sample app)
     command: >-
-      export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
+      BOOTUI_PORT=$((20000 + ($(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 5000) * 2))
+      && if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2)); fi
+      && export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
       && ./mvnw -B -ntp -pl bootui-spring-sample-app -am
       -DskipTests install
       && ./mvnw -B -ntp -pl bootui-spring-sample-app
       -Dmaven.test.skip=true spring-boot:run -Dspring-boot.run.profiles=dev
-      -Dspring-boot.run.arguments=--server.port=$COPILOT_PORT
+      -Dspring-boot.run.arguments=--server.port=$BOOTUI_PORT
 
-  # Manual escape hatch: frees port 8080 if a stray sample-app process (e.g.
-  # started outside the app, or left running after a crashed session) is still
-  # bound to it and blocking a new launch.
-  - name: kill 8080
-    command: lsof -ti :8080 | xargs kill -9
+  # Manual escape hatch: stops sample-app or Vite listeners whose working
+  # directory is inside this worktree.
+  - name: Stop session dev servers
+    command: |-
+      WORKSPACE=${COPILOT_WORKSPACE_PATH:-$PWD}
+      WORKSPACE_ROOT=$(cd "$WORKSPACE" && pwd -P) || { echo "Cannot resolve workspace path: $WORKSPACE" >&2; exit 1; }
+      BOOTUI_PORT=$((20000 + ($(printf %s "$WORKSPACE" | cksum | cut -d" " -f1) % 5000) * 2))
+      if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then
+        BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2))
+      fi
+      if PIDS=$(lsof -ti "tcp:$BOOTUI_PORT,$((BOOTUI_PORT + 1))" -sTCP:LISTEN 2>/dev/null); then
+        :
+      else
+        STATUS=$?
+        if [ "$STATUS" -ne 1 ]; then
+          echo "Failed to inspect listeners with lsof (exit $STATUS)" >&2
+          exit "$STATUS"
+        fi
+        PIDS=
+      fi
+      if [ -z "$PIDS" ]; then
+        echo "No server listening on ports $BOOTUI_PORT-$((BOOTUI_PORT + 1))"
+      else
+        printf '%s\n' "$PIDS" | while IFS= read -r PID; do
+          [ -n "$PID" ] || continue
+          CWD=$(lsof -a -p "$PID" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+          case "$CWD" in
+            "$WORKSPACE_ROOT"|"$WORKSPACE_ROOT"/*) kill "$PID" ;;
+            *) printf 'Skipping PID %s: working directory is outside this workspace\n' "$PID" ;;
+          esac
+        done
+      fi
 
   # Vite dev server for the Vue UI (hot-module reload) at
-  # http://localhost:5173/bootui/ (Vite auto-picks the next free port if 5173 is
-  # taken). It proxies /bootui/api to the sample app on $COPILOT_PORT, so run
-  # "Dev server (sample app)" in the SAME session for live API data.
+  # http://localhost:<BOOTUI_PORT + 1>/bootui/. It proxies /bootui/api to the
+  # sample app on BOOTUI_PORT, so run "Dev server (sample app)" in the SAME
+  # session for live API data.
   - name: Vite UI dev server
     command: >-
-      cd bootui-ui/src/main/frontend
-      && BOOTUI_API_PROXY_TARGET="http://localhost:$COPILOT_PORT" npm run dev
+      BOOTUI_PORT=$((20000 + ($(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 5000) * 2))
+      && if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2)); fi
+      && cd bootui-ui/src/main/frontend
+      && BOOTUI_API_PROXY_TARGET="http://localhost:$BOOTUI_PORT"
+      npm run dev -- --port $((BOOTUI_PORT + 1)) --strictPort
 
-  # VuePress documentation site at http://127.0.0.1:8090/.
+  # VuePress documentation site at http://127.0.0.1:8090/ (Vite picks the next
+  # free port if another session already uses 8090).
   - name: VuePress docs server
     command: npm run docs:dev
 

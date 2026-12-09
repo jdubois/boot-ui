@@ -86,7 +86,9 @@ public abstract class AbstractCliConformanceTest {
             assertThat(invoke("enable_low_footprint", "{}").status()).isEqualTo(200);
             for (JsonNode entry : probe().get(CLI).json().path("tools")) {
                 String name = entry.path("name").asText();
-                if (name.startsWith("resume_") || name.equals("start_method_probe")) {
+                if (name.startsWith("resume_")
+                        || name.equals("start_method_probe")
+                        || name.equals("start_resource_profile")) {
                     Response response =
                             invoke(name, name.equals("start_method_probe") ? "{\"id\":\"Example#method\"}" : "{}");
                     assertThat(response.status()).as(name).isEqualTo(409);
@@ -100,6 +102,45 @@ public abstract class AbstractCliConformanceTest {
             JsonNode entry = catalogEntry(name);
             assertThat(entry.path("schema").asText()).isEqualTo("NONE");
             assertThat(entry.path("panel").asText()).isEqualTo("live-memory");
+        }
+    }
+
+    @Test
+    void testCliResourceProfileLifecycleAndBaselineComparison() {
+        JsonNode statusEntry = catalogEntry("get_resource_profile");
+        assertThat(statusEntry.path("schema").asText()).isEqualTo("QUERY");
+        assertThat(statusEntry.path("panel").asText()).isEqualTo("runtime-insights");
+        assertThat(statusEntry.path("action").asBoolean()).isFalse();
+
+        Response initial = invoke("get_resource_profile", "{}");
+        assertThat(initial.status()).as(initial.body()).isEqualTo(200);
+        if ("UNAVAILABLE".equals(initial.json().path("state").asText())) {
+            return;
+        }
+        try {
+            Response started = invoke("start_resource_profile", "{}");
+            assertThat(started.status()).as(started.body()).isEqualTo(200);
+            Response stoppedFirst = invoke("stop_resource_profile", "{}");
+            assertThat(stoppedFirst.status()).as(stoppedFirst.body()).isEqualTo(200);
+            assertThat(stoppedFirst.json().path("state").asText()).isEqualTo("COMPLETED");
+
+            Response pinned = invoke("pin_resource_profile_baseline", "{}");
+            assertThat(pinned.status()).as(pinned.body()).isEqualTo(200);
+            assertThat(pinned.json().path("baselinePinned").asBoolean()).isTrue();
+
+            assertThat(invoke("start_resource_profile", "{}").status()).isEqualTo(200);
+            Response stoppedSecond = invoke("stop_resource_profile", "{}");
+            assertThat(stoppedSecond.status()).as(stoppedSecond.body()).isEqualTo(200);
+            assertThat(stoppedSecond
+                            .json()
+                            .path("comparison")
+                            .path("baselineSource")
+                            .asText())
+                    .isEqualTo("PINNED");
+        } finally {
+            Response cleared = invoke("clear_resource_profile_baseline", "{}");
+            assertThat(cleared.status()).as(cleared.body()).isEqualTo(200);
+            assertThat(cleared.json().path("baselinePinned").asBoolean()).isFalse();
         }
     }
 

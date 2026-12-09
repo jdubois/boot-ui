@@ -67,6 +67,8 @@ public final class McpToolGuide {
                     args("query", "jdk:25 vendor:temurin cores:4 memory:2048 objective:latency slo:25")),
             Map.entry("get_code_inventory", args("query", "changed")),
             Map.entry("get_code_paths", args("query", "GET /orders")),
+            Map.entry("compare_code_paths", args("query", "GET /orders")),
+            Map.entry("get_resource_profile", args("query", "GET /orders")),
             Map.entry("get_side_effects", args("query", "processes", "limit", 20)),
             Map.entry("get_request_profile", args("id", "<id>")),
             Map.entry("get_runtime_insight", args("id", "<id>")),
@@ -172,6 +174,14 @@ public final class McpToolGuide {
                     "changed (the default), never-executed, not-tracked, executed, dependencies, or a package,"
                             + " class, or method name"),
             Map.entry("get_code_paths", "empty (the slowest routes), or a route or method name"),
+            Map.entry(
+                    "compare_code_paths",
+                    "empty (changed routes first), slower, faster, new, not-exercised, unchanged, or a route or"
+                            + " method name"),
+            Map.entry(
+                    "get_resource_profile",
+                    "empty (top sampled and most-changed routes), grew, shrank, new, gone, unchanged, or part of a"
+                            + " route or hot frame"),
             Map.entry(
                     "get_jvm_tuning_advisor",
                     "optional whitespace-separated key:value qualifiers: jdk:<version>, vendor:<temurin|redhat|corretto|"

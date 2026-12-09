@@ -24,7 +24,8 @@ public final class McpLowFootprint {
             "resume_sql_trace_recording",
             "resume_transaction_recording",
             "resume_rest_client_recording",
-            "start_method_probe");
+            "start_method_probe",
+            "start_resource_profile");
 
     private static final Map<String, Set<String>> TOOL_COMPONENTS = Map.of(
             "get_database_connection_pool_sizing", Set.of("runtime-journal", "sql-trace"),
@@ -62,7 +63,10 @@ public final class McpLowFootprint {
 
     /** Whether a tool reads buffered evidence, including the global context carried by Overview. */
     public static boolean affected(String tool) {
-        if (tool.equals("get_threads") || tool.equals("get_method_probe") || tool.equals("start_method_probe")) {
+        if (tool.equals("get_threads")
+                || tool.equals("get_method_probe")
+                || tool.equals("start_method_probe")
+                || tool.equals("start_resource_profile")) {
             return false;
         }
         if (TOOL_COMPONENTS.containsKey(tool)) {

@@ -573,6 +573,61 @@ class SpringAgentScenarioIT {
                         "the tree's handler time %s ms against the handler phase %s ms: %s",
                         handlerMillis, perRequest, detail)
                 .isCloseTo(perRequest, org.assertj.core.data.Percentage.withPercentage(5));
+
+        // Differential Code Paths tools (MCP/CLI): pin warm baseline, replay slower SKU, compare, then clear.
+        var pinned = probe.request(
+                "POST",
+                "/bootui/api/cli/tools/pin_code_paths_baseline",
+                Map.of("Content-Type", "application/json"),
+                "{}");
+        assertThat(pinned.status()).as(pinned.body()).isEqualTo(200);
+        assertThat(pinned.json().path("action").asText()).isEqualTo("pinned");
+        assertThat(pinned.json().path("baseline").path("source").asText()).isEqualTo("PINNED");
+        try {
+            assertThat(probe.get("/api/quotes/slow-1").status()).isEqualTo(200);
+            assertThat(probe.get("/api/quotes/slow-2").status()).isEqualTo(200);
+            JsonNode compared = null;
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            do {
+                Thread.sleep(250);
+                compared = probe.request(
+                                "POST",
+                                "/bootui/api/cli/tools/compare_code_paths",
+                                Map.of("Content-Type", "application/json"),
+                                "{\"query\":\"" + route + "\"}")
+                        .json();
+            } while (!compared.path("baseline").path("postPinWindowActive").asBoolean()
+                    && System.nanoTime() < deadline);
+            assertThat(compared.path("baseline").path("postPinWindowActive").asBoolean())
+                    .as(compared.toString())
+                    .isTrue();
+            assertThat(compared.path("matched").asInt()).isEqualTo(1);
+            assertThat(compared.path("routes")
+                            .path(0)
+                            .path("diff")
+                            .path("status")
+                            .asText())
+                    .as(compared.toString())
+                    .isEqualTo("SLOWER");
+            JsonNode slowDiffNode = null;
+            for (JsonNode candidate : compared.path("hottestNodes")) {
+                if (quote.equals(candidate.path("method").asText())) {
+                    slowDiffNode = candidate;
+                }
+            }
+            assertThat(slowDiffNode).as(compared.toString()).isNotNull();
+            assertThat(slowDiffNode.path("diff").path("status").asText()).isEqualTo("SLOWER");
+            assertThat(slowDiffNode.path("diff").path("deltaOwnMillis").asDouble())
+                    .isGreaterThan(30.0);
+        } finally {
+            var cleared = probe.request(
+                    "POST",
+                    "/bootui/api/cli/tools/clear_code_paths_baseline",
+                    Map.of("Content-Type", "application/json"),
+                    "{}");
+            assertThat(cleared.status()).as(cleared.body()).isEqualTo(200);
+            assertThat(cleared.json().path("action").asText()).isEqualTo("cleared");
+        }
     }
 
     /**

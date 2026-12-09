@@ -50,6 +50,7 @@ public final class AgentClaimOwner
 
     private final AgentClaim claim;
     private volatile ConfigurableApplicationContext context;
+    private volatile CodePathsService codePaths;
     private volatile SideEffectsService sideEffects;
 
     AgentClaimOwner(AgentClaim claim) {
@@ -103,6 +104,10 @@ public final class AgentClaimOwner
                 }
             } else if (event instanceof ContextClosedEvent closed) {
                 if (context != null && closed.getApplicationContext() == context) {
+                    CodePathsService startedPaths = codePaths;
+                    if (startedPaths != null) {
+                        startedPaths.endRun();
+                    }
                     // Side Effects freezes the run's keys while the claim still says which sensors recorded (M5-7b).
                     SideEffectsService started = sideEffects;
                     if (started != null) {
@@ -150,6 +155,7 @@ public final class AgentClaimOwner
                 applicationContext.getBeanProvider(CodePathsService.class).getIfUnique();
         if (codePaths != null) {
             codePaths.start();
+            this.codePaths = codePaths;
         }
         // Caught exceptions into the runtime journal (PLAN-v2 M5-6a), when the claim asked for the sensor.
         AgentCaughtExceptions caught =

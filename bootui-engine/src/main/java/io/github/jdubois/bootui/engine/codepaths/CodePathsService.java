@@ -1,13 +1,17 @@
 package io.github.jdubois.bootui.engine.codepaths;
 
 import io.github.jdubois.bootui.core.dto.CodePathsAgentReport;
+import io.github.jdubois.bootui.core.dto.CodePathsBaselineActionDto;
+import io.github.jdubois.bootui.core.dto.CodePathsBaselineDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeanEdgeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeansReport;
 import io.github.jdubois.bootui.core.dto.CodePathsExcludedMethodDto;
 import io.github.jdubois.bootui.core.dto.CodePathsMethodDto;
+import io.github.jdubois.bootui.core.dto.CodePathsNodeDiffDto;
 import io.github.jdubois.bootui.core.dto.CodePathsNodeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsReport;
 import io.github.jdubois.bootui.core.dto.CodePathsRequestTreeReport;
+import io.github.jdubois.bootui.core.dto.CodePathsRouteDiffDto;
 import io.github.jdubois.bootui.core.dto.CodePathsRouteDto;
 import io.github.jdubois.bootui.core.dto.CodePathsRouteTreeReport;
 import io.github.jdubois.bootui.core.dto.CodePathsStatusDto;
@@ -24,6 +28,7 @@ import io.github.jdubois.bootui.engine.model.ClassInvocation;
 import io.github.jdubois.bootui.engine.model.StructureSnapshot;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -70,6 +75,9 @@ public final class CodePathsService implements AutoCloseable {
     private volatile long usageRouteNodes;
     private volatile long usageIndexBytes;
     private volatile Supplier<StructureSnapshot> structure = () -> null;
+    private final String instanceBaselineKey = "instance:" + java.util.UUID.randomUUID();
+    private volatile CodePathsBaselineStore baselineStore = new CodePathsBaselineStore();
+    private volatile String applicationKey = instanceBaselineKey;
 
     /** Route-tree nodes returned when a read asks for none. */
     public static final int DEFAULT_LIMIT = 200;
@@ -227,6 +235,18 @@ public final class CodePathsService implements AutoCloseable {
         this.structure = structure == null ? () -> null : structure;
     }
 
+    /**
+     * Installs the store where pinned and cross-reload baseline snapshots are retained for {@code applicationKey},
+     * such as {@link CodePathsBaselineStore#shared()}.
+     */
+    public void setBaselineStore(CodePathsBaselineStore store, String applicationKey) {
+        synchronized (lock) {
+            this.baselineStore = store == null ? new CodePathsBaselineStore() : store;
+            String trimmed = applicationKey == null ? "" : applicationKey.strip();
+            this.applicationKey = trimmed.isEmpty() ? instanceBaselineKey : trimmed;
+        }
+    }
+
     /** Whether the tree of the request {@code requestId} is marked assembly only. */
     public boolean isAssemblyOnly(String requestId) {
         try {
@@ -259,6 +279,7 @@ public final class CodePathsService implements AutoCloseable {
                     return;
                 }
                 if (run != null) {
+                    recordPreviousRunLocked(run);
                     run.close();
                 }
                 run = new Run(claim);
@@ -270,12 +291,63 @@ public final class CodePathsService implements AutoCloseable {
         }
     }
 
+    /**
+     * Drains and settles this run's trees and retains a baseline snapshot in the configured baseline store before the
+     * application stops and disarms its claim. Idempotent; never throws.
+     */
+    public void endRun() {
+        try {
+            Run current;
+            synchronized (lock) {
+                current = run;
+                if (current == null || current.ended) {
+                    return;
+                }
+            }
+            current.drainNow();
+            synchronized (lock) {
+                if (current.ended) {
+                    return;
+                }
+                current.store.settle(saturatingAdd(nanoTime.getAsLong(), RequestTreeStore.SETTLE_NANOS + 1L));
+                recordPreviousRunLocked(current);
+                publish(current);
+            }
+        } catch (RuntimeException ex) {
+            log.log(Level.FINE, "BootUI could not retain Code Paths baseline at shutdown", ex);
+        }
+    }
+
+    private void recordPreviousRunLocked(Run ending) {
+        if (ending.ended) {
+            return;
+        }
+        ending.ended = true;
+        boolean hasWarm = ending.routes.routes().stream().anyMatch(tree -> tree.warmRequests() > 0);
+        if (!hasWarm) {
+            return;
+        }
+        CodePathsBaselineStore.Snapshot snapshot = CodePathsBaselineStore.capture(
+                CodePathsBaselineStore.PREVIOUS_RUN,
+                System.currentTimeMillis(),
+                ending.generation,
+                ending.store.settled(),
+                ending.routes,
+                ending::key);
+        baselineStore.recordPreviousRun(applicationKey, snapshot);
+    }
+
     /** Stops routing this run's fragments. Idempotent; the service starts nothing afterwards. */
     @Override
     public void close() {
         synchronized (lock) {
             closed = true;
             if (run != null) {
+                try {
+                    recordPreviousRunLocked(run);
+                } catch (RuntimeException ex) {
+                    log.log(Level.FINE, "BootUI could not retain Code Paths baseline on close", ex);
+                }
                 run.close();
                 run = null;
             }
@@ -361,32 +433,171 @@ public final class CodePathsService implements AutoCloseable {
 
     /** The panel's summary: the routes with a tree, slowest warm median first, the sensor's status, and exclusions. */
     public CodePathsReport report() {
-        return report(read());
+        return report(read(), false);
+    }
+
+    /**
+     * The panel's summary, optionally with per-route Baseline vs. Current diffs when {@code compare} is {@code true}
+     * and a baseline snapshot is retained.
+     */
+    public CodePathsReport report(boolean compare) {
+        return report(read(), compare);
+    }
+
+    /**
+     * Pins the current settled route trees (or the active post-pin window when updating an in-run baseline) as the
+     * explicit baseline for this application, and starts a fresh post-pin measurement window for subsequent requests.
+     */
+    public CodePathsReport pinBaseline() {
+        AgentEvidence.Read read = read();
+        String reason = readReason(read);
+        if (reason != null) {
+            throw new IllegalStateException(reason);
+        }
+        Run current = settledRun();
+        if (current == null) {
+            throw new IllegalStateException(
+                    "No route has a warm call tree yet: send requests and wait about two seconds before pinning a baseline.");
+        }
+        synchronized (lock) {
+            if (current != run) {
+                throw new IllegalStateException("The application restarted before the baseline could be pinned.");
+            }
+            boolean hasCumulativeWarm = current.routes.routes().stream().anyMatch(tree -> tree.warmRequests() > 0);
+            boolean hasPostPinWarm = current.postPinRoutes != null
+                    && current.postPinRoutes.routes().stream().anyMatch(tree -> tree.warmRequests() > 0);
+            if (!hasCumulativeWarm && !hasPostPinWarm) {
+                throw new IllegalStateException(
+                        "No route has a warm call tree yet: send requests and wait about two seconds before pinning a baseline.");
+            }
+            long nowMillis = System.currentTimeMillis();
+            CodePathsBaselineStore.Snapshot existing = baselineStore.get(applicationKey);
+            CodePathsBaselineStore.Snapshot cumulative = CodePathsBaselineStore.capture(
+                    CodePathsBaselineStore.PINNED,
+                    nowMillis,
+                    current.generation,
+                    current.store.settled(),
+                    current.routes,
+                    current::key);
+            CodePathsBaselineStore.Snapshot nextSnapshot;
+            if (existing != null && hasPostPinWarm) {
+                CodePathsBaselineStore.Snapshot postPin = CodePathsBaselineStore.capture(
+                        CodePathsBaselineStore.PINNED,
+                        nowMillis,
+                        current.generation,
+                        current.store.settled(),
+                        current.postPinRoutes,
+                        current::key);
+                nextSnapshot = CodePathsBaselineStore.mergeUpdate(existing, postPin, cumulative);
+            } else {
+                nextSnapshot = cumulative;
+            }
+            baselineStore.pin(applicationKey, nextSnapshot);
+            current.pinnedAtNanos = nanoTime.getAsLong();
+            current.hasPinnedAt = true;
+            current.postPinRoutes = RouteTrees.warmWindow(current.routes, this::retainedBaselineNodesLocked);
+            publish(current);
+        }
+        return report(read, true);
+    }
+
+    /** Clears any retained baseline snapshot for this application and stops any in-run post-pin window. */
+    public CodePathsReport clearBaseline() {
+        AgentEvidence.Read read = read();
+        String reason = readReason(read);
+        if (reason != null) {
+            throw new IllegalStateException(reason);
+        }
+        synchronized (lock) {
+            baselineStore.clear(applicationKey);
+            if (run != null) {
+                if (run.postPinRoutes != null) {
+                    run.postPinRoutes = null;
+                    run.hasPinnedAt = false;
+                    run.routes.detachPeerNodes();
+                }
+                publish(run);
+            }
+        }
+        return report(read, false);
     }
 
     private CodePathsReport report(AgentEvidence.Read read) {
+        return report(read, false);
+    }
+
+    private CodePathsReport report(AgentEvidence.Read read, boolean compare) {
         String reason = readReason(read);
         if (reason != null) {
             return CodePathsReport.unavailable(reason);
         }
         Run current = settledRun();
         if (current == null) {
-            return new CodePathsReport(true, null, null, List.of(), List.of(), List.of(LIMITATION_SCOPE));
+            CodePathsBaselineStore.Snapshot baselineSnapshot;
+            synchronized (lock) {
+                baselineSnapshot = baselineStore.get(applicationKey);
+            }
+            CodePathsBaselineDto baselineDto = baselineSnapshot == null ? null : baselineSnapshot.toDto(false, 0L);
+            List<CodePathsRouteDto> routes = compare && baselineSnapshot != null
+                    ? CodePathsDiff.diffRoutes(List.of(), baselineSnapshot)
+                    : List.of();
+            return new CodePathsReport(true, null, null, routes, List.of(), List.of(LIMITATION_SCOPE), baselineDto);
         }
         List<CodePathsExcludedMethodDto> excluded = new ArrayList<>();
         for (String key : excludedMethods()) {
             excluded.add(new CodePathsExcludedMethodDto(key, EXCLUDED_REASON));
         }
         synchronized (lock) {
+            CodePathsBaselineStore.Snapshot baselineSnapshot = baselineStore.get(applicationKey);
+            long postPinWarm = postPinWarmRequestsLocked(current);
+            boolean postPinActive = baselineSnapshot != null
+                    && CodePathsBaselineStore.PINNED.equals(baselineSnapshot.source())
+                    && baselineSnapshot.generation() == current.generation
+                    && postPinWarm > 0;
+            RouteTrees sourceTrees = compare && postPinActive ? current.postPinRoutes : current.routes;
             List<CodePathsRouteDto> routes = new ArrayList<>();
             boolean assembly = false;
-            for (RouteTree tree : CodePathsViews.ranked(current.routes.routes())) {
+            for (RouteTree tree : CodePathsViews.ranked(sourceTrees.routes())) {
                 routes.add(CodePathsViews.route(tree, current::key));
                 assembly |= tree.assemblyOnly();
             }
+            if (compare && baselineSnapshot != null) {
+                routes = CodePathsDiff.diffRoutes(routes, baselineSnapshot);
+                assembly |= routes.stream().anyMatch(CodePathsRouteDto::assemblyOnly);
+            }
+            CodePathsBaselineDto baselineDto =
+                    baselineSnapshot == null ? null : baselineSnapshot.toDto(postPinActive, postPinWarm);
             List<String> limitations = limitations(current, assembly);
-            return new CodePathsReport(true, null, status(current), routes, excluded, limitations);
+            if (compare && baselineSnapshot != null && baselineSnapshot.truncated()) {
+                limitations.add("The baseline snapshot reached its retention bound, so unmatched routes or nodes past"
+                        + " that bound are left unbadged rather than marked new.");
+            }
+            return new CodePathsReport(true, null, status(current), routes, excluded, limitations, baselineDto);
         }
+    }
+
+    private int retainedBaselineNodesLocked() {
+        CodePathsBaselineStore.Snapshot snapshot = baselineStore.get(applicationKey);
+        return snapshot == null ? 0 : snapshot.totalNodes();
+    }
+
+    private static long saturatingAdd(long a, long b) {
+        long sum = a + b;
+        if (((a ^ sum) & (b ^ sum)) < 0) {
+            return b >= 0 ? Long.MAX_VALUE : Long.MIN_VALUE;
+        }
+        return sum;
+    }
+
+    private static long postPinWarmRequestsLocked(Run current) {
+        if (current == null || current.postPinRoutes == null) {
+            return 0L;
+        }
+        long sum = 0L;
+        for (RouteTree tree : current.postPinRoutes.routes()) {
+            sum += tree.warmRequests();
+        }
+        return sum;
     }
 
     /**
@@ -395,6 +606,14 @@ public final class CodePathsService implements AutoCloseable {
      * {@code offset} and {@code limit} ({@value #DEFAULT_LIMIT} by default, at most {@value #MAX_LIMIT}).
      */
     public CodePathsRouteTreeReport routeTree(String route, Integer depth, Integer offset, Integer limit) {
+        return routeTree(route, depth, offset, limit, false);
+    }
+
+    /**
+     * One route's tree, optionally merged with its retained baseline snapshot when {@code compare} is {@code true}.
+     */
+    public CodePathsRouteTreeReport routeTree(
+            String route, Integer depth, Integer offset, Integer limit, boolean compare) {
         int maxDepth = depth == null || depth < 0 ? DEFAULT_DEPTH : Math.min(depth, MAX_DEPTH);
         int first = offset == null || offset < 0 ? 0 : offset;
         int max = limit == null || limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
@@ -405,27 +624,80 @@ public final class CodePathsService implements AutoCloseable {
         }
         Run current = settledRun();
         if (current == null) {
+            CodePathsBaselineStore.Snapshot baselineSnapshot;
+            synchronized (lock) {
+                baselineSnapshot = baselineStore.get(applicationKey);
+            }
+            CodePathsBaselineStore.RouteSnapshot baseRoute = compare && baselineSnapshot != null && route != null
+                    ? baselineSnapshot.routes().get(route)
+                    : null;
+            if (baseRoute != null) {
+                return notExercisedRouteTree(route, maxDepth, max, baseRoute, baselineSnapshot.toDto(false, 0L));
+            }
             return CodePathsRouteTreeReport.empty(true, null, route, maxDepth, max);
         }
         List<RequestTree> exemplars = exemplars(read, route);
         synchronized (lock) {
-            RouteTree tree = current.routes.route(route);
-            if (tree == null) {
-                return CodePathsRouteTreeReport.empty(true, null, route, maxDepth, max);
+            CodePathsBaselineStore.Snapshot baselineSnapshot = baselineStore.get(applicationKey);
+            CodePathsBaselineStore.RouteSnapshot baseRoute = compare && baselineSnapshot != null && route != null
+                    ? baselineSnapshot.routes().get(route)
+                    : null;
+            long postPinWarm = postPinWarmRequestsLocked(current);
+            boolean postPinActive = baselineSnapshot != null
+                    && CodePathsBaselineStore.PINNED.equals(baselineSnapshot.source())
+                    && baselineSnapshot.generation() == current.generation
+                    && postPinWarm > 0;
+            CodePathsBaselineDto baselineDto =
+                    baselineSnapshot == null ? null : baselineSnapshot.toDto(postPinActive, postPinWarm);
+            RouteTrees sourceTrees = compare && postPinActive ? current.postPinRoutes : current.routes;
+            RouteTree tree = sourceTrees.route(route);
+            if (tree == null || (compare && baseRoute != null && tree.warmRequests() == 0)) {
+                if (baseRoute != null) {
+                    return notExercisedRouteTree(route, maxDepth, max, baseRoute, baselineDto);
+                }
+                if (tree == null) {
+                    return CodePathsRouteTreeReport.empty(true, null, route, maxDepth, max);
+                }
             }
             List<Integer> order = tree.warmRequests() == 0 ? List.of() : CodePathsViews.order(tree, maxDepth);
             int[] childCounts = CodePathsViews.childCounts(tree);
-            List<CodePathsNodeDto> nodes = new ArrayList<>();
+            List<CodePathsNodeDto> allOrdered = new ArrayList<>(order.size());
             Set<Integer> methodIds = new LinkedHashSet<>();
-            for (int i = first; i < order.size() && nodes.size() < max; i++) {
-                int node = order.get(i);
-                nodes.add(CodePathsViews.node(tree, node, current::key, childCounts));
+            for (int node : order) {
+                allOrdered.add(CodePathsViews.node(tree, node, current::key, childCounts));
                 if (tree.method(node) >= 0) {
                     methodIds.add(tree.method(node));
                 }
             }
-            List<CodePathsMethodDto> methods =
-                    CodePathsViews.methods(tree, methodIds, current.routes.routes(), current::key);
+            List<CodePathsMethodDto> allMethods =
+                    CodePathsViews.methods(tree, methodIds, sourceTrees.routes(), current::key);
+            CodePathsRouteDiffDto routeDiff = null;
+            List<CodePathsNodeDto> fullNodes = allOrdered;
+            List<CodePathsMethodDto> methods = allMethods;
+            if (compare && baselineSnapshot != null) {
+                CodePathsRouteDto currentSummary = CodePathsViews.route(tree, current::key);
+                routeDiff = CodePathsDiff.routeDiff(
+                        baseRoute == null ? null : baseRoute.summary(),
+                        currentSummary,
+                        baselineSnapshot.routesTruncated());
+                CodePathsDiff.MergedTree merged =
+                        CodePathsDiff.diffTree(allOrdered, baseRoute, maxDepth, allMethods, baselineSnapshot);
+                fullNodes = merged.nodes();
+                methods = merged.methods();
+            }
+            int end = Math.min(fullNodes.size(), first + max);
+            List<CodePathsNodeDto> nodes = first >= fullNodes.size() ? List.of() : fullNodes.subList(first, end);
+            if (!compare || baselineSnapshot == null) {
+                Set<String> pageMethodKeys = new LinkedHashSet<>();
+                for (CodePathsNodeDto node : nodes) {
+                    if (node.method() != null) {
+                        pageMethodKeys.add(node.method());
+                    }
+                }
+                methods = allMethods.stream()
+                        .filter(m -> pageMethodKeys.contains(m.method()))
+                        .toList();
+            }
             long warm = tree.warmRequests();
             long handler = tree.handlerNanos();
             List<String> limitations =
@@ -437,6 +709,10 @@ public final class CodePathsService implements AutoCloseable {
                 limitations.add("Only the route's first recorded request, kept apart, was recorded: send it again"
                         + " to build its warm tree.");
             }
+            if (compare && baseRoute != null && baseRoute.nodesTruncated()) {
+                limitations.add("The baseline tree for this route reached its node bound, so unmatched nodes are left"
+                        + " unbadged rather than marked new.");
+            }
             if (tree.foldedCalls() > 0) {
                 limitations.add(tree.foldedCalls() + " calls found no node left in the route's tree, and their time"
                         + " stays in their callers.");
@@ -447,6 +723,9 @@ public final class CodePathsService implements AutoCloseable {
                         + " of the warm requests ran in work an executor ran whose node found no room in the route's"
                         + " tree, so they show under no method.");
             }
+            int totalNodes = compare && baselineSnapshot != null
+                    ? Math.max(tree.nodeCount(), fullNodes.size())
+                    : tree.nodeCount();
             return new CodePathsRouteTreeReport(
                     true,
                     null,
@@ -467,14 +746,48 @@ public final class CodePathsService implements AutoCloseable {
                             .filter(java.util.Objects::nonNull)
                             .toList(),
                     new PageMetadata(
-                            tree.nodeCount(),
-                            order.size(),
+                            totalNodes,
+                            fullNodes.size(),
                             first,
                             max,
                             nodes.size(),
-                            first + nodes.size() < order.size()),
-                    limitations);
+                            first + nodes.size() < fullNodes.size()),
+                    limitations,
+                    baselineDto,
+                    routeDiff);
         }
+    }
+
+    private CodePathsRouteTreeReport notExercisedRouteTree(
+            String route,
+            int maxDepth,
+            int max,
+            CodePathsBaselineStore.RouteSnapshot baseRoute,
+            CodePathsBaselineDto baselineDto) {
+        CodePathsRouteDiffDto routeDiff = CodePathsDiff.routeDiff(baseRoute.summary(), null, false);
+        List<String> limitations = List.of(
+                LIMITATION_SCOPE,
+                "No warm request recorded for this route since the baseline: send requests to it to compare its call tree.");
+        return new CodePathsRouteTreeReport(
+                true,
+                null,
+                route,
+                true,
+                baseRoute.summary().assemblyOnly(),
+                0L,
+                null,
+                null,
+                0.0,
+                null,
+                baseRoute.shareOf(),
+                maxDepth,
+                List.of(),
+                List.of(),
+                List.of(),
+                new PageMetadata(0, 0, 0, max, 0, false),
+                limitations,
+                baselineDto,
+                routeDiff);
     }
 
     /** One request's tree while this run keeps it: a recent request, or a route's slowest or latest failed. */
@@ -603,7 +916,246 @@ public final class CodePathsService implements AutoCloseable {
                 report.excludedMethods().stream()
                         .map(CodePathsExcludedMethodDto::method)
                         .toList(),
-                limitations);
+                limitations,
+                report.baseline());
+    }
+
+    /** Compact acknowledgement for {@code pin_code_paths_baseline} ({@code bootui code baseline pin}). */
+    public CodePathsBaselineActionDto agentPinBaseline() {
+        CodePathsReport report = pinBaseline();
+        return new CodePathsBaselineActionDto(
+                "pinned", report.available(), report.unavailableReason(), report.baseline());
+    }
+
+    /** Compact acknowledgement for {@code clear_code_paths_baseline} ({@code bootui code baseline clear}). */
+    public CodePathsBaselineActionDto agentClearBaseline() {
+        CodePathsReport report = clearBaseline();
+        return new CodePathsBaselineActionDto(
+                "cleared", report.available(), report.unavailableReason(), report.baseline());
+    }
+
+    /**
+     * Differential Code Paths for agents ({@code compare_code_paths}, {@code bootui code compare}): compares current
+     * settled route trees (or the active post-pin window) against the retained baseline ({@code PINNED} or
+     * {@code PREVIOUS_RUN}), ranking changed routes first and, when one route matches, returning its method nodes
+     * ordered by largest own-time and call-count change.
+     */
+    public CodePathsAgentReport agentCompareReport(String query, Integer limit) {
+        String asked = query == null ? "" : query.trim();
+        int max = limit == null || limit <= 0 ? CodePathsAgentReport.DEFAULT_LIMIT : Math.min(limit, MAX_AGENT_LIMIT);
+        CodePathsReport report = report(read(), true);
+        if (!report.available()) {
+            return new CodePathsAgentReport(
+                    false, report.unavailableReason(), asked, 0, List.of(), 0, List.of(), List.of(), List.of(), null);
+        }
+        List<String> excluded = report.excludedMethods().stream()
+                .map(CodePathsExcludedMethodDto::method)
+                .toList();
+        if (report.baseline() == null) {
+            List<String> limitations = new ArrayList<>(report.limitations());
+            limitations.add("No Code Paths baseline is retained yet: call pin_code_paths_baseline after warming the"
+                    + " route, or reload the application after warm traffic to retain the previous run.");
+            return new CodePathsAgentReport(true, null, asked, 0, List.of(), 0, List.of(), excluded, limitations, null);
+        }
+
+        boolean awaitingPostPinTraffic = false;
+        CodePathsBaselineStore.Snapshot baselineSnapshot;
+        Run current = settledRun();
+        synchronized (lock) {
+            baselineSnapshot = baselineStore.get(applicationKey);
+            if (current != null
+                    && baselineSnapshot != null
+                    && CodePathsBaselineStore.PINNED.equals(baselineSnapshot.source())
+                    && baselineSnapshot.generation() == current.generation
+                    && postPinWarmRequestsLocked(current) == 0L) {
+                awaitingPostPinTraffic = true;
+            }
+        }
+
+        List<CodePathsRouteDto> orderedRoutes = new ArrayList<>(report.routes());
+        orderedRoutes.sort(DIFF_ROUTE_ORDER);
+
+        String needle = asked.toLowerCase(Locale.ROOT);
+        String statusFilter = normalizeRouteDiffStatus(needle);
+        List<CodePathsRouteDto> matching = new ArrayList<>();
+        List<String> firstRequestOnly = new ArrayList<>();
+        List<String> partial = new ArrayList<>();
+        CodePathsRouteDto exactRoute = orderedRoutes.stream()
+                .filter(route -> route.route().equalsIgnoreCase(asked))
+                .findFirst()
+                .orElse(null);
+        if (exactRoute != null) {
+            matching.add(exactRoute);
+        } else if (statusFilter != null) {
+            for (CodePathsRouteDto route : orderedRoutes) {
+                if (route.diff() != null && statusFilter.equals(route.diff().status())) {
+                    matching.add(route);
+                }
+            }
+        } else {
+            Run matchRun = needle.isEmpty() ? null : current;
+            for (CodePathsRouteDto route : orderedRoutes) {
+                if (needle.isEmpty()
+                        || matches(route, needle)
+                        || matchesBaselineRoute(baselineSnapshot, route, needle)) {
+                    matching.add(route);
+                    continue;
+                }
+                switch (executedMatch(matchRun, route.route(), needle)) {
+                    case MATCHED -> matching.add(route);
+                    case FIRST_REQUEST_ONLY -> {
+                        matching.add(route);
+                        firstRequestOnly.add(route.route());
+                    }
+                    case PARTIAL -> partial.add(route.route());
+                    case NONE -> {}
+                }
+            }
+        }
+
+        List<CodePathsRouteDto> listed = matching.subList(0, Math.min(max, matching.size()));
+        List<CodePathsNodeDto> hottest =
+                listed.size() == 1 ? diffHottestNodes(listed.get(0).route(), max) : List.of();
+        List<String> limitations = new ArrayList<>(report.limitations());
+        if (awaitingPostPinTraffic) {
+            limitations.add("The baseline was pinned in this run, and no post-pin warm request has settled yet: replay"
+                    + " the route and wait about two seconds before comparing; until then, routes show pre-pin"
+                    + " cumulative timings.");
+        }
+        if (!hottest.isEmpty()) {
+            limitations.add(LIMITATION_PERCENTILES);
+        }
+        if (!firstRequestOnly.isEmpty()) {
+            limitations.add(String.join(", ", firstRequestOnly) + (firstRequestOnly.size() == 1 ? " matched" : " match")
+                    + " because its first recorded request, kept apart from its warm tree, executed a method"
+                    + " matching \"" + asked + "\": it has no top methods or method times yet; send it again to build"
+                    + " its warm tree.");
+        }
+        if (!partial.isEmpty()) {
+            limitations.add(String.join(", ", partial) + (partial.size() == 1 ? " has" : " have")
+                    + " more executed methods than a route or this run keeps, so a method its requests executed may"
+                    + " be missing from the match.");
+        }
+        if (matching.isEmpty() && !orderedRoutes.isEmpty()) {
+            limitations.add(
+                    "No route matched \"" + asked + "\": call compare_code_paths without a query to list them.");
+        }
+        return new CodePathsAgentReport(
+                true,
+                null,
+                asked,
+                matching.size(),
+                List.copyOf(listed),
+                matching.size() - listed.size(),
+                hottest,
+                excluded,
+                limitations,
+                report.baseline());
+    }
+
+    private static final Comparator<CodePathsRouteDto> DIFF_ROUTE_ORDER = Comparator.comparingInt(
+                    (CodePathsRouteDto route) -> routeDiffRank(route.diff()))
+            .thenComparing(Comparator.comparingDouble((CodePathsRouteDto route) -> routeDiffMagnitude(route))
+                    .reversed())
+            .thenComparing(
+                    Comparator.comparingDouble(CodePathsRouteDto::p50Millis).reversed())
+            .thenComparing(CodePathsRouteDto::route);
+
+    private static int routeDiffRank(CodePathsRouteDiffDto diff) {
+        if (diff == null || diff.status() == null) {
+            return 4;
+        }
+        return switch (diff.status()) {
+            case CodePathsDiff.SLOWER -> 0;
+            case CodePathsDiff.FASTER -> 1;
+            case CodePathsDiff.NEW -> 2;
+            case CodePathsDiff.NOT_EXERCISED -> 3;
+            default -> 4;
+        };
+    }
+
+    private static double routeDiffMagnitude(CodePathsRouteDto route) {
+        CodePathsRouteDiffDto diff = route.diff();
+        if (diff == null) {
+            return 0.0;
+        }
+        if (diff.deltaP50Millis() != null) {
+            return Math.abs(diff.deltaP50Millis());
+        }
+        if (diff.baselineP50Millis() != null) {
+            return diff.baselineP50Millis();
+        }
+        return route.p50Millis();
+    }
+
+    private static String normalizeRouteDiffStatus(String needle) {
+        return switch (needle) {
+            case "slower" -> CodePathsDiff.SLOWER;
+            case "faster" -> CodePathsDiff.FASTER;
+            case "new" -> CodePathsDiff.NEW;
+            case "not-exercised", "not_exercised" -> CodePathsDiff.NOT_EXERCISED;
+            case "unchanged" -> CodePathsDiff.UNCHANGED;
+            default -> null;
+        };
+    }
+
+    private static boolean matchesBaselineRoute(
+            CodePathsBaselineStore.Snapshot baseline, CodePathsRouteDto route, String needle) {
+        if (baseline == null) {
+            return false;
+        }
+        CodePathsBaselineStore.RouteSnapshot baseRoute = baseline.routes().get(route.route());
+        if (baseRoute == null) {
+            return false;
+        }
+        if (matches(baseRoute.summary(), needle)) {
+            return true;
+        }
+        for (CodePathsNodeDto node : baseRoute.nodes()) {
+            if (node.method() != null && node.method().toLowerCase(Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<CodePathsNodeDto> diffHottestNodes(String route, int max) {
+        CodePathsRouteTreeReport tree = routeTree(route, MAX_DEPTH, 0, MAX_LIMIT, true);
+        if (!tree.available() || !tree.found() || tree.nodes().isEmpty()) {
+            return List.of();
+        }
+        List<CodePathsNodeDto> methods = new ArrayList<>();
+        for (CodePathsNodeDto node : tree.nodes()) {
+            if ("METHOD".equals(node.kind())) {
+                methods.add(node);
+            }
+        }
+        methods.sort(Comparator.comparingInt((CodePathsNodeDto n) -> nodeDiffRank(n.diff()))
+                .thenComparing(Comparator.comparingDouble((CodePathsNodeDto n) ->
+                                absOrZero(n.diff() == null ? null : n.diff().deltaOwnMillis()))
+                        .reversed())
+                .thenComparing(Comparator.comparingDouble((CodePathsNodeDto n) ->
+                                absOrZero(n.diff() == null ? null : n.diff().deltaTotalMillis()))
+                        .reversed())
+                .thenComparing(
+                        Comparator.comparingDouble(CodePathsNodeDto::ownMillis).reversed())
+                .thenComparingInt(CodePathsNodeDto::id));
+        return methods.size() <= max ? List.copyOf(methods) : List.copyOf(methods.subList(0, max));
+    }
+
+    private static int nodeDiffRank(CodePathsNodeDiffDto diff) {
+        if (diff == null || diff.status() == null) {
+            return 3;
+        }
+        return switch (diff.status()) {
+            case CodePathsDiff.SLOWER, CodePathsDiff.FASTER -> 0;
+            case CodePathsDiff.NEW, CodePathsDiff.REMOVED -> 1;
+            default -> diff.deltaCallsPerRequest() != null && Math.abs(diff.deltaCallsPerRequest()) >= 0.05 ? 1 : 2;
+        };
+    }
+
+    private static double absOrZero(Double value) {
+        return value == null ? 0.0 : Math.abs(value);
     }
 
     /** How a query matched a route through the methods its requests executed. */
@@ -1309,11 +1861,18 @@ public final class CodePathsService implements AutoCloseable {
 
     /** Publishes what {@code current} holds, for the evidence store's usage, which never waits on the lock. */
     private void publish(Run current) {
-        usageBytes = current.store.estimatedBytes() + current.routes.estimatedBytes();
-        usageMaxBytes = current.store.maxEstimatedBytes() + current.routes.maxEstimatedBytes();
+        long postPinBytes = current.postPinRoutes == null ? 0L : current.postPinRoutes.estimatedBytes();
+        long postPinNodes = current.postPinRoutes == null ? 0L : current.postPinRoutes.nodes();
+        CodePathsBaselineStore.Snapshot retained = baselineStore.get(applicationKey);
+        long snapshotBytes = retained == null ? 0L : retained.estimatedBytes();
+        long snapshotNodes = retained == null ? 0L : retained.totalNodes();
+        long maxRouteTreeBytes = current.routes.maxEstimatedBytes();
+        usageBytes = current.store.estimatedBytes()
+                + Math.min(maxRouteTreeBytes, current.routes.estimatedBytes() + postPinBytes + snapshotBytes);
+        usageMaxBytes = current.store.maxEstimatedBytes() + maxRouteTreeBytes;
         usageTrees = current.store.trees();
         usageRoutes = current.routes.routeCount();
-        usageRouteNodes = current.routes.nodes();
+        usageRouteNodes = current.routes.nodes() + postPinNodes + snapshotNodes;
         // About 100 bytes a method key: they name code, not requests, so they are kept through a clear.
         usageIndexBytes = (long) current.keys.size() * 100;
     }
@@ -1367,6 +1926,13 @@ public final class CodePathsService implements AutoCloseable {
                 int trees = current.store.clear(nanoTime.getAsLong());
                 int routes = current.routes.routeCount();
                 current.routes = current.routes.cleared();
+                current.postPinRoutes = null;
+                current.pinnedAtNanos = 0L;
+                current.hasPinnedAt = false;
+                CodePathsBaselineStore.Snapshot retained = baselineStore.get(applicationKey);
+                if (retained != null && retained.generation() == current.generation) {
+                    baselineStore.clear(applicationKey);
+                }
                 current.clears++;
                 // Drops before the clear no longer bear on what the route trees hold.
                 current.droppedAtStart = current.agentDropped();
@@ -1389,7 +1955,11 @@ public final class CodePathsService implements AutoCloseable {
         final RequestTreeStore store;
         final AdaptiveExclusion exclusion = new AdaptiveExclusion();
         RouteTrees routes = newRouteTrees();
+        RouteTrees postPinRoutes;
+        long pinnedAtNanos;
+        boolean hasPinnedAt;
         final Map<Integer, String> keys = new HashMap<>();
+        boolean ended;
         long droppedAtStart;
         long clears;
         long fragments;
@@ -1422,11 +1992,21 @@ public final class CodePathsService implements AutoCloseable {
                     // Shrunk in proportion by a configured agent evidence bound (M5-11).
                     evidence.scaled(RequestTreeStore.MAX_OPEN, 16),
                     evidence.scaled(RequestTreeStore.MAX_KEPT_NODES, RequestTreeBuilder.MAX_NODES));
-            this.store.onSettled((tree, outcome) ->
-                    routes.add(tree, outcome.route(), tree.requestId() != null && isAssemblyOnly(tree.requestId())));
+            this.store.onSettled((tree, outcome) -> {
+                boolean assembly = tree.requestId() != null && isAssemblyOnly(tree.requestId());
+                routes.add(tree, outcome.route(), assembly);
+                if (postPinRoutes != null && hasPinnedAt && tree.startNanos() - pinnedAtNanos >= 0L) {
+                    postPinRoutes.add(tree, outcome.route(), assembly);
+                }
+            });
             // A fragment arriving after its tree was merged amends its route's executed methods (M5-7a).
             // Reads the field each time: a clear replaces the route trees.
-            this.store.onAmended((route, before, added, incomplete) -> routes.amend(route, before, added, incomplete));
+            this.store.onAmended((route, before, added, incomplete) -> {
+                routes.amend(route, before, added, incomplete);
+                if (postPinRoutes != null) {
+                    postPinRoutes.amend(route, before, added, incomplete);
+                }
+            });
             this.droppedAtStart = agentDropped();
         }
 

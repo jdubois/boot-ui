@@ -9,6 +9,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
+  CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
+  ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
+  [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
 - **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Budget**,
   **GC & target**, **Bare metal**, **Kubernetes**, **Compare**, and **Launch** tabs and serves
   `GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory/GC

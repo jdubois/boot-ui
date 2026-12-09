@@ -223,6 +223,120 @@ class NativeAcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "Unknown native acceptance fixture"):
             HARNESS.compile_fixture(commands, self.workspace / "m2", "linux-arm64", "included", 60, "unknown")
 
+    def test_macos_hibernate_native_watchdog_gets_one_clean_retry(self):
+        journal = HARNESS.Journal(self.workspace, "macos-arm64", self.workspace / "m2")
+        commands = HARNESS.Commands(journal, {})
+        calls = []
+
+        def run(name, command, timeout):
+            build = Path(next(argument.split("=", 1)[1] for argument in command
+                              if argument.startswith("-Dnative.acceptance.build-directory=")))
+            build.mkdir()
+            logs = self.workspace / "commands"
+            logs.mkdir(exist_ok=True)
+            (logs / (name + ".out")).write_text(
+                "native-image build watchdog fired" if len(calls) == 0 else "", encoding="utf-8")
+            (logs / (name + ".err")).write_text("", encoding="utf-8")
+            calls.append((name, build))
+            if len(calls) == 1:
+                raise HARNESS.AcceptanceFailure("native-image watchdog failure")
+            shutil.move(self.write_binary("macos-native-runner", "macos-arm64"), build / "app-runner")
+
+        with patch.object(commands, "run", side_effect=run):
+            binary = HARNESS.compile_fixture(commands, self.workspace / "m2", "macos-arm64", "included", 60,
+                                              "hibernate")
+        self.assertEqual(["build-included", "build-included-watchdog-retry-1"], [name for name, _ in calls])
+        self.assertNotEqual(calls[0][1], calls[1][1])
+        self.assertEqual(calls[1][1] / "app-runner", binary)
+        self.assertEqual([{"target": "macos-arm64", "fixture": "hibernate", "variant": "included",
+                           "failedAttempt": "build-included", "retryAttempt": "build-included-watchdog-retry-1"}],
+                         journal.data["nativeImageWatchdogRetries"])
+
+    def test_native_watchdog_and_non_watchdog_failures_are_not_retried_elsewhere(self):
+        for index, (target, fixture, variant, diagnostic, expected_attempts) in enumerate((
+            ("linux-arm64", "hibernate", "included", "native-image build watchdog fired", 1),
+            ("macos-arm64", "jdbc", "included", "native-image build watchdog fired", 1),
+            ("macos-arm64", "hibernate", "included", "dependency resolution failed", 1),
+            ("macos-arm64", "hibernate", "included", "native-image build watchdog fired", 2),
+        )):
+            with self.subTest(target=target, fixture=fixture, diagnostic=diagnostic):
+                work = self.workspace / f"no-retry-{index}"
+                work.mkdir()
+                journal = HARNESS.Journal(work, "macos-arm64", work / "m2")
+                commands = HARNESS.Commands(journal, {})
+                calls = []
+
+                def fail(name, command, timeout):
+                    logs = journal.output / "commands"
+                    logs.mkdir(exist_ok=True)
+                    (logs / (name + ".out")).write_text(diagnostic, encoding="utf-8")
+                    (logs / (name + ".err")).write_text("", encoding="utf-8")
+                    calls.append(name)
+                    raise HARNESS.AcceptanceFailure("native build failed")
+
+                with patch.object(commands, "run", side_effect=fail):
+                    with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "native build failed"):
+                        HARNESS.compile_fixture(commands, self.workspace / "m2", target, variant, 60, fixture)
+                self.assertEqual(expected_attempts, len(calls))
+
+    def test_case_server_retries_a_logged_port_collision_and_nothing_else(self):
+        journal = HARNESS.Journal(self.workspace, "macos-arm64", self.workspace / "m2")
+        commands = HARNESS.Commands(journal, {})
+        calls = []
+
+        @contextlib.contextmanager
+        def process(name, command, cwd, environment):
+            logs = self.workspace / "commands"
+            logs.mkdir(exist_ok=True)
+            stdout = logs / (name + ".out")
+            stderr = logs / (name + ".err")
+            first = not calls
+            stdout.write_text(
+                f"Port {command[-1]} seems to be in use by another process" if first else "",
+                encoding="utf-8")
+            stderr.write_text("", encoding="utf-8")
+            calls.append(name)
+            yield Mock(), {"stdout": str(stdout), "stderr": str(stderr)}
+
+        def ready(port, process):
+            HARNESS.require(not HARNESS.Commands.exited(process), "host exited before healthy")
+            return True
+
+        with patch.object(HARNESS, "reserve_local_port", side_effect=[49308, 49309]), \
+                patch.object(commands, "process", side_effect=process), \
+                patch.object(HARNESS.Commands, "exited", side_effect=[True, True, False]), \
+                patch.object(HARNESS, "wait_until", side_effect=lambda _description, predicate, timeout: predicate()):
+            with HARNESS.started_case_server(commands, "native-case", lambda port, _attempt: ["native", str(port)],
+                                             self.workspace, {}, ready) as (port, _process):
+                self.assertEqual(49309, port)
+        self.assertEqual(["native-case", "native-case-port-retry-1"], calls)
+
+        calls.clear()
+        failed_work = self.workspace / "non-port-failure"
+        failed_work.mkdir()
+        journal = HARNESS.Journal(failed_work, "macos-arm64", failed_work / "m2")
+        commands = HARNESS.Commands(journal, {})
+
+        @contextlib.contextmanager
+        def non_port_process(name, _command, _cwd, _environment):
+            logs = journal.output / "commands"
+            logs.mkdir(exist_ok=True)
+            stdout, stderr = logs / (name + ".out"), logs / (name + ".err")
+            stdout.write_text("Application startup failed", encoding="utf-8")
+            stderr.write_text("", encoding="utf-8")
+            calls.append(name)
+            yield Mock(), {"stdout": str(stdout), "stderr": str(stderr)}
+
+        with patch.object(HARNESS, "reserve_local_port", return_value=49310), \
+                patch.object(commands, "process", side_effect=non_port_process), \
+                patch.object(HARNESS.Commands, "exited", return_value=True), \
+                patch.object(HARNESS, "wait_until", side_effect=lambda _description, predicate, timeout: predicate()):
+            with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "host exited before healthy"):
+                with HARNESS.started_case_server(commands, "failed-case", lambda port, _attempt: ["native", str(port)],
+                                                 journal.output, {}, ready):
+                    self.fail("A failed startup must not yield the server")
+        self.assertEqual(["failed-case"], calls)
+
     def test_host_startup_name_is_not_a_console_banner_but_actual_banner_and_token_are_rejected(self):
         commands = Mock(journal=HARNESS.Journal(self.workspace, "macos-arm64", self.workspace / "m2"))
         folder = self.workspace / "commands"
@@ -232,13 +346,21 @@ class NativeAcceptanceTests(unittest.TestCase):
         (folder / (case.name + ".err")).write_text("", encoding="utf-8")
         leases = self.workspace / "leases"
         leases.mkdir()
+        retry_output = folder / (case.name + "-port-retry-1.out")
+        retry_error = folder / (case.name + "-port-retry-1.err")
         output.write_text("bootui-native-acceptance 2.5.0 on JVM started. Listening on: http://127.0.0.1:8080\n",
                           encoding="utf-8")
+        retry_output.write_text("bootui-native-acceptance: address already in use\n", encoding="utf-8")
+        retry_error.write_text("", encoding="utf-8")
+        commands.journal.data["commands"].extend([
+            {"name": case.name, "stdout": str(output), "stderr": str(folder / (case.name + ".err"))},
+            {"name": case.name + "-port-retry-1", "stdout": str(retry_output), "stderr": str(retry_error)},
+        ])
         HARNESS.assert_no_startup_console(commands, case, leases)
         for text in ("BootUI 2.5.0 is available at http://localhost:8080/console",
                      "[BootUI] bearer token: hidden", HARNESS.TOKEN):
             with self.subTest(text=text):
-                output.write_text(text, encoding="utf-8")
+                retry_output.write_text(text, encoding="utf-8")
                 with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "startup banner/token"):
                     HARNESS.assert_no_startup_console(commands, case, leases)
 
@@ -374,23 +496,28 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_held_osv_request_observes_actual_peer_cancellation_without_timing_out(self):
         with HARNESS.LoopbackOsvFixture(self.workspace) as fixture:
             fixture.hold_batch = True
+            state_path = self.workspace / "state.json"
+
+            def batch_state():
+                batches = json.loads(state_path.read_text())["batches"]
+                return batches[0] if batches else {}
+
             publications = []
             observe = fixture.observe
 
             def record_publication(*args, **kwargs):
                 observe(*args, **kwargs)
-                publications.append(json.loads((self.workspace / "state.json").read_text()))
+                publications.append(json.loads(state_path.read_text()))
 
             with patch.object(fixture, "observe", side_effect=record_publication):
                 connection = HARNESS.http.client.HTTPConnection("127.0.0.1", fixture.server.server_port, timeout=5)
                 connection.request("POST", "/v1/querybatch", json.dumps({"queries": []}))
-                HARNESS.wait_until("owned OSV hold", lambda: fixture.requests and fixture.requests[0].get("held"), 5)
+                HARNESS.wait_until("owned OSV hold", lambda: batch_state().get("held"), 5)
                 connection.sock.shutdown(HARNESS.socket.SHUT_RDWR)
                 connection.close()
                 HARNESS.wait_until("actual OSV peer cancellation",
-                                   lambda: json.loads((self.workspace / "state.json").read_text())["batches"][0]
-                                           ["disconnected"], 2)
-                observed = json.loads((self.workspace / "state.json").read_text())["batches"][0]
+                                   lambda: batch_state().get("disconnected"), 2)
+                observed = batch_state()
             self.assertTrue(publications)
             self.assertTrue(all(batch["held"] for state in publications for batch in state["batches"]))
             self.assertTrue(observed["disconnected"])

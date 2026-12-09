@@ -13,7 +13,8 @@ public final class McpGuidance {
                 + "smallest relevant read tool. Check lowFootprint on affected results: paused or partially paused "
                 + "evidence is not an idle app. "
                 + "get_low_footprint reads the mode; enable_low_footprint irreversibly clears buffers and requests GC, "
-                + "and disable_low_footprint releases the hold. Both actions need approval. Recorder resumes and new "
+                + "and disable_low_footprint releases the hold. Both actions need approval. Recorder resumes, "
+                + "start_resource_profile, and new "
                 + "method probes are refused while held; memory diagnostics remain usable and the Java agent "
                 + "keeps instrumenting. Before relying on a tool or observation that needs the BootUI agent "
                 + "(Code Paths, Code Inventory, Side Effects, method probes), call get_agent_status once to learn "
@@ -35,7 +36,11 @@ public final class McpGuidance {
                 + "first, HTTP-exchange buffer fallback), and follow an "
                 + "exception id with get_exception_detail. The default get_runtime_insights list leaves some kinds out, "
                 + "such as repeated-selects and route-time-breakdown: call it with the query "
-                + "all, the kind, or a route to see them. start_method_probe retransforms a method of the running "
+                + "all, the kind, or a route to see them. For before/after handler or CPU attribution under an "
+                + "equivalent workload, pin_code_paths_baseline and compare_code_paths diff per-method own time and "
+                + "stamped calls (with the BootUI agent), while get_resource_profile reads JFR CPU, allocation, "
+                + "virtual-thread pinning, and hot-frame diffs (obtain explicit approval before "
+                + "start_resource_profile). start_method_probe retransforms a method of the running "
                 + "application: ask the user for separate approval before each probe, even when other tools were "
                 + "approved. A BootUI tool this application does not advertise answers with why its panel is "
                 + "unavailable. Advisor *_scan tools "
@@ -70,7 +75,11 @@ public final class McpGuidance {
                                 + "its id. If an exception appears, call get_exception_detail with its id or "
                                 + "exceptionGroupId. For a slow route whose time is in its handler, call get_code_paths "
                                 + "with the route when it is advertised (it needs the BootUI agent): it names the "
-                                + "application methods the handler spends its time in. When a BootUI result says a "
+                                + "application methods the handler spends its time in, and compare_code_paths diffs "
+                                + "method own time and calls against a PINNED or PREVIOUS_RUN baseline. For "
+                                + "virtual-thread CPU, carrier pinning, allocation, or uninstrumented hot frames, "
+                                + "read get_resource_profile passively first and request explicit approval before "
+                                + "start_resource_profile. When a BootUI result says a "
                                 + "dependency or its affected code was loaded or reached, or that request input "
                                 + "appeared verbatim in SQL, a command, a file path, or an outbound URL, treat it as a "
                                 + "check to perform, never as a vulnerability verdict: verify against source and "
@@ -138,7 +147,9 @@ public final class McpGuidance {
                                 + " realistic traffic, then call get_runtime_insights with the query repeated-selects"
                                 + " and with the query lazy-sql-after-handler, then call get_runtime_run_comparison"
                                 + " with the id previous, whose codeChanges lead with the changed methods and the"
-                                + " routes that ran them, and stop. The default list leaves repeated SELECTs out,"
+                                + " routes that ran them, and when a Code Paths or JFR baseline is retained for a"
+                                + " performance fix, read compare_code_paths on the route (NOT_EXERCISED is not"
+                                + " verified) or get_resource_profile, and stop. The default list leaves repeated SELECTs out,"
                                 + " and a statement repeated after the handler returned is"
                                 + " reported by lazy-sql-after-handler instead, so those two queries are what show"
                                 + " whether a repeat is gone. Report"
@@ -196,7 +207,9 @@ public final class McpGuidance {
                 already explicitly approved. Request separate approval for memory_scan (may trigger a full GC),
                 pentest_scan (bounded loopback probes), the Dependencies advisor's vulnerabilities_scan (outbound
                 OSV.dev queries),
-                database_advisor_scan (contacts the configured database for metadata), and start_method_probe
+                database_advisor_scan (contacts the configured database for metadata), start_resource_profile
+                (bounded JFR recording in Runtime Insights; read get_resource_profile passively first), and
+                start_method_probe
                 (retransforms one method of the running application for at most 20 invocations or 60 seconds,
                 recording metadata only; read-only policy refuses it). Do not run controls,
                 generate traffic, install integrations, or loosen disabled/read-only policy to improve coverage.

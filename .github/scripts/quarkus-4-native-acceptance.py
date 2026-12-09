@@ -50,6 +50,9 @@ MCP_VERSION = "2026-07-28"
 LEGACY_MCP_VERSION = "2025-06-18"
 READ_LIMIT = 4 * 1024 * 1024
 HTTP_TIMEOUT = 15
+CASE_PORT_ALLOCATION_ATTEMPTS = 3
+MACOS_HIBERNATE_WATCHDOG_RETRIES = 1
+NATIVE_IMAGE_WATCHDOG_FAILURE = "native-image build watchdog fired"
 
 
 class AcceptanceFailure(RuntimeError):
@@ -452,21 +455,38 @@ def maven_command(repository: Path, *arguments: str) -> list[str]:
 def compile_fixture(commands: Commands, repository: Path, target: str, variant: str, timeout: int,
                     fixture: str = "jdbc") -> Path:
     require(fixture in ("jdbc", "hibernate"), "Unknown native acceptance fixture")
-    build = commands.journal.output / ("build-" + variant)
-    require(not build.exists(), f"Refusing stale/reused build directory: {build}")
     native = variant != "jvm"
-    args = ["-f", str(FIXTURE / "pom.xml"), f"-Dnative.acceptance.build-directory={build}",
-            f"-Dbootui.native-console.enabled={'false' if variant == 'excluded' else 'true'}",
-            "-Dbootui.enabled=ON", "-Dquarkus.profile=local",
-            f"-Dquarkus.native.enabled={str(native).lower()}",
-            "-Dquarkus.native.container-build=false", "-Dquarkus.native.sources-only=false",
-            f"-Dquarkus.package.jar.enabled={str(not native).lower()}", "package"]
-    if native:
-        args[-1:-1] = ["-Dquarkus.native.native-image-xmx=6g",
-                       "-Dquarkus.native.additional-build-args=--parallelism=2"]
-    if fixture == "hibernate":
-        args[-1:-1] = ["-Pnative-orm"]
-    commands.run("build-" + variant, maven_command(repository, *args), timeout=timeout)
+    retry_watchdog = target == "macos-arm64" and fixture == "hibernate" and variant == "included"
+    attempts = 1 + (MACOS_HIBERNATE_WATCHDOG_RETRIES if retry_watchdog else 0)
+    for attempt in range(attempts):
+        suffix = "" if attempt == 0 else f"-watchdog-retry-{attempt}"
+        build_name = "build-" + variant + suffix
+        build = commands.journal.output / build_name
+        require(not build.exists(), f"Refusing stale/reused build directory: {build}")
+        args = ["-f", str(FIXTURE / "pom.xml"), f"-Dnative.acceptance.build-directory={build}",
+                f"-Dbootui.native-console.enabled={'false' if variant == 'excluded' else 'true'}",
+                "-Dbootui.enabled=ON", "-Dquarkus.profile=local",
+                f"-Dquarkus.native.enabled={str(native).lower()}",
+                "-Dquarkus.native.container-build=false", "-Dquarkus.native.sources-only=false",
+                f"-Dquarkus.package.jar.enabled={str(not native).lower()}", "package"]
+        if native:
+            args[-1:-1] = ["-Dquarkus.native.native-image-xmx=6g",
+                           "-Dquarkus.native.additional-build-args=--parallelism=2"]
+        if fixture == "hibernate":
+            args[-1:-1] = ["-Pnative-orm"]
+        try:
+            commands.run(build_name, maven_command(repository, *args), timeout=timeout)
+        except AcceptanceFailure:
+            if attempt + 1 == attempts or not native_image_watchdog_failed(commands, build_name):
+                raise
+            retry_name = f"build-{variant}-watchdog-retry-{attempt + 1}"
+            commands.journal.data.setdefault("nativeImageWatchdogRetries", []).append({
+                "target": target, "fixture": fixture, "variant": variant,
+                "failedAttempt": build_name, "retryAttempt": retry_name,
+            })
+            commands.journal.write()
+            continue
+        break
     if native:
         binaries = list(build.glob("*-runner"))
         require(len(binaries) == 1, f"{variant}: native compilation did not produce exactly one binary")
@@ -479,6 +499,15 @@ def compile_fixture(commands: Commands, repository: Path, target: str, variant: 
     commands.journal.data["builds"][variant] = identity
     commands.journal.write()
     return path
+
+
+def native_image_watchdog_failed(commands: Commands, name: str) -> bool:
+    folder = commands.journal.output / "commands"
+    output = "\n".join(
+        (folder / f"{name}.{extension}").read_text(encoding="utf-8", errors="replace")
+        for extension in ("out", "err") if (folder / f"{name}.{extension}").is_file()
+    )
+    return NATIVE_IMAGE_WATCHDOG_FAILURE in output.lower()
 
 
 def published_cli_pin() -> tuple[str, str]:
@@ -739,6 +768,50 @@ def wait_until(description: str, predicate, timeout: int = 20):
     raise AcceptanceFailure(f"Timed out waiting for {description}")
 
 
+def reserve_local_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reserve:
+        reserve.bind(("0.0.0.0", 0))
+        return reserve.getsockname()[1]
+
+
+def case_port_conflict(command_entry: dict[str, Any], port: int) -> bool:
+    output = "\n".join(
+        Path(command_entry[key]).read_text(encoding="utf-8", errors="replace")
+        for key in ("stdout", "stderr") if Path(command_entry[key]).is_file()
+    )
+    return (f"Port {port} seems to be in use by another process" in output
+            or "Address already in use" in output)
+
+
+@contextlib.contextmanager
+def started_case_server(commands: Commands, name: str, command_for_port, cwd: Path,
+                        environment: dict[str, str], ready):
+    for attempt in range(CASE_PORT_ALLOCATION_ATTEMPTS):
+        port = reserve_local_port()
+        command_name = name if attempt == 0 else f"{name}-port-retry-{attempt}"
+        command_entry = None
+        process_exited_during_startup = False
+        try:
+            with commands.process(command_name, command_for_port(port, attempt), cwd, environment) as (
+                process, command_entry
+            ):
+                try:
+                    wait_until(f"{name} healthy host", lambda: ready(port, process), timeout=60)
+                except AcceptanceFailure:
+                    process_exited_during_startup = Commands.exited(process)
+                    raise
+                yield port, process
+                return
+        except AcceptanceFailure as failure:
+            if (not process_exited_during_startup or command_entry is None
+                    or not case_port_conflict(command_entry, port)):
+                raise
+            if attempt + 1 == CASE_PORT_ALLOCATION_ATTEMPTS:
+                raise AcceptanceFailure(
+                    f"{name}: port allocation collided on all {CASE_PORT_ALLOCATION_ATTEMPTS} attempts"
+                ) from failure
+
+
 def assert_dormant(snapshot: dict) -> None:
     require(snapshot.get("protocol") == PROTOCOL, "No truthful dormancy probe")
     require(snapshot["ownedThreads"] == [], "A denied console started BootUI-owned threads")
@@ -951,9 +1024,16 @@ def validate_shape(value: Any, fields: tuple[str, ...], label: str) -> None:
 
 
 def assert_no_startup_console(commands: Commands, case: Case, leases: Path) -> None:
-    folder = commands.journal.output / "commands"
-    text = (folder / (case.name + ".out")).read_text(encoding="utf-8")
-    text += (folder / (case.name + ".err")).read_text(encoding="utf-8")
+    startup_commands = [
+        command for command in commands.journal.data["commands"]
+        if isinstance(command.get("name"), str)
+        and re.fullmatch(re.escape(case.name) + r"(?:-port-retry-\d+)?", command["name"])
+    ]
+    require(bool(startup_commands), f"{case.name}: no host startup command was recorded")
+    text = "".join(
+        Path(command[stream]).read_text(encoding="utf-8")
+        for command in startup_commands for stream in ("stdout", "stderr")
+    )
     require(TOKEN not in text and not re.search(
         r"\bBootUI[ \t]+(?:v?\d|[^\r\n]*(?:available at|https?://|bearer token))"
         r"|\[BootUI\][^\r\n]*(?:available at|https?://|bearer token)", text, re.IGNORECASE),
@@ -1454,12 +1534,9 @@ def run_case(commands: Commands, case: Case, binary: Path, java: Path, cli: Path
     folder.mkdir(parents=True)
     leases = folder / "leases"
     leases.mkdir()
-    with socket.socket() as reserve:
-        reserve.bind(("127.0.0.1", 0))
-        port = reserve.getsockname()[1]
     osv = LoopbackOsvFixture(folder)
     properties = {
-        "quarkus.http.port": str(port), "quarkus.http.host": "0.0.0.0" if case.all_interfaces else "127.0.0.1",
+        "quarkus.http.host": "0.0.0.0" if case.all_interfaces else "127.0.0.1",
         "bootui.path": case.ui, "bootui.api-path": case.api, "bootui.cli.instances-dir": str(leases),
         "user.home": str(folder / "home"), "java.io.tmpdir": str(folder / "scratch"),
         "native.acceptance.shutdown-file": str(folder / "shutdown-probe.json"),
@@ -1477,8 +1554,6 @@ def run_case(commands: Commands, case: Case, binary: Path, java: Path, cli: Path
         config.parent.mkdir()
         config.write_text("config_ordinal=350\n" + "".join(f"{key}={value}\n" for key, value in case.file_properties),
                           encoding="utf-8")
-    flags = [f"-D{key}={value}" for key, value in properties.items()]
-    command = ([str(java), *flags, "-jar", str(binary)] if variant == "jvm" else [str(binary), *flags])
     environment = safe_environment(folder / "home", Path(commands.environment["JAVA_HOME"]))
     environment.update(dict(case.environment))
     entry = {"name": case.name, "variant": variant, "expected": "active" if case.active else "denied",
@@ -1487,17 +1562,26 @@ def run_case(commands: Commands, case: Case, binary: Path, java: Path, cli: Path
              "binarySha256": sha256(binary), "artifacts": str(folder)}
     commands.journal.data["cases"].append(entry)
     commands.journal.write()
-    client = Client(port, folder)
-    try:
-        with osv, commands.process(case.name, command, folder, environment) as (process, _):
-            def ready():
-                require(not Commands.exited(process), f"{case.name}: host exited before becoming healthy")
-                try:
-                    return client.json(HOST_PATH + "/health")["status"] == "UP"
-                except (ConnectionRefusedError, ConnectionResetError, socket.timeout, http.client.RemoteDisconnected):
-                    return False
 
-            wait_until(case.name + " healthy host", ready, timeout=60)
+    def command_for_port(port: int, attempt: int) -> list[str]:
+        properties["quarkus.http.port"] = str(port)
+        entry["properties"] = dict(properties)
+        entry["portAllocationRetries"] = attempt
+        flags = [f"-D{key}={value}" for key, value in properties.items()]
+        return [str(java), *flags, "-jar", str(binary)] if variant == "jvm" else [str(binary), *flags]
+
+    def ready(port: int, process: subprocess.Popen) -> bool:
+        require(not Commands.exited(process), f"{case.name}: host exited before becoming healthy")
+        try:
+            return Client(port, folder).json(HOST_PATH + "/health")["status"] == "UP"
+        except (ConnectionRefusedError, ConnectionResetError, socket.timeout, http.client.RemoteDisconnected):
+            return False
+
+    try:
+        with osv, started_case_server(commands, case.name, command_for_port, folder, environment, ready) as (
+            port, process
+        ):
+            client = Client(port, folder)
             initial = client.probe()
             (folder / "startup-probe.json").write_text(json.dumps(initial, indent=2) + "\n", encoding="utf-8")
             if case.active:

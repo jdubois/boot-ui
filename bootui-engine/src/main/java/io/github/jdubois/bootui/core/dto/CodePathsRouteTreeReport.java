@@ -26,6 +26,8 @@ import java.util.List;
  * @param exemplarRequestIds request ids whose trees are kept: the slowest, then the latest failed
  * @param page paging metadata
  * @param limitations what the tree cannot see
+ * @param baseline the active baseline snapshot metadata, or {@code null} when none is retained
+ * @param routeDiff Baseline vs. Current summary for this route when comparing, or {@code null}
  */
 public record CodePathsRouteTreeReport(
         boolean available,
@@ -44,13 +46,55 @@ public record CodePathsRouteTreeReport(
         List<CodePathsMethodDto> methods,
         List<String> exemplarRequestIds,
         PageMetadata page,
-        List<String> limitations) {
+        List<String> limitations,
+        CodePathsBaselineDto baseline,
+        CodePathsRouteDiffDto routeDiff) {
 
     public CodePathsRouteTreeReport {
         nodes = DtoCollections.immutableCopy(nodes);
         methods = DtoCollections.immutableCopy(methods);
         exemplarRequestIds = DtoCollections.immutableCopy(exemplarRequestIds);
         limitations = DtoCollections.immutableCopy(limitations);
+    }
+
+    public CodePathsRouteTreeReport(
+            boolean available,
+            String unavailableReason,
+            String route,
+            boolean found,
+            boolean assemblyOnly,
+            long warmRequests,
+            Double firstRequestMillis,
+            String firstRequestId,
+            double ownMillis,
+            Double handlerMillis,
+            String shareOf,
+            int depth,
+            List<CodePathsNodeDto> nodes,
+            List<CodePathsMethodDto> methods,
+            List<String> exemplarRequestIds,
+            PageMetadata page,
+            List<String> limitations) {
+        this(
+                available,
+                unavailableReason,
+                route,
+                found,
+                assemblyOnly,
+                warmRequests,
+                firstRequestMillis,
+                firstRequestId,
+                ownMillis,
+                handlerMillis,
+                shareOf,
+                depth,
+                nodes,
+                methods,
+                exemplarRequestIds,
+                page,
+                limitations,
+                null,
+                null);
     }
 
     /** The report without the sensor, or for a route this run has no tree for. */
@@ -72,6 +116,8 @@ public record CodePathsRouteTreeReport(
                 List.of(),
                 List.of(),
                 new PageMetadata(0, 0, 0, limit, 0, false),
-                List.of());
+                List.of(),
+                null,
+                null);
     }
 }

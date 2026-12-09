@@ -45,6 +45,7 @@ import io.github.jdubois.bootui.spi.MappingProvider;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -56,6 +57,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.eclipse.microprofile.config.Config;
 
 /**
@@ -120,6 +122,7 @@ public class RuntimeInsightsResource {
                 config.getOptionalValue("bootui.resources.jfr.max-duration", Duration.class)
                         .orElse(ResourceSettings.DEFAULT_JFR_MAX_DURATION),
                 panel -> panelAvailability.isPanelAvailable(panel) && panelAvailability.isPanelEnabled(panel));
+        this.profile.setApplicationKey(journalAggregates == null ? null : journalAggregates.application());
         this.insights = new RuntimeInsightsService(
                 journal.isResolvable() ? journal.get() : null,
                 journalAggregates == null ? null : journalAggregates.declaredRoutes(),
@@ -376,6 +379,65 @@ public class RuntimeInsightsResource {
     @Produces(MediaType.APPLICATION_JSON)
     public RuntimeResourceProfileDto stopResourceProfile() {
         return profile.stop();
+    }
+
+    /** Pins the latest completed <b>Profile resources</b> session as baseline for differential comparison. */
+    @POST
+    @Path("/resource-profile/baseline")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response pinResourceProfileBaseline() {
+        try {
+            return Response.ok(profile.pinBaseline())
+                    .type(MediaType.APPLICATION_JSON)
+                    .build();
+        } catch (IllegalStateException ex) {
+            String message = ex.getMessage() == null ? Response.Status.CONFLICT.getReasonPhrase() : ex.getMessage();
+            return Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity(Map.of("error", message))
+                    .build();
+        }
+    }
+
+    /** Clears any retained <b>Profile resources</b> baseline recording. */
+    @DELETE
+    @Path("/resource-profile/baseline")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response clearResourceProfileBaseline() {
+        try {
+            return Response.ok(profile.clearBaseline())
+                    .type(MediaType.APPLICATION_JSON)
+                    .build();
+        } catch (IllegalStateException ex) {
+            String message = ex.getMessage() == null ? Response.Status.CONFLICT.getReasonPhrase() : ex.getMessage();
+            return Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity(Map.of("error", message))
+                    .build();
+        }
+    }
+
+    /** Filtered JFR <b>Profile resources</b> read for agents ({@code get_resource_profile}); starts nothing. */
+    public RuntimeResourceProfileDto agentResourceProfile(String query) {
+        return profile.status(query);
+    }
+
+    /** Pins the JFR <b>Profile resources</b> baseline for agents ({@code pin_resource_profile_baseline}). */
+    public RuntimeResourceProfileDto agentPinResourceProfileBaseline() {
+        try {
+            return profile.pinBaseline();
+        } catch (IllegalStateException ex) {
+            throw new io.github.jdubois.bootui.engine.mcp.McpToolClientException(409, ex.getMessage());
+        }
+    }
+
+    /** Clears the JFR <b>Profile resources</b> baseline for agents ({@code clear_resource_profile_baseline}). */
+    public RuntimeResourceProfileDto agentClearResourceProfileBaseline() {
+        try {
+            return profile.clearBaseline();
+        } catch (IllegalStateException ex) {
+            throw new io.github.jdubois.bootui.engine.mcp.McpToolClientException(409, ex.getMessage());
+        }
     }
 
     /** The current run compared with the newest kept run, or with the kept run {@code run} ({@code PLAN-v2} §5.8). */

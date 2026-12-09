@@ -762,8 +762,8 @@ The Code Paths panel names the application methods a route spends its time in: i
 "`SlowPricingService.quote` 55 ms", across the route's warm requests, without tracing, spans, or a profiler session. It
 needs the agent's [`code-paths` sensor](#the-code-paths-sensor), on by default once the agent is attached. Without it the
 panel is unavailable with the Java Agent panel's reason, and `get_code_paths` answers `available: false`. Reads change
-nothing on Spring MVC, Spring WebFlux, and Quarkus; its one action is a [method probe](#method-probes), which the panel's
-read-only policy refuses.
+nothing on Spring MVC, Spring WebFlux, and Quarkus; its actions ([method probes](#method-probes) and baseline controls)
+are refused by the panel's read-only policy.
 
 - **Routes**: ranked by warm median, slowest first, with warm requests, median, 95th percentile, and the top method by self
   time. A route marked **assembly only** ran its handler on an event loop or returned a reactive result, so its tree times
@@ -772,6 +772,12 @@ read-only policy refuses.
 - **The route's tree** shows each method under its caller: calls, total and self time per request, an approximate median
   (≈), and its share of the handler's time. The **hot path** is marked, and **Collapse to the hot path** folds every other
   branch. Work an executor ran for the request is marked **async**.
+- **Baseline comparison**: **Unreleased** (added after the latest release). **Pin baseline**, **Update baseline**, and
+  **Clear baseline** capture or reset a route-tree baseline and open a fresh post-pin measurement window; in-JVM
+  restarts and live reloads also retain the previous run's warm trees automatically. Enabling **Compare with baseline**
+  adds **Largest regression** sorting, **Only changed paths** filtering, grafted **Removed** branches, and per-node
+  **Own (ms)**, **Total (ms)**, and calls-per-request deltas with **Slower**, **Faster**, **New**, **Removed**, and
+  **Not exercised** badges.
 - **Calls under methods**: the SQL statements, REST client calls, cache accesses, and AI calls each method issued.
 - **Selecting a method** opens its detail: callers, the routes that reach it, and **Probe this method**
   ([method probes](#method-probes)).
@@ -789,12 +795,14 @@ Two Runtime Insights observations use it: `route-time-breakdown` splits a route'
 
 ::: details API, tree building, and bounds
 
-| Path (all `GET`) | Returns |
+| Path | Returns |
 | --- | --- |
-| `/bootui/api/code-paths` | The sensor's status, the routes with a tree and their top methods, the excluded methods, and the limitations |
-| `/bootui/api/code-paths/route?route=` | One route's tree, paged by `depth`, `offset`, and `limit` |
-| `/bootui/api/code-paths/requests/{requestId}` | One request's tree while the run keeps it |
-| `/bootui/api/code-paths/beans` | The observed calls between beans and the declared dependencies |
+| `GET /bootui/api/code-paths` | The sensor's status, the routes with a tree and their top methods, the excluded methods, the limitations, and optional `?compare=true` route diffs |
+| `POST /bootui/api/code-paths/baseline` | Pin or update the route-tree baseline and start a post-pin measurement window (**Unreleased**, not in the latest release) |
+| `DELETE /bootui/api/code-paths/baseline` | Clear the retained baseline and stop any post-pin window (**Unreleased**, not in the latest release) |
+| `GET /bootui/api/code-paths/route?route=` | One route's tree, paged by `depth`, `offset`, and `limit`, with optional `?compare=true` node diffs |
+| `GET /bootui/api/code-paths/requests/{requestId}` | One request's tree while the run keeps it |
+| `GET /bootui/api/code-paths/beans` | The observed calls between beans and the declared dependencies |
 
 `get_code_paths` and `bootui code paths` return at most `limit` (10) routes matching `query`, slowest first. The
 `diagnose_runtime_issue` MCP prompt points to it for a slow route's handler.
