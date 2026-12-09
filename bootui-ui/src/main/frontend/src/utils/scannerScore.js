@@ -26,29 +26,6 @@ export function overallScore(scores) {
   return valid.length ? Math.round(valid.reduce((sum, score) => sum + score, 0) / valid.length) : null
 }
 
-// These are the three count-only security signals in the shared GitHub DTO.
-// Ten points per alert is a heuristic, not an inferred HIGH severity.
-export function githubSecurityScore(report) {
-  if (report?.available !== true || report.connected !== true || report.credential?.authenticated !== true) return null
-  const labels = ['Dependabot alerts', 'Code scanning alerts', 'Secret scanning alerts']
-  const signals = report.securitySignals
-  if (!Array.isArray(signals) || signals.length !== labels.length) return null
-  if (
-    !labels.every(
-      (label) =>
-        signals.filter(
-          (signal) =>
-            signal?.label === label &&
-            signal.status === 'AVAILABLE' &&
-            Number.isSafeInteger(signal.count) &&
-            signal.count >= 0
-        ).length === 1
-    )
-  )
-    return null
-  return Math.max(MIN_SCORE, MAX_SCORE - signals.reduce((sum, signal) => sum + Math.min(signal.count, 10) * 10, 0))
-}
-
 function severityWeight(severity) {
   if (!severity) return 0
   return SEVERITY_WEIGHTS[severity.toString().toUpperCase()] ?? 0

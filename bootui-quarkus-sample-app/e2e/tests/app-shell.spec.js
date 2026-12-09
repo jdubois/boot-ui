@@ -19,7 +19,6 @@ const PANEL_HEADINGS = {
   overview: /^Scorecard/,
   activity: /Live Activity/,
   'runtime-insights': /Runtime Insights/,
-  github: /^GitHub/,
   health: /^Health/,
   'http-sessions': /^HTTP Sessions/,
   metrics: /^Metrics/,
@@ -76,9 +75,7 @@ const PANEL_HEADINGS = {
   'mcp-server': /^MCP Server/,
   cli: /^Command Line/,
   devtools: /^Spring DevTools/,
-  'dev-services': /^Dev Services/,
-  copilot: /^Copilot/,
-  'claude-code': /^Claude Code/
+  'dev-services': /^Dev Services/
 }
 
 async function expandAllSidebarGroups(page) {
@@ -227,7 +224,7 @@ test.describe('BootUI app shell (Quarkus)', () => {
     ).toHaveCount(0)
   })
 
-  test('pins Home at the top of the sidebar and lists GitHub under Developer tools', async ({page}) => {
+  test('pins Home at the top of the sidebar and lists Developer tools panels', async ({page}) => {
     await page.goto('/bootui/')
 
     await expect(page.getByRole('group', {name: 'Home panels'}).locator('.bootui-nav-link__label')).toHaveText([
@@ -238,7 +235,7 @@ test.describe('BootUI app shell (Quarkus)', () => {
     ])
     await page.getByRole('button', {name: /Developer tools\s+\d+/}).click()
     await expect(
-      page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link', {hasText: 'GitHub'})
-    ).toHaveCount(1)
+      page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
+    ).toHaveText(['MCP Server', 'Command Line', 'Dev Services'])
   })
 })

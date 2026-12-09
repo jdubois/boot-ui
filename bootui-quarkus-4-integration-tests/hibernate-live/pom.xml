@@ -129,7 +129,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <id>postgresql-live-test-sources</id>
@@ -168,7 +168,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <id>oracle-live-test-sources</id>

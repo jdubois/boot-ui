@@ -6,13 +6,7 @@ import {createPanelLookup} from '../utils/panelNavigation.js'
 import {panelActionReason} from '../utils/panelState.js'
 import {describeLoadError} from '../utils/loadError.js'
 import {scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
-import {
-  advisorAssessment,
-  githubSecurityScore,
-  isValidSeveritySummary,
-  overallScore,
-  scoreBandTone
-} from '../utils/scannerScore.js'
+import {advisorAssessment, isValidSeveritySummary, overallScore, scoreBandTone} from '../utils/scannerScore.js'
 import PanelHeader from './components/PanelHeader.vue'
 import LowFootprintBanner from './components/LowFootprintBanner.vue'
 import ScannerScoreCard from './components/ScannerScoreCard.vue'
@@ -47,9 +41,8 @@ function displayTitle(def) {
 }
 
 // Severity-based scanners share the same {severityCounts, scan.status} contract.
-// GitHub renders as the first grid card, so the scanner order below lays out the
-// remaining cards into a 3-column grid: Architecture, Memory, REST API / Spring,
-// Database, Hibernate, Security / Pentesting, Dependencies.
+// The scanner order below lays out the advisor cards into a 3-column grid:
+// Architecture, Memory, REST API / Spring, Database, Hibernate / Security, Pentesting, Dependencies.
 const scannerDefs = [
   {
     id: 'architecture',
@@ -242,34 +235,16 @@ function refreshScores() {
   }
 }
 
-// GitHub's alert-count heuristic is separate from advisor severity scoring. Refresh remains user-triggered.
-const github = reactive({
-  state: 'idle',
-  score: null,
-  hasReport: false,
-  target: null,
-  targetBlocked: false,
-  connected: false,
-  authenticated: false,
-  available: true,
-  securitySignals: [],
-  statusLabel: null,
-  statusTone: 'secondary',
-  error: null
-})
-
-const githubVisible = computed(() => panelAvailable('github'))
-const overallContributions = computed(() => {
-  const items = visibleScanners.value.map((def) => ({
-    id: def.id,
-    title: displayTitle(def),
-    score: scanners[def.id].score
-  }))
-  if (githubVisible.value) items.push({id: 'github', title: 'GitHub', score: github.score})
-  return items
+const overallContributions = computed(() =>
+  visibleScanners.value
+    .map((def) => ({
+      id: def.id,
+      title: displayTitle(def),
+      score: scanners[def.id].score
+    }))
     .filter(({score}) => Number.isFinite(score) && score >= 0 && score <= 100)
     .sort((a, b) => a.score - b.score)
-})
+)
 const deductions = computed(() =>
   overallContributions.value.filter(({score}) => score < 100).map((item) => ({...item, points: 100 - item.score}))
 )
@@ -283,73 +258,14 @@ const overallBand = computed(() => {
   return {tone, label: {secondary: 'Not scored', success: 'Good', warning: 'Needs attention', danger: 'At risk'}[tone]}
 })
 
-function githubTarget(report) {
-  const repository = report?.repository
-  if (!repository?.fullName) return null
-  const host =
-    repository.host ||
-    (() => {
-      try {
-        return repository.htmlUrl ? new URL(repository.htmlUrl).host : null
-      } catch {
-        return null
-      }
-    })()
-  return host ? {host, fullName: repository.fullName} : null
-}
-
-async function connectGithub() {
-  if (actionReason('github') || github.state === 'running' || github.targetBlocked) return
-  github.state = 'running'
-  github.error = null
-  try {
-    const parameters = new URLSearchParams()
-    if (github.target) {
-      parameters.set('expectedHost', github.target.host)
-      parameters.set('expectedRepository', github.target.fullName)
-    }
-    const query = parameters.size ? `?${parameters}` : ''
-    const report = await getJson(`api/github/refresh${query}`, {method: 'POST'})
-    if (report?.status === 'ERROR') {
-      const currentTarget = githubTarget(report)
-      if (
-        github.target &&
-        currentTarget &&
-        (currentTarget.host !== github.target.host || currentTarget.fullName !== github.target.fullName)
-      ) {
-        github.targetBlocked = true
-      }
-      throw new Error(report.message || 'GitHub refresh failed')
-    }
-    github.target = githubTarget(report)
-    github.targetBlocked = false
-    const score = githubSecurityScore(report)
-    github.available = report.available !== false
-    github.connected = report.connected === true
-    github.authenticated = report.credential?.authenticated === true
-    github.statusLabel = report.status === 'CONNECTED' ? 'Connected' : report.status
-    github.statusTone = 'text-bg-secondary'
-    github.securitySignals = Array.isArray(report.securitySignals)
-      ? report.securitySignals.filter((signal) => signal && typeof signal.label === 'string')
-      : []
-    github.score = score
-    github.hasReport = true
-    github.state = 'done'
-  } catch (e) {
-    github.state = 'error'
-    github.error = describeLoadError(e, 'Unable to connect to GitHub').message
-  }
-}
-
 const assessedCount = computed(() => visibleScanners.value.filter((def) => scanners[def.id].assessed).length)
 const failedCount = computed(() => visibleScanners.value.filter((def) => scanners[def.id].state === 'error').length)
 const unscannedCount = computed(() => visibleScanners.value.filter((def) => scanners[def.id].state === 'idle').length)
 const incompleteCount = computed(() => visibleScanners.value.filter((def) => scanners[def.id].incomplete).length)
-const hasActions = computed(() => visibleScanners.value.length > 0 || githubVisible.value)
+const hasActions = computed(() => visibleScanners.value.length > 0)
 const runnableScanners = computed(() => visibleScanners.value.filter((def) => !actionReason(def.id)))
-const githubRunnable = computed(() => githubVisible.value && !actionReason('github') && !github.targetBlocked)
 const runAllDisabledReason = computed(() => {
-  if (runnableScanners.value.length || githubRunnable.value) return null
+  if (runnableScanners.value.length) return null
   if (!injectedPanels?.value && !localPanels.value)
     return panelsError.value
       ? 'Action permissions could not be loaded. Retry loading panel availability.'
@@ -358,9 +274,7 @@ const runAllDisabledReason = computed(() => {
   return 'No scanners can run. See each card for its action restriction. Cached reports and panels remain available.'
 })
 
-const anyRunning = computed(
-  () => github.state === 'running' || visibleScanners.value.some((def) => scanners[def.id].state === 'running')
-)
+const anyRunning = computed(() => visibleScanners.value.some((def) => scanners[def.id].state === 'running'))
 
 const retainedSeverities = computed(() => {
   const counts = new Map()
@@ -387,7 +301,6 @@ async function runAll() {
   const tasks = runnableScanners.value
     .filter((def) => scanners[def.id].state !== 'running')
     .map((def) => runScanner(def))
-  if (githubRunnable.value && github.state !== 'running') tasks.push(connectGithub())
   await Promise.allSettled(tasks)
 }
 
@@ -574,99 +487,6 @@ watch(
     </div>
 
     <div class="row gx-3 gy-4">
-      <div v-if="githubVisible" class="col-md-6 col-lg-4">
-        <ScannerScoreCard
-          title="GitHub"
-          icon="bi-github"
-          tone="primary"
-          to="/github"
-          open-label="Open GitHub"
-          :state="github.state"
-          :status-label="github.statusLabel"
-          :status-tone="github.statusTone"
-          :error-message="github.error"
-          :run-disabled-reason="actionReason('github')"
-        >
-          <template #score>
-            <template v-if="github.state === 'running'">
-              <div class="d-flex align-items-center gap-2 text-muted">
-                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                <span>Connecting…</span>
-              </div>
-            </template>
-            <template v-else-if="github.state === 'error'">
-              <div class="text-danger small">
-                <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ github.error }}
-              </div>
-            </template>
-            <div v-if="github.hasReport && ['running', 'error'].includes(github.state)" class="text-muted small my-2">
-              Showing the last report.
-            </div>
-            <div
-              v-if="github.score !== null"
-              class="mb-2"
-              role="img"
-              :aria-label="`GitHub security-alert score: ${github.score} out of 100`"
-            >
-              <span
-                :class="['overview-score-value', 'scanner-score', `text-${scoreBandTone(github.score)}-emphasis`]"
-                >{{ github.score }}</span
-              >
-              <span class="text-muted small ms-2">/ 100</span>
-              <div class="small text-muted mt-1">Security-alert score · 10 points per alert</div>
-            </div>
-            <template v-if="github.hasReport">
-              <p v-if="github.score === null" class="small mb-2">
-                <strong>Not scored</strong> · Requires an authenticated connection and all three security signals
-                available.
-              </p>
-              <div class="small fw-semibold">
-                {{
-                  !github.available
-                    ? 'Unavailable'
-                    : !github.connected
-                      ? 'Not connected'
-                      : github.authenticated
-                        ? 'Connected · Authenticated'
-                        : 'Connected · Not authenticated'
-                }}
-              </div>
-              <ul v-if="github.securitySignals.length" class="list-unstyled small mt-2 mb-0">
-                <li v-for="signal in github.securitySignals" :key="signal.label">
-                  {{ signal.label }}:
-                  {{
-                    signal.status === 'AVAILABLE' && Number.isSafeInteger(signal.count) && signal.count >= 0
-                      ? `${signal.count} open`
-                      : 'Unavailable'
-                  }}
-                </li>
-              </ul>
-              <p v-else class="text-muted small mt-2 mb-0">Security signals unavailable.</p>
-            </template>
-            <template v-else-if="github.state === 'idle'">
-              <div class="text-muted small">Connect to GitHub to load repository security signals.</div>
-            </template>
-          </template>
-
-          <template #actions="{reasonId}">
-            <SpinnerButton
-              :loading="github.state === 'running'"
-              class="btn btn-sm btn-primary"
-              type="button"
-              icon="bi-github"
-              :disabled="github.state === 'running' || !!actionReason('github') || github.targetBlocked"
-              :aria-describedby="reasonId"
-              @click="connectGithub"
-            >
-              {{ github.connected && github.authenticated ? 'Refresh' : 'Connect to GitHub' }}
-            </SpinnerButton>
-            <router-link to="/github" class="btn btn-sm btn-outline-secondary ms-auto">
-              Open GitHub<i class="bi bi-arrow-right-short"></i>
-            </router-link>
-          </template>
-        </ScannerScoreCard>
-      </div>
-
       <div v-for="def in visibleScanners" :key="def.id" class="col-md-6 col-lg-4">
         <ScannerScoreCard
           :title="displayTitle(def)"

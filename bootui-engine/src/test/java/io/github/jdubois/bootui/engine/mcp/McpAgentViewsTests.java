@@ -8,12 +8,9 @@ import io.github.jdubois.bootui.core.dto.ActivityEntryOriginDto;
 import io.github.jdubois.bootui.core.dto.ActivityPageInfo;
 import io.github.jdubois.bootui.core.dto.ConfigPropertySuggestionDto;
 import io.github.jdubois.bootui.core.dto.ConfigReport;
-import io.github.jdubois.bootui.core.dto.CopilotSessionListDto;
-import io.github.jdubois.bootui.core.dto.CopilotSessionSummary;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
-import io.github.jdubois.bootui.core.dto.DevToolsActionResult;
 import io.github.jdubois.bootui.core.dto.JavaAgentHookDto;
 import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorDto;
@@ -138,22 +135,6 @@ class McpAgentViewsTests {
     }
 
     @Test
-    void aDevToolsActionSaysWhetherItsCapabilityIsAvailableInTheSharedShape() {
-        Map<String, Object> unavailable = McpAgentViews.devToolsAction(
-                new DevToolsActionResult("livereload", "unavailable", "LiveReload is disabled."));
-        assertThat(unavailable)
-                .containsEntry("available", false)
-                .containsEntry("unavailableReason", "LiveReload is disabled.")
-                .containsEntry("action", "livereload")
-                .containsEntry("status", "unavailable")
-                .containsEntry("message", "LiveReload is disabled.");
-        Map<String, Object> sent = McpAgentViews.devToolsAction(
-                new DevToolsActionResult("livereload", "no_clients", "No browser is connected."));
-        assertThat(sent).containsEntry("available", true).containsEntry("unavailableReason", null);
-        assertThat(sent.keySet()).containsExactly("available", "unavailableReason", "action", "status", "message");
-    }
-
-    @Test
     void startupListsTheSlowestMatchingStepsFirst() {
         StartupReport report = new StartupReport(List.of(
                 new StartupStepDto(1, null, "spring.context.refresh", 900, List.of()),
@@ -185,27 +166,6 @@ class McpAgentViewsTests {
         Map<String, Object> warnings = McpAgentViews.logTail(lines, "warn", 50);
         assertThat(messages(warnings)).containsExactly("two", "four");
         assertThat(warnings.get("page")).isEqualTo(new PageMetadata(4, 2, 0, 50, 2, false));
-    }
-
-    @Test
-    void sessionsAreFilteredAndBoundedWithTheInventoryCounts() {
-        CopilotSessionListDto list = new CopilotSessionListDto(
-                true,
-                null,
-                "/home/me/.copilot",
-                3,
-                3,
-                100,
-                List.of(session("a", "/work/shop"), session("b", "/work/blog"), session("c", "/work/shop")),
-                List.of());
-
-        Map<String, Object> view = McpAgentViews.sessions(list, "shop", 1);
-
-        assertThat(view.get("total")).isEqualTo(3);
-        assertThat(view.get("returned")).isEqualTo(1);
-        assertThat(((List<?>) view.get("sessions")).stream().map(s -> ((CopilotSessionSummary) s).id()))
-                .containsExactly("a");
-        assertThat(view.get("page")).isEqualTo(new PageMetadata(3, 2, 0, 1, 1, true));
     }
 
     @Test
@@ -634,10 +594,6 @@ class McpAgentViewsTests {
         assertThat(McpAgentViews.vulnerabilities(dependencies, null, 1).keySet())
                 .containsExactlyElementsOf(vulnerabilityFields);
 
-        CopilotSessionListDto sessions = new CopilotSessionListDto(true, null, null, 0, 0, 0, List.of(), List.of());
-        assertThat(McpAgentViews.sessions(sessions, null, 1).keySet())
-                .containsExactlyElementsOf(withPage(CopilotSessionListDto.class));
-
         assertThat(McpAgentViews.startup(new StartupReport(List.of()), null, 1).keySet())
                 .containsExactlyElementsOf(withPage(StartupReport.class));
 
@@ -744,11 +700,6 @@ class McpAgentViewsTests {
                 null,
                 null,
                 null);
-    }
-
-    private static CopilotSessionSummary session(String id, String workingDirectory) {
-        return new CopilotSessionSummary(
-                id, id + ".jsonl", 1L, 2L, "model", workingDirectory, "completed", 3, 1, null, null, 0, "done", false);
     }
 
     @Test

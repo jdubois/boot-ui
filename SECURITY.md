@@ -164,38 +164,6 @@ Require a successful exit and a `VALIDSIG` whose primary fingerprint is the pinn
 `--allow-unverified` / `-AllowUnverified` only bypasses a missing checksum, never a checksum mismatch or invalid
 signature. `bootui update` remains checksum-verified; it does not claim OpenPGP signer authentication.
 
-### Local agent session panels (Copilot and Claude Code)
-
-The Copilot and Claude Code panels surface activity from local AI coding
-agents by reading the session state each CLI writes on disk:
-
-- the Copilot panel reads `~/.copilot/session-state/` (or the path configured
-  via `bootui.copilot.session-state-dir`), including each session's
-  `events.jsonl` file;
-- the Claude Code panel reads `~/.claude/projects/` (or the path configured
-  via `bootui.claude-code.session-state-dir`), including its per-session JSONL
-  logs.
-
-Both data flows are local-only and **read-only** — BootUI never writes to or
-deletes from those directories.
-
-The default `/bootui/api/copilot/**` and `/bootui/api/claude-code/**` payloads
-contain only allowlisted, sanitized fields: event type, tool name, category,
-timestamp, success flag, and a short summary. Prompts, raw tool arguments,
-command output, file diffs, and other agent session content are deliberately
-excluded from the default payloads.
-
-The per-event raw reveal endpoint
-(`/bootui/api/{copilot,claude-code}/sessions/{id}/events/{eventId}/raw`)
-returns the source JSON for one event on demand. It is:
-
-- gated by `bootui.copilot.allow-raw-reveal` / `bootui.claude-code.allow-raw-reveal`
-  (Copilot enables it by default; Claude Code disables it by default because its
-  logs can contain prompts and outputs);
-- automatically disabled when `bootui.expose-values=METADATA_ONLY`;
-- subject to the standard `LocalhostGuard` and API authentication policy
-  applied to every BootUI endpoint.
-
 **BootUI must never be enabled in production.** Issues that require running
 BootUI in a production-like setting (publicly exposed, with security
 disabled) will be closed as out-of-scope.
@@ -218,10 +186,6 @@ In-scope security issues include:
   normal production launch.
 - Secret values leaked in API responses despite default masking.
 - Stored XSS or RCE against the bundled Vue UI.
-- Path traversal through the runtime overrides file store, or through the
-  Copilot/Claude Code session-state directories.
-- Sanitized agent session payloads leaking prompts, raw tool arguments,
-  command output, or diffs that should only be reachable through the gated raw
-  reveal endpoint.
+- Path traversal through the runtime overrides file store.
 - Raw thread dumps or heap dumps bypassing their confirmation/read-only gates or
   configured raw-download controls.

@@ -67,8 +67,8 @@ reference those properties and refresh any explicit version strings in the same 
 The Quarkus 3 modules, including their non-published sample app, inherit the platform through
 `bootui-quarkus-parent`; keep its LangChain4j BOM compatible with that platform and the supported older LTS line.
 The Quarkus 4 modules instead inherit `bootui-quarkus-4-parent`, use the separate `...bootui.quarkus4` Java namespace,
-and never depend on the Quarkus 3 adapter. Its sample uses Quarkiverse LangChain4j **2.0.0.CR1**, aligned with core
-**1.24.0**; this candidate is not a stable LangChain4j extension release.
+and never depend on the Quarkus 3 adapter. Its sample uses Quarkiverse LangChain4j **2.0.0**, aligned with core
+**1.24.0**.
 See [Quarkus support](docs/QUARKUS-SUPPORT.md#quarkus-4) for the managed ORM/Persistence candidates and open acceptance gates.
 
 ## Build

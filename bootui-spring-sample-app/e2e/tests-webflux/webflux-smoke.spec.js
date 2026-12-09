@@ -5,7 +5,6 @@ import {registerThreadAnalysisTests} from '../scenarios/thread-analysis.js'
 import {registerActionPolicyTests} from '../scenarios/action-policy.js'
 import {registerButtonLinkTests} from '../scenarios/button-links.js'
 import {registerJvmSizingInputTests} from '../scenarios/jvm-sizing-inputs.js'
-import {registerGitHubRefreshTests} from '../scenarios/github-refresh.js'
 import {registerMemoryHistogramTests} from '../scenarios/memory-histogram.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
 import {registerVulnerabilityTriageTests} from '../scenarios/vulnerability-triage.js'
@@ -19,7 +18,6 @@ registerThreadAnalysisTests(test, expect, acceptConfirm)
 registerActionPolicyTests(test, expect)
 registerButtonLinkTests(test, expect)
 registerJvmSizingInputTests(test, expect)
-registerGitHubRefreshTests(test, expect)
 registerMemoryHistogramTests(test, expect)
 registerVulnerabilityCandidateTests(test, expect)
 registerVulnerabilityTriageTests(test, expect)

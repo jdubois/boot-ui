@@ -293,7 +293,6 @@ class BoundedBodyReaderTests {
         assertThat(BoundedBodyReader.OSV_QUERYBATCH_MAX_BYTES).isPositive();
         assertThat(BoundedBodyReader.OSV_ADVISORY_MAX_BYTES).isPositive();
         assertThat(BoundedBodyReader.OSV_EPSS_MAX_BYTES).isPositive();
-        assertThat(BoundedBodyReader.GITHUB_MAX_BYTES).isPositive();
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

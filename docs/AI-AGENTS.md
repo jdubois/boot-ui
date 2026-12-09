@@ -545,12 +545,12 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Core context and integration reads:** `get_overview`, `get_health`, `get_config` (masked), `get_beans`,
   `get_mappings`, `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
   `get_cache_stats`,
-  `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_heap_dump_report`,
+  `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_startup_check`, `get_heap_dump_report`,
   `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
   `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
   `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
   `get_kafka_activity`, `get_rabbitmq_activity`, `get_jms_activity`, `get_agent_status`, `get_devtools_status`,
-  `get_dev_services`, `get_github_dashboard`, `get_copilot_sessions`, `get_claude_code_sessions`,
+  `get_dev_services`,
   `get_hibernate_statistics` (Hibernate ORM counters; it never enables statistics, and reports `available: false` with
   the reason while they are off), and `get_websockets` (endpoints, sessions, subscriptions, and frame metadata, never a
   payload). `get_spring_data_repositories` lists only available metadata from initialized Spring Data factories;
@@ -566,13 +566,13 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Bounded controls (actions):** `clear_exceptions`, `clear_sql_traces`, `pause_sql_trace_recording`,
   `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`, `resume_transaction_recording`,
   `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`, `resume_rest_client_recording`,
-  `postgresql_read`, `mysql_read`, `analyze_heap_dump`, `trigger_devtools_livereload`, `start_method_probe`,
+  `postgresql_read`, `mysql_read`, `analyze_heap_dump`, `start_method_probe`,
   `enable_low_footprint`, `disable_low_footprint`, `enable_agent_sensor`, and `disable_agent_sensor`. The Java agent actions take a switchable sensor id such as
   `security-sinks`; use them only with the user's approval, and read `get_agent_status` to confirm the result. They
   require an attached, armed agent and are refused by Java Agent panel read-only policy. Overrides last only for this JVM.
   Enabling `security-sinks` includes its JDK checks; request-value matching additionally requires
   `bootui.agent.security-sinks.request-values=true` at startup. These tools never capture or download a heap dump,
-  execute an HTTP probe, mutate a database, clear a cache, write GitHub state, restart a dev service, or run an agent
+  execute an HTTP probe, mutate a database, clear a cache, restart a dev service, or run an agent
   command. The capture controls and the database reads answer
   [compactly](#compact-answers-from-scans-and-capture-controls); the matching read tool returns the rows.
 - **Browser only, by design:** HTTP Probe (it sends requests the user composes), Profile resources and its JDK Flight
@@ -1028,8 +1028,8 @@ Every tool that takes an `id` follows one convention, on Spring MVC, WebFlux, an
   `get_method_probe`, and the advisor `get_*_rule_violations` reads (an unknown rule or a stale `scanId`). Retrying the
   same id cannot help; read the listing tool again.
 - **`available: false` with an `unavailableReason` means the capability is absent**, not that the id is wrong: the
-  panel's data source is off (the runtime journal, Runtime Insights), a dependency is missing, or DevTools LiveReload
-  is not running (`trigger_devtools_livereload`). The tool ran and that is its answer; the CLI exits `0`.
+  panel's data source is off (the runtime journal, Runtime Insights) or a dependency is missing. The tool ran and that
+  is its answer; the CLI exits `0`.
 - `get_runtime_impact` and `start_method_probe` take a code symbol rather than an id BootUI issued. An impact that
   resolves to nothing answers `status: "NOT_FOUND"` (or `AMBIGUOUS`) with candidates and the calls that resolve it;
   a probe on a method the agent cannot instrument is refused as an action.
@@ -1057,7 +1057,6 @@ They carry the `page` envelope above (Live Activity uses `pageInfo`):
 | `get_rest_client_traces` (`bootui rest-client traces`) | 20 newest calls | Method, URI, host, path, status, client type, call site, error, request, trace, or execution id |
 | `get_startup_timeline` (`bootui startup`) | 25 slowest steps; a parent includes its children | Step name or tag value, such as a bean name |
 | `get_log_tail` (`bootui logs tail`) | 50 newest lines | Level, logger, thread, or message |
-| `get_copilot_sessions`, `get_claude_code_sessions` | 10 sessions; the first read after startup parses the newest session files and can take seconds on a large session directory | Id, model, working directory, status, or last activity |
 | `get_vulnerabilities_report` (`bootui vulnerabilities report`) | 10 dependencies, vulnerable first, each with at most 5 advisories without details and 1 licence entry | Coordinates, severity, licence value/ID/category, or an advisory id or alias; an exact `group:artifact` lists all its advisories, an exact advisory id or alias returns it whole |
 | `get_live_activity` (`bootui activity`) | 25 newest entries | Type, severity, text, plus durable `namespace:`, `application:`, `run:`, `instance:`, and `route:` qualifiers |
 | `get_config`, `get_beans`, `get_metrics`, `get_conditions`, `get_threads` | 25 rows | As before; `get_conditions` pages positive then negative matches and also narrows `unconditionalClasses` and `exclusions` |

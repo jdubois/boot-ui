@@ -23,12 +23,6 @@ public class DevToolsController {
         return devTools.status();
     }
 
-    @PostMapping("/livereload")
-    public ResponseEntity<DevToolsActionResult> triggerLiveReload() {
-        DevToolsActionResult result = devTools.triggerLiveReload();
-        return ResponseEntity.status(statusFor(result)).body(result);
-    }
-
     @PostMapping("/restart")
     public ResponseEntity<DevToolsActionResult> restart(@RequestBody(required = false) DevToolsRestartRequest request) {
         if (request == null || !Boolean.TRUE.equals(request.confirm())) {

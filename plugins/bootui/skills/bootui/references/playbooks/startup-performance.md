@@ -33,6 +33,7 @@ provisional ranking, and return the questions with the plan.
 | MCP tool | CLI equivalent | What it tells you |
 | --- | --- | --- |
 | `get_overview` | `bootui overview --json` | Framework, versions, active profiles, and stack |
+| `get_startup_check` | `bootui jvm startup --json` | Launch-level start-up signals (nested-JAR loader, AOT/CDS archive requested and mapped, agent attached) and suggested optimizations; derived values only |
 | `get_jvm_tuning` | `bootui jvm tuning --json` | Masked JVM input arguments (AOT cache, CDS, GC, heap flags) and sizing calculators |
 | `get_startup_timeline` | `bootui startup --limit 25 --json` | Spring start-up steps and durations, slowest first; Spring MVC and WebFlux only |
 | `get_beans` | `bootui beans --query <name> --json` | Bean inventory to confirm a slow step's bean and its type |

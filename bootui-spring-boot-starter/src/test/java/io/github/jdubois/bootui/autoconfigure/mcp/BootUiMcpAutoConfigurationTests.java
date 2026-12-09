@@ -39,9 +39,7 @@ class BootUiMcpAutoConfigurationTests {
             BootUiPanels.EXCEPTIONS,
             List.of("clear_exceptions"),
             BootUiPanels.HEAP_DUMP,
-            List.of("analyze_heap_dump"),
-            BootUiPanels.DEVTOOLS,
-            List.of("trigger_devtools_livereload"));
+            List.of("analyze_heap_dump"));
 
     private final WebApplicationContextRunner runner =
             new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(BootUiAutoConfiguration.class));

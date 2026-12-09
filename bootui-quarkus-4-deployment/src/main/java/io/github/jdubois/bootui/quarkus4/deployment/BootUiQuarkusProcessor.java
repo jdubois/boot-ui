@@ -27,7 +27,6 @@ import io.github.jdubois.bootui.quarkus4.QuarkusRunStart;
 import io.github.jdubois.bootui.quarkus4.QuarkusServerPortSupplier;
 import io.github.jdubois.bootui.quarkus4.QuarkusTelemetrySettings;
 import io.github.jdubois.bootui.quarkus4.activity.QuarkusActivityCapture;
-import io.github.jdubois.bootui.quarkus4.agent.AgentSessionProducer;
 import io.github.jdubois.bootui.quarkus4.beans.QuarkusBeanDependencies;
 import io.github.jdubois.bootui.quarkus4.cli.BootUiCliProducer;
 import io.github.jdubois.bootui.quarkus4.config.QuarkusConfigProvider;
@@ -66,10 +65,8 @@ import io.github.jdubois.bootui.quarkus4.scheduled.QuarkusScheduledTasks;
 import io.github.jdubois.bootui.quarkus4.scheduled.RawScheduledTask;
 import io.github.jdubois.bootui.quarkus4.scheduled.ScheduledTasksRecorder;
 import io.github.jdubois.bootui.quarkus4.web.BootUiCliResource;
-import io.github.jdubois.bootui.quarkus4.web.ClaudeCodeResource;
 import io.github.jdubois.bootui.quarkus4.web.CodeInventoryResource;
 import io.github.jdubois.bootui.quarkus4.web.CodePathsResource;
-import io.github.jdubois.bootui.quarkus4.web.CopilotResource;
 import io.github.jdubois.bootui.quarkus4.web.DevServicesResource;
 import io.github.jdubois.bootui.quarkus4.web.ExceptionsResource;
 import io.github.jdubois.bootui.quarkus4.web.HttpExchangesResource;
@@ -506,9 +503,6 @@ class BootUiQuarkusProcessor {
                         SecurityLogsResource.class,
                         SqlTraceResource.class,
                         TransactionsResource.class,
-                        AgentSessionProducer.class,
-                        CopilotResource.class,
-                        ClaudeCodeResource.class,
                         McpServerResource.class,
                         McpBridgeResource.class,
                         BootUiMcpProducer.class,

@@ -38,7 +38,6 @@ import io.github.jdubois.bootui.autoconfigure.reactive.BootUiHttpExchangesWebFil
 import io.github.jdubois.bootui.autoconfigure.reactive.BootUiJsonWebFluxConfigurer;
 import io.github.jdubois.bootui.autoconfigure.reactive.BootUiWebSocketHandlerAdapterInstaller;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveActivitySignalFilter;
-import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveAgentSessionController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveApiAuthenticationFilter;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiCliController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiExceptionHandler;
@@ -48,8 +47,6 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiMcpControll
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiMcpServerController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiMcpTools;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiStaticResourceConfigurer;
-import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveClaudeCodeController;
-import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveCopilotController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveExceptionsController;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveHttpExchangeTraceFilter;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveLegacyBootUiPathFilter;
@@ -184,14 +181,11 @@ import tools.jackson.databind.ObjectMapper;
  * {@link io.github.jdubois.bootui.autoconfigure.reactive.ReactiveSqlTraceController},
  * {@link ReactiveExceptionsController} (paired with {@link ReactiveBootUiExceptionHandler} for capture),
  * {@link io.github.jdubois.bootui.autoconfigure.reactive.ReactiveSecurityLogsController},
- * {@link ReactiveLogTailController}, and the agent-activity pair
- * {@link ReactiveCopilotController}/{@link ReactiveClaudeCodeController} (sharing behavior via
- * {@link ReactiveAgentSessionController}, exactly as their servlet originals share
- * {@code AgentSessionController}). Each reactive controller reuses a coalesced-tick broadcaster,
+ * and {@link ReactiveLogTailController}. Each reactive controller reuses a coalesced-tick broadcaster,
  * {@code ReactiveBootUiChangeStream} (a {@code Sinks.Many}-backed sibling of the servlet
- * {@code BootUiChangeStream}), except Log Tail and the agent-activity pair, which stream actual payload
- * data (log lines; session/dashboard snapshots) rather than a bare tick, matching their servlet
- * originals. {@code SecurityLogsController} was reclassified during this phase: it depends only on
+ * {@code BootUiChangeStream}), except Log Tail, which streams actual payload
+ * data (log lines) rather than a bare tick, matching its servlet
+ * original. {@code SecurityLogsController} was reclassified during this phase: it depends only on
  * Actuator's {@code AuditEventRepository}/{@code AuditApplicationEvent} - not on the Spring Security
  * advisor ruleset - so it ported independently of the Security advisor.</p>
  *
@@ -248,7 +242,6 @@ import tools.jackson.databind.ObjectMapper;
     OverviewController.class,
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,
-    GitHubController.class,
     PanelsController.class,
     BeansController.class,
     ConditionsController.class,
@@ -313,8 +306,6 @@ import tools.jackson.databind.ObjectMapper;
     RabbitController.class,
     JmsController.class,
     ReactiveLogTailController.class,
-    ReactiveCopilotController.class,
-    ReactiveClaudeCodeController.class,
     ReactiveBootUiIndexController.class,
     BootUiEngineConfiguration.class,
     BootUiOpenTelemetryConfiguration.class,
@@ -339,7 +330,6 @@ public class BootUiReactiveAutoConfiguration {
             LiquibaseController.class.getName(),
             VulnerabilitiesController.class.getName(),
             DevToolsController.class.getName(),
-            GitHubController.class.getName(),
             GraalVmController.class.getName(),
             CracController.class.getName(),
             HealthController.class.getName(),
@@ -387,16 +377,10 @@ public class BootUiReactiveAutoConfiguration {
             EmailController.class.getName(),
             KafkaController.class.getName(),
             RabbitController.class.getName(),
-            JmsController.class.getName(),
-            ReactiveCopilotController.class.getName(),
-            ReactiveClaudeCodeController.class.getName());
+            JmsController.class.getName());
 
-    private static final Set<String> LAZY_BEAN_NAMES = Set.of(
-            "bootUiConfigOverrideService",
-            "bootUiDevToolsBridge",
-            "bootUiOtlpSpanDecoder",
-            "bootUiCopilotSessionStore",
-            "bootUiClaudeCodeSessionStore");
+    private static final Set<String> LAZY_BEAN_NAMES =
+            Set.of("bootUiConfigOverrideService", "bootUiDevToolsBridge", "bootUiOtlpSpanDecoder");
 
     @Bean
     static BeanFactoryPostProcessor bootUiReactiveLazyBeanPostProcessor(ConfigurableEnvironment environment) {
@@ -813,13 +797,13 @@ public class BootUiReactiveAutoConfiguration {
 
     /**
      * Duplicates {@link BootUiAutoConfiguration#bootUiDevToolsBridge}: {@link DefaultDevToolsBridge} only
-     * needs {@link ApplicationContext} and reflects on {@code spring-boot-devtools} classes at call time,
-     * so it is stack-agnostic (DevTools restart/LiveReload work identically under WebFlux). Needed by
+     * needs {@link ApplicationContext} and {@link BootUiExposure} and reflects on {@code spring-boot-devtools}
+     * classes at call time, so it is stack-agnostic (DevTools works identically under WebFlux). Needed by
      * {@link DevToolsController}.
      */
     @Bean
-    public DevToolsBridge bootUiDevToolsBridge(ApplicationContext applicationContext) {
-        return new DefaultDevToolsBridge(applicationContext);
+    public DevToolsBridge bootUiDevToolsBridge(ApplicationContext applicationContext, BootUiExposure exposure) {
+        return new DefaultDevToolsBridge(applicationContext, exposure);
     }
 
     /**
@@ -939,34 +923,6 @@ public class BootUiReactiveAutoConfiguration {
     static BootUiMailSenderBeanPostProcessor bootUiMailSenderBeanPostProcessor(
             ObjectProvider<io.github.jdubois.bootui.engine.email.EmailCaptureService> captureServiceProvider) {
         return new BootUiMailSenderBeanPostProcessor(captureServiceProvider);
-    }
-
-    /**
-     * Duplicates {@link BootUiAutoConfiguration#bootUiCopilotSessionStore}: {@link CopilotSessionStore}
-     * is a {@code WatchService}-based directory watcher with no HTTP coupling, so it is stack-agnostic.
-     * Needed by {@link ReactiveCopilotController}. Marked lazy (see {@link #LAZY_BEAN_NAMES}) like its
-     * servlet counterpart, since {@code store.start()} does real I/O (registers filesystem watches).
-     */
-    @Bean(destroyMethod = "stop")
-    public CopilotSessionStore bootUiCopilotSessionStore(BootUiProperties properties) {
-        CopilotSessionStore store = new CopilotSessionStore(properties.getCopilot());
-        if (properties.getCopilot().getEnabled() != BootUiProperties.Mode.OFF) {
-            store.start();
-        }
-        return store;
-    }
-
-    /**
-     * Duplicates {@link BootUiAutoConfiguration#bootUiClaudeCodeSessionStore}: same rationale as
-     * {@link #bootUiCopilotSessionStore}. Needed by {@link ReactiveClaudeCodeController}.
-     */
-    @Bean(destroyMethod = "stop")
-    public ClaudeCodeSessionStore bootUiClaudeCodeSessionStore(BootUiProperties properties) {
-        ClaudeCodeSessionStore store = new ClaudeCodeSessionStore(properties.getClaudeCode());
-        if (properties.getClaudeCode().getEnabled() != BootUiProperties.Mode.OFF) {
-            store.start();
-        }
-        return store;
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -156,7 +156,6 @@ import tools.jackson.databind.ObjectMapper;
     OverviewController.class,
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,
-    GitHubController.class,
     PanelsController.class,
     BeansController.class,
     ConditionsController.class,
@@ -206,8 +205,6 @@ import tools.jackson.databind.ObjectMapper;
     TracesController.class,
     AiController.class,
     OtlpReceiverController.class,
-    CopilotController.class,
-    ClaudeCodeController.class,
     GraalVmController.class,
     CracController.class,
     LiveActivityController.class,
@@ -246,16 +243,13 @@ public class BootUiAutoConfiguration {
             HibernateController.class.getName(),
             HibernateStatisticsController.class.getName(),
             SpringCacheController.class.getName(),
-            ClaudeCodeController.class.getName(),
             ConditionsController.class.getName(),
             ConfigController.class.getName(),
-            CopilotController.class.getName(),
             DataController.class.getName(),
             FlywayController.class.getName(),
             LiquibaseController.class.getName(),
             VulnerabilitiesController.class.getName(),
             DevToolsController.class.getName(),
-            GitHubController.class.getName(),
             GraalVmController.class.getName(),
             CracController.class.getName(),
             LiveActivityController.class.getName(),
@@ -707,8 +701,8 @@ public class BootUiAutoConfiguration {
     }
 
     @Bean
-    public DevToolsBridge bootUiDevToolsBridge(ApplicationContext applicationContext) {
-        return new DefaultDevToolsBridge(applicationContext);
+    public DevToolsBridge bootUiDevToolsBridge(ApplicationContext applicationContext, BootUiExposure exposure) {
+        return new DefaultDevToolsBridge(applicationContext, exposure);
     }
 
     @Bean
@@ -936,30 +930,6 @@ public class BootUiAutoConfiguration {
     @Bean
     public OtlpSpanDecoder bootUiOtlpSpanDecoder(BootUiProperties properties) {
         return new OtlpSpanDecoder(properties.getTelemetry());
-    }
-
-    @Bean(destroyMethod = "stop")
-    @Lazy
-    public io.github.jdubois.bootui.autoconfigure.web.CopilotSessionStore bootUiCopilotSessionStore(
-            BootUiProperties properties) {
-        io.github.jdubois.bootui.autoconfigure.web.CopilotSessionStore store =
-                new io.github.jdubois.bootui.autoconfigure.web.CopilotSessionStore(properties.getCopilot());
-        if (properties.getCopilot().getEnabled() != BootUiProperties.Mode.OFF) {
-            store.start();
-        }
-        return store;
-    }
-
-    @Bean(destroyMethod = "stop")
-    @Lazy
-    public io.github.jdubois.bootui.autoconfigure.web.ClaudeCodeSessionStore bootUiClaudeCodeSessionStore(
-            BootUiProperties properties) {
-        io.github.jdubois.bootui.autoconfigure.web.ClaudeCodeSessionStore store =
-                new io.github.jdubois.bootui.autoconfigure.web.ClaudeCodeSessionStore(properties.getClaudeCode());
-        if (properties.getClaudeCode().getEnabled() != BootUiProperties.Mode.OFF) {
-            store.start();
-        }
-        return store;
     }
 
     @Bean

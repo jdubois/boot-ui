@@ -21,7 +21,7 @@ Spring MVC) form parameter values transiently in memory while requests run; repo
 `X-BootUI-Assessment-Id` header (**Unreleased**) only its presence is read, never its value. Method-probe shapes are
 separately opt-in and stay in the browser panel, never MCP or CLI answers.
 
-Explicit actions can contact external services, such as dependency scans querying OSV.dev/FIRST and GitHub refreshes.
+Explicit actions can contact external services, such as dependency scans querying OSV.dev/FIRST.
 Configured durable activity persistence and baseline files can save diagnostic metadata; heap capture saves a raw dump
 that may contain secrets, with raw download disabled by default. MCP and CLI expose evidence only when called, but a
 coding agent may send its answers to its model provider: a local endpoint does not mean local model processing.

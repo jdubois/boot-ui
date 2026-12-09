@@ -4,15 +4,12 @@ import io.github.jdubois.bootui.core.dto.ActivityEntryDto;
 import io.github.jdubois.bootui.core.dto.ActivityEntryOriginDto;
 import io.github.jdubois.bootui.core.dto.ActivityPageInfo;
 import io.github.jdubois.bootui.core.dto.ConfigReport;
-import io.github.jdubois.bootui.core.dto.CopilotSessionListDto;
-import io.github.jdubois.bootui.core.dto.CopilotSessionSummary;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.core.dto.DependencyAssessmentDto;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
 import io.github.jdubois.bootui.core.dto.DependencyLicenseDto;
 import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
-import io.github.jdubois.bootui.core.dto.DevToolsActionResult;
 import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorDto;
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
@@ -62,9 +59,6 @@ public final class McpAgentViews {
 
     /** The lines {@code get_log_tail} lists when the call asks for no limit. */
     public static final int LOG_TAIL_DEFAULT_LIMIT = 50;
-
-    /** The sessions {@code get_copilot_sessions} and {@code get_claude_code_sessions} list when asked for no limit. */
-    public static final int SESSIONS_DEFAULT_LIMIT = 10;
 
     /** The dependencies {@code get_vulnerabilities_report} lists when the call asks for no limit. */
     public static final int VULNERABILITIES_DEFAULT_LIMIT = 10;
@@ -525,33 +519,6 @@ public final class McpAgentViews {
     }
 
     /**
-     * The first {@code limit} coding-agent sessions matching {@code query} (in their id, model, working directory,
-     * status, or last activity), in the inventory's order, with every other field of the inventory.
-     */
-    public static Map<String, Object> sessions(CopilotSessionListDto list, String query, int limit) {
-        String needle = PagedList.normalize(query);
-        List<CopilotSessionSummary> matched = list.sessions().stream()
-                .filter(session -> PagedList.contains(session.id(), needle)
-                        || PagedList.contains(session.model(), needle)
-                        || PagedList.contains(session.workingDirectory(), needle)
-                        || PagedList.contains(session.status(), needle)
-                        || PagedList.contains(session.lastActivitySummary(), needle))
-                .toList();
-        List<CopilotSessionSummary> listed = matched.subList(0, Math.min(limit, matched.size()));
-        Map<String, Object> view = new LinkedHashMap<>();
-        view.put("available", list.available());
-        view.put("unavailableReason", list.unavailableReason());
-        view.put("sessionStateDir", list.sessionStateDir());
-        view.put("total", list.total());
-        view.put("returned", listed.size());
-        view.put("maxSessions", list.maxSessions());
-        view.put("sessions", List.copyOf(listed));
-        view.put("warnings", list.warnings());
-        view.put("page", page(list.sessions().size(), matched.size(), limit, listed.size()));
-        return view;
-    }
-
-    /**
      * The first {@code limit} dependencies matching {@code query} (in their coordinates, package, highest severity, or
      * a vulnerability's id or alias), vulnerable dependencies first, with every other field of the report.
      *
@@ -821,21 +788,6 @@ public final class McpAgentViews {
             }
         }
         return false;
-    }
-
-    /**
-     * A DevTools action result in the availability shape other tools use: {@code available=false} with the reason when
-     * the action's capability is absent (status {@code unavailable}), and the action, status, and message unchanged.
-     */
-    public static Map<String, Object> devToolsAction(DevToolsActionResult result) {
-        boolean available = !"unavailable".equals(result.status());
-        Map<String, Object> view = new LinkedHashMap<>();
-        view.put("available", available);
-        view.put("unavailableReason", available ? null : result.message());
-        view.put("action", result.action());
-        view.put("status", result.status());
-        view.put("message", result.message());
-        return view;
     }
 
     /** The {@code limit} newest of {@code rows}, kept in their original order. */

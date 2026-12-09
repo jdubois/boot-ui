@@ -1,21 +1,38 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
-import io.github.jdubois.bootui.core.DevToolsException;
+import io.github.jdubois.bootui.core.SecretMasker;
+import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.DevToolsActionResult;
+import io.github.jdubois.bootui.core.dto.DevToolsPropertyDefaultDto;
 import io.github.jdubois.bootui.core.dto.DevToolsStatus;
+import io.github.jdubois.bootui.engine.support.BootUiThreads;
+import io.github.jdubois.bootui.spi.ExposurePolicy;
 import jakarta.annotation.PreDestroy;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.Collection;
-import java.util.Map;
+import java.net.URL;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
 import org.springframework.util.ClassUtils;
 
 public class DefaultDevToolsBridge implements DevToolsBridge {
@@ -23,85 +40,118 @@ public class DefaultDevToolsBridge implements DevToolsBridge {
     private static final Logger log = LoggerFactory.getLogger(DefaultDevToolsBridge.class);
 
     private static final String RESTARTER_CLASS = "org.springframework.boot.devtools.restart.Restarter";
+    private static final String FILE_WATCHER_CLASS =
+            "org.springframework.boot.devtools.classpath.ClassPathFileSystemWatcher";
+    private static final String FILE_WATCHER_BEAN_NAME = "classPathFileSystemWatcher";
+    private static final String DEVTOOLS_PROPERTIES_CLASS =
+            "org.springframework.boot.devtools.autoconfigure.DevToolsProperties";
+    private static final String[] DEVTOOLS_PROPERTIES_BEAN_NAMES = {
+        "spring.devtools-org.springframework.boot.devtools.autoconfigure.DevToolsProperties", "devToolsProperties"
+    };
+    private static final String DEVTOOLS_PROPERTY_SOURCE_NAME = "devtools";
 
-    private static final String LIVE_RELOAD_SERVER_CLASS =
-            "org.springframework.boot.devtools.livereload.LiveReloadServer";
+    private static final int MAX_SINGLETON_NAMES = 4096;
+    private static final int MAX_PROPERTY_DEFAULTS = 100;
+    private static final Duration DEFAULT_POLL_INTERVAL = Duration.ofSeconds(1);
+    private static final Duration DEFAULT_QUIET_PERIOD = Duration.ofMillis(400);
 
-    private static final String OPTIONAL_LIVE_RELOAD_SERVER_CLASS =
-            "org.springframework.boot.devtools.autoconfigure.OptionalLiveReloadServer";
+    private static final ExposurePolicy DEFAULT_EXPOSURE = new ExposurePolicy() {
+        @Override
+        public ValueExposure valueExposure() {
+            return ValueExposure.MASKED;
+        }
 
-    private static final int DEFAULT_LIVE_RELOAD_PORT = 35729;
+        @Override
+        public boolean maskSecrets() {
+            return true;
+        }
+    };
 
     private final ApplicationContext applicationContext;
-
     private final ClassLoader classLoader;
+    private final ExposurePolicy exposurePolicy;
+    private final SecretMasker secretMasker = new SecretMasker();
 
     private final AtomicBoolean restartPending = new AtomicBoolean(false);
-    private final ScheduledExecutorService restartExecutor =
-            Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "bootui-devtools-restart"));
+    private final ScheduledExecutorService restartExecutor = Executors.newSingleThreadScheduledExecutor(
+            BootUiThreads.daemonFactory("bootui-devtools-restart-", BootUiThreads.ENGINE_LOADER));
 
     public DefaultDevToolsBridge(ApplicationContext applicationContext) {
+        this(applicationContext, DEFAULT_EXPOSURE);
+    }
+
+    public DefaultDevToolsBridge(ApplicationContext applicationContext, ExposurePolicy exposurePolicy) {
         this.applicationContext = applicationContext;
         this.classLoader = applicationContext.getClassLoader() == null
                 ? ClassUtils.getDefaultClassLoader()
                 : applicationContext.getClassLoader();
+        this.exposurePolicy = exposurePolicy == null ? DEFAULT_EXPOSURE : exposurePolicy;
     }
 
     @Override
     public DevToolsStatus status() {
-        Availability restart = restartAvailability();
-        LiveReloadHandle liveReload = liveReloadHandle();
-        return new DevToolsStatus(
-                restart.available(),
-                restart.reason(),
-                restartPending.get(),
-                liveReload.available(),
-                liveReload.port(),
-                liveReload.connections(),
-                liveReload.reason());
-    }
+        if (!ClassUtils.isPresent(RESTARTER_CLASS, classLoader)) {
+            String absent = "spring-boot-devtools is not on the classpath.";
+            return new DevToolsStatus(
+                    false,
+                    false,
+                    absent,
+                    restartPending.get(),
+                    false,
+                    absent,
+                    0,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    false,
+                    absent,
+                    false,
+                    List.of());
+        }
 
-    @Override
-    public DevToolsActionResult triggerLiveReload() {
-        LiveReloadHandle liveReload = liveReloadHandle();
-        if (!liveReload.available()) {
-            return new DevToolsActionResult("livereload", "unavailable", liveReload.reason());
-        }
-        try {
-            Method triggerReload = liveReload.target().getClass().getMethod("triggerReload");
-            triggerReload.invoke(liveReload.target());
-        } catch (ReflectiveOperationException ex) {
-            throw new DevToolsException("Could not trigger Spring Boot DevTools LiveReload", unwrap(ex));
-        }
-        int connections = liveReload.connections();
-        if (connections <= 0) {
-            int port = liveReload.port() == null ? DEFAULT_LIVE_RELOAD_PORT : liveReload.port();
-            return new DevToolsActionResult(
-                    "livereload",
-                    "no_clients",
-                    "LiveReload command sent, but no browsers are connected on port " + port
-                            + ", so nothing reloaded. Spring Boot does not inject livereload.js: install the LiveReload"
-                            + " browser extension and reload the page you want to refresh so it connects, then trigger"
-                            + " again.");
-        }
-        return new DevToolsActionResult(
-                "livereload",
-                "triggered",
-                "LiveReload command sent to " + connections + " connected client" + (connections == 1 ? "" : "s")
-                        + ".");
+        ValueExposure valueExposure = exposurePolicy.valueExposure();
+        boolean maskSecrets = exposurePolicy.maskSecrets();
+        Environment environment = applicationContext.getEnvironment();
+
+        RestartSnapshot restart = inspectRestart(environment);
+        RestartSettings settings = inspectRestartSettings(environment, valueExposure, maskSecrets);
+        PropertyDefaultsSnapshot defaults = inspectPropertyDefaults(environment, valueExposure, maskSecrets);
+
+        return new DevToolsStatus(
+                true,
+                restart.available(),
+                restart.unavailableReason(),
+                restartPending.get(),
+                restart.automaticRestartEnabled(),
+                restart.automaticRestartReason(),
+                restart.watchedClasspathEntries(),
+                settings.pollIntervalMillis(),
+                settings.quietPeriodMillis(),
+                settings.triggerFile(),
+                settings.triggerFileOmitted(),
+                settings.logConditionEvaluationDelta(),
+                defaults.active(),
+                defaults.reason(),
+                defaults.valuesOmitted(),
+                defaults.entries());
     }
 
     @Override
     public DevToolsActionResult scheduleRestart() {
-        Availability restart = restartAvailability();
-        if (!restart.available()) {
-            return new DevToolsActionResult("restart", "unavailable", restart.reason());
+        if (!ClassUtils.isPresent(RESTARTER_CLASS, classLoader)) {
+            return new DevToolsActionResult("restart", "unavailable", "spring-boot-devtools is not on the classpath.");
+        }
+        RestarterHandle handle = resolveRestarter();
+        if (!handle.available()) {
+            return new DevToolsActionResult("restart", "unavailable", handle.reason());
         }
         if (!restartPending.compareAndSet(false, true)) {
             return new DevToolsActionResult("restart", "already_pending", "A DevTools restart is already pending.");
         }
 
-        Object restarter = restarter();
+        Object restarter = handle.restarter();
         restartExecutor.schedule(() -> restartAfterResponse(restarter), 250, TimeUnit.MILLISECONDS);
         return new DevToolsActionResult(
                 "restart",
@@ -127,118 +177,266 @@ public class DefaultDevToolsBridge implements DevToolsBridge {
         }
     }
 
-    private Availability restartAvailability() {
-        if (!ClassUtils.isPresent(RESTARTER_CLASS, classLoader)) {
-            return Availability.unavailable("spring-boot-devtools is not on the classpath.");
+    private RestartSnapshot inspectRestart(Environment environment) {
+        RestarterHandle handle = resolveRestarter();
+        if (!handle.available()) {
+            return new RestartSnapshot(false, handle.reason(), false, handle.reason(), 0);
         }
-        try {
-            restarter();
-            return Availability.ready();
-        } catch (DevToolsException ex) {
-            return Availability.unavailable(unavailableReason(ex));
+        SingletonLookup watcherLookup = heldSingletonOfType(FILE_WATCHER_CLASS, FILE_WATCHER_BEAN_NAME);
+        if (watcherLookup.instance() != null) {
+            return new RestartSnapshot(true, null, true, null, handle.watchedEntries());
         }
+        String watcherReason;
+        if (environment != null && !booleanProperty(environment, "spring.devtools.restart.enabled", true)) {
+            watcherReason = "Automatic classpath watching is disabled via spring.devtools.restart.enabled=false.";
+        } else if (watcherLookup.capExceeded()) {
+            watcherReason = "Classpath file watcher status could not be inspected within the passive singleton bound.";
+        } else {
+            watcherReason = "Classpath file watcher is not active in this context.";
+        }
+        return new RestartSnapshot(true, null, false, watcherReason, 0);
     }
 
-    /**
-     * A status read must always degrade to an honest reason, so fall back to a generic explanation when the
-     * wrapped DevTools failure carries no message of its own.
-     */
-    private String unavailableReason(DevToolsException ex) {
-        String message = ex.getMessage();
-        return message == null || message.isBlank() ? "Spring Boot DevTools Restarter is not available." : message;
-    }
-
-    private Object restarter() {
+    private RestarterHandle resolveRestarter() {
         try {
             Class<?> restarterClass = ClassUtils.forName(RESTARTER_CLASS, classLoader);
             Method getInstance = restarterClass.getMethod("getInstance");
-            return getInstance.invoke(null);
+            Object restarter = getInstance.invoke(null);
+            if (restarter == null) {
+                return RestarterHandle.unavailable("Spring Boot DevTools Restarter is not initialized.");
+            }
+            if (!isRestarterEnabled(restarter)) {
+                return RestarterHandle.unavailable("Spring Boot DevTools restart is disabled.");
+            }
+            Method getInitialUrls = restarterClass.getMethod("getInitialUrls");
+            URL[] initialUrls = (URL[]) getInitialUrls.invoke(restarter);
+            if (initialUrls == null || initialUrls.length == 0) {
+                return RestarterHandle.unavailable(
+                        "Spring Boot DevTools Restarter has no changeable classpath URLs (for example when running from"
+                                + " a packaged archive or test).");
+            }
+            return new RestarterHandle(restarter, initialUrls.length, null);
         } catch (InvocationTargetException ex) {
             Throwable cause = ex.getTargetException();
-            throw new DevToolsException(
-                    cause.getMessage() == null
-                            ? "Spring Boot DevTools Restarter is not initialized."
-                            : cause.getMessage(),
-                    cause);
+            String message = cause == null
+                            || cause.getMessage() == null
+                            || cause.getMessage().isBlank()
+                    ? "Spring Boot DevTools Restarter is not initialized."
+                    : cause.getMessage();
+            return RestarterHandle.unavailable(message);
         } catch (ReflectiveOperationException | LinkageError ex) {
-            throw new DevToolsException("Spring Boot DevTools Restarter is not available.", ex);
+            return RestarterHandle.unavailable("Spring Boot DevTools Restarter is not available.");
         }
     }
 
-    private LiveReloadHandle liveReloadHandle() {
-        if (!ClassUtils.isPresent(OPTIONAL_LIVE_RELOAD_SERVER_CLASS, classLoader)
-                && !ClassUtils.isPresent(LIVE_RELOAD_SERVER_CLASS, classLoader)) {
-            return LiveReloadHandle.unavailable("Spring Boot DevTools LiveReload is not on the classpath.");
+    private boolean isRestarterEnabled(Object restarter) {
+        try {
+            Field enabled = restarter.getClass().getDeclaredField("enabled");
+            enabled.setAccessible(true);
+            return enabled.get(restarter) instanceof Boolean flag && flag;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return false;
         }
-        LiveReloadHandle optional = beanHandle(OPTIONAL_LIVE_RELOAD_SERVER_CLASS);
-        if (optional.available()) {
-            return optional;
-        }
-        LiveReloadHandle server = beanHandle(LIVE_RELOAD_SERVER_CLASS);
-        if (server.available()) {
-            return server;
-        }
-        return LiveReloadHandle.unavailable("Spring Boot DevTools LiveReload server is not available.");
     }
 
-    private LiveReloadHandle beanHandle(String className) {
-        if (!ClassUtils.isPresent(className, classLoader)) {
-            return LiveReloadHandle.unavailable(null);
+    private RestartSettings inspectRestartSettings(
+            Environment environment, ValueExposure valueExposure, boolean maskSecrets) {
+        Object propsBean = heldSingletonOfType(DEVTOOLS_PROPERTIES_CLASS, DEVTOOLS_PROPERTIES_BEAN_NAMES)
+                .instance();
+        if (propsBean != null) {
+            try {
+                Object restart = propsBean.getClass().getMethod("getRestart").invoke(propsBean);
+                if (restart != null) {
+                    Duration poll = (Duration)
+                            restart.getClass().getMethod("getPollInterval").invoke(restart);
+                    Duration quiet = (Duration)
+                            restart.getClass().getMethod("getQuietPeriod").invoke(restart);
+                    String triggerFile = (String)
+                            restart.getClass().getMethod("getTriggerFile").invoke(restart);
+                    Boolean logDelta = (Boolean) restart.getClass()
+                            .getMethod("isLogConditionEvaluationDelta")
+                            .invoke(restart);
+                    TriggerFileDisplay triggerDisplay = formatTriggerFile(triggerFile, valueExposure, maskSecrets);
+                    return new RestartSettings(
+                            poll == null ? null : poll.toMillis(),
+                            quiet == null ? null : quiet.toMillis(),
+                            triggerDisplay.value(),
+                            triggerDisplay.omitted(),
+                            logDelta);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ex) {
+                // Fall back to reading standard Spring Boot DevTools properties from Environment.
+            }
+        }
+        if (environment == null) {
+            return new RestartSettings(null, null, null, false, null);
+        }
+        Duration poll = durationProperty(environment, "spring.devtools.restart.poll-interval", DEFAULT_POLL_INTERVAL);
+        Duration quiet = durationProperty(environment, "spring.devtools.restart.quiet-period", DEFAULT_QUIET_PERIOD);
+        String triggerFile = environment.getProperty("spring.devtools.restart.trigger-file");
+        Boolean logDelta = booleanProperty(environment, "spring.devtools.restart.log-condition-evaluation-delta", true);
+        TriggerFileDisplay triggerDisplay = formatTriggerFile(triggerFile, valueExposure, maskSecrets);
+        return new RestartSettings(
+                poll.toMillis(), quiet.toMillis(), triggerDisplay.value(), triggerDisplay.omitted(), logDelta);
+    }
+
+    private TriggerFileDisplay formatTriggerFile(String triggerFile, ValueExposure valueExposure, boolean maskSecrets) {
+        if (triggerFile == null || triggerFile.isBlank()) {
+            return new TriggerFileDisplay(null, false);
+        }
+        if (valueExposure == ValueExposure.METADATA_ONLY) {
+            return new TriggerFileDisplay(null, true);
+        }
+        if (valueExposure == ValueExposure.MASKED
+                && maskSecrets
+                && secretMasker.shouldMask("spring.devtools.restart.trigger-file", triggerFile)) {
+            return new TriggerFileDisplay(SecretMasker.MASKED_VALUE, false);
+        }
+        return new TriggerFileDisplay(triggerFile, false);
+    }
+
+    private PropertyDefaultsSnapshot inspectPropertyDefaults(
+            Environment environment, ValueExposure valueExposure, boolean maskSecrets) {
+        if (environment != null && !booleanProperty(environment, "spring.devtools.add-properties", true)) {
+            return new PropertyDefaultsSnapshot(
+                    false,
+                    "Development property defaults are disabled via spring.devtools.add-properties=false.",
+                    false,
+                    List.of());
+        }
+        if (environment instanceof ConfigurableEnvironment configurable) {
+            PropertySource<?> source = configurable.getPropertySources().get(DEVTOOLS_PROPERTY_SOURCE_NAME);
+            if (isNativeDevToolsDefaults(source) && source instanceof EnumerablePropertySource<?> enumerable) {
+                String[] rawNames = enumerable.getPropertyNames();
+                List<String> names = Arrays.stream(rawNames == null ? new String[0] : rawNames)
+                        .filter(name -> name != null && !name.isBlank())
+                        .sorted()
+                        .limit(MAX_PROPERTY_DEFAULTS)
+                        .toList();
+                List<DevToolsPropertyDefaultDto> entries = new ArrayList<>(names.size());
+                for (String name : names) {
+                    Object raw = enumerable.getProperty(name);
+                    String rawText = raw == null ? null : String.valueOf(raw);
+                    boolean effective = isEffectiveFromSource(configurable, source, name);
+                    String displayValue;
+                    boolean masked = false;
+                    if (valueExposure == ValueExposure.METADATA_ONLY) {
+                        displayValue = null;
+                    } else if (valueExposure == ValueExposure.MASKED
+                            && maskSecrets
+                            && secretMasker.shouldMask(name, rawText)) {
+                        displayValue = SecretMasker.MASKED_VALUE;
+                        masked = true;
+                    } else {
+                        displayValue = rawText;
+                    }
+                    entries.add(new DevToolsPropertyDefaultDto(name, displayValue, masked, effective));
+                }
+                boolean valuesOmitted = valueExposure == ValueExposure.METADATA_ONLY && !entries.isEmpty();
+                return new PropertyDefaultsSnapshot(true, null, valuesOmitted, entries);
+            }
+        }
+        return new PropertyDefaultsSnapshot(
+                false,
+                "Development property defaults require an active local Restarter or remote restart.",
+                false,
+                List.of());
+    }
+
+    private static boolean isNativeDevToolsDefaults(PropertySource<?> source) {
+        return source != null
+                && source.getClass() == MapPropertySource.class
+                && DEVTOOLS_PROPERTY_SOURCE_NAME.equals(source.getName());
+    }
+
+    private boolean isEffectiveFromSource(
+            ConfigurableEnvironment environment, PropertySource<?> target, String propertyName) {
+        ConfigurationPropertyName configName = ConfigurationPropertyName.ofIfValid(propertyName);
+        if (configName != null) {
+            for (ConfigurationPropertySource candidate : ConfigurationPropertySources.get(environment)) {
+                try {
+                    if (candidate.getConfigurationProperty(configName) != null) {
+                        return candidate.getUnderlyingSource() == target;
+                    }
+                } catch (RuntimeException ex) {
+                    // Ignore a misbehaving custom PropertySource during passive inspection.
+                }
+            }
+            return false;
+        }
+        for (PropertySource<?> candidate : environment.getPropertySources()) {
+            if (ConfigurationPropertySources.isAttachedConfigurationPropertySource(candidate)) {
+                continue;
+            }
+            try {
+                if (candidate.containsProperty(propertyName)) {
+                    return candidate == target;
+                }
+            } catch (RuntimeException ex) {
+                // Ignore a misbehaving custom PropertySource during passive inspection.
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Passively inspects already-instantiated singletons without calling {@code getBeanNamesForType}, which
+     * can trigger {@code FactoryBean} type callbacks during a passive status read.
+     */
+    private SingletonLookup heldSingletonOfType(String className, String... knownBeanNames) {
+        if (!ClassUtils.isPresent(className, classLoader)
+                || !(applicationContext instanceof ConfigurableApplicationContext configurable)) {
+            return new SingletonLookup(null, false);
+        }
+        ConfigurableListableBeanFactory factory = configurable.getBeanFactory();
+        if (factory == null) {
+            return new SingletonLookup(null, false);
         }
         try {
             Class<?> type = ClassUtils.forName(className, classLoader);
-            Map<String, ?> beans = applicationContext.getBeansOfType(type, false, false);
-            if (beans.isEmpty()) {
-                return LiveReloadHandle.unavailable(null);
-            }
-            Object bean = beans.values().iterator().next();
-            Object server = liveReloadServer(bean);
-            return new LiveReloadHandle(bean, liveReloadPort(server), connectionCount(server), null);
-        } catch (ReflectiveOperationException | LinkageError ex) {
-            return LiveReloadHandle.unavailable("Spring Boot DevTools LiveReload server is not available.");
-        }
-    }
-
-    private Integer liveReloadPort(Object server) {
-        if (server == null) {
-            return null;
-        }
-        try {
-            Method getPort = server.getClass().getMethod("getPort");
-            return (Integer) getPort.invoke(server);
-        } catch (ReflectiveOperationException ex) {
-            return null;
-        }
-    }
-
-    private int connectionCount(Object server) {
-        if (server == null) {
-            return 0;
-        }
-        try {
-            Field connections = server.getClass().getDeclaredField("connections");
-            connections.setAccessible(true);
-            if (connections.get(server) instanceof Collection<?> collection) {
-                synchronized (collection) {
-                    return collection.size();
+            for (String knownName : knownBeanNames) {
+                Object candidate = factory.containsSingleton(knownName) ? factory.getSingleton(knownName) : null;
+                if (type.isInstance(candidate)) {
+                    return new SingletonLookup(candidate, false);
                 }
             }
-            return 0;
-        } catch (ReflectiveOperationException ex) {
-            return 0;
+            if (factory.getSingletonCount() > MAX_SINGLETON_NAMES) {
+                return new SingletonLookup(null, true);
+            }
+            String[] names = factory.getSingletonNames();
+            if (names == null) {
+                return new SingletonLookup(null, false);
+            }
+            if (names.length > MAX_SINGLETON_NAMES) {
+                return new SingletonLookup(null, true);
+            }
+            for (String name : names) {
+                Object singleton = factory.containsSingleton(name) ? factory.getSingleton(name) : null;
+                if (type.isInstance(singleton)) {
+                    return new SingletonLookup(singleton, false);
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError ex) {
+            return new SingletonLookup(null, false);
+        }
+        return new SingletonLookup(null, false);
+    }
+
+    private static boolean booleanProperty(Environment environment, String key, boolean fallback) {
+        try {
+            Boolean value = environment.getProperty(key, Boolean.class);
+            return value == null ? fallback : value;
+        } catch (RuntimeException ex) {
+            return fallback;
         }
     }
 
-    private Object liveReloadServer(Object bean) {
-        if (bean.getClass().getName().equals(LIVE_RELOAD_SERVER_CLASS)) {
-            return bean;
-        }
+    private static Duration durationProperty(Environment environment, String key, Duration fallback) {
         try {
-            Field server = bean.getClass().getDeclaredField("server");
-            server.setAccessible(true);
-            return server.get(bean);
-        } catch (ReflectiveOperationException ex) {
-            return null;
+            Duration value = environment.getProperty(key, Duration.class);
+            return value == null ? fallback : value;
+        } catch (RuntimeException ex) {
+            return fallback;
         }
     }
 
@@ -248,25 +446,35 @@ public class DefaultDevToolsBridge implements DevToolsBridge {
                 : ex;
     }
 
-    private record Availability(boolean available, String reason) {
+    private record RestarterHandle(Object restarter, int watchedEntries, String reason) {
 
-        static Availability ready() {
-            return new Availability(true, null);
-        }
-
-        static Availability unavailable(String reason) {
-            return new Availability(false, reason);
-        }
-    }
-
-    private record LiveReloadHandle(Object target, Integer port, int connections, String reason) {
-
-        static LiveReloadHandle unavailable(String reason) {
-            return new LiveReloadHandle(null, null, 0, reason);
+        static RestarterHandle unavailable(String reason) {
+            return new RestarterHandle(null, 0, reason);
         }
 
         boolean available() {
-            return target != null;
+            return restarter != null;
         }
     }
+
+    private record RestartSnapshot(
+            boolean available,
+            String unavailableReason,
+            boolean automaticRestartEnabled,
+            String automaticRestartReason,
+            int watchedClasspathEntries) {}
+
+    private record SingletonLookup(Object instance, boolean capExceeded) {}
+
+    private record TriggerFileDisplay(String value, boolean omitted) {}
+
+    private record RestartSettings(
+            Long pollIntervalMillis,
+            Long quietPeriodMillis,
+            String triggerFile,
+            boolean triggerFileOmitted,
+            Boolean logConditionEvaluationDelta) {}
+
+    private record PropertyDefaultsSnapshot(
+            boolean active, String reason, boolean valuesOmitted, List<DevToolsPropertyDefaultDto> entries) {}
 }

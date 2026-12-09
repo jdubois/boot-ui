@@ -3,9 +3,11 @@ package io.github.jdubois.bootui.engine.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import io.github.jdubois.bootui.engine.cli.CliCommandPaths;
 import io.github.jdubois.bootui.engine.mcp.McpToolCatalog.Stack;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -13,10 +15,20 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(125);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(125);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(124);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(109);
+        assertThat(McpToolCatalog.entries()).hasSize(122);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(122);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(121);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(107);
+    }
+
+    @Test
+    void startupCheckIsAJvmTuningReadOnEveryStack() {
+        McpToolCatalog.Entry entry = McpToolCatalog.byName("get_startup_check").orElseThrow();
+        assertThat(entry.schema()).isEqualTo(McpToolSchema.NONE);
+        assertThat(entry.action()).isFalse();
+        assertThat(entry.panelId()).isEqualTo(BootUiPanels.JVM_TUNING);
+        assertThat(entry.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(CliCommandPaths.command("get_startup_check", Map.of())).isEqualTo("bootui jvm startup");
     }
 
     @Test
@@ -57,8 +69,6 @@ class McpToolCatalogTests {
                 "get_sql_traces",
                 "get_startup_timeline",
                 "get_log_tail",
-                "get_copilot_sessions",
-                "get_claude_code_sessions",
                 "get_vulnerabilities_report",
                 "get_live_activity")) {
             McpToolCatalog.Entry entry = McpToolCatalog.byName(name).orElseThrow();
@@ -75,8 +85,6 @@ class McpToolCatalogTests {
         assertThat(McpToolCatalog.defaultLimit("get_sql_traces")).isEqualTo(20);
         assertThat(McpToolCatalog.defaultLimit("get_startup_timeline")).isEqualTo(25);
         assertThat(McpToolCatalog.defaultLimit("get_log_tail")).isEqualTo(50);
-        assertThat(McpToolCatalog.defaultLimit("get_copilot_sessions")).isEqualTo(10);
-        assertThat(McpToolCatalog.defaultLimit("get_claude_code_sessions")).isEqualTo(10);
         assertThat(McpToolCatalog.defaultLimit("get_vulnerabilities_report")).isEqualTo(10);
         assertThat(McpToolCatalog.defaultLimit("get_live_activity")).isEqualTo(25);
         for (String inventory : List.of(

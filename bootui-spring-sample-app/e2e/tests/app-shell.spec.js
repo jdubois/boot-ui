@@ -68,10 +68,7 @@ const allPanelLinks = [
   {id: 'mcp-server', title: 'MCP Server', heading: /^MCP Server/},
   {id: 'cli', title: 'Command Line', heading: /^Command Line/},
   {id: 'devtools', title: 'Spring DevTools', heading: /^Spring DevTools/},
-  {id: 'dev-services', title: 'Dev Services', heading: /^Dev Services/},
-  {id: 'copilot', title: 'Copilot', heading: /^Copilot/},
-  {id: 'claude-code', title: 'Claude Code', heading: /^Claude Code/},
-  {id: 'github', title: 'GitHub', heading: /^GitHub/}
+  {id: 'dev-services', title: 'Dev Services', heading: /^Dev Services/}
 ]
 
 async function mockPanelAvailability(page, overrides = {}) {
@@ -445,7 +442,7 @@ test.describe('BootUI app shell', () => {
       {title: 'Services', count: 10},
       {title: 'Diagnostics', count: 5},
       {title: 'Instrumentation', count: 4},
-      {title: 'Developer tools', count: 7}
+      {title: 'Developer tools', count: 4}
     ]
 
     for (const group of groups) {
@@ -513,10 +510,10 @@ test.describe('BootUI app shell', () => {
       page.getByRole('group', {name: 'Instrumentation panels'}).locator('.bootui-nav-link__label')
     ).toHaveText(['Java Agent', 'Code Paths', 'Code Inventory', 'Side Effects'])
 
-    await page.getByRole('button', {name: /Developer tools\s+7/}).click()
+    await page.getByRole('button', {name: /Developer tools\s+4/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Spring DevTools', 'Dev Services', 'Copilot', 'Claude Code', 'GitHub'])
+    ).toHaveText(['MCP Server', 'Command Line', 'Spring DevTools', 'Dev Services'])
   })
 
   test('sidebar dims unavailable panels and the active panel explains why', async ({page}) => {
@@ -644,9 +641,9 @@ test.describe('BootUI app shell', () => {
       'Runtime Insights'
     ])
     await expect(page.locator('aside .bootui-nav-group__toggle', {hasText: 'Home'})).toHaveCount(0)
-    await page.getByRole('button', {name: /Developer tools\s+7/}).click()
+    await page.getByRole('button', {name: /Developer tools\s+4/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Spring DevTools', 'Dev Services', 'Copilot', 'Claude Code', 'GitHub'])
+    ).toHaveText(['MCP Server', 'Command Line', 'Spring DevTools', 'Dev Services'])
   })
 })

@@ -63,7 +63,6 @@ equivalents).
 | `bootui.transactions.*`, `bootui.jms.*` | Spring MVC and WebFlux only | Quarkus has no transaction or JMS capture integration. |
 | `bootui.agent.allow-in-disabled-profiles` | Spring only | Quarkus production mode never claims the agent, with no override. |
 | `bootui.rest-client-trace.capture-headers`, `bootui.rest-client-trace.max-header-value-length` | Spring only | Quarkus never captures arbitrary REST-client headers. |
-| `bootui.claude-code.allow-raw-reveal` | Spring only | Quarkus always disables raw Claude Code JSONL reveal, even if this key is set. |
 | `bootui.activity.max-entries`, `bootui.activity.n-plus-one-threshold` | Spring only | Stream cap and N+1 detection threshold apply only to Spring's richer tiered-correlation profiler; Quarkus's reduced trace-id-only profiler has no equivalent config. `bootui.activity.request-slow-threshold-ms` and `bootui.activity.max-scheduled-task-runs` are shared by both adapters (see below). The optional durable-persistence backend (`bootui.activity.persistence.*`) is **shared** — see below. |
 | `bootui.telemetry.max-request-bytes`                                         | Spring only                | Sizes the embedded OTLP receiver, which Quarkus does not run (it captures spans in-process).                                             |
 | `bootui.cache.activity-capture-enabled`, `bootui.cache.activity-max-events`  | Spring only                | Feeds the Live Activity `CACHE` events and cache hit ratio KPI, captured by decorating Spring `CacheManager` beans; Quarkus has no comparable runtime interception seam for `quarkus-cache`'s build-time-woven annotations. |
@@ -87,13 +86,13 @@ does not add a missing integration. These include the safety keys (`bootui.allow
 `bootui.http-exchanges.reserved-share-percent` (default `25`),
 `bootui.http-exchanges.expose-request-id-header` (default `true`), `bootui.activity.request-slow-threshold-ms` (default
 `1000`),
-`bootui.log-tail.max-bytes` (default `0`, meaning unbounded), and the `bootui.github.*`,
+`bootui.log-tail.max-bytes` (default `0`, meaning unbounded), and the
 `bootui.vulnerabilities.*` (including `osv-base-uri`, default `https://api.osv.dev`),
 `bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, `bootui.runtime-insights.*`,
 `bootui.code-inventory.*`, `bootui.resources.*`, `bootui.telemetry.*` (except `max-request-bytes`), `bootui.heap-dump.*`,
 `bootui.exceptions.*`, `bootui.security-logs.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
-`.activity-max-events`, Spring only — see above), `bootui.mcp.*`, `bootui.cli.*`, `bootui.ai.*`,
-`bootui.copilot.*`, and `bootui.claude-code.*` families. It also includes the per-panel access keys —
+`.activity-max-events`, Spring only — see above), `bootui.mcp.*`, `bootui.cli.*`, and `bootui.ai.*`
+families. It also includes the per-panel access keys —
 `bootui.panels.<id>.enabled` / `.read-only` and the global `bootui.read-only` — which are enforced on
 Quarkus by `QuarkusPanelAccessFilter` at full behavioral parity with Spring's `PanelAccessFilter` (same
 config keys, same `BootUiPanels` path resolution, same canonical JSON 403 body); see "Panel access
@@ -242,9 +241,9 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Developer tools | Command Line              | `cli`                       | `bootui.panels.cli.enabled`                       | Not applicable; view-only.                |
 | Developer tools | Spring DevTools           | `devtools`                  | `bootui.panels.devtools.enabled`                  | `bootui.panels.devtools.read-only`        |
 | Developer tools | Dev Services              | `dev-services`              | `bootui.panels.dev-services.enabled`              | `bootui.panels.dev-services.read-only`    |
-| Developer tools | Copilot                   | `copilot`                   | `bootui.panels.copilot.enabled`                   | Not applicable; view-only.                |
-| Developer tools | Claude Code               | `claude-code`               | `bootui.panels.claude-code.enabled`               | Not applicable; view-only.                |
-| Developer tools | GitHub                    | `github`                    | `bootui.panels.github.enabled`                    | `bootui.panels.github.read-only`          |
+
+> **Unreleased change:** the `copilot`, `claude-code`, and `github` panels were removed; they are still present in the
+> latest release.
 
 ## Per-panel action details
 
@@ -282,28 +281,6 @@ remain gated. Retrieval completeness does not affect evidence coverage or scores
 | `bootui.panels.http-sessions.enabled`   | `true`  | Show local embedded Tomcat HTTP sessions when a live session manager exists. |
 | `bootui.panels.http-sessions.read-only` | `false` | Disable HTTP session clear and destroy actions.                              |
 | `bootui.http-sessions.max-sessions`     | `50`    | Maximum HTTP sessions returned in one panel response.                        |
-
-### GitHub
-
-| Property                               | Default          | Description                                                                          |
-| -------------------------------------- | ---------------- | ------------------------------------------------------------------------------------ |
-| `bootui.panels.github.enabled`         | `true`           | Show the GitHub panel when the local working tree has a GitHub origin.               |
-| `bootui.panels.github.read-only`       | `false`          | Disable live refresh calls to GitHub while keeping local repository metadata.        |
-| `bootui.github.api-enabled`            | `true`           | Additional action gate for outbound GitHub API calls during live refresh.            |
-| `bootui.github.request-timeout`        | `5s`             | Timeout for each GitHub API request and local `gh auth token` lookup.                |
-| `bootui.github.max-pull-requests`      | `10`             | Maximum open pull requests returned in one refresh.                                  |
-| `bootui.github.max-issues`             | `25`             | Maximum open issues fetched for the issue buckets and open issue list in one refresh. |
-| `bootui.github.max-security-alerts`    | `50`             | Maximum Dependabot details retained, independent of pagination; incomplete totals stay unknown. |
-| `bootui.github.max-workflow-runs`      | `20`             | Maximum recent workflow runs returned in one refresh.                                |
-| `bootui.github.quota-safety-threshold` | `10`             | Skip optional API calls when remaining core quota is at or below this value.         |
-| `bootui.github.max-api-calls`          | `17`             | Maximum GitHub API requests per refresh, including every alert page.                  |
-| `bootui.github.allowed-api-hosts`      | `api.github.com` | Allowed GitHub API hosts. Add a GitHub Enterprise host to enable enterprise remotes. |
-
-Alert totals require complete bounded traversal; counts are non-atomic observations, not a consistent remote snapshot.
-Extra pages reserve capacity for remaining baseline calls without raising this hard budget; very small budgets can
-still leave sections unavailable. Incomplete traversal retains lower-bound evidence only from completed pages, not an
-available total; failed first pages invent no observed zero. Repository-ID Link aliases require matching fetched metadata.
-See [GitHub](features/developer-tools.md#github).
 
 ### Configuration
 
@@ -1041,7 +1018,7 @@ recording and Free BootUI memory clear Side Effects rows through the agent evide
 | Property                           | Default | Description                                                         |
 | ---------------------------------- | ------- | ------------------------------------------------------------------- |
 | `bootui.panels.devtools.enabled`   | `true`  | Show Spring Boot DevTools status when DevTools is on the classpath. |
-| `bootui.panels.devtools.read-only` | `false` | Disable LiveReload trigger and application restart actions.         |
+| `bootui.panels.devtools.read-only` | `false` | Disable application restart actions.                                |
 
 ### Dev Services
 
@@ -1051,32 +1028,6 @@ recording and Free BootUI memory clear Side Effects rows through the agent evide
 | `bootui.panels.dev-services.read-only` | `false` | Disable service restart actions. Bounded log reads remain available.                            |
 | `bootui.dev-services.restart-enabled`  | `false` | Additional action gate for restarting bean-backed Testcontainers services. Disabled by default. |
 | `bootui.dev-services.log-tail-bytes`   | `65536` | Maximum bytes returned by a single Dev Services log request.                                    |
-
-### Copilot
-
-| Property                                | Default                    | Description                                                                                                            |
-| --------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `bootui.panels.copilot.enabled`         | `true`                     | Show the Copilot panel in the sidebar.                                                                                 |
-| `bootui.copilot.enabled`                | `AUTO`                     | Activate the Copilot integration. `AUTO` enables it only when the session-state directory exists; `ON`/`OFF` force it. |
-| `bootui.copilot.session-state-dir`      | `~/.copilot/session-state` | Directory scanned for Copilot CLI sessions.                                                                            |
-| `bootui.copilot.max-events-per-session` | `2000`                     | Maximum Copilot events retained per parsed session.                                                                    |
-| `bootui.copilot.max-sessions`           | `100`                      | Maximum recent Copilot sessions returned by the explorer.                                                              |
-| `bootui.copilot.max-parsed-sessions`    | `100`                      | Maximum recent Copilot session files parsed and retained in memory.                                                    |
-| `bootui.copilot.stream-debounce`        | `400ms`                    | Debounce window before refreshing parsed Copilot sessions and notifying stream subscribers.                            |
-| `bootui.copilot.allow-raw-reveal`       | `true`                     | Allow explicit raw event reveal when value exposure is not `METADATA_ONLY`.                                            |
-
-### Claude Code
-
-| Property                                    | Default              | Description                                                                                                              |
-| ------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `bootui.panels.claude-code.enabled`         | `true`               | Show the Claude Code panel in the sidebar.                                                                               |
-| `bootui.claude-code.enabled`                | `AUTO`               | Activate the Claude Code integration. `AUTO` enables it only when the project log directory exists; `ON`/`OFF` force it. |
-| `bootui.claude-code.session-state-dir`      | `~/.claude/projects` | Directory scanned for Claude Code project JSONL logs.                                                                    |
-| `bootui.claude-code.max-events-per-session` | `2000`               | Maximum Claude Code events retained per parsed session.                                                                  |
-| `bootui.claude-code.max-sessions`           | `100`                | Maximum recent Claude Code sessions returned by the explorer.                                                            |
-| `bootui.claude-code.max-parsed-sessions`    | `100`                | Maximum recent Claude Code JSONL files parsed and retained in memory.                                                    |
-| `bootui.claude-code.stream-debounce`        | `400ms`              | Debounce window before refreshing parsed Claude Code sessions and notifying stream subscribers.                          |
-| `bootui.claude-code.allow-raw-reveal`       | `false`              | Spring only: allow explicit raw Claude Code JSONL reveal; disabled by default because logs can include prompts and outputs. Quarkus always refuses raw reveal. |
 
 ### MCP server
 

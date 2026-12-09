@@ -26,8 +26,8 @@ JVM), open the Memory panel and select **Include heap histogram**.
 
 ## Overall score
 
-The overall score is the rounded arithmetic mean of the eligible, available, visible advisor scores, plus the GitHub
-security-alert score when that is eligible. **Average of N scores** names the contributing count, and the **Where the
+The overall score is the rounded arithmetic mean of the eligible, available, visible advisor scores. **Average of N
+scores** names the contributing count, and the **Where the
 points went** list names the contributors scoring below 100, worst first, each with a bar and its deduction (its own
 score minus 100); contributors at 100 are named on one **No deductions** line. Those deductions are not summed to
 produce the overall score.
@@ -93,24 +93,8 @@ genuinely empty retained advisory list. See [score eligibility](advisors.md#scor
 Dismissals remove penalties, not safety concerns or evidence gaps. No coverage percentage or application-wide
 completeness claim is inferred.
 
-## GitHub card
-
-GitHub is not a severity scanner, so it is excluded from the advisor counts and severity totals. Its card shows
-connection and authentication state, reading **Connected** when connected, plus the reported Dependabot,
-secret-scanning, and code-scanning signals. Only
-available numeric counts are shown as open alerts, because an unavailable count is not a zero.
-
-Its security-alert score subtracts 10 points per reported alert from 100, counting at most 10 alerts per signal, then
-clamps the result to 0–100. Three saturated signals therefore reach 0, and further alerts on one signal do not lower it
-again. That is an alert-count heuristic, not an assignment of HIGH severity. Eligibility requires an available, connected, authenticated report with
-exactly one `AVAILABLE` signal carrying a nonnegative safe integer count for each of `Dependabot alerts`,
-`Code scanning alerts`, and `Secret scanning alerts`, matched exactly. Confirmed zeros score 100. Missing, empty,
-malformed, duplicate, and unavailable signals leave GitHub **Not scored**, even when another signal reports known alerts, and an unscored GitHub is excluded
-from the overall average. The actual counts stay visible either way.
-
-Connecting and refreshing are always user-triggered and respect the GitHub panel's own read-only policy, including
-through **Run all scanners** when GitHub is the only available card. Refreshing or a failed request preserves the last
-accepted report and its score, while a newly received unavailable report clears that score.
+> **Unreleased change:** the GitHub card was removed with the GitHub panel; the latest release includes an optional
+> GitHub security-alert card on Scorecard.
 
 ## Refresh behavior
 

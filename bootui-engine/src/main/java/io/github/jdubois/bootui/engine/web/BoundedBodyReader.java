@@ -54,7 +54,6 @@ import java.util.concurrent.Flow;
  *   <tr><td>OSV querybatch</td><td>{@link #OSV_QUERYBATCH_MAX_BYTES}</td><td>5 MiB</td><td>reject (IOException)</td></tr>
  *   <tr><td>OSV advisory</td><td>{@link #OSV_ADVISORY_MAX_BYTES}</td><td>1 MiB</td><td>reject (IOException)</td></tr>
  *   <tr><td>OSV EPSS</td><td>{@link #OSV_EPSS_MAX_BYTES}</td><td>1 MiB</td><td>reject (IOException)</td></tr>
- *   <tr><td>GitHub</td><td>{@link #GITHUB_MAX_BYTES}</td><td>2 MiB</td><td>reject (IOException)</td></tr>
  * </table>
  */
 public final class BoundedBodyReader {
@@ -82,9 +81,6 @@ public final class BoundedBodyReader {
 
     /** Maximum response body for a single FIRST.org EPSS {@code /data/v1/epss} response. */
     public static final int OSV_EPSS_MAX_BYTES = 1 * 1024 * 1024; // 1 MiB
-
-    /** Maximum response body for a single GitHub API call. */
-    public static final int GITHUB_MAX_BYTES = 2 * 1024 * 1024; // 2 MiB
 
     private BoundedBodyReader() {}
 

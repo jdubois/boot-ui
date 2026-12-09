@@ -55,6 +55,27 @@ public abstract class AbstractCliConformanceTest {
     }
 
     @Test
+    void testProfileDiffReadContractHoldsWhenEnabled() {
+        Response httpResponse = probe().get("/bootui/api/profile-diff");
+        assertThat(httpResponse.status()).as(httpResponse.body()).isEqualTo(200);
+        assertThat(httpResponse.isJson()).isTrue();
+        JsonNode httpBody = httpResponse.json();
+        BootUiApiContractCatalog.ReadContract contract =
+                BootUiApiContractCatalog.readsByPanel().get("profile-diff");
+        for (String field : contract.requiredFields().keySet()) {
+            assertThat(httpBody.has(field)).as("profile-diff.%s", field).isTrue();
+        }
+
+        Response cliResponse = invoke("get_profile_diff", "{}");
+        assertThat(cliResponse.status()).as(cliResponse.body()).isEqualTo(200);
+        for (String field : contract.requiredFields().keySet()) {
+            assertThat(cliResponse.json().has(field))
+                    .as("CLI get_profile_diff.%s", field)
+                    .isTrue();
+        }
+    }
+
+    @Test
     void testLowFootprintControlsPreserveRealCaptureLifecycleWithoutMcp() {
         LowFootprintContract.verify((tool, arguments) -> {
             Response response = invoke(tool, arguments);

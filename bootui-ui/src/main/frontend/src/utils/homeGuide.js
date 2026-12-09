@@ -38,8 +38,8 @@ export const homeGuide = [
       {
         id: 'local',
         title: 'Local development environment',
-        description: 'Inspect development services, instrumentation and repository context.',
-        panels: ['dev-services', 'devtools', 'java-agent', 'github']
+        description: 'Inspect development services, restart behavior and runtime instrumentation.',
+        panels: ['dev-services', 'devtools', 'java-agent']
       },
       {
         id: 'tools',
@@ -152,7 +152,7 @@ export const homeGuide = [
         id: 'tools',
         title: 'Use the CLI or a coding assistant',
         description: 'Bring the investigation into your existing development workflow.',
-        panels: ['cli', 'mcp-server', 'copilot', 'claude-code', 'github']
+        panels: ['cli', 'mcp-server']
       }
     ]
   }
@@ -281,9 +281,6 @@ export const homePanelDescriptions = {
   'side-effects': 'Inspect recorded side effects; requires the Java agent.',
   'mcp-server': 'Connect a coding agent to the local, opt-in diagnostic tools.',
   cli: 'Use BootUI diagnostics from the command line.',
-  devtools: 'Inspect Spring development restart and reload support.',
-  'dev-services': 'Inspect local development-service integrations.',
-  copilot: 'Inspect locally recorded Copilot sessions and activity.',
-  'claude-code': 'Inspect locally recorded Claude Code sessions and activity.',
-  github: 'Read cached repository information; external refresh requires Connect.'
+  devtools: 'Inspect Spring Boot DevTools restart, classpath watcher and property defaults.',
+  'dev-services': 'Inspect local development-service integrations.'
 }

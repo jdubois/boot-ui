@@ -41,8 +41,6 @@ public final class McpToolGuide {
             Map.entry("get_rest_client_traces", args("query", "503")),
             Map.entry("get_startup_timeline", args("limit", 10)),
             Map.entry("get_log_tail", args("query", "WARN")),
-            Map.entry("get_copilot_sessions", args("limit", 5)),
-            Map.entry("get_claude_code_sessions", args("limit", 5)),
             Map.entry("get_vulnerabilities_report", args("query", "CRITICAL")),
             Map.entry("get_agent_status", args("query", "executors")),
             Map.entry("enable_agent_sensor", args("id", "security-sinks")),
@@ -170,8 +168,6 @@ public final class McpToolGuide {
                             + " execution id"),
             Map.entry("get_startup_timeline", "a step name or tag value, such as a bean name"),
             Map.entry("get_log_tail", "a level, logger, thread, or text in the message"),
-            Map.entry("get_copilot_sessions", "a session id, model, working directory, status, or last activity"),
-            Map.entry("get_claude_code_sessions", "a session id, model, working directory, status, or last activity"),
             Map.entry(
                     "get_vulnerabilities_report",
                     "group:artifact coordinates, a severity, licence value, SPDX ID or category, or an advisory id or"

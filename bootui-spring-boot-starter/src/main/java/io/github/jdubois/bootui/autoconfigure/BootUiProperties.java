@@ -13,8 +13,6 @@ import io.github.jdubois.bootui.engine.mysql.MySqlRowLimits;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
 import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -145,10 +143,6 @@ public class BootUiProperties {
      */
     private Vulnerabilities vulnerabilities = new Vulnerabilities();
     /**
-     * GitHub panel settings.
-     */
-    private GitHub github = new GitHub();
-    /**
      * HTTP Exchanges panel settings.
      */
     private HttpExchanges httpExchanges = new HttpExchanges();
@@ -207,14 +201,6 @@ public class BootUiProperties {
      * AI Framework panel settings.
      */
     private Ai ai = new Ai();
-    /**
-     * Copilot panel settings.
-     */
-    private Copilot copilot = new Copilot();
-    /**
-     * Claude Code panel settings.
-     */
-    private ClaudeCode claudeCode = new ClaudeCode();
     /**
      * GraalVM readiness panel settings.
      */
@@ -481,14 +467,6 @@ public class BootUiProperties {
         this.vulnerabilities = vulnerabilities;
     }
 
-    public GitHub getGithub() {
-        return github;
-    }
-
-    public void setGithub(GitHub github) {
-        this.github = github == null ? new GitHub() : github;
-    }
-
     public HttpExchanges getHttpExchanges() {
         return httpExchanges;
     }
@@ -631,22 +609,6 @@ public class BootUiProperties {
 
     public void setAi(Ai ai) {
         this.ai = ai;
-    }
-
-    public Copilot getCopilot() {
-        return copilot;
-    }
-
-    public void setCopilot(Copilot copilot) {
-        this.copilot = copilot;
-    }
-
-    public ClaudeCode getClaudeCode() {
-        return claudeCode;
-    }
-
-    public void setClaudeCode(ClaudeCode claudeCode) {
-        this.claudeCode = claudeCode;
     }
 
     public Graalvm getGraalvm() {
@@ -1092,129 +1054,6 @@ public class BootUiProperties {
 
         public void setMaxRepositoryLookups(int maxRepositoryLookups) {
             this.maxRepositoryLookups = maxRepositoryLookups;
-        }
-    }
-
-    public static class GitHub {
-
-        /**
-         * Allow the GitHub panel refresh action to call GitHub APIs.
-         */
-        private boolean apiEnabled = true;
-
-        /**
-         * Timeout applied to each GitHub API request and local credential lookup.
-         */
-        private Duration requestTimeout = Duration.ofSeconds(5);
-
-        /**
-         * Maximum pull requests returned in one dashboard refresh.
-         */
-        private int maxPullRequests = 10;
-
-        /**
-         * Maximum issues returned in one dashboard refresh.
-         */
-        private int maxIssues = 25;
-
-        /**
-         * Maximum Dependabot alert details retained in one dashboard refresh. Totals require complete
-         * bounded pagination and are non-atomic observations. Code scanning and secret scanning remain
-         * count-only and never inline alert details.
-         */
-        private int maxSecurityAlerts = 50;
-
-        /**
-         * Maximum workflow runs returned in one dashboard refresh.
-         */
-        private int maxWorkflowRuns = 20;
-
-        /**
-         * Safety threshold below which optional GitHub calls are skipped.
-         */
-        private int quotaSafetyThreshold = 10;
-
-        /**
-         * Hard maximum GitHub API calls per refresh. Extra alert pages preserve capacity for pending
-         * baseline sections; an incomplete traversal keeps its total unavailable.
-         */
-        private int maxApiCalls = 17;
-
-        /**
-         * Additional allowed GitHub API hosts. GitHub.com is allowed by default.
-         */
-        private String[] allowedApiHosts = {"api.github.com"};
-
-        public boolean isApiEnabled() {
-            return apiEnabled;
-        }
-
-        public void setApiEnabled(boolean apiEnabled) {
-            this.apiEnabled = apiEnabled;
-        }
-
-        public Duration getRequestTimeout() {
-            return requestTimeout;
-        }
-
-        public void setRequestTimeout(Duration requestTimeout) {
-            this.requestTimeout = requestTimeout == null ? Duration.ofSeconds(5) : requestTimeout;
-        }
-
-        public int getMaxPullRequests() {
-            return maxPullRequests;
-        }
-
-        public void setMaxPullRequests(int maxPullRequests) {
-            this.maxPullRequests = maxPullRequests;
-        }
-
-        public int getMaxIssues() {
-            return maxIssues;
-        }
-
-        public void setMaxIssues(int maxIssues) {
-            this.maxIssues = maxIssues;
-        }
-
-        public int getMaxSecurityAlerts() {
-            return maxSecurityAlerts;
-        }
-
-        public void setMaxSecurityAlerts(int maxSecurityAlerts) {
-            this.maxSecurityAlerts = maxSecurityAlerts;
-        }
-
-        public int getMaxWorkflowRuns() {
-            return maxWorkflowRuns;
-        }
-
-        public void setMaxWorkflowRuns(int maxWorkflowRuns) {
-            this.maxWorkflowRuns = maxWorkflowRuns;
-        }
-
-        public int getQuotaSafetyThreshold() {
-            return quotaSafetyThreshold;
-        }
-
-        public void setQuotaSafetyThreshold(int quotaSafetyThreshold) {
-            this.quotaSafetyThreshold = quotaSafetyThreshold;
-        }
-
-        public int getMaxApiCalls() {
-            return maxApiCalls;
-        }
-
-        public void setMaxApiCalls(int maxApiCalls) {
-            this.maxApiCalls = maxApiCalls;
-        }
-
-        public String[] getAllowedApiHosts() {
-            return allowedApiHosts;
-        }
-
-        public void setAllowedApiHosts(String[] allowedApiHosts) {
-            this.allowedApiHosts = allowedApiHosts == null ? new String[] {"api.github.com"} : allowedApiHosts;
         }
     }
 
@@ -2694,189 +2533,6 @@ public class BootUiProperties {
 
         public void setShowContentCaptureBanner(boolean showContentCaptureBanner) {
             this.showContentCaptureBanner = showContentCaptureBanner;
-        }
-    }
-
-    /**
-     * Copilot panel settings.
-     *
-     * <p>The Copilot panel reads sanitized session state written by the local
-     * Copilot CLI under {@code ~/.copilot/session-state/}, including per-session
-     * {@code events.jsonl} files. It is read-only and never modifies anything
-     * under that directory.</p>
-     */
-    public static class Copilot implements io.github.jdubois.bootui.spi.agent.AgentSessionProperties {
-
-        /**
-         * Enable the Copilot panel. AUTO activates only when the session-state directory exists.
-         */
-        private Mode enabled = Mode.AUTO;
-
-        @Override
-        public boolean enabledOn() {
-            return enabled == Mode.ON;
-        }
-
-        @Override
-        public boolean enabledAuto() {
-            return enabled == Mode.AUTO;
-        }
-
-        /**
-         * Override the directory scanned for Copilot CLI session-state directories.
-         * When {@code null}, defaults to {@code ${user.home}/.copilot/session-state}.
-         */
-        private String sessionStateDir;
-
-        /**
-         * Maximum number of activity events retained per session in memory.
-         */
-        private int maxEventsPerSession = 2000;
-
-        /**
-         * Maximum number of recent sessions returned to the session explorer.
-         */
-        private int maxSessions = 100;
-
-        /**
-         * Maximum number of recent session files parsed and retained in memory.
-         */
-        private int maxParsedSessions = 100;
-
-        /**
-         * Debounce window applied to file-system events before refreshing parsed sessions
-         * and notifying SSE subscribers.
-         */
-        private Duration streamDebounce = Duration.ofMillis(400);
-
-        /**
-         * Allow the opt-in raw-event reveal endpoint. When {@code false}, the endpoint
-         * returns HTTP 404 even on the loopback interface.
-         */
-        private boolean allowRawReveal = true;
-
-        public Path defaultSessionStateDir() {
-            return Paths.get(System.getProperty("user.home", ""), ".copilot", "session-state");
-        }
-
-        public String getPanelTitle() {
-            return "Copilot";
-        }
-
-        public String getSessionSourceName() {
-            return "Copilot CLI";
-        }
-
-        public String getWatcherThreadName() {
-            return "bootui-copilot-watcher";
-        }
-
-        public String maxParsedSessionsPropertyName() {
-            return "bootui.copilot.max-parsed-sessions";
-        }
-
-        public boolean isProjectSessionDirectoryLayout() {
-            return false;
-        }
-
-        public Mode getEnabled() {
-            return enabled;
-        }
-
-        public void setEnabled(Mode enabled) {
-            this.enabled = enabled;
-        }
-
-        public String getSessionStateDir() {
-            return sessionStateDir;
-        }
-
-        public void setSessionStateDir(String sessionStateDir) {
-            this.sessionStateDir = sessionStateDir;
-        }
-
-        public int getMaxEventsPerSession() {
-            return maxEventsPerSession;
-        }
-
-        public void setMaxEventsPerSession(int maxEventsPerSession) {
-            this.maxEventsPerSession = maxEventsPerSession;
-        }
-
-        public int getMaxSessions() {
-            return maxSessions;
-        }
-
-        public void setMaxSessions(int maxSessions) {
-            this.maxSessions = maxSessions;
-        }
-
-        public int getMaxParsedSessions() {
-            return maxParsedSessions;
-        }
-
-        public void setMaxParsedSessions(int maxParsedSessions) {
-            this.maxParsedSessions = maxParsedSessions;
-        }
-
-        public Duration getStreamDebounce() {
-            return streamDebounce;
-        }
-
-        public void setStreamDebounce(Duration streamDebounce) {
-            this.streamDebounce = streamDebounce;
-        }
-
-        public boolean isAllowRawReveal() {
-            return allowRawReveal;
-        }
-
-        public void setAllowRawReveal(boolean allowRawReveal) {
-            this.allowRawReveal = allowRawReveal;
-        }
-    }
-
-    /**
-     * Claude Code panel settings.
-     *
-     * <p>The Claude Code panel reads sanitized JSONL session logs written by the
-     * local Claude Code CLI under {@code ~/.claude/projects/}. It is read-only and
-     * never modifies anything under that directory.</p>
-     */
-    public static class ClaudeCode extends Copilot {
-
-        public ClaudeCode() {
-            setAllowRawReveal(false);
-        }
-
-        @Override
-        public Path defaultSessionStateDir() {
-            return Paths.get(System.getProperty("user.home", ""), ".claude", "projects");
-        }
-
-        @Override
-        public String getPanelTitle() {
-            return "Claude Code";
-        }
-
-        @Override
-        public String getSessionSourceName() {
-            return "Claude Code";
-        }
-
-        @Override
-        public String getWatcherThreadName() {
-            return "bootui-claude-code-watcher";
-        }
-
-        @Override
-        public String maxParsedSessionsPropertyName() {
-            return "bootui.claude-code.max-parsed-sessions";
-        }
-
-        @Override
-        public boolean isProjectSessionDirectoryLayout() {
-            return true;
         }
     }
 

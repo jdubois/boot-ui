@@ -143,15 +143,15 @@ function parseQuarkusAvailability() {
     'private static final Map<String, String> NOT_YET_AVAILABLE_REASONS = Map.of',
     constants
   )
-  // Detector-gated panels decide availability per call: GitHub from the working directory, Code Inventory, Code
-  // Paths, and Side Effects from the BootUI agent.
+  // Detector-gated panels decide availability per call: Code Inventory, Code Paths, and Side Effects from the BootUI
+  // agent.
   const detectorMatches = [
     ...source.matchAll(
-      /BootUiPanels\.([A-Z_]+)\.equals\(panelId\)\s*&&\s*(?:githubAvailable\(\)|codeInventoryUnavailableReason\(\) == null|codePathsUnavailableReason\(\) == null|sideEffectsUnavailableReason\(\) == null)/g
+      /BootUiPanels\.([A-Z_]+)\.equals\(panelId\)\s*&&\s*(?:codeInventoryUnavailableReason\(\) == null|codePathsUnavailableReason\(\) == null|sideEffectsUnavailableReason\(\) == null)/g
     )
   ]
-  if (detectorMatches.length !== 4 || detectorMatches.some((match) => !constants.has(match[1]))) {
-    throw new Error('Unable to parse the dynamic GitHub, Code Inventory, Code Paths, and Side Effects panel detectors')
+  if (detectorMatches.length !== 3 || detectorMatches.some((match) => !constants.has(match[1]))) {
+    throw new Error('Unable to parse the dynamic Code Inventory, Code Paths, and Side Effects panel detectors')
   }
   const detectorGated = new Set(detectorMatches.map((match) => constants.get(match[1])))
 
@@ -355,10 +355,7 @@ describe('routes', () => {
       'MCP Server',
       'Command Line',
       'Spring DevTools',
-      'Dev Services',
-      'Copilot',
-      'Claude Code',
-      'GitHub'
+      'Dev Services'
     ])
   })
 
@@ -610,9 +607,6 @@ describe('routes', () => {
       groups.agent,
       groups.agent,
       groups.agent,
-      groups.developerTools,
-      groups.developerTools,
-      groups.developerTools,
       groups.developerTools,
       groups.developerTools,
       groups.developerTools,

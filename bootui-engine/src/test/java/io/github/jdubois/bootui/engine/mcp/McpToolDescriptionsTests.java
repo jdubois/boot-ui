@@ -81,6 +81,15 @@ class McpToolDescriptionsTests {
     }
 
     @Test
+    void startupCheckSaysItReturnsDerivedValuesAndChangesNothingOnEveryStack() {
+        for (Function<String, String> descriptions :
+                List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
+            assertThat(descriptions.apply("get_startup_check"))
+                    .contains("derived values only", "nested-JAR", "STARTUP-", "native image", "changes nothing");
+        }
+    }
+
+    @Test
     void agentSensorActionsExplainEvidenceCostAndApprovalOnEveryStack() {
         for (Function<String, String> descriptions :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
@@ -201,8 +210,8 @@ class McpToolDescriptionsTests {
             assertThat(provider.apply("get_runtime_insight")).contains("available=false", "get_runtime_insights");
             assertThat(provider.apply("get_request_profile")).contains("available=false", "journal is off");
         }
-        assertThat(McpToolDescriptions.spring("trigger_devtools_livereload"))
-                .contains("available=false", "unavailableReason", "no_clients");
+        assertThat(McpToolDescriptions.spring("get_devtools_status"))
+                .contains("Spring Boot DevTools", "restart", "property-defaults", "does not restart");
     }
 
     @Test

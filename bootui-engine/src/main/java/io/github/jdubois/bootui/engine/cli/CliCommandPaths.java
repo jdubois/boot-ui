@@ -55,10 +55,8 @@ public final class CliCommandPaths {
             Map.entry("get_architecture_rule_violations", "architecture violations"),
             Map.entry("get_beans", "beans"),
             Map.entry("get_cache_stats", "cache"),
-            Map.entry("get_claude_code_sessions", "sessions claude"),
             Map.entry("get_conditions", "conditions"),
             Map.entry("get_config", "config"),
-            Map.entry("get_copilot_sessions", "sessions copilot"),
             Map.entry("get_crac_report", "crac report"),
             Map.entry("get_database_advisor_report", "db report"),
             Map.entry("get_database_advisor_rule_violations", "db violations"),
@@ -72,7 +70,6 @@ public final class CliCommandPaths {
             Map.entry("get_exceptions", "exceptions list"),
             Map.entry("get_fault_tolerance", "fault-tolerance"),
             Map.entry("get_flyway_migrations", "db flyway"),
-            Map.entry("get_github_dashboard", "github"),
             Map.entry("get_graalvm_report", "graalvm report"),
             Map.entry("get_health", "health"),
             Map.entry("get_heap_dump_report", "memory heap report"),
@@ -84,6 +81,7 @@ public final class CliCommandPaths {
             Map.entry("get_http_sessions", "http sessions"),
             Map.entry("get_jms_activity", "jms"),
             Map.entry("get_jvm_tuning", "jvm tuning"),
+            Map.entry("get_startup_check", "jvm startup"),
             Map.entry("get_kafka_activity", "kafka"),
             Map.entry("get_liquibase_changesets", "db liquibase"),
             Map.entry("get_live_activity", "activity"),
@@ -146,7 +144,6 @@ public final class CliCommandPaths {
             Map.entry("resume_transaction_recording", "tx resume"),
             Map.entry("security_scan", "security scan"),
             Map.entry("spring_scan", "spring scan"),
-            Map.entry("trigger_devtools_livereload", "devtools livereload"),
             Map.entry("vulnerabilities_scan", "vulnerabilities scan"));
 
     /**

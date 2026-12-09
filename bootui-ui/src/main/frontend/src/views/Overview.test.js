@@ -28,20 +28,6 @@ function severityReport(severityCounts, status = 'SCANNED') {
   }
 }
 
-function githubReport({connected = true, authenticated = true, alerts = 0} = {}) {
-  return {
-    available: true,
-    connected,
-    status: connected ? 'CONNECTED' : 'READY',
-    credential: {authenticated},
-    securitySignals: [
-      {label: 'Dependabot alerts', status: 'AVAILABLE', count: alerts},
-      {label: 'Code scanning alerts', status: 'AVAILABLE', count: 0},
-      {label: 'Secret scanning alerts', status: 'AVAILABLE', count: 0}
-    ]
-  }
-}
-
 function stubFetch(handlers) {
   vi.stubGlobal(
     'fetch',
@@ -92,8 +78,7 @@ const allPanels = {
     {id: 'vulnerabilities', available: true, readOnly: false},
     {id: 'architecture', available: true, readOnly: false},
     {id: 'hibernate', available: true, readOnly: false},
-    {id: 'database-advisor', available: true, readOnly: false},
-    {id: 'github', available: true, readOnly: false}
+    {id: 'database-advisor', available: true, readOnly: false}
   ]
 }
 
@@ -107,8 +92,7 @@ function onlyPanels(...available) {
       'database-advisor',
       'hibernate',
       'security',
-      'vulnerabilities',
-      'github'
+      'vulnerabilities'
     ].map((id) => ({id, available: available.includes(id), readOnly: false}))
   }
 }
@@ -149,7 +133,7 @@ describe('Overview', () => {
     expect(posts()).toEqual(['api/memory/scan?includeHistogram=false', 'api/memory/scan?includeHistogram=false'])
   })
 
-  it('guards duplicate events while a scan or GitHub refresh is pending', async () => {
+  it('guards duplicate events while a scan is pending', async () => {
     document.cookie = 'XSRF-TOKEN=test-token; path=/'
     const finish = []
     vi.stubGlobal(
@@ -160,18 +144,15 @@ describe('Overview', () => {
           : Promise.resolve(new Response(JSON.stringify(severityReport([], 'NOT_SCANNED'))))
       )
     )
-    const wrapper = mountOverview(onlyPanels('architecture', 'github'))
+    const wrapper = mountOverview(onlyPanels('architecture'))
     await flushPromises()
     const state = wrapper.vm.$.setupState
     const card = scannerCard(wrapper, 'Architecture')
     card.vm.$emit('run')
     card.vm.$emit('run')
-    const githubAction = state.connectGithub()
-    await state.connectGithub()
     await state.runAll()
-    expect(posts().sort()).toEqual(['api/architecture/scan', 'api/github/refresh'])
+    expect(posts().sort()).toEqual(['api/architecture/scan'])
     finish.forEach((resolve) => resolve())
-    await githubAction
     await flushPromises()
     wrapper.unmount()
   })
@@ -199,7 +180,7 @@ describe('Overview', () => {
     await flushPromises()
 
     expect(architectureScore(wrapper)).toBe('90')
-    expect(wrapper.findAllComponents(ScannerScoreCard)).toHaveLength(9)
+    expect(wrapper.findAllComponents(ScannerScoreCard)).toHaveLength(8)
     const runAll = runAllButton(wrapper)
     expect(runAll.element.disabled).toBe(true)
     expect(wrapper.get(`[id="${runAll.attributes('aria-describedby').split(' ')[0]}"]`).text()).toContain(
@@ -212,41 +193,22 @@ describe('Overview', () => {
       card.vm.$emit('run')
     }
     wrapper.getComponent(Overview).vm.$.setupState.runAll()
-    wrapper.getComponent(Overview).vm.$.setupState.connectGithub()
     await flushPromises()
     expect(posts()).toEqual([])
     expect(wrapper.text()).not.toContain('No technology scanners were detected')
     expect(wrapper.find('.mcp-tip').exists()).toBe(false)
   })
 
-  it.each([true, false])('run-all skips read-only targets when GitHub is read-only=%s', async (githubReadOnly) => {
-    stubFetch({'api/github/refresh': githubReport()})
-    const manifest = onlyPanels('architecture', 'memory', 'github')
+  it('run-all skips read-only targets while running writable scanners', async () => {
+    stubFetch({})
+    const manifest = onlyPanels('architecture', 'memory')
     manifest.panels.find(({id}) => id === 'architecture').readOnly = true
-    manifest.panels.find(({id}) => id === 'github').readOnly = githubReadOnly
     const wrapper = mountOverview(manifest)
     await flushPromises()
     await runAllButton(wrapper).trigger('click')
     await flushPromises()
-    expect(posts().sort()).toEqual(
-      ['api/memory/scan?includeHistogram=false', ...(githubReadOnly ? [] : ['api/github/refresh'])].sort()
-    )
+    expect(posts()).toEqual(['api/memory/scan?includeHistogram=false'])
     expect(scannerCard(wrapper, 'Architecture').get('button').element.disabled).toBe(true)
-  })
-
-  it.each([true, false])('gates run-all for a GitHub-only manifest with read-only=%s', async (readOnly) => {
-    stubFetch({'api/github/refresh': githubReport()})
-    const manifest = onlyPanels('github')
-    Object.assign(
-      manifest.panels.find(({id}) => id === 'github'),
-      {readOnly, readOnlyReason: reason}
-    )
-    const wrapper = mountOverview(manifest)
-    await flushPromises()
-    expect(runAllButton(wrapper).element.disabled).toBe(readOnly)
-    await wrapper.vm.$.setupState.runAll()
-    await flushPromises()
-    expect(posts()).toEqual(readOnly ? [] : ['api/github/refresh'])
   })
 
   it('fails closed until the target policy is known and reacts to later policy changes without losing reports', async () => {
@@ -261,21 +223,17 @@ describe('Overview', () => {
     panels.value = {panels: [{id: 'architecture', available: true}]}
     await flushPromises()
     expect(scannerCard(wrapper, 'Architecture').get('button').element.disabled).toBe(true)
-    panels.value = onlyPanels('architecture', 'github')
+    panels.value = onlyPanels('architecture')
     await flushPromises()
     expect(scannerCard(wrapper, 'Architecture').get('button').element.disabled).toBe(false)
-    await scannerCard(wrapper, 'GitHub').get('button').trigger('click')
-    await flushPromises()
     const postCount = posts().length
     panels.value.panels.forEach((panel) => Object.assign(panel, {readOnly: true, readOnlyReason: reason}))
     await flushPromises()
     scannerCard(wrapper, 'Architecture').vm.$emit('run')
-    await wrapper.vm.$.setupState.connectGithub()
     await wrapper.vm.$.setupState.runAll()
     await flushPromises()
     expect(posts()).toHaveLength(postCount)
     expect(architectureScore(wrapper)).toBe('90')
-    expect(scannerCard(wrapper, 'GitHub').props('state')).toBe('done')
     panels.value = {panels: []}
     await flushPromises()
     scannerCard(wrapper, 'Architecture').vm.$emit('run')
@@ -339,9 +297,7 @@ describe('Overview', () => {
   })
 
   it('keeps every unscored advisor compact after a full scan, with details left to its panel', async () => {
-    const ids = onlyPanels()
-      .panels.filter(({id}) => id !== 'github')
-      .map(({id}) => id)
+    const ids = onlyPanels().panels.map(({id}) => id)
     const limitations = Array.from({length: 20}, (_, index) => `Required observation ${index + 1} was unavailable.`)
     const report = {
       severityCounts: [{severity: 'INFO', count: 1}],
@@ -370,58 +326,6 @@ describe('Overview', () => {
     expect(wrapper.get('.overall-card').text()).toContain('8 of 8 advisors assessed')
     expect(wrapper.get('.assessment-summary').text()).toContain('8 advisors have scan notes')
     expect(wrapper.find('.overall-gauge').exists()).toBe(false)
-  })
-
-  it.each([
-    [0, 'success'],
-    [3, 'warning'],
-    [6, 'danger']
-  ])('colors GitHub with %i alerts as %s', async (alerts, tone) => {
-    stubFetch({'api/github/refresh': githubReport({alerts})})
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-    const card = scannerCard(wrapper, 'GitHub')
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.get('.scanner-score').classes()).toContain(`text-${tone}-emphasis`)
-    expect(card.get('.scanner-score').text()).toBe(String(100 - alerts * 10))
-    expect(card.get('.scanner-status').text()).toBe('Connected')
-  })
-
-  it('retains the last valid GitHub score when a refresh returns an HTTP-200 ERROR report', async () => {
-    document.cookie = 'XSRF-TOKEN=test-token; path=/'
-    let refresh = 0
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((_url, init) => {
-        const report =
-          init?.method === 'POST' && ++refresh > 1
-            ? {
-                available: true,
-                connected: false,
-                status: 'ERROR',
-                message: 'GitHub credentials expired',
-                credential: {authenticated: false},
-                securitySignals: []
-              }
-            : githubReport({alerts: 2})
-        return Promise.resolve(new Response(JSON.stringify(report), {status: 200}))
-      })
-    )
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-    const card = scannerCard(wrapper, 'GitHub')
-
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.get('.scanner-score').text()).toBe('80')
-    expect(card.get('.scanner-status').text()).toBe('Connected')
-
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.get('.scanner-score').text()).toBe('80')
-    expect(card.get('.scanner-status').text()).toBe('Connected')
-    expect(card.text()).toContain('GitHub credentials expired')
   })
 
   afterEach(() => {
@@ -508,7 +412,7 @@ describe('Overview', () => {
       'api/graalvm': severityReport([{severity: 'CRITICAL', count: 4}]),
       'api/crac': severityReport([{severity: 'CRITICAL', count: 4}])
     })
-    const panels = onlyPanels('architecture', 'memory', 'spring', 'github')
+    const panels = onlyPanels('architecture', 'memory', 'spring')
     panels.panels.push({id: 'graalvm', available: true}, {id: 'crac', available: true})
     const {wrapper, show} = mountKeptAlive(panels)
     await flushPromises()
@@ -527,7 +431,6 @@ describe('Overview', () => {
     }
     const reads = fetch.mock.calls.filter(([, options]) => options?.method !== 'POST').map(([url]) => url)
     expect(reads.some((url) => /api\/(graalvm|crac)/.test(url))).toBe(false)
-    expect(reads.some((url) => url.includes('api/github/refresh'))).toBe(false)
     wrapper.unmount()
   })
 
@@ -540,7 +443,6 @@ describe('Overview', () => {
     expect(wrapper.text()).not.toContain('Pentesting')
     expect(wrapper.text()).not.toContain('Hibernate')
     expect(wrapper.text()).not.toContain('Database')
-    expect(wrapper.text()).not.toContain('Connect to GitHub')
   })
 
   it('labels the shared advisor "Quarkus" on the Quarkus platform', async () => {
@@ -572,10 +474,9 @@ describe('Overview', () => {
     stubFetch(fetchHandlers)
     const wrapper = mountOverview(allPanels)
     await flushPromises()
-    // Cached report reads are safe; neither scans nor GitHub refreshes run on mount.
+    // Cached report reads are safe; scans never run on mount.
     const calls = fetch.mock.calls.map((call) => call[0])
     expect(calls.some((url) => String(url).includes('/scan'))).toBe(false)
-    expect(calls.some((url) => String(url).includes('api/github'))).toBe(false)
     expect(wrapper.text()).toContain('Run all scanners')
   })
 
@@ -598,8 +499,7 @@ describe('Overview', () => {
     await flushPromises()
     expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual(
       onlyPanels()
-        .panels.filter(({id}) => id !== 'github')
-        .map(({id}) => `api/${id}`)
+        .panels.map(({id}) => `api/${id}`)
         .sort()
     )
     expect(fetch.mock.calls.every(([, init]) => !init?.method)).toBe(true)
@@ -694,7 +594,6 @@ describe('Overview', () => {
     expect(runAllButton(wrapper).element.disabled).toBe(true)
     expect(wrapper.text()).toContain('Action permissions could not be loaded.')
     await wrapper.vm.$.setupState.runAll()
-    await wrapper.vm.$.setupState.connectGithub()
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/panels'])
     expect(wrapper.find('.mcp-tip').exists()).toBe(false)
     stubFetch({'api/panels': onlyPanels('hibernate'), 'api/hibernate': severityReport([])})
@@ -896,18 +795,16 @@ describe('Overview', () => {
     expect(wrapper.text()).not.toContain('100 / 100')
   })
 
-  it('averages eligible scanner scores and GitHub with Run all and a contributing count', async () => {
+  it('averages eligible scanner scores with Run all and a contributing count', async () => {
     stubFetch({
       'api/vulnerabilities/scan': severityReport([{severity: 'CRITICAL', count: 1}]),
-      'api/pentesting/scan': severityReport([]),
       'api/architecture/scan': severityReport([]),
       'api/memory/scan': severityReport([]),
       'api/rest-api/scan': severityReport([]),
       'api/spring/scan': severityReport([]),
       'api/hibernate/scan': severityReport([]),
       'api/database-advisor/scan': severityReport([]),
-      'api/security/scan': severityReport([]),
-      'api/github/refresh': githubReport({alerts: 0})
+      'api/security/scan': severityReport([])
     })
     const wrapper = mountOverview(allPanels)
     await flushPromises()
@@ -918,10 +815,9 @@ describe('Overview', () => {
 
     expect(scannerCard(wrapper, 'Dependencies').find('.scanner-score').text()).toBe('75')
     expect(wrapper.get('.overall-score').attributes('aria-label')).toBe(
-      'Overall score: 97 out of 100 — Average of 9 scores'
+      'Overall score: 97 out of 100 — Average of 8 scores'
     )
     expect(wrapper.text()).toContain('8 of 8 advisors assessed')
-    expect(scannerCard(wrapper, 'GitHub').get('.scanner-score').text()).toBe('100')
   })
 
   it('surfaces a dismissible MCP Server tip after running all scanners', async () => {
@@ -929,8 +825,7 @@ describe('Overview', () => {
       'api/architecture/scan': severityReport([]),
       'api/hibernate/scan': severityReport([]),
       'api/vulnerabilities/scan': severityReport([]),
-      'api/pentesting/scan': severityReport([]),
-      'api/github/refresh': githubReport({alerts: 0})
+      'api/pentesting/scan': severityReport([])
     })
     const wrapper = mountOverview({
       panels: [
@@ -972,22 +867,6 @@ describe('Overview', () => {
     await flushPromises()
 
     expect(wrapper.find('.mcp-tip').exists()).toBe(false)
-  })
-
-  it('shows GitHub connection state, outside advisor counts', async () => {
-    stubFetch({
-      'api/github/refresh': githubReport({connected: false, authenticated: false})
-    })
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-
-    const connect = wrapper.findAll('button').find((b) => b.text().includes('Connect to GitHub'))
-    expect(connect).toBeTruthy()
-    await connect.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Not connected')
-    expect(wrapper.text()).toContain('0 of 0 advisors assessed')
   })
 
   it('refreshes a scored advisor from its report on re-activation so dismissals reflect on the dashboard', async () => {
@@ -1077,102 +956,6 @@ describe('Overview', () => {
     wrapper.unmount()
   })
 
-  it('runs GitHub alone and displays actual counts and unknown signals without scoring them', async () => {
-    stubFetch({
-      'api/github/refresh': {
-        ...githubReport(),
-        securitySignals: [
-          {label: 'Dependabot', status: 'AVAILABLE', count: 3},
-          {label: 'Secret scanning', status: 'UNAVAILABLE', count: 0},
-          {label: 'Code scanning', status: 'AVAILABLE', count: null}
-        ]
-      }
-    })
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-    const runAll = wrapper.findAll('button').find((button) => button.text() === 'Run all scanners')
-    expect(runAll.attributes('disabled')).toBeUndefined()
-    expect(wrapper.text()).not.toContain('No technology scanners')
-    expect(fetch).not.toHaveBeenCalled()
-    await runAll.trigger('click')
-    await flushPromises()
-    const card = scannerCard(wrapper, 'GitHub')
-    expect(card.text()).toContain('Connected · Authenticated')
-    expect(card.text()).toContain('Dependabot: 3 open')
-    expect(card.text()).toContain('Secret scanning: Unavailable')
-    expect(card.text()).toContain('Code scanning: Unavailable')
-    expect(card.text()).not.toMatch(/Good|100|high|No open security alerts/)
-    expect(wrapper.text()).toContain('0 of 0 advisors assessed')
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/github/refresh'])
-    await runAll.trigger('click')
-    await flushPromises()
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/github/refresh', 'api/github/refresh'])
-  })
-
-  it('keeps authenticated GitHub with unavailable signals distinct from confirmed zero counts', async () => {
-    const handlers = {'api/github/refresh': {...githubReport(), securitySignals: []}}
-    stubFetch(handlers)
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-    const card = scannerCard(wrapper, 'GitHub')
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.text()).toContain('Security signals unavailable.')
-    expect(card.find('[role="img"]').exists()).toBe(false)
-    handlers['api/github/refresh'] = githubReport()
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.text()).toContain('Dependabot alerts: 0 open')
-    expect(card.get('.scanner-score').text()).toBe('100')
-    expect(wrapper.get('.overall-score').attributes('aria-label')).toBe(
-      'Overall score: 100 out of 100 — Average of 1 score'
-    )
-    expect(card.text()).not.toMatch(/Good|high/)
-  })
-
-  it('binds later GitHub refreshes to the repository displayed by the scorecard', async () => {
-    const first = {
-      ...githubReport(),
-      repository: {host: 'github.com', fullName: 'jdubois/boot-ui', htmlUrl: 'https://github.com/jdubois/boot-ui'}
-    }
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify(first), {status: 200}))
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ...first,
-            status: 'ERROR',
-            message: 'The configured GitHub repository changed after page permission was granted.',
-            repository: {
-              host: 'github.com',
-              fullName: 'other/project',
-              htmlUrl: 'https://github.com/other/project'
-            }
-          }),
-          {status: 200}
-        )
-      )
-    vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-    const card = scannerCard(wrapper, 'GitHub')
-
-    await card.get('button').trigger('click')
-    await flushPromises()
-    await card.get('button').trigger('click')
-    await flushPromises()
-
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      'api/github/refresh',
-      'api/github/refresh?expectedHost=github.com&expectedRepository=jdubois%2Fboot-ui'
-    ])
-    expect(card.text()).toContain('configured GitHub repository changed')
-    expect(card.get('button').attributes('disabled')).toBeDefined()
-    await card.get('button').trigger('click')
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-  })
-
   it('leaves three MEDIUM findings at 91 when another advisor becomes clean', async () => {
     const handlers = {'api/architecture': severityReport([{severity: 'MEDIUM', count: 3}])}
     stubFetch(handlers)
@@ -1186,87 +969,6 @@ describe('Overview', () => {
     expect(wrapper.find('.overall-card').text()).toContain('3 medium')
     expect(wrapper.find('.overall-card').text()).toContain('2 of 2 advisors assessed')
     expect(wrapper.get('.overall-score .overview-score-value').text()).toBe('96')
-  })
-
-  it('includes GitHub only when scoreable and visible, without changing retained advisor penalties', async () => {
-    const handlers = {
-      'api/architecture': severityReport([{severity: 'MEDIUM', count: 3}], 'PARTIAL'),
-      'api/github/refresh': githubReport({alerts: 2})
-    }
-    stubFetch(handlers)
-    const panels = ref(onlyPanels('architecture', 'github'))
-    const wrapper = mountOverview(panels)
-    await flushPromises()
-    expect(wrapper.get('.overall-score .overview-score-value').text()).toBe('91')
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/architecture'])
-    const card = scannerCard(wrapper, 'GitHub')
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.get('[role="img"]').attributes('aria-label')).toBe('GitHub security-alert score: 80 out of 100')
-    expect(wrapper.get('.overall-score').attributes('aria-label')).toBe(
-      'Overall score: 86 out of 100 — Average of 2 scores'
-    )
-    expect(wrapper.get('.overall-card').text()).toContain('1 of 1 advisors assessed')
-    expect(wrapper.get('.overall-card').text()).not.toContain('high')
-    expect(deductionRows(wrapper)).toEqual([
-      ['GitHub', '\u221220 points'],
-      ['Architecture', '\u22129 points']
-    ])
-    expect(architectureScore(wrapper)).toBe('91')
-
-    panels.value = onlyPanels('architecture')
-    await flushPromises()
-    expect(wrapper.get('.overall-score .overview-score-value').text()).toBe('91')
-    panels.value = onlyPanels('architecture', 'github')
-    await flushPromises()
-    for (const unavailable of [
-      {...githubReport(), connected: false},
-      {...githubReport(), securitySignals: undefined},
-      {...githubReport(), securitySignals: [null]},
-      {...githubReport(), securitySignals: {}}
-    ]) {
-      handlers['api/github/refresh'] = unavailable
-      await scannerCard(wrapper, 'GitHub').get('button').trigger('click')
-      await flushPromises()
-      expect(scannerCard(wrapper, 'GitHub').find('[role="img"]').exists()).toBe(false)
-      expect(wrapper.get('.overall-score').attributes('aria-label')).toBe(
-        'Overall score: 91 out of 100 — Average of 1 score'
-      )
-      expect(wrapper.get('.overall-contributions').text()).not.toContain('GitHub')
-    }
-  })
-
-  it('retains GitHub and the overall score during refresh and transport failure, then accepts unavailable data', async () => {
-    document.cookie = 'XSRF-TOKEN=test-token; path=/'
-    stubFetch({'api/github/refresh': githubReport({alerts: 2})})
-    const wrapper = mountOverview(onlyPanels('github'))
-    await flushPromises()
-    const card = scannerCard(wrapper, 'GitHub')
-    await card.get('button').trigger('click')
-    await flushPromises()
-    let rejectRefresh
-    fetch.mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          rejectRefresh = reject
-        })
-    )
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.text()).toContain('Showing the last report.')
-    expect(card.get('.scanner-score').text()).toBe('80')
-    expect(wrapper.get('.overall-score .overview-score-value').text()).toBe('80')
-    rejectRefresh(new TypeError('offline'))
-    await flushPromises()
-    expect(card.text()).toContain('Unable to connect to GitHub')
-    expect(card.get('.scanner-score').text()).toBe('80')
-    expect(wrapper.get('.overall-score .overview-score-value').text()).toBe('80')
-    stubFetch({'api/github/refresh': {...githubReport(), securitySignals: []}})
-    await card.get('button').trigger('click')
-    await flushPromises()
-    expect(card.find('.scanner-score').exists()).toBe(false)
-    expect(wrapper.find('.overall-score').exists()).toBe(false)
-    expect(wrapper.get('.overall-card').text()).toContain('Not scored')
   })
 
   it('keeps score 91 when scan notes arrive and disappear without changing severity counts', async () => {
@@ -1637,7 +1339,7 @@ describe('Overview', () => {
       'api/architecture': report,
       'api/security': {...severityReport([{severity: 'HIGH', count: 2}]), scan: {status: 'ERROR'}}
     })
-    const wrapper = mountOverview(onlyPanels('architecture', 'security', 'github'))
+    const wrapper = mountOverview(onlyPanels('architecture', 'security'))
     await flushPromises()
     const summary = wrapper.find('.overall-card')
     expect(summary.text()).toContain('1 of 2 advisors assessed')

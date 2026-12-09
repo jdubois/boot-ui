@@ -25,6 +25,7 @@ external work is outside the authorized scope, obtain approval before calling it
 | `get_architecture_report` | `bootui architecture report --json` | Existing structure findings |
 | `get_spring_report` | `bootui spring report --json` | Spring or Quarkus application advisor, according to the actual stack |
 | `get_hibernate_report` | `bootui hibernate report --json` | Existing ORM findings when available |
+| `get_startup_check` | `bootui jvm startup --json` | Launch-level start-up signals and findings from inside the JVM |
 | `get_jvm_tuning` | `bootui jvm tuning --json` | Launch arguments relevant to start-up: AOT cache or CDS, GC, heap sizing |
 | `get_startup_timeline` | `bootui startup --limit 10 --json` | Slowest start-up steps, on Spring MVC and WebFlux |
 

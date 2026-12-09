@@ -61,6 +61,26 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   declaration bundles an ASM release too old to read the project's Java release (Java 24 requires ≥ 4.8.6.5; Java 25
   requires 4.8.6.7+, 4.9.3.1+, or 4.9.4.0+; Java 26 requires 4.8.6.8 or 4.9.7.0+), preventing silent zero-finding runs
   ([#1629](https://github.com/jdubois/boot-ui/issues/1629), [#1665](https://github.com/jdubois/boot-ui/pull/1665)).
+- **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
+  cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+
+### Changed
+
+- **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
+  classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
+  effective/overridden status and exposure-policy masking
+  ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+
+### Removed
+
+- **Copilot, Claude Code, and GitHub panels** and their REST endpoints, configuration properties, Scorecard card, MCP
+  tools (`get_copilot_sessions`, `get_claude_code_sessions`, `get_github_dashboard`), and CLI commands (`bootui sessions
+  copilot`, `bootui sessions claude`, `bootui github`) are removed to focus BootUI on local JVM/application diagnostics
+  ([Developer tools](docs/features/developer-tools.md); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+- **Spring DevTools LiveReload controls** (`POST /bootui/api/devtools/livereload`, `liveReload*` status fields, the
+  `trigger_devtools_livereload` MCP tool, and `bootui devtools livereload`), deprecated for removal in Spring Boot 4.1+,
+  are removed in favor of Spring Boot 4 restart, watcher, and development property-default diagnostics
+  ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
 
 ## [2.7.0] - 2026-12-08
 

@@ -982,13 +982,11 @@ exposes a tool is still what `bootui tools` says.
 | `bootui db violations` | `get_database_advisor_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui db scan` | `database_advisor_scan` | — | action | all |
 | `bootui dev-services` | `get_dev_services` | — | read | all |
-| `bootui devtools livereload` | `trigger_devtools_livereload` | — | action | Spring MVC, WebFlux |
 | `bootui devtools status` | `get_devtools_status` | — | read | Spring MVC, WebFlux |
 | `bootui exceptions clear` | `clear_exceptions` | — | action | all |
 | `bootui exceptions list` | `get_exceptions` | — | read | all |
 | `bootui exceptions show` | `get_exception_detail` | `<id>` | read | all |
 | `bootui fault-tolerance` | `get_fault_tolerance` | — | read | all |
-| `bootui github` | `get_github_dashboard` | — | read | all |
 | `bootui graalvm report` | `get_graalvm_report` | — | read | Spring MVC, WebFlux |
 | `bootui graalvm scan` | `graalvm_scan` | — | action | Spring MVC, WebFlux |
 | `bootui health` | `get_health` | — | read | all |
@@ -1004,6 +1002,7 @@ exposes a tool is still what `bootui tools` says.
 | `bootui insights list` | `get_runtime_insights` | `--query` (`all` adds the rows the default list leaves out), `--limit` | read | all |
 | `bootui insights show` | `get_runtime_insight` | `<id>` | read | all |
 | `bootui jms` | `get_jms_activity` | — | read | Spring MVC, WebFlux |
+| `bootui jvm startup` | `get_startup_check` | — | read | all |
 | `bootui jvm tuning` | `get_jvm_tuning` | — | read | all |
 | `bootui kafka` | `get_kafka_activity` | — | read | all |
 | `bootui loggers` | `get_loggers` | `--query`, `--limit` | read | all |
@@ -1051,8 +1050,6 @@ exposes a tool is still what `bootui tools` says.
 | `bootui security report` | `get_security_report` | — | read | all |
 | `bootui security violations` | `get_security_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui security scan` | `security_scan` | — | action | all |
-| `bootui sessions claude` | `get_claude_code_sessions` | `--query`, `--limit` | read | all |
-| `bootui sessions copilot` | `get_copilot_sessions` | `--query`, `--limit` | read | all |
 | `bootui spring report` | `get_spring_report` | — | read | all |
 | `bootui spring violations` | `get_spring_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui spring scan` | `spring_scan` | — | action | all |
