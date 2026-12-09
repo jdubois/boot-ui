@@ -13,8 +13,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Pentesting runs (`Run all checks`, persona matrix, and route probes) now continue uninterrupted when navigating across
   BootUI panels and reconnect automatically on return or reload via live `PentestStatusDto` route telemetry (`running`,
   `activePhase`, `activeRoute`, `routesCompleted`, `routesTotal`, `completedRoutes`), paired with GPU-composited
-  per-route probing animations (`prefers-reduced-motion` safe) and a concise **How Probes Work** tab explaining what
-  each of the 8 check families sends and proves on `127.0.0.1`.
+  per-route probing animations (`prefers-reduced-motion` safe) and a concise **How Probes Work** tab showing the active
+  safety tier (`READ_ONLY` vs `DISPOSABLE_ENV`), how to change it via configuration, and what each of the 7 check
+  families sends and proves on `127.0.0.1`.
 
 - **Runtime Insights → Pentesting Authorization Matrix deep-link.** Opening an `anonymous-data-reach` or
   `anonymous-success-on-restricted-route` observation now links passively to **Pentesting → Authorization Matrix**
@@ -24,12 +25,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([#1841](https://github.com/jdubois/boot-ui/issues/1841)).
 
 - **BootUI plugin agents (`bootui-operator`, `bootui-performance`, `bootui-database`, `bootui-security`), start-up
-  performance playbook, and security review playbook.** Ships review-first plugin agents for Claude Code and GitHub
-  Copilot CLI without edit or built-in web tools over one shared `references/agent-core.md` contract (routing
-  `bootui-security` across both `security-review` and Glass-Box `security-pentest`, gating active `READ_ONLY` pentest
-  runs on explicit delegation and clean `safe-method-dml` checks while keeping mutating tiers behind approval), adds the
-  start-up performance option ladder and security review playbook, and points the skill and MCP server instructions at
-  the agents ([#1816](https://github.com/jdubois/boot-ui/issues/1816),
+  performance playbook, and unified security review playbook.** Ships review-first plugin agents for Claude Code and
+  GitHub Copilot CLI without edit or built-in web tools over one shared `references/agent-core.md` contract (routing
+  `bootui-security` to the unified `security-review` playbook covering both posture review and Glass-Box pentest
+  verification, gating active `READ_ONLY` pentest runs on explicit delegation and clean `safe-method-dml` checks while
+  keeping mutating tiers behind approval), adds the start-up performance option ladder and security review playbook, and
+  points the skill and MCP server instructions at the agents ([#1816](https://github.com/jdubois/boot-ui/issues/1816),
   [#1818](https://github.com/jdubois/boot-ui/pull/1818)).
 
 - **`PT-A05-074`: AI assistant credentials and MCP configuration file exposure check.** Explicit Pentesting and Security

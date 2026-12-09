@@ -326,8 +326,8 @@ public final class McpToolDescriptions {
             Map.entry(
                     "get_pentest_status",
                     "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective "
-                            + "safety tier READ_ONLY/ROLLBACK_SANDBOX/DISPOSABLE_ENV, RPS and request-budget limits, "
-                            + "rollback capability, and copyable setup snippets) without executing any probes."),
+                            + "safety tier READ_ONLY/DISPOSABLE_ENV, RPS and request-budget limits, and copyable setup "
+                            + "snippets) without executing any probes."),
             Map.entry(
                     "pentest_abort",
                     "Immediately trip the panic-abort flag on the active pentesting supervisor, halting any in-flight "
@@ -355,11 +355,6 @@ public final class McpToolDescriptions {
                     "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe "
                             + "(or all retained verified findings when id is omitted) after a code or configuration "
                             + "fix, marking each RESOLVED or STILL_VULNERABLE."),
-            Map.entry(
-                    "generate_pentest_test",
-                    "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest "
-                            + "MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id> "
-                            + "from get_pentest_findings or pentest_probe."),
             Map.entry(
                     "get_rest_api_report",
                     "Return the last completed REST API advisor report without starting a new endpoint scan. Use this "

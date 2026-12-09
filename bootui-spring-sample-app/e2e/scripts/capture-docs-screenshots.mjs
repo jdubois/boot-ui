@@ -6878,7 +6878,6 @@ async function handleApiRoute(route) {
       safetyTier: 'READ_ONLY',
       armed: true,
       personaMintingActive: true,
-      rollbackCapable: true,
       agentArmed: true,
       maxRps: 40,
       maxRequestsPerRun: 400,

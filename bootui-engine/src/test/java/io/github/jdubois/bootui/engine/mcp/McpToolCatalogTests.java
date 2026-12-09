@@ -15,10 +15,10 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(122);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(122);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(121);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(107);
+        assertThat(McpToolCatalog.entries()).hasSize(121);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(121);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(120);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(106);
     }
 
     @Test

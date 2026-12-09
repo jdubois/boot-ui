@@ -73,7 +73,7 @@ stack may expose a different set. Always request JSON.
   multi-persona traffic across application routes: run them only when the delegation also explicitly permits active
   pentest probes, `get_pentest_status` read immediately before the run reports `ARMED` with safety tier `READ_ONLY`,
   and `get_runtime_insights` (`--query safe-method-dml`) shows no GET or ANY-mapped route writing data; stateful or
-  mutating safety tiers (`ROLLBACK_SANDBOX`, `DISPOSABLE_ENV`), or any route with recorded GET writes, always wait for
+  mutating safety tiers (`DISPOSABLE_ENV`), or any route with recorded GET writes, always wait for
   explicit approval. `vulnerabilities scan` sends package coordinates off the machine: run it only when the delegation
   also permits outbound lookups. Clears, pauses, resumes, low-footprint mode, sensor switches, and method probes change
   what the application records for everyone using it: list them under Approval even then.

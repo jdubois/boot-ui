@@ -1116,24 +1116,4 @@ public class BootUiAutoConfiguration {
         String contextPath = environment.getProperty("server.servlet.context-path", "");
         return scheme + "://localhost:" + port + contextPath + properties.getPath();
     }
-
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(name = "org.springframework.transaction.PlatformTransactionManager")
-    static class PentestRollbackFilterConfiguration {
-
-        @Bean
-        FilterRegistrationBean<io.github.jdubois.bootui.autoconfigure.pentesting.PentestRollbackFilter>
-                bootUiPentestRollbackFilterRegistration(
-                        ObjectProvider<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisor,
-                        ObjectProvider<org.springframework.transaction.PlatformTransactionManager> txManager) {
-            FilterRegistrationBean<io.github.jdubois.bootui.autoconfigure.pentesting.PentestRollbackFilter> reg =
-                    new FilterRegistrationBean<>(
-                            new io.github.jdubois.bootui.autoconfigure.pentesting.PentestRollbackFilter(
-                                    supervisor.getIfAvailable(), txManager.getIfUnique()));
-            reg.addUrlPatterns("/*");
-            reg.setOrder(org.springframework.core.Ordered.LOWEST_PRECEDENCE - 50);
-            reg.setName("bootUiPentestRollbackFilter");
-            return reg;
-        }
-    }
 }

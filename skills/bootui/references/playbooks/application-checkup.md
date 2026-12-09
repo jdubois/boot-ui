@@ -49,8 +49,7 @@ external work is outside the authorized scope, obtain approval before calling it
 | Exceptions or an error behind a successful response | [Errors and hidden failures](errors-and-hidden-failures.md) |
 | CPU/GC/heap/thread growth unexplained by requests | [JVM performance and memory](jvm-performance-and-memory.md) |
 | Slow start-up, cold starts, or a launch-level signal from step 4 | [Start-up performance](startup-performance.md) |
-| Security findings, anonymous writes, or exposed routes | [Security review](security-review.md) |
-| Multi-persona BOLA/BFLA checks, sink-canary probes, or JUnit 5 security tests | [Security & pentest verification](security-pentest.md) |
+| Security findings, anonymous writes, exposed routes, BOLA/BFLA, or sink probes | [Security review](security-review.md) |
 
 Name any proposed fresh scans and obtain the required approval first. Do not run memory, pentest, vulnerability,
 database metadata, or method-probe actions as an implicit "check everything" step.

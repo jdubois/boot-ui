@@ -110,7 +110,7 @@ class PluginAgentPayloadTests {
                 .contains(
                         "`get_pentest_status` read immediately before the run reports `ARMED` with safety tier `READ_ONLY`")
                 .contains("--query safe-method-dml")
-                .contains("(`ROLLBACK_SANDBOX`, `DISPOSABLE_ENV`)");
+                .contains("(`DISPOSABLE_ENV`)");
         assertThat(core)
                 .as("the default budget matches what a complete investigation needs in practice")
                 .contains("by default 30 diagnostic calls");
@@ -186,8 +186,8 @@ class PluginAgentPayloadTests {
         }
         String securityBody = body(Files.readString(CLAUDE_AGENTS.resolve("bootui-security.md")));
         assertThat(securityBody)
-                .as("bootui-security routes between posture review and active Glass-Box pentest verification")
-                .contains("references/playbooks/security-review.md", "references/playbooks/security-pentest.md");
+                .as("bootui-security routes to the unified security and Glass-Box pentest playbook")
+                .contains("references/playbooks/security-review.md");
     }
 
     private static List<String> agentNames(Path directory, String suffix) throws IOException {

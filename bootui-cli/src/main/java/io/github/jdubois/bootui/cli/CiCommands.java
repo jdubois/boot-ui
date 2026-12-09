@@ -64,9 +64,8 @@ final class CiCommands {
                 String raw = Files.readString(input, java.nio.charset.StandardCharsets.UTF_8);
                 io.github.jdubois.bootui.client.JsonValue bundle =
                         io.github.jdubois.bootui.client.JsonValue.parseStrict(raw);
-                io.github.jdubois.bootui.cli.ci.SarifExporter.write(
-                        output,
-                        io.github.jdubois.bootui.cli.ci.SarifExporter.fromCiBundle(bundle, BootUiCli.version()));
+                io.github.jdubois.bootui.cli.ci.CiSarif.write(
+                        output, io.github.jdubois.bootui.cli.ci.CiSarif.fromCiBundle(bundle, BootUiCli.version()));
                 context.out().println("Wrote SARIF 2.1.0 report to " + output);
                 return ExitCodes.SUCCESS;
             } catch (RuntimeException | IOException ex) {
@@ -418,7 +417,7 @@ final class CiCommands {
                     Path target = sarif.toAbsolutePath().normalize();
                     if (!generated.equals(target)) {
                         String raw = Files.readString(generated, java.nio.charset.StandardCharsets.UTF_8);
-                        io.github.jdubois.bootui.cli.ci.SarifExporter.write(
+                        io.github.jdubois.bootui.cli.ci.CiSarif.write(
                                 sarif, io.github.jdubois.bootui.client.JsonValue.parseStrict(raw));
                     }
                 } catch (RuntimeException | IOException ex) {

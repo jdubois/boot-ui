@@ -380,13 +380,6 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
-                        "generate_pentest_test",
-                        McpToolDescriptions.quarkus("generate_pentest_test"),
-                        args -> pentesting.generateJunit(args.id())));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
                         "rest_api_scan",
                         McpToolDescriptions.quarkus("rest_api_scan"),
                         args -> McpScanSummaries.restApi(restApi.scan())));

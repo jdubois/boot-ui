@@ -22,8 +22,7 @@ For a guided investigation, load the [shared playbook contract](references/playb
 | Check that a fix ran and changed the intended behavior | [Verify my changes](references/playbooks/verify-my-changes.md) |
 | Investigate CPU, GC, retention, hangs, or thread growth | [JVM performance and memory](references/playbooks/jvm-performance-and-memory.md) |
 | Make start-up faster: cold starts, AOT cache, unpacked classpath | [Start-up performance](references/playbooks/startup-performance.md) |
-| Review security findings, exposed routes, and vulnerable dependencies | [Security review](references/playbooks/security-review.md) |
-| Map the attack surface, verify authorization/sink boundaries, and retest fixes | [Security & pentest verification](references/playbooks/security-pentest.md) |
+| Review security findings, exposed routes, authorization/sink boundaries, and vulnerable dependencies | [Security review](references/playbooks/security-review.md) |
 
 When your client offers the BootUI agents, which the Claude Code and GitHub Copilot CLI plugins install, and you are
 not one of them, delegate a review-first investigation to the matching agent instead of running it in the main conversation: `bootui-operator`

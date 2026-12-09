@@ -27,16 +27,15 @@ console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules
   outliers to the top with plain-English tooltips, inline per-row **Proof** drawers, and passive route focus from
   Runtime Insights (`?tab=matrix&route=<route>`) with single-route persona replay that merges cleanly into retained
   matrix results.
-- **Verified Proofs & JUnit** — canary sink probes and two-replay verification (`PVF-*`) covering open
-  redirects, credentialed CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks
-  correlated with `SqlTraceRecorder` and `ExceptionStore`, reflection-synthesized `@RequestBody` mass-assignment and
-  `@Valid` bypass checks, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router path-normalization and
-  rewrite-header desynchronization, and cryptographic JWT/OAuth2/cookie verification, paired with 5-step source-to-sink
-  proof chains, fix retesting, and framework-native JUnit 5 regression test generation (`MockMvcTester`,
-  `WebTestClient`, or `@QuarkusTest`).
-- **How Probes Work** — concise specification of all eight check families, what each probe sends on `127.0.0.1`, how
-  inside-JVM two-replay verification eliminates false positives, and which checks are active under the current safety
-  tier (`READ_ONLY`, `ROLLBACK_SANDBOX`, `DISPOSABLE_ENV`) and optional `-javaagent`.
+- **Verified Proofs** — canary sink probes and two-replay verification (`PVF-*`) covering open redirects, credentialed
+  CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks correlated with
+  `SqlTraceRecorder` and `ExceptionStore`, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router
+  trailing-slash and rewrite-header desynchronization, and Bearer/JWT cryptographic signature verification, paired with
+  5-step source-to-sink proof chains and fix retesting.
+- **How Probes Work** — safety-tier overview (`READ_ONLY` default vs `DISPOSABLE_ENV` opt-in, including why tier
+  changes are configuration-only rather than a runtime toggle button), plus a concise specification of all seven check
+  families, what each probe sends on `127.0.0.1`, how inside-JVM two-replay verification eliminates false positives, and
+  which deeper sinks attaching `-javaagent` unlocks.
 
 A top-level **Run all checks** button runs all three verification stages sequentially across up to 200 mapped routes,
 continuing in the background if you navigate to another BootUI panel (with a live sidebar indicator; a full browser
@@ -46,7 +45,8 @@ counters, and **Stop run** bar while active. When the optional BootUI Java agent
 bytecode sinks (`ProcessBuilder`, `Files`, JNDI, XML/XXE, deserialization) attaching the agent unlocks, with a direct
 link to **Java Agent** setup.
 
-Opening the panel or reading `get_pentest_surface` (`bootui pentest surface`) performs no network calls or mutations.
+Opening the panel reads cached local status and surface metadata without firing probes, outbound network calls, or
+mutations; reading `get_pentest_surface` (`bootui pentest surface`) likewise sends no probe traffic.
 Active Glass-Box probing and loopback persona minting (`bootui.pentesting.active=ON`,
 `bootui.pentesting.persona-minting=ON`) are **enabled by default** in local dev/test (set `bootui.pentesting.active=OFF`
 to disarm) and permanently disabled in production profiles, normal launch mode, or GraalVM native images. Every probe

@@ -90,7 +90,6 @@ final class CommandTree {
         root.addSubcommand("instances", new CommandLine(instancesCommand(context)));
         InitCommand.add(context, root);
         CiCommands.add(context, root);
-        PentestAgentCommands.add(context, root);
         DocsCommand.add(context, root);
         UpdateCommand.add(context, root);
         listCommands(root, context.manifest().tools(), true);

@@ -24,8 +24,7 @@ class AgentPlaybookTests {
             "verify-my-changes",
             "jvm-performance-and-memory",
             "startup-performance",
-            "security-review",
-            "security-pentest");
+            "security-review");
 
     private static final Pattern LINK = Pattern.compile("\\[[^\\]\\n]+]\\(([^\\s)]+)\\)");
 

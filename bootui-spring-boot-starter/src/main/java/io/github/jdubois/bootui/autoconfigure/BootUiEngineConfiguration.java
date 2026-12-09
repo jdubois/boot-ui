@@ -1055,14 +1055,16 @@ public class BootUiEngineConfiguration {
     @ConditionalOnMissingBean
     io.github.jdubois.bootui.engine.pentesting.PentestSupervisor bootUiPentestSupervisor(
             ApplicationContext applicationContext, Environment environment, BootUiProperties properties) {
-        boolean rollbackCapable = isSpringRollbackCapable(applicationContext);
         boolean nativeImage = org.springframework.core.NativeDetector.inNativeImage();
         boolean servlet = SpringPentestingObservationCollector.isServletContext(applicationContext);
+        var startupProps = properties.getPentesting();
+        var startupTier = startupProps.resolvedSafetyTier();
+        boolean startupDisposable = startupProps.isDisposableAttested()
+                || isEphemeralJdbcUrl(environment.getProperty("spring.datasource.url", ""))
+                || isEphemeralJdbcUrl(environment.getProperty("spring.r2dbc.url", ""));
         return new io.github.jdubois.bootui.engine.pentesting.PentestSupervisor(() -> {
             var ptProps = properties.getPentesting();
             boolean disabledProfile = isDisabledOrProdProfile(environment, properties.getDisabledProfiles());
-            boolean disposableDb = isEphemeralJdbcUrl(environment.getProperty("spring.datasource.url", ""))
-                    || isEphemeralJdbcUrl(environment.getProperty("spring.r2dbc.url", ""));
             boolean agentArmed = io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound();
             int port = parsePort(environment.getProperty("local.server.port", environment.getProperty("server.port")));
             String contextPath = servlet
@@ -1075,9 +1077,8 @@ public class BootUiEngineConfiguration {
                     properties.isAllowNonLocalhost(),
                     false,
                     nativeImage,
-                    ptProps.getSafetyTier(),
-                    ptProps.isDisposableAttested() || disposableDb,
-                    rollbackCapable,
+                    startupTier,
+                    startupDisposable,
                     ptProps.getPersonaMinting() == BootUiProperties.Mode.ON,
                     agentArmed,
                     ptProps.getMaxRps(),
@@ -1108,24 +1109,6 @@ public class BootUiEngineConfiguration {
             if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of(candidate))) {
                 return true;
             }
-        }
-        return false;
-    }
-
-    private static boolean isSpringRollbackCapable(ApplicationContext applicationContext) {
-        ClassLoader cl = applicationContext.getClassLoader();
-        try {
-            if (SpringPentestingObservationCollector.isServletContext(applicationContext)
-                    && ClassUtils.isPresent("org.springframework.transaction.PlatformTransactionManager", cl)) {
-                Class<?> txType = ClassUtils.forName("org.springframework.transaction.PlatformTransactionManager", cl);
-                return applicationContext.getBeanProvider(txType).getIfUnique() != null;
-            }
-            if (ClassUtils.isPresent("org.springframework.transaction.ReactiveTransactionManager", cl)) {
-                Class<?> rxType = ClassUtils.forName("org.springframework.transaction.ReactiveTransactionManager", cl);
-                return applicationContext.getBeanProvider(rxType).getIfUnique() != null;
-            }
-        } catch (ClassNotFoundException | LinkageError | RuntimeException ignored) {
-            return false;
         }
         return false;
     }
@@ -1208,7 +1191,6 @@ public class BootUiEngineConfiguration {
     @Lazy
     @ConditionalOnMissingBean
     io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor bootUiPentestProbeExecutor(
-            ApplicationContext applicationContext,
             io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
             io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
             io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
@@ -1217,27 +1199,9 @@ public class BootUiEngineConfiguration {
             ObjectProvider<ExceptionStore> exceptionStore) {
         var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
                         supervisor, sideEffects::getIfAvailable)
-                .setRuntimeSignalStores(sqlTraceRecorder::getIfAvailable, exceptionStore::getIfAvailable)
-                .setApplicationClassLoader(applicationContext::getClassLoader);
+                .setRuntimeSignalStores(sqlTraceRecorder::getIfAvailable, exceptionStore::getIfAvailable);
         return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
                 supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
-    }
-
-    @Bean
-    @Lazy
-    @ConditionalOnMissingBean
-    io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator bootUiExploitRegressionTestGenerator(
-            ApplicationContext applicationContext,
-            BasePackageProvider basePackageProvider,
-            io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor probeExecutor) {
-        String platform = SpringPentestingObservationCollector.isServletContext(applicationContext)
-                ? "spring-boot"
-                : "spring-boot-reactive";
-        return new io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator(
-                probeExecutor, platform, () -> {
-                    var pkgs = basePackageProvider.basePackages();
-                    return pkgs.isEmpty() ? "com.example.security" : pkgs.get(0);
-                });
     }
 
     @Bean

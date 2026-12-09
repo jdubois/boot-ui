@@ -260,10 +260,9 @@ use Quarkus-specific `INFO` wording rather than a false pass. The
 explicit scan sends bounded GET and OPTIONS requests directly to `127.0.0.1` across the synthetic missing-resource
 path and up to 7 mapped route prefixes, with no redirect, proxy, or external
 host access. Quarkus also exposes the Glass-Box attack-surface map, Vert.x loopback persona minting
-(`QuarkusPentestPersonaFilter`), active canary sink probing, and `@QuarkusTest` JDK `HttpClient` regression test
-generation by default in dev/test (disable with `bootui.pentesting.active=OFF`); because Quarkus requests do not share
-a single request-wide rollback transaction wrapper, `ROLLBACK_SANDBOX` always falls back honestly to `READ_ONLY`, while
-`bootui.pentesting.disposable-attested=true` is required to opt into `DISPOSABLE_ENV`. See
+(`QuarkusPentestPersonaFilter`), and active canary/differential sink probing by default in dev/test (disable with
+`bootui.pentesting.active=OFF`), with `READ_ONLY` probes enabled by default and `DISPOSABLE_ENV` requiring an ephemeral
+`jdbc:h2:mem:` / `jdbc:tc:` datasource or `bootui.pentesting.disposable-attested=true`. See
 [PENTEST-CHECKS.md](PENTEST-CHECKS.md) for the exact evidence limits and mappings.
 
 ::: details MCP Server and Dev Services wiring
@@ -280,7 +279,7 @@ panel and is not claimed beyond the native-image tests that exercise that capabi
 producer builds the shared engine `CliService` over the same `QuarkusMcpTools` registry and `QuarkusMcpPanelPolicy`, and
 a thin JAX-RS resource maps the outcome onto HTTP status codes. It is enabled by default (`bootui.cli.enabled`), needs
 no MCP toggle, and is pinned to the Spring stacks by the shared CLI conformance suite. Before runtime availability
-filtering, the registries declare 108 tools on Spring MVC, 107 on WebFlux, and 92 on Quarkus. Quarkus includes
+filtering, the registries declare 121 tools on Spring MVC, 120 on WebFlux, and 106 on Quarkus. Quarkus includes
 `enable_agent_sensor` and `disable_agent_sensor`
 (`bootui agent sensor enable|disable <id>`). These bounded actions require user approval and use the Java Agent panel's
 enabled/read-only policy and the same engine switch as REST. A running application advertises only those tools whose

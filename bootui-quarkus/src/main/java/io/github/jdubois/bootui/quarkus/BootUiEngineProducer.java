@@ -1282,7 +1282,6 @@ public class BootUiEngineProducer {
                     nativeImage,
                     tier,
                     disposableAttested || ephemeralDb,
-                    false,
                     personaMinting,
                     io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound(),
                     maxRps,
@@ -1302,7 +1301,6 @@ public class BootUiEngineProducer {
                     true,
                     false,
                     io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.READ_ONLY,
-                    false,
                     false,
                     false,
                     false,
@@ -1380,18 +1378,6 @@ public class BootUiEngineProducer {
                         () -> exceptions != null && exceptions.isResolvable() ? exceptions.get() : null);
         return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
                 supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
-    }
-
-    @Produces
-    @Singleton
-    public io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator exploitRegressionTestGenerator(
-            io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor probeExecutor,
-            QuarkusBasePackageProvider basePackageProvider) {
-        return new io.github.jdubois.bootui.engine.pentesting.ExploitRegressionTestGenerator(
-                probeExecutor, "quarkus", () -> {
-                    var pkgs = basePackageProvider.basePackages();
-                    return pkgs.isEmpty() ? "org.acme.security" : pkgs.get(0);
-                });
     }
 
     /**

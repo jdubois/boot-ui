@@ -63,15 +63,6 @@ final class HelpListing {
                     wrapAt);
             out.append(INDENT).append("bootui mcp status|enable|disable").append(System.lineSeparator());
             wrap(out, DETAIL, "Show, turn on, or turn off the application's MCP server.", wrapAt);
-            out.append(INDENT)
-                    .append(
-                            "bootui pentest-agent run|retest|diff|mesh [--provider ollama|github|openai|anthropic] [--sarif <file>]")
-                    .append(System.lineSeparator());
-            wrap(
-                    out,
-                    DETAIL,
-                    "Run Glass-Box pentesting orchestration, diff-scoped PR verification, or local microservice mesh checks.",
-                    wrapAt);
             out.append(System.lineSeparator());
             wrap(
                     out,

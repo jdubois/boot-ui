@@ -122,7 +122,6 @@ public final class McpToolCatalog {
             entry("get_pentest_findings", McpToolSchema.NONE, BootUiPanels.PENTESTING, false, ALL_STACKS),
             entry("pentest_probe", McpToolSchema.QUERY_LIMIT, BootUiPanels.PENTESTING, true, ALL_STACKS),
             entry("pentest_retest", McpToolSchema.OPTIONAL_ID, BootUiPanels.PENTESTING, true, ALL_STACKS),
-            entry("generate_pentest_test", McpToolSchema.ID, BootUiPanels.PENTESTING, false, ALL_STACKS),
             entry("rest_api_scan", McpToolSchema.NONE, BootUiPanels.REST_API, true, ALL_STACKS),
             entry("get_rest_api_report", McpToolSchema.NONE, BootUiPanels.REST_API, false, ALL_STACKS),
             entry(

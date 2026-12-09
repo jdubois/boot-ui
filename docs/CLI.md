@@ -915,32 +915,6 @@ them is published. The lifecycle API and expected-window commands are part of th
 plugin; the test suite must call them from its own lifecycle hooks. Reports include location-independent SARIF as a
 downloadable artifact, not source-file annotations or automatic GitHub code-scanning upload.
 
-### Multi-Agent Glass-Box Pentesting (`bootui pentest-agent`)
-
-**Unreleased:** `bootui pentest-agent` is a client-side orchestrator over a running local BootUI instance (loopback
-only). It chains surface reconnaissance (`get_pentest_surface`), multi-persona BOLA/BFLA verification
-(`pentest_bola_scan`), active canary sink probing (`pentest_probe`), retesting (`pentest_retest`), and JUnit 5 source
-generation (`generate_pentest_test`), with optional route-priority ranking via a local Ollama model or an explicitly
-authorized remote HTTPS model (`--provider` + `--allow-remote-llm`, reading `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
-`GITHUB_TOKEN`, or `BOOTUI_LLM_API_KEY` for custom HTTPS endpoints):
-
-```bash
-# Full local campaign (emits JSON/text summary and SARIF 2.1.0 with codeFlows)
-bootui pentest-agent run --sarif target/pentest.sarif.json --fail-on HIGH
-
-# Diff-scoped campaign against routes impacted since origin/main (fails closed to full surface)
-bootui pentest-agent diff --base origin/main --sarif target/diff.sarif.json --fail-on HIGH
-
-# Fast regression retest of previously verified findings (exits 3 if any remain vulnerable)
-bootui pentest-agent retest
-
-# East-west gateway-bypass verification across local instances in ~/.bootui/instances
-bootui pentest-agent mesh --sarif target/mesh.sarif.json --fail-on HIGH
-```
-
-Every active finding requires deterministic reproduction across two independent replays; unconfirmed candidates are
-discarded, and `DORMANT` or `NOT_ASSESSED` runs exit non-zero without writing an empty SARIF file.
-
 ## Every command
 
 `bootui insights compare` respects source-panel policy and names disabled or unavailable evidence in `limitations`.
@@ -1023,7 +997,6 @@ exposes a tool is still what `bootui tools` says.
 | `bootui pentest abort` | `pentest_abort` | — | action | all |
 | `bootui pentest bola` | `pentest_bola_scan` | `--query`, `--limit` | action | all |
 | `bootui pentest findings` | `get_pentest_findings` | — | read | all |
-| `bootui pentest junit` | `generate_pentest_test` | `<id>` | read | all |
 | `bootui pentest personas` | `get_pentest_personas` | — | read | all |
 | `bootui pentest probe` | `pentest_probe` | `--query`, `--limit` | action | all |
 | `bootui pentest report` | `get_pentest_report` | — | read | all |

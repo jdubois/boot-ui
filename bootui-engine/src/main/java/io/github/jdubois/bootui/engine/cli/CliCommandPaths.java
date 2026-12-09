@@ -132,7 +132,6 @@ public final class CliCommandPaths {
             Map.entry("pause_rest_client_recording", "rest-client pause"),
             Map.entry("pause_sql_trace_recording", "sql pause"),
             Map.entry("pause_transaction_recording", "tx pause"),
-            Map.entry("generate_pentest_test", "pentest junit"),
             Map.entry("pentest_abort", "pentest abort"),
             Map.entry("pentest_bola_scan", "pentest bola"),
             Map.entry("pentest_probe", "pentest probe"),

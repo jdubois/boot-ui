@@ -700,10 +700,8 @@ Security panel, and no-finding mixed-category coverage uses WebFlux-specific
 `INFO` wording. The reactive Security advisor owns `SecurityWebFilterChain`, reactive CORS, and route-policy review. The
 collector uses `spring.webflux.base-path` for the validated loopback target instead of the servlet-only
 `server.servlet.context-path`, and inactive servlet session settings do not produce findings. WebFlux also supports
-the shared Glass-Box attack-surface map, reactive loopback persona minting (`ReactivePentestPersonaMintFilter`),
-reactive `TransactionalOperator` rollback sandboxing (`ReactivePentestRollbackFilter`), active canary sink probing, and
-`WebTestClient` JUnit 5 regression test generation by default in local dev/test (disable with
-`bootui.pentesting.active=OFF`).
+the shared Glass-Box attack-surface map, reactive loopback persona minting (`ReactivePentestPersonaMintFilter`), and
+active canary/differential sink probing by default in local dev/test (disable with `bootui.pentesting.active=OFF`).
 This is the same defensive pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply
 the first Spring-side consumer where an MVC type can be genuinely absent from the classpath, not just absent as a bean.
 

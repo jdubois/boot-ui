@@ -3,18 +3,18 @@
 ## Goal and entry
 
 Use when the user asks whether the application is secure, wants security findings explained or prioritized, asks about
-authentication, authorization, CSRF, CORS, headers, sessions, exposed endpoints, vulnerable dependencies, or wants to
-know whether request input reaches dangerous operations. Load the [shared contract](README.md). For active multi-persona
-authorization (BOLA/BFLA) testing, Glass-Box sink-canary probing, or JUnit 5 security regression test generation, hand
-off to [Security & pentest verification](security-pentest.md). This is a local development review grounded in the
-running application, not a penetration test of a deployed system or a compliance audit.
+authentication, authorization, BOLA/BFLA tenant isolation, CSRF, CORS, headers, sessions, exposed endpoints, vulnerable
+dependencies, or wants to verify whether request input reaches dangerous operations. Load the
+[shared contract](README.md). This is a local development review and Glass-Box verification grounded in the running
+application, not a penetration test of a deployed system or a compliance audit.
 
 ## Prerequisites
 
 Confirm repository/runtime identity, framework and stack, the security framework in use, and which routes are meant to
 be public. Ask, or record as unknown: which environments the findings matter for, which data the application handles,
-and whether outbound lookups are acceptable. Prefer cached reports; every scan below is an action that runs only with
-the user's approval or within the scope they delegated.
+whether active read-only pentest probes are approved, and whether outbound lookups are acceptable. Prefer cached
+reports; every scan or probe below is an action that runs only with the user's approval or within the scope they
+delegated.
 
 ## Investigation
 
@@ -25,10 +25,11 @@ the user's approval or within the scope they delegated.
 | `get_security_report` | `bootui security report --json` | Cached Security advisor findings (including OWASP wire, AI/MCP, and static-analyzer checks) with severities and remediation hints |
 | `get_security_rule_violations` | `bootui security violations <rule-id> --scan-id <scan-id> --json` | Retained violations of one rule, with locations; take both ids from the report |
 | `get_spring_security` | `bootui security config --json` | Filter chains, matchers, and authorization rules; Spring MVC and WebFlux only |
-| `get_pentest_status` | `bootui pentest status --json` | Pentesting mode (`DORMANT`/`ARMED`/`DISABLED`), safety tier, and budget |
+| `get_pentest_status` | `bootui pentest status --json` | Pentesting mode (`DORMANT`/`ARMED`/`DISABLED`), safety tier (`READ_ONLY`/`DISPOSABLE_ENV`), and budget |
 | `get_pentest_surface` | `bootui pentest surface --limit 50 --json` | Read-only route map with auth posture, AI/MCP tools, tables touched, and unexercised routes |
+| `get_pentest_personas` | `bootui pentest personas --json` | Resolved anonymous, minted dev/test, and configured multi-tenant personas (without exposing tokens) |
 | `get_pentest_report` | `bootui pentest report --json` | Cached results of BootUI's bounded loopback wire probes, including dismissed findings |
-| `get_pentest_findings` | `bootui pentest findings --json` | Cached oracle-verified Glass-Box pentesting findings and proof chains |
+| `get_pentest_findings` | `bootui pentest findings --json` | Cached replay-verified Glass-Box pentesting findings and 5-step proof chains |
 | `get_vulnerabilities_report` | `bootui vulnerabilities report --json` | Cached dependency advisories, runtime reach, coverage, and skipped packages |
 | `get_security_logs` | `bootui security logs --limit 25 --json` | Recent authentication and authorization audit events |
 | `get_live_activity` | `bootui activity --limit 25 --json` | Security events correlated with the requests and SQL that produced them |
@@ -40,12 +41,16 @@ Read report timestamps, scan status, coverage, and limitations first. A missing 
 dismissed finding is not a fixed one. Paginated reads say when more rows exist (`page.hasMore`, or `pageInfo.hasMore` for Live Activity); Runtime Insights
 reports how many observations it `omitted`.
 
-### Scans run one at a time, with approval or within the delegated scope
+### Scans and active probes run one at a time, with approval or within the delegated scope
 
 | Action | What it does | Name before running |
 | --- | --- | --- |
 | `security_scan` / `bootui security scan` | Re-runs the Security advisor rules and bounded OWASP hygiene checks locally | Local only; replaces the cached report |
 | `pentest_scan` / `bootui pentest scan` | Sends bounded GET/OPTIONS probes to the application's own loopback endpoints (including exposed AI/MCP dotfiles) | Traffic against the running application; AI/MCP dotfile probes are excluded from the request journal, while the synthetic missing-resource probes are recorded and may create log entries |
+| `pentest_bola_scan` / `bootui pentest bola` | Replays parameterized GET routes across anonymous and tenant/role personas to prove BOLA/IDOR or BFLA | Multi-persona loopback traffic; check `get_pentest_status` (`ARMED` + `READ_ONLY`) and `get_runtime_insights --query safe-method-dml` first |
+| `pentest_probe` / `bootui pentest probe` | Runs bounded canary, redirect, CORS, path-desync, JWT-verification, and loopback-callback probes with two-replay confirmation | Loopback probe traffic bounded by `maxRps`/`maxRequests`; mutating `DISPOSABLE_ENV` tier always needs explicit approval |
+| `pentest_retest` / `bootui pentest retest` | Replays previously verified findings after a fix to confirm `RESOLVED` vs `STILL_VULNERABLE` | Bounded loopback replay against the affected route |
+| `pentest_abort` / `bootui pentest abort` | Immediately stops an active pentesting run | Safe emergency stop |
 | `vulnerabilities_scan` / `bootui vulnerabilities scan` | Sends package names and versions to OSV.dev and, when enabled, CVE identifiers to FIRST for EPSS | Always outbound; needs explicit approval, or a delegated scope that permits outbound lookups |
 
 Run permitted scans sequentially and inspect partial results: UNKNOWN severity, skipped packages, and incomplete coverage
@@ -91,8 +96,10 @@ is intentionally public, or a dependency that is never loaded, is lower priority
 
 The plan names, per action: the finding and its evidence, the proposed change, its risk to legitimate users (for
 example a tightened CORS or CSRF rule breaking a client), and how to verify it. In review-first mode stop there. For
-approved fixes, use [Verify my changes](verify-my-changes.md): rerun the specific rescan or read that produced the
-finding, confirm the finding is resolved rather than dismissed, and confirm that legitimate requests still succeed.
+approved fixes, add a framework security regression test asserting both denied unauthorized access and allowed
+legitimate access, then use [Verify my changes](verify-my-changes.md): rerun the specific rescan, `pentest_retest`, or
+read that produced the finding, confirm the finding is resolved rather than dismissed, and confirm that legitimate
+requests still succeed.
 
 ## Stop and report
 

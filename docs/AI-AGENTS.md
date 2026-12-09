@@ -107,7 +107,7 @@ outside it. A build test prevents the two copies from drifting.
 
 ## Application-improvement playbooks
 
-The skill includes nine guides. Install the whole skill directory, including its references; the plugins bundle the same
+The skill includes eight guides. Install the whole skill directory, including its references; the plugins bundle the same
 guides. Ask for a goal and the agent loads the relevant playbook rather than running every diagnostic.
 
 | Ask your agent to | Playbook |
@@ -119,8 +119,7 @@ guides. Ask for a goal and the agent loads the relevant playbook rather than run
 | Check that changed code ran and had the intended effect | Verify my changes |
 | Investigate CPU, GC, retention, hangs, or thread growth | JVM performance and memory |
 | Make start-up faster and measure the gain | Start-up performance |
-| Review security findings, exposed routes, and vulnerable dependencies | Security review |
-| Map routes, verify authorization/sink boundaries, and confirm security fixes | Security & pentest verification |
+| Review security findings, exposed routes, authorization/sink boundaries, and vulnerable dependencies | Security review |
 
 For example:
 
@@ -194,7 +193,7 @@ playbook does not grant it.
 | Send read-only GET requests to the application on localhost to reproduce a slow or failing route | Lists them for your approval | Sends them |
 | Run active read-only pentest probes (`ARMED` + `READ_ONLY`, with no recorded GET writes) | Lists them for your approval | Runs them only if you also permit active pentest probes |
 | Run the vulnerability scan, which sends package coordinates to OSV.dev | Lists it for your approval | Runs it only if you also permit outbound lookups |
-| Send requests that change data; run mutating pentest probes (`ROLLBACK_SANDBOX`, `DISPOSABLE_ENV`); clear, pause, or resume recordings; switch sensors or low-footprint mode; probe methods | Lists them for your approval | Lists them for your approval |
+| Send requests that change data; run mutating pentest probes (`DISPOSABLE_ENV`); clear, pause, or resume recordings; switch sensors or low-footprint mode; probe methods | Lists them for your approval | Lists them for your approval |
 | Edit code, configuration, or build files | Never | Never |
 
 Ownership widens what the agent collects; it does not let the agent change anything. Applying the fixes is a separate
@@ -467,11 +466,10 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `security_scan` also evaluates passive OWASP agentic/MCP checks (`SEC-AI-001..004`) when AI/MCP surfaces are present
   and passive OWASP Top 10:2025 configuration and wire checks (`PT-*`).
   Use `get_pentest_surface` (`bootui pentest surface`) for a read-only attack-surface map correlating routes, auth
-  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic. When active local probing is
-  armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`, `pentest_probe`,
-  `get_pentest_findings`, `pentest_retest`, `pentest_abort`, and `generate_pentest_test` verify multi-persona
-  authorization boundaries and canary sink reachability on `127.0.0.1` and emit framework-native JUnit 5 regression
-  tests (guided end-to-end by the `security-pentest` playbook in `skills/bootui/references/playbooks/`).
+  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic.   When active local probing is armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`,
+  `pentest_probe`, `get_pentest_findings`, `pentest_retest`, and `pentest_abort` verify multi-persona authorization
+  boundaries and canary/differential sink reachability on `127.0.0.1` (guided end-to-end by the `security-review`
+  playbook in `skills/bootui/references/playbooks/`).
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last

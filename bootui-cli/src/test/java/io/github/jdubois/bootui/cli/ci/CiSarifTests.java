@@ -1,11 +1,16 @@
 package io.github.jdubois.bootui.cli.ci;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.jdubois.bootui.client.BootUiClientException;
 import io.github.jdubois.bootui.client.JsonValue;
 import io.github.jdubois.bootui.client.JsonWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class CiSarifTests {
 
@@ -257,6 +262,28 @@ class CiSarifTests {
         JsonValue properties = run(CiSarif.from(bundle, null)).get("properties");
         assertThat(properties.get("sourceLocations").asString(null)).isEqualTo("UNAVAILABLE");
         assertThat(properties.get("workloadAttribution").asString(null)).isEqualTo("UNVERIFIED");
+    }
+
+    @Test
+    void fromCiBundleValidatesAssessedStatusEnrichesVersionAndWritesSafely(@TempDir Path tempDir) throws Exception {
+        JsonValue notAssessed = JsonValue.parseStrict("""
+                {"schemaVersion":2,"status":"NOT_ASSESSED","advisors":[]}
+                """);
+        assertThatThrownBy(() -> CiSarif.fromCiBundle(notAssessed, "2.7.0"))
+                .isInstanceOf(BootUiClientException.class)
+                .hasMessageContaining("NOT_ASSESSED");
+
+        JsonValue unversioned = JsonValue.parseStrict("""
+                {"schemaVersion":2,"assessmentId":"a-5","status":"PASS","advisors":[],"errors":[]}
+                """);
+        JsonValue sarif = CiSarif.fromCiBundle(unversioned, "2.7.0");
+        assertThat(run(sarif).get("tool").get("driver").get("version").asString(null))
+                .isEqualTo("2.7.0");
+
+        Path out = tempDir.resolve("nested/report.sarif.json");
+        CiSarif.write(out, sarif);
+        JsonValue parsed = JsonValue.parseStrict(Files.readString(out));
+        assertThat(parsed.get("version").asString(null)).isEqualTo("2.1.0");
     }
 
     private static List<String> strings(JsonValue rule, String property) {

@@ -2379,9 +2379,8 @@ public class BootUiProperties {
         /** Active Glass-Box pentesting toggle ({@link Mode#ON} by default in local dev/test; permanently disabled in prod/native). */
         private Mode active = Mode.ON;
 
-        /** Safety isolation tier ({@code READ_ONLY}, {@code ROLLBACK_SANDBOX}, or {@code DISPOSABLE_ENV}). */
-        private io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier safetyTier =
-                io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.READ_ONLY;
+        /** Safety isolation tier ({@code READ_ONLY} or {@code DISPOSABLE_ENV}; unknown values degrade to {@code READ_ONLY}). */
+        private String safetyTier = "READ_ONLY";
 
         /** Explicit attestation that the target database/environment is disposable. */
         private boolean disposableAttested = false;
@@ -2413,14 +2412,16 @@ public class BootUiProperties {
             this.active = active == null ? Mode.ON : active;
         }
 
-        public io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier getSafetyTier() {
+        public String getSafetyTier() {
             return safetyTier;
         }
 
-        public void setSafetyTier(io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier safetyTier) {
-            this.safetyTier = safetyTier == null
-                    ? io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.READ_ONLY
-                    : safetyTier;
+        public void setSafetyTier(String safetyTier) {
+            this.safetyTier = safetyTier == null || safetyTier.isBlank() ? "READ_ONLY" : safetyTier.trim();
+        }
+
+        public io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier resolvedSafetyTier() {
+            return io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.parse(safetyTier);
         }
 
         public boolean isDisposableAttested() {

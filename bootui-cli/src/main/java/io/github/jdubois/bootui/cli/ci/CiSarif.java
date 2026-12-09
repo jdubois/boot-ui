@@ -1,6 +1,15 @@
 package io.github.jdubois.bootui.cli.ci;
 
+import io.github.jdubois.bootui.client.BootUiClientException;
 import io.github.jdubois.bootui.client.JsonValue;
+import io.github.jdubois.bootui.client.JsonWriter;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,12 +21,56 @@ import java.util.Map;
  * <p>It reads only the sanitized bundle, so it carries the same bounded facts as {@code summary.md} and never a raw
  * finding text, value, or route. The bundle retains no source frames, so results have no physical location.</p>
  */
-final class CiSarif {
+public final class CiSarif {
 
     static final String SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
     private static final String SECURITY_ADVISOR = CiPolicy.Advisor.SECURITY.policyName();
 
     private CiSarif() {}
+
+    public static JsonValue fromCiBundle(JsonValue bundle, String bootUiVersion) {
+        if (bundle == null || !bundle.isObject()) {
+            throw new BootUiClientException("Invalid CI bundle: expected a JSON object.");
+        }
+        String bundleStatus = bundle.get("status").asString("");
+        if ("NOT_ASSESSED".equalsIgnoreCase(bundleStatus)) {
+            throw new BootUiClientException("Refusing to export SARIF from a NOT_ASSESSED CI bundle.");
+        }
+        if (!bundle.get("advisors").isArray()) {
+            throw new BootUiClientException("Invalid CI bundle: missing 'advisors' array.");
+        }
+        Map<String, JsonValue> enriched = new LinkedHashMap<>();
+        for (String name : bundle.names()) {
+            enriched.put(name, bundle.get(name));
+        }
+        if (bundle.get("bootUiVersion").isMissing() && bootUiVersion != null && !bootUiVersion.isBlank()) {
+            enriched.put("bootUiVersion", JsonValue.of(bootUiVersion));
+        }
+        return from(JsonValue.object(enriched), null);
+    }
+
+    public static void write(Path output, JsonValue sarifDocument) throws IOException {
+        Path normalized = output.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(normalized)) {
+            throw new IOException("Refusing to write SARIF through symbolic link: " + normalized);
+        }
+        Path parent = normalized.getParent();
+        if (parent != null) {
+            if (Files.isSymbolicLink(parent)) {
+                throw new IOException("Refusing to write SARIF into symbolic-link directory: " + parent);
+            }
+            Files.createDirectories(parent);
+        }
+        byte[] bytes = (JsonWriter.pretty(sarifDocument) + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);
+        try (OutputStream out = Files.newOutputStream(
+                normalized,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE,
+                LinkOption.NOFOLLOW_LINKS)) {
+            out.write(bytes);
+        }
+    }
 
     static JsonValue from(JsonValue bundle, CiPolicy policy) {
         Map<String, Integer> ruleIndexes = new LinkedHashMap<>();

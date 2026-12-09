@@ -925,20 +925,6 @@ public class BootUiReactiveAutoConfiguration {
         return new BootUiMailSenderBeanPostProcessor(captureServiceProvider);
     }
 
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(name = "org.springframework.transaction.ReactiveTransactionManager")
-    static class ReactivePentestRollbackFilterConfiguration {
-
-        @Bean
-        io.github.jdubois.bootui.autoconfigure.reactive.ReactivePentestRollbackFilter
-                bootUiReactivePentestRollbackFilter(
-                        ObjectProvider<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisor,
-                        ObjectProvider<org.springframework.transaction.ReactiveTransactionManager> txManager) {
-            return new io.github.jdubois.bootui.autoconfigure.reactive.ReactivePentestRollbackFilter(
-                    supervisor.getIfAvailable(), txManager.getIfUnique());
-        }
-    }
-
     /**
      * Reactive sibling of {@code BootUiAutoConfiguration.SecurityAuditRepositoryConfiguration}: same
      * framework-neutral fallback {@link AuditEventRepository} bean (Actuator's audit event capture is

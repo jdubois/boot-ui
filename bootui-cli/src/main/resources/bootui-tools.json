@@ -1028,22 +1028,6 @@
       "example": "bootui pentest findings"
     },
     {
-      "name": "generate_pentest_test",
-      "command": "pentest junit",
-      "schema": "ID",
-      "panel": "pentesting",
-      "action": false,
-      "stacks": [
-        "QUARKUS",
-        "SPRING_MVC",
-        "SPRING_WEBFLUX"
-      ],
-      "summary": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id> from get_pentest_findings or pentest_probe.",
-      "description": "Generate a deterministic, framework-native JUnit 5 security regression test (@SpringBootTest MockMvcTester, WebTestClient, or @QuarkusTest) for verified pentesting finding <id> from get_pentest_findings or pentest_probe.",
-      "example": "bootui pentest junit <id>",
-      "idHelp": "A verified finding id from 'bootui pentest findings' or 'bootui pentest probe'."
-    },
-    {
       "name": "get_pentest_personas",
       "command": "pentest personas",
       "schema": "NONE",
@@ -1130,8 +1114,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/ROLLBACK_SANDBOX/DISPOSABLE_ENV, RPS and request-budget limits, rollback capability, and copyable setup snippets) without executing any probes.",
-      "description": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/ROLLBACK_SANDBOX/DISPOSABLE_ENV, RPS and request-budget limits, rollback capability, and copyable setup snippets) without executing any probes.",
+      "summary": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/DISPOSABLE_ENV, RPS and request-budget limits, and copyable setup snippets) without executing any probes.",
+      "description": "Return the live Glass-Box pentesting supervisor status (mode DORMANT/ARMED/DISABLED, effective safety tier READ_ONLY/DISPOSABLE_ENV, RPS and request-budget limits, and copyable setup snippets) without executing any probes.",
       "example": "bootui pentest status"
     },
     {
