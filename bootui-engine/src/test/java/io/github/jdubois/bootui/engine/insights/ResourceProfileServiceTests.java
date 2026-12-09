@@ -277,6 +277,16 @@ class ResourceProfileServiceTests {
                     assertThat(r.status()).isEqualTo("GONE");
                 });
 
+        assertThat(service.status("new").comparison().routes())
+                .extracting(r -> r.route())
+                .containsExactly("GET /api/new-route");
+        assertThat(service.status("gone").comparison().routes())
+                .extracting(r -> r.route())
+                .containsExactly("GET /api/legacy");
+        assertThat(service.status("/api/quote").routes())
+                .extracting(r -> r.route())
+                .containsExactly("GET /api/quote");
+
         httpExchanges.set(false);
         assertThat(service.status().comparison().routes())
                 .as("disabling HTTP Exchanges also withholds comparison route rows")

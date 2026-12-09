@@ -66,6 +66,17 @@ asynchronous result, or BootUI could not tell where its work ran: its tree times
 optimize from it. A class or method as `--query` lists the routes whose requests ran it, including a route sent only
 once, which has no method times until it is sent again.
 
+**Unreleased** (not in the latest release): to localize before/after handler changes, pin warm trees with
+`bootui code baseline pin --json` (`pin_code_paths_baseline`, an action) before editing or replaying — or rely on the
+automatic `PREVIOUS_RUN` baseline retained across one DevTools restart or Quarkus live reload — then read
+`bootui code compare --query "<route>" --json` (`compare_code_paths`). In the same run, pinning opens a post-pin warm
+window so replayed requests compare cleanly against the pre-pin baseline without restarting the JVM; calling
+`pin_code_paths_baseline` again updates re-exercised routes while keeping un-exercised baseline routes. Pass `slower`,
+`faster`, `new`, `not-exercised`, or `unchanged` as `--query` to filter routes by status; for a single route,
+`hottestNodes` orders method nodes by largest own-time and stamped-call change (`SLOWER`, `FASTER`, `NEW`, `REMOVED`,
+`UNCHANGED`). `NOT_EXERCISED` means no warm request reached that baseline route since the baseline, never that the
+route was removed. Clear a retained baseline with `bootui code baseline clear --json` (`clear_code_paths_baseline`).
+
 ## Check whether a method runs, and how
 
 With the agent attached and the user's separate approval, `bootui probe start <method> --json`

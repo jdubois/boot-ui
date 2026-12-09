@@ -34,10 +34,21 @@ before any such call. Use already available JVM arguments for initial NMT config
 | `get_threads` | `bootui threads --limit 25 --json` | Platform-thread page; read totals/pagination and masking limits before interpreting absence |
 | `get_heap_dump_report` | `bootui memory heap report --json` | Passive dump status/metadata and cached analysis |
 | `analyze_heap_dump` | `bootui memory heap analyze --json` | **Action:** live shallow class histogram requesting GC; never HPROF retained analysis |
+| `get_resource_profile` | `bootui resource-profile status --json` | **Unreleased** (not in the latest release): passive JFR Profile resources state, route CPU/allocation/pinning, and baseline comparison |
+| `start_resource_profile` | `bootui resource-profile start --json` | **Action** (**Unreleased**, not in the latest release): bounded in-process JFR recording (`bootui.resources.jfr.max-duration`) joined to requests |
+| `stop_resource_profile` | `bootui resource-profile stop --json` | **Action** (**Unreleased**, not in the latest release): stop the running JFR recording and return route samples + baseline diff |
+| `pin_resource_profile_baseline` | `bootui resource-profile baseline pin --json` | **Action** (**Unreleased**, not in the latest release): pin the completed JFR recording as baseline before a fix or second run |
+| `clear_resource_profile_baseline` | `bootui resource-profile baseline clear --json` | **Action** (**Unreleased**, not in the latest release): clear any retained JFR baseline recording |
 
-BootUI's raw heap capture/download, raw thread-dump download, and resource/JFR profiler are not these catalog reads.
-Its JFR control is browser-only. Do not invent `bootui` commands for them. If a user performs a permitted browser
-capture, keep the same artifact/disclosure policy. Local JDK collection below is a separate authorized operation.
+BootUI's raw heap capture/download and raw thread-dump download are not these catalog reads and remain browser-only; do
+not invent `bootui` commands for them. **Unreleased** (not in the latest release): for HTTP route CPU, allocation, and
+virtual-thread pinning, prefer BootUI's bounded `Profile resources` tools above — read `get_resource_profile` passively
+first, obtain explicit approval before `start_resource_profile`, replay the agreed workload, call `stop_resource_profile`
+(or poll `get_resource_profile` until `COMPLETED`), and use `pin_resource_profile_baseline` before a post-change
+recording to inspect per-route and hot-frame `GREW`/`SHRANK`/`NEW`/`GONE` diffs without raw `.jfr` files or OS PID
+attachment. On JDK 24+ (JEP 491), `synchronized` blocks no longer pin virtual threads, so `0` pins covers only native
+frames and class initializers. Use the local JDK `jcmd` JFR recipes below when process-wide, non-HTTP, or custom JFR
+events beyond `Profile resources` are justified and separately authorized.
 For blocked platform threads, prefer the existing [bounded thread-investigation workflow](../thread-investigation.md)
 when its tools are advertised. It reuses retained evidence and requires approval before fresh snapshots or observations;
 it does not require the Java agent. Keep this playbook's shared budget and verification baseline.

@@ -896,6 +896,44 @@ class CodePathsServiceTests {
                 .singleElement()
                 .satisfies(r -> assertThat(r.diff().status()).isEqualTo("NOT_EXERCISED"));
 
+        // Agent differential reads: status filter, route diff + hottestNodes own-time deltas, and baseline metadata.
+        assertThat(service.agentReport(null, null).baseline()).isNotNull();
+        var slowerOnly = service.agentCompareReport("slower", 10);
+        assertThat(slowerOnly.matched()).isEqualTo(1);
+        assertThat(slowerOnly.routes().get(0).route()).isEqualTo("GET /api/quote");
+
+        var notExercisedOnly = service.agentCompareReport("not-exercised", 10);
+        assertThat(notExercisedOnly.matched()).isEqualTo(1);
+        assertThat(notExercisedOnly.routes().get(0).route()).isEqualTo("GET /api/legacy");
+
+        var byRemovedMethod = service.agentCompareReport("audit", 10);
+        assertThat(byRemovedMethod.matched())
+                .as("compare_code_paths also finds routes whose removed baseline method matches the query")
+                .isEqualTo(1);
+        assertThat(byRemovedMethod.routes().get(0).route()).isEqualTo("GET /api/quote");
+
+        var singleRouteDiff = service.agentCompareReport("GET /api/quote", 10);
+        assertThat(singleRouteDiff.matched()).isEqualTo(1);
+        assertThat(singleRouteDiff.hottestNodes())
+                .as("single-route compare_code_paths returns changed method nodes with own-time and call deltas")
+                .isNotEmpty()
+                .anySatisfy(n -> {
+                    assertThat(n.method()).isEqualTo("shop.SlowPricingService#quote()I");
+                    assertThat(n.diff()).isNotNull();
+                    assertThat(n.diff().status()).isEqualTo("SLOWER");
+                    assertThat(n.diff().deltaCallsPerRequest()).isEqualTo(1.0);
+                })
+                .anySatisfy(n -> {
+                    assertThat(n.method()).isEqualTo("shop.SlowPricingService#audit()I");
+                    assertThat(n.diff()).isNotNull();
+                    assertThat(n.diff().status()).isEqualTo("REMOVED");
+                })
+                .anySatisfy(n -> {
+                    assertThat(n.method()).isEqualTo("shop.SlowPricingService#applyDiscount()I");
+                    assertThat(n.diff()).isNotNull();
+                    assertThat(n.diff().status()).isEqualTo("NEW");
+                });
+
         CodePathsRouteTreeReport diffTree = service.routeTree("GET /api/quote", null, null, null, true);
         assertThat(diffTree.routeDiff().status()).isEqualTo("SLOWER");
         assertThat(diffTree.nodes())

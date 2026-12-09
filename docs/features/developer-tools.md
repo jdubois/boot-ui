@@ -50,16 +50,19 @@ Tools whose backing panel is absent are not advertised, so the live panel is the
 
 - **Advisor scans, cached reports, and per-rule violations** for each advisor, such as `architecture_scan`,
   `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` also calls OSV.dev.
-- **Runtime Insights reads**: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`, and
-  `get_runtime_run_comparison`. See [Runtime Insights](runtime-insights.md).
+- **Runtime Insights reads**: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
+  `get_runtime_run_comparison`, and (**Unreleased**, not in the latest release) `get_resource_profile`. See
+  [Runtime Insights](runtime-insights.md).
 - **Diagnostics reads**: `get_live_activity`, `get_request_profile`, `get_exceptions`, `get_exception_detail`,
   `get_security_logs`, `get_sql_traces`, `get_traces`, `get_log_tail`, `get_http_exchanges`, `get_http_routes`, and
   `get_rest_client_traces`.
 - **Runtime and integration reads** for most other panels, such as `get_overview`, `get_health`, `get_config`,
   `get_beans`, `get_metrics`, and `get_threads`.
-- **Java agent reads**: `get_code_inventory`, `get_code_paths`, `get_side_effects`, `get_agent_status`, and
-  `get_method_probe`.
-- **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, and heap dump analysis.
+- **Java agent reads**: `get_code_inventory`, `get_code_paths`, `compare_code_paths` (**Unreleased**, not in the latest
+  release), `get_side_effects`, `get_agent_status`, and `get_method_probe`.
+- **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, heap dump analysis, and
+  (**Unreleased**, not in the latest release) Code Paths baseline pin/clear and JFR `Profile resources` start/stop/baseline
+  controls.
 
 Destructive, database-mutating, arbitrary-command, heap-capture and download, HTTP-probe, and
 dev-service-restart operations are not exposed.
@@ -107,9 +110,10 @@ stall.
 `clear_transactions`, `pause_rest_client_recording`, `pause_sql_trace_recording`, `pause_transaction_recording`,
 `resume_rest_client_recording`, `resume_sql_trace_recording`, and `resume_transaction_recording`.
 
-**Java agent** — `get_code_inventory`, `get_code_paths`, and `get_side_effects` (see
+**Java agent** — `get_code_inventory`, `get_code_paths`, `compare_code_paths`, `pin_code_paths_baseline`,
+`clear_code_paths_baseline`, and `get_side_effects` (see
 [Code Inventory](java-agent.md#code-inventory), [Code Paths](java-agent.md#code-paths), and
-[Side Effects](java-agent.md#side-effects)).
+[Side Effects](java-agent.md#side-effects); baseline and comparison tools are **Unreleased**, not in the latest release).
 `start_method_probe` records one application method's next 20 invocations for at most 60 seconds, metadata only; it
 needs the user's separate approval and read-only policy refuses it, and `get_method_probe` reads the result (see
 [Method probes](java-agent.md#method-probes)). `enable_agent_sensor` and `disable_agent_sensor` apply the panel's

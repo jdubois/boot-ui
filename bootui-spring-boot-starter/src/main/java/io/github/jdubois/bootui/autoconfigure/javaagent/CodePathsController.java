@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.javaagent;
 
 import io.github.jdubois.bootui.core.dto.CodePathsAgentReport;
+import io.github.jdubois.bootui.core.dto.CodePathsBaselineActionDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeansReport;
 import io.github.jdubois.bootui.core.dto.CodePathsProbeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsProbeRequest;
@@ -146,7 +147,7 @@ public class CodePathsController {
         return forAgents(() -> service.probes().probeForAgents(id));
     }
 
-    private static CodePathsProbeDto forAgents(Supplier<CodePathsProbeDto> call) {
+    private static <T> T forAgents(Supplier<T> call) {
         try {
             return call.get();
         } catch (IllegalArgumentException ex) {
@@ -161,6 +162,21 @@ public class CodePathsController {
     /** Code Paths for agents: {@code get_code_paths} and {@code bootui code paths}. */
     public CodePathsAgentReport agentReport(String query, Integer limit) {
         return service.agentReport(query, limit);
+    }
+
+    /** Differential Code Paths for agents: {@code compare_code_paths} and {@code bootui code compare}. */
+    public CodePathsAgentReport agentCompareReport(String query, Integer limit) {
+        return service.agentCompareReport(query, limit);
+    }
+
+    /** Pins the Code Paths baseline for agents: {@code pin_code_paths_baseline} and {@code bootui code baseline pin}. */
+    public CodePathsBaselineActionDto agentPinBaseline() {
+        return forAgents(service::agentPinBaseline);
+    }
+
+    /** Clears the Code Paths baseline for agents: {@code clear_code_paths_baseline} and {@code bootui code baseline clear}. */
+    public CodePathsBaselineActionDto agentClearBaseline() {
+        return forAgents(service::agentClearBaseline);
     }
 
     /** Why Code Paths is unavailable, or {@code null}; the panel's availability. */

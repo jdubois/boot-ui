@@ -419,6 +419,27 @@ public class QuarkusMcpTools {
                         "get_code_paths",
                         McpToolDescriptions.quarkus("get_code_paths"),
                         args -> codePaths.agentReport(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "compare_code_paths",
+                        McpToolDescriptions.quarkus("compare_code_paths"),
+                        args -> codePaths.agentCompareReport(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pin_code_paths_baseline",
+                        McpToolDescriptions.quarkus("pin_code_paths_baseline"),
+                        args -> codePaths.agentPinBaseline()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "clear_code_paths_baseline",
+                        McpToolDescriptions.quarkus("clear_code_paths_baseline"),
+                        args -> codePaths.agentClearBaseline()));
         // Method probes, Code Paths' actions (M5-8): start_method_probe is refused on a read-only panel.
         addIfAvailable(
                 registry,
@@ -477,6 +498,41 @@ public class QuarkusMcpTools {
                                 runtimeInsights.comparison(RuntimeInsightsAgentView.runId(args.id())),
                                 args.id(),
                                 advertised)));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_resource_profile",
+                        McpToolDescriptions.quarkus("get_resource_profile"),
+                        args -> runtimeInsights.agentResourceProfile(args.query())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "start_resource_profile",
+                        McpToolDescriptions.quarkus("start_resource_profile"),
+                        args -> runtimeInsights.startResourceProfile()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "stop_resource_profile",
+                        McpToolDescriptions.quarkus("stop_resource_profile"),
+                        args -> runtimeInsights.stopResourceProfile()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pin_resource_profile_baseline",
+                        McpToolDescriptions.quarkus("pin_resource_profile_baseline"),
+                        args -> runtimeInsights.agentPinResourceProfileBaseline()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "clear_resource_profile_baseline",
+                        McpToolDescriptions.quarkus("clear_resource_profile_baseline"),
+                        args -> runtimeInsights.agentClearResourceProfileBaseline()));
         addIfAvailable(
                 registry,
                 availability,

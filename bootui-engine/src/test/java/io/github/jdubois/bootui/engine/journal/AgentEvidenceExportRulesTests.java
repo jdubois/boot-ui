@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.core.dto.CodeInventoryDependenciesReport;
 import io.github.jdubois.bootui.core.dto.CodeInventoryMethodsReport;
 import io.github.jdubois.bootui.core.dto.CodeInventoryReport;
 import io.github.jdubois.bootui.core.dto.CodePathsAgentReport;
+import io.github.jdubois.bootui.core.dto.CodePathsBaselineActionDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeansReport;
 import io.github.jdubois.bootui.core.dto.CodePathsProbeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsProbesReport;
@@ -48,6 +49,7 @@ class AgentEvidenceExportRulesTests {
             CodePathsRouteTreeReport.class,
             CodePathsRequestTreeReport.class,
             CodePathsAgentReport.class,
+            CodePathsBaselineActionDto.class,
             CodePathsBeansReport.class,
             CodePathsProbesReport.class,
             CodePathsProbeDto.class,
@@ -269,6 +271,11 @@ class AgentEvidenceExportRulesTests {
             "IssuingMethod.key",
             "IssuingMethod.repository",
             "IssuingMethod.repositoryKey",
+            "CodePathsAgentReport.baseline",
+            "CodePathsBaselineActionDto.action",
+            "CodePathsBaselineActionDto.available",
+            "CodePathsBaselineActionDto.unavailableReason",
+            "CodePathsBaselineActionDto.baseline",
             "Method.key",
             "Method.label",
             "Method.ownNanos",

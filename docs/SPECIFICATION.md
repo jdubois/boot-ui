@@ -784,7 +784,8 @@ Features:
 - `GET /bootui/api/code-paths` and `/code-paths/route?route=` (paged by `depth`, `offset`, and `limit`, with optional
   `?compare=true` Baseline vs. Current diffs), `POST /code-paths/baseline` and `DELETE /code-paths/baseline` (**Unreleased**
   after the latest release: pin/update or clear a baseline snapshot, opening a warm post-pin window and retaining the
-  previous run's warm trees across in-JVM reloads), `/code-paths/requests/{requestId}`, and `/code-paths/beans`;
+  previous run's warm trees across in-JVM reloads, also exposed as MCP/CLI `compare_code_paths`,
+  `pin_code_paths_baseline`, and `clear_code_paths_baseline`), `/code-paths/requests/{requestId}`, and `/code-paths/beans`;
   `get_code_paths` and `bootui code paths` take `query` (a route, or part of a route or method) and `limit`.
 - **Method probes** and baseline controls, the panel's actions: **Probe this method** on a selected tree method,
   or **Probe in Code Paths** from Code Inventory's changed methods, after a confirmation, retransforms that one method
@@ -2174,7 +2175,8 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   hottest CPU and pinning frames, at most 20 routes. **Unreleased** (added after the latest release): completed sessions
   map routes immediately per application, retain the previous recording or an explicit baseline (`POST` / `DELETE
   /bootui/api/runtime-insights/resource-profile/baseline`), and expose `comparison` with per-route CPU share, allocation,
-  virtual-thread pinning, and hot-frame deltas.
+  virtual-thread pinning, and hot-frame deltas, as well as MCP/CLI `get_resource_profile`, `start_resource_profile`,
+  `stop_resource_profile`, `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`.
 - **Copy for AI** on the open observation previews one Markdown document from the detail already loaded (sentence,
   checks, requests to open, evidence, and what it cannot see) and sends nothing. The `get_runtime_insights`,
   `get_runtime_insight`, `get_runtime_impact`, and `get_runtime_run_comparison` MCP tools (`bootui insights list`,
@@ -3883,8 +3885,8 @@ Design rules:
   - Cached advisor reports: `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
     `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
     `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report`.
-  - Runtime Insights: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`, and
-    `get_runtime_run_comparison`.
+  - Runtime Insights: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
+    `get_runtime_run_comparison`, and (**Unreleased**, not in the latest release) `get_resource_profile`.
   - Diagnostics: `get_live_activity`, `get_request_profile`, `get_exceptions`, `get_exception_detail`,
     `get_security_logs`,
     `get_sql_traces`, `get_transactions`, `get_traces`, `get_log_tail`, `get_http_exchanges`, `get_http_routes`, and
@@ -3901,7 +3903,8 @@ Design rules:
     `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
     `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
     `get_kafka_activity`, `get_rabbitmq_activity`, `get_jms_activity`, `get_agent_status`, `get_code_inventory`,
-    `get_code_paths`, `get_method_probe`, `get_side_effects`, `get_devtools_status`,
+    `get_code_paths`, `compare_code_paths` (**Unreleased**, not in the latest release), `get_method_probe`,
+    `get_side_effects`, `get_devtools_status`,
     `get_dev_services`,
     `get_hibernate_statistics`, and `get_websockets`.
   - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
@@ -3915,8 +3918,11 @@ Design rules:
     `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`,
     `resume_transaction_recording`, `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`,
     `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, `analyze_heap_dump`,
-    and `start_method_probe`, which retransforms one application method for at most 20 invocations or 60 seconds and
-    needs the user's separate approval (refused by read-only policy, metadata only in every exposure mode).
+    `start_method_probe` (which retransforms one application method for at most 20 invocations or 60 seconds and
+    needs the user's separate approval; refused by read-only policy, metadata only in every exposure mode), and
+    (**Unreleased**, not in the latest release) `pin_code_paths_baseline`, `clear_code_paths_baseline`,
+    `start_resource_profile`, `stop_resource_profile`, `pin_resource_profile_baseline`, and
+    `clear_resource_profile_baseline`.
 
   Java Agent exposes actions `enable_agent_sensor` and `disable_agent_sensor` for the switchable runtime sensors; each
   requires a sensor id and is refused by the Java Agent panel's read-only policy. Agents must ask the user before
@@ -3928,7 +3934,7 @@ Design rules:
   interpret partial evidence and server scope rather than applying advisor-score semantics.
 
   Heap capture/download, HTTP probes, database/cache mutations, dev-service restarts, and arbitrary agent
-  commands are deliberately excluded, as are Profile resources (JFR), enabling Hibernate statistics, the WebSockets
+  commands are deliberately excluded, as are enabling Hibernate statistics, the WebSockets
   capture switch, and logger-level changes, which stay browser-only. Java agent sensor switches are bounded MCP/CLI
   actions, guarded by the Java Agent panel's enabled and read-only policy. Tools whose
   backing controller is absent or not applicable to the running stack are not advertised; a `tools/call` naming one of

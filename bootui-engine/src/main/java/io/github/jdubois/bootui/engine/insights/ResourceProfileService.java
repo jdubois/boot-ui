@@ -26,6 +26,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -142,7 +143,15 @@ public final class ResourceProfileService {
 
     /** The session's state and the last session's results; starts nothing. */
     public RuntimeResourceProfileDto status() {
-        return report(profiler.snapshot());
+        return report(profiler.snapshot(), null);
+    }
+
+    /**
+     * The session's state and the last session's results, optionally filtered by {@code query} (route, hot frame, or
+     * comparison status such as {@code grew}, {@code shrank}, {@code new}, or {@code gone}); starts nothing.
+     */
+    public RuntimeResourceProfileDto status(String query) {
+        return report(profiler.snapshot(), query);
     }
 
     /** Starts a session of {@code bootui.resources.jfr.max-duration}, unless one runs or segments are not measured. */
@@ -315,7 +324,11 @@ public final class ResourceProfileService {
                 null);
     }
 
-    private synchronized RuntimeResourceProfileDto report(Snapshot snapshot) {
+    private RuntimeResourceProfileDto report(Snapshot snapshot) {
+        return report(snapshot, null);
+    }
+
+    private synchronized RuntimeResourceProfileDto report(Snapshot snapshot, String query) {
         String unavailable = unavailableReason();
         if (unavailable != null && snapshot.state() != State.RUNNING) {
             return unavailable(unavailable);
@@ -393,17 +406,33 @@ public final class ResourceProfileService {
         }
 
         boolean routesShown = routesVisible();
+        String needle = query == null || query.isBlank() ? null : query.trim().toLowerCase(Locale.ROOT);
         List<String> limitations = new ArrayList<>(latestApp.baseLimitations());
         if (!routesShown) {
             limitations.add(ROUTES_HIDDEN);
         }
         RuntimeResourceProfileComparisonDto comparison = null;
         if (baseApp != null && baseApp.sequence() != latestApp.sequence()) {
-            comparison = compareSessions(baseApp, latestApp, baselinePinned, routesShown);
+            comparison = compareSessions(baseApp, latestApp, baselinePinned, routesShown, needle);
             if (routesShown && (baseApp.routesTruncated() || latestApp.routesTruncated())) {
                 limitations.add("More than " + MAX_COMPARED_ROUTES
                         + " routes were sampled; routes beyond that bound are omitted from per-route comparison.");
             }
+        }
+        List<RuntimeResourceProfileRouteDto> listedRoutes;
+        int listedOmitted;
+        if (!routesShown) {
+            listedRoutes = List.of();
+            listedOmitted = 0;
+        } else if (needle == null) {
+            listedRoutes = latestApp.topRoutes();
+            listedOmitted = latestApp.routesOmitted();
+        } else {
+            List<RuntimeResourceProfileRouteDto> matched = latestApp.allRoutes().stream()
+                    .filter(route -> matchesRoute(route, needle))
+                    .toList();
+            listedOmitted = Math.max(0, matched.size() - RuntimeResourceProfileDto.MAX_ROUTES);
+            listedRoutes = listedOmitted > 0 ? matched.subList(0, RuntimeResourceProfileDto.MAX_ROUTES) : matched;
         }
         return new RuntimeResourceProfileDto(
                 State.COMPLETED.name(),
@@ -420,8 +449,8 @@ public final class ResourceProfileService {
                 latestApp.pinnedEvents(),
                 latestApp.outsidePinnedEvents(),
                 latestApp.pinnedDurationMicros(),
-                routesShown ? latestApp.topRoutes() : List.of(),
-                routesShown ? latestApp.routesOmitted() : 0,
+                listedRoutes,
+                listedOmitted,
                 List.copyOf(limitations),
                 baselinePinned,
                 baseStartedAt,
@@ -489,6 +518,8 @@ public final class ResourceProfileService {
         List<RuntimeResourceProfileRouteDto> topRoutes =
                 selected.stream().map(Route::dto).toList();
         int omitted = sorted.size() - topRoutes.size();
+        List<RuntimeResourceProfileRouteDto> allRoutes =
+                sorted.stream().limit(MAX_COMPARED_ROUTES + 1L).map(Route::dto).toList();
         Map<String, MappedRoute> routesByName = new LinkedHashMap<>();
         boolean routesTruncated = false;
         for (Route route : sorted) {
@@ -516,13 +547,14 @@ public final class ResourceProfileService {
                 analysis.pinnedDurationMicros(),
                 topRoutes,
                 omitted,
+                allRoutes,
                 List.copyOf(limitations(snapshot, featureVersion)),
                 Map.copyOf(routesByName),
                 routesTruncated);
     }
 
     private static RuntimeResourceProfileComparisonDto compareSessions(
-            MappedSession base, MappedSession current, boolean pinned, boolean routesShown) {
+            MappedSession base, MappedSession current, boolean pinned, boolean routesShown, String needle) {
         String source = pinned ? "PINNED" : "PREVIOUS_RECORDING";
         long baseStarted = base.startedAt() == null ? 0L : base.startedAt();
         long baseFinished = base.finishedAt() == null ? 0L : base.finishedAt();
@@ -575,9 +607,12 @@ public final class ResourceProfileService {
                 .thenComparing(Comparator.comparingLong(RuntimeResourceProfileRouteDiffDto::currentCpuSamples)
                         .reversed())
                 .thenComparing(RuntimeResourceProfileRouteDiffDto::route));
-        int omitted = Math.max(0, diffs.size() - RuntimeResourceProfileDto.MAX_ROUTES);
+        List<RuntimeResourceProfileRouteDiffDto> filtered = needle == null
+                ? diffs
+                : diffs.stream().filter(d -> matchesRouteDiff(d, needle)).toList();
+        int omitted = Math.max(0, filtered.size() - RuntimeResourceProfileDto.MAX_ROUTES);
         List<RuntimeResourceProfileRouteDiffDto> listed =
-                omitted > 0 ? diffs.subList(0, RuntimeResourceProfileDto.MAX_ROUTES) : diffs;
+                omitted > 0 ? filtered.subList(0, RuntimeResourceProfileDto.MAX_ROUTES) : filtered;
         return new RuntimeResourceProfileComparisonDto(
                 source,
                 base.sampler(),
@@ -593,6 +628,45 @@ public final class ResourceProfileService {
                 deltaPinnedMicros,
                 listed,
                 omitted);
+    }
+
+    private static boolean matchesRoute(RuntimeResourceProfileRouteDto route, String needle) {
+        if (route.route().toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        for (RuntimeResourceProfileFrameDto frame : route.hotFrames()) {
+            if (frame.frame().toLowerCase(Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        for (RuntimeResourceProfileFrameDto frame : route.pinnedFrames()) {
+            if (frame.frame().toLowerCase(Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesRouteDiff(RuntimeResourceProfileRouteDiffDto diff, String needle) {
+        if (isProfileDiffStatus(needle)) {
+            return diff.status() != null && diff.status().equalsIgnoreCase(needle);
+        }
+        if (diff.route().toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        for (RuntimeResourceProfileFrameDiffDto frame : diff.frameChanges()) {
+            if (frame.frame().toLowerCase(Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isProfileDiffStatus(String needle) {
+        return switch (needle) {
+            case "grew", "shrank", "new", "gone", "unchanged" -> true;
+            default -> false;
+        };
     }
 
     private static RuntimeResourceProfileRouteDiffDto diffRoute(
@@ -883,6 +957,7 @@ public final class ResourceProfileService {
             long pinnedDurationMicros,
             List<RuntimeResourceProfileRouteDto> topRoutes,
             int routesOmitted,
+            List<RuntimeResourceProfileRouteDto> allRoutes,
             List<String> baseLimitations,
             Map<String, MappedRoute> routesByName,
             boolean routesTruncated) {}

@@ -1,11 +1,13 @@
 package io.github.jdubois.bootui.engine.codepaths;
 
 import io.github.jdubois.bootui.core.dto.CodePathsAgentReport;
+import io.github.jdubois.bootui.core.dto.CodePathsBaselineActionDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBaselineDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeanEdgeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeansReport;
 import io.github.jdubois.bootui.core.dto.CodePathsExcludedMethodDto;
 import io.github.jdubois.bootui.core.dto.CodePathsMethodDto;
+import io.github.jdubois.bootui.core.dto.CodePathsNodeDiffDto;
 import io.github.jdubois.bootui.core.dto.CodePathsNodeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsReport;
 import io.github.jdubois.bootui.core.dto.CodePathsRequestTreeReport;
@@ -26,6 +28,7 @@ import io.github.jdubois.bootui.engine.model.ClassInvocation;
 import io.github.jdubois.bootui.engine.model.StructureSnapshot;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -911,7 +914,246 @@ public final class CodePathsService implements AutoCloseable {
                 report.excludedMethods().stream()
                         .map(CodePathsExcludedMethodDto::method)
                         .toList(),
-                limitations);
+                limitations,
+                report.baseline());
+    }
+
+    /** Compact acknowledgement for {@code pin_code_paths_baseline} ({@code bootui code baseline pin}). */
+    public CodePathsBaselineActionDto agentPinBaseline() {
+        CodePathsReport report = pinBaseline();
+        return new CodePathsBaselineActionDto(
+                "pinned", report.available(), report.unavailableReason(), report.baseline());
+    }
+
+    /** Compact acknowledgement for {@code clear_code_paths_baseline} ({@code bootui code baseline clear}). */
+    public CodePathsBaselineActionDto agentClearBaseline() {
+        CodePathsReport report = clearBaseline();
+        return new CodePathsBaselineActionDto(
+                "cleared", report.available(), report.unavailableReason(), report.baseline());
+    }
+
+    /**
+     * Differential Code Paths for agents ({@code compare_code_paths}, {@code bootui code compare}): compares current
+     * settled route trees (or the active post-pin window) against the retained baseline ({@code PINNED} or
+     * {@code PREVIOUS_RUN}), ranking changed routes first and, when one route matches, returning its method nodes
+     * ordered by largest own-time and call-count change.
+     */
+    public CodePathsAgentReport agentCompareReport(String query, Integer limit) {
+        String asked = query == null ? "" : query.trim();
+        int max = limit == null || limit <= 0 ? CodePathsAgentReport.DEFAULT_LIMIT : Math.min(limit, MAX_AGENT_LIMIT);
+        CodePathsReport report = report(read(), true);
+        if (!report.available()) {
+            return new CodePathsAgentReport(
+                    false, report.unavailableReason(), asked, 0, List.of(), 0, List.of(), List.of(), List.of(), null);
+        }
+        List<String> excluded = report.excludedMethods().stream()
+                .map(CodePathsExcludedMethodDto::method)
+                .toList();
+        if (report.baseline() == null) {
+            List<String> limitations = new ArrayList<>(report.limitations());
+            limitations.add("No Code Paths baseline is retained yet: call pin_code_paths_baseline after warming the"
+                    + " route, or reload the application after warm traffic to retain the previous run.");
+            return new CodePathsAgentReport(true, null, asked, 0, List.of(), 0, List.of(), excluded, limitations, null);
+        }
+
+        boolean awaitingPostPinTraffic = false;
+        CodePathsBaselineStore.Snapshot baselineSnapshot;
+        Run current = settledRun();
+        synchronized (lock) {
+            baselineSnapshot = baselineStore.get(applicationKey);
+            if (current != null
+                    && baselineSnapshot != null
+                    && CodePathsBaselineStore.PINNED.equals(baselineSnapshot.source())
+                    && baselineSnapshot.generation() == current.generation
+                    && postPinWarmRequestsLocked(current) == 0L) {
+                awaitingPostPinTraffic = true;
+            }
+        }
+
+        List<CodePathsRouteDto> orderedRoutes = new ArrayList<>(report.routes());
+        orderedRoutes.sort(DIFF_ROUTE_ORDER);
+
+        String needle = asked.toLowerCase(Locale.ROOT);
+        String statusFilter = normalizeRouteDiffStatus(needle);
+        List<CodePathsRouteDto> matching = new ArrayList<>();
+        List<String> firstRequestOnly = new ArrayList<>();
+        List<String> partial = new ArrayList<>();
+        CodePathsRouteDto exactRoute = orderedRoutes.stream()
+                .filter(route -> route.route().equalsIgnoreCase(asked))
+                .findFirst()
+                .orElse(null);
+        if (exactRoute != null) {
+            matching.add(exactRoute);
+        } else if (statusFilter != null) {
+            for (CodePathsRouteDto route : orderedRoutes) {
+                if (route.diff() != null && statusFilter.equals(route.diff().status())) {
+                    matching.add(route);
+                }
+            }
+        } else {
+            Run matchRun = needle.isEmpty() ? null : current;
+            for (CodePathsRouteDto route : orderedRoutes) {
+                if (needle.isEmpty()
+                        || matches(route, needle)
+                        || matchesBaselineRoute(baselineSnapshot, route, needle)) {
+                    matching.add(route);
+                    continue;
+                }
+                switch (executedMatch(matchRun, route.route(), needle)) {
+                    case MATCHED -> matching.add(route);
+                    case FIRST_REQUEST_ONLY -> {
+                        matching.add(route);
+                        firstRequestOnly.add(route.route());
+                    }
+                    case PARTIAL -> partial.add(route.route());
+                    case NONE -> {}
+                }
+            }
+        }
+
+        List<CodePathsRouteDto> listed = matching.subList(0, Math.min(max, matching.size()));
+        List<CodePathsNodeDto> hottest =
+                listed.size() == 1 ? diffHottestNodes(listed.get(0).route(), max) : List.of();
+        List<String> limitations = new ArrayList<>(report.limitations());
+        if (awaitingPostPinTraffic) {
+            limitations.add("The baseline was pinned in this run, and no post-pin warm request has settled yet: replay"
+                    + " the route and wait about two seconds before comparing; until then, routes show pre-pin"
+                    + " cumulative timings.");
+        }
+        if (!hottest.isEmpty()) {
+            limitations.add(LIMITATION_PERCENTILES);
+        }
+        if (!firstRequestOnly.isEmpty()) {
+            limitations.add(String.join(", ", firstRequestOnly) + (firstRequestOnly.size() == 1 ? " matched" : " match")
+                    + " because its first recorded request, kept apart from its warm tree, executed a method"
+                    + " matching \"" + asked + "\": it has no top methods or method times yet; send it again to build"
+                    + " its warm tree.");
+        }
+        if (!partial.isEmpty()) {
+            limitations.add(String.join(", ", partial) + (partial.size() == 1 ? " has" : " have")
+                    + " more executed methods than a route or this run keeps, so a method its requests executed may"
+                    + " be missing from the match.");
+        }
+        if (matching.isEmpty() && !orderedRoutes.isEmpty()) {
+            limitations.add(
+                    "No route matched \"" + asked + "\": call compare_code_paths without a query to list them.");
+        }
+        return new CodePathsAgentReport(
+                true,
+                null,
+                asked,
+                matching.size(),
+                List.copyOf(listed),
+                matching.size() - listed.size(),
+                hottest,
+                excluded,
+                limitations,
+                report.baseline());
+    }
+
+    private static final Comparator<CodePathsRouteDto> DIFF_ROUTE_ORDER = Comparator.comparingInt(
+                    (CodePathsRouteDto route) -> routeDiffRank(route.diff()))
+            .thenComparing(Comparator.comparingDouble((CodePathsRouteDto route) -> routeDiffMagnitude(route))
+                    .reversed())
+            .thenComparing(
+                    Comparator.comparingDouble(CodePathsRouteDto::p50Millis).reversed())
+            .thenComparing(CodePathsRouteDto::route);
+
+    private static int routeDiffRank(CodePathsRouteDiffDto diff) {
+        if (diff == null || diff.status() == null) {
+            return 4;
+        }
+        return switch (diff.status()) {
+            case CodePathsDiff.SLOWER -> 0;
+            case CodePathsDiff.FASTER -> 1;
+            case CodePathsDiff.NEW -> 2;
+            case CodePathsDiff.NOT_EXERCISED -> 3;
+            default -> 4;
+        };
+    }
+
+    private static double routeDiffMagnitude(CodePathsRouteDto route) {
+        CodePathsRouteDiffDto diff = route.diff();
+        if (diff == null) {
+            return 0.0;
+        }
+        if (diff.deltaP50Millis() != null) {
+            return Math.abs(diff.deltaP50Millis());
+        }
+        if (diff.baselineP50Millis() != null) {
+            return diff.baselineP50Millis();
+        }
+        return route.p50Millis();
+    }
+
+    private static String normalizeRouteDiffStatus(String needle) {
+        return switch (needle) {
+            case "slower" -> CodePathsDiff.SLOWER;
+            case "faster" -> CodePathsDiff.FASTER;
+            case "new" -> CodePathsDiff.NEW;
+            case "not-exercised", "not_exercised" -> CodePathsDiff.NOT_EXERCISED;
+            case "unchanged" -> CodePathsDiff.UNCHANGED;
+            default -> null;
+        };
+    }
+
+    private static boolean matchesBaselineRoute(
+            CodePathsBaselineStore.Snapshot baseline, CodePathsRouteDto route, String needle) {
+        if (baseline == null) {
+            return false;
+        }
+        CodePathsBaselineStore.RouteSnapshot baseRoute = baseline.routes().get(route.route());
+        if (baseRoute == null) {
+            return false;
+        }
+        if (matches(baseRoute.summary(), needle)) {
+            return true;
+        }
+        for (CodePathsNodeDto node : baseRoute.nodes()) {
+            if (node.method() != null && node.method().toLowerCase(Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<CodePathsNodeDto> diffHottestNodes(String route, int max) {
+        CodePathsRouteTreeReport tree = routeTree(route, MAX_DEPTH, 0, MAX_LIMIT, true);
+        if (!tree.available() || !tree.found() || tree.nodes().isEmpty()) {
+            return List.of();
+        }
+        List<CodePathsNodeDto> methods = new ArrayList<>();
+        for (CodePathsNodeDto node : tree.nodes()) {
+            if ("METHOD".equals(node.kind())) {
+                methods.add(node);
+            }
+        }
+        methods.sort(Comparator.comparingInt((CodePathsNodeDto n) -> nodeDiffRank(n.diff()))
+                .thenComparing(Comparator.comparingDouble((CodePathsNodeDto n) ->
+                                absOrZero(n.diff() == null ? null : n.diff().deltaOwnMillis()))
+                        .reversed())
+                .thenComparing(Comparator.comparingDouble((CodePathsNodeDto n) ->
+                                absOrZero(n.diff() == null ? null : n.diff().deltaTotalMillis()))
+                        .reversed())
+                .thenComparing(
+                        Comparator.comparingDouble(CodePathsNodeDto::ownMillis).reversed())
+                .thenComparingInt(CodePathsNodeDto::id));
+        return methods.size() <= max ? List.copyOf(methods) : List.copyOf(methods.subList(0, max));
+    }
+
+    private static int nodeDiffRank(CodePathsNodeDiffDto diff) {
+        if (diff == null || diff.status() == null) {
+            return 3;
+        }
+        return switch (diff.status()) {
+            case CodePathsDiff.SLOWER, CodePathsDiff.FASTER -> 0;
+            case CodePathsDiff.NEW, CodePathsDiff.REMOVED -> 1;
+            default -> diff.deltaCallsPerRequest() != null && Math.abs(diff.deltaCallsPerRequest()) >= 0.05 ? 1 : 2;
+        };
+    }
+
+    private static double absOrZero(Double value) {
+        return value == null ? 0.0 : Math.abs(value);
     }
 
     /** How a query matched a route through the methods its requests executed. */

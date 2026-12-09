@@ -401,6 +401,29 @@ public class RuntimeInsightsResource {
         }
     }
 
+    /** Filtered JFR <b>Profile resources</b> read for agents ({@code get_resource_profile}); starts nothing. */
+    public RuntimeResourceProfileDto agentResourceProfile(String query) {
+        return profile.status(query);
+    }
+
+    /** Pins the JFR <b>Profile resources</b> baseline for agents ({@code pin_resource_profile_baseline}). */
+    public RuntimeResourceProfileDto agentPinResourceProfileBaseline() {
+        try {
+            return profile.pinBaseline();
+        } catch (IllegalStateException ex) {
+            throw new io.github.jdubois.bootui.engine.mcp.McpToolClientException(409, ex.getMessage());
+        }
+    }
+
+    /** Clears the JFR <b>Profile resources</b> baseline for agents ({@code clear_resource_profile_baseline}). */
+    public RuntimeResourceProfileDto agentClearResourceProfileBaseline() {
+        try {
+            return profile.clearBaseline();
+        } catch (IllegalStateException ex) {
+            throw new io.github.jdubois.bootui.engine.mcp.McpToolClientException(409, ex.getMessage());
+        }
+    }
+
     /** The current run compared with the newest kept run, or with the kept run {@code run} ({@code PLAN-v2} §5.8). */
     @GET
     @Path("/comparison")
