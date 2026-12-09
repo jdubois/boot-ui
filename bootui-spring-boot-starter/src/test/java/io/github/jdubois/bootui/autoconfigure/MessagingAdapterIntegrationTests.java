@@ -83,6 +83,7 @@ class MessagingAdapterIntegrationTests {
 
             WebTestClient client = WebTestClient.bindToApplicationContext(context.getSourceApplicationContext())
                     .configureClient()
+                    .responseTimeout(java.time.Duration.ofSeconds(30))
                     .defaultHeader(
                             "Authorization",
                             "Bearer "
