@@ -15,7 +15,16 @@ public final class StaticSecurityAnalysisRule {
     private StaticSecurityAnalysisRule() {}
 
     public static SecurityRuleResultDto finding(AdvisorViolationCollector collector) {
-        collector.record(StaticSecurityAnalysisDetector.RULE_ID, 1, List.of(DETAIL), value -> value);
+        if (collector != null) {
+            String identity = io.github.jdubois.bootui.engine.advisor.AdvisorFindingIdentity.of(
+                    "v1", "scope=app", "rule=" + StaticSecurityAnalysisDetector.RULE_ID);
+            collector.record(
+                    StaticSecurityAnalysisDetector.RULE_ID,
+                    1,
+                    List.of(io.github.jdubois.bootui.engine.advisor.AdvisorViolation.of(DETAIL, identity)),
+                    value -> value,
+                    10);
+        }
         return new SecurityRuleResultDto(
                 StaticSecurityAnalysisDetector.RULE_ID,
                 "No local static security analysis declared",
@@ -34,6 +43,30 @@ public final class StaticSecurityAnalysisRule {
                         + "./gradlew spotbugsMain. Alternatively declare Semgrep, SonarQube, or CodeQL in supported "
                         + "local configuration. BootUI does not install or run analyzers.",
                 "https://find-sec-bugs.github.io/");
+    }
+
+    public static List<SecurityRuleResultDto> evaluate(
+            StaticSecurityAnalysisDetector.Inspection inspection, AdvisorViolationCollector collector) {
+        if (inspection == null) {
+            return List.of();
+        }
+        if (collector != null) {
+            if (inspection.evaluated()) {
+                collector.markConcluded(StaticSecurityAnalysisDetector.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+            }
+            if (inspection.spotBugsEvaluated()) {
+                collector.markConcluded(SpotBugsAnalyzerVersionRule.RULE_ID, AdvisorViolationCollector.ALL_SCOPES);
+            }
+        }
+        if (inspection.state() == StaticSecurityAnalysisDetector.State.NOT_CONFIGURED) {
+            return List.of(finding(collector));
+        }
+        if (inspection.state() == StaticSecurityAnalysisDetector.State.CONFIGURED
+                && inspection.spotBugsCompatibility().isPresent()) {
+            return List.of(SpotBugsAnalyzerVersionRule.finding(
+                    collector, inspection.spotBugsCompatibility().get()));
+        }
+        return List.of();
     }
 
     public static AdvisorEvidenceDto addAssessmentLimitation(AdvisorEvidenceDto evidence) {

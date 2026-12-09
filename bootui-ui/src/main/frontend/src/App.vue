@@ -40,12 +40,14 @@ import {
 import {recordRecentPanel} from './utils/recentPanels.js'
 import {safeLocalStorage} from './utils/safeStorage.js'
 import {routeAssetRecoveryKey} from './utils/routeAssetRecovery.js'
+import {usePentestSession} from './utils/usePentestSession.js'
 import CommandPalette from './views/components/CommandPalette.vue'
 import FeedbackPopover from './views/components/FeedbackPopover.vue'
 const ConfirmDialog = defineAsyncComponent(() => import('./views/components/ConfirmDialog.vue'))
 
 const router = useRouter()
 const route = useRoute()
+const {activeRunInFlight: pentestRunInFlight} = usePentestSession()
 // These panels interpret query changes in place over already-loaded local state.
 // Other panels retain their existing full-path identity.
 const queryStableAdvisorNames = new Set([
@@ -55,7 +57,8 @@ const queryStableAdvisorNames = new Set([
   'hibernate',
   'database-advisor',
   'memory',
-  'security'
+  'security',
+  'pentesting'
 ])
 const panelComponentKey = computed(() => {
   // Vue Router preserves typed casing/trailing slashes, but the canonical name identifies the same advisor.
@@ -817,17 +820,29 @@ function onGlobalKeydown(e) {
                 <a
                   :aria-current="route.name === r.name ? 'page' : undefined"
                   :aria-label="routeAvailabilityLabel(r)"
+                  :aria-describedby="
+                    r.name === 'pentesting' && pentestRunInFlight ? 'bootui-pentest-running-desc' : undefined
+                  "
                   :class="{
                     active: route.name === r.name,
                     'bootui-nav-link--unavailable': routeUnavailable(r)
                   }"
                   :href="href"
-                  :title="routeAvailabilityLabel(r)"
+                  :title="
+                    r.name === 'pentesting' && pentestRunInFlight
+                      ? `${routeAvailabilityLabel(r)} — checks running in background`
+                      : routeAvailabilityLabel(r)
+                  "
                   class="nav-link bootui-nav-link"
                   @click="onSidebarLinkClick(navigate, $event)"
                 >
                   <i :class="['bi', r.meta.icon]"></i>
                   <span class="bootui-nav-link__label">{{ navTitle(r) }}</span>
+                  <span
+                    v-if="r.name === 'pentesting' && pentestRunInFlight"
+                    class="bootui-nav-live-dot"
+                    aria-hidden="true"
+                  ></span>
                   <i
                     v-if="routeStatusIcon(r)"
                     :class="['bi', routeStatusIcon(r), 'bootui-nav-link__status']"
@@ -876,17 +891,29 @@ function onGlobalKeydown(e) {
             <a
               :aria-current="route.name === r.name ? 'page' : undefined"
               :aria-label="routeAvailabilityLabel(r)"
+              :aria-describedby="
+                r.name === 'pentesting' && pentestRunInFlight ? 'bootui-pentest-running-desc' : undefined
+              "
               :class="{
                 active: route.name === r.name,
                 'bootui-nav-link--unavailable': routeUnavailable(r)
               }"
               :href="href"
-              :title="routeAvailabilityLabel(r)"
+              :title="
+                r.name === 'pentesting' && pentestRunInFlight
+                  ? `${routeAvailabilityLabel(r)} — checks running in background`
+                  : routeAvailabilityLabel(r)
+              "
               class="nav-link bootui-nav-link bootui-nav-flyout__link"
               @click="onFlyoutLinkClick(navigate, $event)"
             >
               <i :class="['bi', r.meta.icon]"></i>
               <span class="bootui-nav-link__label">{{ navTitle(r) }}</span>
+              <span
+                v-if="r.name === 'pentesting' && pentestRunInFlight"
+                class="bootui-nav-live-dot"
+                aria-hidden="true"
+              ></span>
               <i
                 v-if="routeStatusIcon(r)"
                 :class="['bi', routeStatusIcon(r), 'bootui-nav-link__status']"
@@ -896,6 +923,10 @@ function onGlobalKeydown(e) {
           </router-link>
         </div>
       </transition>
+
+      <span v-if="pentestRunInFlight" id="bootui-pentest-running-desc" class="visually-hidden">
+        Pentesting checks running in background
+      </span>
 
       <div :inert="commandPaletteOpen || mobileDrawerOpen ? true : undefined" class="bootui-workspace">
         <header class="topbar">
@@ -1908,6 +1939,34 @@ function onGlobalKeydown(e) {
   font-size: 0.95rem;
 }
 
+.bootui-nav-live-dot {
+  animation: bootui-live-pulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  background: var(--bootui-green);
+  border-radius: var(--bootui-radius-pill);
+  box-shadow: 0 0 0 2px rgba(25, 135, 84, 0.22);
+  display: inline-block;
+  flex-shrink: 0;
+  height: 0.5rem;
+  width: 0.5rem;
+}
+
+.bootui-nav-link.active .bootui-nav-live-dot {
+  background: currentColor;
+  box-shadow: none;
+}
+
+@keyframes bootui-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
 .bootui-nav-link--unavailable {
   color: var(--bootui-text-subtle);
 }
@@ -2251,7 +2310,8 @@ function onGlobalKeydown(e) {
   :global(.progress-bar),
   :global(.spinner-border),
   :global(.spinner-grow),
-  :global(.spin) {
+  :global(.spin),
+  .bootui-nav-live-dot {
     animation: none !important;
     transition: none !important;
   }

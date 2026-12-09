@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import sideeffectsapp.Launcher;
 
 /**
@@ -147,6 +149,128 @@ class SecuritySinksServiceTests {
     }
 
     @Test
+    void theAgentReportStatesRequestValueMatchingAndUnconfirmedMatchesAsFields() {
+        start();
+        var before = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        inRequest(
+                FIRST,
+                "sort",
+                seeded("created_at"),
+                () -> Launcher.sql("select * from orders order by created_at", context.get()));
+
+        var pending = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(pending.requestValueMatching()).isTrue();
+        assertThat(pending.unconfirmedSinkMatches()).isEqualTo(1);
+        assertThat(pending.requestValuesHeld()).isEqualTo(before.requestValuesHeld() + 1);
+        assertThat(pending.requestValueChecksSkipped()).isEqualTo(before.requestValueChecksSkipped());
+        assertThat(pending.requestValueChecks()).isGreaterThan(before.requestValueChecks());
+
+        inRequest(
+                SECOND,
+                "sort",
+                seeded("updated_at"),
+                () -> Launcher.sql("select * from orders order by updated_at", context.get()));
+        var confirmed = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(confirmed.unconfirmedSinkMatches()).isZero();
+        assertThat(confirmed.rows())
+                .singleElement()
+                .satisfies(row -> assertThat(row.kind()).isEqualTo(SideEffectsCatalog.SQL_TEXT));
+
+        AgentRequestValues.configure(false);
+        assertThat(service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null)
+                        .requestValueMatching())
+                .isFalse();
+    }
+
+    @Test
+    void theAgentReportCountsTruncatedChecksAndExcludedValuesAsIncomplete() {
+        start();
+        var before = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        inRequest(
+                FIRST,
+                "name",
+                seeded("alice-smith"),
+                () -> Launcher.sql("select '" + "x".repeat(RequestValues.MAX_SCAN) + "' from users", context.get()));
+        inRequest(SECOND, "name", "x".repeat(RequestValues.MAX_LENGTH + 1), () -> {});
+
+        var after = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(after.rows()).isEmpty();
+        assertThat(after.requestValueChecksSkipped()).isGreaterThanOrEqualTo(before.requestValueChecksSkipped() + 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void clearingRecordedOrPendingSinkMatchesCannotRestoreCompleteCapture(boolean confirmed) {
+        start();
+        String value = confirmed ? "alice-smith" : "created_at";
+        inRequest(
+                FIRST,
+                "name",
+                seeded(value),
+                () -> Launcher.sql(
+                        confirmed
+                                ? "select * from users where name = '" + value + "'"
+                                : "select " + value + " from users",
+                        context.get()));
+        var before = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(before.rows().size() + before.unconfirmedSinkMatches()).isGreaterThan(0);
+
+        evidence.clear();
+
+        var after = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(after.rows()).isEmpty();
+        assertThat(after.unconfirmedSinkMatches()).isZero();
+        assertThat(after.requestValueChecks()).isPositive();
+        assertThat(after.requestValueChecksSkipped()).isGreaterThan(before.requestValueChecksSkipped());
+    }
+
+    @Test
+    void switchingTheSinkSensorLeavesAStickyCaptureGap() {
+        start();
+        var before = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+
+        service.sensorSwitched(SideEffectsCatalog.SECURITY_SINKS_ID);
+
+        assertThat(service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null)
+                        .requestValueChecksSkipped())
+                .isGreaterThan(before.requestValueChecksSkipped());
+    }
+
+    @Test
+    void aSinkMatchWaitingForItsRequestRouteCannotLookClean() {
+        start();
+        routes.remove(FIRST);
+        inRequest(
+                FIRST,
+                "name",
+                seeded("alice-smith"),
+                () -> Launcher.sql("select * from users where name = 'alice-smith'", context.get()));
+
+        var waiting = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(waiting.rows()).isEmpty();
+        assertThat(waiting.unconfirmedSinkMatches()).isEqualTo(1);
+        assertThat(waiting.requestValueChecks()).isPositive();
+
+        routes.put(FIRST, "GET /api/sample/search");
+        clock.addAndGet(1_000);
+        var resolved = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+        assertThat(resolved.rows()).hasSize(1);
+        assertThat(resolved.unconfirmedSinkMatches()).isZero();
+    }
+
+    @Test
+    void valuesBelowTheDocumentedMatchingMinimumAreNotCaptureLoss() {
+        start();
+        var before = service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null);
+
+        inRequest(FIRST, "page", "1", () -> Launcher.sql("select * from users where page = ?", context.get()));
+
+        assertThat(service.agentReport(SideEffectsCatalog.SECURITY_SINKS_ID, null)
+                        .requestValueChecksSkipped())
+                .isEqualTo(before.requestValueChecksSkipped());
+    }
+
+    @Test
     void aMatchOutsideALiteralWaitsForConfirmationAndOneThatNeverVariesIsNotShown() {
         start();
         // A column the statement always names: coincidental, never confirmed.
@@ -200,6 +324,64 @@ class SecuritySinksServiceTests {
         assertThat(service.sensor(SideEffectsCatalog.SECURITY_SINKS_ID, null, null)
                         .limitations())
                 .anyMatch(line -> line.startsWith("2 security-sinks matches are not shown yet"));
+    }
+
+    @Test
+    void anAssessmentProbeOnAConstantLiteralIsNeverShownAndARealOneIsOnceTheTextVaries() {
+        start();
+        String constant = "select * from users where username='foo' and password=?";
+        inAssessment(FIRST, "foo", seeded("foo"), () -> Launcher.sql(constant, context.get()));
+        inAssessment(SECOND, "foo", seeded("foo'"), () -> Launcher.sql(constant, context.get()));
+        assertThat(rows()).as("the text never varied with the value").isEmpty();
+
+        inAssessment(
+                FIRST,
+                "q",
+                seeded("bar"),
+                () -> Launcher.sql("select * from users where password='bar'", context.get()));
+        assertThat(rows()).as("one assessment request").isEmpty();
+        inAssessment(
+                SECOND,
+                "q",
+                seeded("baz"),
+                () -> Launcher.sql("select * from users where password='baz'", context.get()));
+
+        assertThat(rows()).singleElement().satisfies(row -> {
+            assertThat(row.target()).isEqualTo("select * from users where password='{q}'");
+            assertThat(row.detail()).doesNotContain(SinkWording.SEEN_ONCE);
+        });
+
+        // A short constant parameter (ownerId=1) alongside varying canary probes must neither split the canary's
+        // redacted target nor be falsely confirmed by the canary's variation!
+        context.set(CorrelationContext.forRequest(FIRST));
+        AgentRequestValues.begin(
+                FIRST,
+                new AgentRequestValues.Values()
+                        .assessment("bui")
+                        .add("ownerId", seeded("1"))
+                        .add("search", seeded("bui_canary_alpha_71")));
+        Launcher.sql("select * from invoices where owner_id = 1 and note like '%bui_canary_alpha_71%'", context.get());
+        AgentRequestValues.end(FIRST);
+
+        context.set(CorrelationContext.forRequest(SECOND));
+        AgentRequestValues.begin(
+                SECOND,
+                new AgentRequestValues.Values()
+                        .assessment("bui")
+                        .add("ownerId", seeded("1"))
+                        .add("search", seeded("bui_canary_omega_93")));
+        Launcher.sql("select * from invoices where owner_id = 1 and note like '%bui_canary_omega_93%'", context.get());
+        AgentRequestValues.end(SECOND);
+        context.set(CorrelationContext.NONE);
+
+        assertThat(rows())
+                .filteredOn(row -> row.target().contains("invoices"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.parameter()).isEqualTo("search");
+                    assertThat(row.target())
+                            .isEqualTo("select * from invoices where owner_id = {ownerId} and note like '…{search}…'");
+                });
     }
 
     @Test
@@ -298,6 +480,18 @@ class SecuritySinksServiceTests {
         context.set(CorrelationContext.forRequest(request));
         try {
             AgentRequestValues.begin(request, new AgentRequestValues.Values().add(name, value));
+            work.run();
+        } finally {
+            AgentRequestValues.end(request);
+            context.set(CorrelationContext.NONE);
+        }
+    }
+
+    private void inAssessment(String request, String name, String value, Runnable work) {
+        context.set(CorrelationContext.forRequest(request));
+        try {
+            AgentRequestValues.begin(
+                    request, new AgentRequestValues.Values().assessment("zap").add(name, value));
             work.run();
         } finally {
             AgentRequestValues.end(request);

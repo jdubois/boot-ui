@@ -15,10 +15,11 @@ configuration. Findings are heuristic review prompts; the right remediation depe
 threat model and deployment topology.
 
 The shared `SEC-STATIC-001` check also inspects bounded local build, repository configuration, and workflow files for
-FindSecBugs/SpotBugs, Semgrep, SonarQube, or CodeQL declarations. It runs only on an explicit scan, never executes an
-analyzer, and does not assess runtime security or contribute runtime evidence or a score by itself. A missing build
-file produces no absence finding. The bounded local inspection does not resolve remote Maven parents, Gradle applied
-scripts or convention plugins, or organization-managed CI configuration.
+FindSecBugs/SpotBugs, Semgrep, SonarQube, or CodeQL declarations. **Unreleased:** `SEC-STATIC-002` additionally checks
+whether an active Maven `spotbugs-maven-plugin` version can read the project's Java release. They run only on an
+explicit scan, never execute an analyzer, and do not assess runtime security or contribute runtime evidence or a score
+by themselves. A missing build file produces no absence finding. The bounded local inspection does not resolve remote
+Maven parents, Gradle applied scripts or convention plugins, or organization-managed CI configuration.
 
 The additional shared **`SEC-WS-001` (INFO)** reviews declared WebSocket wildcard origins, counting one occurrence per
 endpoint, including constrained subdomains and wildcard ports. Quarkus currently supplies endpoint presence from its
@@ -26,6 +27,10 @@ build-time WebSockets Next inventory, **not origin-policy declarations**: presen
 finding or inferred pass. Empty `allowedOrigins` and Quarkus HTTP CORS settings are not handshake policy evidence.
 Absent endpoints are not applicable. No handshake, authentication callback or endpoint code is invoked; unknown policy
 does not become clean. See the [shared rule and limits](SECURITY-CHECKS.md#sec-ws-001-review-declared-websocket-wildcard-origins).
+
+When LangChain4j or AI/MCP endpoints are present, the shared **`SEC-AI-001`–`SEC-AI-004`** rules also review unauthenticated
+AI/MCP routes and unbounded chat-model token settings; confirmed absence is not applicable and leaves `rulesEvaluated`
+unchanged. See [AI and MCP shared rules](SECURITY-CHECKS.md#sec-ai-001-publicly-accessible-ai-or-mcp-endpoint).
 
 OIDC checks aggregate the active default tenant and active named tenants; a tenant with
 `quarkus.oidc[.<tenant>].tenant-enabled=false` is excluded.

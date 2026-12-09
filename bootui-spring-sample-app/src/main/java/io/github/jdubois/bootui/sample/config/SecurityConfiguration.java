@@ -65,11 +65,13 @@ class SecurityConfiguration {
         return http.authorizeHttpRequests(authorize -> authorize
                         // Runtime Insights seed (M3-6): an exact, case-sensitive matcher in front of a handler that
                         // matches report names case-insensitively, so /api/insights/reports/PAYROLL is anonymous.
-                        .requestMatchers("/api/insights/reports/payroll")
+                        .requestMatchers("/api/insights/reports/payroll", "/api/pentest-lab/legacy-admin")
                         .hasRole("ADMIN")
+                        .requestMatchers("/api/pentest-lab/invoices/**", "/api/pentest-lab/invoices-scoped/**")
+                        .authenticated()
                         .anyRequest()
                         .permitAll())
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/chat", "/api/insights/**"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/chat", "/api/insights/**", "/api/pentest-lab/**"))
                 .build();
     }
 
@@ -128,6 +130,24 @@ class SecurityConfiguration {
                     "AUTHENTICATION_SUCCESS",
                     Map.of("path", "/api/secure", "details", "HTTP Basic login accepted")));
         };
+    }
+
+    /**
+     * Intentionally registers a scoped {@link org.springframework.web.filter.UrlHandlerFilter} <em>after</em> Spring
+     * Security's filter chain (`order = 0` vs `-100`) for {@code /api/pentest-lab/legacy-admin/}, reproducing the
+     * real-world trailing-slash filter/router path desynchronization ({@code CWE-436}).
+     */
+    @Bean
+    org.springframework.boot.web.servlet.FilterRegistrationBean<jakarta.servlet.Filter>
+            pentestLabTrailingSlashDesyncFilter() {
+        jakarta.servlet.Filter delegate = org.springframework.web.filter.UrlHandlerFilter.trailingSlashHandler(
+                        "/api/pentest-lab/legacy-admin/")
+                .wrapRequest()
+                .build();
+        var reg = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(delegate);
+        reg.addUrlPatterns("/api/pentest-lab/legacy-admin/*");
+        reg.setOrder(0);
+        return reg;
     }
 
     private static CsrfTokenRequestAttributeHandler csrfTokenRequestHandler() {

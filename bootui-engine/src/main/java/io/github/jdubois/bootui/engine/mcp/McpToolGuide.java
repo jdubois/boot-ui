@@ -77,6 +77,10 @@ public final class McpToolGuide {
             Map.entry("get_exception_detail", args("id", "<id>")),
             Map.entry("start_method_probe", args("id", "com.example.OrderService#total")),
             Map.entry("get_method_probe", args("id", "<id>")),
+            Map.entry("pentest_retest", args("id", "<id>")),
+            Map.entry("get_pentest_surface", args("query", "/api", "limit", 20)),
+            Map.entry("pentest_bola_scan", args("limit", 25)),
+            Map.entry("pentest_probe", args("limit", 25)),
             Map.entry("get_architecture_rule_violations", ruleViolations()),
             Map.entry("get_spring_rule_violations", ruleViolations()),
             Map.entry("get_hibernate_rule_violations", ruleViolations()),
@@ -124,6 +128,11 @@ public final class McpToolGuide {
                     "start_method_probe",
                     new IdSource("an application method (binary.Class#name)", List.of("get_code_paths"))),
             Map.entry("get_method_probe", new IdSource("a probe id", List.of("start_method_probe"))),
+            Map.entry(
+                    "pentest_retest",
+                    new IdSource(
+                            "a verified finding id (omit to retest all retained findings)",
+                            List.of("get_pentest_findings", "pentest_probe"))),
             Map.entry(
                     "enable_agent_sensor",
                     new IdSource(

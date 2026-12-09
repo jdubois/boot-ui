@@ -208,6 +208,7 @@ const diagnostics = computed(() => panel.report?.diagnostics || [])
                 suppressible
                 :disabled="panel.actionsDisabled"
                 :revision="panel.dismissalRevision"
+                :note-required="panel.noteRequired"
                 :dismiss-finding="panel.dismissFinding"
                 :restore-finding="panel.restoreFinding"
               />
@@ -234,6 +235,7 @@ const diagnostics = computed(() => panel.report?.diagnostics || [])
               :refresh-report="panel.loadReport"
               :disabled="panel.actionsDisabled"
               :revision="panel.dismissalRevision"
+              :note-required="panel.noteRequired"
               :dismiss-finding="panel.dismissFinding"
               :restore-finding="panel.restoreFinding"
               :status-class="panel.statusClass"

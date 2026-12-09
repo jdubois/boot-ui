@@ -602,4 +602,54 @@ class RequestCorrelationFilterTests {
         filter.doFilter(new MockHttpServletRequest("GET", "/api/orders"), disabledPanelResponse, new MockFilterChain());
         assertThat(disabledPanelResponse.getHeader("X-BootUI-Request-Id")).isNull();
     }
+
+    @Test
+    void skipsLoopbackAiAssistantSelfProbesFromJournalWhileRecordingSpoofedOrRemoteProbes() throws Exception {
+        RequestCorrelationRegistry registry = new RequestCorrelationRegistry(10);
+        HttpExchangeTraceRegistry traceRegistry = new HttpExchangeTraceRegistry(10);
+        RequestCorrelationFilter filter = new RequestCorrelationFilter(registry, traceRegistry, "/bootui");
+        List<io.github.jdubois.bootui.engine.journal.RuntimeEvent> journalEvents = new ArrayList<>();
+        filter.setRuntimeEventSink(new io.github.jdubois.bootui.engine.journal.RuntimeEventSink() {
+            @Override
+            public boolean offer(io.github.jdubois.bootui.engine.journal.RuntimeEvent event) {
+                journalEvents.add(event);
+                return true;
+            }
+
+            @Override
+            public boolean records(io.github.jdubois.bootui.engine.journal.JournalSource source) {
+                return true;
+            }
+        });
+
+        try (var inFlight = io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.openInFlightProbe(
+                "/.claude/.credentials.json")) {
+            // Genuine loopback self-probe carrying active path-bound nonce -> excluded from journal & correlation!
+            MockHttpServletRequest genuineSelf = new MockHttpServletRequest("GET", "/.claude/.credentials.json");
+            genuineSelf.setRemoteAddr("127.0.0.1");
+            genuineSelf.addHeader(
+                    io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER,
+                    inFlight.token());
+            filter.doFilter(genuineSelf, new MockHttpServletResponse(), new MockFilterChain());
+            assertThat(journalEvents).isEmpty();
+            assertThat(registry.snapshot()).isEmpty();
+
+            // Remote peer presenting the same nonce -> recorded normally!
+            MockHttpServletRequest remotePeer = new MockHttpServletRequest("GET", "/.claude/.credentials.json");
+            remotePeer.setRemoteAddr("203.0.113.9");
+            remotePeer.addHeader(
+                    io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER,
+                    inFlight.token());
+            filter.doFilter(remotePeer, new MockHttpServletResponse(), new MockFilterChain());
+            assertThat(journalEvents).hasSize(1);
+        }
+
+        // Spoofed token on loopback -> recorded normally!
+        MockHttpServletRequest spoofed = new MockHttpServletRequest("GET", "/.claude/.credentials.json");
+        spoofed.setRemoteAddr("127.0.0.1");
+        spoofed.addHeader(
+                io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER, "0".repeat(64));
+        filter.doFilter(spoofed, new MockHttpServletResponse(), new MockFilterChain());
+        assertThat(journalEvents).hasSize(2);
+    }
 }

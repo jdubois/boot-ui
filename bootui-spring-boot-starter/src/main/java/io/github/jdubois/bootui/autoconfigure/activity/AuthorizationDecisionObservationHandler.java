@@ -83,10 +83,27 @@ public final class AuthorizationDecisionObservationHandler
         ServerWebExchange exchange = exchange(object);
         CorrelationContext correlation = started.correlation();
         if (exchange != null) {
+            if (io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                    io.github.jdubois.bootui.autoconfigure.reactive.ReactivePeerAddress.remoteAddress(
+                            exchange.getRequest()),
+                    exchange.getRequest().getMethod() == null
+                            ? null
+                            : exchange.getRequest().getMethod().name(),
+                    exchange.getRequest().getURI().getRawPath(),
+                    exchange.getRequest()
+                            .getHeaders()
+                            .getFirst(
+                                    io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                            .SELF_PROBE_HEADER))) {
+                return;
+            }
             CorrelationContext fromExchange = ReactiveCorrelation.of(exchange);
-            if (fromExchange.requestId() != null) {
+            if (fromExchange.bootUi() || fromExchange.requestId() != null) {
                 correlation = fromExchange;
             }
+        }
+        if (correlation.bootUi()) {
+            return;
         }
         Authentication authentication = context.getAuthentication();
         if (authentication == null && exchange == null) {

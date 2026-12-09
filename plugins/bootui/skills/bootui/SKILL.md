@@ -1,6 +1,6 @@
 ---
 name: bootui
-description: Install, configure, and use BootUI in Spring Boot and Quarkus applications; assess a running application, propose a prioritized action plan, and execute only approved fixes using runtime evidence. Use when asked to add or troubleshoot BootUI, assess application health, or investigate a slow or failing endpoint, blocked threads, lock contention, deadlocks, exceptions, SQL, Hibernate, connection pool sizing, beans, mappings, configuration, health, metrics, logs, or traces; to find runtime-only bugs such as N+1 queries, split transactions, or bypassed @Transactional proxies, or check which routes a code change affects and verify what it changed at runtime after the tests; also for architecture, security, memory, database, REST, pentest, GraalVM, CRaC, or vulnerability scans, connecting an AI agent to BootUI, guided improvement playbooks, or JVM CPU, GC, heap retention, thread dumps, and JFR investigations.
+description: Install, configure, and use BootUI in Spring Boot and Quarkus applications; assess a running application, propose a prioritized action plan, and execute only approved fixes using runtime evidence. Use when asked to add or troubleshoot BootUI, assess application health, or investigate a slow or failing endpoint, blocked threads, lock contention, deadlocks, exceptions, SQL, Hibernate, connection pool sizing, beans, mappings, configuration, health, metrics, logs, or traces; to find runtime-only bugs such as N+1 queries, split transactions, or bypassed @Transactional proxies, or check which routes a code change affects and verify what it changed at runtime after the tests; also for architecture, security, memory, database, REST, pentest, GraalVM, CRaC, or vulnerability scans, connecting an AI agent to BootUI, guided improvement playbooks, or JVM CPU, GC, heap retention, thread dumps, JFR, and slow start-up investigations.
 license: Apache-2.0
 ---
 
@@ -21,6 +21,20 @@ For a guided investigation, load the [shared playbook contract](references/playb
 | Diagnose exceptions or errors behind successful responses | [Errors and hidden failures](references/playbooks/errors-and-hidden-failures.md) |
 | Check that a fix ran and changed the intended behavior | [Verify my changes](references/playbooks/verify-my-changes.md) |
 | Investigate CPU, GC, retention, hangs, or thread growth | [JVM performance and memory](references/playbooks/jvm-performance-and-memory.md) |
+| Make start-up faster: cold starts, AOT cache, unpacked classpath | [Start-up performance](references/playbooks/startup-performance.md) |
+| Review security findings, exposed routes, authorization/sink boundaries, and vulnerable dependencies | [Security review](references/playbooks/security-review.md) |
+
+When your client offers the BootUI agents, which the Claude Code and GitHub Copilot CLI plugins install, and you are
+not one of them, delegate a review-first investigation to the matching agent instead of running it in the main conversation: `bootui-operator`
+for a checkup or an unclear area, `bootui-performance` for start-up, slow routes, CPU, or memory, `bootui-database`
+for SQL, transactions, or pools, and `bootui-security` for security reviews and attack-surface/pentest verification. Give it the user's question, every
+application URL, and the scope the user delegated (for example ownership of the investigation with scans permitted,
+whether active read-only pentest probes are permitted, and whether outbound lookups are acceptable), start one agent per question, and wait for its report instead of
+investigating the same question in the main conversation. Keep fixes, and actions outside that scope, in the main
+conversation: under **Fix within scope**, apply and verify the agent's ranked fixes; otherwise wait for the user to
+approve its plan.
+Without those agents, follow the playbook yourself, with this skill's approval rules and the report format in
+[references/agent-core.md](references/agent-core.md); its read-only rules bind the agents, not your Fix within scope mode.
 
 These are instructions for the external coding agent, not new BootUI tools. Install the entire skill directory,
 including references. Load other guides only when evidence justifies a handoff, preserving the same budget and baseline.
@@ -129,10 +143,10 @@ and the MCP server are two spellings of that registry; the browser panels are th
 Pick the route already available instead of setting up another:
 
 1. **If your tool list already contains BootUI MCP tools**, call them directly. Nothing to install or enable. If one
-   answers that the MCP server is disabled, that is the one case where enabling MCP is the right move: tell the user, or
-   set `bootui.mcp.enabled=ON`, rather than abandoning the request.
+   answers that the MCP server is disabled, say in one line that enabling it in the MCP Server panel would let the
+   client call BootUI directly, and continue with the `bootui` CLI below; never stop there.
 2. **Otherwise use the `bootui` command line.** Check for it with `command -v bootui` (`Get-Command bootui` in
-   PowerShell). Its endpoint is enabled by default, needs no client configuration and no restart, and returns the same
+   PowerShell); on Windows under Git Bash the launcher is `bootui.cmd`, so also try `command -v bootui.cmd`. Its endpoint is enabled by default, needs no client configuration and no restart, and returns the same
    masked JSON.
 3. **If the CLI is not installed, call the endpoint over plain HTTP** rather than installing anything. It is ordinary
    REST, so `curl` is enough.

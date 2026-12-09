@@ -53,13 +53,23 @@ function severityCount(results, severity) {
     .reduce((total, result) => total + result.violationCount, 0)
 }
 
-async function mountWithReport(report, {platform} = {}) {
+const RouterLinkStub = {
+  props: ['to'],
+  template: '<a :href="typeof to === \'string\' ? to : JSON.stringify(to)"><slot /></a>'
+}
+
+async function mountWithReport(report, {platform, panelsList} = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.resolve(new Response(JSON.stringify(report), {status: 200})))
   )
 
-  const global = platform ? {provide: {panels: ref({platform})}} : {}
+  const global = {
+    stubs: {RouterLink: RouterLinkStub},
+    ...(platform || panelsList
+      ? {provide: {panels: ref({platform: platform || 'spring-boot', panels: panelsList || []})}}
+      : {})
+  }
   const wrapper = mount(Security, {global})
   await flushPromises()
   return wrapper
@@ -174,5 +184,18 @@ describe('Security', () => {
     expect(wrapper.text()).toContain('3 findings found for this rule.')
     expect(wrapper.get('details.advisor-summary__notes p').text()).toContain('WebSocket origin policy is unavailable.')
     expect(report.violationsFound).toBe(1)
+  })
+
+  it('links to Pentesting in the info banner when available and hides the link when disabled', async () => {
+    const enabledWrapper = await mountWithReport(advisorReport([]), {
+      panelsList: [{id: 'pentesting', available: true, enabled: true}]
+    })
+    expect(enabledWrapper.get('a[href="/pentesting"]').text()).toContain('Open Pentesting')
+    expect(enabledWrapper.text()).toContain('BOLA/BFLA')
+
+    const disabledWrapper = await mountWithReport(advisorReport([]), {
+      panelsList: [{id: 'pentesting', available: true, enabled: false}]
+    })
+    expect(disabledWrapper.find('a[href="/pentesting"]').exists()).toBe(false)
   })
 })

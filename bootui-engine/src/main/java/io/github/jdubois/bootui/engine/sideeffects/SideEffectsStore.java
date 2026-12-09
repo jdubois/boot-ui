@@ -405,7 +405,11 @@ final class SideEffectsStore {
         }
         int flags = record.outcome();
         int position = flags & 0x3;
-        if ((flags & (SideEffectsCatalog.SINK_NUMERIC | SideEffectsCatalog.SINK_BARE_LITERAL)) != 0) {
+        if ((flags
+                        & (SideEffectsCatalog.SINK_NUMERIC
+                                | SideEffectsCatalog.SINK_BARE_LITERAL
+                                | SideEffectsCatalog.SINK_ASSESSMENT))
+                != 0) {
             return false;
         }
         if ((flags & SideEffectsCatalog.SINK_CROSSES_LITERAL) != 0) {
@@ -889,6 +893,7 @@ final class SideEffectsStore {
         connectDecisions.clear();
         folded = 0;
         foldedPerSensor.clear();
+        unconfirmedPastCap = 0;
         version++;
     }
 
@@ -1182,9 +1187,17 @@ final class SideEffectsStore {
             if ((perSensor >= maxRowsPerSensor || rows.size() >= maxRows)
                     && observation.record().sensor() == SideEffectsCatalog.RECORD_SECURITY_SINKS
                     && !standsAlone(observation.record())) {
-                // A match no request confirmed yet never reaches the Other row, which is shown: counted as not shown.
-                unconfirmedPastCap += observation.record().count();
-                return;
+                if (!evictUnconfirmed(sensor)) {
+                    // A match no request confirmed yet never reaches the Other row, which is shown: counted as not
+                    // shown.
+                    unconfirmedPastCap += observation.record().count();
+                    return;
+                }
+                perSensor = rowsPerSensor.getOrDefault(sensor, 0);
+                if (perSensor >= maxRowsPerSensor || rows.size() >= maxRows) {
+                    unconfirmedPastCap += observation.record().count();
+                    return;
+                }
             }
             if (perSensor >= maxRowsPerSensor || rows.size() >= maxRows) {
                 Key other = new Key(
@@ -1221,6 +1234,29 @@ final class SideEffectsStore {
         int remembered = row.recentRequests == null ? 0 : row.recentRequests.size();
         row.add(observation, requestId);
         recentRequestEntries += (row.recentRequests == null ? 0 : row.recentRequests.size()) - remembered;
+    }
+
+    /**
+     * Removes {@code sensor}'s least recently seen security-sinks row that no request confirmed, its matches counted as
+     * not shown. Whether one was removed.
+     */
+    private boolean evictUnconfirmed(String sensor) {
+        Key oldest = null;
+        long oldestSeen = Long.MAX_VALUE;
+        for (Row row : rows.values()) {
+            if (row.key.sensor().equals(sensor) && !row.shown() && row.lastSeen < oldestSeen) {
+                oldest = row.key;
+                oldestSeen = row.lastSeen;
+            }
+        }
+        if (oldest == null) {
+            return false;
+        }
+        Row evicted = rows.remove(oldest);
+        rowsPerSensor.computeIfPresent(sensor, (k, v) -> v <= 1 ? null : v - 1);
+        unconfirmedPastCap += evicted.count;
+        recentRequestEntries -= evicted.recentRequests == null ? 0 : evicted.recentRequests.size();
+        return true;
     }
 
     /** The prefix of the key that marks a thread local's rows while its holder is not resolved. */
@@ -1569,9 +1605,16 @@ final class SideEffectsStore {
     /** Security-sinks matches not confirmed yet that arrived past the row caps, never kept as rows. */
     private long unconfirmedPastCap;
 
-    /** The security-sinks rows not shown yet: matches no second request confirmed, which may be coincidental. */
+    /** Security-sinks matches waiting for ownership or a second request, which may be coincidental. */
     long unconfirmed() {
         long hidden = unconfirmedPastCap;
+        for (Pending waiting : pending) {
+            Observation observation = waiting.observation();
+            if (SideEffectsCatalog.SECURITY_SINKS_ID.equals(observation.sensor())
+                    && !CheckWording.isCheck(observation.kind())) {
+                hidden++;
+            }
+        }
         for (Row row : rows.values()) {
             if (!visible(row)) {
                 hidden++;

@@ -90,6 +90,55 @@ class RuntimeInsightsAgentViewTests {
     }
 
     @Test
+    void evaluatedChecksArePositiveUnfilteredEvidenceAndExcludePartialOrUnsupportedChecks() {
+        RuntimeInsightsReportDto source = report();
+        List<RuntimeInsightCheckDto> checks = List.of(
+                new RuntimeInsightCheckDto("clean", "Clean", "EVALUATED", 3, 0, null),
+                new RuntimeInsightCheckDto("gap", "Gap", "EVALUATED", 3, 0, "Some source events were lost."),
+                new RuntimeInsightCheckDto("partial", "Partial", "PARTIAL", 3, 0, null),
+                new RuntimeInsightCheckDto("absent", "Absent", "NOT_APPLICABLE", 0, 0, null));
+        RuntimeInsightsReportDto evaluated = new RuntimeInsightsReportDto(
+                true, null, source.window(), List.of(), checks, List.of(), List.of(), List.of(), 0);
+
+        RuntimeInsightsAgentReportDto answer = RuntimeInsightsAgentView.list(evaluated, "clean", 1);
+
+        assertThat(answer.observations()).isEmpty();
+        assertThat(answer.evaluatedChecks()).containsExactly("clean");
+        assertThat(answer.checksNotRun()).hasSize(3);
+    }
+
+    @Test
+    void evictionDropsClearsAndUnknownLifecycleCannotBeCompleteWindows() {
+        for (long[] losses : new long[][] {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+            RuntimeInsightsReportDto source = new RuntimeInsightsReportDto(
+                    true,
+                    null,
+                    new RuntimeInsightsWindowDto("run", null, null, 2, 1, losses[0], losses[1], losses[2]),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    0);
+
+            assertThat(RuntimeInsightsAgentView.list(source, null, null).completeWindow())
+                    .isEqualTo(losses[0] == 0 && losses[1] == 0 && losses[2] == 0);
+        }
+        RuntimeInsightsReportDto interrupted = new RuntimeInsightsReportDto(
+                true,
+                null,
+                new RuntimeInsightsWindowDto("run", null, null, 2, 1, 0, 0, 0, true),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                0);
+        assertThat(RuntimeInsightsAgentView.list(interrupted, null, null).completeWindow())
+                .isFalse();
+    }
+
+    @Test
     void requestsZeroIsNotIdleWhenObservationsEvictionOrNonHttpExecutionsSayOtherwise() {
         RuntimeInsightsReportDto observed = idleReport(List.of(observation(1, RepeatedSelects.KIND, "job", "ran")), 0);
         assertThat(RuntimeInsightsAgentView.list(observed, null, null)
@@ -412,7 +461,16 @@ class RuntimeInsightsAgentViewTests {
                         "bootui request-profile r-9");
         assertThat(RuntimeInsightsAgentView.detail(anonymous, tool -> !tool.equals("get_spring_security"))
                         .next())
-                .as("Quarkus has no get_spring_security, so it is never named there")
+                .as("Quarkus has no get_spring_security, so it falls back to get_pentest_surface")
+                .extracting(step -> step.command())
+                .containsExactly(
+                        "bootui mappings --query /api/payroll/report",
+                        "bootui request-profile r-9",
+                        "bootui pentest surface --query /api/payroll/report");
+        assertThat(RuntimeInsightsAgentView.detail(
+                                anonymous,
+                                tool -> !tool.equals("get_spring_security") && !tool.equals("get_pentest_surface"))
+                        .next())
                 .extracting(step -> step.tool())
                 .containsExactly("get_mappings", "get_request_profile");
     }
@@ -649,6 +707,31 @@ class RuntimeInsightsAgentViewTests {
         assertThat(RuntimeInsightsAgentView.impact(bare, null).next())
                 .extracting(step -> step.command())
                 .containsExactly("bootui beans --query total", "bootui code inventory --query total");
+    }
+
+    @Test
+    void exercisedOwnerCountsAreCarriedOnlyWhenQueryingAllObservations() {
+        java.util.Map<String, Long> owners = java.util.Map.of(
+                RuntimeInsightsService.ownerDigest("GET /api/orders"), 4L,
+                RuntimeInsightsService.anonymousOwnerDigest("GET /api/payroll"), 1L);
+        RuntimeInsightsReportDto report = new RuntimeInsightsReportDto(
+                true,
+                null,
+                new RuntimeInsightsWindowDto("run-1", 1L, 2L, 10, 4, 0, 0, 0, false),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                0,
+                owners);
+
+        assertThat(RuntimeInsightsAgentView.list(report, null, null).exercisedOwnerCounts())
+                .isEmpty();
+        assertThat(RuntimeInsightsAgentView.list(report, "latency", null).exercisedOwnerCounts())
+                .isEmpty();
+        assertThat(RuntimeInsightsAgentView.list(report, "all", 50).exercisedOwnerCounts())
+                .isEqualTo(owners);
     }
 
     private static RuntimeInsightsReportDto report() {

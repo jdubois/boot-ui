@@ -45,7 +45,7 @@ contribute. Usable partial reports contribute their known-findings score unchang
 ## Scanner cards
 
 Each card leads with a 0–100 known-findings score for an eligible assessment, followed by its retained severity counts.
-The severity-based scanners are Architecture, Memory, REST API, Spring, Database, Hibernate, Security, Pentesting, and
+The severity-based scanners are Architecture, Memory, REST API, Spring, Database, Hibernate, Security, and
 Dependencies. Each starts at 100 and subtracts a fixed weighted penalty per finding, so a complete clean scan stays
 at 100:
 

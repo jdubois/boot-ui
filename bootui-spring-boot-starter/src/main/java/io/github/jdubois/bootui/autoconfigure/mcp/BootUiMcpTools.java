@@ -357,6 +357,38 @@ public class BootUiMcpTools {
                     "get_pentest_report",
                     McpToolDescriptions.spring("get_pentest_report"),
                     args -> pentestingBean.get().pentesting()));
+            registry.add(tool(
+                    "get_pentest_surface",
+                    McpToolDescriptions.spring("get_pentest_surface"),
+                    args -> pentestingBean.get().surface(args.query(), args.limit())));
+            registry.add(tool(
+                    "get_pentest_status",
+                    McpToolDescriptions.spring("get_pentest_status"),
+                    args -> pentestingBean.get().status()));
+            registry.add(tool(
+                    "pentest_abort",
+                    McpToolDescriptions.spring("pentest_abort"),
+                    args -> pentestingBean.get().abort()));
+            registry.add(tool(
+                    "get_pentest_personas",
+                    McpToolDescriptions.spring("get_pentest_personas"),
+                    args -> pentestingBean.get().personas()));
+            registry.add(tool(
+                    "pentest_bola_scan",
+                    McpToolDescriptions.spring("pentest_bola_scan"),
+                    args -> pentestingBean.get().runBola(args.query(), args.limit())));
+            registry.add(tool(
+                    "get_pentest_findings",
+                    McpToolDescriptions.spring("get_pentest_findings"),
+                    args -> pentestingBean.get().findings()));
+            registry.add(tool(
+                    "pentest_probe",
+                    McpToolDescriptions.spring("pentest_probe"),
+                    args -> pentestingBean.get().probe(args.query(), args.limit())));
+            registry.add(tool(
+                    "pentest_retest",
+                    McpToolDescriptions.spring("pentest_retest"),
+                    args -> pentestingBean.get().retest(args.id())));
         }
         if (restApiBean != null) {
             registry.add(tool(

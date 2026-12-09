@@ -194,17 +194,57 @@ class DismissedFindingsControllerTests {
     }
 
     private static MockMvc mvc(Path dir, BootUiProperties properties) {
-        return standaloneSetup(new DismissedFindingsController(new DismissedRulesStore(dir.resolve("boot-ui.yml"))))
+        return standaloneSetup(new DismissedFindingsController(new DismissedRulesStore(
+                        dir.resolve("boot-ui.yml"),
+                        dir.resolve("bootui-vex.cdx.json"),
+                        () -> properties.getAdvisors().isRequireDismissalNote())))
                 .setControllerAdvice(new AdvisorViolationExceptionHandler())
                 .addFilters(new PanelAccessFilter(properties))
                 .build();
     }
 
     private static WebTestClient client(Path dir, BootUiProperties properties) {
-        return WebTestClient.bindToController(
-                        new DismissedFindingsController(new DismissedRulesStore(dir.resolve("boot-ui.yml"))))
+        return WebTestClient.bindToController(new DismissedFindingsController(new DismissedRulesStore(
+                        dir.resolve("boot-ui.yml"),
+                        dir.resolve("bootui-vex.cdx.json"),
+                        () -> properties.getAdvisors().isRequireDismissalNote())))
                 .controllerAdvice(new AdvisorViolationExceptionHandler())
                 .webFilter(new ReactivePanelAccessFilter(properties))
                 .build();
+    }
+
+    @Test
+    void requireDismissalNoteRefusesBlankNotesOnMvcAndWebFluxAndCountsExistingOnes(@TempDir Path dir) throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        MockMvc mvc = mvc(dir, properties);
+        String withoutNote = "{\"ruleId\":\"HIB-ID-006\",\"identity\":\"v1:unit=app|entity=com.acme.Item|member=id\"}";
+
+        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(withoutNote))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.withoutNote").value(1))
+                .andExpect(jsonPath("$.noteRequired").value(false));
+
+        properties.getAdvisors().setRequireDismissalNote(true);
+        mvc.perform(get(PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.withoutNote").value(1))
+                .andExpect(jsonPath("$.noteRequired").value(true));
+        mvc.perform(post(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ruleId\":\"HIB-MAP-006\",\"identity\":\"v1:unit=app|member=customer\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(DismissedRulesStore.NOTE_REQUIRED_MESSAGE));
+
+        client(dir, properties)
+                .post()
+                .uri(PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"ruleId\":\"HIB-MAP-006\",\"identity\":\"v1:unit=app|member=customer\",\"note\":\"   \"}")
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.error")
+                .isEqualTo(DismissedRulesStore.NOTE_REQUIRED_MESSAGE);
     }
 }

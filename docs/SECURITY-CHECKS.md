@@ -2,7 +2,8 @@
 
 The Security panel runs a fixed, on-demand ruleset against the host application's Spring Security configuration:
 **52 servlet rules** and **39 reactive rules**, plus the shared `SEC-STATIC-001`
-static-analysis declaration check and the `SEC-WS-001` WebSocket origin review. It inspects recognized,
+static-analysis declaration check (**Unreleased:** and `SEC-STATIC-002` SpotBugs Java compatibility check) and the
+`SEC-WS-001` WebSocket origin review. It inspects recognized,
 already-created filter chains and supported metadata. It does not execute application authorization managers, custom
 matchers, decoders, credential providers or CORS/header callbacks to infer security decisions, initialize lazy
 application beans, intercept live traffic, or modify security configuration. Credentials, keys and session identifiers
@@ -41,7 +42,16 @@ The Security Advisor remains available on Spring MVC and WebFlux without Spring 
 On an explicit scan, `SEC-STATIC-001` checks bounded local build, repository configuration, and workflow files for
 FindSecBugs/SpotBugs, Semgrep, SonarQube, or CodeQL declarations. A declared configuration counts; BootUI does not
 run an analyzer or verify that it ran. When a build file is absent, the check is silent. When a build file exists but
-no analyzer is declared, the INFO finding recommends adding one. This local configuration check does not assess
+no analyzer is declared, the INFO finding recommends adding one.
+
+**Unreleased:** `SEC-STATIC-002` (Maven) is the companion MEDIUM check: when an active `spotbugs-maven-plugin`
+declaration resolves a concrete 4-segment plugin version without custom ASM overrides or profile overrides, BootUI
+compares its bundled ASM BOM against the project's Java release (`maven-compiler-plugin` `<release>`/`<target>`,
+`maven.compiler.release`, `maven.compiler.target`, or `java.version`, resolving bounded `${property}` values across
+verified local parent POMs). A plugin build whose ASM predates that release fails on its bytecode with `Unsupported
+class file major version` and silently produces no findings (Java 24 requires ≥ 4.8.6.5; Java 25 requires 4.8.6.7+,
+4.9.3.1+, or 4.9.4.0+; Java 26 requires 4.8.6.8 or 4.9.7.0+). Unresolved versions, custom `org.ow2.asm` overrides,
+profile-overridden settings, and non-Maven builds are never flagged. These local configuration checks do not assess
 runtime security or contribute runtime evidence or a score by itself. It does not resolve remote Maven parents,
 Gradle applied scripts or convention plugins, or organization-managed CI configuration, so its finding describes only
 declarations observed in the bounded local project and repository files.
@@ -83,6 +93,37 @@ of filter chains and local build files, including the no-Spring-Security fallbac
 never recollect declarations.
 Unobservable policies (including present WebFlux/Quarkus endpoints or disabled WebSockets visibility) can make an
 otherwise complete Security scan partial and ineligible for complete-evidence CI assessment.
+
+### SEC-AI-001 - Publicly accessible AI or MCP endpoint
+
+- **Severity**: HIGH
+
+Flags mapped application AI chat (`/ai/**`, `/chat/**`, `/assistant/**`) or Model Context Protocol (`/mcp`, `/mcp/**`)
+endpoints whose effective route authorization permits unauthenticated access (`permitAll` / `@PermitAll` / unannotated
+without global authentication). BootUI's own console routes are excluded. Confirmed absence of AI frameworks and AI/MCP
+routes is not applicable and leaves rule counts and scores unchanged.
+
+### SEC-AI-002 - AI tool method reaches side-effecting operations without authorization
+
+- **Severity**: HIGH
+
+Flags held singleton methods annotated with Spring AI `@Tool` or LangChain4j `@Tool` whose declaring bean references
+database persistence, outbound HTTP clients, or email delivery while neither the method nor its declaring class carries
+`@PreAuthorize`, `@Secured`, or `@RolesAllowed`. Review prompts help curb excessive agency under prompt injection.
+
+### SEC-AI-003 - AI model configuration has no explicit token or iteration limit
+
+- **Severity**: MEDIUM
+
+Flags configured Spring AI (`spring.ai.*.chat.*`) or Quarkus LangChain4j (`quarkus.langchain4j.*.chat-model.*`) chat
+providers that omit an explicit `max-tokens` or `max-completion-tokens` bound, helping prevent unbounded consumption.
+
+### SEC-AI-004 - Anonymous request invoked AI tools or hit token truncation at runtime
+
+- **Severity**: MEDIUM
+
+Cross-references retained Runtime Insights `ai-usage-by-route` observations to highlight routes where anonymous requests
+invoked AI tools or hit output-token truncation during the current run.
 
 Spring Security rules inspect recognized, already-created filter chains and supported configuration metadata.
 Unsupported or unreadable observations remain unknown: dependent rules do not manufacture a passing result or a

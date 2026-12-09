@@ -3,7 +3,7 @@ import {computed, inject, nextTick, onBeforeUnmount, ref, useId, watch} from 'vu
 import {rangeLabel, useAdvisorRuleViolations} from '../../utils/useAdvisorRuleViolations.js'
 import {openInHref, presetLabel, useOpenInPreference} from '../../utils/sourceLocation.js'
 import {advisorEvidenceKey, advisorRows} from '../../utils/advisorFindings.js'
-import {useConfirm} from '../../utils/useConfirm.js'
+import {confirmState, useConfirm} from '../../utils/useConfirm.js'
 import {useCopyToClipboard} from '../../utils/useCopyToClipboard.js'
 import SpinnerButton from './SpinnerButton.vue'
 
@@ -20,6 +20,7 @@ const props = defineProps({
   disabled: {type: Boolean, default: false},
   // Only a visible page rereads after dismissal; hidden pages keep evidence and require an explicit refresh.
   revision: {type: Number, default: 0},
+  noteRequired: {type: Boolean, default: false},
   dismissFinding: {type: Function, default: null},
   restoreFinding: {type: Function, default: null}
 })
@@ -133,11 +134,22 @@ async function dismissRow(row, index) {
       'It stops counting towards this rule, the severity bars and the score, which changes score penalties, not application safety. The finding stays listed here: restore it from this list or from Dismissed findings at any time.',
     resource: row.text,
     confirmLabel: 'Dismiss finding',
-    cancelLabel: 'Keep it'
+    cancelLabel: 'Keep it',
+    inputLabel: props.noteRequired ? 'Dismissal note (required)' : 'Dismissal note (optional)',
+    inputPlaceholder: 'Name the control that makes this acceptable and where it is',
+    inputHint: props.noteRequired
+      ? 'Required by bootui.advisors.require-dismissal-note=true (at most 200 characters; stays on this machine).'
+      : 'Name the compensating control or constraint and where it lives (stays on this machine).',
+    inputRequired: props.noteRequired,
+    inputMaxLength: 200
   })
   if (!accepted) return
+  const trimmedNote = (confirmState.lastInputValue || '').trim()
   pendingFocusIndex = index
-  if (!(await props.dismissFinding(props.rule, row.identity))) pendingFocusIndex = null
+  const dismissed = trimmedNote
+    ? await props.dismissFinding(props.rule, row.identity, trimmedNote)
+    : await props.dismissFinding(props.rule, row.identity)
+  if (!dismissed) pendingFocusIndex = null
 }
 
 async function restoreRow(row, index) {

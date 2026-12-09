@@ -55,7 +55,7 @@ final class ReactiveSecuritySupport {
             ReactiveSecurityRuleDefinition definition,
             String severityOverride,
             List<String> details) {
-        if (context.violationCollector() != null) {
+        if (context.violationCollector() != null && details != null && !details.isEmpty()) {
             context.violationCollector()
                     .record(definition.id(), details.size(), details, ReactiveSecuritySupport::detail);
         }

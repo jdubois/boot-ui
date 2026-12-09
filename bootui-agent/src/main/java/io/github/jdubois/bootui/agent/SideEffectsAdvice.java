@@ -558,4 +558,58 @@ final class SideEffectsAdvice {
             SecuritySinks.defaultFactory(factory);
         }
     }
+
+    /** Expression parsers (e.g. {@code SpelExpressionParser.parseExpression(String)}). */
+    static final class ExpressionParse {
+
+        @Advice.OnMethodEnter(suppress = Throwable.class)
+        static void enter(@Advice.Argument(0) String expression) {
+            io.github.jdubois.bootui.agent.bridge.RequestValues.expressionEvaluated(expression);
+        }
+    }
+
+    /** Template engines taking template text in argument 0 (e.g. Quarkus Qute {@code Engine.parse(String, ...)}). */
+    static final class TemplateParseArg0 {
+
+        @Advice.OnMethodEnter(suppress = Throwable.class)
+        static void enter(@Advice.Argument(0) String template) {
+            io.github.jdubois.bootui.agent.bridge.RequestValues.templateEvaluated(template);
+        }
+    }
+
+    /** FreeMarker {@code Template(String name, String sourceCode, Configuration cfg)}. */
+    static final class FreeMarkerTemplateInit {
+
+        @Advice.OnMethodEnter(suppress = Throwable.class)
+        static void enter(@Advice.Argument(1) String sourceCode) {
+            io.github.jdubois.bootui.agent.bridge.RequestValues.templateEvaluated(sourceCode);
+        }
+    }
+
+    /** {@code javax.naming.InitialContext.lookup(String)}. */
+    static final class JndiLookup {
+
+        @Advice.OnMethodEnter(suppress = Throwable.class)
+        static void enter(@Advice.Argument(0) String name) {
+            io.github.jdubois.bootui.agent.bridge.RequestValues.jndiLookup(name);
+        }
+    }
+
+    /** {@code java.net.URL.openConnection()}. */
+    static final class UrlOpenConnection {
+
+        @Advice.OnMethodEnter(suppress = Throwable.class)
+        static void enter(@Advice.This java.net.URL url) {
+            io.github.jdubois.bootui.agent.bridge.RequestValues.urlOpened(url);
+        }
+    }
+
+    /** XML parser factory methods ({@code DocumentBuilderFactory}, {@code SAXParserFactory}, {@code XMLInputFactory}). */
+    static final class XmlParserCreate {
+
+        @Advice.OnMethodEnter(suppress = Throwable.class)
+        static void enter(@Advice.This Object factory) {
+            SecuritySinks.xmlFactory(factory);
+        }
+    }
 }

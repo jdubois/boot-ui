@@ -1,7 +1,7 @@
 # Security
 
-These two panels show the security wiring and the security events of the running application. The rule-based scans live
-in the [Security, Pentesting, and Dependencies advisors](advisors.md).
+These three panels verify the application's attack surface and show its security wiring and audit events. The
+rule-based scans live in the [Security and Dependencies advisors](advisors.md).
 
 ::: tip A score is not a certification
 The security advisors score the evidence they could observe. When coverage is incomplete they show **Results
@@ -9,6 +9,50 @@ available** with secondary **Scan notes**, and a partial 100 does not prove that
 skipped, and UNKNOWN-only evidence cannot establish a score, even after dismissal. See
 [score eligibility](advisors.md#score-eligibility).
 :::
+
+## Pentesting
+
+![BootUI Pentesting panel](../images/bootui-pentesting.webp)
+
+The Pentesting panel lives first under the **Security** group and brings four workspaces into one local-only Glass-Box
+console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules run inside the unified
+[Security advisor](advisors.md)):
+
+- **Attack Surface** — passive route-to-sink transit map correlating declared routes, authentication posture,
+  unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and untested routes, paired
+  with inline single-route **Probe**, **Probe all routes**, and live per-route telemetry animations (`Probing…` →
+  settled verified state).
+- **Authorization Matrix** — multi-user BOLA (IDOR) and BFLA verification across configured
+  (`.bootui/personas.properties`) or simulated local test users (`test-user`, `test-peer`, `test-admin`), floating
+  confirmed cross-tenant or missing-role outliers to the top with plain-English tooltips, inline per-row **Proof**
+  drawers, and passive route focus from Runtime Insights (`?tab=matrix&route=<route>`) with single-route replay that
+  merges cleanly into retained matrix results.
+- **Verified Proofs** — canary sink probes and two-replay verification (`PVF-*`) covering open redirects, credentialed
+  CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks correlated with
+  `SqlTraceRecorder` and `ExceptionStore`, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router
+  trailing-slash and rewrite-header desynchronization, and Bearer/JWT cryptographic signature verification, paired with
+  5-step source-to-sink proof chains and fix retesting.
+- **How Probes Work** — safety-tier overview (`READ_ONLY` default vs `DISPOSABLE_ENV` opt-in, including why tier
+  changes are configuration-only rather than a runtime toggle button), plus a concise specification of all seven check
+  families, what each probe sends on `127.0.0.1`, how inside-JVM two-replay verification eliminates false positives, and
+  which deeper sinks attaching `-javaagent` unlocks.
+
+A top-level **Run all checks** button runs all three verification stages sequentially across up to 200 mapped routes,
+continuing in the background if you navigate to another BootUI panel (with a live sidebar indicator; a full browser
+reload reconnects to whichever stage is currently executing on the server) and displaying a live route ticker, progress
+counters, and **Stop run** bar while active. When the optional BootUI Java agent
+(`-javaagent:bootui-agent.jar`) is not attached, the panel explains what works out of the box versus which deeper
+bytecode sinks (`ProcessBuilder`, `Files`, JNDI, XML/XXE, deserialization) attaching the agent unlocks, with a direct
+link to **Java Agent** setup.
+
+Opening the panel reads cached local status and surface metadata without firing probes, outbound network calls, or
+mutations; reading `get_pentest_surface` (`bootui pentest surface`) likewise sends no probe traffic.
+Active Glass-Box probing and simulated local test users (`bootui.pentesting.active=ON`,
+`bootui.pentesting.persona-minting=ON`) are **enabled by default** in local dev/test (set `bootui.pentesting.active=OFF`
+to disarm) and permanently disabled in production profiles, normal launch mode, or GraalVM native images. Every probe
+targets literal `127.0.0.1` only, excludes BootUI's `/bootui` paths, uses no proxy, follows no redirects, and retains
+no raw response bodies, cookie values, or credentials. See [PENTEST-CHECKS.md](../PENTEST-CHECKS.md) for the `PT-*`
+rule reference.
 
 ## Spring Security
 

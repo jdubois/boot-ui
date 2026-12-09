@@ -9,8 +9,10 @@ public final class McpGuidance {
 
     public static String instructions(String framework) {
         return "BootUI exposes a running " + framework
-                + " application for local diagnosis. Start with get_overview and get_health, then choose the "
-                + "smallest relevant read tool. Check lowFootprint on affected results: paused or partially paused "
+                + " application for local diagnosis. For an investigation, load the bootui skill when your client "
+                + "has it, and when your client offers the BootUI agents (bootui-operator, bootui-performance, "
+                + "bootui-database, bootui-security), delegate review-first work to the matching one. Start with "
+                + "get_overview and get_health, then choose the smallest relevant read tool. Check lowFootprint on affected results: paused or partially paused "
                 + "evidence is not an idle app. "
                 + "get_low_footprint reads the mode; enable_low_footprint irreversibly clears buffers and requests GC, "
                 + "and disable_low_footprint releases the hold. Both actions need approval. Recorder resumes, "

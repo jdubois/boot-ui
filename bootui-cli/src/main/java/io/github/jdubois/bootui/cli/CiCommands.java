@@ -23,9 +23,56 @@ final class CiCommands {
         ci.addSubcommand("attach", new CommandLine(attach(context)));
         ci.addSubcommand("assess", new CommandLine(assess(context)));
         ci.addSubcommand("check", new CommandLine(check(context)));
+        ci.addSubcommand("sarif", new CommandLine(sarif(context)));
         ci.addSubcommand("prepare-contexts", new CommandLine(prepareContexts(context)));
         ci.addSubcommand("check-contexts", new CommandLine(checkContexts(context)));
         root.addSubcommand("ci", new CommandLine(ci));
+    }
+
+    private static CommandSpec sarif(CliContext context) {
+        SarifCmd command = new SarifCmd(context);
+        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("sarif");
+        spec.usageMessage()
+                .description(
+                        "Convert a saved CI assessment bundle.json into a location-independent SARIF 2.1.0 report.");
+        configure(spec);
+        spec.addOption(pathOption("--input", "<file>", "Saved CI bundle JSON.", true, value -> command.input = value));
+        spec.addOption(
+                pathOption("--output", "<file>", "Output SARIF 2.1.0 file.", true, value -> command.output = value));
+        return spec;
+    }
+
+    private static final class SarifCmd implements Callable<Integer> {
+        private final CliContext context;
+        private Path input;
+        private Path output;
+
+        SarifCmd(CliContext context) {
+            this.context = context;
+        }
+
+        @Override
+        public Integer call() {
+            try {
+                if (Files.isSymbolicLink(input)) {
+                    throw new IOException("Refusing to read symbolic link bundle: " + input);
+                }
+                long size = Files.size(input);
+                if (size > 16L * 1024 * 1024) {
+                    throw new IOException("Bundle exceeds 16 MiB SARIF conversion limit.");
+                }
+                String raw = Files.readString(input, java.nio.charset.StandardCharsets.UTF_8);
+                io.github.jdubois.bootui.client.JsonValue bundle =
+                        io.github.jdubois.bootui.client.JsonValue.parseStrict(raw);
+                io.github.jdubois.bootui.cli.ci.CiSarif.write(
+                        output, io.github.jdubois.bootui.cli.ci.CiSarif.fromCiBundle(bundle, BootUiCli.version()));
+                context.out().println("Wrote SARIF 2.1.0 report to " + output);
+                return ExitCodes.SUCCESS;
+            } catch (RuntimeException | IOException ex) {
+                context.err().println("Failed to write SARIF report: " + ex.getMessage());
+                return ExitCodes.ERROR;
+            }
+        }
     }
 
     private static CommandSpec attach(CliContext context) {
@@ -36,7 +83,7 @@ final class CiCommands {
                         "Preflight a local Spring Boot or Quarkus development application and atomically create an identity witness; runs no scans.")
                 .footer(
                         "",
-                        "The witness records the application identity before the workload. It does not prove that tests exercise this process.");
+                        "Attach before the workload. Runtime gates require a fresh evidence floor. The witness does not prove that tests exercise this process.");
         configure(spec);
         spec.addOption(url(command.url));
         spec.addOption(apiPath(command.apiPath));
@@ -81,6 +128,12 @@ final class CiCommands {
                 "The strict JSON policy used for collection.",
                 true,
                 value -> command.policy = value));
+        spec.addOption(pathOption(
+                "--baseline",
+                "<file>",
+                "Optional CI baseline JSON used when the bundle was assessed.",
+                false,
+                value -> command.baseline = value));
         return spec;
     }
 
@@ -89,7 +142,7 @@ final class CiCommands {
         CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("assess");
         spec.usageMessage()
                 .description(
-                        "Verify the pre-workload witness, run selected advisor scans and optional report-only Runtime Insights, page retained findings, and write bounded JSON, Markdown, and JUnit.")
+                        "Verify the pre-workload witness, run selected advisor scans and opt-in runtime observation gates, and write bounded JSON, Markdown, JUnit, and location-independent SARIF.")
                 .footer(
                         "",
                         "Exit codes: 0 pass, 1 not assessed/error, 3 proven threshold violation. Errors take precedence.");
@@ -118,9 +171,27 @@ final class CiCommands {
         spec.addOption(pathOption(
                 "--output-dir",
                 "<directory>",
-                "Fresh directory for bundle.json, summary.md, and junit.xml.",
+                "Fresh directory for bundle.json, summary.md, junit.xml, and sarif.json.",
                 true,
                 value -> command.outputDirectory = value));
+        spec.addOption(pathOption(
+                "--sarif",
+                "<file>",
+                "Optional SARIF 2.1.0 output file converted from the assessed bundle.",
+                false,
+                value -> command.sarif = value));
+        spec.addOption(pathOption(
+                "--baseline",
+                "<file>",
+                "Optional CI baseline JSON to compare findings against (new, present, fixed, inconclusive).",
+                false,
+                value -> command.baseline = value));
+        spec.addOption(pathOption(
+                "--write-baseline",
+                "<file>",
+                "Optional output file for the seed or updated CI baseline (only fixed findings are removed).",
+                false,
+                value -> command.writeBaseline = value));
         return spec;
     }
 
@@ -316,6 +387,9 @@ final class CiCommands {
         private Path policy;
         private Path witness;
         private Path outputDirectory;
+        private Path sarif;
+        private Path baseline;
+        private Path writeBaseline;
 
         Assess(CliContext context) {
             this.context = context;
@@ -324,8 +398,33 @@ final class CiCommands {
         @Override
         public Integer call() {
             int result = new CiAssessmentRunner(
-                            url[0], apiPath[0], timeoutSeconds[0], assessmentId, policy, witness, outputDirectory)
+                            url[0],
+                            apiPath[0],
+                            timeoutSeconds[0],
+                            assessmentId,
+                            policy,
+                            witness,
+                            outputDirectory,
+                            baseline,
+                            writeBaseline)
                     .assess();
+            if ((result == 0 || result == 3) && sarif != null) {
+                try {
+                    Path generated = outputDirectory
+                            .resolve("sarif.json")
+                            .toAbsolutePath()
+                            .normalize();
+                    Path target = sarif.toAbsolutePath().normalize();
+                    if (!generated.equals(target)) {
+                        String raw = Files.readString(generated, java.nio.charset.StandardCharsets.UTF_8);
+                        io.github.jdubois.bootui.cli.ci.CiSarif.write(
+                                sarif, io.github.jdubois.bootui.client.JsonValue.parseStrict(raw));
+                    }
+                } catch (RuntimeException | IOException ex) {
+                    context.err().println("BootUI assessment failed to write SARIF report: " + ex.getMessage());
+                    return ExitCodes.ERROR;
+                }
+            }
             if (result == 0) {
                 context.out().println("BootUI assessment passed; bounded reports are ready.");
             } else if (result == 3) {
@@ -345,6 +444,7 @@ final class CiCommands {
         private Path input;
         private String assessmentId;
         private Path policy;
+        private Path baseline;
 
         Check(CliContext context) {
             this.context = context;
@@ -354,7 +454,7 @@ final class CiCommands {
         public Integer call() {
             CiBundleEvaluator.Result result;
             try {
-                result = CiBundleEvaluator.evaluate(input, assessmentId, policy);
+                result = CiBundleEvaluator.evaluate(input, assessmentId, policy, baseline);
             } catch (IOException failure) {
                 context.err().println("BootUI offline bundle could not be read or verified.");
                 return ExitCodes.ERROR;

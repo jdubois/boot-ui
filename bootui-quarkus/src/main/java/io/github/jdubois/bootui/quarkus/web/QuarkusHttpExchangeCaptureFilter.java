@@ -197,7 +197,19 @@ public class QuarkusHttpExchangeCaptureFilter {
      */
     private CorrelationContext correlate(RoutingContext rc) {
         String path = rc.normalizedPath();
-        if (QuarkusBootUiPaths.isBootUiRequest(config, path)) {
+        String peer = BootUiQuarkusSafetyFilter.rawPeerAddress(rc.request());
+        if (peer == null && rc.request().remoteAddress() != null) {
+            peer = rc.request().remoteAddress().hostAddress();
+        }
+        if (QuarkusBootUiPaths.isBootUiRequest(config, path)
+                || io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                        peer,
+                        rc.request().method().name(),
+                        path,
+                        rc.request()
+                                .getHeader(
+                                        io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                                .SELF_PROBE_HEADER))) {
             // BootUI's own request: never recorded, and the work it does, on the event loop or a worker, stays out of
             // the runtime journal (docs/PLAN-v2.md §5.2).
             QuarkusRequestCorrelation.attach(CorrelationContext.BOOTUI);

@@ -41,8 +41,9 @@ final class FailOnTools {
     static final Set<String> INSUFFICIENT_TOOLS =
             Set.of("get_exceptions", "get_runtime_insight", "get_runtime_insights");
 
-    /** Reads that grade nothing: runtime views and a heap-dump inventory have no severities to gate on. */
-    static final Set<String> EXCLUDED = Set.of("get_postgresql_report", "get_mysql_report", "get_heap_dump_report");
+    /** Reads or specialist matrix actions that do not emit the standard advisor compact severity summary. */
+    static final Set<String> EXCLUDED =
+            Set.of("get_postgresql_report", "get_mysql_report", "get_heap_dump_report", "pentest_bola_scan");
 
     private FailOnTools() {}
 

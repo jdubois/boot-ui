@@ -31,5 +31,13 @@ class BootUiEngineProducerDismissedRulesConfigTest {
         assertThat(stateDir.resolve("boot-ui.yml")).exists();
         assertThat(new DismissedRulesStore(stateDir.resolve("boot-ui.yml")).load())
                 .containsExactly("RAPI-MAP-004");
+        assertThat(producer.dismissedRulesStore(new StubConfig(Map.of(
+                                "bootui.overrides-file",
+                                stateDir.resolve("application-bootui.properties")
+                                        .toString(),
+                                "bootui.advisors.require-dismissal-note",
+                                "true")))
+                        .isNoteRequired())
+                .isTrue();
     }
 }

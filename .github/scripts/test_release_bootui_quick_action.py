@@ -136,7 +136,7 @@ class QuickActionTests(unittest.TestCase):
         upload = action.split("    - id: quick_upload\n", 1)[1].split("    - id: quick_gate\n", 1)[0]
         self.assertIn("!cancelled()", upload)
         self.assertIn("steps.quick_validate.outcome == 'success'", upload)
-        for name in ("bundle.json", "summary.md", "junit.xml"):
+        for name in ("bundle.json", "summary.md", "junit.xml", "sarif.json"):
             self.assertIn(f"steps.quick_validate.outputs.report-dir }}}}/{name}", upload)
         self.assertNotIn("witness", upload)
         self.assertEqual(action.count("always()"), 1)
@@ -832,6 +832,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         (report / "bundle.json").write_text('{"status":"PASS"}')
         (report / "summary.md").write_text("# BootUI assessment: PASS\n")
         (report / "junit.xml").write_text("<testsuite/>")
+        (report / "sarif.json").write_text('{"version":"2.1.0"}')
         self.env["BOOTUI_REPORT_DIR"] = str(report)
         return report
 
@@ -842,12 +843,28 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(self.summary.read_text(), "# BootUI assessment: PASS\n")
         self.assertEqual(self.output()["report-dir"], str(report))
 
+    def test_legacy_cli_without_sarif_still_validates_when_cli_predates_sarif_support(self):
+        report = self.report()
+        (report / "sarif.json").unlink()
+        legacy_jar = self.root / "legacy-cli.jar"
+        legacy_jar.write_text("stub")
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        java_stub = bin_dir / "java"
+        java_stub.write_text("#!/usr/bin/env bash\necho 'Fresh directory for bundle.json, summary.md, and junit.xml.'\n")
+        java_stub.chmod(0o755)
+        self.env["PATH"] = f"{bin_dir}:{self.env['PATH']}"
+        self.env["BOOTUI_CLI_JAR"] = str(legacy_jar)
+        result = self.run_script("quick-report.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.output()["report-dir"], str(report))
+
     def test_report_enforces_each_file_type_and_size_bound(self):
         report = self.report()
         outside = self.root / "outside"
         outside.write_text("not a report")
         for name, limit in (("bundle.json", 16 * 1024 * 1024), ("summary.md", 256 * 1024),
-                            ("junit.xml", 256 * 1024)):
+                            ("junit.xml", 256 * 1024), ("sarif.json", 4 * 1024 * 1024)):
             path = report / name
             original = path.read_bytes()
             for problem in ("missing", "symlink", "empty", "at-limit", "oversized"):

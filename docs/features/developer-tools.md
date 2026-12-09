@@ -106,6 +106,11 @@ stall.
 `get_spring_data_repositories`, `get_spring_report`, `get_spring_rule_violations`, `get_spring_security`,
 `get_startup_check`, `get_startup_timeline`, and `get_vulnerabilities_report`.
 
+**Pentesting (**Unreleased**, added after the latest release)** — `get_pentest_surface` reads the passive attack-surface
+map without sending traffic; `get_pentest_status`, `get_pentest_personas`, and `get_pentest_findings` read active
+probing state, test users, and cached verified proofs; `pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and
+`pentest_abort` run or stop bounded loopback checks when `bootui.pentesting.active=ON`.
+
 **Recording controls** — `clear_exceptions`, `clear_rest_client_traces`, `clear_sql_traces`, `clear_traces`,
 `clear_transactions`, `pause_rest_client_recording`, `pause_sql_trace_recording`, `pause_transaction_recording`,
 `resume_rest_client_recording`, `resume_sql_trace_recording`, and `resume_transaction_recording`.
@@ -159,7 +164,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 108 tools against Spring MVC's 123 (**Unreleased change**: 98 against 113 in the latest release), before
+declares 116 tools against Spring MVC's 131 (**Unreleased change**: 98 against 113 in the latest release), before
 runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.

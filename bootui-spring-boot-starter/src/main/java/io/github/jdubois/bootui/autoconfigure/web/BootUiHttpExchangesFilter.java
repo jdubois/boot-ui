@@ -62,6 +62,14 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        if (io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                io.github.jdubois.bootui.autoconfigure.activity.RequestCorrelationFilter.rawRemoteAddr(request),
+                request.getMethod(),
+                request.getRequestURI(),
+                request.getHeader(
+                        io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.SELF_PROBE_HEADER))) {
+            return true;
+        }
         return skipBootUiRequests && isBootUiPath(UrlPathHelper.defaultInstance.getPathWithinApplication(request));
     }
 

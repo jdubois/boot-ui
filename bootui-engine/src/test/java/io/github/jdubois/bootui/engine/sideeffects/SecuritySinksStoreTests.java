@@ -72,6 +72,45 @@ class SecuritySinksStoreTests {
     }
 
     @Test
+    void pastTheCapsAnUnconfirmedMatchTakesAnUnconfirmedRowsPlaceNeverAConfirmedOne() {
+        SideEffectsStore store = new SideEffectsStore(0L, 100, 2, 100);
+        int probe = SideEffectsCatalog.SINK_IN_LITERAL | SideEffectsCatalog.SINK_ASSESSMENT;
+        store.add(sink(1, "select a from t where x = '{name}'", probe, 1, 2));
+        store.add(sink(2, "select a from t where x = '{name}'", probe, 3, 2));
+        store.add(sink(3, "select b from t where y = '{foo}'", probe, 5, 6));
+        store.resolve(routes(3), NOW);
+        assertThat(store.rows(SENSOR, true, true)).hasSize(1);
+
+        store.add(sink(4, "select c from t where z = '{q}'", probe, 7, 8));
+        store.add(sink(5, "select c from t where z = '{q}'", probe, 9, 8));
+        store.resolve(routes(5), NOW);
+
+        assertThat(store.rows(SENSOR, true, true))
+                .extracting(SideEffectsRowDto::target)
+                .containsExactlyInAnyOrder("select a from t where x = '{name}'", "select c from t where z = '{q}'");
+    }
+
+    @Test
+    void anAssessmentMatchWaitsEvenInsideOrAcrossALiteralUntilASecondValueConfirmsIt() {
+        SideEffectsStore store = new SideEffectsStore(0L);
+        int inside = SideEffectsCatalog.SINK_IN_LITERAL | SideEffectsCatalog.SINK_ASSESSMENT;
+        int crossing = SideEffectsCatalog.SINK_OUTSIDE_LITERAL
+                | SideEffectsCatalog.SINK_CROSSES_LITERAL
+                | SideEffectsCatalog.SINK_ASSESSMENT;
+        store.add(sink(1, "select * from users where name = '{q}'", inside, 1, 2));
+        store.add(sink(2, "select * from users where name = {q} and p = ?", crossing, 3, 4));
+        store.resolve(routes(2), NOW);
+        assertThat(store.rows(SENSOR, true, true)).isEmpty();
+        assertThat(store.unconfirmed()).isEqualTo(2L);
+
+        store.add(sink(2, "select * from users where name = '{q}'", inside, 5, 2));
+        store.resolve(routes(2), NOW);
+        assertThat(store.rows(SENSOR, true, true))
+                .singleElement()
+                .satisfies(row -> assertThat(row.target()).isEqualTo("select * from users where name = '{q}'"));
+    }
+
+    @Test
     void aValueInsideTrueFalseOrANumberWaitsAndOneCrossingALiteralStandsAlone() {
         SideEffectsStore store = new SideEffectsStore(0L);
         int bare = SideEffectsCatalog.SINK_IN_LITERAL | SideEffectsCatalog.SINK_BARE_LITERAL;
@@ -103,6 +142,35 @@ class SecuritySinksStoreTests {
         store.resolve(routes(2), NOW);
 
         assertThat(store.rows(SENSOR, true, true)).isEmpty();
+    }
+
+    @Test
+    void evictsOldestUnconfirmedSinkRowAtCapSoLateRoutesCanStillConfirmAndRendersExtendedKinds() {
+        SideEffectsStore store = new SideEffectsStore(0L, 100, 2, 100);
+        store.add(sink(1, "select * from a order by {s1}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 10, 100));
+        store.add(sink(2, "select * from b order by {s2}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 20, 200));
+        store.add(sink(3, "select * from c order by {s3}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 30, 300));
+        store.add(sink(4, "select * from c order by {s3}", SideEffectsCatalog.SINK_OUTSIDE_LITERAL, 31, 300));
+        store.resolve(routes(4), NOW);
+
+        assertThat(store.rows(SENSOR, true, true))
+                .singleElement()
+                .satisfies(row -> assertThat(row.target()).isEqualTo("select * from c order by {s3}"));
+        assertThat(SinkWording.detail(SideEffectsCatalog.EXPRESSION, null, "json:expr", "{json:expr}", true))
+                .contains("expression unchanged");
+        assertThat(SinkWording.detail(SideEffectsCatalog.TEMPLATE, null, "json:tpl", "{json:tpl}", true))
+                .contains("dynamic template unchanged");
+        assertThat(SinkWording.detail(SideEffectsCatalog.JNDI_LOOKUP, null, "q", "{q}", true))
+                .contains("JNDI lookup name unchanged");
+        assertThat(CheckWording.detail(
+                        SideEffectsCatalog.XXE_PARSER,
+                        "DocumentBuilderFactoryImpl",
+                        "com.example.XmlService#parse",
+                        SideEffectOrigins.APPLICATION,
+                        null,
+                        List.of(),
+                        false))
+                .contains("without disabling DOCTYPE declarations");
     }
 
     private static SideEffectsStore.Observation sink(

@@ -24,8 +24,11 @@ const STATE_LABELS = {
 const idBase = useId()
 const open = ref(false)
 const loading = ref(false)
+const notesLoaded = ref(false)
 const loadError = ref(null)
 const ignored = ref(0)
+const noteRequiredFromEndpoint = ref(false)
+let loadSequence = 0
 // The notes live only behind GET api/dismissed-findings, never in the report, so they are read once the list is opened.
 const notes = reactive({})
 const drafts = reactive({})
@@ -35,6 +38,16 @@ const summary = ref(null)
 const entries = computed(() => (Array.isArray(props.suppression?.findings) ? props.suppression.findings : []))
 const omitted = computed(() => props.suppression?.omitted || 0)
 const total = computed(() => entries.value.length + omitted.value)
+const effectiveNoteRequired = computed(() => props.suppression?.noteRequired === true || noteRequiredFromEndpoint.value)
+const withoutNoteCount = computed(() => {
+  if (Number.isInteger(props.suppression?.withoutNote)) {
+    return props.suppression.withoutNote
+  }
+  if (notesLoaded.value && !loadError.value && omitted.value === 0) {
+    return entries.value.filter((entry) => !(notes[keyOf(entry)] || '').trim()).length
+  }
+  return 0
+})
 
 function keyOf(entry) {
   return `${entry.ruleId} ${entry.identity}`
@@ -45,10 +58,12 @@ function stateLabel(entry) {
 }
 
 async function loadNotes() {
+  const seq = ++loadSequence
   loading.value = true
   loadError.value = null
   try {
     const result = await props.listFindings()
+    if (seq !== loadSequence) return
     for (const key of Object.keys(notes)) delete notes[key]
     for (const finding of result?.dismissed || []) {
       notes[`${finding.ruleId} ${finding.identity}`] = finding.note || ''
@@ -56,10 +71,15 @@ async function loadNotes() {
     // A draft for an entry that is gone is dropped; what is being typed into the others is kept.
     for (const key of Object.keys(drafts)) if (!(key in notes)) delete drafts[key]
     ignored.value = result?.ignored || 0
+    noteRequiredFromEndpoint.value = result?.noteRequired === true
+    notesLoaded.value = true
   } catch (cause) {
+    if (seq !== loadSequence) return
     loadError.value = formatLoadError(cause, 'Unable to load the dismissed findings')
   } finally {
-    loading.value = false
+    if (seq === loadSequence) {
+      loading.value = false
+    }
   }
 }
 
@@ -73,7 +93,10 @@ function onToggle(event) {
 watch(
   total,
   (count) => {
-    if (count === 0) open.value = false
+    if (count === 0) {
+      open.value = false
+      notesLoaded.value = false
+    }
   },
   {flush: 'sync'}
 )
@@ -82,6 +105,7 @@ watch(
   () => props.revision,
   () => {
     if (open.value && total.value > 0) loadNotes()
+    else notesLoaded.value = false
   }
 )
 
@@ -92,6 +116,16 @@ function draftFor(entry) {
 
 function noteChanged(entry) {
   return draftFor(entry).trim() !== (notes[keyOf(entry)] || '').trim()
+}
+
+function canSaveNote(entry) {
+  if (!noteChanged(entry)) return false
+  if (effectiveNoteRequired.value && !draftFor(entry).trim()) return false
+  return true
+}
+
+function hasSavedNote(entry) {
+  return Boolean((notes[keyOf(entry)] || '').trim())
 }
 
 async function save(entry) {
@@ -122,11 +156,23 @@ function noteId(index) {
 <template>
   <details v-if="total > 0" class="advisor-dismissed-findings" data-testid="dismissed-findings" @toggle="onToggle">
     <summary ref="summary" class="advisor-dismissed-findings__summary">
-      <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Dismissed findings ({{ total }})
+      <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Dismissed findings ({{ total }})<template
+        v-if="withoutNoteCount > 0"
+      >
+        · {{ withoutNoteCount }} without note</template
+      >
     </summary>
     <p class="small text-muted mt-2 mb-2">
       A dismissed finding stops counting towards the rule, the severity bars and the score. That changes score
       penalties, not application safety. Restore it to count it again; remove an entry the scan no longer reports.
+      <template v-if="effectiveNoteRequired">
+        Notes are required by <code>bootui.advisors.require-dismissal-note=true</code>.
+      </template>
+    </p>
+    <p v-if="withoutNoteCount > 0" class="small text-muted mb-2" data-testid="dismissed-without-note">
+      {{ withoutNoteCount }} dismissed {{ withoutNoteCount === 1 ? 'finding has' : 'findings have' }} no note. Existing
+      dismissals without a note remain active until restored; add a note naming the control that makes each finding
+      acceptable and where it is.
     </p>
     <p v-if="loading" class="small text-muted mb-2" role="status">Loading notes…</p>
     <p v-if="loadError" class="small text-danger mb-2" role="alert">{{ loadError }}</p>
@@ -139,6 +185,12 @@ function noteId(index) {
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="font-monospace small">{{ entry.ruleId }}</span>
           <span class="badge text-bg-light border" :data-state="entry.state">{{ stateLabel(entry) }}</span>
+          <span
+            v-if="notesLoaded && !loadError && !hasSavedNote(entry)"
+            class="badge text-bg-warning"
+            data-testid="missing-note-badge"
+            >No note</span
+          >
           <button
             type="button"
             class="btn btn-sm btn-outline-secondary ms-auto"
@@ -160,7 +212,7 @@ function noteId(index) {
             type="text"
             class="form-control form-control-sm advisor-dismissed-findings__note"
             :maxlength="MAX_NOTE_LENGTH"
-            placeholder="Why was this dismissed? (stays on this machine)"
+            placeholder="Name the control that makes this acceptable and where it is (stays on this machine)"
             :value="draftFor(entry)"
             :disabled="disabled || loading"
             @input="drafts[keyOf(entry)] = /** @type {HTMLInputElement} */ ($event.target).value"
@@ -168,7 +220,7 @@ function noteId(index) {
           <button
             type="button"
             class="btn btn-sm btn-outline-secondary"
-            :disabled="disabled || loading || !noteChanged(entry)"
+            :disabled="disabled || loading || !canSaveNote(entry)"
             :aria-label="`Save note for ${entry.ruleId} ${entry.identity}`"
             @click="save(entry)"
           >
@@ -209,5 +261,10 @@ function noteId(index) {
   flex: 1 1 14rem;
   min-width: 0;
   max-width: 32rem;
+}
+
+.advisor-dismissed-findings__note::placeholder {
+  color: var(--bootui-text-muted);
+  opacity: 1;
 }
 </style>

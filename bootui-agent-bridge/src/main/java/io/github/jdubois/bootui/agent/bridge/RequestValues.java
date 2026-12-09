@@ -58,9 +58,20 @@ public final class RequestValues {
     public static final int SINK_COMMAND = 2;
     public static final int SINK_FILE = 3;
     public static final int SINK_URL = 4;
+    public static final int SINK_EXPRESSION = 12;
+    public static final int SINK_TEMPLATE = 13;
+    public static final int SINK_JNDI = 14;
 
     /** The shortest value held (PLAN-v2 §5.16). */
     public static final int MIN_LENGTH = 4;
+
+    /**
+     * The shortest value held for an assessment request, one an external DAST tool or BootUI's active pentest
+     * supervisor tagged with the {@code X-BootUI-Assessment-Id} header: its short probes, as {@code bar} or {@code '},
+     * are held too, and each of its matches is flagged {@link #FLAG_ASSESSMENT}, so it is shown only once a second
+     * request confirms it.
+     */
+    public static final int ASSESSMENT_MIN_LENGTH = 1;
 
     /** The longest value held; a longer one is skipped and counted. */
     public static final int MAX_LENGTH = 256;
@@ -128,6 +139,9 @@ public final class RequestValues {
      */
     public static final int F_SEEN = 32;
 
+    /** The request is an assessment request: each of its matches is published {@link #FLAG_ASSESSMENT}. */
+    public static final int F_ASSESSMENT = 64;
+
     /** Matched sink-text hashes remembered per request, so a repeated matched text is not published again. */
     public static final int MATCHED_HASHES = 8;
 
@@ -151,6 +165,12 @@ public final class RequestValues {
 
     /** In a record's outcome byte: the matched value sat inside an unquoted SQL literal (a number, true, or false). */
     public static final int FLAG_BARE_LITERAL = 16;
+
+    /**
+     * In a record's outcome byte: the value came from an assessment request, a scanner's probe, which may equal a
+     * constant the text always holds, so the match is shown only once a second request confirms the text varies with it.
+     */
+    public static final int FLAG_ASSESSMENT = 32;
 
     /** What a process start's or a file operation's own record names when its executable or path held request input
      * whose redaction could not cover every occurrence. */
@@ -214,6 +234,8 @@ public final class RequestValues {
     private static final LongAdder TABLE_FULL = new LongAdder();
     private static final LongAdder KEPT = new LongAdder();
     private static final LongAdder TOO_SHORT = new LongAdder();
+    private static final LongAdder ASSESSED = new LongAdder();
+    private static final LongAdder AMBIGUOUS = new LongAdder();
     private static final LongAdder TOO_LONG = new LongAdder();
     private static final LongAdder OVER_COUNT = new LongAdder();
     private static final LongAdder ENDED = new LongAdder();
@@ -250,6 +272,8 @@ public final class RequestValues {
         final long[] matchedHashes = new long[MATCHED_HASHES];
         int matchedCount;
         int count;
+        /** Whether an assessment request pushed values: they are held from {@value #ASSESSMENT_MIN_LENGTH} character. */
+        boolean assessment;
         /**
          * Bumped by every value added, on a push or a late pull: a text remembered under an earlier epoch is checked
          * again, as it may hold a value added since.
@@ -341,6 +365,16 @@ public final class RequestValues {
      * BootUI's own work, or without room. Returns the values the entry holds, or -1 when nothing is held. Never throws.
      */
     public static int begin(String requestId, String[] names, String[] values, Map<?, ?> late, String[] lateKeys) {
+        return begin(requestId, names, values, late, lateKeys, false);
+    }
+
+    /**
+     * {@link #begin(String, String[], String[], Map, String[])}, for an {@code assessment} request, one tagged with the
+     * {@code X-BootUI-Assessment-Id} header, when true: its values are held from {@value #ASSESSMENT_MIN_LENGTH}
+     * character. The header's own value is never passed nor held.
+     */
+    public static int begin(
+            String requestId, String[] names, String[] values, Map<?, ?> late, String[] lateKeys, boolean assessment) {
         try {
             if (!active() || Reentrancy.sideEffectsSkipped()) {
                 return -1;
@@ -373,6 +407,10 @@ public final class RequestValues {
                 Entry entry = entry(index, request);
                 if (entry == null) {
                     return -1;
+                }
+                if (assessment && !entry.assessment) {
+                    entry.assessment = true;
+                    ASSESSED.increment();
                 }
                 if (values != null) {
                     for (int i = 0; i < values.length; i++) {
@@ -515,17 +553,18 @@ public final class RequestValues {
         entry.checks = 0;
         entry.comparisons = 0L;
         entry.stopped = false;
+        entry.assessment = false;
         entry.late = null;
         entry.lateKeys = null;
     }
 
     /** Adds one value to {@code entry}, under its lock, if it is within the caps and not already held. */
     private static void add(Entry entry, String name, String value) {
-        if (value == null) {
+        if (value == null || bridgeSensitiveName(name)) {
             return;
         }
         int length = value.length();
-        if (length < MIN_LENGTH) {
+        if (length < (entry.assessment ? ASSESSMENT_MIN_LENGTH : MIN_LENGTH)) {
             TOO_SHORT.increment();
             return;
         }
@@ -561,7 +600,7 @@ public final class RequestValues {
         return "param#" + "0000".substring(hex.length()) + hex;
     }
 
-    /** Whether {@code name} is kept for display: 1 to {@value #MAX_NAME} characters of {@code [A-Za-z0-9_.\-\[\]]}. */
+    /** Whether {@code name} is kept for display: 1 to {@value #MAX_NAME} characters of {@code [A-Za-z0-9_.\-\[\]:]}. */
     static boolean validName(String name) {
         if (name == null || name.isEmpty() || name.length() > MAX_NAME) {
             return false;
@@ -575,7 +614,8 @@ public final class RequestValues {
                     || c == '.'
                     || c == '-'
                     || c == '['
-                    || c == ']';
+                    || c == ']'
+                    || c == ':';
             if (!ok) {
                 return false;
             }
@@ -705,7 +745,7 @@ public final class RequestValues {
                     }
                     continue;
                 }
-                if (i == 0) {
+                if (i == 0 && hasLongSpan(spans)) {
                     executable = FROM_REQUEST_INPUT;
                 }
                 String target = i == 0
@@ -760,12 +800,26 @@ public final class RequestValues {
                 // A path this request already used with the same value: its records already say so.
                 publishEach(claim, request, SINK_FILE, 0, target, text, mask, spans, names, stamp, frames);
             }
+            if (!hasLongSpan(spans)) {
+                return null;
+            }
             return target == null ? FROM_REQUEST_INPUT : target;
         } catch (Throwable ex) {
             ERRORS.increment();
             // Whether the path held a value is not known: it is not named.
             return checking ? NOT_CHECKED : null;
         }
+    }
+
+    private static boolean hasLongSpan(int[] spans) {
+        int count = Math.min(spans[S_COUNT], MAX_SPANS);
+        for (int s = 0; s < count; s++) {
+            int slot = S_FIRST + 3 * s;
+            if (spans[slot + 2] - spans[slot + 1] >= MIN_LENGTH) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** One record per matched parameter of a bridge-side sink, its value's digits-only flag read from its span. */
@@ -781,18 +835,22 @@ public final class RequestValues {
             String[] names,
             long stamp,
             long frames) {
-        long rawHash = keyedHash(text);
+        long wholeRawHash = keyedHash(text);
         String redacted = redact(text, spans, names);
         long redactedHash = redacted == null ? 0L : keyedHash(redacted);
         for (int i = 0; i < MAX_VALUES; i++) {
             if ((mask & (1 << i)) == 0) {
                 continue;
             }
-            int flags = position | numericFlag(text, spans, i);
+            int flags = position
+                    | numericFlag(text, spans, i)
+                    | ((spans[S_FLAGS] & F_ASSESSMENT) != 0 ? FLAG_ASSESSMENT : 0);
             if (!reported(spans, i)) {
                 flags |= POSITION_UNKNOWN;
             }
-            publish(claim, request, kind, flags, target, names[i], rawHash, redactedHash, stamp, frames);
+            String othersRedacted = redacted == null ? null : redactChecked(text, spans, names, i);
+            long paramRawHash = othersRedacted == null ? wholeRawHash : keyedHash(othersRedacted);
+            publish(claim, request, kind, flags, target, names[i], paramRawHash, redactedHash, stamp, frames);
         }
     }
 
@@ -993,25 +1051,56 @@ public final class RequestValues {
             CHECKS.increment();
             mask = 0;
             int written = 0;
-            int flags = (partial ? F_PARTIAL : 0) | (spansFit ? 0 : F_OVERFLOW) | (seen ? F_SEEN : 0);
-            for (int i = 0; i < entry.count; i++) {
-                String value = entry.values[i];
-                int from = 0;
-                int at;
-                while ((at = scanned.indexOf(value, from)) >= 0) {
-                    mask |= 1 << i;
-                    if (written < MAX_SPANS) {
-                        if (spans != null && spans.length >= S_FIRST + 3 * (written + 1)) {
-                            int slot = S_FIRST + 3 * written;
-                            spans[slot] = i;
-                            spans[slot + 1] = at;
-                            spans[slot + 2] = at + value.length();
-                        }
-                        written++;
-                    } else {
-                        flags |= F_OVERFLOW;
+            int flags = (partial ? F_PARTIAL : 0)
+                    | (spansFit ? 0 : F_OVERFLOW)
+                    | (seen ? F_SEEN : 0)
+                    | (entry.assessment ? F_ASSESSMENT : 0);
+            // Pass 0 matches values >= MIN_LENGTH first; Pass 1 matches short assessment values (< MIN_LENGTH),
+            // skipping any occurrence overlapping an already-written span and dropping short values that do not fit
+            // the remaining span slots without setting F_OVERFLOW.
+            for (int pass = 0; pass < 2; pass++) {
+                boolean shortPass = pass == 1;
+                for (int i = 0; i < entry.count; i++) {
+                    String value = entry.values[i];
+                    if ((value.length() < MIN_LENGTH) != shortPass) {
+                        continue;
                     }
-                    from = at + value.length();
+                    int before = written;
+                    int occurrences = 0;
+                    boolean overflowed = false;
+                    int from = 0;
+                    int at;
+                    while ((at = indexOfSink(scanned, value, from, kind)) >= 0) {
+                        int end = at + value.length();
+                        if (shortPass && overlapsExisting(spans, before, at, end)) {
+                            from = end;
+                            continue;
+                        }
+                        occurrences++;
+                        if (written < MAX_SPANS) {
+                            if (spans != null && spans.length >= S_FIRST + 3 * (written + 1)) {
+                                int slot = S_FIRST + 3 * written;
+                                spans[slot] = i;
+                                spans[slot + 1] = at;
+                                spans[slot + 2] = end;
+                            }
+                            written++;
+                        } else {
+                            overflowed = true;
+                        }
+                        from = end;
+                    }
+                    if (shortPass && overflowed) {
+                        // A short probe that does not fit the remaining span slots is dropped as ambiguous so it never
+                        // sets F_OVERFLOW or costs a real value its redacted text.
+                        written = before;
+                        AMBIGUOUS.increment();
+                    } else if (occurrences > 0) {
+                        mask |= 1 << i;
+                        if (overflowed) {
+                            flags |= F_OVERFLOW;
+                        }
+                    }
                 }
             }
             if (mask != 0 && names != null) {
@@ -1056,6 +1145,220 @@ public final class RequestValues {
             }
         }
         return mask;
+    }
+
+    private static boolean overlapsExisting(int[] spans, int written, int start, int end) {
+        if (spans == null) {
+            return false;
+        }
+        int limit = Math.min(written, MAX_SPANS);
+        for (int s = 0; s < limit; s++) {
+            int slot = S_FIRST + 3 * s;
+            if (spans.length >= slot + 3 && start < spans[slot + 2] && end > spans[slot + 1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Finds {@code value} inside {@code text} from {@code from}; for {@link #SINK_FILE}, treats {@code '/'} and
+     * {@code '\\'} as equivalent path separators so cross-platform traversal probes match after {@code java.io.File}
+     * separator normalization while keeping identical character lengths for span redaction.
+     */
+    static int indexOfSink(String text, String value, int from, int kind) {
+        if (kind != SINK_FILE || (value.indexOf('/') < 0 && value.indexOf('\\') < 0)) {
+            return text.indexOf(value, from);
+        }
+        int max = text.length() - value.length();
+        outer:
+        for (int i = Math.max(0, from); i <= max; i++) {
+            for (int j = 0; j < value.length(); j++) {
+                char a = text.charAt(i + j);
+                char b = value.charAt(j);
+                if (a != b && !((a == '/' || a == '\\') && (b == '/' || b == '\\'))) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    /** An expression parser (e.g. SpEL) parsed {@code expression} on a request thread. Never throws. */
+    public static void expressionEvaluated(String expression) {
+        textSinkUsed(SINK_EXPRESSION, expression);
+    }
+
+    /** A server-side template engine parsed dynamic template text {@code template} on a request thread. Never throws. */
+    public static void templateEvaluated(String template) {
+        textSinkUsed(SINK_TEMPLATE, template);
+    }
+
+    /** {@code InitialContext.lookup(String)} looked up {@code name} on a request thread. Never throws. */
+    public static void jndiLookup(String name) {
+        textSinkUsed(SINK_JNDI, name);
+    }
+
+    /** {@code URL.openConnection()} opened {@code url} on a request thread outside BootUI's own probes. Never throws. */
+    public static void urlOpened(java.net.URL url) {
+        try {
+            if (LIVE.get() == 0 || url == null || sensorGeneration == Long.MIN_VALUE) {
+                return;
+            }
+            String protocol = url.getProtocol();
+            if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+                return;
+            }
+            String path = url.getPath();
+            if (path != null && path.contains("__bootui_pentesting__")) {
+                return;
+            }
+            Claim claim = AgentBridge.current();
+            if (claim == null || !claim.armed || claim.generation != sensorGeneration) {
+                return;
+            }
+            long request = callerRequest(claim);
+            if (request == 0L) {
+                return;
+            }
+            String host = url.getHost();
+            int port = url.getPort();
+            String safeAuthority = (host == null ? "" : host) + (port > 0 ? ":" + port : "");
+            String safePath = path == null ? "" : path;
+            String base = url.getProtocol() + "://" + safeAuthority + safePath;
+            String query = url.getQuery();
+            String full = query == null || query.isEmpty() ? base : base + "?" + query;
+            int[] spans = new int[SPANS_LENGTH];
+            String[] names = new String[MAX_VALUES];
+            int mask = matchFor(claim, request, full, SINK_URL, spans, names);
+            if (mask == 0 || (spans[S_FLAGS] & F_SEEN) != 0) {
+                return;
+            }
+            // Never retain raw query-string parameters (which may carry unrelated API keys or tokens); redact the
+            // scheme://host[:port]/path prefix directly from the first check's spans and represent any query-string
+            // taint by placeholder name only.
+            String safeTarget = null;
+            if ((spans[S_FLAGS] & ~(F_SEEN | F_ASSESSMENT)) == 0 && !crossesBoundary(spans, base.length())) {
+                int[] baseSpans = new int[SPANS_LENGTH];
+                int baseCount = 0;
+                int queryMask = 0;
+                int totalSpans = Math.min(spans[S_COUNT], MAX_SPANS);
+                for (int s = 0; s < totalSpans; s++) {
+                    int slot = S_FIRST + 3 * s;
+                    int idx = spans[slot];
+                    int start = spans[slot + 1];
+                    int end = spans[slot + 2];
+                    if (end <= base.length()) {
+                        int bSlot = S_FIRST + 3 * baseCount++;
+                        baseSpans[bSlot] = idx;
+                        baseSpans[bSlot + 1] = start;
+                        baseSpans[bSlot + 2] = end;
+                    } else if (start >= base.length() + 1) {
+                        queryMask |= 1 << idx;
+                    }
+                }
+                baseSpans[S_COUNT] = baseCount;
+                baseSpans[S_FLAGS] = 0;
+                safeTarget = baseCount > 0 ? redact(base, baseSpans, names) : base;
+                if (safeTarget != null && queryMask != 0) {
+                    StringBuilder qMarker = new StringBuilder(safeTarget).append('?');
+                    boolean first = true;
+                    for (int i = 0; i < MAX_VALUES; i++) {
+                        if ((queryMask & (1 << i)) != 0 && names[i] != null) {
+                            if (!first) {
+                                qMarker.append('&');
+                            }
+                            qMarker.append('{').append(names[i]).append('}');
+                            first = false;
+                        }
+                    }
+                    safeTarget = qMarker.toString();
+                }
+            }
+            String target =
+                    safeTarget != null && safeTarget.length() > 240 ? safeTarget.substring(0, 240) + "..." : safeTarget;
+            long stamp = CodePaths.stamp();
+            long frames = SideEffects.sinkFrames(claim);
+            publishEach(claim, request, SINK_URL, 0, target, full, mask, spans, names, stamp, frames);
+        } catch (Throwable ex) {
+            ERRORS.increment();
+        }
+    }
+
+    private static boolean crossesBoundary(int[] spans, int boundary) {
+        int count = Math.min(spans[S_COUNT], MAX_SPANS);
+        for (int s = 0; s < count; s++) {
+            int slot = S_FIRST + 3 * s;
+            if (spans[slot + 1] < boundary && spans[slot + 2] > boundary) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void textSinkUsed(int kind, String text) {
+        try {
+            if (LIVE.get() == 0
+                    || text == null
+                    || text.length() < ASSESSMENT_MIN_LENGTH
+                    || sensorGeneration == Long.MIN_VALUE) {
+                return;
+            }
+            if (Reentrancy.sideEffectsSkipped()) {
+                return;
+            }
+            Claim claim = AgentBridge.current();
+            if (claim == null || !claim.armed || claim.generation != sensorGeneration) {
+                return;
+            }
+            long request = callerRequest(claim);
+            if (request == 0L) {
+                return;
+            }
+            int[] spans = new int[SPANS_LENGTH];
+            String[] names = new String[MAX_VALUES];
+            int mask = matchFor(claim, request, text, kind, spans, names);
+            if (mask == 0 || (spans[S_FLAGS] & F_SEEN) != 0) {
+                return;
+            }
+            // Never retain surrounding expression/template/JNDI text, which could contain literals or secrets; retain
+            // only the matched parameter placeholder(s).
+            StringBuilder marker = new StringBuilder();
+            for (int i = 0; i < MAX_VALUES; i++) {
+                if ((mask & (1 << i)) != 0 && names[i] != null) {
+                    if (marker.length() > 0) {
+                        marker.append(", ");
+                    }
+                    marker.append('{').append(names[i]).append('}');
+                }
+            }
+            String target = marker.length() > 0 ? marker.toString() : null;
+            long stamp = CodePaths.stamp();
+            long frames = SideEffects.sinkFrames(claim);
+            publishEach(claim, request, kind, POSITION_UNKNOWN, target, text, mask, spans, names, stamp, frames);
+        } catch (Throwable ex) {
+            ERRORS.increment();
+        }
+    }
+
+    private static boolean bridgeSensitiveName(String name) {
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        String check = name.startsWith("header:") ? name.substring("header:".length()) : name;
+        String lower = check.toLowerCase(java.util.Locale.ROOT);
+        return lower.equals("password")
+                || lower.equals("passwd")
+                || lower.equals("secret")
+                || lower.equals("token")
+                || lower.equals("apikey")
+                || lower.equals("api-key")
+                || lower.equals("api_key")
+                || lower.equals("authorization")
+                || lower.equals("proxy-authorization")
+                || lower.equals("cookie")
+                || lower.startsWith("x-bootui-");
     }
 
     /** Whether {@code text}'s characters {@code start} to {@code end} are a number, as {@code 42}, {@code -33.8688}. */
@@ -1208,10 +1511,14 @@ public final class RequestValues {
     }
 
     private static String redactChecked(String text, int[] spans, String[] names) {
+        return redactChecked(text, spans, names, -1);
+    }
+
+    private static String redactChecked(String text, int[] spans, String[] names, int leaveRawIndex) {
         if (text == null || spans == null || spans.length < SPANS_LENGTH) {
             return null;
         }
-        if ((spans[S_FLAGS] & ~F_SEEN) != 0) {
+        if ((spans[S_FLAGS] & ~(F_SEEN | F_ASSESSMENT)) != 0) {
             // Partial, overflowed, or not compared at all (stopped, repeated, busy): the spans may not cover every
             // occurrence, so no text is kept. A text seen before was compared in full.
             return null;
@@ -1239,6 +1546,9 @@ public final class RequestValues {
         for (int i = 0; i < count; i++) {
             int slot = S_FIRST + 3 * order[i];
             int index = spans[slot];
+            if (index == leaveRawIndex) {
+                continue;
+            }
             int start = spans[slot + 1];
             int end = spans[slot + 2];
             if (start < 0 || end > text.length() || start > end) {
@@ -1402,6 +1712,8 @@ public final class RequestValues {
             map.put("tableFull", Long.valueOf(TABLE_FULL.sum()));
             map.put("values", Long.valueOf(KEPT.sum()));
             map.put("valuesTooShort", Long.valueOf(TOO_SHORT.sum()));
+            map.put("assessmentRequests", Long.valueOf(ASSESSED.sum()));
+            map.put("shortValuesAmbiguous", Long.valueOf(AMBIGUOUS.sum()));
             map.put("valuesTooLong", Long.valueOf(TOO_LONG.sum()));
             map.put("valuesOverCount", Long.valueOf(OVER_COUNT.sum()));
             map.put("ended", Long.valueOf(ENDED.sum()));
@@ -1443,6 +1755,8 @@ public final class RequestValues {
             TABLE_FULL,
             KEPT,
             TOO_SHORT,
+            ASSESSED,
+            AMBIGUOUS,
             TOO_LONG,
             OVER_COUNT,
             ENDED,

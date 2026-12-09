@@ -327,6 +327,59 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_pentest_surface",
+                        McpToolDescriptions.quarkus("get_pentest_surface"),
+                        args -> pentesting.surface(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_pentest_status",
+                        McpToolDescriptions.quarkus("get_pentest_status"),
+                        args -> pentesting.status()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool("pentest_abort", McpToolDescriptions.quarkus("pentest_abort"), args -> pentesting.abort()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_pentest_personas",
+                        McpToolDescriptions.quarkus("get_pentest_personas"),
+                        args -> pentesting.personas()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pentest_bola_scan",
+                        McpToolDescriptions.quarkus("pentest_bola_scan"),
+                        args -> pentesting.runBola(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_pentest_findings",
+                        McpToolDescriptions.quarkus("get_pentest_findings"),
+                        args -> pentesting.findings()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pentest_probe",
+                        McpToolDescriptions.quarkus("pentest_probe"),
+                        args -> pentesting.probe(args.query(), args.limit())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "pentest_retest",
+                        McpToolDescriptions.quarkus("pentest_retest"),
+                        args -> pentesting.retest(args.id())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "rest_api_scan",
                         McpToolDescriptions.quarkus("rest_api_scan"),
                         args -> McpScanSummaries.restApi(restApi.scan())));

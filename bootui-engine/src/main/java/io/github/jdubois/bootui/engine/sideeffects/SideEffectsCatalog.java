@@ -50,11 +50,14 @@ public final class SideEffectsCatalog {
     static final int KIND_SINK_COMMAND = 2;
     static final int KIND_SINK_FILE = 3;
     static final int KIND_SINK_URL = 4;
+    static final int KIND_SINK_EXPRESSION = 12;
+    static final int KIND_SINK_TEMPLATE = 13;
+    static final int KIND_SINK_JNDI = 14;
 
     /**
      * The security-sinks sensor's JDK checks (M5-6b2, {@code SecuritySinks.KIND_*}): a deserialization without a filter,
      * a weak digest or cipher, a trust manager of the application, and a default hostname verifier or SSL socket factory
-     * the application installed.
+     * the application installed, plus XML parser factories with external entities enabled.
      */
     static final int KIND_CHECK_DESERIALIZATION = 5;
 
@@ -64,6 +67,7 @@ public final class SideEffectsCatalog {
     static final int KIND_CHECK_HOSTNAME_VERIFIER = 9;
     static final int KIND_CHECK_SOCKET_FACTORY = 10;
     static final int KIND_CHECK_TRUST_ALL = 11;
+    static final int KIND_CHECK_XXE = 15;
 
     /** A JDK check's outcome bits ({@code SecuritySinks.ORIGIN_*}, {@code FLAG_ERROR}). */
     static final int CHECK_APPLICATION = 1;
@@ -83,10 +87,12 @@ public final class SideEffectsCatalog {
     public static final String HOSTNAME_VERIFIER = "default hostname verifier";
     public static final String SOCKET_FACTORY = "default SSL socket factory";
     public static final String TRUST_ALL = "trust-all trust manager";
+    public static final String XXE_PARSER = "XML parser with external entities";
 
     /** Whether a record is one of the security-sinks sensor's JDK checks rather than a request-value match. */
     static boolean check(int sensor, int kind) {
-        return sensor == RECORD_SECURITY_SINKS && kind >= KIND_CHECK_DESERIALIZATION && kind <= KIND_CHECK_TRUST_ALL;
+        return sensor == RECORD_SECURITY_SINKS
+                && ((kind >= KIND_CHECK_DESERIALIZATION && kind <= KIND_CHECK_TRUST_ALL) || kind == KIND_CHECK_XXE);
     }
 
     /** A security-sinks record's outcome bits ({@code RequestValues.POSITION_*} and {@code FLAG_*}). */
@@ -97,6 +103,7 @@ public final class SideEffectsCatalog {
     static final int SINK_NUMERIC = 4;
     static final int SINK_CROSSES_LITERAL = 8;
     static final int SINK_BARE_LITERAL = 16;
+    static final int SINK_ASSESSMENT = 32;
 
     /** Where in an SQL text a value sat, as a security-sinks row's location says. */
     public static final String INSIDE_LITERAL = "inside a literal";
@@ -109,6 +116,9 @@ public final class SideEffectsCatalog {
     public static final String COMMAND = "command";
     public static final String FILE_PATH = "file path";
     public static final String OUTBOUND_URL = "outbound URL";
+    public static final String EXPRESSION = "expression";
+    public static final String TEMPLATE = "template";
+    public static final String JNDI_LOOKUP = "JNDI lookup";
 
     /** The bridge's record kinds. */
     static final int KIND_PROCESS_START = 1;
@@ -337,6 +347,9 @@ public final class SideEffectsCatalog {
                 case KIND_SINK_COMMAND -> COMMAND;
                 case KIND_SINK_FILE -> FILE_PATH;
                 case KIND_SINK_URL -> OUTBOUND_URL;
+                case KIND_SINK_EXPRESSION -> EXPRESSION;
+                case KIND_SINK_TEMPLATE -> TEMPLATE;
+                case KIND_SINK_JNDI -> JNDI_LOOKUP;
                 case KIND_CHECK_DESERIALIZATION -> DESERIALIZATION;
                 case KIND_CHECK_WEAK_DIGEST -> WEAK_DIGEST;
                 case KIND_CHECK_WEAK_CIPHER -> WEAK_CIPHER;
@@ -344,6 +357,7 @@ public final class SideEffectsCatalog {
                 case KIND_CHECK_HOSTNAME_VERIFIER -> HOSTNAME_VERIFIER;
                 case KIND_CHECK_SOCKET_FACTORY -> SOCKET_FACTORY;
                 case KIND_CHECK_TRUST_ALL -> TRUST_ALL;
+                case KIND_CHECK_XXE -> XXE_PARSER;
                 default -> "sink";
             };
         }

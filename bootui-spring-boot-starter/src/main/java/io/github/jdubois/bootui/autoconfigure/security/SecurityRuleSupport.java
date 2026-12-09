@@ -62,7 +62,7 @@ final class SecurityRuleSupport {
             String severityOverride,
             List<String> details,
             AdvisorViolationCollector collector) {
-        if (collector != null) {
+        if (collector != null && details != null && !details.isEmpty()) {
             collector.record(definition.id(), details.size(), details, SecurityRuleSupport::detail);
         }
         return violation(definition, severityOverride, details);

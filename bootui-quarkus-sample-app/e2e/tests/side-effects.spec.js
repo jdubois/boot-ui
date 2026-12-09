@@ -200,9 +200,11 @@ test.describe('Side Effects view (Quarkus)', () => {
       expect((await page.request.get(path)).ok()).toBeTruthy()
     }
     await expect
-      .poll(async () => (await sinkRows()).some((row) => row.kind === 'SQL text'), {timeout: 30_000})
+      .poll(async () => (await sinkRows()).some((row) => row.kind === 'SQL text' && row.parameter === 'name'), {
+        timeout: 30_000
+      })
       .toBe(true)
-    const sql = (await sinkRows()).find((row) => row.kind === 'SQL text')
+    const sql = (await sinkRows()).find((row) => row.kind === 'SQL text' && row.parameter === 'name')
     expect(sql.target).toContain("'{name}'")
     expect(sql.parameter).toBe('name')
     expect(sql.location).toBe('inside a literal')
@@ -213,13 +215,19 @@ test.describe('Side Effects view (Quarkus)', () => {
     expect((await page.request.get(`/api/sinks/reports/${value}`)).ok()).toBeTruthy()
     expect((await page.request.get(`/api/sinks/lookup?name=${value}`)).ok()).toBeTruthy()
     await expect
-      .poll(async () => (await sinkRows()).filter((row) => ['file path', 'outbound URL'].includes(row.kind)).length, {
-        timeout: 30_000
-      })
+      .poll(
+        async () =>
+          (await sinkRows()).filter(
+            (row) => ['file path', 'outbound URL'].includes(row.kind) && row.parameter === 'name'
+          ).length,
+        {
+          timeout: 30_000
+        }
+      )
       .toBeGreaterThanOrEqual(2)
     const rows = await sinkRows()
-    expect(rows.find((row) => row.kind === 'file path').target).toContain('{name}')
-    expect(rows.find((row) => row.kind === 'outbound URL').target).toMatch(/\?(.*&)?user/)
+    expect(rows.find((row) => row.kind === 'file path' && row.parameter === 'name').target).toContain('{name}')
+    expect(rows.find((row) => row.kind === 'outbound URL' && row.parameter === 'name').target).toMatch(/\?(.*&)?user/)
     for (const row of rows) {
       expect(row.detail).not.toMatch(/vulnerab|injection/i)
     }

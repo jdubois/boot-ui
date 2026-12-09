@@ -302,7 +302,7 @@ and stops only the duplicate caller's spinner.
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Review the code**, and **Let your agent help**, each with a short
 explanation. The three diagnostic guides progressively reveal topics, then destinations, covering every panel with
-intentional duplicates. The agent guide explains the existing consumer skill and six investigation playbooks locally,
+intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
 MCP Server and Command Line without starting an agent or installing or enabling tools.
@@ -3470,11 +3470,13 @@ rescan or collect new observations.
 
 The Hibernate and Database advisors also let a developer dismiss one finding without hiding its rule, matched by rule
 id and canonical finding identity. Their reports add `suppression {suppressedFindings, incompleteRules, findings (the first 100),
-omitted}`, each rule result adds `suppressedCount` (its `violationCount`, samples, the severity counts and the score then
+omitted, withoutNote, noteRequired}`, each rule result adds `suppressedCount` (its `violationCount`, samples, the severity counts and the score then
 describe the active findings), and a detail page adds `suppressed`, aligned with `violations` and empty when no finding on the page is
 dismissed, and `suppressedCount` while its `violationCount` stays the scan's total. Findings are stored in the strict,
 self-encoded `dismissedFindings` section of `.bootui/boot-ui.yml` (at most 1000, notes of at most 200 characters), and
-`/dismissed-findings` is governed by the global read-only policy like `/dismissed-rules`. Notes are user text served only
+`/dismissed-findings` is governed by the global read-only policy like `/dismissed-rules`. **Unreleased:** Setting
+`bootui.advisors.require-dismissal-note=true` refuses finding dismissals or note updates with a blank note while keeping
+existing unnoted entries active and counted in `withoutNote`. Notes are user text served only
 by `GET /dismissed-findings`; no MCP tool or CLI command dismisses a finding or reads a note.
 
 Architecture, REST API, and Hibernate results add `sampleLocations`, aligned index-for-index with `sampleViolations`,
@@ -3639,6 +3641,14 @@ Initial endpoints:
 | `/bootui/api/security/scan`          | POST   | Run explicit runtime security and local static-analyzer declaration checks              |
 | `/bootui/api/pentesting`                        | GET    | Latest local OWASP hygiene report                                                      |
 | `/bootui/api/pentesting/scan`                   | POST   | Run explicit bounded loopback OWASP hygiene checks                                    |
+| `/bootui/api/pentesting/status`                 | GET    | Active Glass-Box pentesting supervisor mode, safety tier, and request budget           |
+| `/bootui/api/pentesting/abort`                  | POST   | Trip the supervisor abort latch for the current active pentesting run                  |
+| `/bootui/api/pentesting/surface`                | GET    | Passive route-to-sink attack surface inventory (`limit`, `query`)                      |
+| `/bootui/api/pentesting/personas`               | GET    | Configured and simulated local test user roster (no secrets exposed)                   |
+| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix                   |
+| `/bootui/api/pentesting/findings`               | GET    | Replay-verified active Glass-Box findings (`PVF-*`)                                    |
+| `/bootui/api/pentesting/probe`                  | POST   | Run bounded canary sink probes and second-replay verification (`127.0.0.1`)             |
+| `/bootui/api/pentesting/retest`                 | POST   | Re-verify one (`id`) or all active findings after a code change                        |
 | `/bootui/api/dismissed-rules`                   | GET    | Advisor rules and findings dismissed in `.bootui/boot-ui.yml`                          |
 | `/bootui/api/dismissed-rules/{ruleId}`          | POST   | Dismiss one advisor rule or finding                                                    |
 | `/bootui/api/dismissed-rules/{ruleId}`          | DELETE | Restore one dismissed advisor rule or finding                                          |
@@ -3732,6 +3742,7 @@ Initial properties:
 | `bootui.expose-values`                       | `MASKED`                                | One of `MASKED`, `METADATA_ONLY`, `FULL`.                                                         |
 | `bootui.read-only`                           | `false`                                 | Disable all browser-triggered actions while keeping read-only panel data visible.                 |
 | `bootui.advisors.max-retained-violations`     | `10000`                                 | Positive per-advisor latest-scan detail budget across rules; frozen at scan start. Samples/counts are unchanged; missing retained details are explicit. |
+| `bootui.advisors.require-dismissal-note`      | `false`                                 | **Unreleased:** Require a non-blank note when dismissing a single finding or updating its note; existing unnoted dismissals remain valid and are counted in `withoutNote`. |
 | `bootui.show-banner`                         | `true`                                  | Print BootUI URL on startup.                                                                      |
 | `bootui.startup.enabled`                     | `true`                                  | Install a `BufferingApplicationStartup` automatically while BootUI is active.                     |
 | `bootui.startup.capacity`                    | `4096`                                  | Maximum startup steps retained by BootUI's auto-installed startup buffer.                         |
@@ -3915,6 +3926,10 @@ Design rules:
   - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
     `get_security_rule_violations`, and `get_rest_api_rule_violations` (see Advisor violation pages above).
+  - **Unreleased** (added after the latest release) Pentesting surface and active verification:
+    `get_pentest_surface`, `get_pentest_status`, `get_pentest_personas`, and `get_pentest_findings` (reads), plus
+    `pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and `pentest_abort` (bounded actions requiring
+    `bootui.pentesting.active=ON`).
   - Bounded thread investigations: `capture_thread_snapshot`, `start_thread_observation`,
      `cancel_thread_observation`, and `clear_thread_snapshots`, governed by the Threads policy on all stacks.
      Capture-scoped thread IDs and finite session IDs are distinct; retained reads never recapture.
@@ -4123,8 +4138,12 @@ Design rules:
   score. The `prepare-cli` phase exports a
   signature-verified CLI for later workflow steps by default; an explicit trusted local `cli-jar` input supports
   source-build testing without release download or signature verification. Its `offline` phase revalidates a saved bundle without
-  contacting an application. An opt-in Runtime Insights projection is bounded and report-only; it omits application
-  prose and request identifiers, does not prove workload attribution, and cannot change the advisor verdict. Offline
+  contacting an application. An opt-in Runtime Insights projection omits application prose and request identifiers
+  and does not prove workload attribution. It is report-only unless `runtimeContext.failOnObservations` explicitly
+  selects supported observation-policy gates. Those gates require an empty attach-time evidence floor and positive,
+  complete post-attachment check evidence; pre-existing activity and unknown capture never pass. Sink matching needs
+  the opt-in Java agent and does not prove exploitability. Reports include location-independent SARIF without
+  fabricated file/line locations or an automatic GitHub code-scanning upload. Offline
   checks have no application URL or network fallback. Bundles remain self-reported evidence, not cryptographic
   attestation; aggregate exits are `0` pass, `1` invalid/incomplete, and `3` threshold violation, with errors taking
   precedence. The Markdown summary shows at most 50 sanitized rule summaries, prioritizes threshold-meeting findings,
@@ -4161,7 +4180,6 @@ collapsible:
   - Hibernate.
   - Memory.
   - Security.
-  - Pentesting.
   - Dependencies.
 - Runtime:
   - JVM Tuning.
@@ -4192,6 +4210,7 @@ collapsible:
   - Flyway.
   - Liquibase.
 - Security:
+  - Pentesting.
   - Spring Security.
   - Security Logs.
 - Services:

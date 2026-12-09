@@ -22,12 +22,14 @@ class AgentPlaybookTests {
             "slow-endpoint",
             "errors-and-hidden-failures",
             "verify-my-changes",
-            "jvm-performance-and-memory");
+            "jvm-performance-and-memory",
+            "startup-performance",
+            "security-review");
 
     private static final Pattern LINK = Pattern.compile("\\[[^\\]\\n]+]\\(([^\\s)]+)\\)");
 
     private static final Pattern TOOL_ROW =
-            Pattern.compile("^\\| `([a-z][a-z0-9_]+)` \\| `bootui ([^`]+)`", Pattern.MULTILINE);
+            Pattern.compile("^\\| `([a-z][a-z0-9_]+)` (?:\\||/) `bootui ([^`]+)`", Pattern.MULTILINE);
 
     private static final Pattern CLI_OPTION = Pattern.compile("--([a-z][a-z-]+)");
 
@@ -113,6 +115,15 @@ class AgentPlaybookTests {
                     .as("%s must provide concrete MCP/CLI entry points", playbook)
                     .isPositive();
         }
+    }
+
+    @Test
+    void toolRowsAlsoMatchTheSlashSeparatedForm() {
+        Matcher row = TOOL_ROW.matcher("| `security_scan` / `bootui security scan` | Re-runs the rules |");
+
+        assertThat(row.find()).isTrue();
+        assertThat(row.group(1)).isEqualTo("security_scan");
+        assertThat(row.group(2)).isEqualTo("security scan");
     }
 
     @Test

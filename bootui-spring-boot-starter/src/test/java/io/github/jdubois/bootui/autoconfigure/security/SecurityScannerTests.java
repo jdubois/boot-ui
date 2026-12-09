@@ -177,6 +177,32 @@ class SecurityScannerTests {
         assertThat(withStaticCheck.results())
                 .extracting(SecurityRuleResultDto::id)
                 .contains("SEC-STATIC-001");
+
+        Files.writeString(projectRoot.resolve("pom.xml"), """
+            <project><modelVersion>4.0.0</modelVersion>
+              <properties><java.version>25</java.version></properties>
+              <build><plugins><plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.9.3.0</version>
+              </plugin></plugins></build>
+            </project>
+            """);
+        SecurityScanner spotBugsScanner = new SecurityScanner(context, CLOCK, () -> projectRoot);
+        SecurityReport withIncompatibleSpotBugs = spotBugsScanner.scan();
+        assertThat(withIncompatibleSpotBugs.rulesEvaluated()).isEqualTo(baseline.rulesEvaluated() + 2);
+        assertThat(withIncompatibleSpotBugs.results())
+                .extracting(SecurityRuleResultDto::id)
+                .contains("SEC-STATIC-002")
+                .doesNotContain("SEC-STATIC-001");
+        assertThat(spotBugsScanner
+                        .ruleViolations(
+                                "SEC-STATIC-002",
+                                withIncompatibleSpotBugs.violationDetails().scanId(),
+                                0,
+                                null)
+                        .violationCount())
+                .isOne();
     }
 
     @Test

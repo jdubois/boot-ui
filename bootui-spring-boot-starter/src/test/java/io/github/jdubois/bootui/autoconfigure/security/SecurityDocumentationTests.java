@@ -39,6 +39,7 @@ class SecurityDocumentationTests {
 
         Set<String> activeRuleIds = new LinkedHashSet<>();
         activeRuleIds.add(WebSocketOriginRule.ID);
+        activeRuleIds.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         String sharedHeading = "### " + WebSocketOriginRule.ID + " - ";
         int sharedStart = documentation.indexOf(sharedHeading);
         assertThat(sharedStart).as("shared origin rule documentation").isNotNegative();

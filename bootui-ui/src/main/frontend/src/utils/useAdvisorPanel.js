@@ -91,6 +91,7 @@ export function useAdvisorPanel(props, options) {
 
   const suppression = computed(() => report.value?.suppression || null)
   const suppressedFindingCount = computed(() => suppression.value?.suppressedFindings || 0)
+  const noteRequired = computed(() => suppression.value?.noteRequired === true)
 
   // 0-100 advisor score derived from the same weighted-penalty model the Overview
   // dashboard uses. The server recomputes severityCounts with dismissed rules excluded,
@@ -219,7 +220,7 @@ export function useAdvisorPanel(props, options) {
    * Guarded exactly like a rule dismissal: nothing happens while a scan or another mutation is running, or when
    * the panel is read-only or unavailable.
    */
-  async function mutateFinding(rule, identity, restore = false, listed = false) {
+  async function mutateFinding(rule, identity, restore = false, listed = false, note = undefined) {
     if (initialLoading.value || loading.value || dismissLoading.value || findingLoading.value) return false
     if (readOnly.value) {
       showReadOnlyMessage()
@@ -235,7 +236,9 @@ export function useAdvisorPanel(props, options) {
     try {
       changed = await (restore
         ? dismissedFindings.restoreFinding(rule.id, identity)
-        : dismissedFindings.dismissFinding(rule.id, identity))
+        : note !== undefined
+          ? dismissedFindings.dismissFinding(rule.id, identity, note)
+          : dismissedFindings.dismissFinding(rule.id, identity))
     } catch (e) {
       error.value = describeLoadError(e, restore ? 'Unable to restore finding' : 'Unable to dismiss finding')
       return false
@@ -341,7 +344,9 @@ export function useAdvisorPanel(props, options) {
     dismiss: (ruleId) => mutateRule(ruleId),
     restore: (ruleId) => mutateRule(ruleId, true),
     findingDismissal: options.findingDismissal === true,
-    dismissFinding: (rule, identity) => mutateFinding(rule, identity),
+    noteRequired,
+    dismissFinding: (rule, identity, note) =>
+      note !== undefined ? mutateFinding(rule, identity, false, false, note) : mutateFinding(rule, identity),
     restoreFinding: (rule, identity) => mutateFinding(rule, identity, true),
     removeListedFinding: (ruleId, identity) => mutateListedFinding(ruleId, identity),
     saveFindingNote,

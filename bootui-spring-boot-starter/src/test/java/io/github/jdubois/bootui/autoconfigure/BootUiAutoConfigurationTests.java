@@ -769,6 +769,13 @@ class BootUiAutoConfigurationTests {
                     assertThat(new DismissedRulesStore(stateDir.resolve("boot-ui.yml")).load())
                             .containsExactly("RAPI-MAP-004");
                 });
+        runner.withPropertyValues(
+                        "bootui.enabled=ON",
+                        "bootui.overrides-file=" + stateDir.resolve("application-bootui.properties"),
+                        "bootui.advisors.require-dismissal-note=true")
+                .run(context -> assertThat(
+                                context.getBean(DismissedRulesStore.class).isNoteRequired())
+                        .isTrue());
     }
 
     @Test

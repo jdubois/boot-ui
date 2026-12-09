@@ -6,6 +6,7 @@ import io.github.jdubois.bootui.autoconfigure.activity.RequestCorrelationFilter;
 import io.github.jdubois.bootui.autoconfigure.activity.RequestCorrelationRegistry;
 import io.github.jdubois.bootui.autoconfigure.activity.RequestPhaseInterceptor;
 import io.github.jdubois.bootui.autoconfigure.activity.RequestPhaseResponseBodyAdvice;
+import io.github.jdubois.bootui.autoconfigure.activity.RequestValuesBodyAdvice;
 import io.github.jdubois.bootui.autoconfigure.activity.SecurityEventCorrelationRegistry;
 import io.github.jdubois.bootui.autoconfigure.activity.ServletThreadKinds;
 import io.github.jdubois.bootui.autoconfigure.architecture.ArchitectureController;
@@ -684,7 +685,8 @@ public class BootUiAutoConfiguration {
         String vexFile = properties.getVulnerabilities().getVexFile();
         return new DismissedRulesStore(
                 Paths.get(dir, "boot-ui.yml"),
-                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile));
+                Paths.get(vexFile == null || vexFile.isBlank() ? CycloneDxVexFile.DEFAULT_FILE : vexFile),
+                () -> properties.getAdvisors().isRequireDismissalNote());
     }
 
     @Bean
@@ -1019,6 +1021,11 @@ public class BootUiAutoConfiguration {
     @Bean
     public RequestPhaseResponseBodyAdvice bootUiRequestPhaseResponseBodyAdvice(RequestPhases phases) {
         return new RequestPhaseResponseBodyAdvice(phases);
+    }
+
+    @Bean
+    public RequestValuesBodyAdvice bootUiRequestValuesBodyAdvice() {
+        return new RequestValuesBodyAdvice();
     }
 
     @Bean

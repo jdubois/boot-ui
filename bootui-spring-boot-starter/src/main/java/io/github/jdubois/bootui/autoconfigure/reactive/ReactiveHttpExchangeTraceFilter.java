@@ -80,7 +80,20 @@ public final class ReactiveHttpExchangeTraceFilter extends AbstractReactiveBootU
 
     @Override
     protected boolean shouldNotFilter(ServerWebExchange exchange) {
-        return isBootUiRequest(exchange.getRequest());
+        ServerHttpRequest req = exchange.getRequest();
+        if (exchange.getAttribute(ReactiveRequestCorrelationFilter.CORRELATION_ATTRIBUTE)
+                        == io.github.jdubois.bootui.spi.CorrelationContext.BOOTUI
+                || io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                        ReactivePeerAddress.remoteAddress(req),
+                        req.getMethod() == null ? null : req.getMethod().name(),
+                        req.getURI().getRawPath(),
+                        req.getHeaders()
+                                .getFirst(
+                                        io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                                .SELF_PROBE_HEADER))) {
+            return true;
+        }
+        return isBootUiRequest(req);
     }
 
     @Override

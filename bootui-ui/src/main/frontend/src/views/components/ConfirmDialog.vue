@@ -5,6 +5,7 @@ import {confirmState, settleConfirm} from '../../utils/useConfirm.js'
 const dialogEl = ref(null)
 const confirmBtn = ref(null)
 const cancelBtn = ref(null)
+const inputEl = ref(null)
 let trigger = null
 
 function supportsModal() {
@@ -22,8 +23,12 @@ async function syncDialog(open) {
       else el.setAttribute('open', '')
     }
     await nextTick()
-    // Default focus to the safe choice: Cancel for destructive prompts.
-    const target = confirmState.options.danger ? cancelBtn.value : confirmBtn.value
+    // Default focus to the safe choice: Cancel for destructive prompts, input when required.
+    const target = confirmState.options.danger
+      ? cancelBtn.value
+      : confirmState.options.inputLabel && confirmState.options.inputRequired
+        ? inputEl.value
+        : confirmBtn.value
     target?.focus()
   } else if (el.open) {
     if (typeof el.close === 'function') el.close()
@@ -35,6 +40,25 @@ async function syncDialog(open) {
 
 watch(() => confirmState.open, syncDialog)
 onMounted(() => syncDialog(confirmState.open))
+
+function onConfirm() {
+  if (!settleConfirm(true) && inputEl.value) {
+    inputEl.value.focus()
+  }
+}
+
+function onInputEnter(event) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  onConfirm()
+}
+
+function onInput(event) {
+  confirmState.inputValue = event.target.value
+  if (confirmState.inputError && confirmState.inputValue.trim()) {
+    confirmState.inputError = ''
+  }
+}
 
 // Escape on a modal <dialog> fires a native `cancel` event; handle it (and the
 // fallback keydown) through the shared settle path so the promise resolves false.
@@ -76,6 +100,38 @@ function onBackdropClick(e) {
           <i class="bi bi-info-circle" aria-hidden="true"></i>
           This action cannot be undone.
         </p>
+        <div v-if="confirmState.options.inputLabel" class="confirm-input-group">
+          <label for="confirm-dialog-input" class="confirm-input-label">
+            {{ confirmState.options.inputLabel }}
+          </label>
+          <input
+            id="confirm-dialog-input"
+            ref="inputEl"
+            type="text"
+            class="form-control form-control-sm confirm-input"
+            :value="confirmState.inputValue"
+            :maxlength="confirmState.options.inputMaxLength || 200"
+            :placeholder="confirmState.options.inputPlaceholder"
+            :required="confirmState.options.inputRequired"
+            :aria-invalid="confirmState.inputError ? 'true' : undefined"
+            :aria-describedby="
+              [
+                confirmState.options.inputHint ? 'confirm-dialog-input-hint' : '',
+                confirmState.inputError ? 'confirm-dialog-input-error' : ''
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
+            @input="onInput"
+            @keydown.enter="onInputEnter"
+          />
+          <p v-if="confirmState.options.inputHint" id="confirm-dialog-input-hint" class="confirm-input-hint">
+            {{ confirmState.options.inputHint }}
+          </p>
+          <p v-if="confirmState.inputError" id="confirm-dialog-input-error" class="confirm-input-error" role="alert">
+            {{ confirmState.inputError }}
+          </p>
+        </div>
       </div>
 
       <div class="confirm-actions">
@@ -87,7 +143,7 @@ function onBackdropClick(e) {
           type="button"
           class="btn"
           :class="confirmState.options.danger ? 'btn-danger' : 'btn-primary'"
-          @click="settleConfirm(true)"
+          @click="onConfirm"
         >
           {{ confirmState.options.confirmLabel }}
         </button>
@@ -178,6 +234,37 @@ function onBackdropClick(e) {
   font-size: 0.82rem;
   gap: 0.4rem;
   margin: 0.7rem 0 0;
+}
+
+.confirm-input-group {
+  margin-top: 0.85rem;
+}
+
+.confirm-input-label {
+  color: var(--bootui-text);
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.confirm-input::placeholder {
+  color: var(--bootui-text-muted);
+  opacity: 1;
+}
+
+.confirm-input-hint {
+  color: var(--bootui-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin: 0.35rem 0 0;
+}
+
+.confirm-input-error {
+  color: var(--bootui-danger);
+  font-size: 0.75rem;
+  font-weight: 500;
+  margin: 0.35rem 0 0;
 }
 
 .confirm-actions {

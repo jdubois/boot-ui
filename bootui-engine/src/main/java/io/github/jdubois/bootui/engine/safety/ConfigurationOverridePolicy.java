@@ -46,6 +46,7 @@ public final class ConfigurationOverridePolicy {
         return PROTECTED.contains(normalized)
                 || PROTECTED_LISTS.stream().anyMatch(key -> normalized.matches(key + "[0-9]*"))
                 || normalized.startsWith("bootuiauthentication")
+                || normalized.startsWith("bootuipentesting")
                 || normalized.startsWith("springprofilesactive")
                 || normalized.startsWith("springprofilesdefault")
                 || normalized.startsWith("springprofilesinclude")

@@ -1044,9 +1044,168 @@ public class BootUiEngineConfiguration {
                                         applicationContext.getClassLoader())
                         ? applicationContext.getBeanProvider(RequestMappingInfoHandlerMapping.class)
                         : null;
+        ObjectProvider<io.github.jdubois.bootui.spi.MappingProvider> mappingProvider =
+                applicationContext.getBeanProvider(io.github.jdubois.bootui.spi.MappingProvider.class);
         SpringPentestingObservationCollector collector = new SpringPentestingObservationCollector(
-                applicationContext, handlerMappingProvider, environment, properties);
+                applicationContext, handlerMappingProvider, environment, properties, () -> {
+                    var provider = mappingProvider.getIfAvailable();
+                    return provider != null && provider.available() ? provider.mappings() : List.of();
+                });
         return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestSupervisor bootUiPentestSupervisor(
+            ApplicationContext applicationContext, Environment environment, BootUiProperties properties) {
+        boolean nativeImage = org.springframework.core.NativeDetector.inNativeImage();
+        boolean servlet = SpringPentestingObservationCollector.isServletContext(applicationContext);
+        var startupProps = properties.getPentesting();
+        var startupTier = startupProps.resolvedSafetyTier();
+        boolean startupDisposable = startupProps.isDisposableAttested()
+                || isEphemeralJdbcUrl(environment.getProperty("spring.datasource.url", ""))
+                || isEphemeralJdbcUrl(environment.getProperty("spring.r2dbc.url", ""));
+        return new io.github.jdubois.bootui.engine.pentesting.PentestSupervisor(() -> {
+            var ptProps = properties.getPentesting();
+            boolean disabledProfile = isDisabledOrProdProfile(environment, properties.getDisabledProfiles());
+            boolean agentArmed = io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound();
+            int port = parsePort(environment.getProperty("local.server.port", environment.getProperty("server.port")));
+            String contextPath = servlet
+                    ? environment.getProperty("server.servlet.context-path", "")
+                    : environment.getProperty("spring.webflux.base-path", "");
+            String mgmtPath = environment.getProperty("management.endpoints.web.base-path", "/actuator");
+            return new io.github.jdubois.bootui.engine.pentesting.PentestModePolicy(
+                    ptProps.getActive() == BootUiProperties.Mode.ON,
+                    disabledProfile,
+                    properties.isAllowNonLocalhost(),
+                    false,
+                    nativeImage,
+                    startupTier,
+                    startupDisposable,
+                    ptProps.getPersonaMinting() == BootUiProperties.Mode.ON,
+                    agentArmed,
+                    ptProps.getMaxRps(),
+                    ptProps.getMaxRequests(),
+                    ptProps.getRequestTimeout(),
+                    new java.util.LinkedHashSet<>(ptProps.getAccessiblePorts()),
+                    port,
+                    contextPath,
+                    properties.getPath(),
+                    properties.getApiPath(),
+                    mgmtPath);
+        });
+    }
+
+    private static boolean isDisabledOrProdProfile(Environment environment, String[] configuredDisabled) {
+        if (environment == null) {
+            return false;
+        }
+        java.util.Set<String> allDisabled = new java.util.LinkedHashSet<>(java.util.List.of("prod", "production"));
+        if (configuredDisabled != null) {
+            for (String c : configuredDisabled) {
+                if (c != null && !c.isBlank()) {
+                    allDisabled.add(c.trim());
+                }
+            }
+        }
+        for (String candidate : allDisabled) {
+            if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of(candidate))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isEphemeralJdbcUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        String lower = url.trim().toLowerCase(java.util.Locale.ROOT);
+        return lower.startsWith("jdbc:tc:")
+                || lower.startsWith("r2dbc:tc:")
+                || lower.startsWith("jdbc:h2:mem:")
+                || lower.startsWith("r2dbc:h2:mem:");
+    }
+
+    private static int parsePort(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return 0;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 && parsed <= 65_535 ? parsed : 0;
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService bootUiPentestSurfaceService(
+            ApplicationContext applicationContext,
+            BootUiProperties properties,
+            ObjectProvider<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisorProvider) {
+        var mappings = applicationContext.getBeanProvider(io.github.jdubois.bootui.spi.MappingProvider.class);
+        var exposure = new io.github.jdubois.bootui.autoconfigure.restapi.SpringApiExposureProvider(
+                applicationContext instanceof org.springframework.context.ConfigurableApplicationContext cfg
+                        ? cfg.getBeanFactory()
+                        : null);
+        var model = applicationContext.getBeanProvider(io.github.jdubois.bootui.engine.model.RuntimeModelService.class);
+        var agentic = new io.github.jdubois.bootui.autoconfigure.security.SpringAgenticSecurityCollector(
+                applicationContext, properties);
+        var service = new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
+                mappings::getIfAvailable, () -> exposure, model::getIfAvailable, agentic::collect);
+        service.setModeSuppliers(
+                () -> {
+                    var sup = supervisorProvider.getIfAvailable();
+                    return sup == null ? "DORMANT" : sup.mode();
+                },
+                () -> {
+                    var sup = supervisorProvider.getIfAvailable();
+                    return sup == null ? "READ_ONLY" : sup.effectiveSafetyTierName();
+                });
+        return service;
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PersonaManager bootUiPersonaManager(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor, BootUiProperties properties) {
+        return new io.github.jdubois.bootui.engine.pentesting.PersonaManager(
+                supervisor,
+                () -> java.nio.file.Path.of(System.getProperty("user.dir", ".")),
+                () -> properties.getPentesting().getPersonasFile());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bootUiBolaIdorProver(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService) {
+        return new io.github.jdubois.bootui.engine.pentesting.BolaIdorProver(
+                supervisor, personaManager, surfaceService, Clock.systemUTC());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor bootUiPentestProbeExecutor(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
+            io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
+            ObjectProvider<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects,
+            ObjectProvider<SqlTraceRecorder> sqlTraceRecorder,
+            ObjectProvider<ExceptionStore> exceptionStore) {
+        var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
+                        supervisor, sideEffects::getIfAvailable)
+                .setRuntimeSignalStores(sqlTraceRecorder::getIfAvailable, exceptionStore::getIfAvailable);
+        return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
+                supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
     }
 
     @Bean

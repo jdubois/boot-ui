@@ -52,6 +52,8 @@ public class DatabaseAdvisorController implements AdvisorViolationsEndpoint {
 
     private DatabaseAdvisorReport dismissedReport() {
         DismissedRulesStore.Snapshot dismissed = dismissedRules.snapshot();
-        return scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+        return dismissed.noteRequired()
+                ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
+                : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
     }
 }

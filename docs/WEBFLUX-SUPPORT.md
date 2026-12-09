@@ -613,9 +613,10 @@ observed posture into bounded, deterministic findings across authentication, aut
 method security, Actuator exposure, OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all
 chain is excluded from runtime analysis. See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
 
-The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check. An explicit
-scan inspects bounded local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an
-analyzer. Missing or indeterminate build files produce no absence finding, and static-only results do not assess
+The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check (**Unreleased:**
+and `SEC-STATIC-002` Maven `spotbugs-maven-plugin` Java-release compatibility check). An explicit scan inspects bounded
+local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an analyzer.
+Missing or indeterminate build files produce no absence finding, and static-only results do not assess
 runtime security or create a score. Cached report reads do not inspect project files.
 
 The shared `SEC-WS-001` INFO rule also runs without filter chains or build files. It reviews any declared WebSocket
@@ -694,14 +695,16 @@ unconditionally in an `@Lazy` `@Bean` method body. Resolving that class-literal 
 **unavailable**, rather than returning an empty inventory that could be mistaken for inspection finding no mappings.
 On a mixed MVC/WebFlux classpath, the active application context determines the runtime; MVC classes alone do not
 enable servlet metadata. The optional-class guard remains before resolving MVC types.
-Pentesting still evaluates bounded Spring configuration/OAuth metadata plus at most one GET and one OPTIONS loopback
-response, A01 renders `HANDOFF` to the Security panel, and no-finding mixed-category coverage uses WebFlux-specific
+Pentesting still evaluates bounded Spring configuration/OAuth metadata plus bounded GET and OPTIONS loopback
+responses across the synthetic missing-resource path and up to 7 mapped route prefixes, A01 renders `HANDOFF` to the
+Security panel, and no-finding mixed-category coverage uses WebFlux-specific
 `INFO` wording. The reactive Security advisor owns `SecurityWebFilterChain`, reactive CORS, and route-policy review. The
 collector uses `spring.webflux.base-path` for the validated loopback target instead of the servlet-only
-`server.servlet.context-path`, and inactive servlet session settings do not produce findings. This is the same defensive
-pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply the first
-Spring-side consumer where an MVC type can be genuinely absent from
-the classpath, not just absent as a bean.
+`server.servlet.context-path`, and inactive servlet session settings do not produce findings. WebFlux also supports
+the shared Glass-Box attack-surface map, reactive simulated local test users (`ReactivePentestPersonaMintFilter`), and
+active canary/differential sink probing by default in local dev/test (disable with `bootui.pentesting.active=OFF`).
+This is the same defensive pattern the rest of the codebase uses for optional-dependency adapters — WebFlux was simply
+the first Spring-side consumer where an MVC type can be genuinely absent from the classpath, not just absent as a bean.
 
 :::
 

@@ -193,6 +193,7 @@ public class BootUiEngineProducer {
             return;
         }
         advisorRetentionLimit(config);
+        advisorRequireDismissalNote(config);
     }
 
     void validatePostgresqlLimits(
@@ -1262,28 +1263,219 @@ public class BootUiEngineProducer {
      * {@link io.github.jdubois.bootui.spi.ServerPortSupplier} interface) so adding another supplier later
      * can never make this wiring ambiguous, exactly as the HTTP Probe and Architecture producers do.
      */
-    @Produces
-    @Singleton
     public PentestingScanner pentestingScanner(QuarkusServerPortSupplier serverPort, Config config) {
         QuarkusPentestingObservationCollector collector = new QuarkusPentestingObservationCollector(config, serverPort);
         return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
+    }
+
+    @Produces
+    @Singleton
+    public PentestingScanner pentestingScanner(
+            QuarkusServerPortSupplier serverPort,
+            Config config,
+            Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappings> mappings) {
+        QuarkusPentestingObservationCollector collector =
+                new QuarkusPentestingObservationCollector(config, serverPort, () -> {
+                    if (mappings == null || !mappings.isResolvable()) {
+                        return List.of();
+                    }
+                    String mountPrefix = DeclaredRouteTemplates.mountPrefix();
+                    String normalizedMount = mountPrefix == null || "/".equals(mountPrefix) ? "" : mountPrefix;
+                    return mappings.get().mappings().stream()
+                            .map(m -> normalizedMount + m.pattern())
+                            .toList();
+                });
+        return PentestingScanner.usingObservation(collector::collect, Clock.systemUTC());
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestSupervisor pentestSupervisor(
+            Config config, QuarkusServerPortSupplier serverPort) {
+        return new io.github.jdubois.bootui.engine.pentesting.PentestSupervisor(
+                () -> quarkusPentestPolicy(config, serverPort));
+    }
+
+    static io.github.jdubois.bootui.engine.pentesting.PentestModePolicy quarkusPentestPolicy(
+            Config config, QuarkusServerPortSupplier serverPort) {
+        try {
+            boolean active = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.parseActiveToggle(
+                    config.getOptionalValue("bootui.pentesting.active", String.class)
+                            .orElse("ON"));
+            boolean personaMinting = io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.parseActiveToggle(
+                    config.getOptionalValue("bootui.pentesting.persona-minting", String.class)
+                            .orElse("ON"));
+            boolean allowNonLocalhost = config.getOptionalValue("bootui.allow-non-localhost", Boolean.class)
+                    .orElse(false);
+            boolean normalMode = io.quarkus.runtime.LaunchMode.current() == io.quarkus.runtime.LaunchMode.NORMAL;
+            boolean nativeImage = System.getProperty("org.graalvm.nativeimage.imagecode") != null;
+            String quarkusProfile =
+                    config.getOptionalValue("quarkus.profile", String.class).orElse("");
+            boolean prodProfile =
+                    "prod".equalsIgnoreCase(quarkusProfile) || "production".equalsIgnoreCase(quarkusProfile);
+            var tier = io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.parse(
+                    config.getOptionalValue("bootui.pentesting.safety-tier", String.class)
+                            .orElse("READ_ONLY"));
+            boolean disposableAttested = config.getOptionalValue("bootui.pentesting.disposable-attested", Boolean.class)
+                    .orElse(false);
+            String jdbcUrl = config.getOptionalValue("quarkus.datasource.jdbc.url", String.class)
+                    .orElse("");
+            boolean ephemeralDb = jdbcUrl.startsWith("jdbc:tc:") || jdbcUrl.startsWith("jdbc:h2:mem:");
+            int maxRps = config.getOptionalValue("bootui.pentesting.max-rps", Integer.class)
+                    .orElse(io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_RPS);
+            int maxRequests = config.getOptionalValue("bootui.pentesting.max-requests", Integer.class)
+                    .orElse(io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_REQUESTS);
+            Duration timeout = config.getOptionalValue("bootui.pentesting.request-timeout", Duration.class)
+                    .orElse(io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_REQUEST_TIMEOUT);
+            java.util.Set<Integer> accessiblePorts = new java.util.LinkedHashSet<>();
+            config.getOptionalValue("bootui.pentesting.accessible-ports", String.class)
+                    .ifPresent(raw -> {
+                        for (String part : raw.split(",")) {
+                            if (!part.isBlank()) {
+                                accessiblePorts.add(Integer.parseInt(part.trim()));
+                            }
+                        }
+                    });
+            String rootPath = config.getOptionalValue("quarkus.http.root-path", String.class)
+                    .orElse("/");
+            String uiPath = config.getOptionalValue("bootui.path", String.class).orElse("/bootui");
+            String apiPath =
+                    config.getOptionalValue("bootui.api-path", String.class).orElse(uiPath + "/api");
+            String nonAppRoot = config.getOptionalValue("quarkus.http.non-application-root-path", String.class)
+                    .orElse("/q");
+            return new io.github.jdubois.bootui.engine.pentesting.PentestModePolicy(
+                    active,
+                    prodProfile,
+                    allowNonLocalhost,
+                    normalMode,
+                    nativeImage,
+                    tier,
+                    disposableAttested || ephemeralDb,
+                    personaMinting,
+                    io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.bound(),
+                    maxRps,
+                    maxRequests,
+                    timeout,
+                    accessiblePorts,
+                    serverPort == null ? 0 : serverPort.localServerPort(),
+                    rootPath,
+                    uiPath,
+                    apiPath,
+                    nonAppRoot);
+        } catch (RuntimeException ex) {
+            return new io.github.jdubois.bootui.engine.pentesting.PentestModePolicy(
+                    false,
+                    true,
+                    false,
+                    true,
+                    false,
+                    io.github.jdubois.bootui.engine.pentesting.PentestSafetyTier.READ_ONLY,
+                    false,
+                    false,
+                    false,
+                    io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_RPS,
+                    io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_MAX_REQUESTS,
+                    io.github.jdubois.bootui.engine.pentesting.PentestModePolicy.DEFAULT_REQUEST_TIMEOUT,
+                    java.util.Set.of(),
+                    0,
+                    "/",
+                    "/bootui",
+                    "/bootui/api",
+                    "/q");
+        }
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService pentestSurfaceService(
+            Config config,
+            Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider> mappings,
+            Instance<io.github.jdubois.bootui.engine.model.RuntimeModelService> runtimeModel,
+            Instance<io.github.jdubois.bootui.engine.pentesting.PentestSupervisor> supervisor) {
+        QuarkusSecuritySnapshotProviderImpl snapshotProvider = new QuarkusSecuritySnapshotProviderImpl(config);
+        var agentic = new io.github.jdubois.bootui.quarkus4.security.QuarkusAgenticSecurityCollector(
+                config, snapshotProvider::snapshot);
+        var service = new io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService(
+                () -> mappings != null && mappings.isResolvable() ? mappings.get() : null,
+                () -> new io.github.jdubois.bootui.quarkus4.restapi.QuarkusApiExposureProvider(config),
+                () -> runtimeModel != null && runtimeModel.isResolvable() ? runtimeModel.get() : null,
+                agentic::collect);
+        service.setModeSuppliers(
+                () -> supervisor != null && supervisor.isResolvable()
+                        ? supervisor.get().mode()
+                        : "DORMANT",
+                () -> supervisor != null && supervisor.isResolvable()
+                        ? supervisor.get().effectiveSafetyTierName()
+                        : "READ_ONLY");
+        return service;
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor, Config config) {
+        return new io.github.jdubois.bootui.engine.pentesting.PersonaManager(
+                supervisor,
+                () -> Path.of(System.getProperty("user.dir", ".")),
+                () -> config.getOptionalValue("bootui.pentesting.personas-file", String.class)
+                        .orElse(".bootui/personas.properties"));
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaIdorProver(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService) {
+        return new io.github.jdubois.bootui.engine.pentesting.BolaIdorProver(
+                supervisor, personaManager, surfaceService, Clock.systemUTC());
+    }
+
+    @Produces
+    @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor pentestProbeExecutor(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
+            io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaProver,
+            Instance<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects,
+            Instance<SqlTraceRecorder> sqlTrace,
+            Instance<ExceptionStore> exceptions) {
+        var oracle = new io.github.jdubois.bootui.engine.pentesting.PentestVerifierOracle(
+                        supervisor, () -> sideEffects != null && sideEffects.isResolvable() ? sideEffects.get() : null)
+                .setRuntimeSignalStores(
+                        () -> sqlTrace != null && sqlTrace.isResolvable() ? sqlTrace.get() : null,
+                        () -> exceptions != null && exceptions.isResolvable() ? exceptions.get() : null);
+        return new io.github.jdubois.bootui.engine.pentesting.PentestProbeExecutor(
+                supervisor, surfaceService, bolaProver, oracle, Clock.systemUTC());
     }
 
     /**
      * The Quarkus-native Security advisor scanner over a config-driven {@link QuarkusSecuritySnapshotProviderImpl}.
      * Evaluates a Quarkus ruleset (Elytron/OIDC/HTTP auth, TLS, CORS, headers) into the shared report.
      */
+    QuarkusSecurityScanner quarkusSecurityScanner(Config config, QuarkusWebSocketMetadataProvider webSockets) {
+        return quarkusSecurityScanner(config, webSockets, null);
+    }
+
     @Produces
     @Singleton
-    public QuarkusSecurityScanner quarkusSecurityScanner(Config config, QuarkusWebSocketMetadataProvider webSockets) {
+    public QuarkusSecurityScanner quarkusSecurityScanner(
+            Config config, QuarkusWebSocketMetadataProvider webSockets, PentestingScanner pentestingScanner) {
+        QuarkusSecuritySnapshotProviderImpl snapshotProvider = new QuarkusSecuritySnapshotProviderImpl(config);
         QuarkusSecurityScanner scanner = QuarkusSecurityScanner.usingSnapshot(
-                new QuarkusSecuritySnapshotProviderImpl(config)::snapshot,
-                Clock.systemUTC(),
-                () -> Path.of(System.getProperty("user.dir", ".")));
+                snapshotProvider::snapshot, Clock.systemUTC(), () -> Path.of(System.getProperty("user.dir", ".")));
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
         scanner.setWebSocketOriginsSupplier(() -> new QuarkusPanelAccessConfig(config).isPanelEnabled("websockets")
                 ? webSockets.originObservation()
                 : io.github.jdubois.bootui.engine.security.WebSocketOriginObservation.unavailable());
+        scanner.setAgenticSecuritySupplier(
+                new io.github.jdubois.bootui.quarkus4.security.QuarkusAgenticSecurityCollector(
+                        config, snapshotProvider::snapshot)::collect);
+        if (pentestingScanner != null) {
+            scanner.setPentestingHygieneSupplier(() -> new QuarkusPanelAccessConfig(config).isPanelEnabled("pentesting")
+                    ? pentestingScanner.scanForSecurityAdvisor()
+                    : null);
+        }
         return scanner;
     }
 
@@ -1416,7 +1608,8 @@ public class BootUiEngineProducer {
         String vexFile = config.getOptionalValue("bootui.vulnerabilities.vex-file", String.class)
                 .filter(value -> !value.isBlank())
                 .orElse(CycloneDxVexFile.DEFAULT_FILE);
-        return new DismissedRulesStore(Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile));
+        return new DismissedRulesStore(
+                Paths.get(dir, "boot-ui.yml"), Paths.get(vexFile), () -> advisorRequireDismissalNote(config));
     }
 
     /**
@@ -1517,6 +1710,27 @@ public class BootUiEngineProducer {
             throw new IllegalArgumentException("bootui.advisors.max-retained-violations must be positive.");
         }
         return limit;
+    }
+
+    static boolean advisorRequireDismissalNote(Config config) {
+        String property = DismissedRulesStore.REQUIRE_NOTE_PROPERTY;
+        String raw = config.getOptionalValue(property, String.class).orElse(null);
+        if (raw == null) {
+            try {
+                var value = config.getConfigValue(property);
+                if (value != null && value.getRawValue() != null) {
+                    throw new IllegalArgumentException(property + " must be true or false.");
+                }
+            } catch (UnsupportedOperationException ignored) {
+                // Test double without ConfigValue support.
+            }
+            return false;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true", "yes", "on", "1" -> true;
+            case "false", "no", "off", "0" -> false;
+            default -> throw new IllegalArgumentException(property + " must be true or false.");
+        };
     }
 
     /**

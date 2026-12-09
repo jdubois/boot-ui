@@ -479,8 +479,9 @@ adds cost to every `System.getProperty` call ([Overhead](#overhead)).
 The opt-in `security-sinks` sensor, enabled with `bootui.agent.sensors=...,security-sinks` or
 [its run-time switch](#switching-sensors-at-run-time), runs its [JDK checks](#jdk-checks). With
 `bootui.agent.security-sinks.request-values=true` as well, it also checks whether the value of one of the current
-request's query or path parameters appears **unchanged** in SQL text, a command, a file path, or an outbound URL. The
-property does nothing without the sensor.
+request's non-sensitive query parameters, path parameters, custom headers, or already-bound structured body fields
+appears **unchanged** in SQL text, a command, a file path, an outbound URL, a parsed expression, a dynamic server-side
+template, or a JNDI lookup. The property does nothing without the sensor.
 
 ::: details Rows, sinks, and what is held
 
@@ -492,22 +493,53 @@ value **redacted** to `{name}`. It never holds the value.
 | --- | --- |
 | SQL text | Where SQL Trace's JDBC capture records the statement; every literal stays masked |
 | Command | The `processes` sensor's hook; the row shows the file name and the argument's index, never an argument |
-| File path | The `files` sensor's hooks, so only with `files` claimed |
-| Outbound URL | Where the REST client panel records the call; scheme, host, port, redacted path, and query keys only |
+| File path | The `files` sensor's hooks (matching `/` and `\` equivalently across platforms), so only with `files` claimed |
+| Outbound URL | Recorded REST client calls and `java.net.URL.openConnection` outside BootUI's own loopback probes |
+| Expression | `SpelExpressionParser` expression text |
+| Template | Dynamic template text parsed by Thymeleaf, FreeMarker, or Quarkus Qute |
+| JNDI lookup | `InitialContext.lookup(String)` |
 
-Form values, headers, and bodies are never held. The values live in memory only while a request runs, are removed when its
-response completes, and are wiped on a new claim, a restart, a release, or when the sensor is switched off. They are never
-persisted, logged, or displayed.
+Sensitive headers, cookies, and credential-named fields (`Authorization`, `Cookie`, `password`, `secret`, `token`,
+`key`, and BootUI internal headers) are filtered out before holding, and BootUI never reads raw request streams ahead of
+the framework. Held values live in memory only while a request runs, are removed when its response completes, and are
+wiped on a new claim, a restart, a release, or when the sensor is switched off. They are never persisted, logged, or
+displayed.
 
-- The holder keeps at most 128 requests and 32 values of 4 to 256 characters each. A missed end is swept after 60 seconds.
+- The holder keeps at most 128 requests and 32 values of 4 to 256 characters each (**Unreleased:** from 1 character on
+  an [assessment request](#driving-it-from-a-dast-tool-or-active-probes)). A missed end is swept after 60 seconds.
+- **Unreleased:** Form values are held on Spring MVC only, for an `application/x-www-form-urlencoded` request whose
+  handler method binds them as parameters rather than reading the raw stream.
 - Matching is bounded per request. After the budget, later sinks are not checked and a `files` or `processes` row says
   `(not kept: not checked for request input)`.
-- A value that is a number, `true`/`false`, or outside an SQL literal may be a word the text always holds. Such a match is
-  shown only once a second request produced a different raw text with the same redacted text.
+- A value that is a number, `true`/`false`, outside an SQL literal, or (**Unreleased**) from an assessment request may
+  be a word the text always holds. Such a match is shown only once a second request produced a different raw text with
+  the same redacted text.
 - A JDK `HttpClient` call is checked only when it goes through a REST client BootUI records.
 - **Clear recording** clears the rows.
 
 :::
+
+### Driving it from a DAST tool or active probes
+
+**Unreleased:** An external scanner (such as OWASP ZAP) or BootUI's own loopback `PentestSupervisor` tags requests with
+the `X-BootUI-Assessment-Id` header (any non-blank value; only presence is read and the header value is never held):
+
+```yaml
+- type: replacer
+  rules:
+    - description: BootUI assessment header
+      matchType: req_header
+      matchString: X-BootUI-Assessment-Id
+      replacementString: zap-scan
+```
+
+- Tagged requests hold probe values down to 1 character (for example `bar` or `'`), while untagged traffic keeps the
+  4-character floor.
+- Tagged matches always require a second varied probe value producing a distinct raw sink hash under the same redacted
+  sink hash before appearing, eliminating constant-literal false positives. Short probes matching more than 8 spans in
+  one sink are dropped as ambiguous so they never obscure another parameter's redaction.
+- Past the store's row cap, unconfirmed matches replace the least recently seen unconfirmed row rather than dropping new
+  candidates or evicting confirmed findings.
 
 ### JDK checks
 
@@ -521,6 +553,7 @@ APIs and records three kinds of facts as Security sinks rows, each worded as wha
 | Deserialization without a filter | The outermost `ObjectInputStream.readObject()` of a stream with no `ObjectInputFilter`, with the first class read and the call site |
 | Weak algorithms | `MessageDigest.getInstance` and `Cipher.getInstance` for MD5, MD2, SHA-1, DES, DESede, RC4, and block ciphers in ECB mode, with who asked |
 | Trust managers and hostname verifiers | A trust manager in the application's packages, a library trust-all, or a default the application installed through `SSLContext.init` or `HttpsURLConnection` |
+| XML parsers with external entities | `DocumentBuilderFactory`, `SAXParserFactory`, or `XMLInputFactory` creating a parser without disabling DOCTYPE declarations or external entity resolution |
 
 A caller inside the JDK asking for SHA-1 or MD5 itself is the JDK's own use, counted and never shown. A group whose core
 hook fails is switched off alone.

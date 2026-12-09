@@ -26,7 +26,23 @@ class DismissedFindingsResourceTests {
         });
         assertThat(resource.list().dismissed()).hasSize(1);
         assertThat(resource.list().ignored()).isZero();
+        assertThat(resource.list().withoutNote()).isZero();
+        assertThat(resource.list().noteRequired()).isFalse();
         assertThat(resource.restore(BODY).dismissed()).isEmpty();
+    }
+
+    @Test
+    void refusesBlankNoteWhenNoteIsRequired(@TempDir Path dir) {
+        DismissedFindingsResource resource = new DismissedFindingsResource(
+                new DismissedRulesStore(dir.resolve("boot-ui.yml"), dir.resolve("bootui-vex.cdx.json"), () -> true));
+
+        assertThatThrownBy(() ->
+                        resource.dismiss("{\"ruleId\":\"DB-SCHEMA-001\",\"identity\":\"v1:ds=primary|table=orders\"}"))
+                .isInstanceOfSatisfying(AdvisorViolationException.class, e -> {
+                    assertThat(e.status()).isEqualTo(400);
+                    assertThat(e.getMessage()).isEqualTo(DismissedRulesStore.NOTE_REQUIRED_MESSAGE);
+                });
+        assertThat(resource.list().noteRequired()).isTrue();
     }
 
     @Test

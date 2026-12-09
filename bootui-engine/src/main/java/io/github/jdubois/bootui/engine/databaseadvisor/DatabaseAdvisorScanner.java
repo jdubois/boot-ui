@@ -431,17 +431,22 @@ public final class DatabaseAdvisorScanner {
      */
     public DatabaseAdvisorReport dismissedReport(
             Set<String> dismissedIds, List<DismissedFindingDto> dismissedFindings) {
+        return dismissedReport(dismissedIds, dismissedFindings, false);
+    }
+
+    public DatabaseAdvisorReport dismissedReport(
+            Set<String> dismissedIds, List<DismissedFindingDto> dismissedFindings, boolean noteRequired) {
         boolean rules = dismissedIds != null && !dismissedIds.isEmpty();
         boolean findings = dismissedFindings != null && !dismissedFindings.isEmpty();
-        if (!rules && !findings) {
+        if (!rules && !findings && !noteRequired) {
             return lastReport();
         }
         Set<String> ruleIds = rules ? dismissedIds : Set.of();
         if (!findings) {
-            return applyDismissals(lastReport(), ruleIds, (AdvisorSuppression) null);
+            return applyDismissals(lastReport(), ruleIds, noteRequired ? AdvisorSuppression.policyOnly(true) : null);
         }
         AdvisorScanState.Current<DatabaseAdvisorReport> current =
-                state.current(this::initialReport, ruleIds, dismissedFindings, "DB-");
+                state.current(this::initialReport, ruleIds, dismissedFindings, "DB-", noteRequired);
         return applyDismissals(current.report(), ruleIds, current.suppression());
     }
 

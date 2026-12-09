@@ -11,6 +11,8 @@ evidence-qualified sizing experiments, not speculative database tuning.
 Confirm the relevant datasource, ORM/client, capture state, representative data/request, source, and authorization.
 WebFlux R2DBC-only and Quarkus reactive-client-only SQL are not JDBC capture; on Quarkus, BootUI's JDBC checkout proxy
 wraps only the unnamed default Agroal datasource. Mixed clients give partial evidence.
+SQL capture sees the datasources BootUI wraps; a connection opened another way (for example `DriverManager`) or SQL
+from another process is not captured. Look for both in the source and name them under Coverage.
 Do not install JDBC or enable statistics just to populate diagnostics. Ask before changing capture or statistics.
 
 ## Investigation
@@ -57,7 +59,7 @@ Do not install JDBC or enable statistics just to populate diagnostics. Ask befor
    - `SHORTEN_HOLD_TIME_FIRST`: fix non-SQL hold time (outbound calls inside transactions), unclosed connection leaks, or
      nested `REQUIRES_NEW` checkouts before raising `maximumPoolSize`.
    - `CANDIDATE_EXPERIMENT`: keep measured (`observed`) and simulated (`simulated`) figures distinct; check
-     `replicas * candidateMaximumPoolSize` against database `max_connections` (`DB-POOL-002`). Use
+     `replicas * candidateMaximumPoolSize` against the database connection limit (`DB-POOL-002`). Use
      `configuration.snippet` only when `configuration.mappingVerified` is `true` — never guess a property prefix for an
      unverified custom Spring `@Bean` datasource.
 

@@ -8,7 +8,6 @@ import Security from './Security.vue'
 import RestApi from './RestApi.vue'
 import Hibernate from './Hibernate.vue'
 import DatabaseAdvisor from './DatabaseAdvisor.vue'
-import Pentesting from './Pentesting.vue'
 
 const report = {
   scan: {status: 'COMPLETED', scannedAt: '2024-05-01T10:15:00Z'},
@@ -65,8 +64,7 @@ describe('advisor panel states', () => {
     ['Spring', Spring, 'spring'],
     ['RestApi', RestApi, 'rest-api'],
     ['Hibernate', Hibernate, 'hibernate'],
-    ['DatabaseAdvisor', DatabaseAdvisor, 'database-advisor'],
-    ['Pentesting', Pentesting, 'pentesting']
+    ['DatabaseAdvisor', DatabaseAdvisor, 'database-advisor']
   ]
 
   function actionableReport() {

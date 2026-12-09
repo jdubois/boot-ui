@@ -15,11 +15,14 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -67,6 +70,14 @@ public class DismissedRulesStore {
     /** The longest note, in characters of the text before encoding. */
     public static final int MAX_NOTE_LENGTH = 200;
 
+    /** Opt-in property that refuses dismissing a finding without a non-blank note. */
+    public static final String REQUIRE_NOTE_PROPERTY = "bootui.advisors.require-dismissal-note";
+
+    /** Refusal message when {@value #REQUIRE_NOTE_PROPERTY} is enabled and the note is blank. */
+    public static final String NOTE_REQUIRED_MESSAGE = "A dismissal note is required because " + REQUIRE_NOTE_PROPERTY
+            + "=true: name the control or constraint that makes this finding acceptable and where it is"
+            + " enforced (at most " + MAX_NOTE_LENGTH + " characters).";
+
     private static final String KEY = "dismissedRules";
 
     private static final String FINDINGS_KEY = "dismissedFindings";
@@ -87,15 +98,63 @@ public class DismissedRulesStore {
 
     private final CycloneDxVexFile vex;
 
+    private final BooleanSupplier requireDismissalNote;
+
     /** Stores vulnerability triage in {@value CycloneDxVexFile#DEFAULT_FILE}, next to the configuration file. */
     public DismissedRulesStore(Path file) {
-        this(file, file.resolveSibling(CycloneDxVexFile.DEFAULT_FILE));
+        this(file, file.resolveSibling(CycloneDxVexFile.DEFAULT_FILE), () -> false);
     }
 
     /** Stores vulnerability triage as CycloneDX VEX statements in {@code vexFile}. */
     public DismissedRulesStore(Path file, Path vexFile) {
+        this(file, vexFile, () -> false);
+    }
+
+    /**
+     * Stores vulnerability triage in {@code vexFile} and consults {@code requireDismissalNote} when dismissing a
+     * finding or updating its note.
+     */
+    public DismissedRulesStore(Path file, Path vexFile, BooleanSupplier requireDismissalNote) {
         this.file = file;
         this.vex = new CycloneDxVexFile(vexFile);
+        this.requireDismissalNote = Objects.requireNonNull(requireDismissalNote, "requireDismissalNote");
+    }
+
+    /** Whether {@value #REQUIRE_NOTE_PROPERTY} currently requires a non-blank note on finding dismissals. */
+    public boolean isNoteRequired() {
+        return requireDismissalNote.getAsBoolean();
+    }
+
+    /** Counts dismissed findings that carry no note. */
+    public static int countWithoutNote(Collection<DismissedFindingDto> findings) {
+        if (findings == null || findings.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (DismissedFindingDto finding : findings) {
+            if (finding != null && isBlankNote(finding.note())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Matches ECMAScript {@code String.prototype.trim()} whitespace (both {@link Character#isWhitespace(int)} and
+     * Unicode space separators such as {@code U+00A0}), so server validation and browser trimming agree.
+     */
+    public static boolean isBlankNote(String note) {
+        if (note == null || note.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < note.length(); ) {
+            int cp = note.codePointAt(i);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) {
+                return false;
+            }
+            i += Character.charCount(cp);
+        }
+        return true;
     }
 
     /**
@@ -134,26 +193,35 @@ public class DismissedRulesStore {
     /** What is dismissed one finding at a time, in the order it was dismissed. */
     public synchronized Findings loadFindings() {
         Contents contents = read();
-        return new Findings(List.copyOf(contents.findings.values()), contents.ignored.size());
+        List<DismissedFindingDto> findings = List.copyOf(contents.findings.values());
+        return new Findings(findings, contents.ignored.size(), countWithoutNote(findings), isNoteRequired());
     }
 
     /** The dismissed rules and findings from one read of the file, so a report is projected from one state. */
     public synchronized Snapshot snapshot() {
         Contents contents = read();
         return new Snapshot(
-                Set.copyOf(contents.rules), List.copyOf(contents.findings.values()), contents.ignored.size());
+                Set.copyOf(contents.rules),
+                List.copyOf(contents.findings.values()),
+                contents.ignored.size(),
+                isNoteRequired());
     }
 
     /**
      * Dismisses one finding, or replaces the note of one already dismissed.
      *
-     * @param note optional free text of at most {@value #MAX_NOTE_LENGTH} characters; a blank note means none
+     * @param note optional free text of at most {@value #MAX_NOTE_LENGTH} characters; a blank note means none (refused
+     *     when {@link #isNoteRequired()} is {@code true})
      * @throws AdvisorViolationException with status 400 for an invalid rule id, identity or note, and 409 when
      *     {@value #MAX_FINDINGS} findings are already dismissed
      */
     public synchronized Findings dismissFinding(String ruleId, String identity, String note) {
         validate(ruleId, identity);
-        String normalizedNote = note == null || note.isBlank() ? null : note;
+        boolean noteRequired = isNoteRequired();
+        String normalizedNote = isBlankNote(note) ? null : note;
+        if (normalizedNote == null && noteRequired) {
+            throw new AdvisorViolationException(400, NOTE_REQUIRED_MESSAGE);
+        }
         if (normalizedNote != null) {
             encodeNote(normalizedNote);
         }
@@ -169,7 +237,8 @@ public class DismissedRulesStore {
             contents.findings.put(key, updated);
             save(contents);
         }
-        return new Findings(List.copyOf(contents.findings.values()), contents.ignored.size());
+        List<DismissedFindingDto> findings = List.copyOf(contents.findings.values());
+        return new Findings(findings, contents.ignored.size(), countWithoutNote(findings), noteRequired);
     }
 
     /** Restores one dismissed finding. Does nothing if it was not dismissed. */
@@ -179,14 +248,25 @@ public class DismissedRulesStore {
         if (contents.findings.remove(key(ruleId, identity)) != null) {
             save(contents);
         }
-        return new Findings(List.copyOf(contents.findings.values()), contents.ignored.size());
+        List<DismissedFindingDto> findings = List.copyOf(contents.findings.values());
+        return new Findings(findings, contents.ignored.size(), countWithoutNote(findings), isNoteRequired());
     }
 
-    /** The dismissed findings and how many stored entries were ignored as unreadable. */
-    public record Findings(List<DismissedFindingDto> findings, int ignored) {}
+    /** The dismissed findings, unreadable line count, unnoted count, and whether notes are required. */
+    public record Findings(List<DismissedFindingDto> findings, int ignored, int withoutNote, boolean noteRequired) {
+
+        public Findings(List<DismissedFindingDto> findings, int ignored) {
+            this(findings, ignored, countWithoutNote(findings), false);
+        }
+    }
 
     /** The dismissed rules and findings read together. */
-    public record Snapshot(Set<String> rules, List<DismissedFindingDto> findings, int ignored) {}
+    public record Snapshot(Set<String> rules, List<DismissedFindingDto> findings, int ignored, boolean noteRequired) {
+
+        public Snapshot(Set<String> rules, List<DismissedFindingDto> findings, int ignored) {
+            this(rules, findings, ignored, false);
+        }
+    }
 
     /** Legacy rule dismissals together with the vulnerability decisions of the CycloneDX VEX file. */
     public record VulnerabilitySnapshot(Set<String> rules, Map<String, VulnerabilityTriage> triage) {}

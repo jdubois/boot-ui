@@ -203,7 +203,18 @@ public final class RuntimeInsightsAgentView {
                 // A diff query asks for the comparison, so it comes before the lead observation's follow-ups.
                 asked.equalsIgnoreCase("diff") ? asks.then(next) : next.then(asks),
                 insufficient,
-                partial);
+                partial,
+                report.checks().stream()
+                        .filter(check ->
+                                "EVALUATED".equals(check.status()) && JudgedWithoutFinding.gaps(check.reason()) == null)
+                        .map(RuntimeInsightCheckDto::kind)
+                        .toList(),
+                report.window() != null
+                        && report.window().evictedEvents() == 0
+                        && report.window().droppedEvents() == 0
+                        && report.window().recordingClears() == 0
+                        && !report.window().captureInterrupted(),
+                ALL.equalsIgnoreCase(asked) ? report.exercisedOwnerCounts() : Map.of());
     }
 
     /** {@link #detail(RuntimeObservationDetailDto, Predicate)} naming any tool as a next step. */
@@ -400,6 +411,13 @@ public final class RuntimeInsightsAgentView {
                     "the evidence rows behind this " + kind + " observation, call sites included");
         }
         next.add("get_request_profile", "id", exemplar, "one request or execution that shows it, step by step");
+        if (SECURITY_KINDS.contains(kind)) {
+            next.add(
+                    "get_pentest_surface",
+                    "query",
+                    routePath(subject),
+                    "the attack-surface authorization posture for " + subject);
+        }
     }
 
     private static List<RuntimeNextStepDto> comparisonNext(

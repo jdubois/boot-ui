@@ -55,6 +55,22 @@ public class BootUiSpringSecurityAutoConfiguration {
     }
 
     @Bean
+    org.springframework.boot.web.servlet.FilterRegistrationBean<
+                    io.github.jdubois.bootui.autoconfigure.security.PentestPersonaMintFilter>
+            bootUiPentestPersonaMintFilterRegistration(
+                    org.springframework.beans.factory.ObjectProvider<
+                                    io.github.jdubois.bootui.engine.pentesting.PentestSupervisor>
+                            supervisor) {
+        var reg = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
+                new io.github.jdubois.bootui.autoconfigure.security.PentestPersonaMintFilter(
+                        supervisor.getIfAvailable()));
+        reg.addUrlPatterns("/*");
+        reg.setOrder(Ordered.HIGHEST_PRECEDENCE + 50);
+        reg.setName("bootUiPentestPersonaMintFilter");
+        return reg;
+    }
+
+    @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @ConditionalOnMissingBean(name = "bootUiSecurityFilterChain")
     @Conditional(BootUiSecurityCompatibility.Servlet.class)
