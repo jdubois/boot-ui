@@ -382,7 +382,8 @@ public final class BootUiApiContractCatalog {
                             "status", JsonType.NULLABLE_OBJECT,
                             "routes", JsonType.ARRAY,
                             "excludedMethods", JsonType.ARRAY,
-                            "limitations", JsonType.ARRAY)),
+                            "limitations", JsonType.ARRAY,
+                            "baseline", JsonType.NULLABLE_OBJECT)),
             read(
                     "side-effects",
                     "/side-effects",
@@ -633,7 +634,9 @@ public final class BootUiApiContractCatalog {
                             "methods", JsonType.ARRAY,
                             "exemplarRequestIds", JsonType.ARRAY,
                             "page", JsonType.OBJECT,
-                            "limitations", JsonType.ARRAY)),
+                            "limitations", JsonType.ARRAY,
+                            "baseline", JsonType.NULLABLE_OBJECT,
+                            "routeDiff", JsonType.NULLABLE_OBJECT)),
             read(
                     "code-paths",
                     "/code-paths/requests/0000000000000000",
@@ -738,7 +741,9 @@ public final class BootUiApiContractCatalog {
                     "pinnedDurationMicros", JsonType.INTEGER,
                     "routes", JsonType.ARRAY,
                     "routesOmitted", JsonType.INTEGER,
-                    "limitations", JsonType.ARRAY));
+                    "limitations", JsonType.ARRAY,
+                    "baselinePinned", JsonType.BOOLEAN,
+                    "comparison", JsonType.NULLABLE_OBJECT));
 
     /**
      * What a change to one symbol reaches, a read of the {@code runtime-insights} panel ({@code docs/PLAN-v2.md} §5.7),
@@ -947,6 +952,18 @@ public final class BootUiApiContractCatalog {
                 "runtime-insights",
                 "POST",
                 "/runtime-insights/resource-profile/stop");
+        all(
+                actions,
+                "runtime-insights.resource-profile.baseline.pin",
+                "runtime-insights",
+                "POST",
+                "/runtime-insights/resource-profile/baseline");
+        all(
+                actions,
+                "runtime-insights.resource-profile.baseline.clear",
+                "runtime-insights",
+                "DELETE",
+                "/runtime-insights/resource-profile/baseline");
         spring(actions, "graalvm.scan.cancel", "graalvm", "POST", "/graalvm/scan/cancel");
         spring(actions, "graalvm.scan", "graalvm", "POST", "/graalvm/scan");
         spring(actions, "graalvm.install", "graalvm", "POST", "/graalvm/install");
@@ -966,6 +983,8 @@ public final class BootUiApiContractCatalog {
         all(actions, "traces.clear", "traces", "DELETE", "/traces");
         all(actions, "exceptions.clear", "exceptions", "DELETE", "/exceptions");
         all(actions, "exceptions.status", "exceptions", "POST", "/exceptions/conformance-unknown-fingerprint/status");
+        all(actions, "code-paths.baseline.pin", "code-paths", "POST", "/code-paths/baseline");
+        all(actions, "code-paths.baseline.clear", "code-paths", "DELETE", "/code-paths/baseline");
         all(actions, "code-paths.probe.start", "code-paths", "POST", "/code-paths/probes");
         all(actions, "code-paths.probe.stop", "code-paths", "POST", "/code-paths/probes/0/stop");
         all(actions, "code-paths.probe.delete", "code-paths", "DELETE", "/code-paths/probes/0");

@@ -44,8 +44,26 @@ public class CodePathsResource {
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
+    public CodePathsReport report(@QueryParam("compare") Boolean compare) {
+        return service.report(Boolean.TRUE.equals(compare));
+    }
+
     public CodePathsReport report() {
         return service.report();
+    }
+
+    @POST
+    @Path("/baseline")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response pinBaseline() {
+        return answerAny(service::pinBaseline);
+    }
+
+    @DELETE
+    @Path("/baseline")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response clearBaseline() {
+        return answerAny(service::clearBaseline);
     }
 
     @GET
@@ -55,7 +73,12 @@ public class CodePathsResource {
             @QueryParam("route") String route,
             @QueryParam("depth") Integer depth,
             @QueryParam("offset") Integer offset,
-            @QueryParam("limit") Integer limit) {
+            @QueryParam("limit") Integer limit,
+            @QueryParam("compare") Boolean compare) {
+        return service.routeTree(route, depth, offset, limit, Boolean.TRUE.equals(compare));
+    }
+
+    public CodePathsRouteTreeReport route(String route, Integer depth, Integer offset, Integer limit) {
         return service.routeTree(route, depth, offset, limit);
     }
 
@@ -139,6 +162,10 @@ public class CodePathsResource {
 
     /** The probe, or the same error statuses and bodies as the Spring adapters: 400, 409, or 404. */
     private static Response answer(Supplier<CodePathsProbeDto> call) {
+        return answerAny(call);
+    }
+
+    private static Response answerAny(Supplier<?> call) {
         try {
             return Response.ok(call.get()).type(MediaType.APPLICATION_JSON).build();
         } catch (IllegalArgumentException ex) {

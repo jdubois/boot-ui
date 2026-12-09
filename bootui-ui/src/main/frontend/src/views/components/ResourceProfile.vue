@@ -7,8 +7,13 @@ import {formatLoadError} from '../../utils/loadError.js'
 import {
   durationLabel,
   elapsedPercent,
+  formatSignedBytes,
+  formatSignedCount,
+  formatSignedMicros,
+  formatSignedPoints,
   frameLabel,
   isResourceProfile,
+  jfrDiffBadge,
   pinningSummary,
   profileRows,
   remainingSeconds,
@@ -27,6 +32,7 @@ const POLL_MILLIS = 2000
 const profile = ref(null)
 const error = ref(null)
 const busy = ref(false)
+const showComparison = ref(true)
 const now = ref(Date.now())
 let poll = null
 let tick = null
@@ -61,6 +67,31 @@ const finished = computed(() =>
   profile.value?.finishedAt ? new Date(profile.value.finishedAt).toLocaleTimeString() : null
 )
 const pinning = computed(() => pinningSummary(profile.value))
+const baselinePinned = computed(() => profile.value?.baselinePinned === true)
+const hasBaseline = computed(() => baselinePinned.value || profile.value?.baselineFinishedAt != null)
+const baselineEnded = computed(() =>
+  profile.value?.baselineFinishedAt ? new Date(profile.value.baselineFinishedAt).toLocaleTimeString() : null
+)
+const comparison = computed(() => profile.value?.comparison ?? null)
+const comparisonEnded = computed(() =>
+  comparison.value?.baselineFinishedAt ? new Date(comparison.value.baselineFinishedAt).toLocaleTimeString() : null
+)
+
+function validComparison(cmp) {
+  if (cmp === undefined || cmp === null) return true
+  return (
+    typeof cmp === 'object' &&
+    ['PINNED', 'PREVIOUS_RECORDING'].includes(cmp.baselineSource) &&
+    Array.isArray(cmp.routes) &&
+    cmp.routes.every(
+      (route) =>
+        typeof route?.route === 'string' &&
+        typeof route.status === 'string' &&
+        Array.isArray(route.frameChanges) &&
+        route.frameChanges.every((frame) => typeof frame?.frame === 'string' && typeof frame.status === 'string')
+    )
+  )
+}
 
 function show(result) {
   if (
@@ -68,6 +99,11 @@ function show(result) {
     !['IDLE', 'RUNNING', 'COMPLETED', 'FAILED', 'UNAVAILABLE'].includes(result.state) ||
     !['reason', 'sampler'].every((field) => result[field] === null || typeof result[field] === 'string') ||
     !['startedAt', 'endsAt', 'finishedAt'].every((field) => result[field] === null || Number.isFinite(result[field])) ||
+    (result.baselinePinned !== undefined && typeof result.baselinePinned !== 'boolean') ||
+    !['baselineStartedAt', 'baselineFinishedAt'].every(
+      (field) => result[field] === undefined || result[field] === null || Number.isFinite(result[field])
+    ) ||
+    !validComparison(result.comparison) ||
     typeof result.virtualThreadPinningSupported !== 'boolean' ||
     !Array.isArray(result.limitations) ||
     !result.limitations.every((limitation) => typeof limitation === 'string') ||
@@ -139,7 +175,7 @@ async function load({preserveError = false} = {}) {
   }
 }
 
-async function act(path, message) {
+async function act(path, message, method = 'POST') {
   if (disposed || busy.value || props.readOnly) return
   const action = ++actionEpoch
   ++readEpoch
@@ -147,7 +183,7 @@ async function act(path, message) {
   busy.value = true
   error.value = null
   try {
-    const result = await getJson(path, {method: 'POST'})
+    const result = await getJson(path, {method})
     if (disposed || action !== actionEpoch) return
     show(result)
   } catch (e) {
@@ -167,6 +203,13 @@ async function act(path, message) {
 
 const start = () => act(PATH, 'Unable to start the resource profile')
 const stop = () => act(`${PATH}/stop`, 'Unable to stop the resource profile')
+const pinBaseline = () => act(`${PATH}/baseline`, 'Unable to pin the baseline recording', 'POST')
+const clearBaseline = () => act(`${PATH}/baseline`, 'Unable to clear the baseline recording', 'DELETE')
+
+function formatShare(value) {
+  const n = Number(value) || 0
+  return Number.isInteger(n) ? `${n} %` : `${n.toFixed(1)} %`
+}
 
 onMounted(load)
 onBeforeUnmount(() => {
@@ -196,26 +239,57 @@ onBeforeUnmount(() => {
             <li :class="{'insight-profile-step-active': state === 'COMPLETED'}">See which routes took the most CPU</li>
           </ol>
         </div>
-        <button
-          v-if="running"
-          type="button"
-          class="btn btn-sm btn-outline-secondary insight-profile-stop"
-          :disabled="busy || props.readOnly"
-          :title="props.readOnly ? props.readOnlyReason : null"
-          @click="stop"
-        >
-          Stop now
-        </button>
-        <button
-          v-else
-          type="button"
-          class="btn btn-sm btn-primary insight-profile-start"
-          :disabled="busy || props.readOnly || state === 'UNAVAILABLE' || !profile"
-          :title="props.readOnly ? props.readOnlyReason : null"
-          @click="start"
-        >
-          {{ state === 'COMPLETED' ? 'Profile again' : 'Profile resources' }}
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button
+            v-if="state === 'COMPLETED'"
+            type="button"
+            class="btn btn-sm btn-outline-secondary insight-profile-pin-baseline"
+            :disabled="busy || props.readOnly"
+            :title="
+              props.readOnly
+                ? props.readOnlyReason
+                : 'Pin this completed JFR recording as the baseline for subsequent recordings'
+            "
+            @click="pinBaseline"
+          >
+            <i
+              class="bi me-1"
+              :class="baselinePinned && !comparison ? 'bi-pin-angle-fill' : 'bi-pin-angle'"
+              aria-hidden="true"
+            ></i
+            >{{ baselinePinned && !comparison ? 'Pinned as baseline' : 'Pin as baseline' }}
+          </button>
+          <button
+            v-if="!running && hasBaseline"
+            type="button"
+            class="btn btn-sm btn-outline-secondary insight-profile-clear-baseline"
+            :disabled="busy || props.readOnly"
+            :title="props.readOnly ? props.readOnlyReason : 'Clear the retained baseline recording'"
+            @click="clearBaseline"
+          >
+            <i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear baseline
+          </button>
+          <button
+            v-if="running"
+            type="button"
+            class="btn btn-sm btn-outline-secondary insight-profile-stop"
+            :disabled="busy || props.readOnly"
+            :title="props.readOnly ? props.readOnlyReason : null"
+            @click="stop"
+          >
+            Stop now
+          </button>
+          <button
+            v-else
+            type="button"
+            class="btn btn-sm btn-primary insight-profile-start"
+            :disabled="busy || props.readOnly || state === 'UNAVAILABLE' || !profile"
+            :title="props.readOnly ? props.readOnlyReason : null"
+            @click="start"
+          >
+            {{ state === 'COMPLETED' ? 'Profile again' : 'Profile resources' }}
+          </button>
+        </div>
       </div>
 
       <div aria-live="polite">
@@ -332,6 +406,192 @@ onBeforeUnmount(() => {
           <p v-if="profile.routesOmitted" class="small text-muted mt-2 mb-0">
             {{ formatNumber(profile.routesOmitted) }} more routes not listed.
           </p>
+
+          <p
+            v-if="baselinePinned && !comparison"
+            class="small mt-3 mb-0 insight-profile-baseline-note"
+            data-testid="jfr-baseline-pinned-note"
+          >
+            <i class="bi bi-pin-angle-fill me-1" aria-hidden="true"></i>
+            <strong>Pinned as baseline recording</strong
+            ><template v-if="baselineEnded"> (ended {{ baselineEnded }})</template>. Click "Profile again" and exercise
+            the application to compare against this recording.
+          </p>
+
+          <section
+            v-if="comparison"
+            class="insight-profile-diff mt-4 pt-3"
+            aria-labelledby="insight-profile-diff-title"
+            data-testid="jfr-comparison"
+          >
+            <div class="insight-profile-diff-head">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <h3 id="insight-profile-diff-title" class="h6 mb-0">Compared with baseline recording</h3>
+                <span class="insight-profile-baseline-chip">
+                  <i
+                    class="bi"
+                    :class="comparison.baselineSource === 'PINNED' ? 'bi-pin-angle-fill' : 'bi-clock-history'"
+                    aria-hidden="true"
+                  ></i>
+                  {{ comparison.baselineSource === 'PINNED' ? 'Pinned baseline' : 'Previous recording' }}
+                  <template v-if="comparisonEnded"> · ended {{ comparisonEnded }}</template>
+                </span>
+              </div>
+              <div class="form-check form-switch mb-0 insight-profile-diff-switch">
+                <input
+                  id="insight-profile-diff-toggle"
+                  v-model="showComparison"
+                  class="form-check-input"
+                  role="switch"
+                  type="checkbox"
+                />
+                <label class="form-check-label small" for="insight-profile-diff-toggle">Show comparison</label>
+              </div>
+            </div>
+
+            <template v-if="showComparison">
+              <p class="small text-muted mt-2 mb-2 insight-profile-diff-summary">
+                CPU samples:
+                <strong class="text-body"
+                  >{{ formatNumber(comparison.baselineCpuSamples) }} → {{ formatNumber(profile.cpuSamples) }}</strong
+                >
+                ({{ formatSignedCount(comparison.deltaCpuSamples) }}) · Joined requests:
+                <strong class="text-body"
+                  >{{ formatNumber(comparison.baselineRequests) }} → {{ formatNumber(profile.requests) }}</strong
+                >
+                ({{ formatSignedCount(comparison.deltaRequests) }})<template
+                  v-if="profile.virtualThreadPinningSupported"
+                >
+                  · Virtual-thread pins:
+                  <strong class="text-body"
+                    >{{ formatNumber(comparison.baselinePinnedEvents) }} →
+                    {{ formatNumber(profile.pinnedEvents) }}</strong
+                  >
+                  ({{ formatSignedCount(comparison.deltaPinnedEvents) }},
+                  {{ formatSignedMicros(comparison.deltaPinnedDurationMicros) }})</template
+                >.
+              </p>
+
+              <p v-if="!comparison.routes.length && !routesHidden" class="small text-muted mb-0">
+                Neither recording attributed samples to a listed route.
+              </p>
+              <div v-else-if="comparison.routes.length" class="table-responsive">
+                <table class="table table-sm align-middle mb-0 insight-profile-diff-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Route</th>
+                      <th scope="col" class="text-end">CPU share</th>
+                      <th scope="col" class="text-end">Allocated</th>
+                      <th v-if="profile.virtualThreadPinningSupported" scope="col" class="text-end">
+                        Virtual-thread pinning
+                      </th>
+                      <th scope="col">Hot application frame changes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="diffRow in comparison.routes" :key="diffRow.route">
+                      <td>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                          <code class="insight-profile-route">{{ diffRow.route }}</code>
+                          <span
+                            v-if="jfrDiffBadge(diffRow.status)"
+                            class="insight-jfr-badge"
+                            :class="`insight-jfr-badge--${jfrDiffBadge(diffRow.status).tone}`"
+                          >
+                            <i class="bi" :class="jfrDiffBadge(diffRow.status).icon" aria-hidden="true"></i>
+                            <span>{{ jfrDiffBadge(diffRow.status).label }}</span>
+                          </span>
+                        </div>
+                      </td>
+                      <td class="text-end insight-profile-number">
+                        <div class="insight-diff-pair">
+                          <span
+                            >{{ formatShare(diffRow.baselineCpuShare) }} →
+                            {{ formatShare(diffRow.currentCpuShare) }}</span
+                          >
+                          <span
+                            class="insight-diff-sub"
+                            :class="{
+                              'insight-diff-sub--grew': diffRow.deltaCpuShare > 0 && diffRow.status === 'GREW',
+                              'insight-diff-sub--shrank': diffRow.deltaCpuShare < 0 && diffRow.status === 'SHRANK'
+                            }"
+                          >
+                            {{ formatSignedPoints(diffRow.deltaCpuShare) }} ·
+                            {{ formatSignedCount(diffRow.deltaCpuSamples) }} samples
+                          </span>
+                        </div>
+                      </td>
+                      <td class="text-end insight-profile-number">
+                        <div class="insight-diff-pair">
+                          <span
+                            >{{ formatBytes(diffRow.baselineAllocatedBytes) }} →
+                            {{ formatBytes(diffRow.currentAllocatedBytes) }}</span
+                          >
+                          <span
+                            class="insight-diff-sub"
+                            :class="{
+                              'insight-diff-sub--grew': diffRow.deltaAllocatedBytes > 0 && diffRow.status === 'GREW',
+                              'insight-diff-sub--shrank': diffRow.deltaAllocatedBytes < 0 && diffRow.status === 'SHRANK'
+                            }"
+                          >
+                            {{ formatSignedBytes(diffRow.deltaAllocatedBytes) }}
+                          </span>
+                        </div>
+                      </td>
+                      <td v-if="profile.virtualThreadPinningSupported" class="text-end insight-profile-number">
+                        <template v-if="diffRow.baselinePinnedEvents > 0 || diffRow.currentPinnedEvents > 0">
+                          <div class="insight-diff-pair">
+                            <span
+                              >{{ formatNumber(diffRow.baselinePinnedEvents) }} →
+                              {{ formatNumber(diffRow.currentPinnedEvents) }} pins</span
+                            >
+                            <span
+                              class="insight-diff-sub"
+                              :class="{
+                                'insight-diff-sub--grew':
+                                  diffRow.deltaPinnedEvents > 0 || diffRow.deltaPinnedDurationMicros > 0,
+                                'insight-diff-sub--shrank':
+                                  diffRow.deltaPinnedEvents < 0 && diffRow.deltaPinnedDurationMicros <= 0
+                              }"
+                            >
+                              {{ formatSignedCount(diffRow.deltaPinnedEvents) }} ·
+                              {{ formatSignedMicros(diffRow.deltaPinnedDurationMicros) }}
+                            </span>
+                          </div>
+                        </template>
+                        <span v-else class="text-muted small">None</span>
+                      </td>
+                      <td class="insight-profile-frame">
+                        <ul v-if="diffRow.frameChanges.length" class="list-unstyled mb-0 insight-frame-changes">
+                          <li v-for="fc in diffRow.frameChanges" :key="fc.frame" class="insight-frame-change">
+                            <span
+                              v-if="jfrDiffBadge(fc.status)"
+                              class="insight-jfr-badge"
+                              :class="`insight-jfr-badge--${jfrDiffBadge(fc.status).tone}`"
+                            >
+                              <i class="bi" :class="jfrDiffBadge(fc.status).icon" aria-hidden="true"></i>
+                              <span>{{ jfrDiffBadge(fc.status).shortLabel }}</span>
+                            </span>
+                            <code :title="fc.frame">{{ frameLabel(fc.frame) }}</code>
+                            <span class="text-muted insight-profile-number">
+                              {{ formatNumber(fc.baselineSamples) }} → {{ formatNumber(fc.currentSamples) }} ({{
+                                formatSignedCount(fc.deltaSamples)
+                              }})
+                            </span>
+                          </li>
+                        </ul>
+                        <span v-else class="text-muted small">No hot frame change</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-if="comparison.routesOmitted" class="small text-muted mt-2 mb-0">
+                {{ formatNumber(comparison.routesOmitted) }} more routes not listed in comparison.
+              </p>
+            </template>
+          </section>
+
           <ul v-if="profile.limitations.length" class="small text-muted mt-2 mb-0 insight-profile-limitations">
             <li v-for="limitation in profile.limitations" :key="limitation">{{ limitation }}</li>
           </ul>
@@ -439,5 +699,118 @@ onBeforeUnmount(() => {
 
 .insight-profile-limitations {
   padding-left: 1.1rem;
+}
+
+.insight-profile-baseline-note {
+  padding: 0.5rem 0.75rem;
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border);
+  border-radius: var(--bootui-radius-md);
+}
+
+.insight-profile-diff {
+  border-top: 1px solid var(--bootui-border);
+}
+
+.insight-profile-diff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.insight-profile-baseline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.55rem;
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border);
+  border-radius: var(--bootui-radius-pill);
+  color: var(--bootui-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.insight-profile-diff-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.insight-profile-diff-switch .form-check-input {
+  margin-top: 0;
+}
+
+.insight-jfr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.05rem 0.42rem;
+  border-radius: var(--bootui-radius-pill);
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border-alt);
+  font-family: var(--bootui-font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.insight-jfr-badge--grew {
+  color: var(--bootui-diff-slower);
+  border-color: color-mix(in srgb, var(--bootui-diff-slower) 35%, transparent);
+}
+
+.insight-jfr-badge--shrank {
+  color: var(--bootui-diff-faster);
+  border-color: color-mix(in srgb, var(--bootui-diff-faster) 35%, transparent);
+}
+
+.insight-jfr-badge--new {
+  color: var(--bootui-diff-new);
+  border-color: color-mix(in srgb, var(--bootui-diff-new) 35%, transparent);
+}
+
+.insight-jfr-badge--gone {
+  color: var(--bootui-diff-removed);
+  border-color: var(--bootui-border-alt);
+}
+
+.insight-diff-pair {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.insight-diff-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--bootui-text-muted);
+  white-space: nowrap;
+}
+
+.insight-diff-sub--grew {
+  color: var(--bootui-diff-slower);
+}
+
+.insight-diff-sub--shrank {
+  color: var(--bootui-diff-faster);
+}
+
+.insight-frame-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.insight-frame-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
 }
 </style>

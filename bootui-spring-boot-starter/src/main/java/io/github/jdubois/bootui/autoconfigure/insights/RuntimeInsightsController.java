@@ -38,11 +38,14 @@ import io.github.jdubois.bootui.spi.BeanProvider;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
 import io.github.jdubois.bootui.spi.MappingProvider;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.web.context.reactive.ReactiveWebApplicationContext;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -107,6 +110,7 @@ public class RuntimeInsightsController {
                 journalAggregates == null ? null : journalAggregates.declaredRoutes(),
                 properties.getResources().toSettings().jfrMaxDuration(),
                 properties::isPanelEnabled);
+        this.profile.setApplicationKey(journalAggregates == null ? null : journalAggregates.application());
         this.insights = new RuntimeInsightsService(
                 journal.getIfAvailable(),
                 journalAggregates == null ? null : journalAggregates.declaredRoutes(),
@@ -350,6 +354,28 @@ public class RuntimeInsightsController {
     @PostMapping("/resource-profile/stop")
     public RuntimeResourceProfileDto stopResourceProfile() {
         return profile.stop();
+    }
+
+    /** Pins the latest completed <b>Profile resources</b> session as baseline for differential comparison. */
+    @PostMapping("/resource-profile/baseline")
+    public ResponseEntity<?> pinResourceProfileBaseline() {
+        try {
+            return ResponseEntity.ok(profile.pinBaseline());
+        } catch (IllegalStateException ex) {
+            String message = ex.getMessage() == null ? HttpStatus.CONFLICT.getReasonPhrase() : ex.getMessage();
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", message));
+        }
+    }
+
+    /** Clears any retained <b>Profile resources</b> baseline recording. */
+    @DeleteMapping("/resource-profile/baseline")
+    public ResponseEntity<?> clearResourceProfileBaseline() {
+        try {
+            return ResponseEntity.ok(profile.clearBaseline());
+        } catch (IllegalStateException ex) {
+            String message = ex.getMessage() == null ? HttpStatus.CONFLICT.getReasonPhrase() : ex.getMessage();
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", message));
+        }
     }
 
     /** The current run compared with the newest kept run, or with the kept run {@code run} ({@code PLAN-v2} §5.8). */

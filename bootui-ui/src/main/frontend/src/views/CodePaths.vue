@@ -2,12 +2,22 @@
 import {computed, nextTick, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {getJson} from '../api.js'
-import {methodLabel, nodeKeys, splitRoute} from '../utils/codePaths.js'
-import {formatMillis, formatNumber} from '../utils/format.js'
+import {
+  diffBadge,
+  formatSignedMillis,
+  formatSignedPercent,
+  methodLabel,
+  nodeKeys,
+  splitRoute
+} from '../utils/codePaths.js'
+import {diagnosticActionError} from '../utils/diagnosticAcknowledgement.js'
+import {formatClockTime, formatMillis, formatNumber} from '../utils/format.js'
 import {describeLoadError, formatLoadError} from '../utils/loadError.js'
 import {panelProps, usePanelState} from '../utils/panelState.js'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
+import {useFlashMessage} from '../utils/useFlashMessage.js'
 import CodePathsTree from './components/CodePathsTree.vue'
+import FlashBanner from './components/FlashBanner.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import PanelTabs from './components/PanelTabs.vue'
@@ -42,9 +52,11 @@ const probesSection = ref(null)
 const routeList = ref(null)
 const pendingArrival = ref(false)
 let firstLoad = true
+let summaryEpoch = 0
 
 const SORTS = [
   {id: 'median', label: 'Slowest warm median', caption: 'slowest warm median first'},
+  {id: 'regression', label: 'Largest regression', caption: 'largest warm-median increase first', compareOnly: true},
   {id: 'p95', label: 'Slowest p95', caption: 'slowest p95 first'},
   {id: 'requests', label: 'Most warm requests', caption: 'most warm requests first'},
   {id: 'first', label: 'Slowest first request', caption: 'slowest first request first'},
@@ -52,6 +64,14 @@ const SORTS = [
 ]
 const search = ref('')
 const sortBy = ref('median')
+const comparePreference = ref(route?.query?.compare !== '0')
+const baselineBusy = ref(false)
+const {
+  message: baselineNotice,
+  flash: flashBaseline,
+  show: showBaselineError,
+  clear: clearBaselineNotice
+} = useFlashMessage(6000)
 
 const TABS = [
   {id: 'routes', label: 'Routes', icon: 'bi-signpost-split'},
@@ -70,6 +90,17 @@ const httpExchangesDisabled = computed(
 )
 const routes = computed(() => summary.value?.routes ?? [])
 const status = computed(() => summary.value?.status ?? null)
+const baseline = computed(() => summary.value?.baseline ?? null)
+const hasBaseline = computed(() => Boolean(baseline.value))
+const comparing = computed(() => hasBaseline.value && comparePreference.value)
+const hasWarmRoute = computed(() => routes.value.some((row) => row.warmRequests > 0))
+const availableSorts = computed(() => SORTS.filter((option) => !option.compareOnly || comparing.value))
+
+watch(comparing, (active) => {
+  if (!active && sortBy.value === 'regression') {
+    sortBy.value = 'median'
+  }
+})
 
 function queryString(name) {
   const value = route?.query?.[name]
@@ -92,9 +123,23 @@ function syncQuery() {
 }
 
 async function fetchSummary() {
+  const epoch = ++summaryEpoch
   error.value = null
   try {
-    summary.value = await getJson('api/code-paths')
+    const wantCompare = (hasBaseline.value || route?.query?.compare === '1') && comparePreference.value
+    let result = await getJson(wantCompare ? 'api/code-paths?compare=true' : 'api/code-paths')
+    if (epoch !== summaryEpoch) return
+    if (
+      result?.available &&
+      result.baseline &&
+      comparePreference.value &&
+      !wantCompare &&
+      (result.routes?.length || result.baseline.routes > 0)
+    ) {
+      result = await getJson('api/code-paths?compare=true')
+      if (epoch !== summaryEpoch) return
+    }
+    summary.value = result
     lastFetched.value = Date.now()
     if (summary.value?.available) {
       if (firstLoad && !selectedRoute.value && requestedProbe.value) {
@@ -118,6 +163,7 @@ async function fetchSummary() {
       }
     }
   } catch (e) {
+    if (epoch !== summaryEpoch) return
     error.value = describeLoadError(e, 'Unable to load Code Paths')
   }
 }
@@ -133,8 +179,9 @@ async function loadTree(name) {
   const request = ++treeRequest
   treeError.value = null
   try {
+    const compareParam = comparing.value ? '&compare=true' : ''
     const result = await getJson(
-      `api/code-paths/route?route=${encodeURIComponent(name)}&depth=${TREE_DEPTH}&limit=${TREE_LIMIT}`
+      `api/code-paths/route?route=${encodeURIComponent(name)}&depth=${TREE_DEPTH}&limit=${TREE_LIMIT}${compareParam}`
     )
     if (request !== treeRequest) return
     tree.value = result
@@ -144,6 +191,63 @@ async function loadTree(name) {
     tree.value = null
     treeError.value = formatLoadError(e, `Unable to load the tree of ${name}`)
   }
+}
+
+async function pinBaseline() {
+  if (readOnly.value || baselineBusy.value) return
+  const epoch = ++summaryEpoch
+  baselineBusy.value = true
+  clearBaselineNotice()
+  try {
+    const wasPinned = baseline.value?.source === 'PINNED'
+    const result = await getJson('api/code-paths/baseline', {method: 'POST'})
+    if (epoch !== summaryEpoch) return
+    comparePreference.value = true
+    summary.value = result
+    lastFetched.value = Date.now()
+    if (selectedRoute.value) {
+      await loadTree(selectedRoute.value)
+    }
+    flashBaseline(
+      wasPinned
+        ? 'Baseline updated. Send new requests to compare fresh traffic against it.'
+        : 'Baseline pinned. Send new requests to compare fresh traffic against it.',
+      'success'
+    )
+  } catch (e) {
+    if (epoch !== summaryEpoch) return
+    showBaselineError(diagnosticActionError(e, 'Could not pin Code Paths baseline'), 'danger')
+  } finally {
+    if (epoch === summaryEpoch) baselineBusy.value = false
+  }
+}
+
+async function clearBaseline() {
+  if (readOnly.value || baselineBusy.value) return
+  const epoch = ++summaryEpoch
+  baselineBusy.value = true
+  clearBaselineNotice()
+  try {
+    const result = await getJson('api/code-paths/baseline', {method: 'DELETE'})
+    if (epoch !== summaryEpoch) return
+    summary.value = result
+    lastFetched.value = Date.now()
+    if (selectedRoute.value && !routes.value.some((row) => row.route === selectedRoute.value)) {
+      closeRoute()
+    } else if (selectedRoute.value) {
+      await loadTree(selectedRoute.value)
+    }
+    flashBaseline('Baseline cleared.', 'info')
+  } catch (e) {
+    if (epoch !== summaryEpoch) return
+    showBaselineError(diagnosticActionError(e, 'Could not clear Code Paths baseline'), 'danger')
+  } finally {
+    if (epoch === summaryEpoch) baselineBusy.value = false
+  }
+}
+
+async function onCompareToggle() {
+  await fetchSummary()
 }
 
 /** Keeps the selected node across a refresh while the tree still has it, and selects a method asked for by link. */
@@ -288,6 +392,8 @@ function rankRoutes(rows, sort) {
   const timed = (read) => (a, b) => (b.warmRequests ? 1 : 0) - (a.warmRequests ? 1 : 0) || read(b) - read(a)
   const list = [...rows]
   switch (sort) {
+    case 'regression':
+      return list.sort((a, b) => (b.diff?.deltaP50Millis ?? -Infinity) - (a.diff?.deltaP50Millis ?? -Infinity))
     case 'p95':
       return list.sort(timed((row) => row.p95Millis))
     case 'requests':
@@ -411,6 +517,35 @@ const beanEdges = computed(() => {
   const edges = beans.value?.edges ?? []
   return notCalledOnly.value ? edges.filter((edge) => edge.declared && !edge.observed && edge.observable) : edges
 })
+
+function routeDiffSummary(row) {
+  const diff = row?.diff
+  if (!comparing.value || !diff) return null
+  if (diff.status === 'REMOVED' || diff.status === 'NOT_EXERCISED') {
+    return `${formatMillis(diff.baselineP50Millis ?? 0)} ms → —`
+  }
+  if (diff.status === 'NEW') {
+    return `— → ${formatMillis(row.p50Millis)} ms`
+  }
+  return `${formatMillis(diff.baselineP50Millis ?? 0)} → ${formatMillis(row.p50Millis)} ms`
+}
+
+function routeDiffDelta(row) {
+  const diff = row?.diff
+  if (
+    !comparing.value ||
+    !diff ||
+    diff.status === 'NEW' ||
+    diff.status === 'REMOVED' ||
+    diff.status === 'NOT_EXERCISED'
+  ) {
+    return null
+  }
+  const ms = formatSignedMillis(diff.deltaP50Millis, formatMillis)
+  const pct = formatSignedPercent(diff.deltaP50Percent)
+  if (!ms) return null
+  return pct ? `${ms} (${pct})` : ms
+}
 </script>
 
 <template>
@@ -453,14 +588,98 @@ const beanEdges = computed(() => {
     <template v-else-if="summary">
       <section class="card mb-4" aria-labelledby="code-paths-headline">
         <div class="card-body p-4">
-          <h3 id="code-paths-headline" class="h4 fw-bold mb-1">
-            {{ formatNumber(routes.length) }} {{ routes.length === 1 ? 'route' : 'routes' }} with a call tree
-          </h3>
-          <p v-if="status" class="text-muted small mb-0 code-paths-status">
-            Run {{ formatNumber(status.generation) }} · {{ formatNumber(status.settledTrees) }} request trees settled ·
-            {{ formatNumber(status.routeNodes) }} of {{ formatNumber(status.routeNodeBudget) }} route-tree nodes
-            <template v-if="status.unroutedTrees"> · {{ formatNumber(status.unroutedTrees) }} without a route</template>
-          </p>
+          <div class="code-paths-summary-head">
+            <div>
+              <h3 id="code-paths-headline" class="h4 fw-bold mb-1">
+                {{ formatNumber(routes.length) }} {{ routes.length === 1 ? 'route' : 'routes' }} with a call tree
+              </h3>
+              <p v-if="status" class="text-muted small mb-0 code-paths-status">
+                Run {{ formatNumber(status.generation) }} · {{ formatNumber(status.settledTrees) }} request trees
+                settled · {{ formatNumber(status.routeNodes) }} of {{ formatNumber(status.routeNodeBudget) }} route-tree
+                nodes
+                <template v-if="status.unroutedTrees">
+                  · {{ formatNumber(status.unroutedTrees) }} without a route</template
+                >
+              </p>
+            </div>
+            <div class="code-paths-baseline-actions">
+              <template v-if="!hasBaseline">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary code-paths-pin-baseline"
+                  :disabled="!hasWarmRoute || readOnly || baselineBusy"
+                  :title="
+                    readOnly
+                      ? readOnlyReason
+                      : !hasWarmRoute
+                        ? 'Send warm requests before pinning a baseline'
+                        : 'Pin the current route call trees as baseline for comparison'
+                  "
+                  @click="pinBaseline"
+                >
+                  <i class="bi bi-pin-angle me-1" aria-hidden="true"></i>Pin baseline
+                </button>
+              </template>
+              <template v-else>
+                <div class="form-check form-switch mb-0 code-paths-compare-switch">
+                  <input
+                    id="code-paths-compare-toggle"
+                    v-model="comparePreference"
+                    class="form-check-input"
+                    role="switch"
+                    type="checkbox"
+                    @change="onCompareToggle"
+                  />
+                  <label class="form-check-label small fw-semibold" for="code-paths-compare-toggle">
+                    Compare with baseline
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary code-paths-pin-baseline"
+                  :disabled="!hasWarmRoute || readOnly || baselineBusy"
+                  :title="readOnly ? readOnlyReason : 'Replace the baseline with the current route call trees'"
+                  @click="pinBaseline"
+                >
+                  <i class="bi bi-pin-angle me-1" aria-hidden="true"></i>Update baseline
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary code-paths-clear-baseline"
+                  :disabled="readOnly || baselineBusy"
+                  :title="readOnly ? readOnlyReason : 'Clear the retained baseline'"
+                  @click="clearBaseline"
+                >
+                  <i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear baseline
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <div v-if="baseline" class="code-paths-baseline-bar small mt-3" data-testid="code-paths-baseline-bar">
+            <span class="code-paths-baseline-tag">
+              <i
+                class="bi"
+                :class="baseline.source === 'PINNED' ? 'bi-pin-angle-fill' : 'bi-clock-history'"
+                aria-hidden="true"
+              ></i>
+              {{ baseline.source === 'PINNED' ? 'Pinned baseline' : 'Previous-run baseline' }}
+            </span>
+            <span class="text-muted">
+              Run {{ formatNumber(baseline.generation) }} · {{ formatNumber(baseline.routes) }}
+              {{ baseline.routes === 1 ? 'route' : 'routes' }} · captured {{ formatClockTime(baseline.capturedAt) }}
+              <template v-if="baseline.source === 'PINNED' && status && baseline.generation === status.generation">
+                <template v-if="baseline.postPinWindowActive">
+                  · comparing {{ formatNumber(baseline.postPinWarmRequests) }} warm
+                  {{ baseline.postPinWarmRequests === 1 ? 'request' : 'requests' }} recorded since pin
+                </template>
+                <template v-else> · send new requests to compare fresh traffic against this baseline</template>
+              </template>
+            </span>
+          </div>
+
+          <FlashBanner :message="baselineNotice" class="mt-2 mb-0" @dismiss="clearBaselineNotice" />
+
           <details v-if="summary.limitations?.length" class="mt-3 small code-paths-limitations">
             <summary>What these trees cannot see ({{ summary.limitations.length }})</summary>
             <ul class="mb-0 mt-2">
@@ -506,7 +725,7 @@ const beanEdges = computed(() => {
             </div>
             <label class="visually-hidden" for="code-paths-route-sort">Sort routes</label>
             <select id="code-paths-route-sort" v-model="sortBy" class="form-select code-paths-route-sort">
-              <option v-for="option in SORTS" :key="option.id" :value="option.id">{{ option.label }}</option>
+              <option v-for="option in availableSorts" :key="option.id" :value="option.id">{{ option.label }}</option>
             </select>
           </div>
           <h3 id="code-paths-routes-heading" class="small text-muted fw-normal mb-2" aria-live="polite">
@@ -561,17 +780,43 @@ const beanEdges = computed(() => {
                         · first request {{ formatMillis(row.firstRequestMillis) }} ms</template
                       >
                     </span>
+                    <span
+                      v-if="comparing && diffBadge(row.diff?.status)"
+                      class="code-paths-diff-badge"
+                      :class="`code-paths-diff-badge--${diffBadge(row.diff.status).tone}`"
+                    >
+                      <i class="bi" :class="diffBadge(row.diff.status).icon" aria-hidden="true"></i>
+                      <span>{{ diffBadge(row.diff.status).label }}</span>
+                    </span>
                     <span v-if="row.assemblyOnly" class="badge text-bg-secondary code-paths-assembly">
                       Assembly only
                     </span>
                   </span>
                 </span>
                 <span class="code-paths-route-time">
-                  <span class="code-paths-route-median">
-                    <template v-if="row.warmRequests">{{ formatMillis(row.p50Millis) }} ms</template>
-                    <template v-else>—</template>
-                    <span class="visually-hidden"> warm median</span>
-                  </span>
+                  <template v-if="comparing && row.diff">
+                    <span class="code-paths-route-median">
+                      {{ routeDiffSummary(row) }}
+                      <span class="visually-hidden"> warm median baseline vs current</span>
+                    </span>
+                    <span
+                      v-if="routeDiffDelta(row)"
+                      class="code-paths-route-delta"
+                      :class="{
+                        'code-paths-route-delta--slower': row.diff.status === 'SLOWER',
+                        'code-paths-route-delta--faster': row.diff.status === 'FASTER'
+                      }"
+                    >
+                      {{ routeDiffDelta(row) }}
+                    </span>
+                  </template>
+                  <template v-else>
+                    <span class="code-paths-route-median">
+                      <template v-if="row.warmRequests">{{ formatMillis(row.p50Millis) }} ms</template>
+                      <template v-else>—</template>
+                      <span class="visually-hidden"> warm median</span>
+                    </span>
+                  </template>
                   <span class="code-paths-route-bar" aria-hidden="true">
                     <span
                       :class="{'code-paths-route-bar-top': row.warmRequests && row.p50Millis === slowestMedian}"
@@ -623,12 +868,16 @@ const beanEdges = computed(() => {
                     </span>
                   </p>
                   <p v-if="!tree.nodes.length" class="text-muted small mb-0">
-                    Only the route's first recorded request, kept apart, was recorded: send it again to build its warm
-                    tree.
+                    {{
+                      comparing && tree.routeDiff?.status === 'NOT_EXERCISED'
+                        ? 'No warm request recorded for this route since the baseline: send requests to it to compare its call tree.'
+                        : "Only the route's first recorded request, kept apart, was recorded: send it again to build its warm tree."
+                    }}
                   </p>
                   <CodePathsTree
                     v-else
                     :tree="tree"
+                    :comparing="comparing"
                     :selected="selectedKey"
                     @select="selectNode"
                     @select-route="followRoute"
@@ -774,6 +1023,102 @@ const beanEdges = computed(() => {
   cursor: pointer;
 }
 
+.code-paths-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.code-paths-baseline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.code-paths-compare-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-inline-end: 0.35rem;
+}
+
+.code-paths-compare-switch .form-check-input {
+  margin-top: 0;
+}
+
+.code-paths-baseline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border);
+  border-radius: var(--bootui-radius-md);
+}
+
+.code-paths-baseline-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--bootui-text);
+}
+
+.code-paths-diff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.08rem 0.48rem;
+  border-radius: var(--bootui-radius-pill);
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border-alt);
+  font-family: var(--bootui-font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.code-paths-diff-badge--slower {
+  color: var(--bootui-diff-slower);
+  border-color: color-mix(in srgb, var(--bootui-diff-slower) 35%, transparent);
+}
+
+.code-paths-diff-badge--faster {
+  color: var(--bootui-diff-faster);
+  border-color: color-mix(in srgb, var(--bootui-diff-faster) 35%, transparent);
+}
+
+.code-paths-diff-badge--new {
+  color: var(--bootui-diff-new);
+  border-color: color-mix(in srgb, var(--bootui-diff-new) 35%, transparent);
+}
+
+.code-paths-diff-badge--removed {
+  color: var(--bootui-diff-removed);
+  border-color: var(--bootui-border-alt);
+}
+
+.code-paths-route-delta {
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--bootui-text-muted);
+  white-space: nowrap;
+}
+
+.code-paths-route-delta--slower {
+  color: var(--bootui-diff-slower);
+}
+
+.code-paths-route-delta--faster {
+  color: var(--bootui-diff-faster);
+}
+
 .code-paths-route-tools {
   display: flex;
   flex-wrap: wrap;
@@ -823,7 +1168,7 @@ const beanEdges = computed(() => {
 
 .code-paths-route {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8.5rem auto;
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, auto) auto;
   align-items: center;
   gap: 0.35rem 1.25rem;
   width: 100%;

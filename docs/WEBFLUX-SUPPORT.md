@@ -19,7 +19,8 @@ status where they don't.
 The WebFlux adapter serves the large majority of the panel surface — the same 62-panel manifest the servlet adapter
 reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
-the view-only **Code Inventory** panel, and **Code Paths** with its method probes, minus the one panel
+the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison (**Unreleased**
+after the latest release), minus the one panel
 (**HTTP Sessions**, §6.7) that stays unavailable for stack reasons. Every available
 action-capable panel behaves identically to the servlet adapter, behind the same shared `LocalhostGuard` write floor.
 

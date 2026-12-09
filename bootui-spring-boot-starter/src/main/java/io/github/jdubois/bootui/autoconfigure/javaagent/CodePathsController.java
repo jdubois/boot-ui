@@ -43,8 +43,22 @@ public class CodePathsController {
     }
 
     @GetMapping
+    public CodePathsReport report(@RequestParam(name = "compare", required = false) Boolean compare) {
+        return service.report(Boolean.TRUE.equals(compare));
+    }
+
     public CodePathsReport report() {
         return service.report();
+    }
+
+    @PostMapping("/baseline")
+    public CodePathsReport pinBaseline() {
+        return service.pinBaseline();
+    }
+
+    @DeleteMapping("/baseline")
+    public CodePathsReport clearBaseline() {
+        return service.clearBaseline();
     }
 
     @GetMapping("/route")
@@ -52,7 +66,12 @@ public class CodePathsController {
             @RequestParam(name = "route", required = false) String route,
             @RequestParam(name = "depth", required = false) Integer depth,
             @RequestParam(name = "offset", required = false) Integer offset,
-            @RequestParam(name = "limit", required = false) Integer limit) {
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "compare", required = false) Boolean compare) {
+        return service.routeTree(route, depth, offset, limit, Boolean.TRUE.equals(compare));
+    }
+
+    public CodePathsRouteTreeReport route(String route, Integer depth, Integer offset, Integer limit) {
         return service.routeTree(route, depth, offset, limit);
     }
 

@@ -14,6 +14,7 @@ import java.util.List;
  * @param routes the routes with a tree, slowest warm median first
  * @param excludedMethods the methods adaptively excluded in this run, with why
  * @param limitations what the trees cannot see
+ * @param baseline the active baseline snapshot metadata, or {@code null} when none is retained
  */
 public record CodePathsReport(
         boolean available,
@@ -21,7 +22,8 @@ public record CodePathsReport(
         CodePathsStatusDto status,
         List<CodePathsRouteDto> routes,
         List<CodePathsExcludedMethodDto> excludedMethods,
-        List<String> limitations) {
+        List<String> limitations,
+        CodePathsBaselineDto baseline) {
 
     public CodePathsReport {
         routes = DtoCollections.immutableCopy(routes);
@@ -29,8 +31,18 @@ public record CodePathsReport(
         limitations = DtoCollections.immutableCopy(limitations);
     }
 
+    public CodePathsReport(
+            boolean available,
+            String unavailableReason,
+            CodePathsStatusDto status,
+            List<CodePathsRouteDto> routes,
+            List<CodePathsExcludedMethodDto> excludedMethods,
+            List<String> limitations) {
+        this(available, unavailableReason, status, routes, excludedMethods, limitations, null);
+    }
+
     /** The report without the sensor. */
     public static CodePathsReport unavailable(String reason) {
-        return new CodePathsReport(false, reason, null, List.of(), List.of(), List.of());
+        return new CodePathsReport(false, reason, null, List.of(), List.of(), List.of(), null);
     }
 }

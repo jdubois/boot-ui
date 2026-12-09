@@ -281,7 +281,9 @@ final class CodePathsViews {
                 p50 < 0 ? null : millis(p50),
                 p95 < 0 ? null : millis(p95),
                 childCounts[node],
-                calls(kind -> tree.ioCalls(node, kind), kind -> tree.ioNanos(node, kind), warm));
+                calls(kind -> tree.ioCalls(node, kind), kind -> tree.ioNanos(node, kind), warm),
+                millis((double) tree.ownNanos(node) / warm),
+                null);
     }
 
     /** One entry per kind of recorded call a node issued, per {@code requests} requests. */
@@ -385,6 +387,10 @@ final class CodePathsViews {
             } else {
                 share = percent(tree.total()[node], tree.durationNanos());
             }
+            long ioNanos = 0L;
+            for (int kind = 0; kind < CodePathStamps.KINDS; kind++) {
+                ioNanos += tree.ioNanos(node, kind);
+            }
             nodes.add(new CodePathsNodeDto(
                     node,
                     node == 0 ? null : tree.parent()[node],
@@ -403,7 +409,9 @@ final class CodePathsViews {
                     null,
                     null,
                     children.get(node).size(),
-                    calls(kind -> tree.ioCalls(node, kind), kind -> tree.ioNanos(node, kind), 1L)));
+                    calls(kind -> tree.ioCalls(node, kind), kind -> tree.ioNanos(node, kind), 1L),
+                    millis(Math.max(0L, tree.selfNanos(node) - ioNanos)),
+                    null));
         }
         return nodes;
     }

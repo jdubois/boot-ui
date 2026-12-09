@@ -175,6 +175,165 @@ class ResourceProfileServiceTests {
         assertThat(jdk24Done.limitations()).contains(ResourceProfileService.JEP_491_NOTE);
     }
 
+    @Test
+    void retainsBaselineAcrossRecordingsAndComputesRouteAndHotFrameDeltas() throws Exception {
+        assumeThat(JfrProfiler.unavailableReason()).as("JFR is available").isNull();
+        AtomicBoolean httpExchanges = new AtomicBoolean(true);
+        ResourceProfileService service = new ResourceProfileService(
+                journal,
+                null,
+                Duration.ofMinutes(1),
+                panel -> !panel.equals(BootUiPanels.HTTP_EXCHANGES) || httpExchanges.get(),
+                JfrProfiler.shared());
+        service.setApplicationKey("dev:shop-app");
+        ResourceProfileService otherApp =
+                new ResourceProfileService(journal, null, Duration.ofMinutes(1), null, JfrProfiler.shared());
+        otherApp.setApplicationKey("dev:other-app");
+        service.clearBaseline();
+
+        // First recording: baseline workload on /api/quote and /api/legacy.
+        String reqQuote1 = RequestIds.next();
+        String reqLegacy1 = RequestIds.next();
+        service.start();
+        runBaselineCpu(reqQuote1, 150_000_000L);
+        runBaselineCpu(reqLegacy1, 80_000_000L);
+        journal.offer(RuntimeEvent.of(
+                JournalSource.HTTP,
+                System.currentTimeMillis(),
+                150_000_000L,
+                CorrelationContext.forRequest(reqQuote1),
+                "http-b1",
+                null,
+                false,
+                new HttpPayload("GET", "/api/quote", "/api/quote", null, 200)));
+        journal.offer(RuntimeEvent.of(
+                JournalSource.HTTP,
+                System.currentTimeMillis(),
+                80_000_000L,
+                CorrelationContext.forRequest(reqLegacy1),
+                "http-b2",
+                null,
+                false,
+                new HttpPayload("GET", "/api/legacy", "/api/legacy", null, 200)));
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+        RuntimeResourceProfileDto first = service.stop();
+        assertThat(first.state()).isEqualTo("COMPLETED");
+
+        RuntimeResourceProfileDto pinned = service.pinBaseline();
+        assertThat(pinned.baselinePinned()).isTrue();
+        assertThat(pinned.comparison())
+                .as("a recording is not compared with itself")
+                .isNull();
+        assertThat(otherApp.status().state())
+                .as("another application sharing JfrProfiler.shared() does not adopt shop-app's recording or baseline")
+                .isEqualTo("IDLE");
+        assertThat(otherApp.status().baselinePinned()).isFalse();
+        otherApp.clearBaseline();
+        assertThat(service.status().baselinePinned())
+                .as("clearing another application's baseline leaves shop-app's pinned baseline intact")
+                .isTrue();
+
+        // Second recording: heavier workload + allocation on /api/quote, new /api/new-route, and /api/legacy gone.
+        String reqQuote2 = RequestIds.next();
+        String reqNew2 = RequestIds.next();
+        service.start();
+        runCurrentCpuAndAlloc(reqQuote2, 450_000_000L);
+        runCurrentCpuAndAlloc(reqNew2, 90_000_000L);
+        journal.offer(RuntimeEvent.of(
+                JournalSource.HTTP,
+                System.currentTimeMillis(),
+                450_000_000L,
+                CorrelationContext.forRequest(reqQuote2),
+                "http-c1",
+                null,
+                false,
+                new HttpPayload("GET", "/api/quote", "/api/quote", null, 200)));
+        journal.offer(RuntimeEvent.of(
+                JournalSource.HTTP,
+                System.currentTimeMillis(),
+                90_000_000L,
+                CorrelationContext.forRequest(reqNew2),
+                "http-c2",
+                null,
+                false,
+                new HttpPayload("GET", "/api/new-route", "/api/new-route", null, 200)));
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+        RuntimeResourceProfileDto second = service.stop();
+
+        assertThat(second.comparison()).isNotNull();
+        assertThat(second.comparison().baselineSource()).isEqualTo("PINNED");
+        assertThat(second.comparison().routes())
+                .anySatisfy(r -> {
+                    assertThat(r.route()).isEqualTo("GET /api/quote");
+                    assertThat(r.currentCpuSamples()).isGreaterThanOrEqualTo(r.baselineCpuSamples());
+                    assertThat(r.frameChanges()).isNotEmpty();
+                })
+                .anySatisfy(r -> {
+                    assertThat(r.route()).isEqualTo("GET /api/new-route");
+                    assertThat(r.status()).isEqualTo("NEW");
+                })
+                .anySatisfy(r -> {
+                    assertThat(r.route()).isEqualTo("GET /api/legacy");
+                    assertThat(r.status()).isEqualTo("GONE");
+                });
+
+        httpExchanges.set(false);
+        assertThat(service.status().comparison().routes())
+                .as("disabling HTTP Exchanges also withholds comparison route rows")
+                .isEmpty();
+        httpExchanges.set(true);
+
+        RuntimeResourceProfileDto cleared = service.clearBaseline();
+        assertThat(cleared.baselinePinned()).isFalse();
+        assertThat(cleared.comparison()).isNull();
+    }
+
+    private static void runBaselineCpu(String requestId, long nanos) throws InterruptedException {
+        Thread worker = new Thread(() -> {
+            SegmentMeter meter = SegmentMeter.shared();
+            meter.begin(requestId);
+            try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(CorrelationContext.forRequest(requestId))) {
+                long end = System.nanoTime() + nanos;
+                long acc = 17;
+                while (System.nanoTime() < end) {
+                    for (int i = 0; i < 1_024; i++) {
+                        acc = (acc * 1_664_525L + 1_013_904_223L) ^ i;
+                    }
+                }
+                sink = acc;
+            } finally {
+                meter.switchTo(null);
+                meter.take(requestId);
+            }
+        });
+        worker.start();
+        worker.join();
+    }
+
+    private static void runCurrentCpuAndAlloc(String requestId, long nanos) throws InterruptedException {
+        Thread worker = new Thread(() -> {
+            SegmentMeter meter = SegmentMeter.shared();
+            meter.begin(requestId);
+            try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(CorrelationContext.forRequest(requestId))) {
+                long end = System.nanoTime() + nanos;
+                long acc = 31;
+                while (System.nanoTime() < end) {
+                    byte[] chunk = new byte[4_096];
+                    chunk[0] = (byte) acc;
+                    for (int i = 0; i < 512; i++) {
+                        acc = Long.rotateLeft(acc * 6_364_136_223_846_793_005L + 1, 11) ^ i ^ chunk[0];
+                    }
+                }
+                sink = acc;
+            } finally {
+                meter.switchTo(null);
+                meter.take(requestId);
+            }
+        });
+        worker.start();
+        worker.join();
+    }
+
     static void pinCheckout() {
         CHECKOUT_PIN_ENTERED.countDown();
         try {

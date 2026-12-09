@@ -1,14 +1,25 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {formatMillis, formatNumber} from '../../utils/format.js'
-import {hotPath, methodLabel, nodeKeys} from '../../utils/codePaths.js'
+import {
+  changedPathNodeIds,
+  diffBadge,
+  formatSignedCalls,
+  formatSignedMillis,
+  formatSignedPercent,
+  hotPath,
+  methodLabel,
+  nodeKeys
+} from '../../utils/codePaths.js'
 
 // One route's call tree (docs/PLAN-v2.md §5.14) as a treegrid: each method under its caller, collapsible, with the hot
 // path marked and the selected method's detail opened right under its row, where Method probes puts its action.
 const props = defineProps({
   tree: {type: Object, required: true},
   // The selected node's key (see nodeKeys), or null.
-  selected: {type: String, default: null}
+  selected: {type: String, default: null},
+  // Whether Baseline vs. Current differential deltas and badges are shown.
+  comparing: {type: Boolean, default: false}
 })
 
 const emit = defineEmits(['select', 'select-route', 'action-target'])
@@ -34,6 +45,7 @@ onMounted(() => {
 onBeforeUnmount(() => resizeObserver?.disconnect())
 
 const collapsed = ref(new Set())
+const onlyChanged = ref(false)
 const focusKey = ref(null)
 const grid = ref(null)
 // The detail row is rendered inside the v-for, so its slot is reached through a function ref rather than an array ref.
@@ -45,13 +57,25 @@ function setActionTarget(element) {
   actionTarget.value = element ?? null
 }
 
+watch(
+  () => props.comparing,
+  (active) => {
+    if (!active) onlyChanged.value = false
+  }
+)
+
 const keys = computed(() => nodeKeys(props.tree.nodes))
 const hot = computed(() => hotPath(props.tree.nodes))
 const methodsByKey = computed(() => new Map((props.tree.methods ?? []).map((method) => [method.method, method])))
 const shareLabel = computed(() => (props.tree.shareOf === 'request' ? 'Share of the request' : 'Share of the handler'))
+const changedIds = computed(() => changedPathNodeIds(props.tree.nodes))
+const filteredNodes = computed(() => {
+  if (!props.comparing || !onlyChanged.value) return props.tree.nodes
+  return props.tree.nodes.filter((node) => changedIds.value.has(node.id))
+})
 const hasChildren = computed(() => {
   const parents = new Set()
-  for (const node of props.tree.nodes) if (node.parent != null) parents.add(node.parent)
+  for (const node of filteredNodes.value) if (node.parent != null) parents.add(node.parent)
   return parents
 })
 
@@ -63,7 +87,7 @@ function expandable(node) {
 const rows = computed(() => {
   const list = []
   let hiddenBelow = Infinity
-  for (const node of props.tree.nodes) {
+  for (const node of filteredNodes.value) {
     if (node.depth > hiddenBelow) continue
     hiddenBelow = Infinity
     const key = keys.value.get(node.id)
@@ -252,6 +276,40 @@ function moreNodes() {
   return page && page.hasMore ? page.matched - page.offset - page.returned : 0
 }
 
+function nodeOwnMillis(node) {
+  return node.ownMillis ?? node.selfMillis
+}
+
+function transitionText(base, current, status) {
+  if (status === 'NEW') return `— → ${formatMillis(current)}`
+  if (status === 'REMOVED') return `${formatMillis(base ?? 0)} → —`
+  if (base == null) return formatMillis(current)
+  return `${formatMillis(base)} → ${formatMillis(current)}`
+}
+
+function deltaText(deltaMillis, deltaPercent, status) {
+  if (status === 'NEW' || status === 'REMOVED') return null
+  const ms = formatSignedMillis(deltaMillis, formatMillis)
+  const pct = formatSignedPercent(deltaPercent)
+  if (!ms) return null
+  return pct ? `${ms} (${pct})` : ms
+}
+
+function deltaToneClass(deltaMillis, status) {
+  if (status === 'SLOWER' && deltaMillis > 0) return 'code-paths-delta--slower'
+  if (status === 'FASTER' && deltaMillis < 0) return 'code-paths-delta--faster'
+  return ''
+}
+
+function callsTransition(node) {
+  const diff = node.diff
+  if (!diff) return formatNumber(node.callsPerRequest)
+  if (diff.status === 'REMOVED') return `${formatNumber(diff.baselineCallsPerRequest ?? 0)} → 0`
+  if (diff.status === 'NEW') return `— → ${formatNumber(node.callsPerRequest)}`
+  const signed = formatSignedCalls(diff.deltaCallsPerRequest, formatNumber)
+  return signed ? `${formatNumber(node.callsPerRequest)} (${signed})` : formatNumber(node.callsPerRequest)
+}
+
 defineExpose({focusRow})
 </script>
 
@@ -262,7 +320,17 @@ defineExpose({focusRow})
         <span class="code-paths-hot-dot" aria-hidden="true"></span>
         Hot path: the call that took the most time at each level.
       </p>
-      <div class="d-flex flex-wrap gap-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div v-if="comparing" class="form-check form-switch mb-0 me-1 code-paths-changed-only">
+          <input
+            id="code-paths-only-changed"
+            v-model="onlyChanged"
+            class="form-check-input"
+            role="switch"
+            type="checkbox"
+          />
+          <label class="form-check-label small" for="code-paths-only-changed">Only changed paths</label>
+        </div>
         <button class="btn btn-sm btn-outline-secondary code-paths-hot-only" type="button" @click="collapseToHotPath">
           <i class="bi bi-arrows-collapse me-1" aria-hidden="true"></i>Collapse to the hot path
         </button>
@@ -271,16 +339,33 @@ defineExpose({focusRow})
         </button>
       </div>
     </div>
+    <p
+      v-if="comparing && onlyChanged && filteredNodes.length <= 1"
+      class="small text-muted mb-2 code-paths-no-changed-paths"
+    >
+      No method in this route changed beyond noise against the baseline.
+    </p>
     <div class="table-responsive code-paths-tree-scroll">
       <table
         ref="grid"
         :aria-label="`Call tree of ${tree.route}, each method under its caller`"
         aria-describedby="code-paths-tree-keys"
         class="table table-sm align-middle mb-0 code-paths-table code-paths-tree"
+        :class="{'code-paths-tree--comparing': comparing}"
         role="treegrid"
       >
         <thead>
-          <tr>
+          <tr v-if="comparing">
+            <th scope="col">Method</th>
+            <th v-if="!narrow" scope="col" class="text-end code-paths-col-number">Calls / req</th>
+            <th scope="col" class="text-end code-paths-col-diff">Own (ms)</th>
+            <th scope="col" class="text-end code-paths-col-diff">Total (ms)</th>
+            <th v-if="!narrow" scope="col" class="text-end code-paths-col-number">
+              <span title="Approximate: interpolated within log2 buckets of per-request time">Median (≈ ms)</span>
+            </th>
+            <th v-if="!narrow" scope="col" class="code-paths-col-share">{{ shareLabel }}</th>
+          </tr>
+          <tr v-else>
             <th scope="col">Method</th>
             <th v-if="!narrow" scope="col" class="text-end code-paths-col-number">Calls / req</th>
             <th scope="col" class="text-end code-paths-col-number">Total (ms)</th>
@@ -307,7 +392,8 @@ defineExpose({focusRow})
                 'code-paths-async': row.node.async,
                 'code-paths-node-selected': row.key === selected,
                 'code-paths-node-hot': onHotPath(row.node),
-                'code-paths-node-method': row.node.kind === 'METHOD'
+                'code-paths-node-method': row.node.kind === 'METHOD',
+                'code-paths-node-removed': comparing && row.node.diff?.status === 'REMOVED'
               }"
               :data-row-key="row.key"
               :tabindex="row.key === tabStop ? 0 : -1"
@@ -347,6 +433,14 @@ defineExpose({focusRow})
                     nodeLabel(row.node)
                   }}</span>
                   <span v-if="onHotPath(row.node)" class="visually-hidden">, on the hot path</span>
+                  <span
+                    v-if="comparing && diffBadge(row.node.diff?.status)"
+                    class="code-paths-node-badge ms-2"
+                    :class="`code-paths-node-badge--${diffBadge(row.node.diff.status).tone}`"
+                  >
+                    <i class="bi" :class="diffBadge(row.node.diff.status).icon" aria-hidden="true"></i>
+                    <span>{{ diffBadge(row.node.diff.status).label }}</span>
+                  </span>
                   <span v-if="row.node.kind === 'ASYNC'" class="badge text-bg-info ms-2">Async, shown apart</span>
                   <span v-else-if="row.node.async" class="badge text-bg-info ms-2">Async</span>
                   <span
@@ -358,28 +452,97 @@ defineExpose({focusRow})
                   </span>
                 </div>
               </td>
-              <td v-if="!narrow" role="gridcell" class="text-end">
-                {{ row.node.kind === 'REQUEST' ? '—' : formatNumber(row.node.callsPerRequest) }}
-              </td>
-              <td role="gridcell" class="text-end">{{ formatMillis(row.node.totalMillis) }}</td>
-              <td v-if="!narrow" role="gridcell" class="text-end">{{ formatMillis(row.node.selfMillis) }}</td>
-              <td v-if="!narrow" role="gridcell" class="text-end code-paths-median">
-                <template v-if="row.node.p50Millis != null">≈ {{ formatMillis(row.node.p50Millis) }}</template>
-                <span v-else class="text-muted">—</span>
-              </td>
-              <td role="gridcell">
-                <span v-if="row.node.share != null && row.node.kind !== 'REQUEST'" class="code-paths-share">
-                  <span class="code-paths-share-track" aria-hidden="true">
+              <template v-if="comparing">
+                <td v-if="!narrow" role="gridcell" class="text-end code-paths-diff-cell">
+                  <template v-if="row.node.kind === 'REQUEST'">—</template>
+                  <template v-else>{{ callsTransition(row.node) }}</template>
+                </td>
+                <td role="gridcell" class="text-end code-paths-diff-cell">
+                  <div class="code-paths-diff-pair">
+                    <span>{{
+                      transitionText(row.node.diff?.baselineOwnMillis, nodeOwnMillis(row.node), row.node.diff?.status)
+                    }}</span>
                     <span
-                      class="code-paths-share-bar"
-                      :class="{'code-paths-share-bar-top': row.node.share === topShare}"
-                      :style="{width: `${Math.min(100, row.node.share)}%`}"
-                    ></span>
+                      v-if="
+                        deltaText(row.node.diff?.deltaOwnMillis, row.node.diff?.deltaOwnPercent, row.node.diff?.status)
+                      "
+                      class="code-paths-diff-sub"
+                      :class="deltaToneClass(row.node.diff?.deltaOwnMillis, row.node.diff?.status)"
+                    >
+                      {{
+                        deltaText(row.node.diff?.deltaOwnMillis, row.node.diff?.deltaOwnPercent, row.node.diff?.status)
+                      }}
+                    </span>
+                  </div>
+                </td>
+                <td role="gridcell" class="text-end code-paths-diff-cell">
+                  <div class="code-paths-diff-pair">
+                    <span>{{
+                      transitionText(row.node.diff?.baselineTotalMillis, row.node.totalMillis, row.node.diff?.status)
+                    }}</span>
+                    <span
+                      v-if="
+                        deltaText(
+                          row.node.diff?.deltaTotalMillis,
+                          row.node.diff?.deltaTotalPercent,
+                          row.node.diff?.status
+                        )
+                      "
+                      class="code-paths-diff-sub"
+                      :class="deltaToneClass(row.node.diff?.deltaTotalMillis, row.node.diff?.status)"
+                    >
+                      {{
+                        deltaText(
+                          row.node.diff?.deltaTotalMillis,
+                          row.node.diff?.deltaTotalPercent,
+                          row.node.diff?.status
+                        )
+                      }}
+                    </span>
+                  </div>
+                </td>
+                <td v-if="!narrow" role="gridcell" class="text-end code-paths-median">
+                  <template v-if="row.node.p50Millis != null">≈ {{ formatMillis(row.node.p50Millis) }}</template>
+                  <span v-else class="text-muted">—</span>
+                </td>
+                <td v-if="!narrow" role="gridcell">
+                  <span v-if="row.node.share != null && row.node.kind !== 'REQUEST'" class="code-paths-share">
+                    <span class="code-paths-share-track" aria-hidden="true">
+                      <span
+                        class="code-paths-share-bar"
+                        :class="{'code-paths-share-bar-top': row.node.share === topShare}"
+                        :style="{width: `${Math.min(100, row.node.share)}%`}"
+                      ></span>
+                    </span>
+                    <span class="code-paths-share-value">{{ row.node.share }} %</span>
                   </span>
-                  <span class="code-paths-share-value">{{ row.node.share }} %</span>
-                </span>
-                <span v-else class="text-muted">—</span>
-              </td>
+                  <span v-else class="text-muted">—</span>
+                </td>
+              </template>
+              <template v-else>
+                <td v-if="!narrow" role="gridcell" class="text-end">
+                  {{ row.node.kind === 'REQUEST' ? '—' : formatNumber(row.node.callsPerRequest) }}
+                </td>
+                <td role="gridcell" class="text-end">{{ formatMillis(row.node.totalMillis) }}</td>
+                <td v-if="!narrow" role="gridcell" class="text-end">{{ formatMillis(row.node.selfMillis) }}</td>
+                <td v-if="!narrow" role="gridcell" class="text-end code-paths-median">
+                  <template v-if="row.node.p50Millis != null">≈ {{ formatMillis(row.node.p50Millis) }}</template>
+                  <span v-else class="text-muted">—</span>
+                </td>
+                <td role="gridcell">
+                  <span v-if="row.node.share != null && row.node.kind !== 'REQUEST'" class="code-paths-share">
+                    <span class="code-paths-share-track" aria-hidden="true">
+                      <span
+                        class="code-paths-share-bar"
+                        :class="{'code-paths-share-bar-top': row.node.share === topShare}"
+                        :style="{width: `${Math.min(100, row.node.share)}%`}"
+                      ></span>
+                    </span>
+                    <span class="code-paths-share-value">{{ row.node.share }} %</span>
+                  </span>
+                  <span v-else class="text-muted">—</span>
+                </td>
+              </template>
             </tr>
 
             <tr
@@ -413,16 +576,30 @@ defineExpose({focusRow})
                   >
                 </div>
               </td>
-              <td v-if="!narrow" role="gridcell" class="text-end">
-                {{ formatNumber(row.call.callsPerRequest) }}
-              </td>
-              <td role="gridcell" class="text-end">
-                <template v-if="row.call.totalMillis != null">{{ formatMillis(row.call.totalMillis) }}</template>
-                <span v-else class="text-muted" title="Cache accesses carry no duration">—</span>
-              </td>
-              <td v-if="!narrow" role="gridcell" class="text-end text-muted">—</td>
-              <td v-if="!narrow" role="gridcell" class="text-end text-muted">—</td>
-              <td role="gridcell" class="text-muted">—</td>
+              <template v-if="comparing">
+                <td v-if="!narrow" role="gridcell" class="text-end">
+                  {{ formatNumber(row.call.callsPerRequest) }}
+                </td>
+                <td role="gridcell" class="text-end text-muted">—</td>
+                <td role="gridcell" class="text-end">
+                  <template v-if="row.call.totalMillis != null">{{ formatMillis(row.call.totalMillis) }}</template>
+                  <span v-else class="text-muted" title="Cache accesses carry no duration">—</span>
+                </td>
+                <td v-if="!narrow" role="gridcell" class="text-end text-muted">—</td>
+                <td v-if="!narrow" role="gridcell" class="text-muted">—</td>
+              </template>
+              <template v-else>
+                <td v-if="!narrow" role="gridcell" class="text-end">
+                  {{ formatNumber(row.call.callsPerRequest) }}
+                </td>
+                <td role="gridcell" class="text-end">
+                  <template v-if="row.call.totalMillis != null">{{ formatMillis(row.call.totalMillis) }}</template>
+                  <span v-else class="text-muted" title="Cache accesses carry no duration">—</span>
+                </td>
+                <td v-if="!narrow" role="gridcell" class="text-end text-muted">—</td>
+                <td v-if="!narrow" role="gridcell" class="text-end text-muted">—</td>
+                <td role="gridcell" class="text-muted">—</td>
+              </template>
             </tr>
 
             <tr v-else :aria-level="row.level" class="code-paths-detail-row" role="row">
@@ -447,18 +624,103 @@ defineExpose({focusRow})
                     </button>
                   </div>
                   <dl class="code-paths-method-stats">
-                    <div>
-                      <dt>Calls per request</dt>
-                      <dd>{{ formatNumber(row.node.callsPerRequest) }}</dd>
-                    </div>
-                    <div>
-                      <dt>Total</dt>
-                      <dd>{{ formatMillis(row.node.totalMillis) }} ms</dd>
-                    </div>
-                    <div>
-                      <dt>Self</dt>
-                      <dd>{{ formatMillis(row.node.selfMillis) }} ms</dd>
-                    </div>
+                    <template v-if="comparing && row.node.diff">
+                      <div>
+                        <dt>Status</dt>
+                        <dd>{{ diffBadge(row.node.diff.status)?.label ?? 'Unchanged' }}</dd>
+                      </div>
+                      <div>
+                        <dt>Calls per request</dt>
+                        <dd>{{ callsTransition(row.node) }}</dd>
+                      </div>
+                      <div>
+                        <dt>Own time</dt>
+                        <dd>
+                          {{
+                            transitionText(
+                              row.node.diff.baselineOwnMillis,
+                              nodeOwnMillis(row.node),
+                              row.node.diff.status
+                            )
+                          }}
+                          ms
+                          <span
+                            v-if="
+                              deltaText(
+                                row.node.diff.deltaOwnMillis,
+                                row.node.diff.deltaOwnPercent,
+                                row.node.diff.status
+                              )
+                            "
+                            class="text-muted fw-normal"
+                          >
+                            ·
+                            {{
+                              deltaText(
+                                row.node.diff.deltaOwnMillis,
+                                row.node.diff.deltaOwnPercent,
+                                row.node.diff.status
+                              )
+                            }}
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Total time</dt>
+                        <dd>
+                          {{
+                            transitionText(
+                              row.node.diff.baselineTotalMillis,
+                              row.node.totalMillis,
+                              row.node.diff.status
+                            )
+                          }}
+                          ms
+                          <span
+                            v-if="
+                              deltaText(
+                                row.node.diff.deltaTotalMillis,
+                                row.node.diff.deltaTotalPercent,
+                                row.node.diff.status
+                              )
+                            "
+                            class="text-muted fw-normal"
+                          >
+                            ·
+                            {{
+                              deltaText(
+                                row.node.diff.deltaTotalMillis,
+                                row.node.diff.deltaTotalPercent,
+                                row.node.diff.status
+                              )
+                            }}
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Self time</dt>
+                        <dd>
+                          {{
+                            transitionText(row.node.diff.baselineSelfMillis, row.node.selfMillis, row.node.diff.status)
+                          }}
+                          ms
+                        </dd>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <div>
+                        <dt>Calls per request</dt>
+                        <dd>{{ formatNumber(row.node.callsPerRequest) }}</dd>
+                      </div>
+                      <div>
+                        <dt>Total</dt>
+                        <dd>{{ formatMillis(row.node.totalMillis) }} ms</dd>
+                      </div>
+                      <div>
+                        <dt>Self</dt>
+                        <dd>{{ formatMillis(row.node.selfMillis) }} ms</dd>
+                      </div>
+                    </template>
                     <div v-if="row.node.p50Millis != null">
                       <dt>Median</dt>
                       <dd>≈ {{ formatMillis(row.node.p50Millis) }} ms</dd>
@@ -560,8 +822,85 @@ defineExpose({focusRow})
   width: 6.5rem;
 }
 
+.code-paths-col-diff {
+  width: 10.5rem;
+}
+
 .code-paths-col-share {
   width: 11rem;
+}
+
+.code-paths-changed-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.code-paths-changed-only .form-check-input {
+  margin-top: 0;
+}
+
+.code-paths-node-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.05rem 0.42rem;
+  border-radius: var(--bootui-radius-pill);
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border-alt);
+  font-family: var(--bootui-font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.code-paths-node-badge--slower {
+  color: var(--bootui-diff-slower);
+  border-color: color-mix(in srgb, var(--bootui-diff-slower) 35%, transparent);
+}
+
+.code-paths-node-badge--faster {
+  color: var(--bootui-diff-faster);
+  border-color: color-mix(in srgb, var(--bootui-diff-faster) 35%, transparent);
+}
+
+.code-paths-node-badge--new {
+  color: var(--bootui-diff-new);
+  border-color: color-mix(in srgb, var(--bootui-diff-new) 35%, transparent);
+}
+
+.code-paths-node-badge--removed {
+  color: var(--bootui-diff-removed);
+  border-color: var(--bootui-border-alt);
+}
+
+.code-paths-node-removed .code-paths-label {
+  color: var(--bootui-text-muted);
+  text-decoration: line-through;
+}
+
+.code-paths-diff-pair {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.code-paths-diff-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--bootui-text-muted);
+  white-space: nowrap;
+}
+
+.code-paths-delta--slower {
+  color: var(--bootui-diff-slower);
+}
+
+.code-paths-delta--faster {
+  color: var(--bootui-diff-faster);
 }
 
 .code-paths-node,
@@ -777,6 +1116,10 @@ defineExpose({focusRow})
 
 .code-paths-tree-narrow .code-paths-col-number {
   width: 4.75rem;
+}
+
+.code-paths-tree-narrow .code-paths-col-diff {
+  width: 7.25rem;
 }
 
 .code-paths-tree-narrow .code-paths-col-share {

@@ -781,10 +781,12 @@ Features:
   stamp take 10 % of its handler phase or more. `repeated-selects` names the method that issued the repeated statements:
   for a repository or DAO method of the application's own, the first method above it that is not one, through the
   repository method.
-- `GET /bootui/api/code-paths`, `/code-paths/route?route=` (paged by `depth`, `offset`, and `limit`),
-  `/code-paths/requests/{requestId}`, and `/code-paths/beans`; `get_code_paths` and `bootui code paths` take `query` (a
-  route, or part of a route or method) and `limit`.
-- **Method probes**, the panel's only actions: **Probe this method** on a selected tree method,
+- `GET /bootui/api/code-paths` and `/code-paths/route?route=` (paged by `depth`, `offset`, and `limit`, with optional
+  `?compare=true` Baseline vs. Current diffs), `POST /code-paths/baseline` and `DELETE /code-paths/baseline` (**Unreleased**
+  after the latest release: pin/update or clear a baseline snapshot, opening a warm post-pin window and retaining the
+  previous run's warm trees across in-JVM reloads), `/code-paths/requests/{requestId}`, and `/code-paths/beans`;
+  `get_code_paths` and `bootui code paths` take `query` (a route, or part of a route or method) and `limit`.
+- **Method probes** and baseline controls, the panel's actions: **Probe this method** on a selected tree method,
   or **Probe in Code Paths** from Code Inventory's changed methods, after a confirmation, retransforms that one method
   (`binary.Class#name`, with its descriptor for an overloaded one) and records its next 20 invocations, for at most 60
   seconds, five probes at once: each invocation's duration, thread kind, request id, outcome (returned, or the thrown
@@ -2169,7 +2171,10 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   joining a running one, and `POST /bootui/api/runtime-insights/resource-profile/stop` ends it early. The results count
   CPU samples, JFR's estimate of allocated bytes, and `jdk.VirtualThreadPinned` events and durations (at a `1 ms`
   threshold when supported, with a JEP 491 note on JDK 24+) per route, virtual threads included, with each route's five
-  hottest CPU and pinning frames, at most 20 routes.
+  hottest CPU and pinning frames, at most 20 routes. **Unreleased** (added after the latest release): completed sessions
+  map routes immediately per application, retain the previous recording or an explicit baseline (`POST` / `DELETE
+  /bootui/api/runtime-insights/resource-profile/baseline`), and expose `comparison` with per-route CPU share, allocation,
+  virtual-thread pinning, and hot-frame deltas.
 - **Copy for AI** on the open observation previews one Markdown document from the detail already loaded (sentence,
   checks, requests to open, evidence, and what it cannot see) and sends nothing. The `get_runtime_insights`,
   `get_runtime_insight`, `get_runtime_impact`, and `get_runtime_run_comparison` MCP tools (`bootui insights list`,
@@ -3644,8 +3649,10 @@ Initial endpoints:
 | `/bootui/api/code-inventory/changes`         | GET    | Paged methods changed or added since the previous run, each executed or not in this run  |
 | `/bootui/api/code-inventory/methods`         | GET    | Paged application methods by `package`, `class`, and `status`, with package and class counts |
 | `/bootui/api/code-inventory/dependencies`    | GET    | Paged dependency use: declared jars, classes loaded in this run, startup or later, first route |
-| `/bootui/api/code-paths`                     | GET    | Code Paths summary: sensor status, routes ranked by warm median with top methods, excluded methods |
-| `/bootui/api/code-paths/route`               | GET    | One route's call tree, paged by `depth`, `offset`, and `limit`, with callers and reach per method |
+| `/bootui/api/code-paths`                     | GET    | Code Paths summary: sensor status, routes ranked by warm median with top methods, excluded methods, baseline metadata, and optional `?compare=true` route diffs |
+| `/bootui/api/code-paths/baseline`            | POST   | Pin or update the Code Paths baseline snapshot and open a post-pin measurement window (**Unreleased**, not in the latest release) |
+| `/bootui/api/code-paths/baseline`            | DELETE | Clear the retained Code Paths baseline snapshot (**Unreleased**, not in the latest release) |
+| `/bootui/api/code-paths/route`               | GET    | One route's call tree, paged by `depth`, `offset`, and `limit`, with callers, reach per method, and optional `?compare=true` node diffs |
 | `/bootui/api/code-paths/requests/{requestId}` | GET   | One request's call tree while the run keeps it                                           |
 | `/bootui/api/code-paths/beans`               | GET    | Beans at runtime: observed calls between beans beside the declared dependencies          |
 | `/bootui/api/code-paths/probes`              | GET    | Current run's bounded method probes and recorded invocations                            |
@@ -3680,9 +3687,11 @@ Initial endpoints:
 | `/bootui/api/runtime-insights/impact`        | GET    | `?symbol=<symbol>`: for a route, bean, class, method (`Class#method`, read from the route trees with the BootUI agent), repository, table, cache, or host, the routes that ran through it in this run, those that did not, and those sharing a resource with it; `AMBIGUOUS`, `NOT_FOUND`, or `UNAVAILABLE` with the reason |
 | `/bootui/api/runtime-insights/impact/symbols` | GET   | `?query=<text>`: at most 20 routes, beans, repositories, tables, caches, hosts, and events of the run's model matching the text, best first, each with its kind, for the change impact box |
 | `/bootui/api/runtime-insights/comparison`    | GET    | The current run compared with the application's newest kept run (including listener-only or idle runs; another application sharing the JVM is never compared), or `?run=<runId>`: with the BootUI agent, the code changes since the previous run first and the side effects new or gone outside the JVM, then route/execution behavior, new and gone fingerprints and edges from shared sources, adjacent-restart cost, and warm latency last; `INSUFFICIENT`, `NOT_COMPARABLE`, `NO_PREVIOUS_RUN`, or `UNAVAILABLE` with the reason |
-| `/bootui/api/runtime-insights/resource-profile` | GET | The **Profile resources** session's state and the last session's CPU samples, allocation, and hot frames by route; starts nothing |
+| `/bootui/api/runtime-insights/resource-profile` | GET | The **Profile resources** session's state, the last session's CPU samples, allocation, and hot frames by route, and optional baseline `comparison`; starts nothing |
 | `/bootui/api/runtime-insights/resource-profile` | POST | Start a JFR session bounded by `bootui.resources.jfr.max-duration` |
 | `/bootui/api/runtime-insights/resource-profile/stop` | POST | End the running session now and return its results |
+| `/bootui/api/runtime-insights/resource-profile/baseline` | POST | Pin the latest completed JFR session as baseline (**Unreleased**, not in the latest release) |
+| `/bootui/api/runtime-insights/resource-profile/baseline` | DELETE | Clear the retained JFR baseline session (**Unreleased**, not in the latest release) |
 | `/bootui/api/email`                          | GET    | Captured outgoing email summaries and content-policy status                             |
 | `/bootui/api/email/{id}`                     | GET    | One captured email with its bodies and attachment metadata                              |
 | `/bootui/api/email/{id}/eml`                 | GET    | Download one captured email as a `.eml` file                                            |

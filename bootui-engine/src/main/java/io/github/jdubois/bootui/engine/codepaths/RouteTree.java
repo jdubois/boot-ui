@@ -108,7 +108,7 @@ public final class RouteTree {
      */
     void offer(RequestTree tree, boolean assemblyOnly) {
         countMethods(tree);
-        if (!first) {
+        if (!first && !owner.warmFromStart()) {
             first = true;
             firstStartNanos = tree.startNanos();
             firstDurationNanos = tree.durationNanos();
