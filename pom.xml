@@ -96,6 +96,7 @@
         <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
         <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
         <native-build-tools-plugin.version>1.1.20</native-build-tools-plugin.version>
+        <asm.version>9.11.1</asm.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Test-scope only: compiles the engine's Kotlin advisor fixtures. No BootUI module ships Kotlin.
              Keep within the Kotlin version currently supported by CodeQL. -->

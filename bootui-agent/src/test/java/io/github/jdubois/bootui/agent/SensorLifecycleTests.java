@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -20,8 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -331,8 +330,8 @@ class SensorLifecycleTests {
         final Object sensor;
         final Instrumentation instrumentation = mock(Instrumentation.class);
         final List<String> operations = new ArrayList<>();
-        final ResettableClassFileTransformer installed = mock(ResettableClassFileTransformer.class);
-        final ResettableClassFileTransformer reinstalled = mock(ResettableClassFileTransformer.class);
+        final AgentTransformer installed = mock(AgentTransformer.class);
+        final AgentTransformer reinstalled = mock(AgentTransformer.class);
 
         Harness(boolean threads) throws Exception {
             sensor = threads
@@ -407,11 +406,7 @@ class SensorLifecycleTests {
                         return restored;
                     })
                     .when(installed)
-                    .reset(
-                            any(),
-                            any(),
-                            any(AgentBuilder.RedefinitionStrategy.BatchAllocator.class),
-                            any(AgentBuilder.RedefinitionStrategy.Listener.class));
+                    .reset(any(), anyBoolean(), any(AgentTransformer.RedefinitionListener[].class));
         }
 
         private Object install() throws Exception {

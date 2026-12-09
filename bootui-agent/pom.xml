@@ -17,10 +17,10 @@
 
     <!--
         The published jar uses OpenTelemetry's layout (PLAN-v2 D33): the launcher, its isolated class loader, and the
-        bridge at the root; the implementation as inst/**.classdata and relocated Byte Buddy in bounded private shards.
+        bridge at the root; the implementation and relocated ASM as inst/**.classdata.
         The shade plugin builds
         target/bootui-agent-shaded.jar, then the antrun plugin rebuilds the module's main jar in that layout, replacing the
-        jar plugin's output, which is what gets installed and published. Both dependencies are optional and shaded in, so
+        jar plugin's output, which is what gets installed and published. Optional dependencies are shaded in, so
         the published POM gives a consumer no dependency.
     -->
     <properties>
@@ -43,9 +43,21 @@
             <optional>true</optional>
         </dependency>
         <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+            <version>${asm.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm-commons</artifactId>
+            <version>${asm.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy</artifactId>
-            <optional>true</optional>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -160,7 +172,6 @@
                         <includes>
                             <include>src/main/java/**/*.java</include>
                             <include>src/test/java/**/*.java</include>
-                            <include>src/build/java/**/*.java</include>
                         </includes>
                     </java>
                 </configuration>
@@ -272,13 +283,14 @@
                             <artifactSet>
                                 <includes>
                                     <include>com.julien-dubois.bootui:bootui-agent-bridge</include>
-                                    <include>net.bytebuddy:byte-buddy</include>
+                                    <include>org.ow2.asm:asm</include>
+                                    <include>org.ow2.asm:asm-commons</include>
                                 </includes>
                             </artifactSet>
                             <relocations>
                                 <relocation>
-                                    <pattern>net.bytebuddy</pattern>
-                                    <shadedPattern>io.github.jdubois.bootui.agent.shaded.bytebuddy</shadedPattern>
+                                    <pattern>org.objectweb.asm</pattern>
+                                    <shadedPattern>io.github.jdubois.bootui.agent.shaded.asm</shadedPattern>
                                 </relocation>
                             </relocations>
                             <filters>
@@ -321,13 +333,6 @@
                                         <exclude name="inst/**"/>
                                     </patternset>
                                 </unzip>
-                                <property name="shards" value="${project.build.directory}/agent-shards"/>
-                                <delete dir="${shards}"/>
-                                <java sourcefile="${project.basedir}/src/build/java/PackAgentShards.java"
-                                      fork="true" failonerror="true">
-                                    <arg value="${layout}"/>
-                                    <arg value="${shards}"/>
-                                </java>
                                 <delete file="${bootui.agent.jar}"/>
                                 <jar destfile="${bootui.agent.jar}" level="9">
                                     <manifest>
@@ -348,7 +353,6 @@
                                         <include name="META-INF/LICENSE"/>
                                         <include name="META-INF/NOTICE"/>
                                     </fileset>
-                                    <zipfileset dir="${shards}" prefix="inst/byte-buddy"/>
                                     <mappedresources>
                                         <fileset dir="${layout}">
                                             <include name="**/*.class"/>
@@ -356,14 +360,12 @@
                                             <exclude name="io/github/jdubois/bootui/agent/AgentLauncher*.class"/>
                                             <exclude name="io/github/jdubois/bootui/agent/AgentBootstrap*.class"/>
                                             <exclude name="io/github/jdubois/bootui/agent/AgentClassLoader*.class"/>
-                                            <exclude name="io/github/jdubois/bootui/agent/shaded/bytebuddy/**"/>
                                         </fileset>
                                         <globmapper from="*.class" to="inst/*.classdata"/>
                                     </mappedresources>
                                     <mappedresources>
                                         <fileset dir="${layout}">
                                             <exclude name="**/*.class"/>
-                                            <exclude name="io/github/jdubois/bootui/agent/shaded/bytebuddy/**"/>
                                             <exclude name="META-INF/LICENSE"/>
                                             <exclude name="META-INF/NOTICE"/>
                                         </fileset>

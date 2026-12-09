@@ -3,21 +3,13 @@ package io.github.jdubois.bootui.agent;
 import io.github.jdubois.bootui.agent.bridge.CaughtExceptions;
 import java.util.ArrayList;
 import java.util.List;
-import net.bytebuddy.asm.AsmVisitorWrapper;
-import net.bytebuddy.description.field.FieldDescription;
-import net.bytebuddy.description.field.FieldList;
-import net.bytebuddy.description.method.MethodList;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.jar.asm.ClassReader;
-import net.bytebuddy.jar.asm.ClassVisitor;
-import net.bytebuddy.jar.asm.Handle;
-import net.bytebuddy.jar.asm.Label;
-import net.bytebuddy.jar.asm.MethodVisitor;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.jar.asm.Type;
-import net.bytebuddy.pool.TypePool;
-import net.bytebuddy.utility.OpenedClassReader;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * The caught-exceptions sensor's visit (PLAN-v2 M5-6a), a raw ASM visitor the shared application-methods transformer
@@ -45,7 +37,7 @@ import net.bytebuddy.utility.OpenedClassReader;
  * whole method was read: a handler another agent's inlined advice added ({@link MethodVisit#foreign}) is skipped at
  * run time, as is one that is also a jump target.
  */
-final class CaughtExceptionsVisit implements AsmVisitorWrapper {
+final class CaughtExceptionsVisit {
 
     /** The bridge class the inserted code calls. */
     static final String BRIDGE = "io/github/jdubois/bootui/agent/bridge/CaughtExceptions";
@@ -129,26 +121,11 @@ final class CaughtExceptionsVisit implements AsmVisitorWrapper {
         MethodVisit.frameType(Type.getType("Ljava/lang/String;"));
     }
 
-    @Override
-    public int mergeWriter(int flags) {
-        return flags;
+    static int readerFlags() {
+        return ClassReader.EXPAND_FRAMES;
     }
 
-    @Override
-    public int mergeReader(int flags) {
-        return flags | ClassReader.EXPAND_FRAMES;
-    }
-
-    @Override
-    public ClassVisitor wrap(
-            TypeDescription instrumentedType,
-            ClassVisitor classVisitor,
-            Implementation.Context implementationContext,
-            TypePool typePool,
-            FieldList<FieldDescription.InDefinedShape> fields,
-            MethodList<?> methods,
-            int writerFlags,
-            int readerFlags) {
+    static ClassVisitor wrap(ClassVisitor classVisitor) {
         return new ClassVisit(classVisitor);
     }
 
@@ -159,7 +136,7 @@ final class CaughtExceptionsVisit implements AsmVisitorWrapper {
         private boolean enabled;
 
         ClassVisit(ClassVisitor delegate) {
-            super(OpenedClassReader.ASM_API, delegate);
+            super(Opcodes.ASM9, delegate);
         }
 
         @Override
@@ -275,7 +252,7 @@ final class CaughtExceptionsVisit implements AsmVisitorWrapper {
         private int exitSite = -1;
 
         MethodVisit(MethodVisitor delegate, String owner, int access, String name, String descriptor) {
-            super(OpenedClassReader.ASM_API, delegate);
+            super(Opcodes.ASM9, delegate);
             this.owner = owner;
             this.name = name;
             this.descriptor = descriptor;

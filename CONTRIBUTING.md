@@ -944,14 +944,9 @@ including other projects' usage and urgent fixes.
 The CLI's command-line classes, tool manifest, and offline docs ship only in its runnable `all` JAR, not in
 the thin client or sources JAR.
 
-The agent packs only its relocated Byte Buddy classes into private 128 KiB-target compression shards. The JDK-only
-build helper under `bootui-agent/src/build/java/` writes a sorted, versioned offset index; the isolated loader reads it
-only when Byte Buddy is needed and retains at most four bounded shards. BootUI's own implementation and advice stay
-flat under `inst/`, and no temporary files or extra runtime dependencies are introduced. `AgentShardsIT` compares every
-packed class/resource with the shaded input, checks bounded warm-up inflation and corrupt-payload containment, and
-compares both layouts in fresh JVMs with 64 MiB heaps as well as a same-JVM define-only comparison. These timings are
-diagnostic measurements, not enforced performance budgets. The existing packaged-agent integration tests cover actual
-sensors, coexistence, and reloads.
+The agent shades its bootstrap bridge at the JAR root and stores its own implementation plus relocated ASM
+(`org.ow2.asm:asm` and `asm-commons`) flat under `inst/**.classdata`. No temporary files or extra runtime dependencies
+are introduced, and the existing packaged-agent integration tests cover sensors, coexistence, and reloads.
 Repacking always precedes signing.
 
 Normal version preparation stages the exact unsigned candidate bundle and runs the consumer smoke tests before the

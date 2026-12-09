@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The agent-rooted leak walk (PLAN-v2 M5-0 second pass, M5-1 acceptance): ten simulated DevTools runs, each in its own
- * child-first class loader, claim and disarm with the probe and the executors, threads, inventory, and code-paths sensors
- * installed;
- * afterwards the agent must strongly reach no run's class loader. Each mutation must be caught, so the test can fail.
+ * child-first class loader, claim and disarm with the probe and the executors, threads, inventory, code-paths, and
+ * processes sensors installed; afterwards the agent must strongly reach no run's class loader. Each mutation must be
+ * caught, so the test can fail.
  */
 class AgentLeakIT {
 

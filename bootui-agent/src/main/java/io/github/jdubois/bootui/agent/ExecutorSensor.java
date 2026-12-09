@@ -4,34 +4,24 @@ import io.github.jdubois.bootui.agent.bridge.AgentBridge;
 import io.github.jdubois.bootui.agent.bridge.TaskPropagation;
 import java.lang.instrument.Instrumentation;
 import java.security.PrivilegedAction;
-import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RecursiveAction;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.asm.MemberSubstitution;
-import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.matcher.ElementMatcher;
-import net.bytebuddy.matcher.ElementMatchers;
-import net.bytebuddy.utility.JavaModule;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * The {@code executors} sensor (PLAN-v2 M5-2, D32): identity-preserving propagation of BootUI's context through the JDK's
@@ -87,7 +77,7 @@ final class ExecutorSensor {
     private final Set<String> omitted;
 
     private final TransformStats stats = new TransformStats();
-    private volatile ResettableClassFileTransformer transformer;
+    private volatile AgentTransformer transformer;
     private volatile String state = "off";
     private volatile long installMillis = -1;
     private volatile long selfTestMillis = -1;
@@ -214,7 +204,7 @@ final class ExecutorSensor {
         InstallAction action = new InstallAction();
         selfTestMillis = -1;
         try {
-            transformer = privileged ? (ResettableClassFileTransformer) AgentThreads.privileged(action) : action.run();
+            transformer = privileged ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
         } finally {
             long elapsed = System.nanoTime() - started;
             stats.retransformedFor(elapsed);
@@ -224,7 +214,7 @@ final class ExecutorSensor {
     }
 
     void reset() {
-        ResettableClassFileTransformer installed = transformer;
+        AgentTransformer installed = transformer;
         transformer = null;
         selfTestPassed = false;
         unverifyAsync();
@@ -241,191 +231,380 @@ final class ExecutorSensor {
         state = restored ? "released" : "release-failed";
     }
 
-    final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
+    final class InstallAction implements PrivilegedAction<AgentTransformer> {
 
         @Override
-        public ResettableClassFileTransformer run() {
+        public AgentTransformer run() {
             return Retransformations.install(builder(), instrumentation);
         }
     }
 
-    private AgentBuilder builder() {
-        MethodDescription runTask = method(TaskPropagation.class, "runTask", Runnable.class);
-        MethodDescription run = method(Runnable.class, "run");
-        MethodDescription bridgeOffer = method(TaskPropagation.class, "offer", BlockingQueue.class, Object.class);
-        MethodDescription queueOffer = method(BlockingQueue.class, "offer", Object.class);
-        return stats.configure(new AgentBuilder.Default())
-                .assureReadEdgeTo(instrumentation, TaskPropagation.class)
-                .ignore(ElementMatchers.not(executorTypes()))
-                .type(ElementMatchers.named(TPE))
-                .transform(new Visit(omitted)
-                        .and(
-                                "ThreadPoolExecutor.addWorker",
-                                Advice.to(ExecutorAdvice.AddWorker.class)
-                                        .on(ElementMatchers.named("addWorker").and(ElementMatchers.takesArguments(2))))
-                        .and(
-                                null,
-                                Advice.to(ExecutorAdvice.Remove.class)
-                                        .on(ElementMatchers.named("remove")
-                                                .and(ElementMatchers.takesArguments(Runnable.class))))
-                        .and(
-                                "ThreadPoolExecutor.queue",
-                                MemberSubstitution.relaxed()
-                                        .method(ElementMatchers.is(queueOffer))
-                                        .replaceWith(bridgeOffer)
-                                        .on(ElementMatchers.named("execute")
-                                                .and(ElementMatchers.takesArguments(Runnable.class))))
-                        .and(
-                                "ThreadPoolExecutor.runWorker",
-                                MemberSubstitution.relaxed()
-                                        .method(ElementMatchers.is(run))
-                                        .replaceWith(runTask)
-                                        .on(ElementMatchers.named("runWorker"))))
-                .type(ElementMatchers.named(STPE))
-                .transform(new Visit(omitted)
-                        .and(
-                                "ScheduledThreadPoolExecutor",
-                                Advice.to(ExecutorAdvice.DelayedExecute.class)
-                                        .on(ElementMatchers.named("delayedExecute")
-                                                .and(ElementMatchers.takesArguments(1)))))
-                .type(ElementMatchers.named(FJP))
-                .transform(new Visit(omitted)
-                        .and(
-                                "ForkJoinPool",
-                                Advice.to(ExecutorAdvice.ForkJoinRoot.class)
-                                        .on(ElementMatchers.named("externalSubmit")
-                                                .and(ElementMatchers.takesArguments(ForkJoinTask.class))))
-                        .and(
-                                "ForkJoinPool",
-                                Advice.to(ExecutorAdvice.ForkJoinPoolSubmit.class)
-                                        .on(ElementMatchers.named("poolSubmit")
-                                                .and(ElementMatchers.takesArguments(
-                                                        boolean.class, ForkJoinTask.class)))))
-                .type(ElementMatchers.named(FJT))
-                .transform(new Visit(omitted)
-                        .and(
-                                "ForkJoinTask.doExec",
-                                Advice.to(ExecutorAdvice.DoExec.class).on(ElementMatchers.named("doExec")))
-                        .and(
-                                "ForkJoinTask.fork",
-                                Advice.to(ExecutorAdvice.Fork.class)
-                                        .on(ElementMatchers.named("fork").and(ElementMatchers.takesArguments(0))))
-                        .and(
-                                null,
-                                Advice.to(ExecutorAdvice.BodyCompleted.class)
-                                        .on(ElementMatchers.namedOneOf(
-                                                "setDone",
-                                                "trySetThrown",
-                                                "trySetException",
-                                                "setExceptionalCompletion"))))
-                .type(ElementMatchers.named(FUTURE_TASK))
-                .transform(new Visit(omitted)
-                        .and(
-                                null,
-                                Advice.to(ExecutorAdvice.BodyCompleted.class)
-                                        .on(ElementMatchers.namedOneOf("set", "setException"))))
-                .type(ElementMatchers.named(COMPLETABLE_FUTURE))
-                .transform(new Visit(omitted)
-                        .and(
-                                null,
-                                Advice.to(ExecutorAdvice.BodyCompleted.class)
-                                        .on(ElementMatchers.namedOneOf(
-                                                "completeValue", "completeNull", "completeThrowable"))))
-                .type(ElementMatchers.nameStartsWith(ADAPTED).or(ElementMatchers.named(RUNNABLE_EXECUTE_ACTION)))
-                .transform(new Visit(omitted)
-                        .and(
-                                "ForkJoinTask adapters",
-                                Advice.to(ExecutorAdvice.Adapter.class).on(ElementMatchers.isConstructor())))
-                .type(ElementMatchers.named(DELAYED))
-                .transform(new Visit(omitted)
-                        .and(
-                                "DelayScheduler",
-                                Advice.to(ExecutorAdvice.Delayed.class)
-                                        .on(ElementMatchers.isConstructor().and(ElementMatchers.takesArguments(6)))))
-                .type(ElementMatchers.named(THREAD_PER_TASK))
-                .transform(new Visit(omitted)
-                        .and(
-                                "CompletableFuture.ThreadPerTaskExecutor",
-                                Advice.to(ExecutorAdvice.ThreadPerTask.class)
-                                        .on(ElementMatchers.named("execute")
-                                                .and(ElementMatchers.takesArguments(Runnable.class)))))
-                .type(ElementMatchers.named(ASYNC_SUPPLY))
-                .transform(new Visit(omitted)
-                        .and(
-                                "CompletableFuture.AsyncSupply",
-                                Advice.to(ExecutorAdvice.AsyncSupply.class)
-                                        .on(ElementMatchers.named("run").and(ElementMatchers.takesArguments(0)))))
-                .type(ElementMatchers.named(ASYNC_RUN))
-                .transform(new Visit(omitted)
-                        .and(
-                                "CompletableFuture.AsyncRun",
-                                Advice.to(ExecutorAdvice.AsyncRun.class)
-                                        .on(ElementMatchers.named("run").and(ElementMatchers.takesArguments(0)))));
-    }
+    private AgentTransformer.Builder builder() {
+        String bridge = "io/github/jdubois/bootui/agent/bridge/TaskPropagation";
+        AgentWeaving.MethodStep bodyCompleted = AgentWeaving.entryOnly(
+                new AgentWeaving.BridgeCall(bridge, "bodyCompleted", "(Ljava/lang/Object;)V", AgentWeaving.Arg.THIS));
 
-    static ElementMatcher.Junction<TypeDescription> executorTypes() {
-        return ElementMatchers.<TypeDescription>namedOneOf(
+        Visit tpeVisit = new Visit(omitted)
+                .and(
+                        "ThreadPoolExecutor.addWorker",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "addWorker".equals(m.name())
+                                        && Type.getArgumentTypes(m.descriptor()).length == 2,
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "workerOffered",
+                                                "(Ljava/lang/Object;)I",
+                                                AgentWeaving.Arg.arg(0)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "workerAdded",
+                                                "(ILjava/lang/Object;Z)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.arg(0),
+                                                AgentWeaving.Arg.RETURN_VALUE))))
+                .and(
+                        null,
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "remove".equals(m.name())
+                                        && "(Ljava/lang/Runnable;)Z".equals(m.descriptor()),
+                                AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                        bridge,
+                                        "removed",
+                                        "(ZLjava/lang/Object;)V",
+                                        AgentWeaving.Arg.RETURN_VALUE,
+                                        AgentWeaving.Arg.arg(0)))))
+                .and(
+                        "ThreadPoolExecutor.queue",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "execute".equals(m.name())
+                                        && "(Ljava/lang/Runnable;)V".equals(m.descriptor()),
+                                AgentWeaving.callSiteReplace(
+                                        "java/util/concurrent/BlockingQueue",
+                                        "offer",
+                                        "(Ljava/lang/Object;)Z",
+                                        bridge,
+                                        "offer",
+                                        "(Ljava/util/concurrent/BlockingQueue;Ljava/lang/Object;)Z")))
+                .and(
+                        "ThreadPoolExecutor.runWorker",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod() && "runWorker".equals(m.name()),
+                                AgentWeaving.callSiteReplace(
+                                        "java/lang/Runnable",
+                                        "run",
+                                        "()V",
+                                        bridge,
+                                        "runTask",
+                                        "(Ljava/lang/Runnable;)V")));
+
+        Visit stpeVisit = new Visit(omitted)
+                .and(
+                        "ScheduledThreadPoolExecutor",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "delayedExecute".equals(m.name())
+                                        && Type.getArgumentTypes(m.descriptor()).length == 1,
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge, "scheduled", "(Ljava/lang/Object;)V", AgentWeaving.Arg.arg(0)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "scheduledDone",
+                                                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.arg(0),
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.THROWN))));
+
+        Visit fjpVisit = new Visit(omitted)
+                .and(
+                        "ForkJoinPool",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "externalSubmit".equals(m.name())
+                                        && m.descriptor().startsWith("(Ljava/util/concurrent/ForkJoinTask;)"),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "forkJoinRoot",
+                                                "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.arg(0)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "forkJoinDone",
+                                                "(ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.arg(0),
+                                                AgentWeaving.Arg.THROWN))))
+                .and(
+                        "ForkJoinPool",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "poolSubmit".equals(m.name())
+                                        && m.descriptor().startsWith("(ZLjava/util/concurrent/ForkJoinTask;)"),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "forkJoinRoot",
+                                                "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.arg(1)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "forkJoinDone",
+                                                "(ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.arg(1),
+                                                AgentWeaving.Arg.THROWN))));
+
+        Visit fjtVisit = new Visit(omitted)
+                .and(
+                        "ForkJoinTask.doExec",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod() && "doExec".equals(m.name()),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "enter",
+                                                "(Ljava/lang/Object;I)Ljava/lang/Object;",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(TaskPropagation.APPLY_DO_EXEC)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "exitForkJoin",
+                                                "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.THIS))))
+                .and(
+                        "ForkJoinTask.fork",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "fork".equals(m.name())
+                                        && Type.getArgumentTypes(m.descriptor()).length == 0,
+                                AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                        bridge, "forked", "(Ljava/lang/Object;)V", AgentWeaving.Arg.THIS))))
+                .and(
+                        null,
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && ("setDone".equals(m.name())
+                                                || "trySetThrown".equals(m.name())
+                                                || "trySetException".equals(m.name())
+                                                || "setExceptionalCompletion".equals(m.name())),
+                                bodyCompleted));
+
+        Visit futureTaskVisit = new Visit(omitted)
+                .and(
+                        null,
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod() && ("set".equals(m.name()) || "setException".equals(m.name())),
+                                bodyCompleted));
+
+        Visit completableFutureVisit = new Visit(omitted)
+                .and(
+                        null,
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && ("completeValue".equals(m.name())
+                                                || "completeNull".equals(m.name())
+                                                || "completeThrowable".equals(m.name())),
+                                bodyCompleted));
+
+        Visit adapterVisit = new Visit(omitted)
+                .and(
+                        "ForkJoinTask adapters",
+                        AgentWeaving.onMethods(
+                                AgentTransformer.MethodHeader::isConstructor,
+                                AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                        bridge,
+                                        "adapterCreated",
+                                        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                                        AgentWeaving.Arg.THIS,
+                                        AgentWeaving.Arg.optionalArg(0)))));
+
+        Visit delayedVisit = new Visit(omitted)
+                .and(
+                        "DelayScheduler",
+                        AgentWeaving.onMethods(
+                                m -> m.isConstructor() && Type.getArgumentTypes(m.descriptor()).length == 6,
+                                AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                        bridge,
+                                        "delayedCreated",
+                                        "(Ljava/lang/Object;J)V",
+                                        AgentWeaving.Arg.THIS,
+                                        AgentWeaving.Arg.arg(1)))));
+
+        Visit threadPerTaskVisit = new Visit(omitted)
+                .and(
+                        "CompletableFuture.ThreadPerTaskExecutor",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "execute".equals(m.name())
+                                        && "(Ljava/lang/Runnable;)V".equals(m.descriptor()),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "submitted",
+                                                "(Ljava/lang/Object;I)Z",
+                                                AgentWeaving.Arg.arg(0),
+                                                AgentWeaving.Arg.intConst(TaskPropagation.KEY_THREAD_PER_TASK)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "threadPerTaskDone",
+                                                "(ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.arg(0),
+                                                AgentWeaving.Arg.THROWN))));
+
+        Visit asyncSupplyVisit = new Visit(omitted)
+                .and(
+                        "CompletableFuture.AsyncSupply",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod() && "run".equals(m.name()) && "()V".equals(m.descriptor()),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "enter",
+                                                "(Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(TaskPropagation.APPLY_ASYNC_SUPPLY),
+                                                AgentWeaving.Arg.field("dep")),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "exitAsync",
+                                                "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.field("dep")))));
+
+        Visit asyncRunVisit = new Visit(omitted)
+                .and(
+                        "CompletableFuture.AsyncRun",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod() && "run".equals(m.name()) && "()V".equals(m.descriptor()),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "enter",
+                                                "(Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(TaskPropagation.APPLY_ASYNC_RUN),
+                                                AgentWeaving.Arg.field("dep")),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "exitAsync",
+                                                "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.field("dep")))));
+
+        return stats.newBuilder()
+                .assureReadEdgeTo(instrumentation, TaskPropagation.class)
+                .ensurePlatformTypesLoaded(List.of(
                         TPE,
                         STPE,
                         FJP,
                         FJT,
                         RUNNABLE_EXECUTE_ACTION,
+                        ADAPTED + "Callable",
+                        ADAPTED + "InterruptibleCallable",
+                        ADAPTED + "InterruptibleRunnable",
+                        ADAPTED + "Runnable",
+                        ADAPTED + "RunnableAction",
                         DELAYED,
                         THREAD_PER_TASK,
                         ASYNC_SUPPLY,
                         ASYNC_RUN,
                         FUTURE_TASK,
-                        COMPLETABLE_FUTURE)
-                .or(ElementMatchers.nameStartsWith(ADAPTED));
+                        COMPLETABLE_FUTURE))
+                .ignoreByName(name -> !isExecutorType(name))
+                .type((meta, loader, module, redefined, domain) -> isExecutorType(meta.binaryName))
+                .transform((meta, loader, module, domain, writer) -> {
+                    String name = meta.binaryName;
+                    if (TPE.equals(name)) {
+                        return tpeVisit.apply(meta, writer);
+                    }
+                    if (STPE.equals(name)) {
+                        return stpeVisit.apply(meta, writer);
+                    }
+                    if (FJP.equals(name)) {
+                        return fjpVisit.apply(meta, writer);
+                    }
+                    if (FJT.equals(name)) {
+                        return fjtVisit.apply(meta, writer);
+                    }
+                    if (FUTURE_TASK.equals(name)) {
+                        return futureTaskVisit.apply(meta, writer);
+                    }
+                    if (COMPLETABLE_FUTURE.equals(name)) {
+                        return completableFutureVisit.apply(meta, writer);
+                    }
+                    if (RUNNABLE_EXECUTE_ACTION.equals(name) || name.startsWith(ADAPTED)) {
+                        return adapterVisit.apply(meta, writer);
+                    }
+                    if (DELAYED.equals(name)) {
+                        return delayedVisit.apply(meta, writer);
+                    }
+                    if (THREAD_PER_TASK.equals(name)) {
+                        return threadPerTaskVisit.apply(meta, writer);
+                    }
+                    if (ASYNC_SUPPLY.equals(name)) {
+                        return asyncSupplyVisit.apply(meta, writer);
+                    }
+                    return asyncRunVisit.apply(meta, writer);
+                });
+    }
+
+    static boolean isExecutorType(String name) {
+        return TPE.equals(name)
+                || STPE.equals(name)
+                || FJP.equals(name)
+                || FJT.equals(name)
+                || RUNNABLE_EXECUTE_ACTION.equals(name)
+                || DELAYED.equals(name)
+                || THREAD_PER_TASK.equals(name)
+                || ASYNC_SUPPLY.equals(name)
+                || ASYNC_RUN.equals(name)
+                || FUTURE_TASK.equals(name)
+                || COMPLETABLE_FUTURE.equals(name)
+                || name.startsWith(ADAPTED);
     }
 
     static boolean present(String type) {
         return Object.class.getResource("/" + type.replace('.', '/') + ".class") != null;
     }
 
-    private static MethodDescription method(Class<?> type, String name, Class<?>... parameters) {
-        try {
-            return new MethodDescription.ForLoadedMethod(type.getMethod(name, parameters));
-        } catch (NoSuchMethodException ex) {
-            throw new IllegalStateException(ex);
-        }
-    }
-
-    /** Applies a list of visitors to a type, leaving out those of omitted hooks. */
-    static final class Visit implements AgentBuilder.Transformer {
+    /** Applies a list of ASM steps to a type, leaving out those of omitted hooks. */
+    static final class Visit {
 
         private final Set<String> omitted;
-        private final List<net.bytebuddy.asm.AsmVisitorWrapper> visitors = new ArrayList<>();
+        private final List<AgentWeaving.ClassStep> steps = new ArrayList<>();
 
         Visit(Set<String> omitted) {
             this.omitted = omitted;
         }
 
-        /** Adds the visitor of {@code hook}, or of no reported hook when {@code null}. */
-        Visit and(String hook, net.bytebuddy.asm.AsmVisitorWrapper visitor) {
+        /** Adds the step of {@code hook}, or of no reported hook when {@code null}. */
+        Visit and(String hook, AgentWeaving.ClassStep step) {
             if (hook == null || !omitted.contains(hook)) {
-                visitors.add(visitor);
+                steps.add(step);
             }
             return this;
         }
 
-        /** Adds a visitor two hooks share, such as one call site both thread kinds run through: omitting either drops it. */
-        Visit and(String hook, String sharedWith, net.bytebuddy.asm.AsmVisitorWrapper visitor) {
-            return omitted.contains(sharedWith) ? this : and(hook, visitor);
+        /** Adds a step two hooks share, such as one call site both thread kinds run through: omitting either drops it. */
+        Visit and(String hook, String sharedWith, AgentWeaving.ClassStep step) {
+            return omitted.contains(sharedWith) ? this : and(hook, step);
         }
 
-        @Override
-        public DynamicType.Builder<?> transform(
-                DynamicType.Builder<?> builder,
-                TypeDescription type,
-                ClassLoader classLoader,
-                JavaModule module,
-                ProtectionDomain protectionDomain) {
-            DynamicType.Builder<?> result = builder;
-            for (net.bytebuddy.asm.AsmVisitorWrapper visitor : visitors) {
-                result = result.visit(visitor);
+        ClassVisitor apply(AgentTransformer.ClassMetadata meta, ClassVisitor writer) {
+            ClassVisitor current = new ClassVisitor(Opcodes.ASM9, writer) {};
+            for (int i = steps.size() - 1; i >= 0; i--) {
+                current = steps.get(i).apply(meta, current);
             }
-            return result;
+            return current;
         }
     }
 

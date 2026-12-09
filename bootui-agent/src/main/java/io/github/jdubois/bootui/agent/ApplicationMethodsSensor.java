@@ -25,18 +25,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.annotation.AnnotationDescription;
-import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.type.RecordComponentDescription;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.implementation.bytecode.assign.Assigner;
-import net.bytebuddy.implementation.bytecode.constant.IntegerConstant;
-import net.bytebuddy.matcher.ElementMatcher;
-import net.bytebuddy.utility.JavaModule;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * The application-methods transformer (PLAN-v2 §5.14, §5.15, M5-3, M5-4a), shared by the {@code inventory} and
@@ -161,7 +152,6 @@ final class ApplicationMethodsSensor {
     private final boolean privileged;
     private final TransformStats stats = new TransformStats();
     private final InventoryDefinitions inventoryDefinitions = new InventoryDefinitions();
-    private final ConcurrentHashMap<Integer, Advice> inventoryAdviceByDefinition = new ConcurrentHashMap<>();
     /** Method ids matched while a type is transformed, until its outcome is known. */
     private final ConcurrentHashMap<String, IdList> pending = new ConcurrentHashMap<String, IdList>();
     /** Method ids of each instrumented type, so a retransformation the JVM rejects marks them failed. */
@@ -236,7 +226,7 @@ final class ApplicationMethodsSensor {
 
     private volatile boolean blockingEver;
 
-    private volatile ResettableClassFileTransformer transformer;
+    private volatile AgentTransformer transformer;
     private volatile boolean recording;
     private volatile boolean releasing;
     /** While a reset restores the classes: the matcher must find every class either visit may have instrumented. */
@@ -706,7 +696,7 @@ final class ApplicationMethodsSensor {
         widen(packages);
         long retransforming = System.nanoTime();
         InstallAction action = new InstallAction();
-        transformer = privileged ? (ResettableClassFileTransformer) AgentThreads.privileged(action) : action.run();
+        transformer = privileged ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
         retransformMillis = (System.nanoTime() - retransforming) / 1_000_000L;
         durationMillis = (System.nanoTime() - started) / 1_000_000L;
         state = "installed";
@@ -1062,7 +1052,7 @@ final class ApplicationMethodsSensor {
 
     private void reset() {
         stopRecorder();
-        ResettableClassFileTransformer installed = transformer;
+        AgentTransformer installed = transformer;
         transformer = null;
         selfTestPassed = false;
         codePathsSelfTestPassed = false;
@@ -1144,31 +1134,28 @@ final class ApplicationMethodsSensor {
         }
     }
 
-    final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
+    final class InstallAction implements PrivilegedAction<AgentTransformer> {
 
         @Override
-        public ResettableClassFileTransformer run() {
+        public AgentTransformer run() {
             return Retransformations.install(builder(), instrumentation);
         }
     }
 
-    private AgentBuilder builder() {
-        Advice codePathsAdvice = Advice.withCustomMapping()
-                .bind(InventoryAdvice.MethodId.class, new MethodIdMapping())
-                .to(CodePathsAdvice.class);
-        return stats.configure(new AgentBuilder.Default(), new Rejections())
-                .with(new Tracking())
+    private AgentTransformer.Builder builder() {
+        return stats.newBuilder(new Rejections())
+                .listener(new Tracking())
                 .assureReadEdgeTo(instrumentation, CodeInventory.class)
-                .ignore(new Unclaimed())
+                .ignoreByName(this::unclaimed)
                 .type(new Claimed())
-                .transform(new Transform(codePathsAdvice));
+                .transform(new Transform());
     }
 
     // ---- matching --------------------------------------------------------------------------------------------------
 
     /** The method key {@code className#name+descriptor}, as the bridge keys ids. */
-    static String key(TypeDescription type, MethodDescription method) {
-        return type.getName() + "#" + method.getInternalName() + method.getDescriptor();
+    static String key(String binaryName, AgentTransformer.MethodHeader method) {
+        return binaryName + "#" + method.name() + method.descriptor();
     }
 
     /** Whether a code source is a test root, whose classes are never instrumented. */
@@ -1194,18 +1181,11 @@ final class ApplicationMethodsSensor {
     }
 
     /** §5.13's never-instrumented classes, and every class outside the claimed packages but the probes: by name only. */
-    final class Unclaimed extends ElementMatcher.Junction.AbstractBase<TypeDescription> {
-
-        private final ElementMatcher<TypeDescription> ignored = AgentInstaller.ignored();
-
-        @Override
-        public boolean matches(TypeDescription target) {
-            String name = target.getName();
-            if (probe(name)) {
-                return false;
-            }
-            return !AgentInstaller.inPackages(name, matching) || ignored.matches(target);
+    private boolean unclaimed(String name) {
+        if (probe(name)) {
+            return false;
         }
+        return !AgentInstaller.inPackages(name, matching) || AgentInstaller.ignored(name);
     }
 
     /**
@@ -1213,20 +1193,19 @@ final class ApplicationMethodsSensor {
      * call-site visit applies, a bean class; synthetic only for the blocking visit, whose call sites may sit in one; or
      * a probe.
      */
-    final class Claimed implements AgentBuilder.RawMatcher {
+    final class Claimed implements AgentTransformer.TypeMatcher {
 
         @Override
         public boolean matches(
-                TypeDescription type,
+                AgentTransformer.ClassMetadata type,
                 ClassLoader classLoader,
-                JavaModule module,
+                Module module,
                 Class<?> classBeingRedefined,
                 ProtectionDomain protectionDomain) {
-            String name = type.getName();
+            String name = type.binaryName;
             if (probe(name)) {
                 return true;
             }
-            // Never on whether a release is under way: Byte Buddy's reset finds the classes to restore through it.
             if (!AgentInstaller.inPackages(name, matching)) {
                 return false;
             }
@@ -1240,121 +1219,56 @@ final class ApplicationMethodsSensor {
         }
     }
 
-    /** Inventory-instrumented methods: assigns each its id, and none past the bridge's limit, which then gets none. */
-    final class Methods extends ElementMatcher.Junction.AbstractBase<MethodDescription> {
-
-        @Override
-        public boolean matches(MethodDescription method) {
-            if (!(method.isMethod() || method.isConstructor())
-                    || method.isAbstract()
-                    || method.isNative()
-                    || method.getInternalName().startsWith("$")) {
-                return false;
-            }
-            TypeDescription type = method.getDeclaringType().asErasure();
-            int id = CodeInventory.methodId(key(type, method));
-            if (id < 0) {
-                // Past the bridge's limit: named, so the engine says why this class's method is not tracked.
-                CodeInventory.overLimit(type.getName());
-                return false;
-            }
-            IdList ids = pending.get(type.getName());
+    private int matchInventoryMethod(String binaryName, AgentTransformer.MethodHeader method) {
+        if (!(method.isMethod() || method.isConstructor())
+                || method.isAbstract()
+                || method.isNative()
+                || method.name().startsWith("$")) {
+            return -1;
+        }
+        int id = CodeInventory.methodId(key(binaryName, method));
+        if (id < 0) {
+            CodeInventory.overLimit(binaryName);
+            return -1;
+        }
+        IdList ids = pending.get(binaryName);
+        if (ids == null) {
+            IdList fresh = new IdList();
+            ids = pending.putIfAbsent(binaryName, fresh);
             if (ids == null) {
-                IdList fresh = new IdList();
-                ids = pending.putIfAbsent(type.getName(), fresh);
-                if (ids == null) {
-                    ids = fresh;
-                }
+                ids = fresh;
             }
-            ids.add(id);
-            return true;
         }
+        ids.add(id);
+        return id;
     }
 
-    /**
-     * Code-paths-instrumented methods: public and protected instance methods with code, but {@code $}-prefixed,
-     * synthetic, and bridge methods, the {@code Object} methods applications override, and record accessors.
-     */
-    static final class CodePathsMethods extends ElementMatcher.Junction.AbstractBase<MethodDescription> {
-
-        private final Set<String> recordComponents;
-
-        CodePathsMethods(Set<String> recordComponents) {
-            this.recordComponents = recordComponents;
+    private static int matchCodePathsMethod(
+            String binaryName, Set<String> recordComponents, AgentTransformer.MethodHeader method) {
+        if (!method.isMethod()
+                || method.isStatic()
+                || method.isAbstract()
+                || method.isNative()
+                || method.isSynthetic()
+                || method.isBridge()
+                || !(method.isPublic() || method.isProtected())) {
+            return -1;
         }
-
-        @Override
-        public boolean matches(MethodDescription method) {
-            if (!method.isMethod()
-                    || method.isStatic()
-                    || method.isAbstract()
-                    || method.isNative()
-                    || method.isSynthetic()
-                    || method.isBridge()
-                    || !(method.isPublic() || method.isProtected())) {
-                return false;
-            }
-            String name = method.getInternalName();
-            String descriptor = method.getDescriptor();
-            if (name.startsWith("$")
-                    || ("equals".equals(name) && "(Ljava/lang/Object;)Z".equals(descriptor))
-                    || ("hashCode".equals(name) && "()I".equals(descriptor))
-                    || ("toString".equals(name) && "()Ljava/lang/String;".equals(descriptor))
-                    || (recordComponents.contains(name)
-                            && method.getParameters().isEmpty())) {
-                return false;
-            }
-            return CodeInventory.methodId(key(method.getDeclaringType().asErasure(), method)) >= 0;
+        String name = method.name();
+        String descriptor = method.descriptor();
+        if (name.startsWith("$")
+                || ("equals".equals(name) && "(Ljava/lang/Object;)Z".equals(descriptor))
+                || ("hashCode".equals(name) && "()I".equals(descriptor))
+                || ("toString".equals(name) && "()Ljava/lang/String;".equals(descriptor))
+                || (recordComponents.contains(name) && Type.getArgumentTypes(descriptor).length == 0)) {
+            return -1;
         }
-    }
-
-    /** The names of a record's components, or none. */
-    static Set<String> recordComponents(TypeDescription type) {
-        try {
-            if (!type.isRecord()) {
-                return Collections.emptySet();
-            }
-            Set<String> names = new HashSet<String>();
-            for (RecordComponentDescription.InDefinedShape component : type.getRecordComponents()) {
-                names.add(component.getActualName());
-            }
-            return names;
-        } catch (Throwable ex) {
-            return Collections.emptySet();
-        }
+        return CodeInventory.methodId(key(binaryName, method));
     }
 
     /** Whether the class is annotated {@code @ConfigurationProperties}: a configuration holder, never timed. */
-    static boolean configurationProperties(TypeDescription type) {
-        try {
-            for (AnnotationDescription annotation : type.getDeclaredAnnotations()) {
-                if (CONFIGURATION_PROPERTIES.equals(
-                        annotation.getAnnotationType().getName())) {
-                    return true;
-                }
-            }
-        } catch (Throwable ex) {
-            // An annotation type that cannot be described: not this one.
-        }
-        return false;
-    }
-
-    /** Binds the instrumented method's id, assigned by the method matchers, as an {@code int} constant. */
-    static final class MethodIdMapping implements Advice.OffsetMapping {
-
-        @Override
-        public Target resolve(
-                TypeDescription instrumentedType,
-                MethodDescription instrumentedMethod,
-                Assigner assigner,
-                Advice.ArgumentHandler argumentHandler,
-                Sort sort) {
-            int id = CodeInventory.idOf(key(instrumentedType, instrumentedMethod));
-            if (id < 0) {
-                throw new IllegalStateException("no method id for " + key(instrumentedType, instrumentedMethod));
-            }
-            return new Target.ForStackManipulation(IntegerConstant.forValue(id));
-        }
+    static boolean configurationProperties(AgentTransformer.ClassMetadata type) {
+        return type.annotations.contains(CONFIGURATION_PROPERTIES);
     }
 
     /**
@@ -1362,86 +1276,100 @@ final class ApplicationMethodsSensor {
      * alone: the inventory's to every matched class but the code-paths probe, the code paths' to the bean classes and
      * the code-paths probe.
      */
-    final class Transform implements AgentBuilder.Transformer {
+    final class Transform implements AgentTransformer.BytecodeTransform {
 
-        private final Advice codePathsAdvice;
-
-        Transform(Advice codePathsAdvice) {
-            this.codePathsAdvice = codePathsAdvice;
-        }
+        private static final String INVENTORY_BRIDGE = "io/github/jdubois/bootui/agent/bridge/CodeInventory";
+        private static final String CODE_PATHS_BRIDGE = "io/github/jdubois/bootui/agent/bridge/CodePaths";
 
         @Override
-        public DynamicType.Builder<?> transform(
-                DynamicType.Builder<?> builder,
-                TypeDescription type,
+        public ClassVisitor wrap(
+                AgentTransformer.ClassMetadata type,
                 ClassLoader classLoader,
-                JavaModule module,
-                ProtectionDomain protectionDomain) {
+                Module module,
+                ProtectionDomain protectionDomain,
+                ClassVisitor writer) {
             if (releasing) {
-                return builder;
+                return null;
             }
-            String name = type.getName();
+            String name = type.binaryName;
             boolean codePathsProbe = CODE_PATHS_PROBE.equals(name);
             boolean caughtProbe = CAUGHT_PROBE.equals(name);
             boolean blockingProbe = BLOCKING_PROBE.equals(name);
             boolean synthetic = type.isSynthetic();
             int applied = 0;
-            DynamicType.Builder<?> visited = builder;
-            // First, so the caught exceptions' visit, the outermost, reads the class's own exception tables.
-            if (blockingOn && (blockingProbe || !probe(name))) {
-                visited = visited.visit(BlockingCallSites.visitor());
-                applied |= VISIT_BLOCKING;
-            }
-            if (inventoryOn && !codePathsProbe && !caughtProbe && !blockingProbe && !synthetic) {
-                int definition = inventoryDefinitions.token(classLoader);
-                Advice definitionAdvice = inventoryAdviceByDefinition.computeIfAbsent(
-                        definition,
-                        token -> Advice.withCustomMapping()
-                                .bind(InventoryAdvice.MethodId.class, new MethodIdMapping())
-                                .bind(InventoryAdvice.DefinitionToken.class, token)
-                                .to(InventoryAdvice.class));
-                visited = visited.visit(definitionAdvice.on(new Methods()));
-                applied |= VISIT_INVENTORY;
-            }
+
+            ClassVisitor chain = new ClassVisitor(Opcodes.ASM9, writer) {};
             if (codePathsOn
                     && !synthetic
                     && (codePathsProbe || beanClasses.contains(name))
                     && !configurationProperties(type)
                     && !codePathsRejected.contains(name)) {
-                visited = visited.visit(codePathsAdvice.on(new CodePathsMethods(recordComponents(type))));
+                Set<String> recordComponents = type.isRecord() ? type.recordComponents : Collections.<String>emptySet();
+                AgentWeaving.ClassStep codePathsStep = AgentWeaving.onMethods(
+                        m -> matchCodePathsMethod(name, recordComponents, m) >= 0, (meta, method, downstream) -> {
+                            int id = CodeInventory.idOf(key(name, method));
+                            if (id < 0) {
+                                throw new IllegalStateException("no method id for " + key(name, method));
+                            }
+                            return AgentWeaving.around(
+                                            new AgentWeaving.BridgeCall(
+                                                    CODE_PATHS_BRIDGE, "enter", "(I)I", AgentWeaving.Arg.intConst(id)),
+                                            new AgentWeaving.BridgeCall(
+                                                    CODE_PATHS_BRIDGE, "exit", "(I)V", AgentWeaving.Arg.ENTER_TOKEN))
+                                    .wrap(meta, method, downstream);
+                        });
+                chain = codePathsStep.apply(type, chain);
                 applied |= VISIT_CODE_PATHS;
             }
+            if (inventoryOn && !codePathsProbe && !caughtProbe && !blockingProbe && !synthetic) {
+                int definition = inventoryDefinitions.token(classLoader);
+                AgentWeaving.ClassStep inventoryStep =
+                        AgentWeaving.onMethods(m -> matchInventoryMethod(name, m) >= 0, (meta, method, downstream) -> {
+                            int id = CodeInventory.idOf(key(name, method));
+                            if (id < 0) {
+                                throw new IllegalStateException("no method id for " + key(name, method));
+                            }
+                            return AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                            INVENTORY_BRIDGE,
+                                            "enter",
+                                            "(II)V",
+                                            AgentWeaving.Arg.intConst(id),
+                                            AgentWeaving.Arg.intConst(definition)))
+                                    .wrap(meta, method, downstream);
+                        });
+                chain = inventoryStep.apply(type, chain);
+                applied |= VISIT_INVENTORY;
+            }
+            if (blockingOn && (blockingProbe || !probe(name))) {
+                chain = BlockingCallSites.wrap(chain);
+                applied |= VISIT_BLOCKING;
+            }
             if (caughtOn && !synthetic && (caughtProbe || !probe(name)) && !caughtRejected.contains(name)) {
-                // Last, so it is the outermost visitor and reads the class's own exception tables.
-                visited = visited.visit(new CaughtExceptionsVisit());
+                // Outermost visitor so it reads the class's own exception tables before inner visitors add handlers.
+                chain = CaughtExceptionsVisit.wrap(chain);
                 applied |= VISIT_CAUGHT;
             }
             visits.put(name, Integer.valueOf(applied));
-            return visited;
+            return chain;
         }
     }
 
     // ---- tracking --------------------------------------------------------------------------------------------------
 
     /** Tells the bridge which methods of each claimed class were instrumented, or failed to be. */
-    final class Tracking extends AgentBuilder.Listener.Adapter {
+    final class Tracking implements AgentTransformer.TransformListener {
 
         @Override
-        public void onDiscovery(String typeName, ClassLoader classLoader, JavaModule module, boolean loaded) {
+        public void onDiscovery(String typeName, ClassLoader classLoader, Module module, boolean loaded) {
             if (inventoryOn) {
-                // Only the claim's snapshot proves a loader pre-existing; loaded can also mean the install gap.
                 inventoryDefinitions.observed(classLoader, false);
             }
         }
 
         @Override
-        public void onTransformation(
-                TypeDescription type,
-                ClassLoader classLoader,
-                JavaModule module,
-                boolean loaded,
-                DynamicType dynamicType) {
-            String name = type.getName();
+        public void onTransformed(
+                AgentTransformer.ClassMetadata type, ClassLoader classLoader, Module module, boolean loaded) {
+            String name = type.binaryName;
             Integer applied = visits.remove(name);
             int bits = applied == null ? 0 : applied.intValue();
             appliedByType.put(name, Integer.valueOf(bits));
@@ -1456,8 +1384,6 @@ final class ApplicationMethodsSensor {
                 caughtTypes.remove(name);
             }
             IdList ids = pending.remove(name);
-            // Loaded and never instrumented in its class loader: it ran uninstrumented until now. A loaded class seen
-            // before is one another agent retransformed, which only re-applies the advice.
             boolean first = markSeen(classLoader, name);
             if ((bits & VISIT_INVENTORY) == 0) {
                 return;
@@ -1465,9 +1391,6 @@ final class ApplicationMethodsSensor {
             int[] array = ids == null ? new int[0] : ids.toArray();
             int[] previous = loaded && !first ? trackedIds(classLoader, name) : null;
             if (previous != null) {
-                // Transformed again in its class loader, as by a HotSwap: the JVM may still refuse a redefinition that
-                // adds methods after this transformer ran, so only the methods the class already had there are
-                // tracked; the others are tracked from its next load.
                 array = retained(array, previous);
             }
             trackIds(classLoader, name, array);
@@ -1477,15 +1400,12 @@ final class ApplicationMethodsSensor {
         }
 
         @Override
-        public void onError(
-                String typeName, ClassLoader classLoader, JavaModule module, boolean loaded, Throwable error) {
+        public void onError(String typeName, ClassLoader classLoader, Module module, boolean loaded, Throwable error) {
             Integer applied = visits.remove(typeName);
             codePathsTypes.remove(typeName);
             caughtTypes.remove(typeName);
             IdList ids = pending.remove(typeName);
             if (applied != null && (applied.intValue() & VISIT_CAUGHT) != 0) {
-                // Blamed first: its frames are the visit most likely to be refused. The class is transformed again
-                // without it, with the others' visits.
                 caughtRejected.add(typeName);
                 stats.failure("caught exceptions left out of " + typeName + ": " + error);
                 if ((applied.intValue() & (VISIT_INVENTORY | VISIT_CODE_PATHS | VISIT_BLOCKING)) != 0) {
@@ -1495,10 +1415,6 @@ final class ApplicationMethodsSensor {
                 return;
             }
             if (applied != null && (applied.intValue() & VISIT_CODE_PATHS) != 0) {
-                // The code-paths visit may be what failed, as one pushing a method past the JVM's 64 KB code limit:
-                // never applied to the class again, so a retransformation with the inventory's alone keeps that one,
-                // and
-                // the blocking call sites' rewrite.
                 codePathsRejected.add(typeName);
                 stats.failure("code paths left out of " + typeName + ": " + error);
                 if ((applied.intValue() & (VISIT_INVENTORY | VISIT_BLOCKING)) != 0) {
@@ -1510,26 +1426,23 @@ final class ApplicationMethodsSensor {
             boolean inventory = applied == null ? inventoryOn : (applied.intValue() & VISIT_INVENTORY) != 0;
             if (inventory && (ids != null || AgentInstaller.inPackages(typeName, matching))) {
                 markSeen(classLoader, typeName);
-                // Failed before any method matched: the ids of its last instrumentation, in any run, fail with it, so
-                // an earlier run's tracking never outlives this failure. The class is named either way.
                 int[] failed = ids != null ? ids.toArray() : idsByType.get(typeName);
                 CodeInventory.transformFailed(typeName, failed == null ? new int[0] : failed);
             }
         }
 
         @Override
-        public void onIgnored(TypeDescription type, ClassLoader classLoader, JavaModule module, boolean loaded) {
-            // A loaded class of a matched package the transformer leaves alone (synthetic, from a test root): seen, so
-            // no later claim retransforms it again for nothing.
+        public void onIgnored(
+                AgentTransformer.ClassMetadata type, ClassLoader classLoader, Module module, boolean loaded) {
             if (loaded
                     && (inventoryOn || caughtOn || blockingOn)
-                    && AgentInstaller.inPackages(type.getName(), matching)) {
-                markSeen(classLoader, type.getName());
+                    && AgentInstaller.inPackages(type.binaryName, matching)) {
+                markSeen(classLoader, type.binaryName);
             }
         }
 
         @Override
-        public void onComplete(String typeName, ClassLoader classLoader, JavaModule module, boolean loaded) {
+        public void onComplete(String typeName, ClassLoader classLoader, Module module, boolean loaded) {
             pending.remove(typeName);
             visits.remove(typeName);
         }
@@ -1556,15 +1469,11 @@ final class ApplicationMethodsSensor {
     }
 
     /** A retransformation the JVM rejected for one class: its methods are not instrumented after all. */
-    final class Rejections extends AgentBuilder.RedefinitionStrategy.Listener.Adapter {
+    final class Rejections implements AgentTransformer.RedefinitionListener {
 
         @Override
-        public Iterable<? extends List<Class<?>>> onError(
-                int index, List<Class<?>> batch, Throwable throwable, List<Class<?>> types) {
-            if (batch.size() == 1) {
-                rejected(batch.get(0).getName());
-            }
-            return Collections.emptyList();
+        public void onSingleClassError(Class<?> type, Throwable throwable) {
+            rejected(type.getName());
         }
     }
 

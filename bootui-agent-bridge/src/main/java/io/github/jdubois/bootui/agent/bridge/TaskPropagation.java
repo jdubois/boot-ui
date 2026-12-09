@@ -355,6 +355,18 @@ public final class TaskPropagation {
         }
     }
 
+    public static void removed(boolean removed, Object task) {
+        if (removed) {
+            release(task);
+        }
+    }
+
+    public static void threadPerTaskDone(boolean keyed, Object task, Throwable thrown) {
+        if (keyed && thrown != null) {
+            release(task);
+        }
+    }
+
     // ---- apply points --------------------------------------------------------------------------------------------
 
     /** Where an executor runs {@code task}: the handle to {@link #exit} after it, or {@code null}. */

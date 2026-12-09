@@ -29,7 +29,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.ByteBuddyAgent;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.FixedValue;
 import org.junit.jupiter.api.AfterEach;
@@ -471,12 +470,10 @@ class WorkerSensorLifecycleTests {
         boolean matches(String method, Object[] arguments) {
             return switch (this) {
                 case ENUMERATION -> method.equals("getAllLoadedClasses") && probeDequeue();
-                case INSTALL ->
-                    method.equals("addTransformer") && arguments[0] instanceof ResettableClassFileTransformer;
+                case INSTALL -> method.equals("addTransformer") && arguments[0] instanceof AgentTransformer;
                 case RECORDER_REMOVAL ->
-                    method.equals("removeTransformer") && !(arguments[0] instanceof ResettableClassFileTransformer);
-                case RESET ->
-                    method.equals("removeTransformer") && arguments[0] instanceof ResettableClassFileTransformer;
+                    method.equals("removeTransformer") && !(arguments[0] instanceof AgentTransformer);
+                case RESET -> method.equals("removeTransformer") && arguments[0] instanceof AgentTransformer;
                 case RETRANSFORM -> method.equals("retransformClasses");
             };
         }

@@ -17,12 +17,12 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import net.bytebuddy.jar.asm.ClassReader;
-import net.bytebuddy.jar.asm.ClassVisitor;
-import net.bytebuddy.jar.asm.Handle;
-import net.bytebuddy.jar.asm.MethodVisitor;
-import net.bytebuddy.utility.OpenedClassReader;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /** Every retransformation of the agent goes through {@link Retransformations}, and so waits for the others. */
 class RetransformationsTests {
@@ -35,10 +35,7 @@ class RetransformationsTests {
 
         // The scan finds the helper's own calls: an empty result would prove nothing.
         assertThat(callers.get(HELPER))
-                .contains(
-                        "AgentBuilder.installOn",
-                        "Instrumentation.retransformClasses",
-                        "ResettableClassFileTransformer.reset");
+                .contains("AgentTransformer.installOn", "Instrumentation.retransformClasses", "AgentTransformer.reset");
         assertThat(callers.keySet()).containsExactly(HELPER);
     }
 
@@ -71,7 +68,7 @@ class RetransformationsTests {
             byte[] bytes = Files.readAllBytes(file);
             List<String> calls = calls(bytes);
             if (!calls.isEmpty()) {
-                callers.computeIfAbsent(outer(OpenedClassReader.of(bytes).getClassName()), key -> new TreeSet<String>())
+                callers.computeIfAbsent(outer(new ClassReader(bytes).getClassName()), key -> new TreeSet<String>())
                         .addAll(calls);
             }
         }
@@ -81,7 +78,7 @@ class RetransformationsTests {
     /** The retransforming methods a class file calls or references. */
     private static List<String> calls(byte[] bytes) {
         List<String> calls = new ArrayList<String>();
-        OpenedClassReader.of(bytes).accept(new Calls(calls), ClassReader.SKIP_DEBUG);
+        new ClassReader(bytes).accept(new Calls(calls), ClassReader.SKIP_DEBUG);
         return calls;
     }
 
@@ -95,14 +92,14 @@ class RetransformationsTests {
         private final List<String> calls;
 
         Calls(List<String> calls) {
-            super(OpenedClassReader.ASM_API);
+            super(Opcodes.ASM9);
             this.calls = calls;
         }
 
         @Override
         public MethodVisitor visitMethod(
                 int access, String name, String descriptor, String signature, String[] exceptions) {
-            return new MethodVisitor(OpenedClassReader.ASM_API) {
+            return new MethodVisitor(Opcodes.ASM9) {
                 @Override
                 public void visitMethodInsn(
                         int opcode, String owner, String method, String methodDescriptor, boolean isInterface) {
@@ -137,11 +134,10 @@ class RetransformationsTests {
             if (owner.equals("java/lang/instrument/Instrumentation")
                     && (method.equals("retransformClasses") || method.equals("redefineClasses"))) {
                 calls.add("Instrumentation." + method);
-            } else if (owner.startsWith("net/bytebuddy/agent/builder/AgentBuilder") && method.startsWith("installOn")) {
-                calls.add("AgentBuilder." + method);
-            } else if (owner.startsWith("net/bytebuddy/agent/builder/ResettableClassFileTransformer")
-                    && method.equals("reset")) {
-                calls.add("ResettableClassFileTransformer.reset");
+            } else if (owner.equals("io/github/jdubois/bootui/agent/AgentTransformer") && method.equals("installOn")) {
+                calls.add("AgentTransformer.installOn");
+            } else if (owner.equals("io/github/jdubois/bootui/agent/AgentTransformer") && method.equals("reset")) {
+                calls.add("AgentTransformer.reset");
             }
         }
     }

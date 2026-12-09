@@ -204,6 +204,72 @@ public final class MethodProbes {
         record(slot, id, started, thrown, returned, true);
     }
 
+    public static void exitVoid(int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, null, true);
+        }
+    }
+
+    public static void exitObject(Object returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, returned, true);
+        }
+    }
+
+    public static void exitBoolean(boolean returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Boolean.valueOf(returned), true);
+        }
+    }
+
+    public static void exitByte(byte returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Byte.valueOf(returned), true);
+        }
+    }
+
+    public static void exitShort(short returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Short.valueOf(returned), true);
+        }
+    }
+
+    public static void exitChar(char returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Character.valueOf(returned), true);
+        }
+    }
+
+    public static void exitInt(int returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Integer.valueOf(returned), true);
+        }
+    }
+
+    public static void exitLong(long returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Long.valueOf(returned), true);
+        }
+    }
+
+    public static void exitFloat(float returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Float.valueOf(returned), true);
+        }
+    }
+
+    public static void exitDouble(double returned, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, null, Double.valueOf(returned), true);
+        }
+    }
+
+    public static void exitThrown(Throwable thrown, int slot, long id, long started) {
+        if (started != 0L) {
+            record(slot, id, started, thrown, null, true);
+        }
+    }
+
     /**
      * Called at the entry of a probed method whose probe records shapes, once {@link #enter} returned {@code started},
      * not 0: publishes the shapes of its first {@value #MAX_SHAPED_ARGUMENTS} arguments. Never throws.

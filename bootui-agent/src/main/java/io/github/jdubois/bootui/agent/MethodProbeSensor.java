@@ -5,7 +5,6 @@ import io.github.jdubois.bootui.agent.bridge.MethodProbes;
 import java.lang.instrument.Instrumentation;
 import java.lang.ref.WeakReference;
 import java.security.PrivilegedAction;
-import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -15,16 +14,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.ClassFileLocator;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.matcher.ElementMatcher;
-import net.bytebuddy.pool.TypePool;
-import net.bytebuddy.utility.JavaModule;
 
 /**
  * Method probes' agent side (PLAN-v2 §5.14, M5-8): installs and removes one Byte Buddy transformer per probe, each
@@ -215,8 +204,7 @@ final class MethodProbeSensor {
         Installed probe = new Installed(request, descriptor, matching);
         Install action = new Install(probe);
         try {
-            probe.transformer =
-                    privileged ? (ResettableClassFileTransformer) AgentThreads.privileged(action) : action.run();
+            probe.transformer = privileged ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
         } catch (Throwable ex) {
             fail(request, "install: " + ex);
             return;
@@ -245,13 +233,12 @@ final class MethodProbeSensor {
      * otherwise. Without a class file to read, the request's descriptor is trusted, and a request without one fails.
      */
     static String resolve(Request request, List<ClassLoader> loaders) {
-        TypeDescription type = null;
+        AgentTransformer.ClassMetadata type = null;
         for (ClassLoader loader : loaders) {
             try {
-                TypePool.Resolution resolution = TypePool.Default.of(ClassFileLocator.ForClassLoader.of(loader))
-                        .describe(request.className);
-                if (resolution.isResolved()) {
-                    type = resolution.resolve();
+                byte[] bytes = AgentTransformer.readClassBytes(loader, request.className);
+                if (bytes != null) {
+                    type = AgentTransformer.ClassMetadata.read(bytes);
                     break;
                 }
             } catch (Throwable ex) {
@@ -266,13 +253,13 @@ final class MethodProbeSensor {
             return request.descriptor;
         }
         List<String> found = new ArrayList<String>();
-        for (MethodDescription method : type.getDeclaredMethods()) {
+        for (AgentTransformer.MethodHeader method : type.methods) {
             if (method.isMethod()
                     && !method.isAbstract()
                     && !method.isNative()
-                    && method.getInternalName().equals(request.methodName)
-                    && (request.descriptor == null || request.descriptor.equals(method.getDescriptor()))) {
-                found.add(method.getDescriptor());
+                    && method.name().equals(request.methodName)
+                    && (request.descriptor == null || request.descriptor.equals(method.descriptor()))) {
+                found.add(method.descriptor());
             }
         }
         if (found.size() == 1) {
@@ -287,7 +274,7 @@ final class MethodProbeSensor {
                 request.methodName + " is overloaded in " + request.className + ": name one of " + found);
     }
 
-    private final class Install implements PrivilegedAction<ResettableClassFileTransformer> {
+    private final class Install implements PrivilegedAction<AgentTransformer> {
 
         private final Installed probe;
 
@@ -296,17 +283,33 @@ final class MethodProbeSensor {
         }
 
         @Override
-        public ResettableClassFileTransformer run() {
-            Advice advice = Advice.withCustomMapping()
-                    .bind(MethodProbeAdvice.Slot.class, Integer.valueOf(probe.request.slot))
-                    .bind(MethodProbeAdvice.ProbeId.class, Long.valueOf(probe.request.id))
-                    .to(probe.request.shapes ? MethodProbeShapesAdvice.class : MethodProbeAdvice.class);
-            AgentBuilder builder = stats.configure(new AgentBuilder.Default(), new Rejections(probe))
-                    .with(new Outcomes(probe))
+        public AgentTransformer run() {
+            AgentWeaving.ClassStep step = AgentWeaving.onMethods(
+                    method -> {
+                        boolean match = method.isMethod()
+                                && !method.isAbstract()
+                                && !method.isNative()
+                                && method.name().equals(probe.request.methodName)
+                                && method.descriptor().equals(probe.descriptor);
+                        if (match) {
+                            probe.matched.incrementAndGet();
+                        }
+                        return match;
+                    },
+                    AgentWeaving.methodProbe(probe.request.slot, probe.request.id, probe.request.shapes));
+            AgentTransformer.Builder builder = stats.newBuilder(new Rejections(probe))
+                    .listener(new Outcomes(probe))
                     .assureReadEdgeTo(instrumentation, MethodProbes.class)
-                    .ignore(AgentInstaller.ignored())
-                    .type(new Target(probe))
-                    .transform(new Transform(probe, advice));
+                    .ignoreByName(name -> !name.equals(probe.request.className) || AgentInstaller.ignored(name))
+                    .type((meta, loader, module, redefined, domain) ->
+                            meta.binaryName.equals(probe.request.className) && probe.matches(loader))
+                    .transform((meta, loader, module, domain, writer) -> {
+                        if (probe.removing) {
+                            return null;
+                        }
+                        probe.matched.set(0);
+                        return step.apply(meta, writer);
+                    });
             return Retransformations.install(builder, instrumentation);
         }
     }
@@ -341,7 +344,7 @@ final class MethodProbeSensor {
 
     /** Removes the transformer without retransforming anything: {@code null}, or why it could not be removed. */
     private String deregister(Installed probe) {
-        ResettableClassFileTransformer transformer = probe.transformer;
+        AgentTransformer transformer = probe.transformer;
         probe.transformer = null;
         probe.removing = true;
         if (transformer == null) {
@@ -359,7 +362,7 @@ final class MethodProbeSensor {
 
     /** Removes the transformer and restores the class: {@code null}, or why the JVM did not restore it. */
     private String reset(Installed probe) {
-        ResettableClassFileTransformer transformer = probe.transformer;
+        AgentTransformer transformer = probe.transformer;
         probe.transformer = null;
         if (transformer == null) {
             return null;
@@ -389,79 +392,10 @@ final class MethodProbeSensor {
         return false;
     }
 
-    // ---- matching --------------------------------------------------------------------------------------------------
-
-    /** The probed class, by name, in one of the probe's class loaders. */
-    static final class Target implements AgentBuilder.RawMatcher {
-
-        private final Installed probe;
-
-        Target(Installed probe) {
-            this.probe = probe;
-        }
-
-        @Override
-        public boolean matches(
-                TypeDescription type,
-                ClassLoader classLoader,
-                JavaModule module,
-                Class<?> classBeingRedefined,
-                ProtectionDomain protectionDomain) {
-            return type.getName().equals(probe.request.className) && probe.matches(classLoader);
-        }
-    }
-
-    /** Advises the probed method, unless the probe is being removed. */
-    static final class Transform implements AgentBuilder.Transformer {
-
-        private final Installed probe;
-        private final Advice advice;
-
-        Transform(Installed probe, Advice advice) {
-            this.probe = probe;
-            this.advice = advice;
-        }
-
-        @Override
-        public DynamicType.Builder<?> transform(
-                DynamicType.Builder<?> builder,
-                TypeDescription type,
-                ClassLoader classLoader,
-                JavaModule module,
-                ProtectionDomain protectionDomain) {
-            if (probe.removing) {
-                return builder;
-            }
-            probe.matched.set(0);
-            return builder.visit(advice.on(new Method(probe)));
-        }
-    }
-
-    /** The probed method: its name and resolved descriptor, with code. Counts its matches. */
-    static final class Method extends ElementMatcher.Junction.AbstractBase<MethodDescription> {
-
-        private final Installed probe;
-
-        Method(Installed probe) {
-            this.probe = probe;
-        }
-
-        @Override
-        public boolean matches(MethodDescription method) {
-            boolean match = method.isMethod()
-                    && !method.isAbstract()
-                    && !method.isNative()
-                    && method.getInternalName().equals(probe.request.methodName)
-                    && method.getDescriptor().equals(probe.descriptor);
-            if (match) {
-                probe.matched.incrementAndGet();
-            }
-            return match;
-        }
-    }
+    // ---- outcomes --------------------------------------------------------------------------------------------------
 
     /** Whether each transformation of the probed class advised the method, or why it failed. */
-    static final class Outcomes extends AgentBuilder.Listener.Adapter {
+    static final class Outcomes implements AgentTransformer.TransformListener {
 
         private final Installed probe;
 
@@ -470,35 +404,32 @@ final class MethodProbeSensor {
         }
 
         @Override
-        public void onTransformation(
-                TypeDescription type, ClassLoader classLoader, JavaModule module, boolean loaded, DynamicType dynamic) {
-            if (probe.removing || !type.getName().equals(probe.request.className)) {
+        public void onTransformed(
+                AgentTransformer.ClassMetadata type, ClassLoader classLoader, Module module, boolean loaded) {
+            if (probe.removing || !type.binaryName.equals(probe.request.className)) {
                 return;
             }
             if (probe.matched.get() == 1) {
                 probe.advised = true;
                 if (!loaded) {
-                    // A class being defined runs nothing before its definition completes. A retransformed one is
-                    // reported once the retransformation returned.
                     MethodProbes.advised(probe.request.slot, probe.request.id, probe.descriptor);
                 }
             } else if (probe.problem == null) {
                 probe.problem = "no method " + probe.request.methodName + probe.descriptor + " was advised in "
-                        + type.getName();
+                        + type.binaryName;
             }
         }
 
         @Override
-        public void onError(
-                String typeName, ClassLoader classLoader, JavaModule module, boolean loaded, Throwable error) {
+        public void onError(String typeName, ClassLoader classLoader, Module module, boolean loaded, Throwable error) {
             if (!probe.removing && typeName.equals(probe.request.className) && probe.problem == null) {
                 probe.problem = "the probe could not be applied to " + typeName + ": " + error;
             }
         }
     }
 
-    /** A retransformation of the probed class the JVM rejected, which Byte Buddy's own listeners do not report. */
-    static final class Rejections extends AgentBuilder.RedefinitionStrategy.Listener.Adapter {
+    /** A retransformation of the probed class the JVM rejected. */
+    static final class Rejections implements AgentTransformer.RedefinitionListener {
 
         private final Installed probe;
         volatile String error;
@@ -508,17 +439,13 @@ final class MethodProbeSensor {
         }
 
         @Override
-        public Iterable<? extends List<Class<?>>> onError(
-                int index, List<Class<?>> batch, Throwable throwable, List<Class<?>> types) {
-            for (Class<?> type : batch) {
-                if (type.getName().equals(probe.request.className) && error == null) {
-                    error = "the JVM rejected retransforming " + type.getName() + ": " + throwable;
-                    if (!probe.removing && probe.problem == null) {
-                        probe.problem = error;
-                    }
+        public void onSingleClassError(Class<?> type, Throwable throwable) {
+            if (type.getName().equals(probe.request.className) && error == null) {
+                error = "the JVM rejected retransforming " + type.getName() + ": " + throwable;
+                if (!probe.removing && probe.problem == null) {
+                    probe.problem = error;
                 }
             }
-            return Collections.emptyList();
         }
     }
 
@@ -573,7 +500,7 @@ final class MethodProbeSensor {
         final String descriptor;
         final List<WeakReference<ClassLoader>> loaders = new ArrayList<WeakReference<ClassLoader>>();
         final AtomicInteger matched = new AtomicInteger();
-        volatile ResettableClassFileTransformer transformer;
+        volatile AgentTransformer transformer;
         volatile boolean advised;
         volatile boolean removing;
         volatile String problem;

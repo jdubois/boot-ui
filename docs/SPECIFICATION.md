@@ -3317,8 +3317,9 @@ Shared modules:
   carries any external dependency.
 - `bootui-agent-bridge`: the JDK-only bootstrap contract, shaded into `bootui-agent` and never published separately.
   The engine locates it through bootstrap-loader method handles, never a production dependency.
-- `bootui-agent`: the optional development-time `-javaagent` jar; it shades its bridge and Byte Buddy, and remains
-  dormant until an active BootUI application claims it.
+- `bootui-agent`: the optional development-time `-javaagent` jar; **Unreleased change:** compared with the latest
+  release, it shades its bridge and relocated ASM (`asm` and `asm-commons`, stored flat under `inst/**.classdata`)
+  instead of Byte Buddy, and remains dormant until an active BootUI application claims it.
 - `bootui-coverage`: the non-published coverage aggregate, built only with the `coverage` profile.
 
 Spring Boot modules:

@@ -1,15 +1,9 @@
 package io.github.jdubois.bootui.agent;
 
 import java.util.concurrent.atomic.AtomicLong;
-import net.bytebuddy.asm.AsmVisitorWrapper;
-import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.jar.asm.MethodVisitor;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.matcher.ElementMatchers;
-import net.bytebuddy.pool.TypePool;
-import net.bytebuddy.utility.OpenedClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * The blocking sensor's call-site visit (PLAN-v2 §5.16, M5-5c), applied by the application-methods transformer to the
@@ -17,13 +11,9 @@ import net.bytebuddy.utility.OpenedClassReader;
  * {@code Thread.sleep(long, int)}, {@code Thread.sleep(Duration)}, {@code TimeUnit.sleep(long)}, and
  * {@code Object.wait()}, {@code wait(long)}, and {@code wait(long, int)} into a static call to the bridge's substitute
  * of the same stack shape ({@code Blocking.sleep}, {@code Blocking.waitOn}, the receiver first), which calls the
- * original. {@code Thread.sleep} and {@code Object.wait} are {@code native} on JDK 17, and retransformation cannot add
- * the wrappers a native-method prefix needs, so call sites are rewritten on every JDK. Matching is by owner, name, and
- * descriptor only, resolving no type: {@code Object.wait} is {@code final}, so a {@code wait} of these descriptors on any
- * owner is it. A {@code sleep} qualified by a {@code Thread} subclass, a method reference through
- * {@code invokedynamic}, and a dynamic language's call are left as they are. The method's shape and frames never change.
+ * original.
  */
-final class BlockingCallSites implements AsmVisitorWrapper.ForDeclaredMethods.MethodVisitorWrapper {
+final class BlockingCallSites {
 
     /** The bridge class holding the substitutes, by internal name. */
     static final String BRIDGE = "io/github/jdubois/bootui/agent/bridge/Blocking";
@@ -31,26 +21,20 @@ final class BlockingCallSites implements AsmVisitorWrapper.ForDeclaredMethods.Me
     /** Call sites rewritten since the JVM started, for status. */
     static final AtomicLong REWRITTEN = new AtomicLong();
 
-    private static final AsmVisitorWrapper VISITOR =
-            new AsmVisitorWrapper.ForDeclaredMethods().invokable(ElementMatchers.any(), new BlockingCallSites());
-
     private BlockingCallSites() {}
 
-    /** The visit, for a type's builder. */
-    static AsmVisitorWrapper visitor() {
-        return VISITOR;
-    }
-
-    @Override
-    public MethodVisitor wrap(
-            TypeDescription instrumentedType,
-            MethodDescription instrumentedMethod,
-            MethodVisitor methodVisitor,
-            Implementation.Context implementationContext,
-            TypePool typePool,
-            int writerFlags,
-            int readerFlags) {
-        return new Rewriter(methodVisitor);
+    static ClassVisitor wrap(ClassVisitor delegate) {
+        return new ClassVisitor(Opcodes.ASM9, delegate) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor mv = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (mv == null || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                    return mv;
+                }
+                return new Rewriter(mv);
+            }
+        };
     }
 
     /** The substitute's descriptor for a call, or {@code null} when the call is not rewritten. */
@@ -88,7 +72,7 @@ final class BlockingCallSites implements AsmVisitorWrapper.ForDeclaredMethods.Me
     static final class Rewriter extends MethodVisitor {
 
         Rewriter(MethodVisitor delegate) {
-            super(OpenedClassReader.ASM_API, delegate);
+            super(Opcodes.ASM9, delegate);
         }
 
         @Override

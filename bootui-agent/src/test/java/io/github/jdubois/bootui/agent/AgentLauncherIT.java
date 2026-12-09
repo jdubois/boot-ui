@@ -43,9 +43,13 @@ class AgentLauncherIT {
             assertThat(jar.getEntry("inst/io/github/jdubois/bootui/agent/BootUiAgent.classdata"))
                     .isNotNull();
             assertThat(jar.stream().map(JarEntry::getName))
-                    .anyMatch(name -> name.equals("inst/byte-buddy/index"))
-                    .noneMatch(name -> name.startsWith("inst/io/github/jdubois/bootui/agent/shaded/bytebuddy/"))
-                    .noneMatch(name -> name.startsWith("net/bytebuddy/") || name.startsWith("inst/net/bytebuddy/"))
+                    .anyMatch(name -> name.startsWith("inst/io/github/jdubois/bootui/agent/shaded/asm/")
+                            && name.endsWith(".classdata"))
+                    .noneMatch(
+                            name -> name.startsWith("org/objectweb/asm/") || name.startsWith("inst/org/objectweb/asm/"))
+                    .noneMatch(name -> name.startsWith("net/bytebuddy/")
+                            || name.startsWith("inst/net/bytebuddy/")
+                            || name.startsWith("inst/byte-buddy/"))
                     .noneMatch(name -> name.contains("ithook"))
                     .noneMatch(name -> name.contains("META-INF/services/"));
             Attributes main = jar.getManifest().getMainAttributes();
@@ -116,7 +120,7 @@ class AgentLauncherIT {
         assertThat(output.exitCode()).as(output.toString()).isZero();
         assertThat(output.value("BRIDGE")).isEqualTo("bootstrap");
         assertThat(output.text()).contains("[BootUI agent] BootUI agent").contains("dormant until BootUI claims it");
-        assertThat(output.text()).doesNotContain("shaded.bytebuddy");
+        assertThat(output.text()).doesNotContain("shaded.bytebuddy", "shaded.asm");
         assertThat(output.value("STATUS"))
                 .contains("attached=true")
                 .contains("claim=null")

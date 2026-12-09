@@ -16,9 +16,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.bytebuddy.agent.ByteBuddyAgent;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.ClassFileLocator;
-import net.bytebuddy.pool.TypePool;
 import org.junit.jupiter.api.Test;
 
 /** Actual subclass transformation and automatic reset, without modifying the test JVM's java.lang.Thread. */
@@ -91,8 +88,8 @@ class ThreadSensorResetTests {
             actual.retransformClasses(NEW);
             assertThat(observer.newBytes).as("replacement transformer").contains(BRIDGE);
             ThreadSensor.SubclassMatcher matcher = (ThreadSensor.SubclassMatcher) get(sensor, "installedSubclasses");
-            assertThat(matcher.matches(new TypeDescription.ForLoadedType(OLD))).isFalse();
-            assertThat(matcher.matches(new TypeDescription.ForLoadedType(NEW))).isTrue();
+            assertThat(matcher.matches(OLD)).isFalse();
+            assertThat(matcher.matches(NEW)).isTrue();
         } finally {
             proceed.countDown();
             try {
@@ -114,21 +111,24 @@ class ThreadSensorResetTests {
     void liveMatchingNarrowsButResetKeepsEveryPreviouslyClaimedPackage() {
         ThreadSensor.SubclassMatcher matcher = new ThreadSensor.SubclassMatcher(List.of(OLD.getPackageName()));
         matcher.update(List.of(NEW.getPackageName()));
-        assertThat(matcher.matches(new TypeDescription.ForLoadedType(OLD))).isFalse();
-        assertThat(matcher.matches(new TypeDescription.ForLoadedType(NEW))).isTrue();
+        assertThat(matcher.matches(OLD)).isFalse();
+        assertThat(matcher.matches(NEW)).isTrue();
         matcher.beginReset();
-        assertThat(matcher.matches(new TypeDescription.ForLoadedType(OLD))).isTrue();
-        assertThat(matcher.matches(new TypeDescription.ForLoadedType(NEW))).isTrue();
+        assertThat(matcher.matches(OLD)).isTrue();
+        assertThat(matcher.matches(NEW)).isTrue();
     }
 
     @Test
     void rejectsUnclaimedClassesWithoutResolvingTheirMetadata() {
         ThreadSensor.SubclassMatcher matcher = new ThreadSensor.SubclassMatcher(List.of(OLD.getPackageName()));
-        TypeDescription unrelated = new TypePool.LazyFacade(TypePool.Default.of(ClassFileLocator.NoOp.INSTANCE))
-                .describe("unrelated.Unparsed")
-                .resolve();
+        ClassLoader throwingLoader = new ClassLoader(null) {
+            @Override
+            public java.io.InputStream getResourceAsStream(String name) {
+                throw new AssertionError("Unclaimed class should not read metadata: " + name);
+            }
+        };
 
-        assertThat(matcher.matches(unrelated)).isFalse();
+        assertThat(matcher.matches("unrelated.Unparsed", throwingLoader)).isFalse();
     }
 
     private static Thread worker(ThreadSensor sensor) throws Exception {

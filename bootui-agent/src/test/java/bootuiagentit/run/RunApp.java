@@ -40,8 +40,8 @@ public final class RunApp {
         request.put(
                 "sensors",
                 THREAD_LOCALS
-                        ? List.of("executors", "threads", "inventory", "code-paths", "thread-locals")
-                        : List.of("executors", "threads", "inventory", "code-paths"));
+                        ? List.of("executors", "threads", "inventory", "code-paths", "processes", "thread-locals")
+                        : List.of("executors", "threads", "inventory", "code-paths", "processes"));
         request.put("beanClasses", List.of(RunBean.class.getName()));
         Object marker = new Object();
         capture = () -> marker != null && CURRENT.get() != null

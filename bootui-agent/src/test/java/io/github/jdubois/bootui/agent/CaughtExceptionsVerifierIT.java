@@ -1,9 +1,5 @@
 package io.github.jdubois.bootui.agent;
 
-import static net.bytebuddy.matcher.ElementMatchers.isAbstract;
-import static net.bytebuddy.matcher.ElementMatchers.isMethod;
-import static net.bytebuddy.matcher.ElementMatchers.isNative;
-import static net.bytebuddy.matcher.ElementMatchers.not;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import bootuicaughtapp.ExitAdvice;
@@ -21,12 +17,10 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.ClassFileLocator;
-import net.bytebuddy.pool.TypePool;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
 
 /**
  * The caught-exceptions visit (PLAN-v2 M5-6a) on real frameworks' bytecode, verified by the JVM it runs on (CI runs it
@@ -135,23 +129,19 @@ class CaughtExceptionsVerifierIT {
         List<String> refusals = new ArrayList<>();
         // A class the advice refuses by itself stays as it is, so every class its neighbors need is still there.
         Map<String, byte[]> both = new LinkedHashMap<>(classes);
-        ClassFileLocator locator = new ClassFileLocator.Simple(classes);
-        ClassFileLocator withJdk = new ClassFileLocator.Compound(
-                locator, ClassFileLocator.ForClassLoader.of(new URLClassLoader(others.toArray(new URL[0]), null)));
-        TypePool pool = TypePool.Default.WithLazyResolution.of(withJdk);
-        for (String name : classes.keySet()) {
-            byte[] together = transform(name, withJdk, pool, true);
+        for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
+            String name = entry.getKey();
+            byte[] raw = entry.getValue();
+            byte[] together = transform(raw, true);
             if (together == null) {
-                byte[] alone = transform(name, withJdk, pool, false);
+                byte[] alone = transform(raw, false);
                 if (alone == null) {
-                    // The advice refuses this class by itself.
                     continue;
                 }
                 refused++;
                 if (refusals.size() < 20) {
                     refusals.add(name);
                 }
-                // The agent transforms such a class again without the visit.
                 together = alone;
             }
             advised++;
@@ -162,8 +152,7 @@ class CaughtExceptionsVerifierIT {
         Map<String, byte[]> suspects = new LinkedHashMap<>();
         for (String name : beneath.keySet()) {
             if (!control.containsKey(name)) {
-                // Linked without anything: the advice alone decides whether the visit is to blame.
-                byte[] alone = transform(name, withJdk, pool, false);
+                byte[] alone = transform(classes.get(name), false);
                 if (alone != null) {
                     suspects.put(name, alone);
                 }
@@ -248,18 +237,23 @@ class CaughtExceptionsVerifierIT {
         return failed;
     }
 
-    /** The class beneath the frame-checking advice, with the visit last when asked, or {@code null} when refused. */
-    private static byte[] transform(String name, ClassFileLocator locator, TypePool pool, boolean visit) {
+    /** The class beneath the around-advice, with the visit outermost when asked, or {@code null} when refused. */
+    private static byte[] transform(byte[] original, boolean visit) {
         try {
-            TypeDescription type = pool.describe(name).resolve();
-            var builder = new ByteBuddy()
-                    .decorate(type, locator)
-                    .visit(Advice.to(ExitAdvice.class)
-                            .on(isMethod().and(not(isAbstract())).and(not(isNative()))));
+            AgentTransformer.ClassMetadata meta = AgentTransformer.ClassMetadata.read(original);
+            ClassWriter writer = new ClassWriter(0);
+            AgentWeaving.ClassStep exitStep = AgentWeaving.onMethods(
+                    m -> m.isMethod() && !m.isAbstract() && !m.isNative(),
+                    AgentWeaving.around(
+                            new AgentWeaving.BridgeCall("bootuicaughtapp/ExitAdvice", "enter", "()J"),
+                            new AgentWeaving.BridgeCall(
+                                    "bootuicaughtapp/ExitAdvice", "exit", "(J)V", AgentWeaving.Arg.ENTER_TOKEN)));
+            ClassVisitor chain = exitStep.apply(meta, writer);
             if (visit) {
-                builder = builder.visit(new CaughtExceptionsVisit());
+                chain = CaughtExceptionsVisit.wrap(chain);
             }
-            return builder.make().getBytes();
+            new ClassReader(original).accept(chain, ClassReader.EXPAND_FRAMES);
+            return writer.toByteArray();
         } catch (Throwable ex) {
             return null;
         }

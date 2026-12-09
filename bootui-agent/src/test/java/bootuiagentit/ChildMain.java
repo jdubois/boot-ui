@@ -252,7 +252,7 @@ public final class ChildMain {
                 awaitInstalled(bridge());
                 // Every sensor RunApp claims: a pool worker started before the executors sensor installed keeps
                 // running the untransformed runWorker, so the shared pool would never propagate.
-                ThreadBehaviors.awaitSelfTests(List.of("executors", "threads", "inventory", "code-paths"));
+                ThreadBehaviors.awaitSelfTests(List.of("executors", "threads", "inventory", "code-paths", "processes"));
                 if (Boolean.getBoolean("bootui.agent.it.thread-locals")) {
                     SensorWait.awaitSettled("thread-locals");
                 }

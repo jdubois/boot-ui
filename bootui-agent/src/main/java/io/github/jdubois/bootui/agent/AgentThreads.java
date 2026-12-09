@@ -6,10 +6,10 @@ import java.security.PrivilegedAction;
 /**
  * Creates the agent's threads, each marked as the agent's own when it starts so the side-effect sensors never record
  * what it does, and runs its installs so that nothing of the claiming stack is captured (PLAN-v2 D32): on
- * JDK 17 to 23 a new thread and Byte Buddy's transformer capture {@code AccessController.getContext()}, whose protection
- * domains would pin the class loader of the run that claimed first; inheritable thread-locals and the context class
- * loader would pin it too. {@code AccessController} is reached reflectively: it is deprecated for removal and a no-op
- * from JDK 24.
+ * JDK 17 to 23 a new thread captures {@code AccessController.getContext()}, whose protection domains on a long-lived
+ * agent thread (such as {@code bootui-agent-process-exits}) would pin the class loader of the run that claimed first;
+ * inheritable thread-locals and the context class loader would pin it too. {@code AccessController} is reached
+ * reflectively: it is deprecated for removal and a no-op from JDK 24.
  */
 final class AgentThreads {
 

@@ -15,13 +15,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.LongSupplier;
-import net.bytebuddy.dynamic.ClassFileLocator;
-import net.bytebuddy.jar.asm.ClassReader;
-import net.bytebuddy.jar.asm.ClassVisitor;
-import net.bytebuddy.jar.asm.FieldVisitor;
-import net.bytebuddy.jar.asm.MethodVisitor;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.utility.OpenedClassReader;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * The {@code thread-locals} sensor's holder resolution (PLAN-v2 §5.16, M5-5f), on the engine's drain thread only, for
@@ -327,13 +325,14 @@ final class ThreadLocalResolver extends ThreadLocals.Resolver {
             return new FieldInfo[0];
         }
         try {
-            byte[] bytes = ClassFileLocator.ForClassLoader.of(loader)
-                    .locate(type.getName())
-                    .resolve();
+            byte[] bytes = AgentTransformer.readClassBytes(loader, type.getName());
+            if (bytes == null) {
+                return new FieldInfo[0];
+            }
             final List<FieldInfo> found = new ArrayList<FieldInfo>();
-            OpenedClassReader.of(bytes)
+            new ClassReader(bytes)
                     .accept(
-                            new ClassVisitor(OpenedClassReader.ASM_API) {
+                            new ClassVisitor(Opcodes.ASM9) {
                                 @Override
                                 public FieldVisitor visitField(
                                         int access, String name, String descriptor, String signature, Object value) {
@@ -384,13 +383,14 @@ final class ThreadLocalResolver extends ThreadLocals.Resolver {
             return false;
         }
         try {
-            byte[] bytes = ClassFileLocator.ForClassLoader.of(loader)
-                    .locate(type.getName())
-                    .resolve();
+            byte[] bytes = AgentTransformer.readClassBytes(loader, type.getName());
+            if (bytes == null) {
+                return false;
+            }
             final boolean[] found = new boolean[1];
-            OpenedClassReader.of(bytes)
+            new ClassReader(bytes)
                     .accept(
-                            new ClassVisitor(OpenedClassReader.ASM_API) {
+                            new ClassVisitor(Opcodes.ASM9) {
                                 @Override
                                 public MethodVisitor visitMethod(
                                         int access,
