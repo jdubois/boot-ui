@@ -6881,8 +6881,10 @@ async function handleApiRoute(route) {
       agentArmed: true,
       maxRps: 40,
       maxRequestsPerRun: 400,
-      requestsUsed: 0,
+      requestsUsed: 18,
       aborted: false,
+      running: false,
+      completedRoutes: ['GET:/api/orders/{id}', 'GET:/api/catalog/search'],
       reason: 'Armed on literal 127.0.0.1 loopback.'
     })
   }
@@ -6926,9 +6928,13 @@ async function handleApiRoute(route) {
   if (endpoint === 'pentesting/bola') {
     return fulfillJson(route, {
       localOnly: true,
-      status: 'NOT_RUN',
-      confirmedViolations: 0,
-      personas: [{id: 'anonymous', roles: []}],
+      status: 'COMPLETED',
+      confirmedViolations: 1,
+      personas: [
+        {id: 'anonymous', roles: []},
+        {id: 'test-user', roles: ['USER']},
+        {id: 'test-peer', roles: ['USER']}
+      ],
       matrix: [],
       limitations: []
     })
@@ -6936,11 +6942,26 @@ async function handleApiRoute(route) {
   if (endpoint === 'pentesting/findings') {
     return fulfillJson(route, {
       localOnly: true,
-      status: 'NOT_RUN',
-      verifiedCount: 0,
-      discardedUnproven: 0,
-      routesProbed: 0,
-      findings: [],
+      status: 'COMPLETED',
+      verifiedCount: 1,
+      discardedUnproven: 1,
+      routesProbed: 2,
+      findings: [
+        {
+          id: 'PVF-BOLA-1',
+          category: 'BOLA_IDOR',
+          severity: 'HIGH',
+          retestStatus: 'VERIFIED',
+          cwe: 'CWE-639',
+          title: 'Cross-tenant object access on /api/orders/{id}',
+          method: 'GET',
+          routePattern: '/api/orders/{id}',
+          probePath: '/api/orders/1',
+          handler: 'OrderController#getOrder',
+          recommendation: 'Scope order lookups by authenticated tenant.',
+          proofChain: []
+        }
+      ],
       limitations: []
     })
   }
