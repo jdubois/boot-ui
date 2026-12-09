@@ -10,7 +10,7 @@ const props = defineProps({
   error: {type: String, default: null}
 })
 
-const emit = defineEmits(['navigate-configure'])
+const emit = defineEmits(['navigate-budget'])
 
 const planning = computed(() => props.report?.memoryPlanning ?? null)
 const evidence = computed(() => props.report?.workloadEvidence ?? null)
@@ -96,10 +96,10 @@ function formatCpuCores(cores) {
             <button
               type="button"
               class="btn btn-primary btn-sm"
-              data-testid="observe-to-configure-btn"
-              @click="emit('navigate-configure')"
+              data-testid="observe-to-budget-btn"
+              @click="emit('navigate-budget')"
             >
-              Size &amp; configure
+              Set budget
               <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
             </button>
           </div>
@@ -109,7 +109,8 @@ function formatCpuCores(cores) {
             {{ evidence.windowQualificationNote }}
             <template v-if="evidence.journalEnabled && !evidence.steadyStateReached">
               Exercise representative traffic to populate steady-state pause and latency percentiles, or proceed to
-              <strong>Size &amp; configure</strong> to model a memory budget and collector flags now.
+              <strong>Budget</strong> and <strong>GC &amp; target</strong> to model a memory budget and collector flags
+              now.
             </template>
           </p>
 

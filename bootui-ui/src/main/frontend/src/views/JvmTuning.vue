@@ -59,6 +59,7 @@ const advisorLatencySloMs = ref('')
 const committedAdvisorInputs = ref(emptyAdvisorInputs())
 const appliedGc = ref(null)
 const appliedGcNotice = ref(null)
+const budgetClearedGc = ref(null)
 const advisorSyncPending = ref(false)
 let advisorRequested = false
 let advisorRequestSeq = 0
@@ -293,6 +294,7 @@ async function loadAdvisor() {
 function clearAppliedGcWithNotice(reason) {
   if (!appliedGc.value) return
   appliedGc.value = null
+  budgetClearedGc.value = null
   if (reason) {
     appliedGcNotice.value = reason
   }
@@ -302,23 +304,23 @@ function checkCollectorFitsSharedBudget(candidateId, candidateName) {
   const calc = data.value?.calculation
   if (!calc) return null
   if (!calc.valid) {
-    return `Cannot apply ${candidateName} while the shared Memory budget is invalid; adjust Memory budget first.`
+    return `Cannot apply ${candidateName} while the shared Budget is invalid; adjust Budget first.`
   }
   const heapBytes = calc.heapBytes || 0
   const liveSet = advisorReport.value?.workloadEvidence?.liveSetEstimateBytes ?? null
   if (candidateId === 'zgc') {
     if (heapBytes < 384 * 1024 * 1024) {
-      return `Cannot apply ${candidateName}: the shared Memory budget leaves ${formatMiB(heapBytes)} of modeled heap, below ZGC's 384 MiB minimum. Increase Memory budget first.`
+      return `Cannot apply ${candidateName}: the shared Budget leaves ${formatMiB(heapBytes)} of modeled heap, below ZGC's 384 MiB minimum. Increase Budget first.`
     }
     if (liveSet != null && liveSet > 0 && heapBytes < liveSet * 2) {
-      return `Cannot apply ${candidateName}: the shared Memory budget leaves ${formatMiB(heapBytes)} of modeled heap, below 2.0x the observed post-GC live set (${formatMiB(liveSet)}).`
+      return `Cannot apply ${candidateName}: the shared Budget leaves ${formatMiB(heapBytes)} of modeled heap, below 2.0x the observed post-GC live set (${formatMiB(liveSet)}).`
     }
   } else if (candidateId === 'shenandoah') {
     if (heapBytes < 256 * 1024 * 1024) {
-      return `Cannot apply ${candidateName}: the shared Memory budget leaves ${formatMiB(heapBytes)} of modeled heap, below Shenandoah's 256 MiB minimum. Increase Memory budget first.`
+      return `Cannot apply ${candidateName}: the shared Budget leaves ${formatMiB(heapBytes)} of modeled heap, below Shenandoah's 256 MiB minimum. Increase Budget first.`
     }
     if (liveSet != null && liveSet > 0 && heapBytes < liveSet * 1.8) {
-      return `Cannot apply ${candidateName}: the shared Memory budget leaves ${formatMiB(heapBytes)} of modeled heap, below 1.8x the observed post-GC live set (${formatMiB(liveSet)}).`
+      return `Cannot apply ${candidateName}: the shared Budget leaves ${formatMiB(heapBytes)} of modeled heap, below 1.8x the observed post-GC live set (${formatMiB(liveSet)}).`
     }
   }
   return null
@@ -332,15 +334,18 @@ function syncAppliedGcWithReport(body) {
   if (!match || !Array.isArray(match.jvmFlags) || match.jvmFlags.length === 0) {
     const previousName = appliedGc.value.name
     appliedGc.value = null
+    budgetClearedGc.value = null
     appliedGcNotice.value = `Cleared applied collector (${previousName}) because its flags are no longer emitted for the current inputs.`
     return
   }
   const budgetMismatch = checkCollectorFitsSharedBudget(match.id, match.name)
   if (budgetMismatch) {
+    budgetClearedGc.value = {id: match.id, name: match.name}
     appliedGc.value = null
     appliedGcNotice.value = budgetMismatch
     return
   }
+  budgetClearedGc.value = null
   appliedGc.value = {
     id: match.id,
     name: match.name,
@@ -355,10 +360,12 @@ function applyGcCandidate(candidate) {
   if (!candidate?.jvmFlags?.length || advisorSyncPending.value || hasDraftAdvisorChanges.value) return
   const budgetMismatch = checkCollectorFitsSharedBudget(candidate.id, candidate.name)
   if (budgetMismatch) {
+    budgetClearedGc.value = {id: candidate.id, name: candidate.name}
     appliedGc.value = null
     appliedGcNotice.value = budgetMismatch
     return
   }
+  budgetClearedGc.value = null
   appliedGcNotice.value = null
   appliedGc.value = {
     id: candidate.id,
@@ -391,6 +398,7 @@ const appliedGcTargetLabel = computed(() => {
 })
 
 async function clearAppliedGc(focusSelector = null) {
+  budgetClearedGc.value = null
   appliedGcNotice.value = null
   appliedGc.value = null
   if (focusSelector) {
@@ -407,24 +415,16 @@ async function navigateToTab(tabId, focusSelector = null) {
   target?.focus()
 }
 
-function focusControl(selector) {
-  document.querySelector(selector)?.focus()
-}
-
-function focusOutputSection(target) {
+function viewOutputTab(target) {
   if (target === 'kubernetes') {
-    const k8sControl =
-      document.getElementById('kubernetesBurstableEnabled') || document.getElementById('kubernetes-copy-yaml-btn')
-    k8sControl?.focus()
+    navigateToTab('kubernetes', '#kubernetesBurstableEnabled, #kubernetes-copy-yaml-btn:not([disabled])')
     return
   }
-  const copyBtn = document.getElementById('bare-metal-copy-btn')
-  const bareMetalControl =
-    copyBtn && !copyBtn.hasAttribute('disabled') ? copyBtn : document.getElementById('bare-metal-edit-budget')
-  bareMetalControl?.focus()
+  navigateToTab('bare-metal', '#bare-metal-copy-btn:not([disabled]), #bare-metal-edit-budget')
 }
 
 async function submitAdvisorInputs() {
+  budgetClearedGc.value = null
   appliedGcNotice.value = null
   committedAdvisorInputs.value = {...draftAdvisorInputs.value}
   advisorSyncPending.value = true
@@ -433,6 +433,7 @@ async function submitAdvisorInputs() {
 
 async function resetAdvisorInputs() {
   const shouldReload = hasCommittedAdvisorInputs.value || Boolean(advisorError.value)
+  budgetClearedGc.value = null
   appliedGcNotice.value = null
   advisorTargetJdk.value = ''
   advisorTargetVendor.value = ''
@@ -448,6 +449,7 @@ async function resetAdvisorInputs() {
 }
 
 async function submitComparisonCriteria() {
+  budgetClearedGc.value = null
   appliedGcNotice.value = null
   committedAdvisorInputs.value = {
     ...committedAdvisorInputs.value,
@@ -482,7 +484,13 @@ async function handlePeriodicAdvisorRefresh() {
     }
     return
   }
-  if (!advisorError.value && (resolvedTab.value === 'configure' || resolvedTab.value === 'comparison')) {
+  const activeWithAppliedGc =
+    Boolean(appliedGc.value) &&
+    (resolvedTab.value === 'budget' || resolvedTab.value === 'bare-metal' || resolvedTab.value === 'kubernetes')
+  if (
+    !advisorError.value &&
+    (resolvedTab.value === 'gc' || resolvedTab.value === 'comparison' || activeWithAppliedGc)
+  ) {
     await loadAdvisor()
   }
 }
@@ -490,11 +498,11 @@ async function handlePeriodicAdvisorRefresh() {
 async function refreshAll() {
   await load({manual: true})
   if (resolvedTab.value === 'observe' && hasCommittedAdvisorInputs.value) {
-    await Promise.all([loadObservedBaseline(), loadAdvisor()])
+    await Promise.all([loadObservedBaseline(), ...(!advisorError.value ? [loadAdvisor()] : [])])
   } else if (
     advisorRequested ||
     resolvedTab.value === 'observe' ||
-    resolvedTab.value === 'configure' ||
+    resolvedTab.value === 'gc' ||
     resolvedTab.value === 'comparison'
   ) {
     await loadAdvisor()
@@ -522,11 +530,14 @@ const startupCheckValid = computed(
 
 const tuningTabs = computed(() => [
   {id: 'observe', label: 'Observe', icon: 'bi-activity'},
-  {id: 'configure', label: 'Size & configure', icon: 'bi-sliders2-vertical'},
-  {id: 'comparison', label: 'Compare runs', icon: 'bi-arrow-left-right'},
+  {id: 'budget', label: 'Budget', icon: 'bi-pie-chart'},
+  {id: 'gc', label: 'GC & target', icon: 'bi-cpu'},
+  {id: 'bare-metal', label: 'Bare metal', icon: 'bi-rocket-takeoff'},
+  ...(data.value?.kubernetes ? [{id: 'kubernetes', label: 'Kubernetes', icon: 'bi-box-seam'}] : []),
+  {id: 'comparison', label: 'Compare', icon: 'bi-arrow-left-right'},
   {
     id: 'launch',
-    label: 'Launch & arguments',
+    label: 'Launch',
     icon: 'bi-speedometer2',
     count: startupCheckValid.value && startupReport.value.applicable ? startupReport.value.findings.length : null
   }
@@ -539,7 +550,7 @@ const resolvedTab = computed(() =>
 watch(
   resolvedTab,
   (tab) => {
-    if ((tab === 'observe' || tab === 'configure' || tab === 'comparison') && !advisorRequested) {
+    if ((tab === 'observe' || tab === 'gc' || tab === 'comparison') && !advisorRequested) {
       loadAdvisor()
     } else if (tab === 'observe' && !observedAdvisorReport.value && !observedAdvisorLoading.value) {
       loadObservedBaseline()
@@ -551,9 +562,19 @@ watch(
 watch(
   () => [data.value?.calculation?.valid, data.value?.calculation?.heapBytes],
   () => {
-    if (!appliedGc.value) return
+    if (!appliedGc.value) {
+      if (
+        budgetClearedGc.value &&
+        !checkCollectorFitsSharedBudget(budgetClearedGc.value.id, budgetClearedGc.value.name)
+      ) {
+        budgetClearedGc.value = null
+        appliedGcNotice.value = null
+      }
+      return
+    }
     const budgetMismatch = checkCollectorFitsSharedBudget(appliedGc.value.id, appliedGc.value.name)
     if (budgetMismatch) {
+      budgetClearedGc.value = {id: appliedGc.value.id, name: appliedGc.value.name}
       appliedGc.value = null
       appliedGcNotice.value = budgetMismatch
     }
@@ -711,17 +732,21 @@ function formatMiB(bytes) {
             :report="observedAdvisorReport"
             :loading="observedAdvisorLoading"
             :error="observedAdvisorError"
-            @navigate-configure="navigateToTab('configure', '#jvm-target-memory')"
+            @navigate-budget="navigateToTab('budget', '#jvm-target-memory')"
           />
         </template>
 
-        <div v-else-if="resolvedTab === 'configure'" class="jvm-configure-stack">
-          <div v-if="data.calculation" class="card mb-3 jvm-budget-card">
+        <template v-else-if="resolvedTab === 'budget'">
+          <div v-if="data.calculation" class="card jvm-budget-card">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <h3><i class="bi bi-calculator me-2 text-primary" aria-hidden="true"></i>JVM memory budget</h3>
               <span class="text-muted small">Shared sizing model for bare metal and Kubernetes</span>
             </div>
             <div class="card-body">
+              <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
+                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
+              </div>
+
               <p class="text-muted small mb-3 jvm-prose">
                 Heap is fixed after subtracting modeled metaspace, code cache, direct memory, platform-thread stacks,
                 and operator-selected headroom. Metaspace uses the larger of the class-count model and observed
@@ -864,9 +889,35 @@ function formatMiB(bytes) {
                   {{ data.calculation.stackBytesPerThread / 1024 }} KiB per platform thread
                 </div>
               </template>
+
+              <div class="d-flex flex-wrap justify-content-end gap-2 mt-3 pt-3 border-top">
+                <button type="button" class="btn btn-outline-secondary btn-sm" @click="viewOutputTab('bare-metal')">
+                  View Bare metal
+                </button>
+                <button
+                  v-if="data.kubernetes"
+                  type="button"
+                  class="btn btn-outline-secondary btn-sm"
+                  @click="viewOutputTab('kubernetes')"
+                >
+                  View Kubernetes
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  data-testid="budget-to-gc-btn"
+                  @click="navigateToTab('gc', '#advisor-target-jdk')"
+                >
+                  GC &amp; target
+                  <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                </button>
+              </div>
             </div>
           </div>
+          <UnavailableState v-else message="Memory calculation data is not available for this runtime." />
+        </template>
 
+        <template v-else-if="resolvedTab === 'gc'">
           <LowFootprintBanner class="mb-3" />
 
           <JvmGcAdvisorTab
@@ -893,10 +944,12 @@ function formatMiB(bytes) {
             @copy-flags="copyCandidateFlags"
             @apply-gc="applyGcCandidate"
             @clear-applied-gc="clearAppliedGc('#advisor-target-jdk')"
-            @jump-output="focusOutputSection"
+            @jump-output="viewOutputTab"
           />
+        </template>
 
-          <div id="bare-metal-options-card" :class="['card', {'mb-3': Boolean(data.kubernetes)}]">
+        <template v-else-if="resolvedTab === 'bare-metal'">
+          <div id="bare-metal-options-card" class="card">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <h3><i class="bi bi-rocket-takeoff me-2 text-success" aria-hidden="true"></i>Bare metal JVM options</h3>
               <button
@@ -923,6 +976,10 @@ function formatMiB(bytes) {
                 Target runtime is set to <strong>{{ nonHotSpotTargetLabel }}</strong>; the generated HotSpot
                 <code>-Xms</code>/<code>-Xmx</code>/<code>-XX</code> sizing flags below do not apply directly to that
                 runtime.
+              </div>
+
+              <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
+                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
               </div>
 
               <div v-if="data.calculation" class="jvm-sunken-tile small mb-3" data-testid="bare-metal-shared-context">
@@ -952,7 +1009,7 @@ function formatMiB(bytes) {
                       id="bare-metal-edit-budget"
                       type="button"
                       class="btn btn-outline-secondary btn-sm"
-                      @click="focusControl('#jvm-target-memory')"
+                      @click="navigateToTab('budget', '#jvm-target-memory')"
                     >
                       Edit memory budget
                     </button>
@@ -960,7 +1017,7 @@ function formatMiB(bytes) {
                       id="bare-metal-choose-gc"
                       type="button"
                       class="btn btn-outline-secondary btn-sm"
-                      @click="focusControl('#advisor-target-jdk')"
+                      @click="navigateToTab('gc', '#advisor-target-jdk')"
                     >
                       Choose GC
                     </button>
@@ -1019,8 +1076,10 @@ function formatMiB(bytes) {
               </div>
             </div>
           </div>
+        </template>
 
-          <div v-if="data.kubernetes" id="kubernetes-calculator-card" class="card">
+        <template v-else-if="resolvedTab === 'kubernetes' && data.kubernetes">
+          <div id="kubernetes-calculator-card" class="card">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
               <h3><i class="bi bi-box-seam me-2 text-primary" aria-hidden="true"></i>Kubernetes calculator</h3>
               <span :class="['badge', confidenceBadgeClass(data.kubernetes.confidence)]">
@@ -1036,6 +1095,10 @@ function formatMiB(bytes) {
                 <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
                 Target runtime is set to <strong>{{ nonHotSpotTargetLabel }}</strong>; the generated HotSpot
                 <code>JAVA_TOOL_OPTIONS</code> flags below do not apply directly to that runtime.
+              </div>
+
+              <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
+                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
               </div>
 
               <div v-if="data.calculation" class="jvm-sunken-tile small mb-3" data-testid="kubernetes-shared-context">
@@ -1065,7 +1128,7 @@ function formatMiB(bytes) {
                       id="kubernetes-edit-budget"
                       type="button"
                       class="btn btn-outline-secondary btn-sm"
-                      @click="focusControl('#jvm-target-memory')"
+                      @click="navigateToTab('budget', '#jvm-target-memory')"
                     >
                       Edit memory budget
                     </button>
@@ -1073,7 +1136,7 @@ function formatMiB(bytes) {
                       id="kubernetes-choose-gc"
                       type="button"
                       class="btn btn-outline-secondary btn-sm"
-                      @click="focusControl('#advisor-target-jdk')"
+                      @click="navigateToTab('gc', '#advisor-target-jdk')"
                     >
                       Choose GC
                     </button>
@@ -1243,7 +1306,7 @@ function formatMiB(bytes) {
               </div>
             </div>
           </div>
-        </div>
+        </template>
 
         <template v-else-if="resolvedTab === 'comparison'">
           <LowFootprintBanner class="mb-3" />
@@ -1262,7 +1325,7 @@ function formatMiB(bytes) {
             :has-committed-criteria="hasCommittedComparisonCriteria"
             @evaluate-criteria="submitComparisonCriteria"
             @reset-criteria="resetComparisonCriteria"
-            @review-target-inputs="navigateToTab('configure', '#advisor-target-jdk')"
+            @review-target-inputs="navigateToTab('gc', '#advisor-target-jdk')"
             @copy-baseline-prop="copyBaselineProperty"
           />
         </template>

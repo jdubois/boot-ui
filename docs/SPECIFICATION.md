@@ -1141,7 +1141,7 @@ Features:
 - The JVM Tuning panel suggests bare-metal JVM options derived from the calculator output, including `-Xms`/`-Xmx`
   (equal for a fixed modeled heap), `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, and `-Xss`. By default it
   leaves the running JVM's collector unchanged (**Unreleased change** compared with the latest release: an operator can
-  optionally apply target-gated collector flags in **Size & configure** client-side in the UI) and does not
+  optionally apply target-gated collector flags from **GC & target** client-side in the UI) and does not
   synthesize direct-memory, pre-touch, compact-header, string-deduplication, or out-of-memory policy flags from a memory
   snapshot.
 - The JVM Tuning panel suggests Kubernetes resources and `JAVA_TOOL_OPTIONS` with percentage-based heap sizing

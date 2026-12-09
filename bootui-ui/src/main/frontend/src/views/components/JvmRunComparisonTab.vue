@@ -187,8 +187,8 @@ function formatOptionalBytes(bytes) {
             <div>
               <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ error }}
               <span v-if="hasInvalidTargetInputs" class="d-block mt-1">
-                A target runtime input in <strong>Size &amp; configure</strong> failed validation. Update or reset it
-                there to resume run comparison.
+                A target runtime input in <strong>GC &amp; target</strong> failed validation. Update or reset it there
+                to resume run comparison.
               </span>
             </div>
             <button
@@ -198,7 +198,7 @@ function formatOptionalBytes(bytes) {
               data-testid="comparison-fix-target-btn"
               @click="emit('review-target-inputs')"
             >
-              Fix target inputs in Size &amp; configure
+              Fix target inputs in GC &amp; target
             </button>
           </div>
         </div>

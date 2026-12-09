@@ -277,7 +277,7 @@ const evaluationBasisText = computed(() => {
               class="btn btn-outline-secondary btn-sm mt-1"
               @click="syncFromSharedBudget"
             >
-              Use {{ sharedMemoryBudgetMb }} MiB from Memory budget
+              Use {{ sharedMemoryBudgetMb }} MiB from Budget
             </button>
           </div>
           <div class="col-sm-4">
@@ -302,13 +302,16 @@ const evaluationBasisText = computed(() => {
               Click <strong>Evaluate target</strong> (or press Enter) to re-rank collector candidates.
             </template>
             <template v-else-if="syncPending"> Evaluating target inputs against observed workload evidence… </template>
-            <template v-else-if="error">
+            <template v-else-if="error && hasCommittedInputs">
               The submitted target inputs could not be evaluated. Fix the fields above and click
               <strong>Evaluate target</strong>, or click <strong>Reset target inputs</strong> for observed defaults.
             </template>
+            <template v-else-if="error">
+              Advisor data could not be loaded. Click <strong>Refresh panel</strong> above to retry.
+            </template>
             <template v-else-if="hasCommittedInputs">
-              Candidates reflect this target runtime; Compare runs scores observed runs against any selected objective
-              and SLO.
+              Candidates reflect this target runtime; Compare scores observed runs against any selected objective and
+              SLO.
             </template>
             <template v-else> Evaluating against the running JVM with no assumed target constraints. </template>
           </span>
@@ -416,7 +419,7 @@ const evaluationBasisText = computed(() => {
           </div>
           <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-outline-secondary btn-sm" @click="emit('jump-output', 'bare-metal')">
-              Jump to Bare metal
+              View Bare metal
             </button>
             <button
               v-if="hasKubernetes"
@@ -424,7 +427,7 @@ const evaluationBasisText = computed(() => {
               class="btn btn-outline-secondary btn-sm"
               @click="emit('jump-output', 'kubernetes')"
             >
-              Jump to Kubernetes
+              View Kubernetes
             </button>
           </div>
         </div>

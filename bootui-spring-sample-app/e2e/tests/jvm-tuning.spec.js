@@ -30,7 +30,10 @@ test.describe('JVM Tuning view', () => {
     expect(defaultResult.status()).toBe(200)
     const defaultReport = await defaultResult.json()
 
-    await page.getByRole('tab', {name: /^Size & configure$/}).click()
+    const budgetTab = page.getByRole('tab', {name: /^Budget$/})
+    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    await budgetTab.click()
     const virtualThreadsStatus = page.locator('.virtual-threads-status').first()
     const jvmOptionsCard = page.locator('#bare-metal-options-card')
     const kubernetesCard = page.locator('#kubernetes-calculator-card')
@@ -55,13 +58,17 @@ test.describe('JVM Tuning view', () => {
       expect(defaultReport.kubernetes.qosClass).toBe('Unavailable')
       expect(defaultReport.kubernetes.warnings).toContain(defaultReport.calculation.error)
       await expect(page.locator('.jvm-budget-card')).toContainText('Insufficient heap budget')
+      await bareMetalTab.click()
       await expect(jvmOptionsCard.getByRole('button', {name: /^Copy$/})).toBeDisabled()
+      await kubernetesTab.click()
       await expect(kubernetesYaml).toContainText('Adjust calculator inputs until a valid heap is available.')
+      await budgetTab.click()
     }
 
     await page.locator('#jvm-target-memory').fill('32768')
     await page.locator('#jvm-target-memory').blur()
 
+    await bareMetalTab.click()
     await expect(jvmOptionsCard).toBeVisible()
     const optionsBlock = jvmOptionsCard.locator('.options-box code')
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
@@ -71,6 +78,7 @@ test.describe('JVM Tuning view', () => {
     await copyButton.click()
     await expect(page.getByRole('button', {name: /Copied!/})).toBeVisible({timeout: 5_000})
 
+    await kubernetesTab.click()
     await expect(kubernetesCard).toBeVisible()
     await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
     await expect(kubernetesCard).toContainText('Depends on CPU')
@@ -90,12 +98,14 @@ test.describe('JVM Tuning view', () => {
 
   test('Kubernetes toggles update the deployment snippet', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
-    await page.getByRole('tab', {name: /^Size & configure$/}).click()
+    await page.getByRole('tab', {name: /^Budget$/}).click()
     // The default calculator total is capped at 2048 MiB, while the burstable request follows the JVM's
     // committed memory. After a long suite a JVM on a large-RAM machine can commit more than that cap,
     // so pin a limit comfortably above any e2e snapshot before asserting that burstable lowers the request.
     await page.locator('#jvm-target-memory').fill('32768')
     await page.locator('#jvm-target-memory').blur()
+
+    await page.getByRole('tab', {name: /^Kubernetes$/}).click()
 
     const kubernetesCard = page.locator('#kubernetes-calculator-card')
     const yamlBlock = kubernetesCard.locator('.options-box code')
@@ -131,7 +141,10 @@ test.describe('JVM Tuning view', () => {
 
   test('editing total memory updates the recommended -Xmx', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
-    await page.getByRole('tab', {name: /^Size & configure$/}).click()
+    const budgetTab = page.getByRole('tab', {name: /^Budget$/})
+    const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    await budgetTab.click()
 
     const calculatorCard = page.locator('.jvm-budget-card')
     const jvmOptionsCard = page.locator('#bare-metal-options-card')
@@ -145,17 +158,22 @@ test.describe('JVM Tuning view', () => {
     const kubernetesYaml = page.locator('#kubernetes-calculator-card .options-box code')
     await totalInput.fill('32768')
     await totalInput.blur()
+    await bareMetalTab.click()
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     const before = await optionsBlock.innerText()
     const beforeMatch = before.match(/-Xmx([1-9]\d*)m/)
     expect(beforeMatch).not.toBeNull()
     const beforeXmx = parseInt(beforeMatch[1], 10)
     expect(beforeXmx).toBeGreaterThan(0)
+    await kubernetesTab.click()
     await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
 
+    await budgetTab.click()
     await totalInput.fill('65536')
     await totalInput.blur()
+    await kubernetesTab.click()
     await expect(kubernetesYaml).toContainText('memory: "65536Mi"')
+    await bareMetalTab.click()
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     const afterMatch = (await optionsBlock.innerText()).match(/-Xmx([1-9]\d*)m/)
     expect(afterMatch).not.toBeNull()
@@ -164,7 +182,7 @@ test.describe('JVM Tuning view', () => {
 })
 
 test.describe('JVM Tuning start-up check', () => {
-  test('shows the launch signals and findings in Launch & arguments without leaking any JVM argument into Start-up check', async ({
+  test('shows the launch signals and findings in Launch without leaking any JVM argument into Start-up check', async ({
     openView,
     page
   }) => {
@@ -179,7 +197,7 @@ test.describe('JVM Tuning start-up check', () => {
     const report = await startupResult.json()
     expect(report.applicable).toBe(true)
 
-    const launchTab = page.getByRole('tab', {name: /^Launch & arguments/})
+    const launchTab = page.getByRole('tab', {name: /^Launch/})
     await expect(launchTab).toBeVisible()
     await expect(launchTab.locator('.bootui-tabs__count')).toHaveText(String(report.findings.length))
     await launchTab.click()

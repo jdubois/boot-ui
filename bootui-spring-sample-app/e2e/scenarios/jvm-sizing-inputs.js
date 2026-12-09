@@ -7,7 +7,7 @@
  */
 export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', apiPath = '/bootui/api'} = {}) {
   test.describe('JVM sizing input provenance', () => {
-    test('switches tabs cleanly with semantic uniqueness and keyboard navigation', async ({page}) => {
+    test('switches 7 single-row tabs cleanly with semantic uniqueness and keyboard navigation', async ({page}) => {
       await page.goto(`${uiPath}/#/jvm-tuning`)
       await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
 
@@ -16,11 +16,24 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.getByRole('tabpanel')).toHaveCount(1)
 
       const observeTab = tablist.getByRole('tab', {name: /^Observe$/})
-      const configureTab = tablist.getByRole('tab', {name: /^Size & configure$/})
-      const comparisonTab = tablist.getByRole('tab', {name: /^Compare runs$/})
-      const launchTab = tablist.getByRole('tab', {name: /^Launch & arguments/})
+      const budgetTab = tablist.getByRole('tab', {name: /^Budget$/})
+      const gcTab = tablist.getByRole('tab', {name: /^GC & target$/})
+      const bareMetalTab = tablist.getByRole('tab', {name: /^Bare metal$/})
+      const kubernetesTab = tablist.getByRole('tab', {name: /^Kubernetes$/})
+      const comparisonTab = tablist.getByRole('tab', {name: /^Compare$/})
+      const launchTab = tablist.getByRole('tab', {name: /^Launch/})
+
+      await expect(tablist.getByRole('tab')).toHaveCount(7)
+      const tabRowTops = await tablist
+        .getByRole('tab')
+        .evaluateAll((els) => Array.from(new Set(els.map((el) => Math.round(el.getBoundingClientRect().top)))))
+      expect(tabRowTops).toHaveLength(1)
+
       await expect(observeTab).toHaveAttribute('aria-selected', 'true')
-      await expect(configureTab).toHaveAttribute('aria-selected', 'false')
+      await expect(budgetTab).toHaveAttribute('aria-selected', 'false')
+      await expect(gcTab).toHaveAttribute('aria-selected', 'false')
+      await expect(bareMetalTab).toHaveAttribute('aria-selected', 'false')
+      await expect(kubernetesTab).toHaveAttribute('aria-selected', 'false')
       await expect(comparisonTab).toHaveAttribute('aria-selected', 'false')
       await expect(launchTab).toHaveAttribute('aria-selected', 'false')
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-observe')
@@ -30,12 +43,30 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
 
       await observeTab.focus()
       await page.keyboard.press('ArrowRight')
-      await expect(configureTab).toBeFocused()
-      await expect(configureTab).toHaveAttribute('aria-selected', 'true')
+      await expect(budgetTab).toBeFocused()
+      await expect(budgetTab).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel')).toHaveCount(1)
-      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-configure')
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-budget')
       await expect(page.locator('#jvm-target-memory')).toBeVisible()
+      await expect(page.locator('#bare-metal-options-card')).toHaveCount(0)
+      await expect(page.locator('#kubernetesBurstableEnabled')).toHaveCount(0)
+
+      await page.keyboard.press('ArrowRight')
+      await expect(gcTab).toBeFocused()
+      await expect(gcTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-gc')
+      await expect(page.locator('#advisor-target-jdk')).toBeVisible()
+
+      await page.keyboard.press('ArrowRight')
+      await expect(bareMetalTab).toBeFocused()
+      await expect(bareMetalTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-bare-metal')
       await expect(page.locator('#bare-metal-options-card')).toBeVisible()
+
+      await page.keyboard.press('ArrowRight')
+      await expect(kubernetesTab).toBeFocused()
+      await expect(kubernetesTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-kubernetes')
       await expect(page.locator('#kubernetesBurstableEnabled')).toBeVisible()
 
       await page.keyboard.press('ArrowRight')
@@ -61,7 +92,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await page.goto(`${uiPath}/#/jvm-tuning`)
       await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
       await page.getByLabel('Toggle auto-refresh', {exact: true}).uncheck()
-      await page.getByRole('tab', {name: /^Size & configure$/}).click()
+      await page.getByRole('tab', {name: /^Budget$/}).click()
       const total = page.locator('#jvm-target-memory')
       await expect(total).not.toHaveValue('')
       const totalMiB = Number(await total.inputValue()) === 65536 ? 32768 : 65536
@@ -100,8 +131,10 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(calculator).toContainText('observed committed metadata plus 25%, when available')
       await expect(calculator).not.toContainText('metaspace sized for')
 
+      await page.getByRole('tab', {name: /^Bare metal$/}).click()
       await expect(page.locator('#bare-metal-options-card .options-box code')).toContainText(option)
 
+      await page.getByRole('tab', {name: /^Kubernetes$/}).click()
       const kubernetes = page.locator('#kubernetes-calculator-card')
       await expect(kubernetes.locator('.options-box code')).toContainText(option)
       await expect(kubernetes).toContainText('OutOfMemoryError: Metaspace')
@@ -170,19 +203,22 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
       await page.getByLabel('Toggle auto-refresh', {exact: true}).uncheck()
 
-      await page.getByRole('tab', {name: /^Launch & arguments/}).click()
+      await page.getByRole('tab', {name: /^Launch/}).click()
       await expect(page.locator('.card', {hasText: 'Current JVM Arguments'})).toContainText('-Xmx256m')
 
-      await page.getByRole('tab', {name: /^Size & configure$/}).click()
+      await page.getByRole('tab', {name: /^Budget$/}).click()
       await expect(page.locator('#jvm-target-memory')).toHaveValue('1024')
+      await page.getByRole('tab', {name: /^Kubernetes$/}).click()
       const kubernetes = page.locator('#kubernetes-calculator-card')
       await expect(kubernetes.locator('.kubernetes-heap-model')).toContainText('MODEL: 512 MiB heap')
       for (const [limitMiB, heapMiB, percentage] of [
         [2048, 1536.5, 75.024],
         [400, 2, 0.5]
       ]) {
+        await page.getByRole('tab', {name: /^Budget$/}).click()
         await page.locator('#jvm-target-memory').fill(String(limitMiB))
         await page.locator('#jvm-target-memory').blur()
+        await page.getByRole('tab', {name: /^Kubernetes$/}).click()
         await expect(kubernetes.locator('.kubernetes-heap-model')).toContainText(`Assumes ${limitMiB} MiB memory limit`)
         await expect(kubernetes.locator('.kubernetes-heap-model')).toContainText(`MODEL: ${heapMiB} MiB heap`)
         await expect(kubernetes).toContainText(`Initial RAM percentage: ${percentage}%`)
@@ -192,8 +228,10 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
         )
         await expect(kubernetes.locator('.options-box code')).toContainText(`MaxRAMPercentage=${percentage}`)
       }
+      await page.getByRole('tab', {name: /^Budget$/}).click()
       await page.locator('#jvm-target-memory').fill('128')
       await page.locator('#jvm-target-memory').blur()
+      await page.getByRole('tab', {name: /^Kubernetes$/}).click()
       await expect(kubernetes.locator('.options-box code')).toHaveText(
         'Adjust calculator inputs until a valid heap is available.'
       )
@@ -206,7 +244,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await page.goto(`${uiPath}/#/jvm-tuning`)
       await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
       await page.getByLabel('Toggle auto-refresh', {exact: true}).uncheck()
-      await page.getByRole('tab', {name: /^Size & configure$/}).click()
+      await page.getByRole('tab', {name: /^Budget$/}).click()
 
       const total = page.locator('#jvm-target-memory')
       const refresh = page.getByRole('button', {name: 'Refresh panel', exact: true})
@@ -239,6 +277,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
 
       expectAutomaticSizing(await responseFor(() => refresh.click()))
 
+      await page.getByRole('tab', {name: /^Kubernetes$/}).click()
       const burstable = page.locator('#kubernetesBurstableEnabled')
       const nextBurstable = !(await burstable.isChecked())
       expectAutomaticSizing(
@@ -249,6 +288,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       )
 
       await page.locator('#kubernetes-edit-budget').click()
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-budget')
       await expect(total).toBeFocused()
       const currentTotal = Number(await total.inputValue())
       expect(Number.isFinite(currentTotal)).toBe(true)
@@ -265,7 +305,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       expect(edited.searchParams.has('headRoomPercent')).toBe(false)
     })
 
-    test('renders Observe on mount, evaluates GC candidates in Size & configure, applies a GC to Bare metal and Kubernetes, and scores Compare runs', async ({
+    test('renders Observe on mount, evaluates GC & target candidates, applies a GC to Bare metal and Kubernetes, and scores Compare', async ({
       page
     }) => {
       const initialAdvisorPromise = page.waitForResponse((response) => {
@@ -288,23 +328,16 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.locator('.jvm-evidence-card')).toContainText('Passive workload & GC observations')
       await expect(page.locator('.jvm-planning-card')).toContainText('Memory accounting & heap bounds')
 
-      // Primary CTA navigates directly to Size & configure and focuses #jvm-target-memory.
-      await page.getByTestId('observe-to-configure-btn').click()
-      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-configure')
+      // Primary CTA navigates to Budget, and Budget's CTA navigates to GC & target.
+      await page.getByTestId('observe-to-budget-btn').click()
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-budget')
       await expect(page.locator('#jvm-target-memory')).toBeFocused()
       await page.locator('#jvm-target-memory').fill('32768')
       await page.locator('#jvm-target-memory').blur()
 
-      // Verify single-column card order on Size & configure.
-      const cardOrder = await page
-        .locator('.jvm-configure-stack > .card h3')
-        .evaluateAll((headings) => headings.map((h) => h.textContent.trim()))
-      expect(cardOrder).toEqual([
-        'JVM memory budget',
-        'Garbage collector & target runtime',
-        'Bare metal JVM options',
-        'Kubernetes calculator'
-      ])
+      await page.getByTestId('budget-to-gc-btn').click()
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-gc')
+      await expect(page.locator('#advisor-target-jdk')).toBeFocused()
 
       await expect(page.getByTestId('candidate-evaluation-basis')).toContainText('Candidate evaluation basis:')
       await expect(page.locator('#advisor-evaluate-btn')).toBeDisabled()
@@ -383,7 +416,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       expect(oracleShenandoah.jvmFlags).toEqual([])
       await expect(page.locator('.jvm-candidates-card')).toContainText('Generational ZGC')
 
-      // Apply Generational ZGC and verify it propagates immediately to Bare metal and Kubernetes below on the same tab.
+      // Apply Generational ZGC and verify View Bare metal and Kubernetes tabs show the applied flags.
       const zgcItem = page.locator('.candidate-item', {hasText: 'Generational ZGC'})
       const applyZgcBtn = zgcItem.getByRole('button', {name: /Apply to Bare metal & Kubernetes/})
       await applyZgcBtn.click()
@@ -392,12 +425,14 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
         'true'
       )
 
-      await page.getByTestId('applied-gc-banner').getByRole('button', {name: 'Jump to Bare metal'}).click()
+      await page.getByTestId('applied-gc-banner').getByRole('button', {name: 'View Bare metal'}).click()
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-bare-metal')
       await expect(page.locator('#bare-metal-copy-btn')).toBeFocused()
       const bareMetalCode = page.locator('#bare-metal-options-card .options-box code')
       await expect(bareMetalCode).toContainText('-XX:+UseZGC')
       await expect(page.getByTestId('bare-metal-shared-context')).toContainText('Applied GC: Generational ZGC')
 
+      await page.getByRole('tab', {name: /^Kubernetes$/}).click()
       const kubernetesCode = page.locator('#kubernetes-calculator-card .options-box code')
       await expect(kubernetesCode).toContainText('-XX:+UseZGC')
       await expect(page.getByTestId('kubernetes-shared-context')).toContainText('Applied GC: Generational ZGC')
@@ -407,7 +442,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(kubernetesCode).not.toContainText('-XX:+UseZGC')
       await expect(page.getByTestId('kubernetes-shared-context')).toContainText('Collector unchanged')
 
-      const comparisonTab = page.getByRole('tab', {name: /^Compare runs$/})
+      const comparisonTab = page.getByRole('tab', {name: /^Compare$/})
       await comparisonTab.click()
       await expect(page.getByRole('tabpanel')).toHaveCount(1)
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-comparison')

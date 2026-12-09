@@ -9,9 +9,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Size & configure**,
-  **Compare runs**, and **Launch & arguments** tabs and serves `GET /bootui/api/jvm-tuning/advisor`,
-  `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory accounting bounds, warmup-qualified workload/GC
+- **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Budget**,
+  **GC & target**, **Bare metal**, **Kubernetes**, **Compare**, and **Launch** tabs and serves
+  `GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory/GC
   observations, target-gated collector flag integration, and across-restart run comparisons
   ([JVM Tuning](docs/features/runtime.md#jvm-tuning); [#1840](https://github.com/jdubois/boot-ui/issues/1840)).
 - **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT

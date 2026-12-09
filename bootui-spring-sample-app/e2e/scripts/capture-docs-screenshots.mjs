@@ -226,7 +226,28 @@ const memory = {
     {name: 'Metaspace', usedBytes: 82 * MB, committedBytes: 94 * MB, maxBytes: 94 * MB, usedPercent: 87},
     {name: 'CodeCache', usedBytes: 34 * MB, committedBytes: 48 * MB, maxBytes: 96 * MB, usedPercent: 35}
   ],
-  jvmInputArguments: ['-Dspring.profiles.active=dev,local', '-XX:+UseG1GC']
+  jvmInputArguments: ['-Dspring.profiles.active=dev,local', '-XX:+UseG1GC'],
+  kubernetes: {
+    requestMemoryBytes: 768 * MB,
+    limitMemoryBytes: 768 * MB,
+    burstableRequestMemoryBytes: 576 * MB,
+    currentSnapshotBytes: 404 * MB,
+    detectedContainerLimitBytes: 2048 * MB,
+    requestMemory: '768Mi',
+    limitMemory: '768Mi',
+    burstableRequestMemory: '576Mi',
+    currentSnapshotMemory: '404Mi',
+    detectedContainerLimitMemory: '2048Mi',
+    qosClass: 'Depends on CPU',
+    confidence: 'Medium',
+    warnings: [],
+    yaml: 'resources:\n  requests:\n    memory: "768Mi"\n  limits:\n    memory: "768Mi"',
+    maxRamPercentage: 57.031,
+    initialRamPercentage: 57.031,
+    javaToolOptions: '-XX:MaxRAMPercentage=57.031 -XX:MinRAMPercentage=57.031 -XX:InitialRAMPercentage=57.031',
+    burstableEnabled: false,
+    healthProbesEnabled: true
+  }
 }
 
 const health = {
