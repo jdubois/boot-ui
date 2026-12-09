@@ -1,5 +1,4 @@
 <script setup>
-import 'bootstrap/js/dist/collapse'
 import {computed, onMounted, ref} from 'vue'
 import {actionBusyMessage, getJson, isActionBusyError} from '../api.js'
 import {formatClockTime} from '../utils/format.js'

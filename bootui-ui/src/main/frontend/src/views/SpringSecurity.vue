@@ -1,5 +1,4 @@
 <script setup>
-import 'bootstrap/js/dist/collapse'
 import {apiFetch, getJson} from '../api.js'
 import {computed, inject, onMounted, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
@@ -25,6 +24,21 @@ const endpoints = ref(null)
 const endpointsError = ref(null)
 const endpointsLoading = ref(false)
 const endpointFilter = ref('')
+const openChains = ref(new Set())
+
+function isChainOpen(order) {
+  return openChains.value.has(order)
+}
+
+function toggleChain(order) {
+  const next = new Set(openChains.value)
+  if (next.has(order)) {
+    next.delete(order)
+  } else {
+    next.add(order)
+  }
+  openChains.value = next
+}
 
 async function load() {
   try {
@@ -210,10 +224,11 @@ onMounted(() => {
         <div v-for="chain in report.chains" :key="chain.order" class="accordion-item">
           <h2 class="accordion-header">
             <button
-              :data-bs-target="'#chain-' + chain.order"
-              class="accordion-button collapsed"
-              data-bs-toggle="collapse"
+              :aria-controls="'chain-' + chain.order"
+              :aria-expanded="isChainOpen(chain.order)"
+              :class="['accordion-button', {collapsed: !isChainOpen(chain.order)}]"
               type="button"
+              @click="toggleChain(chain.order)"
             >
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="badge bg-secondary">#{{ chain.order }}</span>
@@ -238,7 +253,7 @@ onMounted(() => {
               </div>
             </button>
           </h2>
-          <div :id="'chain-' + chain.order" class="accordion-collapse collapse">
+          <div :id="'chain-' + chain.order" :class="['accordion-collapse collapse', {show: isChainOpen(chain.order)}]">
             <div class="accordion-body">
               <div class="mb-2 small text-muted">
                 <strong>Request matcher:</strong> {{ chain.requestMatcher }}
