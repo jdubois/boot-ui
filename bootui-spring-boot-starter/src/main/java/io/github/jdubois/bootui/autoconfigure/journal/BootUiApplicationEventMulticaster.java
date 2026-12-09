@@ -14,6 +14,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
@@ -46,14 +47,17 @@ public class BootUiApplicationEventMulticaster extends SimpleApplicationEventMul
         "io.github.jdubois.bootui.autoconfigure."
     };
 
-    private static final boolean TRANSACTIONS =
-            ClassUtils.isPresent("org.springframework.transaction.event.TransactionalApplicationListener", null);
-
+    private final boolean transactionsPresent;
     private final Supplier<RuntimeJournal> journal;
     private final Set<Object> observedTransactionalListeners = Collections.newSetFromMap(new WeakHashMap<>());
 
     public BootUiApplicationEventMulticaster(BeanFactory beanFactory, Supplier<RuntimeJournal> journal) {
         super(beanFactory);
+        ClassLoader loader = beanFactory instanceof ConfigurableBeanFactory cbf
+                ? cbf.getBeanClassLoader()
+                : getClass().getClassLoader();
+        this.transactionsPresent =
+                ClassUtils.isPresent("org.springframework.transaction.event.TransactionalApplicationListener", loader);
         this.journal = journal;
     }
 
@@ -84,7 +88,7 @@ public class BootUiApplicationEventMulticaster extends SimpleApplicationEventMul
             return;
         }
         String phase = AppEventPayload.IMMEDIATE;
-        if (TRANSACTIONS) {
+        if (transactionsPresent) {
             String transactional = Transactional.classify(this, listener, event, type);
             if (Transactional.DELEGATED.equals(transactional)) {
                 // Deferred to its phase, or skipped: the listener's own adapter decides, and the fate is recorded.

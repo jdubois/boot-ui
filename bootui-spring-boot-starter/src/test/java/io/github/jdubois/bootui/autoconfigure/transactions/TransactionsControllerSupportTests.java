@@ -10,14 +10,12 @@ import io.github.jdubois.bootui.engine.transactions.TransactionRecorder;
 import io.github.jdubois.bootui.engine.transactions.TransactionRecorder.Status;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.ConfigurableTransactionManager;
 
 class TransactionsControllerSupportTests {
 
     @Test
     void traceReportsUnavailableWhenRecorderIsAbsent() {
-        TransactionReport report = TransactionsControllerSupport.trace(
-                provider(null), provider(mock(ConfigurableTransactionManager.class)));
+        TransactionReport report = TransactionsControllerSupport.trace(provider(null), () -> true);
 
         assertThat(report.available()).isFalse();
         assertThat(report.unavailableReason()).isEqualTo("Transaction capture is not configured");
@@ -26,8 +24,7 @@ class TransactionsControllerSupportTests {
     @Test
     void traceReportsUnavailableWhenRecorderIsDisabled() {
         TransactionRecorder recorder = new TransactionRecorder(false, true, 10, 100, 100, null);
-        TransactionReport report = TransactionsControllerSupport.trace(
-                provider(recorder), provider(mock(ConfigurableTransactionManager.class)));
+        TransactionReport report = TransactionsControllerSupport.trace(provider(recorder), () -> true);
 
         assertThat(report.available()).isFalse();
         assertThat(report.unavailableReason()).contains("disabled");
@@ -36,7 +33,7 @@ class TransactionsControllerSupportTests {
     @Test
     void traceReportsUnavailableWhenNoTransactionManagerBeanExists() {
         TransactionRecorder recorder = new TransactionRecorder(true, true, 10, 100, 100, null);
-        TransactionReport report = TransactionsControllerSupport.trace(provider(recorder), provider(null));
+        TransactionReport report = TransactionsControllerSupport.trace(provider(recorder), () -> false);
 
         assertThat(report.available()).isFalse();
         assertThat(report.unavailableReason()).isEqualTo("No configurable transaction manager bean is available");
@@ -48,8 +45,7 @@ class TransactionsControllerSupportTests {
         long id = recorder.beginTransaction("Service.method", false, "READ_COMMITTED", "main", null);
         recorder.completeTransaction(id, Status.COMMITTED, null);
 
-        TransactionReport report = TransactionsControllerSupport.trace(
-                provider(recorder), provider(mock(ConfigurableTransactionManager.class)));
+        TransactionReport report = TransactionsControllerSupport.trace(provider(recorder), () -> true);
 
         assertThat(report.available()).isTrue();
         assertThat(report.entries()).hasSize(1);
@@ -60,10 +56,8 @@ class TransactionsControllerSupportTests {
         TransactionRecorder recorder = new TransactionRecorder(true, true, 10, 100, 100, null);
         long id = recorder.beginTransaction("Service.method", false, "READ_COMMITTED", "main", null);
         recorder.completeTransaction(id, Status.COMMITTED, null);
-        ObjectProvider<ConfigurableTransactionManager> transactionManagerProvider =
-                provider(mock(ConfigurableTransactionManager.class));
 
-        TransactionReport report = TransactionsControllerSupport.clear(provider(recorder), transactionManagerProvider);
+        TransactionReport report = TransactionsControllerSupport.clear(provider(recorder), () -> true);
 
         assertThat(report.available()).isTrue();
         assertThat(report.entries()).isEmpty();
@@ -71,8 +65,7 @@ class TransactionsControllerSupportTests {
 
     @Test
     void clearReportsUnavailableWhenRecorderIsAbsent() {
-        TransactionReport report = TransactionsControllerSupport.clear(
-                provider(null), provider(mock(ConfigurableTransactionManager.class)));
+        TransactionReport report = TransactionsControllerSupport.clear(provider(null), () -> true);
 
         assertThat(report.available()).isFalse();
     }
@@ -80,35 +73,26 @@ class TransactionsControllerSupportTests {
     @Test
     void recordingTogglesWhenNoExplicitValueIsGiven() {
         TransactionRecorder recorder = new TransactionRecorder(true, true, 10, 100, 100, null);
-        ObjectProvider<ConfigurableTransactionManager> transactionManagerProvider =
-                provider(mock(ConfigurableTransactionManager.class));
 
-        TransactionsControllerSupport.recording(
-                provider(recorder), transactionManagerProvider, new TransactionRecordingRequest(null));
+        TransactionsControllerSupport.recording(provider(recorder), () -> true, new TransactionRecordingRequest(null));
         assertThat(recorder.isRecording()).isFalse();
 
-        TransactionsControllerSupport.recording(
-                provider(recorder), transactionManagerProvider, new TransactionRecordingRequest(null));
+        TransactionsControllerSupport.recording(provider(recorder), () -> true, new TransactionRecordingRequest(null));
         assertThat(recorder.isRecording()).isTrue();
     }
 
     @Test
     void recordingSetsExplicitValueWhenGiven() {
         TransactionRecorder recorder = new TransactionRecorder(true, true, 10, 100, 100, null);
-        ObjectProvider<ConfigurableTransactionManager> transactionManagerProvider =
-                provider(mock(ConfigurableTransactionManager.class));
 
-        TransactionsControllerSupport.recording(
-                provider(recorder), transactionManagerProvider, new TransactionRecordingRequest(false));
+        TransactionsControllerSupport.recording(provider(recorder), () -> true, new TransactionRecordingRequest(false));
         assertThat(recorder.isRecording()).isFalse();
     }
 
     @Test
     void recordingReportsUnavailableWhenRecorderIsAbsent() {
         TransactionReport report = TransactionsControllerSupport.recording(
-                provider(null),
-                provider(mock(ConfigurableTransactionManager.class)),
-                new TransactionRecordingRequest(true));
+                provider(null), () -> true, new TransactionRecordingRequest(true));
 
         assertThat(report.available()).isFalse();
     }

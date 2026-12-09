@@ -87,8 +87,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Zero-dependency OTLP trace receiver** decodes OTLP/HTTP trace payloads without `opentelemetry-proto` or
-  `protobuf-java`, removing 2.7 MB of transitive dependencies from `bootui-spring-boot-starter`.
+- **Zero-dependency OTLP trace receiver and optional `spring-tx`** decode OTLP/HTTP trace payloads without
+  `opentelemetry-proto` or `protobuf-java` and mark `spring-tx` optional in `bootui-spring-boot-starter`.
 - **Database Connection Pools layout** uses a full-width live chart above **Pool sizing** and **Configuration** tabs,
   showing a horizontal pool switcher only when multiple datasources exist ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 - **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
