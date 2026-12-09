@@ -300,9 +300,69 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
 
       await expect(page.getByRole('tabpanel')).toHaveCount(1)
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-advisor')
-      await expect(page.locator('.jvm-planning-card')).toContainText('Memory accounting & heap bounds')
-      await expect(page.locator('.jvm-evidence-card')).toContainText('Passive workload & GC observations')
       await expect(page.locator('.jvm-candidates-card')).toContainText('Garbage collector candidates')
+      await expect(page.locator('.jvm-evidence-card')).toContainText('Passive workload & GC observations')
+      await expect(page.locator('.jvm-planning-card')).toContainText('Memory accounting & heap bounds')
+
+      // Verify Garbage collector candidates sits directly beneath the target form, above the two observation cards.
+      const cardOrder = await page
+        .locator('.jvm-advisor-stack > .card h3')
+        .evaluateAll((headings) => headings.map((h) => h.textContent.trim()))
+      expect(cardOrder).toEqual([
+        'Target deployment & tuning objective',
+        'Garbage collector candidates',
+        'Passive workload & GC observations',
+        'Memory accounting & heap bounds'
+      ])
+
+      await expect(page.locator('#advisor-evaluate-btn')).toBeDisabled()
+      await page.locator('#advisor-target-jdk').fill('25')
+      await page.locator('#advisor-target-vendor').selectOption('oracle')
+      await page.locator('#advisor-cpu-cores').fill('4')
+      await page.locator('#advisor-memory-budget').fill('4096')
+      await expect(page.getByTestId('unapplied-edits-badge')).toHaveText('Unapplied edits')
+      await expect(page.locator('#advisor-evaluate-btn')).toBeEnabled()
+
+      // Pressing Enter inside an input submits the form and preserves focus on that input.
+      const [enterRes] = await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url())
+          return (
+            response.request().method() === 'GET' &&
+            url.pathname === `${apiPath}/jvm-tuning/advisor` &&
+            url.searchParams.get('targetJavaVersion') === '25' &&
+            url.searchParams.get('targetJvmVendor') === 'oracle' &&
+            url.searchParams.get('cpuCores') === '4' &&
+            url.searchParams.get('memoryBudgetMb') === '4096'
+          )
+        }),
+        page.locator('#advisor-memory-budget').press('Enter')
+      ])
+      expect(enterRes.status()).toBe(200)
+      await expect(page.locator('#advisor-memory-budget')).toBeFocused()
+      await expect(page.getByTestId('unapplied-edits-badge')).toHaveCount(0)
+      await expect(page.getByTestId('active-target-badge')).toHaveText('Custom target active')
+
+      // Reset target inputs restores observed defaults and focuses #advisor-target-jdk, then clicking Evaluate target
+      // with keyboard/button focus also restores focus cleanly.
+      const [resetRes] = await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url())
+          return (
+            response.request().method() === 'GET' &&
+            url.pathname === `${apiPath}/jvm-tuning/advisor` &&
+            url.searchParams.toString() === ''
+          )
+        }),
+        page.locator('#advisor-reset-btn').click()
+      ])
+      expect(resetRes.status()).toBe(200)
+      await expect(page.locator('#advisor-target-jdk')).toBeFocused()
+
+      await page.locator('#advisor-target-jdk').fill('25')
+      await page.locator('#advisor-target-vendor').selectOption('oracle')
+      await page.locator('#advisor-cpu-cores').fill('4')
+      await page.locator('#advisor-memory-budget').fill('4096')
 
       const [oracleRes] = await Promise.all([
         page.waitForResponse((response) => {
@@ -317,13 +377,14 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
           )
         }),
         (async () => {
-          await page.locator('#advisor-target-jdk').fill('25')
-          await page.locator('#advisor-target-vendor').selectOption('oracle')
-          await page.locator('#advisor-cpu-cores').fill('4')
-          await page.locator('#advisor-memory-budget').fill('4096')
+          await page.locator('#advisor-evaluate-btn').focus()
+          await page.locator('#advisor-evaluate-btn').click()
         })()
       ])
       expect(oracleRes.status()).toBe(200)
+      await expect(page.locator('#advisor-target-jdk')).toBeFocused()
+      await expect(page.getByTestId('unapplied-edits-badge')).toHaveCount(0)
+      await expect(page.getByTestId('active-target-badge')).toHaveText('Custom target active')
       const oracleBody = await oracleRes.json()
       const oracleShenandoah = oracleBody.candidates.find((c) => c.id === 'shenandoah')
       expect(oracleShenandoah.status).toBe('UNSUPPORTED')

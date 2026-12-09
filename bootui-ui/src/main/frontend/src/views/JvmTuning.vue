@@ -43,21 +43,55 @@ const advisorCpuCores = ref('')
 const advisorMemoryBudgetMb = ref('')
 const advisorObjective = ref('')
 const advisorLatencySloMs = ref('')
+const committedAdvisorInputs = ref(emptyAdvisorInputs())
 const appliedGc = ref(null)
 const appliedGcNotice = ref(null)
 const advisorSyncPending = ref(false)
 let advisorRequested = false
-let advisorDebounceTimer = null
 let advisorRequestSeq = 0
 let advisorAbortController = null
 let manualRefreshInFlight = false
 
-function clearAdvisorDebounce() {
-  if (advisorDebounceTimer != null) {
-    clearTimeout(advisorDebounceTimer)
-    advisorDebounceTimer = null
+function emptyAdvisorInputs() {
+  return {
+    targetJavaVersion: '',
+    targetJvmVendor: '',
+    cpuCores: '',
+    memoryBudgetMb: '',
+    objective: '',
+    latencySloMs: ''
   }
 }
+
+function normalizeAdvisorInput(value) {
+  return value == null ? '' : String(value).trim()
+}
+
+const draftAdvisorInputs = computed(() => ({
+  targetJavaVersion: normalizeAdvisorInput(advisorTargetJdk.value),
+  targetJvmVendor: normalizeAdvisorInput(advisorTargetVendor.value),
+  cpuCores: normalizeAdvisorInput(advisorCpuCores.value),
+  memoryBudgetMb: normalizeAdvisorInput(advisorMemoryBudgetMb.value),
+  objective: normalizeAdvisorInput(advisorObjective.value),
+  latencySloMs: normalizeAdvisorInput(advisorLatencySloMs.value)
+}))
+
+const hasDraftAdvisorChanges = computed(() => {
+  const draft = draftAdvisorInputs.value
+  const committed = committedAdvisorInputs.value
+  return (
+    draft.targetJavaVersion !== committed.targetJavaVersion ||
+    draft.targetJvmVendor !== committed.targetJvmVendor ||
+    draft.cpuCores !== committed.cpuCores ||
+    draft.memoryBudgetMb !== committed.memoryBudgetMb ||
+    draft.objective !== committed.objective ||
+    draft.latencySloMs !== committed.latencySloMs
+  )
+})
+
+const hasCommittedAdvisorInputs = computed(() =>
+  Object.values(committedAdvisorInputs.value).some((value) => value !== '')
+)
 
 function cancelInFlightAdvisor() {
   if (advisorAbortController != null) {
@@ -67,37 +101,35 @@ function cancelInFlightAdvisor() {
 }
 
 onBeforeUnmount(() => {
-  clearAdvisorDebounce()
   advisorRequestSeq += 1
   cancelInFlightAdvisor()
 })
 
-function buildAdvisorUrl() {
+function buildAdvisorUrl(inputs = committedAdvisorInputs.value) {
   const params = new URLSearchParams()
-  if (advisorTargetJdk.value !== '' && advisorTargetJdk.value != null) {
-    params.set('targetJavaVersion', String(advisorTargetJdk.value))
+  if (inputs.targetJavaVersion) {
+    params.set('targetJavaVersion', inputs.targetJavaVersion)
   }
-  if (advisorTargetVendor.value) {
-    params.set('targetJvmVendor', advisorTargetVendor.value)
+  if (inputs.targetJvmVendor) {
+    params.set('targetJvmVendor', inputs.targetJvmVendor)
   }
-  if (advisorCpuCores.value !== '' && advisorCpuCores.value != null) {
-    params.set('cpuCores', String(advisorCpuCores.value))
+  if (inputs.cpuCores) {
+    params.set('cpuCores', inputs.cpuCores)
   }
-  if (advisorMemoryBudgetMb.value !== '' && advisorMemoryBudgetMb.value != null) {
-    params.set('memoryBudgetMb', String(advisorMemoryBudgetMb.value))
+  if (inputs.memoryBudgetMb) {
+    params.set('memoryBudgetMb', inputs.memoryBudgetMb)
   }
-  if (advisorObjective.value) {
-    params.set('objective', advisorObjective.value)
+  if (inputs.objective) {
+    params.set('objective', inputs.objective)
   }
-  if (advisorLatencySloMs.value !== '' && advisorLatencySloMs.value != null) {
-    params.set('latencySloMs', String(advisorLatencySloMs.value))
+  if (inputs.latencySloMs) {
+    params.set('latencySloMs', inputs.latencySloMs)
   }
   const qs = params.toString()
   return resolveBootUiApiUrl(qs ? `api/jvm-tuning/advisor?${qs}` : 'api/jvm-tuning/advisor')
 }
 
 async function loadAdvisor() {
-  clearAdvisorDebounce()
   cancelInFlightAdvisor()
   const seq = ++advisorRequestSeq
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -219,7 +251,7 @@ function syncAppliedGcWithReport(body) {
 }
 
 function applyGcCandidate(candidate) {
-  if (!candidate?.jvmFlags?.length) return
+  if (!candidate?.jvmFlags?.length || advisorSyncPending.value || hasDraftAdvisorChanges.value) return
   const budgetMismatch = checkCollectorFitsSharedBudget(candidate.id, candidate.name)
   if (budgetMismatch) {
     appliedGc.value = null
@@ -274,13 +306,27 @@ async function navigateToTab(tabId, focusSelector = null) {
   target?.focus()
 }
 
-function resetAdvisorInputs() {
+async function submitAdvisorInputs() {
+  appliedGcNotice.value = null
+  committedAdvisorInputs.value = {...draftAdvisorInputs.value}
+  advisorSyncPending.value = true
+  await loadAdvisor()
+}
+
+async function resetAdvisorInputs() {
+  const shouldReload = hasCommittedAdvisorInputs.value || Boolean(advisorError.value)
+  appliedGcNotice.value = null
   advisorTargetJdk.value = ''
   advisorTargetVendor.value = ''
   advisorCpuCores.value = ''
   advisorMemoryBudgetMb.value = ''
   advisorObjective.value = ''
   advisorLatencySloMs.value = ''
+  if (shouldReload) {
+    committedAdvisorInputs.value = emptyAdvisorInputs()
+    advisorSyncPending.value = true
+    await loadAdvisor()
+  }
 }
 
 async function refreshAll() {
@@ -367,31 +413,11 @@ watch(
 )
 
 watch(lastUpdated, (updated, prev) => {
-  if (!updated || prev == null || manualRefreshInFlight) return
+  if (!updated || prev == null || manualRefreshInFlight || advisorError.value) return
   if (resolvedTab.value === 'advisor' || resolvedTab.value === 'comparison') {
     loadAdvisor()
   }
 })
-
-watch(
-  [
-    advisorTargetJdk,
-    advisorTargetVendor,
-    advisorCpuCores,
-    advisorMemoryBudgetMb,
-    advisorObjective,
-    advisorLatencySloMs
-  ],
-  () => {
-    if (!advisorRequested) return
-    advisorSyncPending.value = true
-    clearAdvisorDebounce()
-    advisorDebounceTimer = setTimeout(() => {
-      advisorDebounceTimer = null
-      loadAdvisor()
-    }, 300)
-  }
-)
 
 watch(
   () => [data.value?.calculation?.valid, data.value?.calculation?.heapBytes],
@@ -1058,11 +1084,15 @@ function formatMiB(bytes) {
           :loading="advisorLoading"
           :error="advisorError"
           :copied-key="copiedKey"
+          :has-draft-changes="hasDraftAdvisorChanges"
+          :has-committed-inputs="hasCommittedAdvisorInputs"
+          :sync-pending="advisorSyncPending"
           :applied-gc="appliedGc"
           :applied-gc-notice="appliedGcNotice"
           :shared-memory-budget-mb="effectiveSharedBudgetMb"
           :has-kubernetes="Boolean(data.kubernetes)"
           :kubernetes-available="kubernetesRecommendationAvailable"
+          @evaluate="submitAdvisorInputs"
           @reset-inputs="resetAdvisorInputs"
           @copy-flags="copyCandidateFlags"
           @apply-gc="applyGcCandidate"

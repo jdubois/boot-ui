@@ -58,9 +58,11 @@ BootUI-initiated diagnostic collections and keeping concurrent GC cycles separat
 estimates (including single-generation ZGC and Shenandoah major cycles with whole-millisecond JMX quantization
 disclosures), Linux cgroup v2 CPU quota and throttling counters when readable, and any completed opt-in JFR resource
 profile. Optional target Java version, JVM distribution, CPU core, memory budget, optimization objective (`LATENCY`,
-`THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO inputs gate G1, ZGC (JEP 439/474/490 across Java 17, 21–22, 23,
-and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix across Java 17–23, 24 JEP 404, and 25+
-JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates without inventing unstated constraints or
+`THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO inputs are submitted explicitly via **Evaluate target** (while
+unsubmitted edits show an **Unapplied edits** indicator and **Reset** restores observed defaults) to gate G1, ZGC
+(JEP 439/474/490 across Java 17, 21–22, 23, and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix
+across Java 17–23, 24 JEP 404, and 25+ JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates in the
+**Garbage collector candidates** card directly beneath the form without inventing unstated constraints or
 emitting unsupported flags; clicking **Apply to Bare metal & Kubernetes** on any supported candidate prepends its
 target-gated flags client-side to the **Bare metal** options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet (while
 `GET /bootui/api/jvm-tuning` and `get_jvm_tuning` remain collector-free, and the UI updates or clears applied flags

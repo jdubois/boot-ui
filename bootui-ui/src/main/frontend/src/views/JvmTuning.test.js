@@ -878,35 +878,90 @@ describe('JvmTuning', () => {
       expect.objectContaining({signal: expect.any(AbortSignal)})
     )
     expect(wrapper.get('#jvm-tuning-tab-advisor .bootui-tabs__count').text()).toBe('2')
-    expect(wrapper.text()).toContain('240.0 MB – 460.0 MB')
+
+    // Card order places Garbage collector candidates immediately beneath Target deployment & tuning objective.
+    const advisorText = wrapper.text()
+    expect(advisorText.indexOf('Target deployment & tuning objective')).toBeLessThan(
+      advisorText.indexOf('Garbage collector candidates')
+    )
+    expect(advisorText.indexOf('Garbage collector candidates')).toBeLessThan(
+      advisorText.indexOf('Passive workload & GC observations')
+    )
+    expect(advisorText.indexOf('Passive workload & GC observations')).toBeLessThan(
+      advisorText.indexOf('Memory accounting & heap bounds')
+    )
+
+    expect(advisorText).toContain('240.0 MB – 460.0 MB')
     // Unknown direct buffer stays 'Unavailable', never '0 B'.
-    expect(wrapper.text()).toContain('Unavailable')
-    expect(wrapper.text()).toContain('Generational ZGC')
-    expect(wrapper.text()).toContain('-XX:+UseZGC')
-    expect(wrapper.text()).toContain('Oracle JDK builds omit Shenandoah GC.')
-    expect(wrapper.text()).toContain('Treat budget-calculator options and GC candidates as hypotheses.')
+    expect(advisorText).toContain('Unavailable')
+    expect(advisorText).toContain('Generational ZGC')
+    expect(advisorText).toContain('-XX:+UseZGC')
+    expect(advisorText).toContain('Oracle JDK builds omit Shenandoah GC.')
+    expect(advisorText).toContain('Treat budget-calculator options and GC candidates as hypotheses.')
 
-    const resetBtn = wrapper.findAll('button').find((b) => b.text().includes('Reset target inputs'))
+    const resetBtn = wrapper.get('#advisor-reset-btn')
+    const evaluateBtn = wrapper.get('#advisor-evaluate-btn')
     expect(resetBtn.attributes('disabled')).toBeDefined()
+    expect(evaluateBtn.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="unapplied-edits-badge"]').exists()).toBe(false)
 
-    // Updating target Java version & objective sends debounced query parameters.
+    // Typing draft target edits marks the form dirty without firing premature requests (even across debounce or auto-refresh).
+    await wrapper.get('#advisor-target-jdk').setValue('2')
+    vi.advanceTimersByTime(500)
+    await flushPromises()
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('targetJavaVersion=2'), expect.anything())
+
     await wrapper.get('#advisor-target-jdk').setValue('25')
     await wrapper.get('#advisor-objective').setValue('LATENCY')
+    expect(wrapper.get('[data-testid="unapplied-edits-badge"]').text()).toBe('Unapplied edits')
     expect(resetBtn.attributes('disabled')).toBeUndefined()
-    vi.advanceTimersByTime(300)
+    expect(evaluateBtn.attributes('disabled')).toBeUndefined()
+
+    // While draft edits are unsubmitted, auto-refresh and manual Refresh panel poll the committed baseline rather than
+    // half-edited drafts, and Apply / Copy flags are disabled until Evaluate target is clicked.
+    const applyBeforeSubmit = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+    const copyFlagsBeforeSubmit = wrapper.findAll('button').find((b) => b.text().includes('Copy flags'))
+    expect(applyBeforeSubmit.attributes('disabled')).toBeDefined()
+    expect(copyFlagsBeforeSubmit.attributes('disabled')).toBeDefined()
+
+    const callsBeforeDraftTick = fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor')).length
+    vi.advanceTimersByTime(10_000)
+    await flushPromises()
+    wrapper.getComponent(PanelHeader).vm.$emit('refresh')
+    await flushPromises()
+    const advisorUrlsAfterDraftTick = fetchMock.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url.includes('api/jvm-tuning/advisor'))
+    expect(advisorUrlsAfterDraftTick).toHaveLength(callsBeforeDraftTick + 2)
+    expect(advisorUrlsAfterDraftTick.at(-1)).toBe('api/jvm-tuning/advisor')
+    expect(advisorUrlsAfterDraftTick.at(-2)).toBe('api/jvm-tuning/advisor')
+
+    // Submitting the form commits the target scenario and updates candidates.
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(fetchMock).toHaveBeenLastCalledWith(
       'api/jvm-tuning/advisor?targetJavaVersion=25&objective=LATENCY',
       expect.objectContaining({signal: expect.any(AbortSignal)})
     )
+    expect(wrapper.find('[data-testid="unapplied-edits-badge"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="active-target-badge"]').text()).toBe('Custom target active')
+    expect(evaluateBtn.attributes('disabled')).toBeDefined()
+    expect(applyBeforeSubmit.attributes('disabled')).toBeUndefined()
+    expect(copyFlagsBeforeSubmit.attributes('disabled')).toBeUndefined()
 
-    // Auto-refresh tick (10 s) while on advisor tab refreshes advisor report too.
+    // Auto-refresh tick (10 s) now refreshes using the committed target parameters.
     const callsBeforeTick = fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor')).length
     vi.advanceTimersByTime(10_000)
     await flushPromises()
     const callsAfterTick = fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor')).length
     expect(callsAfterTick).toBe(callsBeforeTick + 1)
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'api/jvm-tuning/advisor?targetJavaVersion=25&objective=LATENCY',
+      expect.objectContaining({signal: expect.any(AbortSignal)})
+    )
 
     // Switching to Run comparison reuses the loaded report and displays the winner and metrics table.
     await selectTab(wrapper, 'comparison')
@@ -914,6 +969,16 @@ describe('JvmTuning', () => {
     expect(wrapper.text()).toContain('Warm route latency p99')
     expect(wrapper.text()).toContain('-75.0%')
     expect(wrapper.text()).toContain('Improved')
+
+    // Resetting committed inputs reloads observed defaults immediately.
+    await selectTab(wrapper, 'advisor')
+    await wrapper.get('#advisor-reset-btn').trigger('click')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'api/jvm-tuning/advisor',
+      expect.objectContaining({signal: expect.any(AbortSignal)})
+    )
+    expect(wrapper.find('[data-testid="active-target-badge"]').exists()).toBe(false)
   })
 
   it('ignores out-of-order stale advisor responses and clears stale reports on HTTP 400 across both tabs', async () => {
@@ -1008,11 +1073,27 @@ describe('JvmTuning', () => {
     await flushPromises()
     await selectTab(wrapper, 'advisor')
 
-    // Trigger slow JDK 21 request, then supersede with JDK 25 before JDK 21 resolves.
+    // Trigger slow JDK 21 request; while in flight, Apply and Copy flags stay locked until the response resolves.
     await wrapper.get('#advisor-target-jdk').setValue('21')
-    vi.advanceTimersByTime(300)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="evaluating-target-badge"]').text()).toBe('Evaluating target…')
+    expect(
+      wrapper
+        .findAll('button')
+        .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+        .attributes('disabled')
+    ).toBeDefined()
+    expect(
+      wrapper
+        .findAll('button')
+        .find((b) => b.text().includes('Copy flags'))
+        .attributes('disabled')
+    ).toBeDefined()
+
+    // Supersede with JDK 25 before JDK 21 resolves.
     await wrapper.get('#advisor-target-jdk').setValue('25')
-    vi.advanceTimersByTime(300)
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('-XX:+UseZGC')
 
@@ -1021,12 +1102,21 @@ describe('JvmTuning', () => {
     await flushPromises()
     expect(wrapper.find('.candidate-flags').text()).toBe('-XX:+UseZGC')
 
-    // Trigger HTTP 400 — clears stale candidate flags and propagates error to Run comparison tab too.
+    // Trigger HTTP 400 — clears stale candidate flags, shows recovery guidance, skips background auto-refresh retries,
+    // and propagates error to Run comparison tab too.
     await wrapper.get('#advisor-cpu-cores').setValue('-1')
-    vi.advanceTimersByTime(300)
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('cpuCores must be between 1 and 4096.')
+    expect(wrapper.text()).toContain('The submitted target inputs could not be evaluated.')
     expect(wrapper.find('.candidate-flags').exists()).toBe(false)
+
+    const advisorCallsOnError = fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor')).length
+    vi.advanceTimersByTime(10_000)
+    await flushPromises()
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor'))).toHaveLength(
+      advisorCallsOnError
+    )
 
     await selectTab(wrapper, 'comparison')
     expect(wrapper.get('[role="alert"]').text()).toContain('cpuCores must be between 1 and 4096.')
@@ -1126,17 +1216,17 @@ describe('JvmTuning', () => {
     )
     expect(wrapper.get('[data-testid="kubernetes-shared-context"]').text()).toContain('Applied GC: Generational ZGC')
 
-    // Updating target Java version to 25 updates the applied ZGC flags (dropping obsolete -XX:+ZGenerational).
+    // Updating target Java version to 25 and submitting Evaluate target updates the applied ZGC flags.
     await selectTab(wrapper, 'advisor')
     await wrapper.get('#advisor-target-jdk').setValue('25')
-    vi.advanceTimersByTime(300)
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     await selectTab(wrapper, 'bare-metal')
     expect(wrapper.get('.options-box code').text()).toBe('-XX:+UseZGC -Xms512m -Xmx512m -XX:MaxMetaspaceSize=64m')
     expect(wrapper.get('[data-testid="bare-metal-shared-context"]').text()).toContain('(Java 25)')
 
-    // Applying Shenandoah and switching vendor to Oracle (UNSUPPORTED) automatically clears the invalid collector.
+    // Applying Shenandoah and submitting vendor=oracle (UNSUPPORTED) automatically clears the invalid collector.
     await selectTab(wrapper, 'advisor')
     const applyShenandoahBtn = wrapper
       .findAll('.candidate-item')
@@ -1145,7 +1235,7 @@ describe('JvmTuning', () => {
       .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
     await applyShenandoahBtn.trigger('click')
     await wrapper.get('#advisor-target-vendor').setValue('oracle')
-    vi.advanceTimersByTime(300)
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(wrapper.text()).toContain('Cleared applied collector (Generational Shenandoah GC)')
@@ -1153,8 +1243,13 @@ describe('JvmTuning', () => {
     expect(wrapper.get('.options-box code').text()).toBe('-Xms512m -Xmx512m -XX:MaxMetaspaceSize=64m')
     expect(wrapper.text()).toContain('Collector unchanged')
 
-    // Re-apply ZGC and verify HTTP 400 invalidation clears applied collector across Bare metal and Kubernetes too.
+    // Re-apply ZGC (after resetting vendor, which clears the stale notice) and verify HTTP 400 invalidation clears
+    // applied collector across tabs.
     await selectTab(wrapper, 'advisor')
+    await wrapper.get('#advisor-reset-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Cleared applied collector (Generational Shenandoah GC)')
+
     fetchMock.mockImplementationOnce(() =>
       Promise.resolve(
         new Response(JSON.stringify({error: 'cpuCores must be between 1 and 4096.'}), {
@@ -1170,7 +1265,7 @@ describe('JvmTuning', () => {
       .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
     await reapplyZgcBtn.trigger('click')
     await wrapper.get('#advisor-cpu-cores').setValue('0')
-    vi.advanceTimersByTime(300)
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(wrapper.text()).toContain('Cleared applied collector (Generational ZGC)')

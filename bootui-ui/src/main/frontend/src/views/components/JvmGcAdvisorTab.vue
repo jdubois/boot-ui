@@ -1,5 +1,5 @@
 <script setup>
-import {computed, nextTick} from 'vue'
+import {computed, nextTick, ref} from 'vue'
 import UnavailableState from './UnavailableState.vue'
 import {formatNumber} from '../../utils/format.js'
 import {confidenceBadgeClass, formatBytes} from '../../utils/memoryReport.js'
@@ -9,6 +9,9 @@ const props = defineProps({
   loading: {type: Boolean, default: false},
   error: {type: String, default: null},
   copiedKey: {type: String, default: null},
+  hasDraftChanges: {type: Boolean, default: false},
+  hasCommittedInputs: {type: Boolean, default: false},
+  syncPending: {type: Boolean, default: false},
   appliedGc: {type: Object, default: null},
   appliedGcNotice: {type: String, default: null},
   sharedMemoryBudgetMb: {type: [String, Number], default: null},
@@ -29,6 +32,7 @@ const emit = defineEmits([
   'update:memoryBudgetMb',
   'update:objective',
   'update:latencySloMs',
+  'evaluate',
   'reset-inputs',
   'copy-flags',
   'apply-gc',
@@ -36,14 +40,40 @@ const emit = defineEmits([
   'navigate-tab'
 ])
 
+const evaluateButtonRef = ref(null)
+
 function emitField(eventName, event) {
   emit(eventName, event.target.value)
 }
 
 const showSyncSharedBudget = computed(() => {
   const shared = Number(props.sharedMemoryBudgetMb)
-  return Number.isFinite(shared) && shared >= 128 && String(props.memoryBudgetMb) !== String(shared)
+  return Number.isFinite(shared) && shared >= 128 && String(props.memoryBudgetMb).trim() !== String(shared)
 })
+
+const hasDraftInputs = computed(() =>
+  Boolean(
+    String(props.targetJavaVersion ?? '').trim() !== '' ||
+    String(props.targetJvmVendor ?? '').trim() !== '' ||
+    String(props.cpuCores ?? '').trim() !== '' ||
+    String(props.memoryBudgetMb ?? '').trim() !== '' ||
+    String(props.objective ?? '').trim() !== '' ||
+    String(props.latencySloMs ?? '').trim() !== ''
+  )
+)
+
+const canEvaluate = computed(() => props.hasDraftChanges || (!props.loading && Boolean(props.error)))
+const canResetInputs = computed(() => hasDraftInputs.value || props.hasCommittedInputs || Boolean(props.error))
+
+async function handleEvaluate() {
+  if (!canEvaluate.value) return
+  const activatedFromButton = document.activeElement === evaluateButtonRef.value
+  emit('evaluate')
+  await nextTick()
+  if (activatedFromButton || !document.activeElement || document.activeElement === document.body) {
+    document.getElementById('advisor-target-jdk')?.focus()
+  }
+}
 
 async function syncFromSharedBudget() {
   emit('update:memoryBudgetMb', String(props.sharedMemoryBudgetMb))
@@ -74,17 +104,6 @@ const CANDIDATE_STATUS_LABEL = {
   NOT_RECOMMENDED: 'Not recommended',
   UNSUPPORTED: 'Unsupported'
 }
-
-const hasActiveInputs = computed(() =>
-  Boolean(
-    props.targetJavaVersion !== '' ||
-    props.targetJvmVendor !== '' ||
-    props.cpuCores !== '' ||
-    props.memoryBudgetMb !== '' ||
-    props.objective !== '' ||
-    props.latencySloMs !== ''
-  )
-)
 
 const planning = computed(() => props.report?.memoryPlanning ?? null)
 const evidence = computed(() => props.report?.workloadEvidence ?? null)
@@ -147,14 +166,21 @@ function formatCpuCores(cores) {
         <h3>
           <i class="bi bi-sliders me-2 text-primary" aria-hidden="true"></i>Target deployment &amp; tuning objective
         </h3>
-        <button
-          type="button"
-          class="btn btn-outline-secondary btn-sm"
-          :disabled="!hasActiveInputs"
-          @click="handleResetInputs"
-        >
-          Reset target inputs
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span v-if="hasDraftChanges" class="badge text-bg-primary" data-testid="unapplied-edits-badge">
+            Unapplied edits
+          </span>
+          <span v-else-if="syncPending" class="badge text-bg-secondary" data-testid="evaluating-target-badge">
+            Evaluating target…
+          </span>
+          <span
+            v-else-if="hasCommittedInputs && !error"
+            class="badge text-bg-secondary"
+            data-testid="active-target-badge"
+          >
+            Custom target active
+          </span>
+        </div>
       </div>
       <div class="card-body">
         <p class="text-muted small mb-3 jvm-prose">
@@ -163,109 +189,151 @@ function formatCpuCores(cores) {
           always require a JVM restart.
         </p>
 
-        <div class="row g-3">
-          <div class="col-sm-6 col-lg-4">
-            <label class="form-label small fw-semibold" for="advisor-target-jdk">Target Java version</label>
-            <input
-              id="advisor-target-jdk"
-              :value="targetJavaVersion"
-              class="form-control form-control-sm"
-              min="17"
-              max="27"
-              step="1"
-              type="number"
-              :placeholder="report ? `Running Java ${report.observedJavaFeatureVersion}` : 'e.g. 25'"
-              @input="emitField('update:targetJavaVersion', $event)"
-            />
+        <form novalidate @submit.prevent="handleEvaluate">
+          <div class="row g-3">
+            <div class="col-sm-6 col-lg-4">
+              <label class="form-label small fw-semibold" for="advisor-target-jdk">Target Java version</label>
+              <input
+                id="advisor-target-jdk"
+                :value="targetJavaVersion"
+                class="form-control form-control-sm"
+                min="17"
+                max="27"
+                step="1"
+                type="number"
+                :placeholder="report ? `Running Java ${report.observedJavaFeatureVersion}` : 'e.g. 25'"
+                @input="emitField('update:targetJavaVersion', $event)"
+              />
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <label class="form-label small fw-semibold" for="advisor-target-vendor">Target JVM distribution</label>
+              <select
+                id="advisor-target-vendor"
+                :value="targetJvmVendor"
+                class="form-select form-select-sm"
+                @change="emitField('update:targetJvmVendor', $event)"
+              >
+                <option value="">
+                  {{ report ? `Running JVM (${report.observedJvmVendor})` : 'Use running JVM' }}
+                </option>
+                <option value="temurin">Eclipse Temurin / Adoptium</option>
+                <option value="redhat">Red Hat / UBI OpenJDK</option>
+                <option value="corretto">Amazon Corretto</option>
+                <option value="zulu">Azul Zulu</option>
+                <option value="liberica">BellSoft Liberica</option>
+                <option value="microsoft">Microsoft Build of OpenJDK</option>
+                <option value="oracle">Oracle JDK</option>
+                <option value="semeru">IBM Semeru (Eclipse OpenJ9)</option>
+                <option value="native-image">GraalVM Native Image</option>
+              </select>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+              <label class="form-label small fw-semibold" for="advisor-objective">Optimization objective</label>
+              <select
+                id="advisor-objective"
+                :value="objective"
+                class="form-select form-select-sm"
+                @change="emitField('update:objective', $event)"
+              >
+                <option value="">Unspecified (keep unknown)</option>
+                <option value="LATENCY">Low tail latency</option>
+                <option value="THROUGHPUT">Request / batch throughput</option>
+                <option value="FOOTPRINT">Minimal memory footprint</option>
+                <option value="BALANCED">Balanced</option>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold" for="advisor-cpu-cores">Target CPU cores</label>
+              <input
+                id="advisor-cpu-cores"
+                :value="cpuCores"
+                class="form-control form-control-sm"
+                min="1"
+                max="4096"
+                step="1"
+                type="number"
+                :placeholder="report ? `${report.observedAvailableProcessors} visible` : 'e.g. 4'"
+                @input="emitField('update:cpuCores', $event)"
+              />
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold" for="advisor-memory-budget">Target memory budget (MiB)</label>
+              <input
+                id="advisor-memory-budget"
+                :value="memoryBudgetMb"
+                class="form-control form-control-sm"
+                min="128"
+                max="65536"
+                step="64"
+                type="number"
+                placeholder="Unset (optional container limit)"
+                @input="emitField('update:memoryBudgetMb', $event)"
+              />
+              <button
+                v-if="showSyncSharedBudget"
+                type="button"
+                class="btn btn-outline-secondary btn-sm mt-1"
+                @click="syncFromSharedBudget"
+              >
+                Use {{ sharedMemoryBudgetMb }} MiB from Memory budget
+              </button>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold" for="advisor-latency-slo">p99 latency SLO (ms)</label>
+              <input
+                id="advisor-latency-slo"
+                :value="latencySloMs"
+                class="form-control form-control-sm"
+                min="1"
+                max="60000"
+                step="1"
+                type="number"
+                placeholder="Optional, e.g. 50"
+                @input="emitField('update:latencySloMs', $event)"
+              />
+            </div>
           </div>
-          <div class="col-sm-6 col-lg-4">
-            <label class="form-label small fw-semibold" for="advisor-target-vendor">Target JVM distribution</label>
-            <select
-              id="advisor-target-vendor"
-              :value="targetJvmVendor"
-              class="form-select form-select-sm"
-              @change="emitField('update:targetJvmVendor', $event)"
-            >
-              <option value="">
-                {{ report ? `Running JVM (${report.observedJvmVendor})` : 'Use running JVM' }}
-              </option>
-              <option value="temurin">Eclipse Temurin / Adoptium</option>
-              <option value="redhat">Red Hat / UBI OpenJDK</option>
-              <option value="corretto">Amazon Corretto</option>
-              <option value="zulu">Azul Zulu</option>
-              <option value="liberica">BellSoft Liberica</option>
-              <option value="microsoft">Microsoft Build of OpenJDK</option>
-              <option value="oracle">Oracle JDK</option>
-              <option value="semeru">IBM Semeru (Eclipse OpenJ9)</option>
-              <option value="native-image">GraalVM Native Image</option>
-            </select>
+
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-3 border-top">
+            <span class="text-muted small" role="status" aria-live="polite">
+              <template v-if="hasDraftChanges">
+                Click <strong>Evaluate target</strong> (or press Enter) to re-rank collector candidates.
+              </template>
+              <template v-else-if="syncPending">
+                Evaluating target inputs against observed workload evidence…
+              </template>
+              <template v-else-if="error">
+                The submitted target inputs could not be evaluated. Fix the fields above and click
+                <strong>Evaluate target</strong>, or click <strong>Reset target inputs</strong> for observed defaults.
+              </template>
+              <template v-else-if="hasCommittedInputs">
+                Candidates reflect this target runtime; Run comparison scores observed runs against any selected
+                objective and SLO.
+              </template>
+              <template v-else> Evaluating against the running JVM with no assumed target constraints. </template>
+            </span>
+            <div class="d-flex flex-wrap gap-2">
+              <button
+                id="advisor-reset-btn"
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                :disabled="!canResetInputs"
+                @click="handleResetInputs"
+              >
+                Reset target inputs
+              </button>
+              <button
+                id="advisor-evaluate-btn"
+                ref="evaluateButtonRef"
+                type="submit"
+                class="btn btn-primary btn-sm"
+                :disabled="!canEvaluate"
+              >
+                <i class="bi bi-check2 me-1" aria-hidden="true"></i>Evaluate target
+              </button>
+            </div>
           </div>
-          <div class="col-sm-6 col-lg-4">
-            <label class="form-label small fw-semibold" for="advisor-objective">Optimization objective</label>
-            <select
-              id="advisor-objective"
-              :value="objective"
-              class="form-select form-select-sm"
-              @change="emitField('update:objective', $event)"
-            >
-              <option value="">Unspecified (keep unknown)</option>
-              <option value="LATENCY">Low tail latency</option>
-              <option value="THROUGHPUT">Request / batch throughput</option>
-              <option value="FOOTPRINT">Minimal memory footprint</option>
-              <option value="BALANCED">Balanced</option>
-            </select>
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small fw-semibold" for="advisor-cpu-cores">Target CPU cores</label>
-            <input
-              id="advisor-cpu-cores"
-              :value="cpuCores"
-              class="form-control form-control-sm"
-              min="1"
-              max="4096"
-              step="1"
-              type="number"
-              :placeholder="report ? `${report.observedAvailableProcessors} visible` : 'e.g. 4'"
-              @input="emitField('update:cpuCores', $event)"
-            />
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small fw-semibold" for="advisor-memory-budget">Target memory budget (MiB)</label>
-            <input
-              id="advisor-memory-budget"
-              :value="memoryBudgetMb"
-              class="form-control form-control-sm"
-              min="128"
-              max="65536"
-              step="64"
-              type="number"
-              placeholder="Unset (optional container limit)"
-              @input="emitField('update:memoryBudgetMb', $event)"
-            />
-            <button
-              v-if="showSyncSharedBudget"
-              type="button"
-              class="btn btn-outline-secondary btn-sm mt-1"
-              @click="syncFromSharedBudget"
-            >
-              Use {{ sharedMemoryBudgetMb }} MiB from Memory budget
-            </button>
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small fw-semibold" for="advisor-latency-slo">p99 latency SLO (ms)</label>
-            <input
-              id="advisor-latency-slo"
-              :value="latencySloMs"
-              class="form-control form-control-sm"
-              min="1"
-              max="60000"
-              step="1"
-              type="number"
-              placeholder="Optional, e.g. 50"
-              @input="emitField('update:latencySloMs', $event)"
-            />
-          </div>
-        </div>
+        </form>
 
         <div v-if="error" role="alert" class="alert alert-warning small mt-3 mb-0">
           <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ error }}
@@ -288,89 +356,155 @@ function formatCpuCores(cores) {
         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ report.unavailableReason }}
       </div>
 
-      <div v-if="planning" class="card mb-3 jvm-planning-card">
+      <div :class="['card', {'mb-3': Boolean(evidence || planning)}, 'jvm-candidates-card']">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <h3><i class="bi bi-layers me-2 text-primary" aria-hidden="true"></i>Memory accounting &amp; heap bounds</h3>
-          <span :class="['badge', planningBadge.cls]">
-            {{ planningBadge.label }}
-          </span>
+          <h3><i class="bi bi-cpu me-2 text-primary" aria-hidden="true"></i>Garbage collector candidates</h3>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="text-muted small">Hypotheses gated on target runtime — verify via Run comparison</span>
+            <button
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              :disabled="!appliedGc"
+              @click="emit('clear-applied-gc')"
+            >
+              Reset collector
+            </button>
+          </div>
         </div>
-        <div class="card-body">
-          <p class="small mb-3 jvm-prose">
-            {{ planning.heapRangeBasis }}
-          </p>
+        <div class="card-body" :aria-busy="syncPending ? 'true' : undefined">
+          <div v-if="hasDraftChanges" role="status" class="alert alert-info small mb-3">
+            <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+            Target inputs above have unapplied edits. Click <strong>Evaluate target</strong> above to refresh candidate
+            flags before applying or copying a collector.
+          </div>
+          <div v-else-if="syncPending" role="status" class="alert alert-info small mb-3">
+            <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
+            Evaluating updated target inputs — candidate actions unlock once the refreshed flags arrive.
+          </div>
 
-          <dl class="advisor-fact-grid mb-3">
-            <div class="advisor-fact-tile">
-              <dt class="text-muted small">Starting heap bounds</dt>
-              <dd class="fw-semibold font-monospace mb-0">
-                <template v-if="planning.recommendedMinHeapBytes != null && planning.recommendedMaxHeapBytes != null">
-                  {{ formatBytes(planning.recommendedMinHeapBytes) }} –
-                  {{ formatBytes(planning.recommendedMaxHeapBytes) }}
-                </template>
-                <template v-else-if="planning.recommendedMinHeapBytes != null">
-                  &ge; {{ formatBytes(planning.recommendedMinHeapBytes) }}
-                </template>
-                <template v-else-if="planning.recommendedMaxHeapBytes != null">
-                  &le; {{ formatBytes(planning.recommendedMaxHeapBytes) }}
-                </template>
-                <template v-else>Undetermined</template>
-              </dd>
-            </div>
-            <div class="advisor-fact-tile">
-              <dt class="text-muted small">Modeled non-heap reserve</dt>
-              <dd class="fw-semibold font-monospace mb-0">{{ formatOptionalBytes(planning.modeledReservedBytes) }}</dd>
-            </div>
-            <div class="advisor-fact-tile">
-              <dt class="text-muted small">Heap used / committed / max</dt>
-              <dd class="fw-semibold font-monospace mb-0">
-                {{ formatOptionalBytes(planning.observedHeapUsedBytes) }} /
-                {{ formatOptionalBytes(planning.observedHeapCommittedBytes) }} /
-                {{ formatOptionalBytes(planning.observedHeapMaxBytes) }}
-              </dd>
-            </div>
-            <div class="advisor-fact-tile">
-              <dt class="text-muted small">Metaspace committed</dt>
-              <dd class="fw-semibold font-monospace mb-0">
-                {{ formatOptionalBytes(planning.observedMetaspaceCommittedBytes) }}
-              </dd>
-            </div>
-            <div class="advisor-fact-tile">
-              <dt class="text-muted small">Direct NIO buffers</dt>
-              <dd class="fw-semibold font-monospace mb-0">
-                {{ formatOptionalBytes(planning.observedDirectBufferUsedBytes) }}
-              </dd>
-            </div>
-            <div class="advisor-fact-tile">
-              <dt class="text-muted small">Container cgroup current / limit</dt>
-              <dd class="fw-semibold font-monospace mb-0">
-                {{ formatOptionalBytes(planning.cgroupCurrentBytes) }} /
-                {{ formatOptionalBytes(planning.cgroupLimitBytes) }}
-              </dd>
-            </div>
-          </dl>
+          <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
+          </div>
 
-          <ul v-if="planning.warnings?.length" class="advisor-warning-list list-unstyled mb-3">
-            <li v-for="warning in planning.warnings" :key="warning" class="advisor-warning-item small jvm-prose">
-              <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ warning }}
+          <div
+            v-if="appliedGc"
+            class="applied-gc-banner mb-3 small d-flex flex-wrap justify-content-between align-items-center gap-2"
+            data-testid="applied-gc-banner"
+          >
+            <div>
+              <i class="bi bi-check2-circle me-1 text-success" aria-hidden="true"></i>
+              <span class="fw-semibold">{{
+                hasKubernetes && kubernetesAvailable ? 'Applied to Bare metal & Kubernetes:' : 'Applied to Bare metal:'
+              }}</span>
+              <span class="ms-1">{{ appliedGc.name }}</span>
+              <code class="ms-2">{{ appliedGc.jvmFlags.join(' ') }}</code>
+              <span v-if="hasKubernetes && !kubernetesAvailable" class="text-muted ms-1">
+                (Kubernetes YAML is unavailable for the current budget)
+              </span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                @click="emit('navigate-tab', 'bare-metal')"
+              >
+                View Bare metal
+              </button>
+              <button
+                v-if="hasKubernetes"
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                @click="emit('navigate-tab', 'kubernetes')"
+              >
+                View Kubernetes
+              </button>
+            </div>
+          </div>
+
+          <ul v-if="candidates.length" class="candidate-list list-unstyled mb-0">
+            <li v-for="candidate in candidates" :key="candidate.id" class="candidate-item">
+              <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="fw-semibold">{{ candidate.name }}</span>
+                  <span :class="['badge', CANDIDATE_STATUS_BADGE[candidate.status] || 'text-bg-secondary']">
+                    {{ CANDIDATE_STATUS_LABEL[candidate.status] || candidate.status }}
+                  </span>
+                  <span v-if="candidate.currentCollector" class="badge text-bg-secondary">Active in this JVM</span>
+                  <span v-if="candidate.requiresRestart" class="badge text-bg-secondary">Restart required</span>
+                  <span :class="['badge', confidenceBadgeClass(candidate.confidence)]">
+                    {{ candidate.confidence }} confidence
+                  </span>
+                </div>
+                <div v-if="candidate.jvmFlags?.length" class="d-flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    :class="['btn btn-sm', appliedGc?.id === candidate.id ? 'btn-success' : 'btn-primary']"
+                    :aria-pressed="appliedGc?.id === candidate.id ? 'true' : 'false'"
+                    :disabled="(hasDraftChanges || syncPending) && appliedGc?.id !== candidate.id"
+                    @click="appliedGc?.id === candidate.id ? emit('clear-applied-gc') : emit('apply-gc', candidate)"
+                  >
+                    <i
+                      :class="['bi', appliedGc?.id === candidate.id ? 'bi-check2-circle' : 'bi-sliders', 'me-1']"
+                      aria-hidden="true"
+                    ></i>
+                    {{
+                      appliedGc?.id === candidate.id
+                        ? 'Applied to Bare metal & Kubernetes'
+                        : 'Apply to Bare metal & Kubernetes'
+                    }}
+                  </button>
+                  <button
+                    type="button"
+                    :class="[
+                      'btn btn-sm',
+                      copiedKey === `gc-${candidate.id}` ? 'btn-success' : 'btn-outline-secondary'
+                    ]"
+                    :disabled="hasDraftChanges || syncPending"
+                    @click="emit('copy-flags', {id: candidate.id, flags: candidate.jvmFlags.join(' ')})"
+                  >
+                    <i
+                      :class="['bi', copiedKey === `gc-${candidate.id}` ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
+                      aria-hidden="true"
+                    ></i>
+                    {{ copiedKey === `gc-${candidate.id}` ? 'Copied!' : 'Copy flags' }}
+                  </button>
+                </div>
+              </div>
+
+              <p class="small mb-2 jvm-prose">{{ candidate.summary }}</p>
+
+              <pre v-if="candidate.jvmFlags?.length" class="bootui-code-pane p-2 mb-2 candidate-flags"><code
+                >{{ candidate.jvmFlags.join(' ') }}</code
+              ></pre>
+
+              <details class="advisor-details small">
+                <summary class="text-muted">Tradeoffs, evidence &amp; target compatibility</summary>
+                <div class="mt-2 text-muted jvm-prose">
+                  <ul v-if="candidate.evidence?.length" class="mb-2 ps-3">
+                    <li v-for="item in candidate.evidence" :key="item">{{ item }}</li>
+                  </ul>
+                  <ul v-if="candidate.compatibilityNotes?.length" class="mb-2 ps-3">
+                    <li v-for="note in candidate.compatibilityNotes" :key="note">{{ note }}</li>
+                  </ul>
+                  <ul v-if="candidate.tradeoffs?.length" class="mb-0 ps-3">
+                    <li v-for="tradeoff in candidate.tradeoffs" :key="tradeoff">{{ tradeoff }}</li>
+                  </ul>
+                </div>
+              </details>
             </li>
           </ul>
+          <p v-else class="text-muted small mb-0">No garbage collector candidates available.</p>
 
-          <details class="advisor-details small">
-            <summary class="fw-semibold">Fixed vs. percentage heap, Metaspace caps, and Kubernetes QoS notes</summary>
-            <div class="mt-2 text-muted jvm-prose">
-              <p class="mb-2">{{ planning.initialMaxHeapNote }}</p>
-              <p class="mb-2">{{ planning.metaspaceCapNote }}</p>
-              <p class="mb-2">{{ planning.kubernetesRequestsVsLimitsNote }}</p>
-              <ul v-if="planning.accountingNotes?.length" class="mb-0 ps-3">
-                <li v-for="note in planning.accountingNotes" :key="note">{{ note }}</li>
-              </ul>
-            </div>
-          </details>
+          <div v-if="guidance.length" class="mt-3 pt-3 border-top small text-muted">
+            <div class="fw-semibold mb-1">Advisor verification guidance</div>
+            <ul class="mb-0 ps-3">
+              <li v-for="item in guidance" :key="item" class="jvm-prose">{{ item }}</li>
+            </ul>
+          </div>
         </div>
       </div>
 
-      <div v-if="evidence" class="card mb-3 jvm-evidence-card">
+      <div v-if="evidence" :class="['card', {'mb-3': Boolean(planning)}, 'jvm-evidence-card']">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <h3>
             <i class="bi bi-activity me-2 text-success" aria-hidden="true"></i>Passive workload &amp; GC observations
@@ -495,139 +629,85 @@ function formatCpuCores(cores) {
         </div>
       </div>
 
-      <div class="card jvm-candidates-card">
+      <div v-if="planning" class="card jvm-planning-card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <h3><i class="bi bi-cpu me-2 text-primary" aria-hidden="true"></i>Garbage collector candidates</h3>
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="text-muted small">Hypotheses gated on target runtime — verify via Run comparison</span>
-            <button
-              type="button"
-              class="btn btn-outline-secondary btn-sm"
-              :disabled="!appliedGc"
-              @click="emit('clear-applied-gc')"
-            >
-              Reset collector
-            </button>
-          </div>
+          <h3><i class="bi bi-layers me-2 text-primary" aria-hidden="true"></i>Memory accounting &amp; heap bounds</h3>
+          <span :class="['badge', planningBadge.cls]">
+            {{ planningBadge.label }}
+          </span>
         </div>
         <div class="card-body">
-          <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
-            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
-          </div>
+          <p class="small mb-3 jvm-prose">
+            {{ planning.heapRangeBasis }}
+          </p>
 
-          <div
-            v-if="appliedGc"
-            class="applied-gc-banner mb-3 small d-flex flex-wrap justify-content-between align-items-center gap-2"
-            data-testid="applied-gc-banner"
-          >
-            <div>
-              <i class="bi bi-check2-circle me-1 text-success" aria-hidden="true"></i>
-              <span class="fw-semibold">{{
-                hasKubernetes && kubernetesAvailable ? 'Applied to Bare metal & Kubernetes:' : 'Applied to Bare metal:'
-              }}</span>
-              <span class="ms-1">{{ appliedGc.name }}</span>
-              <code class="ms-2">{{ appliedGc.jvmFlags.join(' ') }}</code>
-              <span v-if="hasKubernetes && !kubernetesAvailable" class="text-muted ms-1">
-                (Kubernetes YAML is unavailable for the current budget)
-              </span>
+          <dl class="advisor-fact-grid mb-3">
+            <div class="advisor-fact-tile">
+              <dt class="text-muted small">Starting heap bounds</dt>
+              <dd class="fw-semibold font-monospace mb-0">
+                <template v-if="planning.recommendedMinHeapBytes != null && planning.recommendedMaxHeapBytes != null">
+                  {{ formatBytes(planning.recommendedMinHeapBytes) }} –
+                  {{ formatBytes(planning.recommendedMaxHeapBytes) }}
+                </template>
+                <template v-else-if="planning.recommendedMinHeapBytes != null">
+                  &ge; {{ formatBytes(planning.recommendedMinHeapBytes) }}
+                </template>
+                <template v-else-if="planning.recommendedMaxHeapBytes != null">
+                  &le; {{ formatBytes(planning.recommendedMaxHeapBytes) }}
+                </template>
+                <template v-else>Undetermined</template>
+              </dd>
             </div>
-            <div class="d-flex flex-wrap gap-2">
-              <button
-                type="button"
-                class="btn btn-outline-secondary btn-sm"
-                @click="emit('navigate-tab', 'bare-metal')"
-              >
-                View Bare metal
-              </button>
-              <button
-                v-if="hasKubernetes"
-                type="button"
-                class="btn btn-outline-secondary btn-sm"
-                @click="emit('navigate-tab', 'kubernetes')"
-              >
-                View Kubernetes
-              </button>
+            <div class="advisor-fact-tile">
+              <dt class="text-muted small">Modeled non-heap reserve</dt>
+              <dd class="fw-semibold font-monospace mb-0">{{ formatOptionalBytes(planning.modeledReservedBytes) }}</dd>
             </div>
-          </div>
+            <div class="advisor-fact-tile">
+              <dt class="text-muted small">Heap used / committed / max</dt>
+              <dd class="fw-semibold font-monospace mb-0">
+                {{ formatOptionalBytes(planning.observedHeapUsedBytes) }} /
+                {{ formatOptionalBytes(planning.observedHeapCommittedBytes) }} /
+                {{ formatOptionalBytes(planning.observedHeapMaxBytes) }}
+              </dd>
+            </div>
+            <div class="advisor-fact-tile">
+              <dt class="text-muted small">Metaspace committed</dt>
+              <dd class="fw-semibold font-monospace mb-0">
+                {{ formatOptionalBytes(planning.observedMetaspaceCommittedBytes) }}
+              </dd>
+            </div>
+            <div class="advisor-fact-tile">
+              <dt class="text-muted small">Direct NIO buffers</dt>
+              <dd class="fw-semibold font-monospace mb-0">
+                {{ formatOptionalBytes(planning.observedDirectBufferUsedBytes) }}
+              </dd>
+            </div>
+            <div class="advisor-fact-tile">
+              <dt class="text-muted small">Container cgroup current / limit</dt>
+              <dd class="fw-semibold font-monospace mb-0">
+                {{ formatOptionalBytes(planning.cgroupCurrentBytes) }} /
+                {{ formatOptionalBytes(planning.cgroupLimitBytes) }}
+              </dd>
+            </div>
+          </dl>
 
-          <ul v-if="candidates.length" class="candidate-list list-unstyled mb-0">
-            <li v-for="candidate in candidates" :key="candidate.id" class="candidate-item">
-              <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                  <span class="fw-semibold">{{ candidate.name }}</span>
-                  <span :class="['badge', CANDIDATE_STATUS_BADGE[candidate.status] || 'text-bg-secondary']">
-                    {{ CANDIDATE_STATUS_LABEL[candidate.status] || candidate.status }}
-                  </span>
-                  <span v-if="candidate.currentCollector" class="badge text-bg-secondary">Active in this JVM</span>
-                  <span v-if="candidate.requiresRestart" class="badge text-bg-secondary">Restart required</span>
-                  <span :class="['badge', confidenceBadgeClass(candidate.confidence)]">
-                    {{ candidate.confidence }} confidence
-                  </span>
-                </div>
-                <div v-if="candidate.jvmFlags?.length" class="d-flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    :class="['btn btn-sm', appliedGc?.id === candidate.id ? 'btn-success' : 'btn-primary']"
-                    :aria-pressed="appliedGc?.id === candidate.id ? 'true' : 'false'"
-                    @click="appliedGc?.id === candidate.id ? emit('clear-applied-gc') : emit('apply-gc', candidate)"
-                  >
-                    <i
-                      :class="['bi', appliedGc?.id === candidate.id ? 'bi-check2-circle' : 'bi-sliders', 'me-1']"
-                      aria-hidden="true"
-                    ></i>
-                    {{
-                      appliedGc?.id === candidate.id
-                        ? 'Applied to Bare metal & Kubernetes'
-                        : 'Apply to Bare metal & Kubernetes'
-                    }}
-                  </button>
-                  <button
-                    type="button"
-                    :class="[
-                      'btn btn-sm',
-                      copiedKey === `gc-${candidate.id}` ? 'btn-success' : 'btn-outline-secondary'
-                    ]"
-                    @click="emit('copy-flags', {id: candidate.id, flags: candidate.jvmFlags.join(' ')})"
-                  >
-                    <i
-                      :class="['bi', copiedKey === `gc-${candidate.id}` ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
-                      aria-hidden="true"
-                    ></i>
-                    {{ copiedKey === `gc-${candidate.id}` ? 'Copied!' : 'Copy flags' }}
-                  </button>
-                </div>
-              </div>
-
-              <p class="small mb-2 jvm-prose">{{ candidate.summary }}</p>
-
-              <pre v-if="candidate.jvmFlags?.length" class="bootui-code-pane p-2 mb-2 candidate-flags"><code
-                >{{ candidate.jvmFlags.join(' ') }}</code
-              ></pre>
-
-              <details class="advisor-details small">
-                <summary class="text-muted">Tradeoffs, evidence &amp; target compatibility</summary>
-                <div class="mt-2 text-muted jvm-prose">
-                  <ul v-if="candidate.evidence?.length" class="mb-2 ps-3">
-                    <li v-for="item in candidate.evidence" :key="item">{{ item }}</li>
-                  </ul>
-                  <ul v-if="candidate.compatibilityNotes?.length" class="mb-2 ps-3">
-                    <li v-for="note in candidate.compatibilityNotes" :key="note">{{ note }}</li>
-                  </ul>
-                  <ul v-if="candidate.tradeoffs?.length" class="mb-0 ps-3">
-                    <li v-for="tradeoff in candidate.tradeoffs" :key="tradeoff">{{ tradeoff }}</li>
-                  </ul>
-                </div>
-              </details>
+          <ul v-if="planning.warnings?.length" class="advisor-warning-list list-unstyled mb-3">
+            <li v-for="warning in planning.warnings" :key="warning" class="advisor-warning-item small jvm-prose">
+              <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ warning }}
             </li>
           </ul>
-          <p v-else class="text-muted small mb-0">No garbage collector candidates available.</p>
 
-          <div v-if="guidance.length" class="mt-3 pt-3 border-top small text-muted">
-            <div class="fw-semibold mb-1">Advisor verification guidance</div>
-            <ul class="mb-0 ps-3">
-              <li v-for="item in guidance" :key="item" class="jvm-prose">{{ item }}</li>
-            </ul>
-          </div>
+          <details class="advisor-details small">
+            <summary class="fw-semibold">Fixed vs. percentage heap, Metaspace caps, and Kubernetes QoS notes</summary>
+            <div class="mt-2 text-muted jvm-prose">
+              <p class="mb-2">{{ planning.initialMaxHeapNote }}</p>
+              <p class="mb-2">{{ planning.metaspaceCapNote }}</p>
+              <p class="mb-2">{{ planning.kubernetesRequestsVsLimitsNote }}</p>
+              <ul v-if="planning.accountingNotes?.length" class="mb-0 ps-3">
+                <li v-for="note in planning.accountingNotes" :key="note">{{ note }}</li>
+              </ul>
+            </div>
+          </details>
         </div>
       </div>
     </template>
