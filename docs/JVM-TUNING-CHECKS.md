@@ -1,8 +1,11 @@
 # JVM Tuning Advisor Model
 
-The JVM Tuning panel is a deterministic memory-budget calculator, not an automatic performance tuner. It turns live,
-local JVM observations and operator inputs into a reviewable starting point. It does not modify the running process,
-select a garbage collector, inspect application traffic, or claim that a snapshot predicts peak production demand.
+The JVM Tuning budget calculator (`GET /bootui/api/jvm-tuning`) is a deterministic memory-budget calculator, not an
+automatic performance tuner. It turns live, local JVM observations and operator inputs into a reviewable starting point.
+It does not modify the running process, select a garbage collector in its base calculation, inspect application traffic,
+or claim that a snapshot predicts peak production demand (**Unreleased:** the companion **GC & workload** and **Run
+comparison** advisor described at the end of this document adds passive workload/GC hypotheses and controlled run
+comparisons, and lets operators optionally apply target-gated collector flags client-side in the browser UI).
 
 This document records the evidence and decisions behind the shared engine used by Spring MVC, Spring WebFlux, and
 Quarkus. The compatibility baseline is Java 17 through Java 26, Spring Boot 4.1, and Quarkus 3.33 LTS.
@@ -237,10 +240,10 @@ also need reconciliation with copied percentages; BootUI does not merge or remov
 | Quarkus health capability | **RETAIN LIMITED SIGNAL; ENHANCEMENT DEFERRED** | Extension presence is not full effective endpoint/management routing evidence. |
 | Native image/alternative JVMs | **RETAIN LIMITATIONS** | Native-image tuning is unavailable; HotSpot options require manual review on alternative JVM implementations. |
 
-Rejected new candidates include automatic CPU sizing, fixed GC pause targets, large pages, NUMA settings, Shenandoah or
-ZGC recommendations, automatic NMT enablement, and a universal native-overhead multiplier. They are unavailable on part
-of the supported range, depend on workload/host/cluster policy, or cannot be derived reliably from current local
-observations.
+From the static memory-budget calculator alone, rejected automatic additions include CPU sizing, fixed GC pause targets,
+large pages, NUMA settings, unconditional Shenandoah or ZGC injection, automatic NMT enablement, and a universal
+native-overhead multiplier. Collector candidates are instead evaluated separately in the workload-aware **GC & workload**
+advisor (**Unreleased**) and applied only on explicit operator request.
 
 ## Platform behavior and limitations
 

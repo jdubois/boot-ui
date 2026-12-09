@@ -31,9 +31,10 @@ test.describe('JVM Tuning view', () => {
     const defaultReport = await defaultResult.json()
 
     const virtualThreadsStatus = page.locator('.virtual-threads-status').first()
-    const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
-    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    const memoryBudgetTab = page.getByRole('tab', {name: /^Memory budget$/})
     const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
+    const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
+    const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
     const kubernetesCard = page.locator('.card', {hasText: 'Kubernetes calculator'}).first()
     const kubernetesYaml = kubernetesCard.locator('.options-box code')
     await expect(virtualThreadsStatus).toBeVisible()
@@ -41,7 +42,6 @@ test.describe('JVM Tuning view', () => {
     await expect(virtualThreadsStatus).toContainText('conservative platform-thread reserve')
     await expect(virtualThreadsStatus).toHaveClass(/jvm-sunken-tile/)
     await expect(page.locator('#virtualThreadsEnabled')).toHaveCount(0)
-    await expect(jvmOptionsCard).toBeVisible()
     expect(typeof defaultReport.calculation.valid).toBe('boolean')
     if (defaultReport.calculation.valid) {
       expect(defaultReport.calculation.error).toBeNull()
@@ -57,20 +57,23 @@ test.describe('JVM Tuning view', () => {
       expect(defaultReport.kubernetes.qosClass).toBe('Unavailable')
       expect(defaultReport.kubernetes.warnings).toContain(defaultReport.calculation.error)
       await expect(page.locator('.jvm-budget-card')).toContainText('Insufficient heap budget')
-      await expect(jvmOptionsCard.getByRole('button', {name: /Copy/})).toBeDisabled()
+      await bareMetalTab.click()
+      await expect(jvmOptionsCard.getByRole('button', {name: /^Copy$/})).toBeDisabled()
       await kubernetesTab.click()
       await expect(kubernetesYaml).toContainText('Adjust calculator inputs until a valid heap is available.')
-      await bareMetalTab.click()
+      await memoryBudgetTab.click()
     }
 
     await page.locator('#jvm-target-memory').fill('32768')
     await page.locator('#jvm-target-memory').blur()
 
+    await bareMetalTab.click()
+    await expect(jvmOptionsCard).toBeVisible()
     const optionsBlock = jvmOptionsCard.locator('.options-box code')
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     await expect(optionsBlock).not.toContainText('spring.threads.virtual.enabled=true')
 
-    const copyButton = jvmOptionsCard.getByRole('button', {name: /Copy/})
+    const copyButton = jvmOptionsCard.getByRole('button', {name: /^Copy$/})
     await copyButton.click()
     await expect(page.getByRole('button', {name: /Copied!/})).toBeVisible({timeout: 5_000})
 
@@ -94,6 +97,12 @@ test.describe('JVM Tuning view', () => {
 
   test('Kubernetes toggles update the deployment snippet', async ({openView, page}) => {
     await openView('jvm-tuning', 'JVM Tuning')
+    // The default calculator total is capped at 2048 MiB, while the burstable request follows the JVM's
+    // committed memory. After a long suite a JVM on a large-RAM machine can commit more than that cap,
+    // so pin a limit comfortably above any e2e snapshot before asserting that burstable lowers the request.
+    await page.locator('#jvm-target-memory').fill('32768')
+    await page.locator('#jvm-target-memory').blur()
+
     await page.getByRole('tab', {name: /^Kubernetes$/}).click()
 
     const kubernetesCard = page.locator('.card', {hasText: 'Kubernetes calculator'}).first()
@@ -102,11 +111,6 @@ test.describe('JVM Tuning view', () => {
     const actuatorToggle = kubernetesCard.locator('#kubernetesActuatorEnabled')
 
     await expect(kubernetesCard).toBeVisible()
-    // The default calculator total is capped at 2048 MiB, while the burstable request follows the JVM's
-    // committed memory. After a long suite a JVM on a large-RAM machine can commit more than that cap,
-    // so pin a limit comfortably above any e2e snapshot before asserting that burstable lowers the request.
-    await page.locator('#jvm-target-memory').fill('32768')
-    await page.locator('#jvm-target-memory').blur()
     await expect(yamlBlock).toContainText('memory: "32768Mi"')
     const equalRequestYaml = await yamlBlock.innerText()
     const equalRequest = equalRequestYaml.match(/requests:\s+memory: "([^"]+)"/)?.[1]
@@ -138,6 +142,7 @@ test.describe('JVM Tuning view', () => {
 
     const calculatorCard = page.locator('.jvm-budget-card')
     const jvmOptionsCard = page.locator('.card', {hasText: 'Bare metal JVM options'}).first()
+    const memoryBudgetTab = page.getByRole('tab', {name: /^Memory budget$/})
     const kubernetesTab = page.getByRole('tab', {name: /^Kubernetes$/})
     const bareMetalTab = page.getByRole('tab', {name: /^Bare metal$/})
     await expect(calculatorCard).toBeVisible()
@@ -150,6 +155,7 @@ test.describe('JVM Tuning view', () => {
     const kubernetesYaml = page.locator('.card', {hasText: 'Kubernetes calculator'}).locator('.options-box code')
     await totalInput.fill('32768')
     await totalInput.blur()
+    await bareMetalTab.click()
     await expect(optionsBlock).toContainText(/-Xmx[1-9]\d*m/)
     const before = await optionsBlock.innerText()
     const beforeMatch = before.match(/-Xmx([1-9]\d*)m/)
@@ -158,7 +164,7 @@ test.describe('JVM Tuning view', () => {
     expect(beforeXmx).toBeGreaterThan(0)
     await kubernetesTab.click()
     await expect(kubernetesYaml).toContainText('memory: "32768Mi"')
-    await bareMetalTab.click()
+    await memoryBudgetTab.click()
 
     await totalInput.fill('65536')
     await totalInput.blur()

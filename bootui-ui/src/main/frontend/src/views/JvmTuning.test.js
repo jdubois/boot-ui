@@ -115,7 +115,7 @@ describe('JvmTuning', () => {
     vi.unstubAllGlobals()
   })
 
-  it('organizes JVM and Kubernetes tuning into tabs over one shared memory budget', async () => {
+  it('organizes JVM and Kubernetes tuning into tabs with a dedicated Memory budget tab on the left', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(memoryReport())))
 
     wrapper = mount(JvmTuning)
@@ -126,22 +126,30 @@ describe('JvmTuning', () => {
     expect(tablist.attributes('aria-label')).toBe('JVM tuning sections')
     const tabs = tablist.findAll('[role="tab"]')
     expect(tabs.map((tab) => tab.text())).toEqual([
+      'Memory budget',
       'Bare metal',
       'Kubernetes',
       'GC & workload',
       'Run comparison',
       'JVM arguments0'
     ])
-    expect(tabs.map((tab) => tab.attributes('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false'])
-    expect(tabs.map((tab) => tab.attributes('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1'])
+    expect(tabs.map((tab) => tab.attributes('aria-selected'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false'
+    ])
+    expect(tabs.map((tab) => tab.attributes('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1', '-1'])
     expect(wrapper.findAll('[role="tabpanel"]')).toHaveLength(1)
-    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('jvm-tuning-tab-bare-metal')
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('jvm-tuning-tab-memory-budget')
 
-    const bareMetalText = wrapper.text()
-    expect(bareMetalText.indexOf('JVM memory budget')).toBeLessThan(bareMetalText.indexOf('Bare metal JVM options'))
-    expect(bareMetalText).toContain('observed committed metadata plus 25%, when available')
-    expect(bareMetalText).not.toContain('metaspace sized for')
-    expect(bareMetalText).not.toContain('Garbage collector:')
+    const budgetText = wrapper.text()
+    expect(budgetText).toContain('JVM memory budget')
+    expect(budgetText).toContain('observed committed metadata plus 25%, when available')
+    expect(budgetText).not.toContain('metaspace sized for')
+    expect(budgetText).not.toContain('Bare metal JVM options')
     expect(wrapper.find('#kubernetesBurstableEnabled').exists()).toBe(false)
 
     const virtualThreadsStatus = wrapper.find('.virtual-threads-status')
@@ -149,10 +157,6 @@ describe('JvmTuning', () => {
     expect(virtualThreadsStatus.text()).toContain('Virtual threads not enabled')
     expect(virtualThreadsStatus.text()).toContain('representative load')
     expect(wrapper.find('#virtualThreadsEnabled').exists()).toBe(false)
-
-    const bareMetalOptions = wrapper.get('.options-box code').text()
-    expect(bareMetalOptions).toContain('-Xms512m -Xmx512m')
-    expect(bareMetalOptions).not.toContain('spring.threads.virtual.enabled=true')
 
     const memorySegments = wrapper.findAll('.breakdown-bar .progress-bar')
     expect(
@@ -165,9 +169,20 @@ describe('JvmTuning', () => {
     await tabs[0].trigger('keydown', {key: 'ArrowRight'})
     await flushPromises()
 
+    expect(wrapper.get('#jvm-tuning-tab-bare-metal').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('jvm-tuning-tab-bare-metal')
+    expect(wrapper.find('#jvm-target-memory').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('JVM memory budget')
+    const bareMetalOptions = wrapper.get('.options-box code').text()
+    expect(bareMetalOptions).toContain('-Xms512m -Xmx512m')
+    expect(bareMetalOptions).not.toContain('spring.threads.virtual.enabled=true')
+
+    await wrapper.get('#jvm-tuning-tab-bare-metal').trigger('keydown', {key: 'ArrowRight'})
+    await flushPromises()
+
     expect(wrapper.get('#jvm-tuning-tab-kubernetes').attributes('aria-selected')).toBe('true')
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('jvm-tuning-tab-kubernetes')
-    expect(wrapper.find('#jvm-target-memory').exists()).toBe(true)
+    expect(wrapper.find('#jvm-target-memory').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Bare metal JVM options')
 
     const kubernetesText = wrapper.text()
@@ -215,6 +230,7 @@ describe('JvmTuning', () => {
     expect(virtualThreadsStatus.text()).toContain('conservative platform-thread reserve')
     expect(wrapper.find('#virtualThreadsEnabled').exists()).toBe(false)
     expect(wrapper.text()).toContain('1024 KiB per platform thread')
+    await selectTab(wrapper, 'bare-metal')
     const optionsText = wrapper
       .findAll('.options-box code')
       .map((node) => node.text())
@@ -263,8 +279,8 @@ describe('JvmTuning', () => {
 
       wrapper = mount(JvmTuning)
       await flushPromises()
-      await selectTab(wrapper, 'kubernetes')
       await wrapper.get('#jvm-target-memory').setValue('2048')
+      await selectTab(wrapper, 'kubernetes')
       expect(wrapper.get('.kubernetes-heap-model').text()).toContain('Assumes 1024 MiB memory limit')
 
       vi.advanceTimersByTime(300)
@@ -382,6 +398,7 @@ describe('JvmTuning', () => {
 
     wrapper = mount(JvmTuning)
     await flushPromises()
+    await selectTab(wrapper, 'bare-metal')
 
     const bareMetalCard = wrapper.findAll('.card').find((card) => card.text().includes('Bare metal JVM options'))
     expect(bareMetalCard.get('.options-box code').text()).toBe(report.suggestedJvmOptions)
@@ -389,6 +406,7 @@ describe('JvmTuning', () => {
 
     await selectTab(wrapper, 'kubernetes')
     const kubernetesCard = wrapper.findAll('.card').find((card) => card.text().includes('Kubernetes calculator'))
+    const copyYamlBtn = kubernetesCard.findAll('button').find((b) => b.text().includes('Copy YAML'))
     expect(kubernetesCard.text()).toContain(reason)
     expect(kubernetesCard.text()).toContain('Low model confidence')
     expect(kubernetesCard.findAll('.fs-5').map((value) => value.text())).toEqual([
@@ -416,7 +434,7 @@ describe('JvmTuning', () => {
     expect(kubernetesCard.get('.options-box code').text()).toBe(
       'Kubernetes recommendation is unavailable. Review the sizing notes below.'
     )
-    expect(kubernetesCard.get('button').attributes('disabled')).toBeDefined()
+    expect(copyYamlBtn.attributes('disabled')).toBeDefined()
   })
 
   it('reloads recommendations when Kubernetes toggles are changed', async () => {
@@ -480,6 +498,7 @@ describe('JvmTuning', () => {
 
       await selectTab(wrapper, 'kubernetes')
       const kubernetesCard = wrapper.findAll('.card').find((card) => card.text().includes('Kubernetes calculator'))
+      const copyYamlBtn = kubernetesCard.findAll('button').find((b) => b.text().includes('Copy YAML'))
       expect(wrapper.text()).toContain(invalid.calculation.error)
       expect(kubernetesCard.get('.options-box code').text()).toBe(
         'Adjust calculator inputs until a valid heap is available.'
@@ -499,7 +518,7 @@ describe('JvmTuning', () => {
       ]) {
         expect(kubernetesCard.text()).not.toContain(claim)
       }
-      expect(kubernetesCard.get('button').attributes('disabled')).toBeDefined()
+      expect(copyYamlBtn.attributes('disabled')).toBeDefined()
     }
 
     wrapper = mount(JvmTuning)
@@ -523,6 +542,7 @@ describe('JvmTuning', () => {
       expect(params.has('headRoomPercent')).toBe(false)
     }
 
+    await selectTab(wrapper, 'memory-budget')
     await wrapper.get('#jvm-target-memory').setValue('2048')
     vi.advanceTimersByTime(300)
     await flushPromises()
@@ -531,12 +551,14 @@ describe('JvmTuning', () => {
       'api/jvm-tuning?kubernetesBurstableEnabled=false&kubernetesActuatorEnabled=true&totalMemoryMb=2048'
     )
     expect(wrapper.text()).not.toContain(invalid.calculation.error)
+    await selectTab(wrapper, 'kubernetes')
     expect(wrapper.text()).not.toContain('Adjust calculator inputs until a valid heap is available.')
     expect(wrapper.text()).not.toContain('No memory request generated')
     const kubernetesCard = wrapper.findAll('.card').find((card) => card.text().includes('Kubernetes calculator'))
+    const copyYamlBtn = kubernetesCard.findAll('button').find((b) => b.text().includes('Copy YAML'))
     expect(kubernetesCard.text()).toContain('Memory request equals limit')
     expect(kubernetesCard.get('.options-box code').text()).toContain('JAVA_TOOL_OPTIONS')
-    expect(kubernetesCard.get('button').attributes('disabled')).toBeUndefined()
+    expect(copyYamlBtn.attributes('disabled')).toBeUndefined()
 
     await selectTab(wrapper, 'bare-metal')
     const bareMetalCard = wrapper.findAll('.card').find((card) => card.text().includes('Bare metal JVM options'))
@@ -1009,5 +1031,151 @@ describe('JvmTuning', () => {
     await selectTab(wrapper, 'comparison')
     expect(wrapper.get('[role="alert"]').text()).toContain('cpuCores must be between 1 and 4096.')
     expect(wrapper.text()).not.toContain('Select an optimization objective.')
+  })
+
+  it('applies a selected GC candidate to Bare metal and Kubernetes snippets, syncs on target JDK updates, and resets cleanly', async () => {
+    const makeAdvisor = ({jdk = null, vendor = null} = {}) => ({
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 21,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 4,
+      targetJavaVersion: jdk,
+      targetJvmVendor: vendor,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective: null,
+      latencySloMs: null,
+      maskedJvmInputArguments: [],
+      memoryPlanning: null,
+      workloadEvidence: null,
+      candidates: [
+        {
+          id: 'zgc',
+          name: 'Generational ZGC',
+          status: 'RECOMMENDED',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Medium',
+          jvmFlags: jdk === 25 ? ['-XX:+UseZGC'] : ['-XX:+UseZGC', '-XX:+ZGenerational'],
+          summary: 'Low-pause collector.',
+          tradeoffs: [],
+          evidence: [],
+          compatibilityNotes: []
+        },
+        {
+          id: 'shenandoah',
+          name: 'Generational Shenandoah GC',
+          status: vendor === 'oracle' ? 'UNSUPPORTED' : 'VIABLE',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Medium',
+          jvmFlags: vendor === 'oracle' ? [] : ['-XX:+UseShenandoahGC'],
+          summary: 'Concurrent collector.',
+          tradeoffs: [],
+          evidence: [],
+          compatibilityNotes: []
+        }
+      ],
+      runComparison: null,
+      guidance: []
+    })
+
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('api/jvm-tuning/advisor')) {
+        const params = new URL(url, 'http://localhost/').searchParams
+        const jdk = params.has('targetJavaVersion') ? Number(params.get('targetJavaVersion')) : null
+        const vendor = params.get('targetJvmVendor') || null
+        return Promise.resolve(jsonResponse(makeAdvisor({jdk, vendor})))
+      }
+      return Promise.resolve(jsonResponse(memoryReport()))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    wrapper = mount(JvmTuning, {
+      global: {
+        stubs: {
+          RouterLink: {template: '<a><slot /></a>'}
+        }
+      }
+    })
+    await flushPromises()
+
+    await selectTab(wrapper, 'advisor')
+    const applyZgcBtn = wrapper.findAll('button').find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+    expect(applyZgcBtn.attributes('aria-pressed')).toBe('false')
+
+    await applyZgcBtn.trigger('click')
+    await flushPromises()
+    expect(applyZgcBtn.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="applied-gc-banner"]').text()).toContain('-XX:+UseZGC -XX:+ZGenerational')
+
+    // Bare metal prepends the Java 21 Generational ZGC flags and displays the ZGC -Xms == -Xmx note.
+    await selectTab(wrapper, 'bare-metal')
+    expect(wrapper.get('.options-box code').text()).toBe(
+      '-XX:+UseZGC -XX:+ZGenerational -Xms512m -Xmx512m -XX:MaxMetaspaceSize=64m'
+    )
+    expect(wrapper.text()).toContain('Collector: Generational ZGC')
+    expect(wrapper.text()).toContain('elastic ZGC heap uncommit')
+
+    // Kubernetes injects the selected collector flags into JAVA_TOOL_OPTIONS.
+    await selectTab(wrapper, 'kubernetes')
+    expect(wrapper.get('.options-box code').text()).toContain(
+      '-XX:+UseZGC -XX:+ZGenerational -XX:MaxRAMPercentage=50 -XX:MinRAMPercentage=50 -XX:InitialRAMPercentage=50'
+    )
+    expect(wrapper.get('[data-testid="kubernetes-shared-context"]').text()).toContain('Applied GC: Generational ZGC')
+
+    // Updating target Java version to 25 updates the applied ZGC flags (dropping obsolete -XX:+ZGenerational).
+    await selectTab(wrapper, 'advisor')
+    await wrapper.get('#advisor-target-jdk').setValue('25')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+
+    await selectTab(wrapper, 'bare-metal')
+    expect(wrapper.get('.options-box code').text()).toBe('-XX:+UseZGC -Xms512m -Xmx512m -XX:MaxMetaspaceSize=64m')
+    expect(wrapper.get('[data-testid="bare-metal-shared-context"]').text()).toContain('(Java 25)')
+
+    // Applying Shenandoah and switching vendor to Oracle (UNSUPPORTED) automatically clears the invalid collector.
+    await selectTab(wrapper, 'advisor')
+    const applyShenandoahBtn = wrapper
+      .findAll('.candidate-item')
+      .find((item) => item.text().includes('Generational Shenandoah GC'))
+      .findAll('button')
+      .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+    await applyShenandoahBtn.trigger('click')
+    await wrapper.get('#advisor-target-vendor').setValue('oracle')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Cleared applied collector (Generational Shenandoah GC)')
+    await selectTab(wrapper, 'bare-metal')
+    expect(wrapper.get('.options-box code').text()).toBe('-Xms512m -Xmx512m -XX:MaxMetaspaceSize=64m')
+    expect(wrapper.text()).toContain('Collector unchanged')
+
+    // Re-apply ZGC and verify HTTP 400 invalidation clears applied collector across Bare metal and Kubernetes too.
+    await selectTab(wrapper, 'advisor')
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({error: 'cpuCores must be between 1 and 4096.'}), {
+          status: 400,
+          headers: {'content-type': 'application/json'}
+        })
+      )
+    )
+    const reapplyZgcBtn = wrapper
+      .findAll('.candidate-item')
+      .find((item) => item.text().includes('Generational ZGC'))
+      .findAll('button')
+      .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+    await reapplyZgcBtn.trigger('click')
+    await wrapper.get('#advisor-cpu-cores').setValue('0')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Cleared applied collector (Generational ZGC)')
+    await selectTab(wrapper, 'bare-metal')
+    expect(wrapper.get('.options-box code').text()).toBe('-Xms512m -Xmx512m -XX:MaxMetaspaceSize=64m')
+    expect(wrapper.text()).toContain('Cleared applied collector (Generational ZGC)')
   })
 })

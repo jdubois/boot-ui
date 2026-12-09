@@ -1139,9 +1139,11 @@ Features:
   An insufficient budget returns the existing invalid/error shape with no options or YAML, not an inflated budget
   or a recommendation below observed demand.
 - The JVM Tuning panel suggests bare-metal JVM options derived from the calculator output, including `-Xms`/`-Xmx`
-  (equal for a fixed modeled heap), `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, and `-Xss`. It deliberately
-  leaves the running JVM's collector unchanged and does not synthesize direct-memory, pre-touch, compact-header,
-  string-deduplication, or out-of-memory policy flags from a memory snapshot.
+  (equal for a fixed modeled heap), `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, and `-Xss`. By default it
+  leaves the running JVM's collector unchanged (**Unreleased change** compared with the latest release: an operator can
+  optionally apply target-gated collector flags from the **GC & workload** tab client-side in the UI) and does not
+  synthesize direct-memory, pre-touch, compact-header, string-deduplication, or out-of-memory policy flags from a memory
+  snapshot.
 - The JVM Tuning panel suggests Kubernetes resources and `JAVA_TOOL_OPTIONS` with percentage-based heap sizing
   (`-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercentage`) instead of fixed `-Xmx` / `-Xms`.
   Equal memory request and limit values are reported as `Depends on CPU`, because Kubernetes Guaranteed QoS also

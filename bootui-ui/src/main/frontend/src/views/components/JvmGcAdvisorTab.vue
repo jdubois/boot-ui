@@ -1,5 +1,5 @@
 <script setup>
-import {computed} from 'vue'
+import {computed, nextTick} from 'vue'
 import UnavailableState from './UnavailableState.vue'
 import {formatNumber} from '../../utils/format.js'
 import {confidenceBadgeClass, formatBytes} from '../../utils/memoryReport.js'
@@ -9,6 +9,11 @@ const props = defineProps({
   loading: {type: Boolean, default: false},
   error: {type: String, default: null},
   copiedKey: {type: String, default: null},
+  appliedGc: {type: Object, default: null},
+  appliedGcNotice: {type: String, default: null},
+  sharedMemoryBudgetMb: {type: [String, Number], default: null},
+  hasKubernetes: {type: Boolean, default: false},
+  kubernetesAvailable: {type: Boolean, default: true},
   targetJavaVersion: {type: [String, Number], default: ''},
   targetJvmVendor: {type: String, default: ''},
   cpuCores: {type: [String, Number], default: ''},
@@ -25,11 +30,31 @@ const emit = defineEmits([
   'update:objective',
   'update:latencySloMs',
   'reset-inputs',
-  'copy-flags'
+  'copy-flags',
+  'apply-gc',
+  'clear-applied-gc',
+  'navigate-tab'
 ])
 
 function emitField(eventName, event) {
   emit(eventName, event.target.value)
+}
+
+const showSyncSharedBudget = computed(() => {
+  const shared = Number(props.sharedMemoryBudgetMb)
+  return Number.isFinite(shared) && shared >= 128 && String(props.memoryBudgetMb) !== String(shared)
+})
+
+async function syncFromSharedBudget() {
+  emit('update:memoryBudgetMb', String(props.sharedMemoryBudgetMb))
+  await nextTick()
+  document.getElementById('advisor-memory-budget')?.focus()
+}
+
+async function handleResetInputs() {
+  emit('reset-inputs')
+  await nextTick()
+  document.getElementById('advisor-target-jdk')?.focus()
 }
 
 const CANDIDATE_STATUS_BADGE = {
@@ -126,7 +151,7 @@ function formatCpuCores(cores) {
           type="button"
           class="btn btn-outline-secondary btn-sm"
           :disabled="!hasActiveInputs"
-          @click="emit('reset-inputs')"
+          @click="handleResetInputs"
         >
           Reset target inputs
         </button>
@@ -214,9 +239,17 @@ function formatCpuCores(cores) {
               max="65536"
               step="64"
               type="number"
-              placeholder="Optional container limit"
+              placeholder="Unset (optional container limit)"
               @input="emitField('update:memoryBudgetMb', $event)"
             />
+            <button
+              v-if="showSyncSharedBudget"
+              type="button"
+              class="btn btn-outline-secondary btn-sm mt-1"
+              @click="syncFromSharedBudget"
+            >
+              Use {{ sharedMemoryBudgetMb }} MiB from Memory budget
+            </button>
           </div>
           <div class="col-sm-4">
             <label class="form-label small fw-semibold" for="advisor-latency-slo">p99 latency SLO (ms)</label>
@@ -236,6 +269,10 @@ function formatCpuCores(cores) {
 
         <div v-if="error" role="alert" class="alert alert-warning small mt-3 mb-0">
           <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ error }}
+        </div>
+
+        <div v-if="appliedGcNotice && error" role="status" class="alert alert-info small mt-2 mb-0">
+          <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
         </div>
       </div>
     </div>
@@ -461,9 +498,58 @@ function formatCpuCores(cores) {
       <div class="card jvm-candidates-card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <h3><i class="bi bi-cpu me-2 text-primary" aria-hidden="true"></i>Garbage collector candidates</h3>
-          <span class="text-muted small">Hypotheses gated on target runtime — verify via Run comparison</span>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="text-muted small">Hypotheses gated on target runtime — verify via Run comparison</span>
+            <button
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              :disabled="!appliedGc"
+              @click="emit('clear-applied-gc')"
+            >
+              Reset collector
+            </button>
+          </div>
         </div>
         <div class="card-body">
+          <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
+          </div>
+
+          <div
+            v-if="appliedGc"
+            class="applied-gc-banner mb-3 small d-flex flex-wrap justify-content-between align-items-center gap-2"
+            data-testid="applied-gc-banner"
+          >
+            <div>
+              <i class="bi bi-check2-circle me-1 text-success" aria-hidden="true"></i>
+              <span class="fw-semibold">{{
+                hasKubernetes && kubernetesAvailable ? 'Applied to Bare metal & Kubernetes:' : 'Applied to Bare metal:'
+              }}</span>
+              <span class="ms-1">{{ appliedGc.name }}</span>
+              <code class="ms-2">{{ appliedGc.jvmFlags.join(' ') }}</code>
+              <span v-if="hasKubernetes && !kubernetesAvailable" class="text-muted ms-1">
+                (Kubernetes YAML is unavailable for the current budget)
+              </span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                @click="emit('navigate-tab', 'bare-metal')"
+              >
+                View Bare metal
+              </button>
+              <button
+                v-if="hasKubernetes"
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                @click="emit('navigate-tab', 'kubernetes')"
+              >
+                View Kubernetes
+              </button>
+            </div>
+          </div>
+
           <ul v-if="candidates.length" class="candidate-list list-unstyled mb-0">
             <li v-for="candidate in candidates" :key="candidate.id" class="candidate-item">
               <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
@@ -478,18 +564,38 @@ function formatCpuCores(cores) {
                     {{ candidate.confidence }} confidence
                   </span>
                 </div>
-                <button
-                  v-if="candidate.jvmFlags?.length"
-                  type="button"
-                  :class="['btn btn-sm', copiedKey === `gc-${candidate.id}` ? 'btn-success' : 'btn-outline-secondary']"
-                  @click="emit('copy-flags', {id: candidate.id, flags: candidate.jvmFlags.join(' ')})"
-                >
-                  <i
-                    :class="['bi', copiedKey === `gc-${candidate.id}` ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
-                    aria-hidden="true"
-                  ></i>
-                  {{ copiedKey === `gc-${candidate.id}` ? 'Copied!' : 'Copy flags' }}
-                </button>
+                <div v-if="candidate.jvmFlags?.length" class="d-flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    :class="['btn btn-sm', appliedGc?.id === candidate.id ? 'btn-success' : 'btn-primary']"
+                    :aria-pressed="appliedGc?.id === candidate.id ? 'true' : 'false'"
+                    @click="appliedGc?.id === candidate.id ? emit('clear-applied-gc') : emit('apply-gc', candidate)"
+                  >
+                    <i
+                      :class="['bi', appliedGc?.id === candidate.id ? 'bi-check2-circle' : 'bi-sliders', 'me-1']"
+                      aria-hidden="true"
+                    ></i>
+                    {{
+                      appliedGc?.id === candidate.id
+                        ? 'Applied to Bare metal & Kubernetes'
+                        : 'Apply to Bare metal & Kubernetes'
+                    }}
+                  </button>
+                  <button
+                    type="button"
+                    :class="[
+                      'btn btn-sm',
+                      copiedKey === `gc-${candidate.id}` ? 'btn-success' : 'btn-outline-secondary'
+                    ]"
+                    @click="emit('copy-flags', {id: candidate.id, flags: candidate.jvmFlags.join(' ')})"
+                  >
+                    <i
+                      :class="['bi', copiedKey === `gc-${candidate.id}` ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
+                      aria-hidden="true"
+                    ></i>
+                    {{ copiedKey === `gc-${candidate.id}` ? 'Copied!' : 'Copy flags' }}
+                  </button>
+                </div>
               </div>
 
               <p class="small mb-2 jvm-prose">{{ candidate.summary }}</p>
@@ -568,6 +674,13 @@ function formatCpuCores(cores) {
   border-radius: var(--bootui-radius-md);
   color: var(--bootui-warning-text-strong, inherit);
   padding: 0.6rem 0.85rem;
+}
+
+.applied-gc-banner {
+  background: var(--bootui-surface-alt);
+  border: 1px solid var(--bootui-border);
+  border-radius: var(--bootui-radius-md);
+  padding: 0.65rem 0.85rem;
 }
 
 .candidate-list {

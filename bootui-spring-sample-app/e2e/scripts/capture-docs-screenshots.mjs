@@ -5979,7 +5979,7 @@ const screenshots = [
     }
   ],
   ['live-memory', 'Live Memory', 'bootui-live-memory.webp', waitForText('Memory Pools')],
-  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Bare metal JVM options')],
+  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('JVM memory budget')],
   [
     'heap-dump',
     'Heap Dump',

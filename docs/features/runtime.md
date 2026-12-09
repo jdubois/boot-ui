@@ -143,11 +143,14 @@ resumes buffers while the mode is on.
 ![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
 
 The JVM Tuning panel organizes memory sizing, workload-aware collector guidance, run comparison, launch diagnostics,
-and active flags into tabs (**Bare metal**, **Kubernetes**, **GC & workload**, **Run comparison**, **Start-up check**,
-and **JVM arguments**). **Bare metal** and **Kubernetes** share one process memory budget and explain
-`spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve. **Unreleased change:** Compared with
-the latest release, the panel separates bare-metal options, Kubernetes sizing, passive GC and workload guidance,
-controlled run comparison, the start-up check, and current JVM arguments into tabs instead of stacking them on one page.
+and active flags into tabs (**Memory budget**, **Bare metal**, **Kubernetes**, **GC & workload**, **Run comparison**,
+**Start-up check**, and **JVM arguments**). **Memory budget** is the leftmost tab and defines one shared process memory,
+platform-thread, and headroom model for **Bare metal** and **Kubernetes** without duplicating the calculator card, while
+explaining `spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve. **Unreleased change:**
+Compared with the latest release, the panel separates the shared memory budget, bare-metal options, Kubernetes sizing,
+passive GC and workload guidance, controlled run comparison, the start-up check, and current JVM arguments into tabs
+instead of stacking them on one page, and lets an operator apply an eligible collector candidate from **GC & workload**
+directly into the **Bare metal** JVM options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet.
 
 JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
 configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
@@ -192,7 +195,10 @@ profile. Optional target Java version, JVM distribution, CPU core, memory budget
 `THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO inputs gate G1, ZGC (JEP 439/474/490 across Java 17, 21–22, 23,
 and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix across Java 17–23, 24 JEP 404, and 25+
 JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates without inventing unstated constraints or
-emitting unsupported flags. **Run comparison** compares the current run against the previous run (kept in memory across
+emitting unsupported flags; clicking **Apply to Bare metal & Kubernetes** on any supported candidate prepends its
+target-gated flags client-side to the **Bare metal** options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet (while
+`GET /bootui/api/jvm-tuning` and `get_jvm_tuning` remain collector-free, and the UI updates or clears applied flags
+if target inputs or the shared memory budget make them ineligible). **Run comparison** compares the current run against the previous run (kept in memory across
 live reloads or persisted across full JVM restarts via `bootui.runtime-journal.baseline-file`, encoded in summary
 version 16), gates on route-mix, failure-rate, profile, datasource, cache, and hardware/container equivalence, and
 declares a `recommendedWinner` only when comparable runs with at least 30 HTTP requests and 20 warm latency samples
@@ -204,7 +210,8 @@ demonstrate a clear improvement without regressions. Both tabs are backed by `/b
 - `METADATA_ONLY` masks every `-D` system property value and every agent option string. It keeps `-X` and `-XX` flags
   visible for tuning, with plain values such as `75`, `512m`, or `summary`, but masks free-text values such as paths,
   commands, and `-Xlog` selections.
-- The bare-metal calculator keeps the current collector and omits workload-specific GC, direct-memory-cap, pre-touch,
+- Unless an operator explicitly applies a collector candidate from **GC & workload** in the browser UI, the bare-metal
+  calculator keeps the current collector and omits workload-specific GC, direct-memory-cap, pre-touch,
   compact-header, string-deduplication, and out-of-memory policy flags.
 - Every generated heap option must fit observed heap used and the generic 2 MiB bound after rounding. Untouched host
   defaults target at least 128 MiB or observed heap used plus a 20% starting allowance, whichever is larger, after
