@@ -545,6 +545,10 @@ public class ReactiveBootUiMcpTools {
                     "get_database_connection_pools",
                     McpToolDescriptions.spring("get_database_connection_pools"),
                     args -> connectionPoolsBean.pools()));
+            registry.add(tool(
+                    "get_database_connection_pool_sizing",
+                    McpToolDescriptions.spring("get_database_connection_pool_sizing"),
+                    args -> connectionPoolsBean.sizing()));
         }
 
         this.tools = List.copyOf(registry);

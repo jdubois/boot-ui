@@ -1,6 +1,6 @@
 ---
 name: bootui
-description: Install, configure, and use BootUI in Spring Boot and Quarkus applications; assess a running application, propose a prioritized action plan, and execute only approved fixes using runtime evidence. Use when asked to add or troubleshoot BootUI, assess application health, or investigate a slow or failing endpoint, blocked threads, lock contention, deadlocks, exceptions, SQL, Hibernate, beans, mappings, configuration, health, metrics, logs, or traces; to find runtime-only bugs such as N+1 queries, split transactions, or bypassed @Transactional proxies, or check which routes a code change affects and verify what it changed at runtime after the tests; also for architecture, security, memory, database, REST, pentest, GraalVM, CRaC, or vulnerability scans, connecting an AI agent to BootUI, guided improvement playbooks, or JVM CPU, GC, heap retention, thread dumps, and JFR investigations.
+description: Install, configure, and use BootUI in Spring Boot and Quarkus applications; assess a running application, propose a prioritized action plan, and execute only approved fixes using runtime evidence. Use when asked to add or troubleshoot BootUI, assess application health, or investigate a slow or failing endpoint, blocked threads, lock contention, deadlocks, exceptions, SQL, Hibernate, connection pool sizing, beans, mappings, configuration, health, metrics, logs, or traces; to find runtime-only bugs such as N+1 queries, split transactions, or bypassed @Transactional proxies, or check which routes a code change affects and verify what it changed at runtime after the tests; also for architecture, security, memory, database, REST, pentest, GraalVM, CRaC, or vulnerability scans, connecting an AI agent to BootUI, guided improvement playbooks, or JVM CPU, GC, heap retention, thread dumps, and JFR investigations.
 license: Apache-2.0
 ---
 
@@ -16,7 +16,7 @@ For a guided investigation, load the [shared playbook contract](references/playb
 | User goal | Playbook |
 | --- | --- |
 | Assess the application; what should I fix first? | [Application checkup](references/playbooks/application-checkup.md) |
-| Reduce SQL work or investigate transactions | [Database efficiency](references/playbooks/database-efficiency.md) |
+| Reduce SQL work, investigate transactions, or evaluate JDBC pool sizing | [Database efficiency](references/playbooks/database-efficiency.md) |
 | Explain a slow route | [Slow endpoint](references/playbooks/slow-endpoint.md) |
 | Diagnose exceptions or errors behind successful responses | [Errors and hidden failures](references/playbooks/errors-and-hidden-failures.md) |
 | Check that a fix ran and changed the intended behavior | [Verify my changes](references/playbooks/verify-my-changes.md) |

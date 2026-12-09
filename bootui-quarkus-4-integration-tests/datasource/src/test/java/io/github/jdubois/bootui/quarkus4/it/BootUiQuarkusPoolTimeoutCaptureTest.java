@@ -111,5 +111,32 @@ class BootUiQuarkusPoolTimeoutCaptureTest {
         assertThat(poolDemandRow.path("subject").asText()).isEqualTo("default");
         assertThat(poolDemandRow.path("status").asText()).isEqualTo("OBSERVED");
         assertThat(poolDemandRow.path("sentence").asText()).contains("timed out");
+
+        Response sizing =
+                new BootUiHttpProbe(baseUrl.toExternalForm()).get("/bootui/api/database-connection-pools/sizing");
+        assertThat(sizing.status()).isEqualTo(200);
+        JsonNode sizingJson = sizing.json();
+        assertThat(sizingJson.path("poolLibraryPresent").asBoolean()).isTrue();
+        assertThat(sizingJson.path("framework").asText()).isEqualTo("quarkus");
+        JsonNode defaultSizing = sizingJson.path("pools").get(0);
+        assertThat(defaultSizing.path("status").asText()).isEqualTo("CANDIDATE_EXPERIMENT");
+        assertThat(defaultSizing.path("currentMaximumPoolSize").asInt()).isEqualTo(1);
+        int candidate = defaultSizing.path("candidateMaximumPoolSize").asInt();
+        assertThat(candidate).isGreaterThanOrEqualTo(2);
+        assertThat(defaultSizing.path("runtimeInsightsObservationId").asText())
+                .isEqualTo(poolDemandRow.path("id").asText());
+        assertThat(defaultSizing.path("observed").has("outboundCallHoldPercent"))
+                .isTrue();
+        assertThat(defaultSizing
+                        .path("simulated")
+                        .path("estimatedConnectionsForTarget")
+                        .asInt())
+                .isEqualTo(candidate);
+        assertThat(defaultSizing.path("simulated").path("targetMet").asBoolean())
+                .isTrue();
+        assertThat(defaultSizing.path("configuration").path("mappingVerified").asBoolean())
+                .isTrue();
+        assertThat(defaultSizing.path("configuration").path("snippet").asText())
+                .isEqualTo("# Quarkus: default JDBC datasource\nquarkus.datasource.jdbc.max-size=" + candidate);
     }
 }

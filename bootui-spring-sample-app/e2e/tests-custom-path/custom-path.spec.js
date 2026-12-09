@@ -106,7 +106,8 @@ test('rewrites panel data loads when the API path is independent', async ({page}
   for (const [route, endpoint] of [
     ['live-memory', 'live-memory'],
     ['jvm-tuning', 'jvm-tuning'],
-    ['activity', 'activity']
+    ['activity', 'activity'],
+    ['database-connection-pools', 'database-connection-pools/sizing']
   ]) {
     const responsePromise = page.waitForResponse((response) => {
       const url = new URL(response.url())

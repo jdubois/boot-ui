@@ -70,5 +70,12 @@ class BootUiQuarkusConnectionPoolsResourceWithoutDatasourceTest {
                 .as("the report is absent when no ConnectionPoolProvider bean is wired")
                 .isFalse();
         assertThat(root.path("total").asInt(-1)).as("no pools are listed").isZero();
+
+        Response sizing = probe().get("/bootui/api/database-connection-pools/sizing");
+        assertThat(sizing.status())
+                .as("GET /bootui/api/database-connection-pools/sizing status")
+                .isEqualTo(200);
+        assertThat(sizing.json().path("poolLibraryPresent").asBoolean(true)).isFalse();
+        assertThat(sizing.json().path("total").asInt(-1)).isZero();
     }
 }

@@ -82,6 +82,111 @@ public final class PoolDemand implements Observation {
 
     @Override
     public Evaluation evaluate(InsightsSnapshot snapshot) {
+        CollectedEvents collected = collectEvents(snapshot);
+        boolean hasAnyWork = !collected.byDataSource.isEmpty();
+        List<Finding> findings = new ArrayList<>();
+        long healthyDataSources = 0L;
+        long unqualifiedDataSources = 0L;
+
+        for (DataSourceEvents dsEvents : collected.byDataSource.values()) {
+            DataSourceOutcome outcome = analyzeDataSource(dsEvents, snapshot, collected.openSnap);
+            if (outcome.finding != null) {
+                findings.add(outcome.finding);
+            } else if (outcome.hadUnclassifiedOrMissingPoolMax) {
+                unqualifiedDataSources++;
+            } else {
+                healthyDataSources++;
+            }
+        }
+
+        String uncounted = buildUncounted(
+                healthyDataSources, unqualifiedDataSources, collected.missingMonotonic, collected.missingDataSource);
+        return new Evaluation(collected.touchedRequestIds.size(), findings, uncounted, hasAnyWork);
+    }
+
+    /**
+     * Returns per-datasource measured, simulated, and fitted pool-demand quantities across {@code snapshot}, reusing
+     * the exact sweep-line, failure-classification, hold-decomposition, USL, and FIFO replay pipeline without
+     * duplicating logic in the recommendation layer.
+     */
+    public static Map<String, Measurement> measure(InsightsSnapshot snapshot) {
+        if (snapshot == null) {
+            return Map.of();
+        }
+        CollectedEvents collected = collectEvents(snapshot);
+        if (collected.byDataSource.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Measurement> measurements = new LinkedHashMap<>();
+        for (DataSourceEvents dsEvents : collected.byDataSource.values()) {
+            DataSourceOutcome outcome = analyzeDataSource(dsEvents, snapshot, collected.openSnap);
+            if (outcome.measurement != null) {
+                measurements.put(dsEvents.name, outcome.measurement);
+            }
+        }
+        return Map.copyOf(measurements);
+    }
+
+    /** Structured per-datasource measurements, simulation, and USL fit produced by {@link #measure(InsightsSnapshot)}. */
+    public record Measurement(
+            String canonicalDataSource,
+            boolean observationPresent,
+            boolean sufficient,
+            long completedCheckouts,
+            int inFlightCheckouts,
+            int poolTimeoutFailures,
+            int connectionErrors,
+            int unclassifiedFailures,
+            int peakActiveConnections,
+            int p99ActiveConnections,
+            double meanActiveConnections,
+            int peakQueuedWaiters,
+            long p99QueueWaitNanos,
+            Long maxTimeoutWaitNanos,
+            long queueingWaitCount,
+            long creationWaitCount,
+            long decomposedHeldNanos,
+            long sqlHeldNanos,
+            long outboundHeldNanos,
+            long nonSqlHeldNanos,
+            long gcPausedLeases,
+            int maxConcurrentConnectionsPerRequest,
+            boolean sameThreadNestedOverlap,
+            boolean sustainedQueuePressure,
+            boolean retrogradeDetected,
+            SimulatedReplay simulatedReplay,
+            FittedUsl fittedUsl) {}
+
+    /** Counterfactual FIFO arrival replay summary for one datasource. */
+    public record SimulatedReplay(
+            long targetQueueWaitP99Ms, int targetConnections, boolean targetMet, boolean lowerBound) {}
+
+    /** Statistically fitted USL summary for one datasource. */
+    public record FittedUsl(
+            int steadyWindows,
+            double rSquared,
+            double sigma,
+            double kappa,
+            boolean kappaSignificantAt95,
+            int littleFloor,
+            int diminishingReturnsConnections,
+            int plateau99Connections,
+            Integer peakThroughputConnections,
+            double minConcurrency,
+            double maxConcurrency,
+            double leaseAtMinConcurrencyMs,
+            double leaseAtMaxConcurrencyMs,
+            boolean retrogradeObserved,
+            boolean coLocatedHostCpuConfounded) {}
+
+    private record CollectedEvents(
+            Map<String, DataSourceEvents> byDataSource,
+            OpenConnectionLease.Snapshot openSnap,
+            Set<String> touchedRequestIds,
+            long missingMonotonic,
+            long missingDataSource) {}
+
+    private static CollectedEvents collectEvents(InsightsSnapshot snapshot) {
         Map<String, ProjectedRequest> requestsById = indexRequests(snapshot.requests());
         Set<String> stwPausedRequestIds = findStwPausedRequests(snapshot);
 
@@ -113,6 +218,8 @@ public final class PoolDemand implements Observation {
                         Math.max(0L, conn.waitNanos()),
                         conn.statements(),
                         ownerKey,
+                        event.thread(),
+                        event.threadKind(),
                         requestsById.get(ownerKey),
                         ownerKey != null && stwPausedRequestIds.contains(ownerKey)));
             } else if (event.payload() instanceof ConnectionFailurePayload fail) {
@@ -138,6 +245,8 @@ public final class PoolDemand implements Observation {
                                 fail.exceptionClass(),
                                 fail.sqlState(),
                                 ownerKey,
+                                event.thread(),
+                                event.threadKind(),
                                 requestsById.get(ownerKey)));
             }
         }
@@ -163,28 +272,11 @@ public final class PoolDemand implements Observation {
             }
         }
 
-        boolean hasAnyWork = !byDataSource.isEmpty();
-        List<Finding> findings = new ArrayList<>();
-        long healthyDataSources = 0L;
-        long unqualifiedDataSources = 0L;
-
-        for (DataSourceEvents dsEvents : byDataSource.values()) {
-            DataSourceOutcome outcome = analyzeDataSource(dsEvents, snapshot, openSnap);
-            if (outcome.finding != null) {
-                findings.add(outcome.finding);
-            } else if (outcome.hadUnclassifiedOrMissingPoolMax) {
-                unqualifiedDataSources++;
-            } else {
-                healthyDataSources++;
-            }
-        }
-
-        String uncounted =
-                buildUncounted(healthyDataSources, unqualifiedDataSources, missingMonotonic, missingDataSource);
-        return new Evaluation(touchedRequestIds.size(), findings, uncounted, hasAnyWork);
+        return new CollectedEvents(byDataSource, openSnap, touchedRequestIds, missingMonotonic, missingDataSource);
     }
 
-    private record DataSourceOutcome(Finding finding, boolean hadUnclassifiedOrMissingPoolMax) {}
+    private record DataSourceOutcome(
+            Finding finding, boolean hadUnclassifiedOrMissingPoolMax, Measurement measurement) {}
 
     private static DataSourceOutcome analyzeDataSource(
             DataSourceEvents ds, InsightsSnapshot snapshot, OpenConnectionLease.Snapshot openSnap) {
@@ -193,7 +285,7 @@ public final class PoolDemand implements Observation {
         int openCount = ds.openLeases.size();
         int totalAttempts = completedCount + failureCount + openCount;
         if (totalAttempts == 0) {
-            return new DataSourceOutcome(null, false);
+            return new DataSourceOutcome(null, false, null);
         }
 
         Optional<PoolFacts> factsOpt = snapshot.poolFacts(ds.name);
@@ -362,8 +454,60 @@ public final class PoolDemand implements Observation {
                 && p99QueueWaitNanos > WAIT_TARGET_NANOS
                 && (overTargetQueueWaits >= 2L || queueSampleCount >= 100);
 
+        int maxPerRequest = maxNestedConnections(ds, exhaustedAttempts, snapshot);
+        boolean sameThreadNested = hasSameThreadNestedOverlap(ds, exhaustedAttempts);
+        boolean coLocated = factsOpt.map(PoolFacts::coLocatedDatabase).orElse(false);
+        FittedUsl fittedUsl = usl == null
+                ? null
+                : new FittedUsl(
+                        usl.steadyWindows,
+                        usl.fit.rSquared(),
+                        usl.fit.model().sigma(),
+                        usl.fit.model().kappa(),
+                        usl.fit.kappaSignificantAt95(),
+                        usl.littleFloor,
+                        usl.diminishingReturns,
+                        usl.plateau99,
+                        usl.fit.kappaSignificantAt95() && usl.nStar < Integer.MAX_VALUE ? usl.nStar : null,
+                        usl.fit.minConcurrency(),
+                        usl.maxWindowConcurrency,
+                        usl.leaseAtMinConcurrency * 1_000.0,
+                        usl.leaseAtMaxConcurrency * 1_000.0,
+                        retrogradeDetected,
+                        coLocated);
+
         if (exhaustedFailures == 0 && !sustainedQueuePressure && !retrogradeDetected) {
-            return new DataSourceOutcome(null, unknownFailures > 0 || (poolMax == null && !ds.failures.isEmpty()));
+            boolean healthySufficient = totalAttempts >= MIN_CHECKOUTS && unknownFailures == 0;
+            Measurement healthyMeasurement = new Measurement(
+                    ds.name,
+                    false,
+                    healthySufficient,
+                    completedCount,
+                    openCount,
+                    exhaustedFailures,
+                    connectErrors,
+                    unknownFailures,
+                    occupancy.peak,
+                    occupancy.p99,
+                    occupancy.mean,
+                    waitQueue.peak,
+                    p99QueueWaitNanos,
+                    null,
+                    queueingWaitCount,
+                    creationWaitCount,
+                    holdBreakdown.decomposedHeldNanos,
+                    holdBreakdown.sqlHeldNanos,
+                    holdBreakdown.outboundHeldNanos,
+                    holdBreakdown.nonSqlHeldNanos,
+                    holdBreakdown.gcPausedLeases,
+                    maxPerRequest,
+                    sameThreadNested,
+                    false,
+                    false,
+                    null,
+                    fittedUsl);
+            return new DataSourceOutcome(
+                    null, unknownFailures > 0 || (poolMax == null && !ds.failures.isEmpty()), healthyMeasurement);
         }
 
         boolean sufficient = exhaustedFailures > 0
@@ -382,6 +526,38 @@ public final class PoolDemand implements Observation {
                         usl,
                         holdBreakdown)
                 : null;
+
+        SimulatedReplay simulatedReplay = replay == null
+                ? null
+                : new SimulatedReplay(WAIT_TARGET_MS, replay.targetSize, replay.targetMet, replay.lowerBound);
+        Measurement activeMeasurement = new Measurement(
+                ds.name,
+                true,
+                sufficient,
+                completedCount,
+                openCount,
+                exhaustedFailures,
+                connectErrors,
+                unknownFailures,
+                occupancy.peak,
+                occupancy.p99,
+                occupancy.mean,
+                waitQueue.peak,
+                p99QueueWaitNanos,
+                exhaustedFailures > 0 ? maxExhaustedWaitNanos : null,
+                queueingWaitCount,
+                creationWaitCount,
+                holdBreakdown.decomposedHeldNanos,
+                holdBreakdown.sqlHeldNanos,
+                holdBreakdown.outboundHeldNanos,
+                holdBreakdown.nonSqlHeldNanos,
+                holdBreakdown.gcPausedLeases,
+                maxPerRequest,
+                sameThreadNested,
+                sustainedQueuePressure,
+                retrogradeDetected,
+                simulatedReplay,
+                fittedUsl);
 
         return new DataSourceOutcome(
                 buildFinding(
@@ -404,8 +580,10 @@ public final class PoolDemand implements Observation {
                         usl,
                         retrogradeDetected,
                         replay,
+                        maxPerRequest,
                         sufficient),
-                false);
+                false,
+                activeMeasurement);
     }
 
     private static Finding buildFinding(
@@ -428,6 +606,7 @@ public final class PoolDemand implements Observation {
             UslAssessment usl,
             boolean retrogradeDetected,
             ReplayResult replay,
+            int maxPerRequest,
             boolean sufficient) {
         int totalAttempts = ds.leases.size() + ds.failures.size() + ds.openLeases.size();
         StringBuilder sentence = new StringBuilder("`").append(ds.name).append("`: ");
@@ -443,7 +622,7 @@ public final class PoolDemand implements Observation {
                             inUse == 1
                                     ? " ms while the 1 connection was in use"
                                     : " ms while all " + inUse + " connections were in use");
-            if (replay != null && replay.targetSize > inUse) {
+            if (replay != null && replay.targetMet && replay.targetSize > inUse) {
                 sentence.append("; replaying the recorded arrivals needed at least ")
                         .append(InsightText.counted(replay.targetSize, "connection"))
                         .append(" to keep 99% of queueing waits under ")
@@ -488,7 +667,7 @@ public final class PoolDemand implements Observation {
                     .append(", mean offered load ")
                     .append(String.format(Locale.ROOT, "%.1f", offeredLoad))
                     .append(')');
-            if (replay != null && replay.targetSize > 0) {
+            if (replay != null && replay.targetMet && replay.targetSize > 0) {
                 sentence.append("; replaying the recorded arrivals needed ")
                         .append(replay.lowerBound ? "at least " : "")
                         .append(InsightText.counted(replay.targetSize, "connection"))
@@ -537,7 +716,6 @@ public final class PoolDemand implements Observation {
             checks.add("Verify whether this workload and concurrency match expected traffic, and check `DB-POOL-002`"
                     + " before raising `maximumPoolSize` against the database server's connection limit.");
         }
-        int maxPerRequest = maxNestedConnections(ds.name, snapshot);
         if (maxPerRequest >= 2) {
             checks.add("At least one request held "
                     + maxPerRequest
@@ -798,7 +976,16 @@ public final class PoolDemand implements Observation {
         double busyMeanC = sumBusyC / cList.size();
 
         return new UslAssessment(
-                fit, nStar, diminishing, plateau99, littleFloor, leaseAtMinC, leaseAtMaxC, maxCSeen, busyMeanC);
+                fit,
+                cList.size(),
+                nStar,
+                diminishing,
+                plateau99,
+                littleFloor,
+                leaseAtMinC,
+                leaseAtMaxC,
+                maxCSeen,
+                busyMeanC);
     }
 
     private static ReplayResult runBinarySearchReplay(
@@ -878,18 +1065,18 @@ public final class PoolDemand implements Observation {
                 : 1.0;
 
         int demandPeak = observedPeak + Math.max(waitQueuePeak, exhaustedAttempts.size());
-        int maxCandidate = Math.max(poolMax != null ? poolMax * 2 : 32, demandPeak + 8);
-        if (usl != null && usl.nStar < Integer.MAX_VALUE) {
-            maxCandidate = Math.min(maxCandidate, usl.nStar);
-        }
-        maxCandidate = Math.max(1, Math.min(MAX_REPLAY_CANDIDATE, maxCandidate));
+        int maxCandidate = Math.max(
+                1,
+                Math.min(
+                        MAX_REPLAY_CANDIDATE,
+                        Math.max(poolMax != null ? poolMax * 2 : 32, Math.max(demandPeak + 8, Math.min(total, 64)))));
 
         double maxDemandC = usl != null ? Math.max(usl.maxWindowConcurrency, demandPeak) : demandPeak;
         boolean lowerBound = !exhaustedAttempts.isEmpty() || !openLeases.isEmpty();
 
         long hiWait = simulateP99Wait(sortedArrivals, sortedHolds, maxCandidate, usl, sqlShare, maxDemandC);
         if (hiWait > WAIT_TARGET_NANOS) {
-            return new ReplayResult(maxCandidate, true);
+            return new ReplayResult(maxCandidate, false, true);
         }
 
         int lo = 1;
@@ -903,7 +1090,7 @@ public final class PoolDemand implements Observation {
                 lo = mid + 1;
             }
         }
-        return new ReplayResult(lo, lowerBound);
+        return new ReplayResult(lo, true, lowerBound);
     }
 
     private static long simulateP99Wait(
@@ -920,6 +1107,9 @@ public final class PoolDemand implements Observation {
         if (usl != null && usl.busyMeanConcurrency >= 1.0) {
             double simC =
                     Math.max(1.0, Math.min((double) poolSize, Math.max(usl.busyMeanConcurrency, maxDemandConcurrency)));
+            if (usl.fit.kappaSignificantAt95() && usl.nStar < Integer.MAX_VALUE) {
+                simC = Math.min(simC, Math.max(usl.maxWindowConcurrency, usl.nStar));
+            }
             double wObs = usl.fit.model().leaseSecondsAt(Math.max(1.0, usl.busyMeanConcurrency));
             double wSim = usl.fit.model().leaseSecondsAt(simC);
             if (wObs > 0.0 && Double.isFinite(wSim)) {
@@ -1267,17 +1457,98 @@ public final class PoolDemand implements Observation {
         return List.copyOf(ids);
     }
 
-    private static int maxNestedConnections(String canonicalDs, InsightsSnapshot snapshot) {
+    private static int maxNestedConnections(
+            DataSourceEvents ds, List<FailedAttempt> exhaustedAttempts, InsightsSnapshot snapshot) {
         int max = 1;
         for (ProjectedRequest req : snapshot.requests()) {
             Map<String, Integer> held = ConnectionsPerRequest.maxHeldTogether(req);
             for (Map.Entry<String, Integer> entry : held.entrySet()) {
-                if (canonicalDs.equals(PoolFacts.canonicalizeDataSourceName(entry.getKey()))) {
+                if (ds.name.equals(PoolFacts.canonicalizeDataSourceName(entry.getKey()))) {
                     max = Math.max(max, entry.getValue());
                 }
             }
         }
+        // Also sweep per-owner intervals across completed leases, open leases, and timed-out attempts so a nested
+        // REQUIRES_NEW checkout that timed out while the outer lease was still held is detected even on a size-1 pool.
+        Map<String, List<long[]>> byOwner = new HashMap<>();
+        for (CompletedLease lease : ds.leases) {
+            if (lease.ownerKey != null && lease.heldNanos > 0L) {
+                byOwner.computeIfAbsent(lease.ownerKey, k -> new ArrayList<>())
+                        .add(new long[] {lease.obtainedNanos, saturatedAdd(lease.obtainedNanos, lease.heldNanos)});
+            }
+        }
+        for (OpenSpan open : ds.openLeases) {
+            if (open.requestId != null && open.heldNanos > 0L) {
+                byOwner.computeIfAbsent("request:" + open.requestId, k -> new ArrayList<>())
+                        .add(new long[] {open.obtainedNanos, saturatedAdd(open.obtainedNanos, open.heldNanos)});
+            }
+        }
+        for (FailedAttempt fail : exhaustedAttempts) {
+            if (fail.ownerKey != null && fail.waitNanos > 0L) {
+                byOwner.computeIfAbsent(fail.ownerKey, k -> new ArrayList<>())
+                        .add(new long[] {fail.startNanos, saturatedAdd(fail.startNanos, fail.waitNanos)});
+            }
+        }
+        for (List<long[]> spans : byOwner.values()) {
+            if (spans.size() < 2) {
+                continue;
+            }
+            long[] starts = new long[spans.size()];
+            long[] ends = new long[spans.size()];
+            for (int i = 0; i < spans.size(); i++) {
+                starts[i] = spans.get(i)[0];
+                ends[i] = spans.get(i)[1];
+            }
+            max = Math.max(max, sweepIntervals(starts, ends).peak);
+        }
         return max;
+    }
+
+    /**
+     * Returns {@code true} only when a single named worker thread inside one request/execution holds an open connection
+     * while simultaneously holding or awaiting a second connection on that exact same worker thread (such as a nested
+     * {@code REQUIRES_NEW} checkout). Concurrent checkouts across distinct threads (parallel fan-out) or unnamed
+     * virtual threads return {@code false} so parallel SQL is not misclassified as serial hold-and-wait nesting.
+     */
+    private static boolean hasSameThreadNestedOverlap(DataSourceEvents ds, List<FailedAttempt> exhaustedAttempts) {
+        Map<String, List<long[]>> byOwnerAndThread = new HashMap<>();
+        for (CompletedLease lease : ds.leases) {
+            if (lease.ownerKey != null
+                    && lease.heldNanos > 0L
+                    && lease.threadKind == io.github.jdubois.bootui.spi.ThreadKind.WORKER
+                    && lease.thread != null
+                    && !lease.thread.isBlank()) {
+                byOwnerAndThread
+                        .computeIfAbsent(lease.ownerKey + "\0" + lease.thread, k -> new ArrayList<>())
+                        .add(new long[] {lease.obtainedNanos, saturatedAdd(lease.obtainedNanos, lease.heldNanos)});
+            }
+        }
+        for (FailedAttempt fail : exhaustedAttempts) {
+            if (fail.ownerKey != null
+                    && fail.waitNanos > 0L
+                    && fail.threadKind == io.github.jdubois.bootui.spi.ThreadKind.WORKER
+                    && fail.thread != null
+                    && !fail.thread.isBlank()) {
+                byOwnerAndThread
+                        .computeIfAbsent(fail.ownerKey + "\0" + fail.thread, k -> new ArrayList<>())
+                        .add(new long[] {fail.startNanos, saturatedAdd(fail.startNanos, fail.waitNanos)});
+            }
+        }
+        for (List<long[]> spans : byOwnerAndThread.values()) {
+            if (spans.size() < 2) {
+                continue;
+            }
+            long[] starts = new long[spans.size()];
+            long[] ends = new long[spans.size()];
+            for (int i = 0; i < spans.size(); i++) {
+                starts[i] = spans.get(i)[0];
+                ends[i] = spans.get(i)[1];
+            }
+            if (sweepIntervals(starts, ends).peak >= 2) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, ProjectedRequest> indexRequests(List<ProjectedRequest> requests) {
@@ -1438,6 +1709,8 @@ public final class PoolDemand implements Observation {
             long waitNanos,
             int statements,
             String ownerKey,
+            String thread,
+            io.github.jdubois.bootui.spi.ThreadKind threadKind,
             ProjectedRequest unit,
             boolean gcPaused) {}
 
@@ -1447,6 +1720,8 @@ public final class PoolDemand implements Observation {
             String exceptionClass,
             String sqlState,
             String ownerKey,
+            String thread,
+            io.github.jdubois.bootui.spi.ThreadKind threadKind,
             ProjectedRequest unit) {}
 
     private record OpenSpan(long obtainedNanos, long heldNanos, long waitNanos, String requestId) {}
@@ -1483,6 +1758,7 @@ public final class PoolDemand implements Observation {
 
     private record UslAssessment(
             LeaseTimeFitter.Fit fit,
+            int steadyWindows,
             int nStar,
             int diminishingReturns,
             int plateau99,
@@ -1492,7 +1768,7 @@ public final class PoolDemand implements Observation {
             double maxWindowConcurrency,
             double busyMeanConcurrency) {}
 
-    private record ReplayResult(int targetSize, boolean lowerBound) {}
+    private record ReplayResult(int targetSize, boolean targetMet, boolean lowerBound) {}
 
     private static final class RouteAgg {
         long checkouts;

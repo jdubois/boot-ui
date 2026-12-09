@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.autoconfigure.datasource;
 
+import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import io.github.jdubois.bootui.autoconfigure.web.HikariDataSourceDiscovery;
@@ -8,6 +9,7 @@ import io.github.jdubois.bootui.engine.datasource.PhysicalDataSources;
 import io.github.jdubois.bootui.spi.ConnectionPoolInfo;
 import io.github.jdubois.bootui.spi.ConnectionPoolProvider;
 import io.github.jdubois.bootui.spi.ConnectionPoolSnapshot;
+import io.github.jdubois.bootui.spi.PoolConfigMapping;
 import jakarta.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +23,17 @@ import javax.sql.DataSource;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.annotation.MergedAnnotation;
+import org.springframework.core.type.MethodMetadata;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
 
 /**
  * Spring binding of the {@link ConnectionPoolProvider} SPI: it discovers the application's
@@ -39,6 +51,10 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
  * types are never linked in a pool-absent application.</p>
  */
 public final class SpringConnectionPoolProvider implements ConnectionPoolProvider {
+
+    private static final String SPRING_RELOAD_REQUIREMENT =
+            "Requires an application restart (or Spring DevTools restart); Hikari maximumPoolSize bound via"
+                    + " @ConfigurationProperties is applied when the datasource initializes.";
 
     private final ObjectProvider<ListableBeanFactory> beanFactoryProvider;
 
@@ -86,9 +102,12 @@ public final class SpringConnectionPoolProvider implements ConnectionPoolProvide
         if (!(physical instanceof HikariDataSource pool)) {
             return Optional.empty();
         }
-        String beanName = existingBeanName(factory, HikariDataSource.class, pool);
+        String beanName = existingBeanName(factory, HikariDataSource.class, pool, false);
         if (beanName == null) {
-            beanName = existingBeanName(factory, DataSource.class, pool);
+            beanName = existingBeanName(factory, DataSource.class, pool, true);
+        }
+        if (beanName == null) {
+            beanName = existingBeanName(factory, DataSource.class, pool, false);
         }
         return beanName == null
                 ? Optional.empty()
@@ -125,23 +144,184 @@ public final class SpringConnectionPoolProvider implements ConnectionPoolProvide
         return properties;
     }
 
-    private static String existingBeanName(ListableBeanFactory factory, Class<?> type, HikariDataSource pool) {
+    @Override
+    public PoolConfigMapping configMapping(ConnectionPoolInfo pool) {
+        String beanName = pool == null ? null : pool.beanName();
+        ListableBeanFactory rawFactory = beanFactoryProvider.getIfAvailable();
+        ListableBeanFactory factory =
+                rawFactory instanceof org.springframework.context.ConfigurableApplicationContext cac
+                        ? cac.getBeanFactory()
+                        : rawFactory;
+        if (beanName == null || beanName.isBlank() || !(factory instanceof ConfigurableListableBeanFactory clbf)) {
+            return unverifiedSpringMapping(beanName);
+        }
+        try {
+            if (!clbf.containsSingleton(beanName)) {
+                return unverifiedSpringMapping(beanName);
+            }
+            Object rawSingleton = clbf.getSingleton(beanName);
+            if (!(rawSingleton instanceof DataSource ds)) {
+                return unverifiedSpringMapping(beanName);
+            }
+            DataSource unwrapped = HikariDataSourceDiscovery.unwrapPassiveWrappers(ds);
+            if (!(unwrapped instanceof HikariConfig)) {
+                return new PoolConfigMapping(
+                        "spring-boot",
+                        false,
+                        null,
+                        null,
+                        "Bean '"
+                                + beanName
+                                + "' wraps its Hikari pool inside another DataSource, so its external property prefix"
+                                + " cannot be verified safely.",
+                        SPRING_RELOAD_REQUIREMENT);
+            }
+            ConfigurationProperties cp = resolveConfigurationProperties(clbf, beanName, unwrapped);
+            if (cp == null) {
+                return unverifiedSpringMapping(beanName);
+            }
+            String prefix =
+                    !cp.prefix().isBlank() ? cp.prefix().strip() : cp.value().strip();
+            if (prefix.isEmpty()) {
+                return unverifiedSpringMapping(beanName);
+            }
+            String propertyKey = prefix + ".maximum-pool-size";
+            String header = "spring.datasource.hikari".equals(prefix)
+                    ? "# Spring Boot: default Hikari datasource"
+                    : "# Spring Boot: Hikari datasource bean '" + beanName + "'";
+            String note = "Verified @ConfigurationProperties(prefix = \""
+                    + prefix
+                    + "\") binding on Hikari bean '"
+                    + beanName
+                    + "'.";
+            return new PoolConfigMapping("spring-boot", true, propertyKey, header, note, SPRING_RELOAD_REQUIREMENT);
+        } catch (RuntimeException ex) {
+            return unverifiedSpringMapping(beanName);
+        }
+    }
+
+    private static ConfigurationProperties resolveConfigurationProperties(
+            ConfigurableListableBeanFactory clbf, String beanName, DataSource unwrapped) {
+        BeanDefinition bd = clbf.containsBeanDefinition(beanName) ? clbf.getMergedBeanDefinition(beanName) : null;
+        if (bd != null) {
+            ConfigurationProperties factoryMethodCp = resolveFactoryMethodConfigurationProperties(clbf, bd);
+            if (factoryMethodCp != null) {
+                return factoryMethodCp;
+            }
+        }
+        if (unwrapped != null) {
+            Class<?> targetClass = ClassUtils.getUserClass(unwrapped.getClass());
+            ConfigurationProperties classCp =
+                    AnnotatedElementUtils.findMergedAnnotation(targetClass, ConfigurationProperties.class);
+            if (classCp != null) {
+                return classCp;
+            }
+        }
+        if (bd == null || bd.getFactoryMethodName() == null) {
+            return clbf.findAnnotationOnBean(beanName, ConfigurationProperties.class, false);
+        }
+        return null;
+    }
+
+    private static ConfigurationProperties resolveFactoryMethodConfigurationProperties(
+            ConfigurableListableBeanFactory clbf, BeanDefinition bd) {
+        if (bd instanceof AnnotatedBeanDefinition abd) {
+            MethodMetadata factoryMeta = abd.getFactoryMethodMetadata();
+            if (factoryMeta != null) {
+                MergedAnnotation<ConfigurationProperties> merged =
+                        factoryMeta.getAnnotations().get(ConfigurationProperties.class);
+                if (merged.isPresent()) {
+                    return merged.synthesize();
+                }
+            }
+        }
+        if (bd instanceof RootBeanDefinition rbd && rbd.getResolvedFactoryMethod() != null) {
+            ConfigurationProperties resolved = AnnotatedElementUtils.findMergedAnnotation(
+                    rbd.getResolvedFactoryMethod(), ConfigurationProperties.class);
+            if (resolved != null) {
+                return resolved;
+            }
+        }
+        String methodName = bd.getFactoryMethodName();
+        if (methodName != null && !methodName.isBlank()) {
+            Class<?> factoryClass = resolveFactoryClass(clbf, bd);
+            if (factoryClass != null) {
+                java.lang.reflect.Method match = null;
+                int matches = 0;
+                for (java.lang.reflect.Method m : ReflectionUtils.getUniqueDeclaredMethods(factoryClass)) {
+                    if (methodName.equals(m.getName())) {
+                        match = m;
+                        matches++;
+                    }
+                }
+                if (matches == 1 && match != null) {
+                    return AnnotatedElementUtils.findMergedAnnotation(match, ConfigurationProperties.class);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Class<?> resolveFactoryClass(ConfigurableListableBeanFactory clbf, BeanDefinition bd) {
+        String factoryBeanName = bd.getFactoryBeanName();
+        if (factoryBeanName != null && clbf.containsSingleton(factoryBeanName)) {
+            Object fb = clbf.getSingleton(factoryBeanName);
+            if (fb != null) {
+                return ClassUtils.getUserClass(fb);
+            }
+        }
+        String className = bd.getBeanClassName();
+        if (className != null && !className.isBlank()) {
+            try {
+                return ClassUtils.forName(className, clbf.getBeanClassLoader());
+            } catch (ClassNotFoundException | LinkageError ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static PoolConfigMapping unverifiedSpringMapping(String beanName) {
+        String label = beanName == null || beanName.isBlank() ? "<unknown>" : beanName;
+        return new PoolConfigMapping(
+                "spring-boot",
+                false,
+                null,
+                null,
+                "Bean '"
+                        + label
+                        + "' has no verified @ConfigurationProperties prefix binding HikariConfig directly, so BootUI"
+                        + " omits an application.properties snippet rather than guessing 'spring.datasource.hikari.*'.",
+                SPRING_RELOAD_REQUIREMENT);
+    }
+
+    private static String existingBeanName(
+            ListableBeanFactory factory, Class<?> type, HikariDataSource pool, boolean passiveOnly) {
         String[] names;
         try {
             names = factory.getBeanNamesForType(type);
         } catch (BeansException ex) {
             return null;
         }
+        SingletonBeanRegistry registry = factory instanceof SingletonBeanRegistry sbr
+                ? sbr
+                : (factory instanceof org.springframework.context.ConfigurableApplicationContext cac
+                        ? cac.getBeanFactory()
+                        : null);
         for (String name : names == null ? new String[0] : names) {
             String beanName = name.startsWith("&") ? name.substring(1) : name;
-            if (factory instanceof SingletonBeanRegistry registry && !registry.containsSingleton(beanName)) {
+            if (registry != null && !registry.containsSingleton(beanName)) {
                 continue;
             }
             try {
                 Object bean = factory.getBean(beanName, type);
-                if (bean instanceof DataSource candidate
-                        && PhysicalDataSources.physical(candidate, SpringConnectionPoolProvider::wrappedTarget)
-                                == pool) {
+                if (!(bean instanceof DataSource candidate)) {
+                    continue;
+                }
+                DataSource target = passiveOnly
+                        ? HikariDataSourceDiscovery.unwrapPassiveWrappers(candidate)
+                        : PhysicalDataSources.physical(candidate, SpringConnectionPoolProvider::wrappedTarget);
+                if (target == pool) {
                     return beanName;
                 }
             } catch (BeansException ex) {

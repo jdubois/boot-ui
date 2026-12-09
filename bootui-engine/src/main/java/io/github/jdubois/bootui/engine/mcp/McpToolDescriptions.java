@@ -247,7 +247,24 @@ public final class McpToolDescriptions {
             Map.entry(
                     "get_database_connection_pools",
                     "Return current connection pool configuration and live metrics (active, idle, pending connections) "
-                            + "for each configured datasource. Use to diagnose pool exhaustion or misconfiguration."),
+                            + "for each configured datasource. Use to inspect pool settings and instantaneous "
+                            + "saturation; call get_database_connection_pool_sizing (bootui db pool-sizing) for "
+                            + "evidence-qualified maximum-pool-size candidates, hold-time checks, and verified "
+                            + "configuration snippets from recorded traffic."),
+            Map.entry(
+                    "get_database_connection_pool_sizing",
+                    "Return passive, evidence-qualified maximum-pool-size assessments across configured JDBC "
+                            + "connection pools from retained runtime journal checkouts. Each pool entry reports its "
+                            + "`status` (`INSUFFICIENT_EVIDENCE`, `NO_CHANGE_SUPPORTED`, `SHORTEN_HOLD_TIME_FIRST`, or "
+                            + "`CANDIDATE_EXPERIMENT`), separated `observed` (checkouts, timeouts, queue waits, "
+                            + "non-SQL hold share), `simulated` (FIFO arrival replay with `targetMet` and `lowerBound` "
+                            + "flags), and `fitted` (Universal Scalability Law contention/coherency curve) quantities, "
+                            + "explicit `limitations`, `validationSteps`, and a framework-verified `configuration` "
+                            + "snippet only when a candidate experiment is justified and the property binding is "
+                            + "verified. Absence of contention is not proof a pool is sized for production peak load. "
+                            + "Reading this tool never resizes a pool or authorizes configuration edits; check "
+                            + "`DB-POOL-002` against database `max_connections` and obtain explicit user approval "
+                            + "before modifying configuration and restarting or reloading."),
             Map.entry(
                     "get_architecture_report",
                     "Return the last completed Architecture advisor report without starting a new classpath scan. Use "

@@ -127,13 +127,74 @@ describe('Database connection pools panel', () => {
       unavailableReason: 'Idle',
       snapshot: null
     }
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse({poolLibraryPresent: true, total: 1, pools: [pool]})))
+    const fetchMock = vi.fn((url) => {
+      if (String(url).includes('/sizing')) {
+        return Promise.resolve(
+          jsonResponse({
+            poolLibraryPresent: true,
+            framework: 'spring-boot',
+            runtimeInsightsAvailable: Boolean(insightsAvailableFlag),
+            total: 1,
+            pools: [
+              {
+                beanName: 'ordersDataSource',
+                poolName: 'HikariPool-1',
+                canonicalDataSource: 'ordersdatasource',
+                implementation: 'HikariCP',
+                currentMaximumPoolSize: 20,
+                currentMinimumIdle: 5,
+                connectionTimeoutMs: 30000,
+                status: 'INSUFFICIENT_EVIDENCE',
+                candidateMaximumPoolSize: null,
+                candidateRangeMin: null,
+                candidateRangeMax: null,
+                candidateIsLowerBound: false,
+                headline: 'Current maximum: 20 · Insufficient checkout evidence.',
+                explanation: 'No JDBC checkouts were recorded for this datasource in the retained window.',
+                runtimeInsightsObservationId: null,
+                observed: {
+                  captureActive: true,
+                  staleOrIncomplete: false,
+                  completedCheckouts: 0,
+                  inFlightCheckouts: 0,
+                  poolTimeoutFailures: 0,
+                  connectionErrors: 0,
+                  unclassifiedFailures: 0,
+                  peakActiveConnections: 0,
+                  p99ActiveConnections: 0,
+                  meanActiveConnections: 0,
+                  peakQueuedWaiters: 0,
+                  p99QueueWaitMs: 0,
+                  maxTimeoutWaitMs: null,
+                  nonSqlHoldPercent: null,
+                  outboundCallHoldPercent: null,
+                  maxConcurrentConnectionsPerRequest: 0
+                },
+                simulated: null,
+                fitted: null,
+                configuration: {
+                  framework: 'spring-boot',
+                  mappingVerified: true,
+                  propertyKey: 'app.orders.hikari.maximum-pool-size',
+                  snippet: null,
+                  mappingNote: 'Verified @ConfigurationProperties(prefix = "app.orders.hikari") binding.',
+                  reloadRequirement: 'Requires an application restart.'
+                },
+                limitations: ['Local development traffic may not match production concurrency.'],
+                validationSteps: ['Drive representative concurrent traffic before evaluating pool size.']
+              }
+            ]
+          })
+        )
+      }
+      return Promise.resolve(jsonResponse({poolLibraryPresent: true, total: 1, pools: [pool]}))
+    })
+    let insightsAvailableFlag = true
     vi.stubGlobal('fetch', fetchMock)
 
-    const mountWithInsights = (insightsEntry) =>
-      mount(DatabaseConnectionPools, {
+    const mountWithInsights = (insightsEntry) => {
+      insightsAvailableFlag = Boolean(insightsEntry && insightsEntry.enabled && insightsEntry.available)
+      return mount(DatabaseConnectionPools, {
         props: {panel: {id: 'database-connection-pools', enabled: true, available: true, unavailableReason: null}},
         global: {
           provide: {
@@ -144,16 +205,23 @@ describe('Database connection pools panel', () => {
           stubs: {
             RouterLink: {
               props: ['to'],
-              template: '<a :data-to="JSON.stringify(to)"><slot /></a>'
+              template: '<a :data-to="JSON.stringify(to)" v-bind="$attrs"><slot /></a>'
             }
           }
         }
       })
+    }
 
     wrapper = mountWithInsights({id: 'runtime-insights', enabled: true, available: true})
     await flushPromises()
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const calledUrls = fetchMock.mock.calls.map(([u]) => String(u))
+    expect(calledUrls).toContain('api/database-connection-pools/pools')
+    expect(calledUrls).toContain('api/database-connection-pools/sizing')
+    expect(calledUrls.some((u) => u.includes('runtime-insights'))).toBe(false)
+    expect(wrapper.get('[data-testid="pool-sizing-status"]').text()).toBe('Insufficient evidence')
+    expect(wrapper.find('[data-testid="pool-sizing-view-evidence"]').exists()).toBe(true)
+
     const link = wrapper.find('.pool-sizing-link')
     expect(link.exists()).toBe(true)
     expect(link.text()).toContain('Sizing evidence → Runtime Insights')
@@ -171,8 +239,112 @@ describe('Database connection pools panel', () => {
       wrapper = mountWithInsights(unusable)
       await flushPromises()
       expect(wrapper.find('.pool-sizing-link').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="pool-sizing-view-evidence"]').exists()).toBe(false)
       wrapper.unmount()
     }
     wrapper = null
+  })
+
+  it('refreshes sizing guidance on each 10s auto-refresh tick and manual Refresh', async () => {
+    const pool = {
+      beanName: 'dataSource',
+      poolName: 'HikariPool-1',
+      implementation: 'HikariCP',
+      jdbcUrl: 'jdbc:postgresql://localhost/app',
+      username: '******',
+      driverClassName: 'org.postgresql.Driver',
+      minimumIdle: 5,
+      maximumPoolSize: 10,
+      connectionTimeoutMs: 30000,
+      idleTimeoutMs: 600000,
+      maxLifetimeMs: 1800000,
+      validationTimeoutMs: 5000,
+      keepaliveTimeMs: 0,
+      readOnly: false,
+      autoCommit: true,
+      available: true,
+      unavailableReason: null,
+      snapshot: {timestamp: 1, active: 1, idle: 4, total: 5, pending: 0}
+    }
+    let sizingCalls = 0
+    const fetchMock = vi.fn((url) => {
+      const target = String(url)
+      if (target.includes('/sizing')) {
+        sizingCalls += 1
+        return Promise.resolve(
+          jsonResponse({
+            poolLibraryPresent: true,
+            framework: 'spring-boot',
+            runtimeInsightsAvailable: false,
+            total: 1,
+            pools: [
+              {
+                beanName: 'dataSource',
+                poolName: 'HikariPool-1',
+                status: 'NO_CHANGE_SUPPORTED',
+                currentMaximumPoolSize: 10,
+                currentMinimumIdle: 5,
+                connectionTimeoutMs: 30000,
+                candidateMaximumPoolSize: null,
+                candidateRangeMin: null,
+                candidateRangeMax: null,
+                candidateIsLowerBound: false,
+                headline: 'Current maximum: 10 · No pool-size change is supported.',
+                explanation: 'No timeouts observed.',
+                observed: {
+                  captureActive: true,
+                  staleOrIncomplete: false,
+                  completedCheckouts: 40,
+                  inFlightCheckouts: 0,
+                  poolTimeoutFailures: 0,
+                  connectionErrors: 0,
+                  unclassifiedFailures: 0,
+                  peakActiveConnections: 3,
+                  p99ActiveConnections: 2,
+                  meanActiveConnections: 1.2,
+                  peakQueuedWaiters: 0,
+                  p99QueueWaitMs: 0,
+                  maxTimeoutWaitMs: null,
+                  nonSqlHoldPercent: 5,
+                  outboundCallHoldPercent: 0,
+                  maxConcurrentConnectionsPerRequest: 1
+                },
+                simulated: null,
+                fitted: null,
+                configuration: {
+                  framework: 'spring-boot',
+                  mappingVerified: true,
+                  propertyKey: 'spring.datasource.hikari.maximum-pool-size',
+                  snippet: null,
+                  mappingNote: 'Verified.',
+                  reloadRequirement: 'Restart required.'
+                },
+                limitations: [],
+                validationSteps: []
+              }
+            ]
+          })
+        )
+      }
+      if (target.includes('/snapshot')) {
+        return Promise.resolve(jsonResponse({timestamp: 2, active: 1, idle: 4, total: 5, pending: 0}))
+      }
+      return Promise.resolve(jsonResponse({poolLibraryPresent: true, total: 1, pools: [pool]}))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    wrapper = mount(DatabaseConnectionPools, {
+      props: {panel: {id: 'database-connection-pools', enabled: true, available: true, unavailableReason: null}}
+    })
+    await flushPromises()
+    expect(sizingCalls).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    await flushPromises()
+    expect(sizingCalls).toBe(2)
+
+    wrapper.findComponent(PanelHeader).vm.$emit('refresh')
+    await flushPromises()
+    expect(sizingCalls).toBe(3)
   })
 })

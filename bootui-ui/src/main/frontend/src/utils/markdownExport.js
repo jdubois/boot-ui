@@ -1096,3 +1096,177 @@ export function insightMarkdown(detail, {title, checkReason} = {}) {
   }
   return finish(doc)
 }
+
+const POOL_SIZING_STATUS_LABELS = {
+  INSUFFICIENT_EVIDENCE: 'Insufficient evidence',
+  NO_CHANGE_SUPPORTED: 'No change supported',
+  SHORTEN_HOLD_TIME_FIRST: 'Shorten hold time first',
+  CANDIDATE_EXPERIMENT: 'Candidate experiment'
+}
+
+/**
+ * Renders one datasource's structured pool-sizing guidance as a deterministic Markdown brief for AI agents.
+ * Keeps measured, simulated, and fitted figures in separate sections, excludes JDBC URLs and credentials,
+ * and states the user-authorized verification workflow explicitly.
+ *
+ * @param {any} recommendation a `PoolSizingRecommendationDto`
+ * @param {{framework?: string | null}} [context]
+ * @returns {{markdown: string, omissions: string[]}}
+ */
+export function poolSizingMarkdown(recommendation, {framework = null} = {}) {
+  const doc = newDocument()
+  if (!recommendation) {
+    push(doc, heading(1, 'BootUI pool sizing'), 'Pool sizing guidance is unavailable for this datasource.')
+    return finish(doc)
+  }
+  const poolLabel = recommendation.poolName || recommendation.beanName || 'default'
+  const statusLabel =
+    POOL_SIZING_STATUS_LABELS[recommendation.status] || escapeMarkdown(recommendation.status || 'Unknown')
+  push(
+    doc,
+    heading(1, `BootUI pool sizing: ${inlineCode(poolLabel)}`),
+    INTRO,
+    'Reading this diagnostic brief never authorizes editing configuration files, resizing pools, or restarting the' +
+      ' application without explicit user approval.'
+  )
+
+  const summary = [
+    bullet('Datasource bean', inlineCode(recommendation.beanName || 'unknown')),
+    bullet('Pool name', inlineCode(poolLabel)),
+    recommendation.implementation ? bullet('Pool library', escapeMarkdown(recommendation.implementation)) : null,
+    framework || recommendation.configuration?.framework
+      ? bullet('Framework', inlineCode(framework || recommendation.configuration?.framework))
+      : null,
+    bullet('Status', `${statusLabel} (${inlineCode(recommendation.status)})`),
+    bullet(
+      'Current sizing',
+      `max ${recommendation.currentMaximumPoolSize ?? 'unknown'}, min idle ${recommendation.currentMinimumIdle ?? 'unknown'}, acquisition timeout ${recommendation.connectionTimeoutMs != null ? `${recommendation.connectionTimeoutMs} ms` : 'unknown'}`
+    ),
+    bullet(
+      'Candidate maximum',
+      recommendation.candidateMaximumPoolSize != null
+        ? `${recommendation.candidateMaximumPoolSize}${recommendation.candidateIsLowerBound ? ' (lower bound)' : ''}${
+            recommendation.candidateRangeMin != null &&
+            recommendation.candidateRangeMax != null &&
+            recommendation.candidateRangeMin !== recommendation.candidateRangeMax
+              ? `, range ${recommendation.candidateRangeMin}-${recommendation.candidateRangeMax}`
+              : ''
+          }`
+        : 'none proposed'
+    ),
+    recommendation.runtimeInsightsObservationId
+      ? bullet('Runtime Insights observation', inlineCode(recommendation.runtimeInsightsObservationId))
+      : null
+  ].filter(Boolean)
+  push(
+    doc,
+    heading(2, 'Summary'),
+    summary.join('\n'),
+    insightProse(recommendation.headline),
+    insightProse(recommendation.explanation)
+  )
+
+  const obs = recommendation.observed
+  if (obs) {
+    const measured = [
+      bullet('Capture active', obs.captureActive ? 'yes' : 'no'),
+      obs.staleOrIncomplete ? bullet('Retention state', 'partial or paused window') : null,
+      bullet(
+        'Completed checkouts',
+        `${formatNumber(obs.completedCheckouts)} (in flight: ${formatNumber(obs.inFlightCheckouts)})`
+      ),
+      bullet(
+        'Checkout failures',
+        `${formatNumber(obs.poolTimeoutFailures)} pool timeouts, ${formatNumber(obs.connectionErrors)} DB/network errors, ${formatNumber(obs.unclassifiedFailures)} unclassified`
+      ),
+      bullet(
+        'Active connections',
+        `peak ${formatNumber(obs.peakActiveConnections)}, p99 ${formatNumber(obs.p99ActiveConnections)}, mean ${obs.meanActiveConnections ?? 0}`
+      ),
+      bullet(
+        'Queue wait',
+        `peak waiters ${formatNumber(obs.peakQueuedWaiters)}, p99 wait ${obs.p99QueueWaitMs ?? 0} ms${obs.maxTimeoutWaitMs != null ? `, max timeout wait ${obs.maxTimeoutWaitMs} ms` : ''}`
+      ),
+      obs.nonSqlHoldPercent != null
+        ? bullet(
+            'Hold-time split',
+            `${obs.nonSqlHoldPercent}% outside SQL${obs.outboundCallHoldPercent != null ? `, ${obs.outboundCallHoldPercent}% during outbound HTTP/RPC` : ''}`
+          )
+        : null,
+      bullet('Max concurrent checkouts per request', formatNumber(obs.maxConcurrentConnectionsPerRequest))
+    ].filter(Boolean)
+    push(doc, heading(2, 'Measured checkout evidence'), measured.join('\n'))
+  }
+
+  const sim = recommendation.simulated
+  if (sim) {
+    push(
+      doc,
+      heading(2, 'Simulated FIFO replay (distinct from measured)'),
+      [
+        bullet('Model', escapeMarkdown(sim.model)),
+        bullet('Target p99 queue wait', `<= ${sim.targetQueueWaitP99Ms} ms`),
+        bullet('Candidate pool size', `${sim.estimatedConnectionsForTarget}${sim.lowerBound ? ' (lower bound)' : ''}`),
+        bullet('Target met within search ceiling', sim.targetMet ? 'yes' : 'no')
+      ].join('\n')
+    )
+  }
+
+  const fit = recommendation.fitted
+  if (fit) {
+    push(
+      doc,
+      heading(2, 'Fitted scalability curve (distinct from measured)'),
+      [
+        bullet('Model', escapeMarkdown(fit.model)),
+        bullet('Steady windows', `${fit.steadyWindows} (R² ${fit.rSquared})`),
+        bullet(
+          'Coefficients',
+          `contention σ=${fit.contentionSigma}, coherency κ=${fit.coherencyKappa} (${fit.kappaSignificantAt95 ? 'significant at 95%' : 'not significant at 95%'})`
+        ),
+        bullet(
+          'Derived points',
+          `Little floor ${fit.littleLawFloor}, 95% knee ${fit.diminishingReturnsConnections}, 99% plateau ${fit.plateau99Connections}${fit.estimatedPeakThroughputConnections != null ? `, peak N* ${fit.estimatedPeakThroughputConnections}` : ''}`
+        ),
+        bullet('Host CPU co-location caveat', fit.coLocatedHostCpuConfounded ? 'yes' : 'no')
+      ].join('\n')
+    )
+  }
+
+  const cfg = recommendation.configuration
+  if (cfg) {
+    const configLines = [
+      bullet('Mapping verified', cfg.mappingVerified ? 'yes' : 'no'),
+      cfg.propertyKey ? bullet('Property key', inlineCode(cfg.propertyKey)) : null,
+      cfg.mappingNote ? bullet('Binding note', insightProse(cfg.mappingNote)) : null,
+      cfg.reloadRequirement ? bullet('Apply / reload requirement', insightProse(cfg.reloadRequirement)) : null
+    ].filter(Boolean)
+    push(doc, heading(2, 'Configuration mapping'), configLines.join('\n'))
+    if (cfg.snippet) {
+      push(doc, codeBlock(cfg.snippet, 'properties'))
+    }
+  }
+
+  if (recommendation.limitations?.length) {
+    push(
+      doc,
+      heading(2, 'Limitations and caveats'),
+      recommendation.limitations.map((item) => `- ${insightProse(item)}`).join('\n')
+    )
+  }
+
+  if (recommendation.validationSteps?.length) {
+    push(
+      doc,
+      heading(2, 'User-authorized workflow'),
+      recommendation.validationSteps.map((step, index) => `${index + 1}. ${insightProse(step)}`).join('\n')
+    )
+  }
+
+  omit(doc, 'JDBC URLs, usernames, and driver properties are omitted from pool-sizing briefs.')
+  omit(
+    doc,
+    'Individual SQL statements, request profiles, and Runtime Insights evidence rows are not embedded; use Runtime Insights (`bootui insights show <id> --json`) or `bootui db pool-sizing --json` when needed.'
+  )
+  return finish(doc)
+}

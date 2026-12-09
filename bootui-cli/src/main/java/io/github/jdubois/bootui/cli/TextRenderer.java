@@ -68,6 +68,15 @@ final class TextRenderer {
                 renderArray(member, out, depth + 1);
                 continue;
             }
+            if (member.isString() && member.asDisplayText().indexOf('\n') >= 0) {
+                out.append(indent).append(label(name)).append(":\n");
+                String blockIndent = "  ".repeat(depth + 1);
+                for (String rawLine :
+                        member.asDisplayText().replace("\r\n", "\n").split("\n", -1)) {
+                    out.append(blockIndent).append(safe(rawLine)).append('\n');
+                }
+                continue;
+            }
             out.append(indent)
                     .append(label(name))
                     .append(": ")

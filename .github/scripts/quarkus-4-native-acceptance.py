@@ -894,6 +894,7 @@ REQUIRED_PANELS = {"overview", "config", "beans", "mappings", "database-connecti
 READ_TOOL_CONTRACTS = {
     "get_overview": "overview", "get_health": "health", "get_config": "config", "get_beans": "beans",
     "get_mappings": "mappings", "get_loggers": "loggers", "get_database_connection_pools": "database-connection-pools",
+    "get_database_connection_pool_sizing": "database-connection-pools",
     "get_traces": "traces", "get_log_tail": "log-tail", "get_exceptions": "exceptions",
     "get_http_exchanges": "http-exchanges", "get_sql_traces": "sql-trace", "get_profile_diff": "profile-diff",
     "get_live_activity": "activity", "get_ai_overview": "ai", "get_vulnerabilities_report": "vulnerabilities",
@@ -906,6 +907,7 @@ ACTION_TOOL_CONTRACTS = {
     "vulnerabilities_scan": "vulnerabilities",
 }
 TOOL_SHAPES = {
+    "get_database_connection_pool_sizing": ("poolLibraryPresent", "framework", "total", "pools"),
     "get_log_tail": ("entries", "page"),
     "get_request_profile": ("available", "source", "journal", "buffers"),
     "get_exception_detail": ("group", "frames", "occurrences"),

@@ -6,7 +6,7 @@ diagnostic endpoints, install tools, or enforce host permissions.
 | Goal | Guide |
 | --- | --- |
 | Find the most useful next actions | [Application checkup](application-checkup.md) |
-| Reduce SQL work and check transaction behavior | [Database efficiency](database-efficiency.md) |
+| Reduce SQL work, check transaction behavior, or evaluate JDBC pool sizing | [Database efficiency](database-efficiency.md) |
 | Explain one slow route | [Slow endpoint](slow-endpoint.md) |
 | Investigate visible or hidden failures | [Errors and hidden failures](errors-and-hidden-failures.md) |
 | Verify changed code and runtime behavior | [Verify my changes](verify-my-changes.md) |

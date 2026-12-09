@@ -63,6 +63,7 @@ public final class CliCommandPaths {
             Map.entry("get_postgresql_report", "db postgres report"),
             Map.entry("get_mysql_report", "db mysql report"),
             Map.entry("get_database_connection_pools", "db pools"),
+            Map.entry("get_database_connection_pool_sizing", "db pool-sizing"),
             Map.entry("get_dev_services", "dev-services"),
             Map.entry("get_devtools_status", "devtools status"),
             Map.entry("get_emails", "mail"),

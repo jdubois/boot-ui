@@ -929,6 +929,7 @@ exposes a tool is still what `bootui tools` says.
 | `bootui db liquibase` | `get_liquibase_changesets` | — | read | all |
 | `bootui db mysql read` | `mysql_read` | — | action | all with MySQL JDBC |
 | `bootui db mysql report` | `get_mysql_report` | — | read | all with MySQL JDBC |
+| `bootui db pool-sizing` | `get_database_connection_pool_sizing` | — | read | all (**Unreleased**) |
 | `bootui db pools` | `get_database_connection_pools` | — | read | all |
 | `bootui db postgres read` | `postgresql_read` | — | action | all |
 | `bootui db postgres report` | `get_postgresql_report` | — | read | all |

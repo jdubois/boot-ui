@@ -11,8 +11,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
   cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
-- **Connection pool demand insights** report datasource checkout timeouts, queueing waits, hold-time splits, and USL
-  pool-size evidence in Runtime Insights, linked passively from Database Connection Pools ([Runtime Insights](docs/features/runtime-insights.md); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
+- **Connection pool demand insights and sizing guidance** report datasource checkout timeouts, queueing waits,
+  hold-time splits, FIFO arrival replay, and USL pool-size evidence in Runtime Insights (`pool-demand`), and surface
+  per-datasource **Pool sizing** guidance (`INSUFFICIENT_EVIDENCE`, `NO_CHANGE_SUPPORTED`,
+  `SHORTEN_HOLD_TIME_FIRST`, `CANDIDATE_EXPERIMENT`) with verified Spring Boot and Quarkus `.properties` snippets,
+  **Copy for AI**, MCP `get_database_connection_pool_sizing`, and CLI `bootui db pool-sizing`
+  ([Database](docs/features/database.md#database-connection-pools),
+  [Runtime Insights](docs/features/runtime-insights.md); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 
 ### Changed
 

@@ -24,6 +24,9 @@ public final class McpLowFootprint {
             "resume_rest_client_recording",
             "start_method_probe");
 
+    private static final Map<String, Set<String>> TOOL_COMPONENTS =
+            Map.of("get_database_connection_pool_sizing", Set.of("runtime-journal", "sql-trace"));
+
     private static final Map<String, Set<String>> PANEL_COMPONENTS = Map.ofEntries(
             Map.entry(BootUiPanels.ACTIVITY, Set.of("runtime-journal", "live-activity")),
             Map.entry(BootUiPanels.RUNTIME_INSIGHTS, Set.of("runtime-journal", "resource-sampler", "gc-events")),
@@ -59,6 +62,9 @@ public final class McpLowFootprint {
         if (tool.equals("get_threads") || tool.equals("get_method_probe") || tool.equals("start_method_probe")) {
             return false;
         }
+        if (TOOL_COMPONENTS.containsKey(tool)) {
+            return true;
+        }
         return McpToolCatalog.byName(tool)
                 .map(entry ->
                         entry.panelId().equals(BootUiPanels.OVERVIEW) || PANEL_COMPONENTS.containsKey(entry.panelId()))
@@ -70,6 +76,7 @@ public final class McpLowFootprint {
         Set<String> ids = new java.util.HashSet<>(
                 Set.of("idle-buffers", "RequestCorrelationRegistry", "SecurityEventCorrelationRegistry"));
         PANEL_COMPONENTS.values().forEach(ids::addAll);
+        TOOL_COMPONENTS.values().forEach(ids::addAll);
         return Set.copyOf(ids);
     }
 
@@ -129,7 +136,8 @@ public final class McpLowFootprint {
     }
 
     private static Object annotate(McpTool tool, Object payload, LowFootprintStatus status) {
-        Set<String> ids = PANEL_COMPONENTS.getOrDefault(tool.panelId(), Set.of());
+        Set<String> ids =
+                TOOL_COMPONENTS.getOrDefault(tool.name(), PANEL_COMPONENTS.getOrDefault(tool.panelId(), Set.of()));
         List<SuspendedComponentDto> components = status.components().stream()
                 .filter(component -> tool.panelId().equals(BootUiPanels.OVERVIEW) || ids.contains(component.id()))
                 .toList();

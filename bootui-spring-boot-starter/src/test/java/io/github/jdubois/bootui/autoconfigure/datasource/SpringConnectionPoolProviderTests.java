@@ -346,6 +346,100 @@ class SpringConnectionPoolProviderTests {
     }
 
     @Test
+    void verifiesConfigurationPropertiesPrefixOnlyOnDirectHikariBeans() {
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+
+        // 1. Default auto-configured Hikari bean (@ConfigurationProperties("spring.datasource.hikari"))
+        HikariDataSource defaultHikari = pool(false);
+        RootBeanDefinition defaultDef = new RootBeanDefinition(HikariDataSource.class);
+        defaultDef.setFactoryBeanName("hikariConfigHolder");
+        defaultDef.setFactoryMethodName("defaultDataSource");
+        beans.registerBeanDefinition("dataSource", defaultDef);
+        beans.registerSingleton("dataSource", defaultHikari);
+
+        // 2. Named Hikari bean with custom @ConfigurationProperties("app.orders.hikari")
+        HikariDataSource ordersHikari = pool(false);
+        RootBeanDefinition ordersDef = new RootBeanDefinition(HikariDataSource.class);
+        ordersDef.setFactoryBeanName("hikariConfigHolder");
+        ordersDef.setFactoryMethodName("ordersDataSource");
+        beans.registerBeanDefinition("ordersDataSource", ordersDef);
+        beans.registerSingleton("ordersDataSource", ordersHikari);
+
+        // 3. Programmatic Hikari bean without @ConfigurationProperties -> unverified
+        HikariDataSource manualHikari = pool(false);
+        beans.registerBeanDefinition("manualDataSource", new RootBeanDefinition(HikariDataSource.class));
+        beans.registerSingleton("manualDataSource", manualHikari);
+
+        // 4. LazyConnectionDataSourceProxy wrapper -> unverified even if factory had @ConfigurationProperties
+        LazyConnectionDataSourceProxy wrapped = new LazyConnectionDataSourceProxy(pool(false));
+        RootBeanDefinition wrappedDef = new RootBeanDefinition(LazyConnectionDataSourceProxy.class);
+        wrappedDef.setFactoryBeanName("hikariConfigHolder");
+        wrappedDef.setFactoryMethodName("wrappedDataSource");
+        beans.registerBeanDefinition("wrappedDataSource", wrappedDef);
+        beans.registerSingleton("wrappedDataSource", wrapped);
+
+        beans.registerSingleton("hikariConfigHolder", new SampleHikariFactory());
+
+        SpringConnectionPoolProvider poolProvider = new SpringConnectionPoolProvider(provider(beans));
+        List<ConnectionPoolInfo> existing = poolProvider.existingPools();
+        java.util.Map<String, ConnectionPoolInfo> byName = new java.util.HashMap<>();
+        existing.forEach(p -> byName.put(p.beanName(), p));
+
+        var defaultMap = poolProvider.configMapping(byName.get("dataSource"));
+        assertThat(defaultMap.mappingVerified()).isTrue();
+        assertThat(defaultMap.propertyKey()).isEqualTo("spring.datasource.hikari.maximum-pool-size");
+        assertThat(defaultMap.headerComment()).isEqualTo("# Spring Boot: default Hikari datasource");
+
+        var ordersMap = poolProvider.configMapping(byName.get("ordersDataSource"));
+        assertThat(ordersMap.mappingVerified()).isTrue();
+        assertThat(ordersMap.propertyKey()).isEqualTo("app.orders.hikari.maximum-pool-size");
+        assertThat(ordersMap.headerComment()).isEqualTo("# Spring Boot: Hikari datasource bean 'ordersDataSource'");
+
+        var manualMap = poolProvider.configMapping(byName.get("manualDataSource"));
+        assertThat(manualMap.mappingVerified()).isFalse();
+        assertThat(manualMap.propertyKey()).isNull();
+
+        var wrappedMap = poolProvider.configMapping(new ConnectionPoolInfo(
+                "wrappedDataSource",
+                "p",
+                "HikariCP",
+                null,
+                null,
+                null,
+                1,
+                5,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null));
+        assertThat(wrappedMap.mappingVerified()).isFalse();
+        assertThat(wrappedMap.propertyKey()).isNull();
+    }
+
+    static class SampleHikariFactory {
+        @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "spring.datasource.hikari")
+        public HikariDataSource defaultDataSource() {
+            return null;
+        }
+
+        @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "app.orders.hikari")
+        public HikariDataSource ordersDataSource() {
+            return null;
+        }
+
+        @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "app.wrapped.hikari")
+        public DataSource wrappedDataSource() {
+            return null;
+        }
+    }
+
+    @Test
     void aLazyWrapperWithADistinctReadOnlyTargetIsNotAttributedToItsPrimaryPool() {
         HikariDataSource primary = pool(false);
         HikariDataSource readOnly = pool(true);
@@ -359,5 +453,153 @@ class SpringConnectionPoolProviderTests {
                 .get()
                 .extracting(ConnectionPoolInfo::beanName)
                 .isEqualTo("primary");
+    }
+
+    @Test
+    void honorsFactoryMethodPrecedenceSqlTraceProxiesLazySafetyAndWrapperPriority() {
+        for (boolean sqlTraced : List.of(false, true)) {
+            try (var ctx = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+                if (sqlTraced) {
+                    var recorder = new io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder(
+                            true, true, false, false, 10, 100, 256, 128, 5);
+                    ctx.getBeanFactory().registerSingleton("sqlTraceRecorder", recorder);
+                    ctx.getBeanFactory()
+                            .addBeanPostProcessor(
+                                    new io.github.jdubois.bootui.autoconfigure.sqltrace
+                                            .SqlTraceDataSourceBeanPostProcessor(ctx.getBeanFactory()
+                                            .getBeanProvider(
+                                                    io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder.class)));
+                }
+                ctx.register(PrecedenceAndProxyConfig.class);
+                ctx.refresh();
+
+                assertThat(ctx.getBeanFactory().containsSingleton("lazyHikari")).isFalse();
+
+                SpringConnectionPoolProvider poolProvider = new SpringConnectionPoolProvider(provider(ctx));
+                List<ConnectionPoolInfo> passiveExisting = poolProvider.existingPools();
+                assertThat(ctx.getBeanFactory().containsSingleton("lazyHikari")).isFalse();
+                assertThat(passiveExisting)
+                        .extracting(ConnectionPoolInfo::beanName)
+                        .contains("directHikari", "overriddenPool", "subclassOnlyPool")
+                        .doesNotContain("txProxy", "lazyHikari");
+
+                List<ConnectionPoolInfo> discovered = poolProvider.pools();
+                java.util.Map<String, ConnectionPoolInfo> byName = new java.util.HashMap<>();
+                discovered.forEach(p -> byName.put(p.beanName(), p));
+
+                // Direct SQL-traced Hikari bean ("directHikari") wins over TransactionAwareDataSourceProxy ("txProxy")
+                // even though "txProxy" was declared first!
+                assertThat(byName).containsKey("directHikari").doesNotContainKey("txProxy");
+                assertThat(poolProvider
+                                .configMapping(byName.get("directHikari"))
+                                .propertyKey())
+                        .isEqualTo("app.direct.hikari.maximum-pool-size");
+
+                // Factory @Bean method @ConfigurationProperties("method.level") wins over subclass ("class.level").
+                assertThat(poolProvider
+                                .configMapping(byName.get("overriddenPool"))
+                                .propertyKey())
+                        .isEqualTo("method.level.maximum-pool-size");
+
+                // Unannotated @Bean returning a @ConfigurationProperties("class.level") subclass resolves under SQL
+                // Trace proxy too.
+                assertThat(poolProvider
+                                .configMapping(byName.get("subclassOnlyPool"))
+                                .propertyKey())
+                        .isEqualTo("class.level.maximum-pool-size");
+
+                // TransactionAwareDataSourceProxy and lazy uninstantiated bean remain unverified.
+                assertThat(poolProvider
+                                .configMapping(new ConnectionPoolInfo(
+                                        "txProxy",
+                                        "p",
+                                        "HikariCP",
+                                        null,
+                                        null,
+                                        null,
+                                        1,
+                                        5,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        false,
+                                        null,
+                                        null))
+                                .mappingVerified())
+                        .isFalse();
+                assertThat(poolProvider
+                                .configMapping(new ConnectionPoolInfo(
+                                        "uninstantiatedGhostBean",
+                                        "p",
+                                        "HikariCP",
+                                        null,
+                                        null,
+                                        null,
+                                        1,
+                                        5,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        false,
+                                        null,
+                                        null))
+                                .mappingVerified())
+                        .isFalse();
+            }
+        }
+    }
+
+    @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "class.level")
+    static class AnnotatedHikariSubclass extends HikariDataSource {}
+
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    static class PrecedenceAndProxyConfig {
+
+        @org.springframework.context.annotation.Bean
+        public DataSource txProxy(
+                @org.springframework.beans.factory.annotation.Qualifier("directHikari") DataSource d) {
+            return new org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy(d);
+        }
+
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "app.direct.hikari")
+        public HikariDataSource directHikari() {
+            HikariDataSource ds = new HikariDataSource();
+            ds.setPoolName("direct-pool");
+            ds.setMaximumPoolSize(12);
+            return ds;
+        }
+
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "method.level")
+        public AnnotatedHikariSubclass overriddenPool() {
+            AnnotatedHikariSubclass ds = new AnnotatedHikariSubclass();
+            ds.setPoolName("overridden-pool");
+            ds.setMaximumPoolSize(8);
+            return ds;
+        }
+
+        @org.springframework.context.annotation.Bean
+        public AnnotatedHikariSubclass subclassOnlyPool() {
+            AnnotatedHikariSubclass ds = new AnnotatedHikariSubclass();
+            ds.setPoolName("subclass-only-pool");
+            ds.setMaximumPoolSize(8);
+            return ds;
+        }
+
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Lazy
+        @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "app.lazy.hikari")
+        public HikariDataSource lazyHikari() {
+            throw new AssertionError("@Lazy HikariDataSource must not be instantiated");
+        }
     }
 }

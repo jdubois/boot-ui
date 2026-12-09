@@ -234,6 +234,12 @@ public final class McpToolCatalog {
                     BootUiPanels.DATABASE_CONNECTION_POOLS,
                     false,
                     ALL_STACKS),
+            entry(
+                    "get_database_connection_pool_sizing",
+                    McpToolSchema.NONE,
+                    BootUiPanels.DATABASE_CONNECTION_POOLS,
+                    false,
+                    ALL_STACKS),
             entry("get_hibernate_statistics", McpToolSchema.NONE, BootUiPanels.HIBERNATE_STATISTICS, false, ALL_STACKS),
             entry("get_metrics", McpToolSchema.QUERY_LIMIT, BootUiPanels.METRICS, false, ALL_STACKS),
             entry("get_http_sessions", McpToolSchema.NONE, BootUiPanels.HTTP_SESSIONS, false, Set.of(Stack.SPRING_MVC)),

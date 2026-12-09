@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 import io.github.jdubois.bootui.core.dto.HikariPoolDto;
 import io.github.jdubois.bootui.core.dto.HikariPoolSnapshotDto;
 import io.github.jdubois.bootui.core.dto.HikariPoolsReport;
+import io.github.jdubois.bootui.core.dto.PoolSizingReportDto;
 import io.github.jdubois.bootui.engine.datasource.ConnectionPoolService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -85,5 +86,19 @@ class DatabaseConnectionPoolsControllerTests {
         mvc(service)
                 .perform(get("/bootui/api/database-connection-pools/pools/does-not-exist/snapshot"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void sizingDelegatesToEngineSizingReport() throws Exception {
+        ConnectionPoolService service = mock(ConnectionPoolService.class);
+        when(service.sizing()).thenReturn(new PoolSizingReportDto(true, "spring-boot", true, 0, List.of()));
+
+        mvc(service)
+                .perform(get("/bootui/api/database-connection-pools/sizing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.poolLibraryPresent").value(true))
+                .andExpect(jsonPath("$.framework").value("spring-boot"))
+                .andExpect(jsonPath("$.runtimeInsightsAvailable").value(true))
+                .andExpect(jsonPath("$.total").value(0));
     }
 }

@@ -66,25 +66,22 @@ public record PoolFacts(
             if (provider != null) {
                 try {
                     List<ConnectionPoolInfo> pools = provider.existingPools();
-                    if (pools != null) {
-                        for (ConnectionPoolInfo pool : pools) {
-                            if (pool != null && matches(canonical, pool)) {
-                                Integer max = pool.maximumPoolSize() > 0 ? pool.maximumPoolSize() : null;
-                                if (max == null && fallbackSizes != null) {
-                                    max = lookupSize(fallbackSizes, rawName, canonical);
-                                }
-                                Long timeout = pool.connectionTimeoutMs() != null && pool.connectionTimeoutMs() > 0L
-                                        ? pool.connectionTimeoutMs()
-                                        : null;
-                                boolean coLocated = ComparabilityFacts.isCoLocatedUrl(pool.jdbcUrl());
-                                Integer liveActive = pool.available()
-                                                && pool.snapshot() != null
-                                                && pool.snapshot().active() >= 0
-                                        ? pool.snapshot().active()
-                                        : null;
-                                return new PoolFacts(canonical, max, timeout, coLocated, liveActive);
-                            }
+                    ConnectionPoolInfo matched = matchUnambiguousPool(canonical, pools);
+                    if (matched != null) {
+                        Integer max = matched.maximumPoolSize() > 0 ? matched.maximumPoolSize() : null;
+                        if (max == null && fallbackSizes != null) {
+                            max = lookupSize(fallbackSizes, rawName, canonical);
                         }
+                        Long timeout = matched.connectionTimeoutMs() != null && matched.connectionTimeoutMs() > 0L
+                                ? matched.connectionTimeoutMs()
+                                : null;
+                        boolean coLocated = ComparabilityFacts.isCoLocatedUrl(matched.jdbcUrl());
+                        Integer liveActive = matched.available()
+                                        && matched.snapshot() != null
+                                        && matched.snapshot().active() >= 0
+                                ? matched.snapshot().active()
+                                : null;
+                        return new PoolFacts(canonical, max, timeout, coLocated, liveActive);
                     }
                 } catch (RuntimeException ignored) {
                     // Fall back to size-only lookup if the provider fails.
@@ -97,8 +94,8 @@ public record PoolFacts(
 
     /**
      * Snapshot of positive maximum pool sizes from {@code provider} for durable run metadata persistence, registering
-     * both {@code "default"} and {@code "<default>"} when a default pool is present so historical events match before
-     * or after canonicalization.
+     * canonical bean names first and non-colliding unique pool names second, plus both {@code "default"} and
+     * {@code "<default>"} when a default pool is present.
      */
     public static Map<String, Integer> sizesMap(ConnectionPoolProvider provider) {
         if (provider == null) {
@@ -110,20 +107,45 @@ public record PoolFacts(
                 return Map.of();
             }
             Map<String, Integer> sizes = new LinkedHashMap<>();
+            Map<String, Integer> beanCounts = new LinkedHashMap<>();
+            Map<String, Integer> poolNameCounts = new LinkedHashMap<>();
+            for (ConnectionPoolInfo pool : pools) {
+                if (pool == null) {
+                    continue;
+                }
+                String bean = canonicalizeDataSourceName(pool.beanName());
+                if (bean != null) {
+                    beanCounts.merge(bean, 1, Integer::sum);
+                }
+                String poolName = canonicalizeDataSourceName(pool.poolName());
+                if (poolName != null) {
+                    poolNameCounts.merge(poolName, 1, Integer::sum);
+                }
+            }
+            // Pass 1: unique canonical bean names.
             for (ConnectionPoolInfo pool : pools) {
                 if (pool == null || pool.maximumPoolSize() <= 0) {
                     continue;
                 }
                 int max = pool.maximumPoolSize();
                 String bean = canonicalizeDataSourceName(pool.beanName());
-                if (bean != null) {
-                    sizes.putIfAbsent(bean, max);
+                if (bean != null && beanCounts.getOrDefault(bean, 0) == 1) {
+                    sizes.put(bean, max);
                     if (DEFAULT_DATASOURCE.equals(bean)) {
                         sizes.putIfAbsent(QUARKUS_DEFAULT_TOKEN, max);
                     }
                 }
+            }
+            // Pass 2: unique poolName aliases that do not collide with any pool's beanName.
+            for (ConnectionPoolInfo pool : pools) {
+                if (pool == null || pool.maximumPoolSize() <= 0) {
+                    continue;
+                }
+                int max = pool.maximumPoolSize();
                 String poolName = canonicalizeDataSourceName(pool.poolName());
-                if (poolName != null) {
+                if (poolName != null
+                        && !beanCounts.containsKey(poolName)
+                        && poolNameCounts.getOrDefault(poolName, 0) == 1) {
                     sizes.putIfAbsent(poolName, max);
                     if (DEFAULT_DATASOURCE.equals(poolName)) {
                         sizes.putIfAbsent(QUARKUS_DEFAULT_TOKEN, max);
@@ -136,9 +158,43 @@ public record PoolFacts(
         }
     }
 
-    private static boolean matches(String canonicalTarget, ConnectionPoolInfo pool) {
-        return canonicalTarget.equals(canonicalizeDataSourceName(pool.beanName()))
-                || canonicalTarget.equals(canonicalizeDataSourceName(pool.poolName()));
+    /**
+     * Matches {@code canonicalTarget} against {@code pools}, prioritizing unique {@code beanName} identity and falling
+     * back to {@code poolName} only when {@code canonicalTarget} is not claimed as any pool's {@code beanName} and is
+     * unique among {@code poolName}s.
+     */
+    public static ConnectionPoolInfo matchUnambiguousPool(String canonicalTarget, List<ConnectionPoolInfo> pools) {
+        if (canonicalTarget == null || pools == null || pools.isEmpty()) {
+            return null;
+        }
+        ConnectionPoolInfo beanMatch = null;
+        int beanMatches = 0;
+        boolean claimedByAnyBean = false;
+        ConnectionPoolInfo poolMatch = null;
+        int poolMatches = 0;
+        for (ConnectionPoolInfo pool : pools) {
+            if (pool == null) {
+                continue;
+            }
+            String bean = canonicalizeDataSourceName(pool.beanName());
+            if (canonicalTarget.equals(bean)) {
+                claimedByAnyBean = true;
+                beanMatch = pool;
+                beanMatches++;
+            }
+            String poolName = canonicalizeDataSourceName(pool.poolName());
+            if (canonicalTarget.equals(poolName)) {
+                poolMatch = pool;
+                poolMatches++;
+            }
+        }
+        if (beanMatches == 1) {
+            return beanMatch;
+        }
+        if (!claimedByAnyBean && poolMatches == 1) {
+            return poolMatch;
+        }
+        return null;
     }
 
     private static Integer lookupSize(Function<String, Integer> sizes, String rawName, String canonicalName) {

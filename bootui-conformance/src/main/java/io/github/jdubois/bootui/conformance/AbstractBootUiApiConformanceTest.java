@@ -2662,6 +2662,70 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void databaseConnectionPoolSizingExposesStructuredFrameworkAwareAssessment() {
+        assumeTrue(
+                isPanelUsableInLiveManifest("database-connection-pools"),
+                "database-connection-pools panel is not available in this environment");
+        Response poolsRes = probe().get(api("/database-connection-pools/pools"));
+        Response sizingRes = probe().get(api("/database-connection-pools/sizing"));
+
+        assertThat(poolsRes.status()).isEqualTo(200);
+        assertThat(sizingRes.status()).isEqualTo(200);
+        JsonNode pools = poolsRes.json();
+        JsonNode sizing = sizingRes.json();
+        assertThat(sizing.path("poolLibraryPresent").asBoolean())
+                .isEqualTo(pools.path("poolLibraryPresent").asBoolean());
+        assertThat(sizing.path("framework").asText()).isIn("spring-boot", "quarkus");
+        assertThat(sizing.path("total").asInt()).isEqualTo(pools.path("total").asInt());
+        assertThat(sizing.path("pools").size()).isEqualTo(pools.path("pools").size());
+
+        for (JsonNode entry : sizing.path("pools")) {
+            assertThat(entry.path("status").asText())
+                    .isIn(
+                            "INSUFFICIENT_EVIDENCE",
+                            "NO_CHANGE_SUPPORTED",
+                            "SHORTEN_HOLD_TIME_FIRST",
+                            "CANDIDATE_EXPERIMENT");
+            assertThat(entry.path("headline").asText()).isNotBlank();
+            assertThat(entry.path("explanation").asText()).isNotBlank();
+            JsonNode observed = entry.path("observed");
+            assertThat(observed.isObject()).isTrue();
+            assertThat(observed.has("captureActive")).isTrue();
+            assertThat(observed.has("completedCheckouts")).isTrue();
+            assertThat(observed.has("poolTimeoutFailures")).isTrue();
+            assertThat(observed.has("nonSqlHoldPercent")).isTrue();
+            assertThat(observed.has("outboundCallHoldPercent")).isTrue();
+            assertThat(observed.has("maxConcurrentConnectionsPerRequest")).isTrue();
+            assertThat(entry.path("configuration").isObject()).isTrue();
+            assertThat(entry.path("limitations").isArray()).isTrue();
+            assertThat(entry.path("limitations").size()).isGreaterThanOrEqualTo(2);
+            assertThat(entry.path("validationSteps").isArray()).isTrue();
+            assertThat(entry.path("validationSteps").size()).isGreaterThanOrEqualTo(2);
+            if (!"CANDIDATE_EXPERIMENT".equals(entry.path("status").asText())) {
+                assertThat(entry.path("candidateMaximumPoolSize").isNull()).isTrue();
+                assertThat(entry.path("configuration").path("snippet").isNull()).isTrue();
+            }
+            String beanName = entry.path("beanName").asText();
+            if ("dataSource".equals(beanName)
+                    && "spring-boot".equals(sizing.path("framework").asText())) {
+                assertThat(entry.path("configuration").path("mappingVerified").asBoolean())
+                        .as("Spring Boot auto-configured dataSource must resolve verified Hikari property key")
+                        .isTrue();
+                assertThat(entry.path("configuration").path("propertyKey").asText())
+                        .isEqualTo("spring.datasource.hikari.maximum-pool-size");
+            }
+            if ("default".equals(beanName)
+                    && "quarkus".equals(sizing.path("framework").asText())) {
+                assertThat(entry.path("configuration").path("mappingVerified").asBoolean())
+                        .as("Quarkus default Agroal datasource must resolve verified max-size key")
+                        .isTrue();
+                assertThat(entry.path("configuration").path("propertyKey").asText())
+                        .isEqualTo("quarkus.datasource.jdbc.max-size");
+            }
+        }
+    }
+
+    @Test
     void theJavaAgentPanelReportsNotAttachedWithSetupSnippetsWhenTheJvmRunsWithoutTheAgent() {
         assumeTrue(isPanelUsableInLiveManifest("java-agent"), "java-agent panel is not available in this environment");
         assumeTrue(bootstrapAgentBridgeAbsent(), "this JVM runs with the BootUI agent attached");

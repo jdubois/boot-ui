@@ -625,6 +625,13 @@ public class QuarkusMcpTools {
                         "get_database_connection_pools",
                         McpToolDescriptions.quarkus("get_database_connection_pools"),
                         args -> connectionPools.pools()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_database_connection_pool_sizing",
+                        McpToolDescriptions.quarkus("get_database_connection_pool_sizing"),
+                        args -> connectionPools.sizing()));
 
         // --- Additional panel tools ---
         addIfAvailable(

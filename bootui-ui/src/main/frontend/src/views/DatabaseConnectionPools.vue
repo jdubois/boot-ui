@@ -6,7 +6,9 @@ import {insightsUsable} from '../utils/insightsPanel.js'
 import {describeLoadError} from '../utils/loadError.js'
 import PanelHeader from './components/PanelHeader.vue'
 import FoldedInsightsLink from './components/FoldedInsightsLink.vue'
+import LowFootprintBanner from './components/LowFootprintBanner.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
+import PoolSizingGuidance from './components/PoolSizingGuidance.vue'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 
 const props = defineProps({
@@ -18,9 +20,13 @@ const runtimeInsightsAvailable = computed(() => insightsUsable(panels.value))
 
 const report = ref(null)
 const error = ref(null)
+const sizingReport = ref(null)
+const sizingLoading = ref(false)
+const sizingError = ref(null)
 const selectedName = ref('')
 const history = ref([])
 const lastUpdated = ref(null)
+let sizingRequestSeq = 0
 
 const SERIES = [
   // Categorical chart series read from the theme tokens so both shells stay legible.
@@ -33,6 +39,17 @@ const SERIES = [
 const pools = computed(() => report.value?.pools ?? [])
 
 const selectedPool = computed(() => pools.value.find((pool) => poolKey(pool) === selectedName.value) || null)
+
+const selectedSizing = computed(() => {
+  const pool = selectedPool.value
+  const candidates = sizingReport.value?.pools ?? []
+  if (!pool || !candidates.length) return null
+  return (
+    candidates.find((item) => item.beanName && item.beanName === pool.beanName) ||
+    candidates.find((item) => item.poolName && item.poolName === pool.poolName) ||
+    null
+  )
+})
 
 const panelStatusKnown = computed(() => props.panel !== null)
 const panelUnavailable = computed(() => props.panel?.enabled === false || props.panel?.available === false)
@@ -80,6 +97,25 @@ function poolKey(pool) {
   return pool.poolName || pool.beanName
 }
 
+async function fetchSizing() {
+  if (!endpointAvailable.value) return
+  const seq = ++sizingRequestSeq
+  sizingLoading.value = true
+  sizingError.value = null
+  try {
+    const next = await getJson('api/database-connection-pools/sizing')
+    if (seq !== sizingRequestSeq) return
+    sizingReport.value = next
+  } catch (e) {
+    if (seq !== sizingRequestSeq) return
+    sizingError.value = describeLoadError(e, 'Unable to load pool sizing guidance')
+  } finally {
+    if (seq === sizingRequestSeq) {
+      sizingLoading.value = false
+    }
+  }
+}
+
 async function fetchPools() {
   if (!endpointAvailable.value) return
   error.value = null
@@ -89,12 +125,14 @@ async function fetchPools() {
     if (!pools.value.length) {
       selectedName.value = ''
       history.value = []
+      sizingReport.value = null
+      sizingError.value = null
       return
     }
     if (!selectedPool.value) {
       resetSelectedPool(poolKey(pools.value[0]))
     }
-    await loadSnapshot()
+    await Promise.all([loadSnapshot(), fetchSizing()])
   } catch (e) {
     error.value = describeLoadError(e, 'Unable to load database connection pools')
   }
@@ -164,8 +202,12 @@ watch(
       return
     }
     stopAutoRefresh()
+    sizingRequestSeq++
     error.value = null
     report.value = null
+    sizingReport.value = null
+    sizingLoading.value = false
+    sizingError.value = null
     selectedName.value = ''
     history.value = []
     lastUpdated.value = null
@@ -209,6 +251,7 @@ watch(
     </div>
 
     <template v-else-if="report">
+      <LowFootprintBanner class="mb-3" />
       <FoldedInsightsLink class="mb-3" theme="transactions" what="Connections each request held at once" />
 
       <div v-if="!pools.length" class="alert alert-secondary">
@@ -371,6 +414,17 @@ watch(
             </div>
           </div>
 
+          <PoolSizingGuidance
+            v-if="selectedPool"
+            :error="sizingError"
+            :framework="sizingReport?.framework || null"
+            :loading="sizingLoading"
+            :pool="selectedPool"
+            :recommendation="selectedSizing"
+            :runtime-insights-available="runtimeInsightsAvailable"
+            @retry="fetchSizing"
+          />
+
           <div v-else class="text-muted">Select a pool to inspect live connection usage.</div>
         </div>
       </div>
@@ -399,7 +453,7 @@ watch(
 }
 
 .chart-axis {
-  stroke: rgba(100, 116, 139, 0.35);
+  stroke: var(--bootui-chart-grid);
   stroke-width: 0.5;
 }
 

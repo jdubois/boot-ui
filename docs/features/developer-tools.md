@@ -95,7 +95,7 @@ stall.
 `get_beans`, `get_mappings`, `get_loggers`, `get_metrics`, `get_threads`, `get_flyway_migrations`, `get_emails`,
 `get_kafka_activity`, and `get_websockets`. The other read tools are `get_ai_overview`,
 `get_cache_stats`, `get_conditions`, `get_crac_report`,
-`get_database_advisor_report`, `get_database_connection_pools`, `get_dev_services`, `get_devtools_status`,
+`get_database_advisor_report`, `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release), `get_dev_services`, `get_devtools_status`,
 `get_fault_tolerance`, `get_graalvm_report`, `get_heap_dump_report`, `get_hibernate_report`,
 `get_hibernate_statistics`, `get_http_sessions`, `get_jms_activity`, `get_jvm_tuning`, `get_liquibase_changesets`,
 `get_live_memory`, `get_memory_report`, `get_mysql_report`, `get_pentest_report`, `get_postgresql_report`,
@@ -153,7 +153,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 98 tools against Spring MVC's 113, before runtime capability filtering, and withholds tools behind Spring-only
+declares 99 tools against Spring MVC's 114 (**Unreleased change:** 98 and 113 in the latest release), before runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
 The additive Quarkus 4 adapter retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's
