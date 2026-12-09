@@ -19,7 +19,6 @@ import io.github.jdubois.bootui.spi.CorrelationContext;
 import io.github.jdubois.bootui.spi.ThreadKind;
 import java.time.Duration;
 import java.util.List;
-import java.util.Random;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -90,7 +89,7 @@ class PoolDemandTests {
     }
 
     @Test
-    void ignoresColdCreationWaitAndMixedLongBackgroundLeasesWithoutFalseRetrogradeOrQueueing() throws Exception {
+    void ignoresColdCreationWaitAndMixedLongBackgroundLeasesBelowPoolCapacity() throws Exception {
         long seq = 9_000L;
         for (int i = 0; i < 40; i++) {
             String reqId = String.format("%016x", ++seq);
@@ -117,8 +116,6 @@ class PoolDemandTests {
                     new HttpPayload("GET", "/cold/" + (i % 4), "/cold/{id}", null, 200)));
         }
 
-        // Mixed cohort: two 5-second background leases overlapping fast 1 ms HTTP leases (kappa == 0) must not
-        // manufacture retrograde.
         for (int bg = 0; bg < 2; bg++) {
             journal.offer(RuntimeEvent.of(
                     JournalSource.CONNECTION,
@@ -130,25 +127,6 @@ class PoolDemandTests {
                     true,
                     new ConnectionPayload("mixedCohort", 0L, 1, 10 * MS + bg * 1_000L)));
         }
-        for (int w = 0; w < 10; w++) {
-            int lanes = 2 + w * 2;
-            long wBase = 100 * MS + w * 300 * MS;
-            for (int r = 0; r < 10; r++) {
-                for (int lane = 0; lane < lanes; lane++) {
-                    String reqId = String.format("%016x", ++seq);
-                    CorrelationContext ctx = CorrelationContext.forRequest(reqId);
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.CONNECTION,
-                            4_100L + w * 300L,
-                            MS,
-                            ctx,
-                            "fast-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new ConnectionPayload("mixedCohort", 50_000L, 1, wBase + r * 5 * MS + lane * 1_000L)));
-                }
-            }
-        }
         assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
 
         RuntimeInsightsService service =
@@ -158,156 +136,6 @@ class PoolDemandTests {
             case "mixedCohort" -> new PoolFacts("mixedCohort", 40, 30_000L, false, null);
             default -> null;
         });
-
-        assertThat(service.report().observations().stream()
-                        .filter(o -> o.kind().equals(PoolDemand.KIND))
-                        .toList())
-                .isEmpty();
-    }
-
-    @Test
-    void detectsRetrogradeLeaseTimeStretchingAcrossSteadyWindowsAndStaysSilentOnConnectErrorsAndMixShifts()
-            throws Exception {
-        UslModel retrogradeTruth = new UslModel(500.0, 0.08, 0.004); // N* = floor/ceil(sqrt(0.92 / 0.004)) = 15
-        int[] windowConcurrencies = {2, 4, 6, 8, 12, 16, 20, 24, 28, 32};
-        long cursorNanos = 10 * MS;
-        long reqSeq = 100L;
-
-        for (int w = 0; w < windowConcurrencies.length; w++) {
-            int c = windowConcurrencies[w];
-            long windowSpan = 200 * MS;
-            long leaseNanos = Math.round(retrogradeTruth.leaseSecondsAt(c) * 1_000_000_000.0);
-            int rounds = Math.max(4, (int) (windowSpan / Math.max(MS, leaseNanos)));
-            for (int r = 0; r < rounds; r++) {
-                long roundStart = cursorNanos + r * leaseNanos;
-                for (int lane = 0; lane < c; lane++) {
-                    String reqId = String.format("%016x", ++reqSeq);
-                    CorrelationContext ctx = CorrelationContext.forRequest(reqId);
-                    long obtain = roundStart + lane * 1_000L;
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.SQL,
-                            2_000L + w * 200L,
-                            leaseNanos,
-                            ctx,
-                            "worker-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new SqlPayload(
-                                    "select * from accounts where id = ?",
-                                    null,
-                                    "primary",
-                                    false,
-                                    null,
-                                    null,
-                                    obtain + leaseNanos,
-                                    0)));
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.CONNECTION,
-                            2_000L + w * 200L,
-                            leaseNanos,
-                            ctx,
-                            "worker-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new ConnectionPayload("primary", 50_000L, 1, obtain)));
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.HTTP,
-                            2_000L + w * 200L,
-                            leaseNanos + MS,
-                            ctx,
-                            "worker-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new HttpPayload("GET", "/accounts/1", "/accounts/{id}", null, 200)));
-                }
-            }
-            cursorNanos += rounds * leaseNanos + 5 * MS;
-        }
-        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
-
-        RuntimeInsightsService service =
-                new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null);
-        service.setPoolFacts(
-                name -> "primary".equals(name) ? new PoolFacts("primary", 40, 30_000L, false, null) : null);
-
-        RuntimeObservationDto found = service.report().observations().stream()
-                .filter(o -> o.kind().equals(PoolDemand.KIND))
-                .findFirst()
-                .orElseThrow();
-        assertThat(found.status()).isEqualTo("OBSERVED");
-        assertThat(found.sentence()).contains("USL fit R²=").containsPattern("peak throughput at 1[456] connections");
-    }
-
-    @Test
-    void doesNotFabricateRetrogradeOnZeroCoherencyWorkloadWithRouteMixShiftOrNonSqlRemoteHold() throws Exception {
-        // Windows 0..4 run fast route GET /ping (2 ms SQL); windows 5..9 switch to slow route POST /checkout (40 ms
-        // remote call inside tx, kappa=0).
-        Random rng = new Random(42L);
-        long cursor = 10 * MS;
-        long seq = 5_000L;
-        for (int w = 0; w < 10; w++) {
-            boolean slowMix = w >= 5;
-            int lanes = slowMix ? 12 : 3;
-            long hold = slowMix ? 40 * MS : 2 * MS;
-            for (int r = 0; r < 6; r++) {
-                long start = cursor + r * hold;
-                for (int lane = 0; lane < lanes; lane++) {
-                    String reqId = String.format("%016x", ++seq);
-                    CorrelationContext ctx = CorrelationContext.forRequest(reqId);
-                    long jitteredHold = hold + rng.nextInt(500_000);
-                    long obtain = start + lane * 2_000L;
-                    if (slowMix) {
-                        journal.offer(RuntimeEvent.of(
-                                JournalSource.REST_CLIENT,
-                                5_000L + w * 300L,
-                                38 * MS,
-                                ctx,
-                                "w-" + lane,
-                                ThreadKind.WORKER,
-                                false,
-                                new RestClientPayload(
-                                        "POST",
-                                        "billing:8080",
-                                        "/charge",
-                                        200,
-                                        "RestClient",
-                                        false,
-                                        null,
-                                        obtain + 39 * MS,
-                                        0)));
-                    }
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.CONNECTION,
-                            5_000L + w * 300L,
-                            jitteredHold,
-                            ctx,
-                            "w-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new ConnectionPayload("mixed", 100_000L, 1, obtain)));
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.HTTP,
-                            5_000L + w * 300L,
-                            jitteredHold + MS,
-                            ctx,
-                            "w-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new HttpPayload(
-                                    slowMix ? "POST" : "GET",
-                                    slowMix ? "/checkout" : "/ping",
-                                    slowMix ? "/checkout" : "/ping",
-                                    null,
-                                    200)));
-                }
-            }
-            cursor += 6 * hold + 5 * MS;
-        }
-        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
-
-        RuntimeInsightsService service =
-                new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null);
-        service.setPoolFacts(name -> "mixed".equals(name) ? new PoolFacts("mixed", 30, 30_000L, false, null) : null);
 
         assertThat(service.report().observations().stream()
                         .filter(o -> o.kind().equals(PoolDemand.KIND))
@@ -441,5 +269,144 @@ class PoolDemandTests {
             assertThat(obs.sentence()).doesNotContain("replaying the recorded arrivals needed");
             assertThat(obs.whatToCheck()).anyMatch(c -> c.contains("verify whether those checkouts were nested"));
         });
+    }
+
+    @Test
+    void doesNotCountMicrosecondSubCapacityHandoffSpinsAsQueuedWaiters() throws Exception {
+        // 8 concurrent checkouts on a max-10 pool where all 8 call getConnection() within the same 5 microseconds.
+        long baseObtain = 50 * MS;
+        for (int i = 0; i < 8; i++) {
+            String reqId = String.format("%016x", 70_000 + i);
+            CorrelationContext ctx = CorrelationContext.forRequest(reqId);
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    5_000L,
+                    20 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new ConnectionPayload("subCapPool", 5_000L, 1, baseObtain + i * 500L)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    5_000L,
+                    22 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new HttpPayload("GET", "/fast", "/fast", null, 200)));
+        }
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+
+        InsightsSnapshot snapshot = RuntimeInsightsService.projectHotForPoolSizing(
+                journal,
+                null,
+                panel -> true,
+                InsightsStack.SPRING_MVC,
+                name -> "subCapPool".equals(name) ? new PoolFacts("subCapPool", 10, 30_000L, true, 10) : null,
+                OpenConnectionLease.Snapshot.EMPTY);
+
+        PoolDemand.Measurement m = PoolDemand.measure(snapshot).get("subCapPool");
+        assertThat(m).isNotNull();
+        assertThat(m.peakActiveConnections()).isEqualTo(8);
+        assertThat(m.peakQueuedWaiters()).isZero();
+        assertThat(m.p99QueueWaitNanos()).isZero();
+    }
+
+    @Test
+    void countsSimultaneousBurstFullPoolWaitersAndAttributesTopNonSqlHoldRoute() throws Exception {
+        // Simultaneous burst on a max-2 pool: all 4 requests call getConnection() at t = 10 ms before the first 2
+        // finish obtaining connections at t = 10.01 ms; requests 3 and 4 wait 80 ms until t = 90.01 ms.
+        long burstStart = 10 * MS;
+        for (int i = 0; i < 4; i++) {
+            String reqId = String.format("%016x", 80_000 + i);
+            CorrelationContext ctx = CorrelationContext.forRequest(reqId);
+            boolean waiter = i >= 2;
+            long obtain = waiter ? burstStart + 80 * MS + i * 1_000L : burstStart + 10_000L + i * 1_000L;
+            long wait = obtain - burstStart;
+            long hold = 80 * MS;
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    6_000L,
+                    5 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new SqlPayload("select 1", null, "burstPool", true, null, null, obtain + 5 * MS, 1)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.REST_CLIENT,
+                    6_000L,
+                    70 * MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new RestClientPayload(
+                            "GET", "pricing:8080", "/quote", 200, "RestClient", false, null, obtain + 78 * MS, 0)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    6_000L,
+                    hold,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new ConnectionPayload("burstPool", wait, 1, obtain)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    6_000L,
+                    wait + hold + MS,
+                    ctx,
+                    "w-" + i,
+                    ThreadKind.WORKER,
+                    false,
+                    new HttpPayload("GET", "/orders/quote", "/orders/quote", null, 200)));
+        }
+        for (int i = 0; i < 12; i++) {
+            String reqId = String.format("%016x", 81_000 + i);
+            CorrelationContext ctx = CorrelationContext.forRequest(reqId);
+            long obtain = 500 * MS + i * 10 * MS;
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    6_500L + i,
+                    2 * MS,
+                    ctx,
+                    "w-fast",
+                    ThreadKind.WORKER,
+                    false,
+                    new SqlPayload("select 1", null, "burstPool", true, null, null, obtain + 2 * MS, 1)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    6_500L + i,
+                    2 * MS,
+                    ctx,
+                    "w-fast",
+                    ThreadKind.WORKER,
+                    false,
+                    new ConnectionPayload("burstPool", 1_000L, 1, obtain)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    6_500L + i,
+                    3 * MS,
+                    ctx,
+                    "w-fast",
+                    ThreadKind.WORKER,
+                    false,
+                    new HttpPayload("GET", "/orders/fast", "/orders/fast", null, 200)));
+        }
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+
+        RuntimeInsightsService service =
+                new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null);
+        service.setPoolFacts(name -> "burstPool".equals(name) ? new PoolFacts("burstPool", 2, 30_000L, true, 2) : null);
+
+        RuntimeObservationDto obs = service.report().observations().stream()
+                .filter(o -> o.kind().equals(PoolDemand.KIND) && "burstPool".equals(o.subject()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(obs.sentence()).contains("peak queue 2");
+        assertThat(obs.whatToCheck()).anyMatch(c -> c.contains("led by `GET /orders/quote`"));
     }
 }

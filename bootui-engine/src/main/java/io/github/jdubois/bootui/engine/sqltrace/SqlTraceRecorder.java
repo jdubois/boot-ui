@@ -1035,6 +1035,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     public void trackOpenCheckout(ConnectionCheckout checkout, Object proxyHandle) {
         if (checkout == null
                 || proxyHandle == null
+                || checkout.closing().get()
                 || checkout.released().get()
                 || (checkout.context() != null && checkout.context().bootUi())) {
             return;
@@ -1054,7 +1055,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         if (openCheckouts.put(checkout, ref) != null) {
             openCheckoutCount.decrementAndGet();
         }
-        if (checkout.released().get() && openCheckouts.remove(checkout, ref)) {
+        if ((checkout.closing().get() || checkout.released().get()) && openCheckouts.remove(checkout, ref)) {
             openCheckoutCount.decrementAndGet();
         }
     }
@@ -1074,7 +1075,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         for (Map.Entry<ConnectionCheckout, CheckoutRef> entry : openCheckouts.entrySet()) {
             ConnectionCheckout checkout = entry.getKey();
             CheckoutRef ref = entry.getValue();
-            if (checkout.released().get()) {
+            if (checkout.closing().get() || checkout.released().get()) {
                 if (openCheckouts.remove(checkout, ref)) {
                     openCheckoutCount.decrementAndGet();
                 }
@@ -1083,7 +1084,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
             if (ref.get() == null) {
                 if (openCheckouts.remove(checkout, ref)) {
                     openCheckoutCount.decrementAndGet();
-                    if (!checkout.released().get()) {
+                    if (!checkout.closing().get() && !checkout.released().get()) {
                         recordCollectedUnclosed(checkout);
                     }
                 }
@@ -1114,7 +1115,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         while ((ref = (CheckoutRef) collectedCheckouts.poll()) != null) {
             if (openCheckouts.remove(ref.checkout, ref)) {
                 openCheckoutCount.decrementAndGet();
-                if (!ref.checkout.released().get()) {
+                if (!ref.checkout.closing().get() && !ref.checkout.released().get()) {
                     recordCollectedUnclosed(ref.checkout);
                 }
             }
@@ -1203,11 +1204,34 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     }
 
     /**
+     * Marks a checkout as leaving application hold right before {@code Connection.close()} returns the pooled
+     * connection to the pool, so another thread acquiring that physical connection inside {@code delegate.close()}
+     * never overlaps this checkout in {@link #openConnectionsSnapshot()}.
+     */
+    public void beginReleaseConnection(ConnectionCheckout checkout, long releaseEndNanos) {
+        if (checkout == null || !checkout.beginClose(releaseEndNanos)) {
+            return;
+        }
+        if (openCheckouts.remove(checkout) != null) {
+            openCheckoutCount.decrementAndGet();
+        }
+    }
+
+    /**
      * Publishes a logical connection to the journal when the application releases it, with how long it waited for it
      * and held it, and the statements that ran on it. A connection held for at least the slow-query threshold is kept
      * with failed and slow events. A second release of the same connection is ignored.
      */
     public void releaseConnection(ConnectionCheckout checkout) {
+        releaseConnection(checkout, System.nanoTime());
+    }
+
+    /**
+     * Publishes a logical connection to the journal using the earliest {@code releaseEndNanos} captured immediately
+     * before delegating {@code close()} to the underlying pool, avoiding microsecond handoff overlaps even when
+     * concurrent threads invoke {@code close()} on the same wrapper.
+     */
+    public void releaseConnection(ConnectionCheckout checkout, long releaseEndNanos) {
         if (checkout == null || !checkout.release()) {
             return;
         }
@@ -1215,7 +1239,8 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
             openCheckoutCount.decrementAndGet();
         }
         try {
-            long heldNanos = Math.max(0, System.nanoTime() - checkout.obtainedNanos());
+            long closeNanos = checkout.effectiveCloseNanos(releaseEndNanos);
+            long heldNanos = Math.max(0, closeNanos - checkout.obtainedNanos());
             journal.offer(RuntimeEvent.of(
                     JournalSource.CONNECTION,
                     checkout.epochMillis(),

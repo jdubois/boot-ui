@@ -29,10 +29,8 @@ function sampleRecommendation(overrides = {}) {
     connectionTimeoutMs: 30000,
     status: 'CANDIDATE_EXPERIMENT',
     candidateMaximumPoolSize: 16,
-    candidateRangeMin: 14,
-    candidateRangeMax: 18,
     candidateIsLowerBound: false,
-    headline: 'Current maximum: 10 · Candidate experiment: 16 (range 14–18).',
+    headline: 'Current maximum: 10 · Candidate experiment: 16 connections for this recorded workload.',
     explanation: 'Observed pool timeouts while all 10 connections were active.',
     runtimeInsightsObservationId: 'pool-demand:1a2b3c4d',
     observed: {
@@ -59,20 +57,6 @@ function sampleRecommendation(overrides = {}) {
       estimatedConnectionsForTarget: 16,
       targetMet: true,
       lowerBound: false
-    },
-    fitted: {
-      model: 'Universal Scalability Law',
-      steadyWindows: 8,
-      rSquared: 0.912,
-      contentionSigma: 0.045,
-      coherencyKappa: 0.0012,
-      kappaSignificantAt95: false,
-      littleLawFloor: 8,
-      diminishingReturnsConnections: 14,
-      plateau99Connections: 18,
-      estimatedPeakThroughputConnections: null,
-      retrogradeObserved: false,
-      coLocatedHostCpuConfounded: true
     },
     configuration: {
       framework: 'spring-boot',
@@ -145,8 +129,8 @@ describe('PoolSizingGuidance', () => {
         snippet: null
       },
       {
-        status: 'NO_CHANGE_SUPPORTED',
-        label: 'No change supported',
+        status: 'NO_RESIZE_NEEDED',
+        label: 'No resize needed',
         candidateMaximumPoolSize: null,
         snippet: null
       },
@@ -202,7 +186,7 @@ describe('PoolSizingGuidance', () => {
     wrapper = null
   })
 
-  it('keeps measured, simulated, and fitted values distinct and copies configuration with feedback and fallback', async () => {
+  it('keeps measured and simulated values distinct and copies configuration with feedback and fallback', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -221,15 +205,16 @@ describe('PoolSizingGuidance', () => {
     })
 
     expect(wrapper.get('[data-testid="pool-sizing-measured"]').text()).toContain('120 completed')
+    expect(wrapper.get('[data-testid="pool-sizing-measured"]').text()).toContain(
+      '12% held outside SQL (4% during outbound calls)'
+    )
     expect(wrapper.get('[data-testid="pool-sizing-simulated"]').text()).toContain('FIFO arrival replay: 16 connections')
-    expect(wrapper.get('[data-testid="pool-sizing-fitted"]').text()).toContain('Little floor 8')
-    expect(wrapper.get('[data-testid="pool-sizing-fitted"]').text()).not.toContain('peak N*')
     expect(wrapper.get('[data-testid="pool-sizing-limitations"]').text()).toContain('DB-POOL-002')
 
     const viewEvidence = wrapper.get('[data-testid="pool-sizing-view-evidence"]')
     expect(JSON.parse(viewEvidence.attributes('data-to'))).toEqual({
       path: '/runtime-insights',
-      query: {theme: 'transactions', q: 'dataSource', all: '1'}
+      query: {theme: 'transactions', insight: 'pool-demand:1a2b3c4d', all: '1'}
     })
 
     const copyBtn = wrapper.get('[data-testid="pool-sizing-copy-config"]')
@@ -283,9 +268,7 @@ describe('PoolSizingGuidance', () => {
     expect(markdown).toContain('4% during outbound HTTP/RPC')
     expect(markdown).toContain('## Simulated FIFO replay (distinct from measured)')
     expect(markdown).toContain('**Candidate pool size:** 16')
-    expect(markdown).toContain('## Fitted scalability curve (distinct from measured)')
-    expect(markdown).toContain('contention σ=0.045, coherency κ=0.0012')
-    expect(markdown).toContain('Little floor 8')
+    expect(markdown).not.toContain('Fitted scalability')
     expect(markdown).not.toContain('undefined')
     expect(markdown).toContain('spring.datasource.hikari.maximum-pool-size=16')
     expect(markdown).toContain('explicit user approval')

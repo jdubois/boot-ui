@@ -112,6 +112,32 @@
         </article>
       </div>
     </section>
+    <section aria-labelledby="pool-sizing-lab-heading" id="pool-sizing-lab">
+      <h2 id="pool-sizing-lab-heading">Connection pool sizing lab</h2>
+      <p>
+        Run any scenario below (each resets the retained window first), then inspect
+        <a href="/bootui/#/database-connection-pools" target="_blank" rel="noopener">Database Connection Pools</a>
+        (<strong>Pool sizing</strong> tab) to see how BootUI separates healthy traffic, SQL-bound pool saturation, and
+        transactions held open across remote calls.
+      </p>
+      <div class="test-grid">
+        <article class="test-action">
+          <button class="button" id="pool-steady-button" type="button">1. Run within-capacity SQL load</button>
+          <p>Runs 24 fast read-only queries at concurrency 4 (below <code>HikariPool-1</code>'s max size of 10).</p>
+          <small>Expect: <strong>No resize needed</strong> (0 queued waiters, 0 ms wait)</small>
+        </article>
+        <article class="test-action">
+          <button class="button" id="pool-sql-saturation-button" type="button">2. Saturate pool with slow SQL</button>
+          <p>Runs 36 concurrent SQL-bound requests (16 in flight against max 10) where database SQL dominates hold time.</p>
+          <small>Expect: <strong>Candidate experiment</strong> with verified <code>spring.datasource.hikari.maximum-pool-size</code> snippet</small>
+        </article>
+        <article class="test-action">
+          <button class="button" id="pool-remote-hold-button" type="button">3. Saturate pool across remote calls</button>
+          <p>Runs 36 concurrent transactional requests that call a slow HTTP endpoint before releasing the JDBC connection.</p>
+          <small>Expect: <strong>Shorten hold time first</strong> (names the offending route instead of growing the pool)</small>
+        </article>
+      </div>
+    </section>
     </div>
 
     <div class="lab-panel" id="lab-security" role="tabpanel" aria-labelledby="tab-security" tabindex="0" hidden>
@@ -380,6 +406,9 @@
   const allocateButton = document.getElementById('allocate-button')
   const slowButton = document.getElementById('slow-button')
   const poolStressButton = document.getElementById('pool-stress-button')
+  const poolSteadyButton = document.getElementById('pool-steady-button')
+  const poolSqlSaturationButton = document.getElementById('pool-sql-saturation-button')
+  const poolRemoteHoldButton = document.getElementById('pool-remote-hold-button')
   const chainedButton = document.getElementById('chained-button')
   const quarkusCrossServiceButton = document.getElementById('quarkus-cross-service-button')
   const authFailButton = document.getElementById('auth-fail-button')
@@ -927,6 +956,72 @@
         'Open BootUI Database Connection Pools to inspect active connections and usage.'
       )
     })
+  )
+
+  async function runPoolSizingScenario(button, loadingText, endpoint) {
+    return runSampleAction(button, loadingText, async () => {
+      const response = await fetch(endpoint, {headers: {Accept: 'application/json'}})
+      const body = await response.json()
+      if (!response.ok) {
+        throw new Error(`Pool scenario failed with HTTP ${response.status}`)
+      }
+      // Allow the async runtime journal dispatcher a brief beat before reading Pool sizing.
+      await new Promise(resolve => window.setTimeout(resolve, 120))
+      let sizingSummary = 'Open BootUI Database Connection Pools → Pool sizing to inspect the updated guidance.'
+      try {
+        const sizingResponse = await fetch('/bootui/api/database-connection-pools/sizing', {
+          headers: {Accept: 'application/json'}
+        })
+        if (sizingResponse.ok) {
+          const report = await sizingResponse.json()
+          const primary = (report.pools || [])[0]
+          if (primary) {
+            const obs = primary.observed || {}
+            const snippetLine = primary.configuration?.snippet ? `\nSnippet:\n${primary.configuration.snippet}\n` : ''
+            sizingSummary =
+              `Pool sizing status: ${primary.status}\n` +
+              `${primary.headline}\n` +
+              `${primary.explanation}\n` +
+              `Measured: ${obs.completedCheckouts ?? 0} checkouts · peak active ${obs.peakActiveConnections ?? 0}/${primary.currentMaximumPoolSize ?? '?'} · ` +
+              `peak waiters ${obs.peakQueuedWaiters ?? 0} · p99 wait ${obs.p99QueueWaitMs ?? 0} ms` +
+              (obs.nonSqlHoldPercent != null ? ` · ${obs.nonSqlHoldPercent}% held outside SQL` : '') +
+              snippetLine +
+              '\nOpen /bootui/#/database-connection-pools to copy configuration, Copy for AI, or View evidence.'
+          }
+        }
+      } catch {
+        // Keep the workload summary even if BootUI API is unreachable.
+      }
+      showSampleResult(
+        `Completed ${body.succeeded}/${body.requests} requests (concurrency ${body.concurrency}) in ${body.elapsedMillis} ms`,
+        sizingSummary
+      )
+      sampleActionDetails.open = true
+    })
+  }
+
+  poolSteadyButton.addEventListener('click', () =>
+    runPoolSizingScenario(
+      poolSteadyButton,
+      'Running within-capacity SQL load...',
+      '/api/sample/pool-scenarios/steady'
+    )
+  )
+
+  poolSqlSaturationButton.addEventListener('click', () =>
+    runPoolSizingScenario(
+      poolSqlSaturationButton,
+      'Saturating pool with SQL-bound load...',
+      '/api/sample/pool-scenarios/sql-burst'
+    )
+  )
+
+  poolRemoteHoldButton.addEventListener('click', () =>
+    runPoolSizingScenario(
+      poolRemoteHoldButton,
+      'Saturating pool across remote HTTP calls...',
+      '/api/sample/pool-scenarios/remote-hold-burst'
+    )
   )
 
   chainedButton.addEventListener('click', () =>

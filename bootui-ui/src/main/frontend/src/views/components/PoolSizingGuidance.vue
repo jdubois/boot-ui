@@ -26,7 +26,7 @@ const aiPreviewOpen = ref(false)
 
 const STATUS_META = {
   INSUFFICIENT_EVIDENCE: {label: 'Insufficient evidence', badgeClass: 'text-bg-secondary'},
-  NO_CHANGE_SUPPORTED: {label: 'No change supported', badgeClass: 'text-bg-success'},
+  NO_RESIZE_NEEDED: {label: 'No resize needed', badgeClass: 'text-bg-success'},
   SHORTEN_HOLD_TIME_FIRST: {label: 'Shorten hold time first', badgeClass: 'text-bg-warning'},
   CANDIDATE_EXPERIMENT: {label: 'Candidate experiment', badgeClass: 'text-bg-primary'}
 }
@@ -40,13 +40,12 @@ const snippet = computed(() => props.recommendation?.configuration?.snippet || n
 
 const evidenceRoute = computed(() => {
   if (!props.runtimeInsightsAvailable) return null
-  const queryTarget = props.recommendation?.beanName || props.pool?.beanName || props.pool?.poolName
-  if (!queryTarget) return null
+  const insight = props.recommendation?.runtimeInsightsObservationId
   return {
     path: '/runtime-insights',
     query: {
       theme: 'transactions',
-      q: queryTarget,
+      ...(insight ? {insight} : {}),
       all: '1'
     }
   }
@@ -213,16 +212,6 @@ watch(
                 <span v-if="recommendation.candidateIsLowerBound" class="badge text-bg-secondary ms-1">
                   lower bound
                 </span>
-                <span
-                  v-if="
-                    recommendation.candidateRangeMin != null &&
-                    recommendation.candidateRangeMax != null &&
-                    recommendation.candidateRangeMin !== recommendation.candidateRangeMax
-                  "
-                  class="small text-muted ms-1"
-                >
-                  (range {{ recommendation.candidateRangeMin }}–{{ recommendation.candidateRangeMax }})
-                </span>
               </template>
               <span v-else class="text-muted">No change proposed</span>
             </dd>
@@ -286,7 +275,11 @@ watch(
                     {{ formatNumber(recommendation.observed.peakQueuedWaiters) }} · p99 wait
                     {{ formatMillis(recommendation.observed.p99QueueWaitMs) }}
                     <span v-if="recommendation.observed.nonSqlHoldPercent != null">
-                      · {{ recommendation.observed.nonSqlHoldPercent }}% held outside SQL
+                      · {{ recommendation.observed.nonSqlHoldPercent }}% held outside SQL<template
+                        v-if="recommendation.observed.outboundCallHoldPercent"
+                      >
+                        ({{ recommendation.observed.outboundCallHoldPercent }}% during outbound calls)</template
+                      >
                     </span>
                     <span v-if="recommendation.observed.maxConcurrentConnectionsPerRequest > 1">
                       · up to {{ recommendation.observed.maxConcurrentConnectionsPerRequest }} concurrent/request
@@ -302,22 +295,6 @@ watch(
                   {{ recommendation.simulated.targetQueueWaitP99Ms }} ms ({{
                     recommendation.simulated.targetMet ? 'target met' : 'target not met within search ceiling'
                   }}{{ recommendation.simulated.lowerBound ? ', lower bound' : '' }})
-                </td>
-              </tr>
-              <tr v-if="recommendation.fitted">
-                <th class="text-muted" scope="row">Fitted scalability</th>
-                <td data-testid="pool-sizing-fitted">
-                  USL ({{ recommendation.fitted.steadyWindows }} steady windows, R²
-                  <code>{{ recommendation.fitted.rSquared }}</code>): Little floor
-                  <code>{{ recommendation.fitted.littleLawFloor }}</code> · 95% knee
-                  <code>{{ recommendation.fitted.diminishingReturnsConnections }}</code> · 99% plateau
-                  <code>{{ recommendation.fitted.plateau99Connections }}</code>
-                  <span v-if="recommendation.fitted.estimatedPeakThroughputConnections != null">
-                    · peak N* <code>{{ recommendation.fitted.estimatedPeakThroughputConnections }}</code>
-                  </span>
-                  <span v-if="recommendation.fitted.coLocatedHostCpuConfounded" class="text-muted">
-                    (JVM and DB share host CPUs)
-                  </span>
                 </td>
               </tr>
             </tbody>

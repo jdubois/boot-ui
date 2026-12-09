@@ -74,7 +74,7 @@ const GROUP_SUMMARIES = {
   'lazy-sql-after-handler': 'SQL executed after the request handler returned.',
   'connections-per-request': 'A request held more than one database connection together.',
   'connection-reacquisition': 'A session released and re-acquired its database connection.',
-  'pool-demand': 'Datasource connection timeouts, queueing waits, or retrograde lease-time stretching.',
+  'pool-demand': 'Datasource connection timeouts or sustained full-pool queueing waits.',
   'slow-flush': 'Hibernate flushes took a substantial part of recorded ORM time.',
   'large-persistence-context': 'Recorded persistence contexts with many managed entities.',
   'gc-inflated-latency': 'Slow requests that overlapped recorded garbage collection pauses.',

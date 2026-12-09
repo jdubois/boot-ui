@@ -77,6 +77,7 @@ class NativeHintsConfiguration {
             reflectiveInvoke.add(List.class);
             reflectiveInvoke.add(Set.class);
             reflectiveInvoke.add(Map.class);
+            reflectiveInvoke.add(io.github.jdubois.bootui.sample.catalog.SamplePoolSizingScenarioService.class);
             reflectiveInvoke.addAll(immutableCollections);
             for (Class<?> type : reflectiveInvoke) {
                 hints.reflection().registerType(type, MemberCategory.INVOKE_PUBLIC_METHODS);

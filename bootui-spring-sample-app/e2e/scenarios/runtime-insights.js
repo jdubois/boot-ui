@@ -318,19 +318,43 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
     )
 
     await openView('database-connection-pools', 'Database Connection Pools')
-    const link = page.locator('.pool-sizing-link').first()
-    await expect(link).toBeVisible()
-    await expect(link).toContainText('Sizing evidence → Runtime Insights')
-
     const sizingCard = page.locator('.pool-sizing-card')
     await expect(sizingCard).toBeVisible()
     await expect(sizingCard.getByRole('heading', {name: 'Pool sizing', exact: true})).toBeVisible()
+    await expect(sizingCard.getByTestId('pool-sizing-headline')).toBeInViewport()
+
+    // Single-pool apps omit the pool-selector strip; live pools render the compact sparkline (< 100px tall).
+    if (liveSizingJson.pools.length === 1) {
+      await expect(page.getByTestId('pool-selector-strip')).toHaveCount(0)
+    }
+    const chartSvg = page.getByRole('img', {name: 'Live connection pool graph'})
+    if ((await chartSvg.count()) > 0) {
+      const chartBox = await chartSvg.boundingBox()
+      expect(chartBox && chartBox.height).toBeLessThan(100)
+    }
+
     // Cards must never nest inside another card.
     expect(await sizingCard.evaluate((el) => Boolean(el.parentElement?.closest('.card')))).toBe(false)
-    await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText(/Insufficient evidence|No change supported/)
+    await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText(/Insufficient evidence|No resize needed/)
     await expect(sizingCard.getByTestId('pool-sizing-config-note')).toContainText(
       liveSizingJson.pools[0].configuration.propertyKey
     )
+
+    // Keyboard ArrowRight / ArrowLeft switches tabs with unique ARIA tab/tabpanel relationships.
+    const sizingTab = page.getByRole('tab', {name: /^Pool sizing/})
+    const configTab = page.getByRole('tab', {name: /^Configuration/})
+    await expect(sizingTab).toHaveAttribute('aria-selected', 'true')
+    await expect(configTab).toHaveAttribute('aria-selected', 'false')
+    await sizingTab.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(configTab).toHaveAttribute('aria-selected', 'true')
+    await expect(configTab).toBeFocused()
+    const link = page.locator('.pool-sizing-link').first()
+    await expect(link).toBeVisible()
+    await expect(link).toContainText('Sizing evidence → Runtime Insights')
+    await page.keyboard.press('ArrowLeft')
+    await expect(sizingTab).toHaveAttribute('aria-selected', 'true')
+    await expect(sizingCard).toBeVisible()
     expect(insightsRequestsOnPoolPage).toEqual([])
   } finally {
     page.off('request', listener)
@@ -412,10 +436,8 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
             connectionTimeoutMs: 30000,
             status: 'CANDIDATE_EXPERIMENT',
             candidateMaximumPoolSize: 16,
-            candidateRangeMin: 14,
-            candidateRangeMax: 18,
             candidateIsLowerBound: false,
-            headline: 'Current maximum: 10 · Candidate experiment: 16 (range 14–18).',
+            headline: 'Current maximum: 10 · Candidate experiment: 16 connections for this recorded workload.',
             explanation: 'Observed pool acquisition timeouts while all 10 connections were active.',
             runtimeInsightsObservationId: `pool-demand:${primaryPool.beanName}`,
             observed: {
@@ -442,20 +464,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
               estimatedConnectionsForTarget: 16,
               targetMet: true,
               lowerBound: false
-            },
-            fitted: {
-              model: 'Universal Scalability Law',
-              steadyWindows: 8,
-              rSquared: 0.918,
-              contentionSigma: 0.041,
-              coherencyKappa: 0.001,
-              kappaSignificantAt95: false,
-              littleLawFloor: 8,
-              diminishingReturnsConnections: 14,
-              plateau99Connections: 18,
-              estimatedPeakThroughputConnections: null,
-              retrogradeObserved: false,
-              coLocatedHostCpuConfounded: true
             },
             configuration: {
               framework,
@@ -484,8 +492,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
             connectionTimeoutMs: 15000,
             status: 'SHORTEN_HOLD_TIME_FIRST',
             candidateMaximumPoolSize: null,
-            candidateRangeMin: null,
-            candidateRangeMax: null,
             candidateIsLowerBound: false,
             headline: 'Current maximum: 6 · Shorten connection hold time before resizing.',
             explanation: '78% of SQL-qualified lease time was spent outside SQL during outbound HTTP calls.',
@@ -509,7 +515,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
               maxConcurrentConnectionsPerRequest: 1
             },
             simulated: null,
-            fitted: null,
             configuration: {
               framework,
               mappingVerified: false,
@@ -528,13 +533,16 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   )
 
   await page.getByRole('button', {name: 'Refresh panel', exact: true}).click()
+  const selectorStrip = page.getByTestId('pool-selector-strip')
+  await expect(selectorStrip).toBeVisible()
+  await expect(selectorStrip.locator('button').first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(selectorStrip.locator('button').first()).toContainText('max → 16')
+  await expect(selectorStrip.locator('button', {hasText: 'custom-pool'})).toContainText('hold time')
   const sizingCard = page.locator('.pool-sizing-card')
   await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText('Candidate experiment')
   await expect(sizingCard.getByTestId('pool-sizing-snippet')).toHaveText(verifiedSnippet)
   await expect(sizingCard.getByTestId('pool-sizing-measured')).toContainText('96 completed')
   await expect(sizingCard.getByTestId('pool-sizing-simulated')).toContainText('FIFO arrival replay: 16 connections')
-  await expect(sizingCard.getByTestId('pool-sizing-fitted')).toContainText('Little floor 8')
-  await expect(sizingCard.getByTestId('pool-sizing-fitted')).not.toContainText('peak N*')
 
   // Verify both dark and light themes preserve legibility and horizontal containment.
   for (const theme of ['dark', 'light']) {
@@ -564,7 +572,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   expect(markdown).toContain('3% during outbound HTTP/RPC')
   expect(markdown).toContain('## Simulated FIFO replay (distinct from measured)')
   expect(markdown).toContain('**Candidate pool size:** 16')
-  expect(markdown).toContain('## Fitted scalability curve (distinct from measured)')
   expect(markdown).not.toContain('undefined')
   expect(markdown).not.toContain('jdbc:postgresql://localhost:5432/app')
   await preview.locator('.ai-export-back').focus()
@@ -589,8 +596,25 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   expect(destination.pathname).toBe('/runtime-insights')
   expect(destination.searchParams.get('theme')).toBe('transactions')
   expect(destination.searchParams.get('all')).toBe('1')
-  const expectedPoolName = String(destination.searchParams.get('q') || '')
-  expect(expectedPoolName).toBeTruthy()
+  const expectedInsightId = String(destination.searchParams.get('insight') || '')
+  expect(expectedInsightId).toBe(`pool-demand:${primaryPool.beanName}`)
+
+  await page.route('**/bootui/api/runtime-insights/insights/**', (route) =>
+    route.fulfill({
+      json: {
+        observation: {
+          id: expectedInsightId,
+          kind: 'pool-demand',
+          subject: primaryPool.beanName,
+          status: 'OBSERVED',
+          sentence: `\`${primaryPool.beanName}\`: 3 of 12 checkouts timed out while all connections were in use.`
+        },
+        columns: ['Route or source', 'Checkouts', 'Timeouts', 'p99 wait (ms)', 'Median hold (ms)'],
+        rows: [['GET /api/orders', '12', '3', '92', '48']],
+        exemplars: []
+      }
+    })
+  )
 
   await page.route('**/bootui/api/runtime-insights', (route) =>
     route.fulfill({
@@ -600,11 +624,11 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
         checks: [{kind: 'pool-demand', title: 'Connection pool demand', status: 'EVALUATED'}],
         observations: [
           {
-            id: `pool-demand:${expectedPoolName}`,
+            id: expectedInsightId,
             kind: 'pool-demand',
-            subject: expectedPoolName,
+            subject: primaryPool.beanName,
             status: 'OBSERVED',
-            sentence: `\`${expectedPoolName}\`: 3 of 12 checkouts timed out while all connections were in use.`,
+            sentence: `\`${primaryPool.beanName}\`: 3 of 12 checkouts timed out while all connections were in use.`,
             eligible: 12,
             affected: 3,
             minimumTier: 'REQUEST_ID',
@@ -627,6 +651,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   await viewEvidence.click()
   const main = page.locator('main')
   await expect(main.getByRole('combobox', {name: 'Topic', exact: true})).toHaveValue('transactions')
-  await expect(main.getByRole('searchbox', {name: 'Search observations', exact: true})).toHaveValue(expectedPoolName)
   await expect(main.locator('.insight-group-title')).toHaveText(['Connection pool demand'])
+  await expect(main.locator('#insight-group-pool-demand')).toHaveAttribute('aria-expanded', 'true')
 }

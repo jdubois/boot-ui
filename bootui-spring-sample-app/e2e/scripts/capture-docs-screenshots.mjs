@@ -1001,6 +1001,7 @@ const databaseConnectionPoolsReport = {
     {
       beanName: 'dataSource',
       poolName: 'HikariPool-1',
+      implementation: 'HikariCP',
       available: true,
       unavailableReason: null,
       jdbcUrl: 'jdbc:postgresql://localhost:5432/bootui_sample',
@@ -1019,6 +1020,7 @@ const databaseConnectionPoolsReport = {
     {
       beanName: 'readReplicaDataSource',
       poolName: 'HikariPool-read',
+      implementation: 'HikariCP',
       available: true,
       unavailableReason: null,
       jdbcUrl: 'jdbc:postgresql://replica:5432/bootui_sample',
@@ -1037,14 +1039,138 @@ const databaseConnectionPoolsReport = {
   ]
 }
 
-const databaseConnectionPoolSnapshots = {
-  'HikariPool-1': {active: 6, idle: 9, total: 15, pending: 1},
-  'HikariPool-read': {active: 2, idle: 4, total: 6, pending: 0}
+const databaseConnectionPoolSnapshotSeries = {
+  'HikariPool-1': [
+    {active: 8, idle: 12, total: 20, pending: 0},
+    {active: 14, idle: 6, total: 20, pending: 0},
+    {active: 20, idle: 0, total: 20, pending: 3},
+    {active: 18, idle: 2, total: 20, pending: 1}
+  ],
+  'HikariPool-read': [
+    {active: 2, idle: 6, total: 8, pending: 0},
+    {active: 3, idle: 5, total: 8, pending: 0}
+  ]
 }
+const databaseConnectionPoolSnapshotCounters = {}
 
 function databaseConnectionPoolSnapshot(poolName) {
-  const base = databaseConnectionPoolSnapshots[poolName] || {active: 0, idle: 0, total: 0, pending: 0}
+  const series = databaseConnectionPoolSnapshotSeries[poolName] || [{active: 0, idle: 0, total: 0, pending: 0}]
+  const index = databaseConnectionPoolSnapshotCounters[poolName] || 0
+  databaseConnectionPoolSnapshotCounters[poolName] = index + 1
+  const base = series[index % series.length]
   return {poolName, ...base}
+}
+
+const databaseConnectionPoolSizingReport = {
+  poolLibraryPresent: true,
+  framework: 'spring-boot',
+  runtimeInsightsAvailable: true,
+  total: 2,
+  pools: [
+    {
+      beanName: 'dataSource',
+      poolName: 'HikariPool-1',
+      canonicalDataSource: 'default',
+      implementation: 'HikariCP',
+      currentMaximumPoolSize: 20,
+      currentMinimumIdle: 5,
+      connectionTimeoutMs: 30000,
+      status: 'CANDIDATE_EXPERIMENT',
+      candidateMaximumPoolSize: 24,
+      candidateIsLowerBound: false,
+      headline: 'Current maximum: 20 · Candidate experiment: 24 connections for this recorded workload.',
+      explanation:
+        '2 checkouts timed out at full capacity (20/20 active, p99 queue wait 86 ms); FIFO arrival replay needed 24 connections to keep 99% of queueing waits under 50 ms.',
+      runtimeInsightsObservationId: 'pool-demand:default',
+      observed: {
+        captureActive: true,
+        staleOrIncomplete: false,
+        completedCheckouts: 312,
+        inFlightCheckouts: 6,
+        poolTimeoutFailures: 2,
+        connectionErrors: 0,
+        unclassifiedFailures: 0,
+        peakActiveConnections: 20,
+        p99ActiveConnections: 20,
+        meanActiveConnections: 13.4,
+        peakQueuedWaiters: 4,
+        p99QueueWaitMs: 86,
+        maxTimeoutWaitMs: 30002,
+        nonSqlHoldPercent: 9,
+        outboundCallHoldPercent: 0,
+        maxConcurrentConnectionsPerRequest: 1
+      },
+      simulated: {
+        model: 'FIFO arrival replay',
+        targetQueueWaitP99Ms: 50,
+        estimatedConnectionsForTarget: 24,
+        targetMet: true,
+        lowerBound: false
+      },
+      configuration: {
+        framework: 'spring-boot',
+        mappingVerified: true,
+        propertyKey: 'spring.datasource.hikari.maximum-pool-size',
+        snippet: '# Spring Boot: default Hikari datasource\nspring.datasource.hikari.maximum-pool-size=24',
+        mappingNote:
+          'Verified @ConfigurationProperties(prefix = "spring.datasource.hikari") binding on Hikari bean \'dataSource\'.',
+        reloadRequirement:
+          'Requires an application restart (or Spring DevTools restart) for the updated pool size to take effect.'
+      },
+      limitations: [
+        'Local development traffic may not match production concurrency, query mix, or network latency; treat any candidate as a bounded experiment.',
+        'Check total connection budget across all application replicas and external poolers against the database server max_connections (DB-POOL-002).'
+      ],
+      validationSteps: [
+        'Verify replicas * 24 stays safely below the database server max_connections (DB-POOL-002 in Database Advisor).',
+        'Propose updating only spring.datasource.hikari.maximum-pool-size=24 with explicit user authorization, restart, and compare steady-state p99 wait.'
+      ]
+    },
+    {
+      beanName: 'readReplicaDataSource',
+      poolName: 'HikariPool-read',
+      canonicalDataSource: 'readreplicadatasource',
+      implementation: 'HikariCP',
+      currentMaximumPoolSize: 8,
+      currentMinimumIdle: 2,
+      connectionTimeoutMs: 30000,
+      status: 'NO_RESIZE_NEEDED',
+      candidateMaximumPoolSize: null,
+      candidateIsLowerBound: false,
+      headline: 'Current maximum: 8 · No resize needed under observed traffic.',
+      explanation: '148 checkouts completed without timeouts or sustained queueing.',
+      runtimeInsightsObservationId: null,
+      observed: {
+        captureActive: true,
+        staleOrIncomplete: false,
+        completedCheckouts: 148,
+        inFlightCheckouts: 2,
+        poolTimeoutFailures: 0,
+        connectionErrors: 0,
+        unclassifiedFailures: 0,
+        peakActiveConnections: 4,
+        p99ActiveConnections: 3,
+        meanActiveConnections: 1.6,
+        peakQueuedWaiters: 0,
+        p99QueueWaitMs: 0,
+        maxTimeoutWaitMs: null,
+        nonSqlHoldPercent: 4,
+        outboundCallHoldPercent: 0,
+        maxConcurrentConnectionsPerRequest: 1
+      },
+      simulated: null,
+      configuration: {
+        framework: 'spring-boot',
+        mappingVerified: true,
+        propertyKey: 'app.read-replica.hikari.maximum-pool-size',
+        snippet: null,
+        mappingNote: 'Verified.',
+        reloadRequirement: 'Requires an application restart.'
+      },
+      limitations: ['Local development traffic may not match production concurrency.'],
+      validationSteps: []
+    }
+  ]
 }
 
 const flyway = {
@@ -6055,8 +6181,12 @@ const screenshots = [
     'bootui-database-connection-pools.webp',
     async (page) => {
       await page.getByText('HikariPool-1').first().waitFor()
-      await page.getByText('jdbc:postgresql://localhost:5432/bootui_sample').waitFor()
-      await page.waitForTimeout(4500)
+      await page.locator('.pool-sizing-card').waitFor()
+      for (let i = 0; i < 3; i += 1) {
+        await page.getByRole('button', {name: 'Refresh panel', exact: true}).click()
+        await page.waitForTimeout(150)
+      }
+      await page.locator('.chart-empty').waitFor({state: 'hidden'})
     }
   ],
   [
@@ -6918,6 +7048,7 @@ async function handleApiRoute(route) {
   if (endpoint === 'liquibase/update')
     return fulfillJson(route, {status: 'success', message: 'Applied 2 pending Liquibase change set(s).'})
   if (endpoint === 'database-connection-pools/pools') return fulfillJson(route, databaseConnectionPoolsReport)
+  if (endpoint === 'database-connection-pools/sizing') return fulfillJson(route, databaseConnectionPoolSizingReport)
   if (endpoint.startsWith('database-connection-pools/pools/') && endpoint.endsWith('/snapshot')) {
     const poolName = endpoint.slice('database-connection-pools/pools/'.length, -'/snapshot'.length)
     return fulfillJson(route, databaseConnectionPoolSnapshot(poolName))

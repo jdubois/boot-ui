@@ -1,8 +1,8 @@
 package io.github.jdubois.bootui.core.dto;
 
 /**
- * Counterfactual discrete-event FIFO arrival replay result for one datasource, kept distinct from directly observed and
- * statistically fitted quantities.
+ * Counterfactual discrete-event FIFO arrival replay result for one datasource, kept distinct from directly observed
+ * ({@link PoolSizingObservedDto}) quantities.
  *
  * @param model the simulation model description
  * @param targetQueueWaitP99Ms the 99th-percentile queueing-wait target in milliseconds

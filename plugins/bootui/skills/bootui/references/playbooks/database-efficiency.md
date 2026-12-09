@@ -20,7 +20,7 @@ Do not install JDBC or enable statistics just to populate diagnostics. Ask befor
 | `get_hibernate_report` | `bootui hibernate report --json` | Cached ORM findings and coverage |
 | `get_database_advisor_report` | `bootui db report --json` | Cached database findings and coverage |
 | `get_database_connection_pools` | `bootui db pools --json` | Configured JDBC pools and live active/idle/pending counts |
-| `get_database_connection_pool_sizing` | `bootui db pool-sizing --json` | Evidence-qualified JDBC pool-sizing status, distinct measured/simulated/fitted metrics, and verified property mapping |
+| `get_database_connection_pool_sizing` | `bootui db pool-sizing --json` | Evidence-qualified JDBC pool-sizing status, distinct measured and simulated metrics, and verified property mapping |
 | `get_runtime_insights` | `bootui insights list --query all --json` | Transaction observations and SQL findings, including omitted kinds |
 | `get_runtime_insight` | `bootui insights show <id> --json` | One observation's evidence and follow-up calls |
 | `get_request_profile` | `bootui request-profile <id> --json` | SQL groups, timing, call sites, transaction and correlation context |
@@ -52,14 +52,14 @@ Do not install JDBC or enable statistics just to populate diagnostics. Ask befor
    (`bootui insights show <id> --json`). Respect the four statuses strictly:
    - `INSUFFICIENT_EVIDENCE`: do not propose a number; exercise representative concurrent traffic first or resolve
      paused/inactive capture.
-   - `NO_CHANGE_SUPPORTED`: report that no pool-size change is supported by the retained window; never claim this proves
+   - `NO_RESIZE_NEEDED`: report that no pool resize is needed under the retained window; never claim this proves
      the pool is optimal for production peak load.
    - `SHORTEN_HOLD_TIME_FIRST`: fix non-SQL hold time (outbound calls inside transactions), unclosed connection leaks, or
      nested `REQUIRES_NEW` checkouts before raising `maximumPoolSize`.
-   - `CANDIDATE_EXPERIMENT`: keep measured (`observed`), simulated (`simulated`), and fitted (`fitted`) figures distinct;
-     check `replicas * candidateMaximumPoolSize` against database `max_connections` (`DB-POOL-002`). Use
+   - `CANDIDATE_EXPERIMENT`: keep measured (`observed`) and simulated (`simulated`) figures distinct; check
+     `replicas * candidateMaximumPoolSize` against database `max_connections` (`DB-POOL-002`). Use
      `configuration.snippet` only when `configuration.mappingVerified` is `true` — never guess a property prefix for an
-     unverified custom Spring `@Bean` datasource, and review `minimumIdle` / `min-size` alongside any downsize below it.
+     unverified custom Spring `@Bean` datasource.
 
 ## Fix and verify
 

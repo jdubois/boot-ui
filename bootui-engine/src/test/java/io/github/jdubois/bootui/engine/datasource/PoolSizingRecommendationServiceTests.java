@@ -7,7 +7,6 @@ import io.github.jdubois.bootui.core.dto.PoolSizingReportDto;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
-import io.github.jdubois.bootui.engine.insights.UslModel;
 import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.HttpPayload;
@@ -162,7 +161,7 @@ class PoolSizingRecommendationServiceTests {
 
     @Test
     void distinguishesHealthyNoChangeInsufficientSampleDisabledSqlTraceAndShortenHoldTimeFirst() throws Exception {
-        // 1. Healthy pool with 25 fast checkouts -> NO_CHANGE_SUPPORTED (never recommends shrinking idle capacity).
+        // 1. Healthy pool with 25 fast checkouts -> NO_RESIZE_NEEDED (never recommends shrinking idle capacity).
         for (int i = 0; i < 25; i++) {
             String reqId = String.format("%016x", 1_000 + i);
             CorrelationContext ctx = CorrelationContext.forRequest(reqId);
@@ -292,7 +291,8 @@ class PoolSizingRecommendationServiceTests {
         report.pools().forEach(p -> byBean.put(p.beanName(), p));
 
         assertThat(byBean.get("healthyPool").status())
-                .isEqualTo(PoolSizingRecommendationService.STATUS_NO_CHANGE_SUPPORTED);
+                .isEqualTo(PoolSizingRecommendationService.STATUS_NO_RESIZE_NEEDED);
+        assertThat(byBean.get("healthyPool").headline()).contains("No resize needed under observed traffic.");
         assertThat(byBean.get("healthyPool").candidateMaximumPoolSize()).isNull();
         assertThat(byBean.get("healthyPool").explanation()).contains("does not prove the pool is sized for production");
 
@@ -308,6 +308,7 @@ class PoolSizingRecommendationServiceTests {
         assertThat(holdFirst.candidateMaximumPoolSize()).isNull();
         assertThat(holdFirst.configuration().snippet()).isNull();
         assertThat(holdFirst.observed().nonSqlHoldPercent()).isGreaterThan(80);
+        assertThat(holdFirst.explanation()).contains("(led by `POST /checkout`)");
 
         // Disabling sql-trace panel hides connection evidence fail-closed across every pool.
         PoolSizingReportDto gated = new PoolSizingRecommendationService(
@@ -324,192 +325,6 @@ class PoolSizingRecommendationServiceTests {
             assertThat(p.observed().captureActive()).isFalse();
             assertThat(p.observed().completedCheckouts()).isZero();
         });
-    }
-
-    @Test
-    void retrogradeCurveRecommendsBoundedRangeOnRemoteDatabaseAndWithholdsDownsizeOnLoopback() throws Exception {
-        UslModel retrogradeTruth = new UslModel(500.0, 0.08, 0.004); // N* ~ 15
-        int[] windowConcurrencies = {2, 4, 6, 8, 12, 16, 20, 24, 28, 32};
-        long cursorNanos = 10 * MS;
-        long reqSeq = 100L;
-
-        for (int w = 0; w < windowConcurrencies.length; w++) {
-            int c = windowConcurrencies[w];
-            long leaseNanos = Math.round(retrogradeTruth.leaseSecondsAt(c) * 1_000_000_000.0);
-            int rounds = Math.max(4, (int) ((200 * MS) / Math.max(MS, leaseNanos)));
-            for (int r = 0; r < rounds; r++) {
-                long roundStart = cursorNanos + r * leaseNanos;
-                for (int lane = 0; lane < c; lane++) {
-                    CorrelationContext ctx = CorrelationContext.forRequest(String.format("%016x", ++reqSeq));
-                    long obtain = roundStart + lane * 1_000L;
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.CONNECTION,
-                            2_000L + w * 200L,
-                            leaseNanos,
-                            ctx,
-                            "worker-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new ConnectionPayload("retroPool", 50_000L, 1, obtain)));
-                    journal.offer(RuntimeEvent.of(
-                            JournalSource.HTTP,
-                            2_000L + w * 200L,
-                            leaseNanos + MS,
-                            ctx,
-                            "worker-" + lane,
-                            ThreadKind.WORKER,
-                            false,
-                            new HttpPayload("GET", "/accounts/1", "/accounts/{id}", null, 200)));
-                }
-            }
-            cursorNanos += rounds * leaseNanos + 5 * MS;
-        }
-        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
-
-        PoolConfigMapping mapping = new PoolConfigMapping(
-                "spring-boot",
-                true,
-                "spring.datasource.hikari.maximum-pool-size",
-                "# Spring Boot: default Hikari datasource",
-                "Verified",
-                "Restart required.");
-
-        // Remote database -> CANDIDATE_EXPERIMENT near N* (~15).
-        ConnectionPoolProvider remoteProvider = providerOf(
-                List.of(pool(
-                        "retroPool",
-                        "retroPool",
-                        ConnectionPoolInfo.HIKARI,
-                        "jdbc:postgresql://rds.prod.internal:5432/app",
-                        40)),
-                Map.of("retroPool", mapping));
-        PoolSizingRecommendationDto remoteRec = new PoolSizingRecommendationService(
-                        remoteProvider,
-                        PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT,
-                        InsightsStack.SPRING_MVC,
-                        journal,
-                        null,
-                        null,
-                        panel -> true)
-                .report()
-                .pools()
-                .get(0);
-        assertThat(remoteRec.status()).isEqualTo(PoolSizingRecommendationService.STATUS_CANDIDATE_EXPERIMENT);
-        assertThat(remoteRec.candidateMaximumPoolSize()).isBetween(14, 16);
-        assertThat(remoteRec.fitted()).isNotNull();
-        assertThat(remoteRec.fitted().coLocatedHostCpuConfounded()).isFalse();
-        assertThat(remoteRec.configuration().snippet()).contains("spring.datasource.hikari.maximum-pool-size=");
-
-        // Co-located localhost database -> withholds downsize snippet (INSUFFICIENT_EVIDENCE) while preserving fitted
-        // metrics.
-        ConnectionPoolProvider localProvider = providerOf(
-                List.of(pool(
-                        "retroPool",
-                        "retroPool",
-                        ConnectionPoolInfo.HIKARI,
-                        "jdbc:postgresql://localhost:5432/app",
-                        40)),
-                Map.of("retroPool", mapping));
-        PoolSizingRecommendationDto localRec = new PoolSizingRecommendationService(
-                        localProvider,
-                        PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT,
-                        InsightsStack.SPRING_MVC,
-                        journal,
-                        null,
-                        null,
-                        panel -> true)
-                .report()
-                .pools()
-                .get(0);
-        assertThat(localRec.status()).isEqualTo(PoolSizingRecommendationService.STATUS_INSUFFICIENT_EVIDENCE);
-        assertThat(localRec.candidateMaximumPoolSize()).isNull();
-        assertThat(localRec.configuration().snippet()).isNull();
-        assertThat(localRec.fitted()).isNotNull();
-        assertThat(localRec.fitted().coLocatedHostCpuConfounded()).isTrue();
-
-        // Remote database where minimumIdle (25) > candidate N* (~15) -> candidate reported, single-key snippet
-        // omitted.
-        ConnectionPoolInfo highMinPool = new ConnectionPoolInfo(
-                "retroPool",
-                "retroPool",
-                ConnectionPoolInfo.AGROAL,
-                "jdbc:postgresql://rds.prod.internal:5432/app",
-                "app",
-                "org.postgresql.Driver",
-                25,
-                40,
-                50L,
-                600_000L,
-                1_800_000L,
-                null,
-                null,
-                null,
-                true,
-                true,
-                null,
-                null);
-        PoolSizingRecommendationDto highMinRec = new PoolSizingRecommendationService(
-                        providerOf(List.of(highMinPool), Map.of("retroPool", mapping)),
-                        PoolSizingRecommendationService.FRAMEWORK_QUARKUS,
-                        InsightsStack.QUARKUS,
-                        journal,
-                        null,
-                        null,
-                        panel -> true)
-                .report()
-                .pools()
-                .get(0);
-        assertThat(highMinRec.status()).isEqualTo(PoolSizingRecommendationService.STATUS_CANDIDATE_EXPERIMENT);
-        assertThat(highMinRec.candidateMaximumPoolSize()).isBetween(14, 16);
-        assertThat(highMinRec.configuration().snippet()).isNull();
-        assertThat(highMinRec.configuration().mappingNote()).contains("below the pool's current minimum idle size");
-
-        // Default HikariCP pool (minimumIdle == maximumPoolSize == 40) retains its snippet on downsize because Hikari
-        // clamps unset minimumIdle automatically.
-        ConnectionPoolInfo hikariDefaultMinPool = new ConnectionPoolInfo(
-                "retroPool",
-                "retroPool",
-                ConnectionPoolInfo.HIKARI,
-                "jdbc:postgresql://rds.prod.internal:5432/app",
-                "app",
-                "org.postgresql.Driver",
-                40,
-                40,
-                50L,
-                600_000L,
-                1_800_000L,
-                5_000L,
-                0L,
-                false,
-                true,
-                true,
-                null,
-                null);
-        PoolSizingRecommendationDto hikariDownsizeRec = new PoolSizingRecommendationService(
-                        providerOf(
-                                List.of(hikariDefaultMinPool),
-                                Map.of(
-                                        "retroPool",
-                                        new PoolConfigMapping(
-                                                "spring-boot",
-                                                true,
-                                                "spring.datasource.hikari.maximum-pool-size",
-                                                "# Spring Boot: default Hikari datasource",
-                                                "Verified.",
-                                                "Restart required."))),
-                        PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT,
-                        InsightsStack.SPRING_MVC,
-                        journal,
-                        null,
-                        null,
-                        panel -> true)
-                .report()
-                .pools()
-                .get(0);
-        assertThat(hikariDownsizeRec.status()).isEqualTo(PoolSizingRecommendationService.STATUS_CANDIDATE_EXPERIMENT);
-        assertThat(hikariDownsizeRec.configuration().snippet())
-                .contains("spring.datasource.hikari.maximum-pool-size=" + hikariDownsizeRec.candidateMaximumPoolSize());
-        assertThat(hikariDownsizeRec.configuration().mappingNote()).contains("clamps an unset `minimumIdle`");
     }
 
     @Test

@@ -47,8 +47,8 @@ Items marked **deferred** are not implemented in the current code. They are not 
 - **`pool-demand` (**Unreleased** — not in the latest release) observes logical checkouts of this JVM's traced
   `DataSource` proxies only.** Direct driver connections, untraced pool borrowers, other application replicas, and
   external connection poolers such as PgBouncer are outside visibility. Its FIFO replay approximates HikariCP's
-  `ConcurrentBag` and Agroal's handoff, and when the database runs on loopback or a local container, shared host CPUs
-  contribute to any fitted USL coherency stretch.
+  `ConcurrentBag` and Agroal's handoff, and when the database runs on loopback or a local container, the JVM and
+  database share host CPUs.
 - **`slow-flush` measures the time in Hibernate's flush callbacks against a fixed 100 ms.** It excludes the statements the journal recorded a flush executing but includes a wait for a pooled connection or a statement preparation inside it, and a persistence context that is slow to flush only on a cold or loaded host, such as a garbage-collection pause inside the flush, counts too. A Hibernate session that executed no statement and flushed nothing is not recorded, so auto-flush checks alone in such a session are not counted. It needs three such requests of a route, so a route with fewer is silent. A flush time that is mostly auto-flushes may also be reported by `orm-auto-flush`, which counts only auto-flushes that wrote, and the flush timeline keeps only a session's first 16 flushes while the totals include all.
 - **`connection-reacquisition` counts Hibernate's acquisition callbacks**, not the pool's borrow count or how long a
   connection was held. JTA and `DELAYED_ACQUISITION_AND_RELEASE_AFTER_STATEMENT` connection handling legitimately
