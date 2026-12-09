@@ -17,6 +17,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Database Connection Pools layout** uses a full-width live chart above **Pool sizing** and **Configuration** tabs,
+  showing a horizontal pool switcher only when multiple datasources exist ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 - **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
   classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
   effective/overridden status and exposure-policy masking

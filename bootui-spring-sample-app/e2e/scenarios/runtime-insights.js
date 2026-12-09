@@ -318,19 +318,43 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
     )
 
     await openView('database-connection-pools', 'Database Connection Pools')
-    const link = page.locator('.pool-sizing-link').first()
-    await expect(link).toBeVisible()
-    await expect(link).toContainText('Sizing evidence → Runtime Insights')
-
     const sizingCard = page.locator('.pool-sizing-card')
     await expect(sizingCard).toBeVisible()
     await expect(sizingCard.getByRole('heading', {name: 'Pool sizing', exact: true})).toBeVisible()
+    await expect(sizingCard.getByTestId('pool-sizing-headline')).toBeInViewport()
+
+    // Single-pool apps omit the pool-selector strip; live pools render the compact sparkline (< 100px tall).
+    if (liveSizingJson.pools.length === 1) {
+      await expect(page.getByTestId('pool-selector-strip')).toHaveCount(0)
+    }
+    const chartSvg = page.getByRole('img', {name: 'Live connection pool graph'})
+    if ((await chartSvg.count()) > 0) {
+      const chartBox = await chartSvg.boundingBox()
+      expect(chartBox && chartBox.height).toBeLessThan(100)
+    }
+
     // Cards must never nest inside another card.
     expect(await sizingCard.evaluate((el) => Boolean(el.parentElement?.closest('.card')))).toBe(false)
     await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText(/Insufficient evidence|No change supported/)
     await expect(sizingCard.getByTestId('pool-sizing-config-note')).toContainText(
       liveSizingJson.pools[0].configuration.propertyKey
     )
+
+    // Keyboard ArrowRight / ArrowLeft switches tabs with unique ARIA tab/tabpanel relationships.
+    const sizingTab = page.getByRole('tab', {name: /^Pool sizing/})
+    const configTab = page.getByRole('tab', {name: /^Configuration/})
+    await expect(sizingTab).toHaveAttribute('aria-selected', 'true')
+    await expect(configTab).toHaveAttribute('aria-selected', 'false')
+    await sizingTab.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(configTab).toHaveAttribute('aria-selected', 'true')
+    await expect(configTab).toBeFocused()
+    const link = page.locator('.pool-sizing-link').first()
+    await expect(link).toBeVisible()
+    await expect(link).toContainText('Sizing evidence → Runtime Insights')
+    await page.keyboard.press('ArrowLeft')
+    await expect(sizingTab).toHaveAttribute('aria-selected', 'true')
+    await expect(sizingCard).toBeVisible()
     expect(insightsRequestsOnPoolPage).toEqual([])
   } finally {
     page.off('request', listener)
@@ -528,6 +552,11 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   )
 
   await page.getByRole('button', {name: 'Refresh panel', exact: true}).click()
+  const selectorStrip = page.getByTestId('pool-selector-strip')
+  await expect(selectorStrip).toBeVisible()
+  await expect(selectorStrip.locator('button').first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(selectorStrip.locator('button').first()).toContainText('max → 16')
+  await expect(selectorStrip.locator('button', {hasText: 'custom-pool'})).toContainText('hold time')
   const sizingCard = page.locator('.pool-sizing-card')
   await expect(sizingCard.getByTestId('pool-sizing-status')).toHaveText('Candidate experiment')
   await expect(sizingCard.getByTestId('pool-sizing-snippet')).toHaveText(verifiedSnippet)

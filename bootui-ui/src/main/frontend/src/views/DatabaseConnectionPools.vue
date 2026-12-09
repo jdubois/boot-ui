@@ -1,6 +1,6 @@
 <script setup>
 import {apiFetch, getJson} from '../api.js'
-import {computed, inject, ref, watch} from 'vue'
+import {computed, inject, nextTick, ref, useId, watch} from 'vue'
 import {formatNumber, shortName} from '../utils/format.js'
 import {insightsUsable} from '../utils/insightsPanel.js'
 import {describeLoadError} from '../utils/loadError.js'
@@ -8,12 +8,16 @@ import PanelHeader from './components/PanelHeader.vue'
 import FoldedInsightsLink from './components/FoldedInsightsLink.vue'
 import LowFootprintBanner from './components/LowFootprintBanner.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
+import PanelTabs from './components/PanelTabs.vue'
 import PoolSizingGuidance from './components/PoolSizingGuidance.vue'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 
 const props = defineProps({
   panel: {type: Object, default: null}
 })
+
+const tabPrefix = `pool-detail-${useId()}`
+const activeTab = ref('sizing')
 
 const panels = inject('panels', ref(null))
 const runtimeInsightsAvailable = computed(() => insightsUsable(panels.value))
@@ -26,7 +30,9 @@ const sizingError = ref(null)
 const selectedName = ref('')
 const history = ref([])
 const lastUpdated = ref(null)
+const selectorStripRef = ref(null)
 let sizingRequestSeq = 0
+let snapshotRequestSeq = 0
 
 const SERIES = [
   // Categorical chart series read from the theme tokens so both shells stay legible.
@@ -40,8 +46,7 @@ const pools = computed(() => report.value?.pools ?? [])
 
 const selectedPool = computed(() => pools.value.find((pool) => poolKey(pool) === selectedName.value) || null)
 
-const selectedSizing = computed(() => {
-  const pool = selectedPool.value
+function sizingForPool(pool) {
   const candidates = sizingReport.value?.pools ?? []
   if (!pool || !candidates.length) return null
   return (
@@ -49,7 +54,27 @@ const selectedSizing = computed(() => {
     candidates.find((item) => item.poolName && item.poolName === pool.poolName) ||
     null
   )
+}
+
+const selectedSizing = computed(() => sizingForPool(selectedPool.value))
+
+const detailTabs = computed(() => {
+  const rec = selectedSizing.value
+  let chip = null
+  if (rec?.status === 'CANDIDATE_EXPERIMENT' && rec.candidateMaximumPoolSize != null) {
+    chip = `${rec.currentMaximumPoolSize ?? '—'} → ${rec.candidateMaximumPoolSize}`
+  } else if (rec?.status === 'SHORTEN_HOLD_TIME_FIRST') {
+    chip = 'Hold time'
+  }
+  return [
+    {id: 'sizing', label: 'Pool sizing', icon: 'bi-sliders2-vertical', chip},
+    {id: 'configuration', label: 'Configuration', icon: 'bi-table'}
+  ]
 })
+
+const resolvedTab = computed(() =>
+  detailTabs.value.some((tab) => tab.id === activeTab.value) ? activeTab.value : 'sizing'
+)
 
 const panelStatusKnown = computed(() => props.panel !== null)
 const panelUnavailable = computed(() => props.panel?.enabled === false || props.panel?.available === false)
@@ -119,10 +144,15 @@ async function fetchSizing() {
 async function fetchPools() {
   if (!endpointAvailable.value) return
   error.value = null
+  const hadFocusInStrip =
+    typeof document !== 'undefined' &&
+    document.activeElement instanceof HTMLElement &&
+    Boolean(selectorStripRef.value?.contains(document.activeElement))
   try {
     report.value = await getJson('api/database-connection-pools/pools')
     lastUpdated.value = Date.now()
     if (!pools.value.length) {
+      snapshotRequestSeq++
       selectedName.value = ''
       history.value = []
       sizingReport.value = null
@@ -131,6 +161,13 @@ async function fetchPools() {
     }
     if (!selectedPool.value) {
       resetSelectedPool(poolKey(pools.value[0]))
+    } else if (!selectedPool.value.available) {
+      snapshotRequestSeq++
+      history.value = []
+    }
+    if (hadFocusInStrip && pools.value.length <= 1) {
+      await nextTick()
+      document.getElementById(`${tabPrefix}-tab-${resolvedTab.value}`)?.focus()
     }
     await Promise.all([loadSnapshot(), fetchSizing()])
   } catch (e) {
@@ -139,6 +176,7 @@ async function fetchPools() {
 }
 
 function resetSelectedPool(name) {
+  snapshotRequestSeq++
   selectedName.value = name
   history.value = []
 }
@@ -151,11 +189,14 @@ function selectPool(name) {
 
 async function loadSnapshot() {
   const pool = selectedPool.value
+  const targetKey = pool ? poolKey(pool) : ''
   if (!endpointAvailable.value || !pool || !pool.available || !pool.poolName) return
+  const seq = ++snapshotRequestSeq
   try {
     const res = await apiFetch(`api/database-connection-pools/pools/${encodeURIComponent(pool.poolName)}/snapshot`)
-    if (!res.ok) return
+    if (seq !== snapshotRequestSeq || !endpointAvailable.value || selectedName.value !== targetKey || !res.ok) return
     const snapshot = await res.json()
+    if (seq !== snapshotRequestSeq || !endpointAvailable.value || selectedName.value !== targetKey) return
     history.value = [
       ...history.value,
       {
@@ -203,6 +244,7 @@ watch(
     }
     stopAutoRefresh()
     sizingRequestSeq++
+    snapshotRequestSeq++
     error.value = null
     report.value = null
     sizingReport.value = null
@@ -259,183 +301,296 @@ watch(
         pool to inspect saturation here.
       </div>
 
-      <div v-else class="row g-3">
-        <div class="col-lg-4">
-          <div class="card h-100">
-            <div class="card-header"><h3>Pools</h3></div>
-            <div class="list-group list-group-flush pool-list">
-              <button
-                v-for="pool in pools"
-                :key="poolKey(pool)"
-                :class="{active: poolKey(pool) === selectedName}"
-                class="list-group-item list-group-item-action"
-                type="button"
-                @click="selectPool(poolKey(pool))"
-              >
-                <div class="d-flex justify-content-between align-items-start gap-2">
-                  <span class="fw-semibold">{{ pool.poolName || pool.beanName }}</span>
-                  <span v-if="pool.available" class="badge text-bg-success">live</span>
-                  <span v-else class="badge text-bg-secondary">unavailable</span>
-                </div>
-                <div class="small text-muted">{{ poolSubtitle(pool) }}</div>
-              </button>
-            </div>
-          </div>
+      <template v-else>
+        <div
+          v-if="pools.length > 1"
+          ref="selectorStripRef"
+          aria-label="Connection pools"
+          class="pool-pill-strip pool-list mb-3"
+          data-testid="pool-selector-strip"
+          role="group"
+        >
+          <button
+            v-for="pool in pools"
+            :key="poolKey(pool)"
+            :aria-pressed="poolKey(pool) === selectedName ? 'true' : 'false'"
+            :class="['pool-pill-btn', 'bootui-keyboard-target', {active: poolKey(pool) === selectedName}]"
+            type="button"
+            @click="selectPool(poolKey(pool))"
+          >
+            <span :class="['pool-pill-dot', pool.available ? 'is-live' : 'is-off']" aria-hidden="true"></span>
+            <span v-if="pool.available" class="visually-hidden">live</span>
+            <span class="font-monospace fw-semibold">{{ pool.poolName || pool.beanName }}</span>
+            <span v-if="pool.poolName && pool.beanName && pool.poolName !== pool.beanName" class="pool-pill-bean small">
+              ({{ pool.beanName }})
+            </span>
+            <span
+              v-if="
+                sizingForPool(pool)?.status === 'CANDIDATE_EXPERIMENT' &&
+                sizingForPool(pool)?.candidateMaximumPoolSize != null
+              "
+              class="badge text-bg-primary pool-pill-signal font-monospace"
+            >
+              max → {{ sizingForPool(pool).candidateMaximumPoolSize }}
+            </span>
+            <span
+              v-else-if="sizingForPool(pool)?.status === 'SHORTEN_HOLD_TIME_FIRST'"
+              class="badge text-bg-warning pool-pill-signal"
+            >
+              hold time
+            </span>
+            <span v-if="!pool.available" class="badge text-bg-secondary">unavailable</span>
+          </button>
         </div>
 
-        <div class="col-lg-8">
-          <div v-if="selectedPool" class="card mb-3">
-            <div class="card-header d-flex flex-wrap justify-content-between align-items-start gap-2">
-              <div>
+        <div v-if="selectedPool">
+          <div class="card mb-3">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-2">
                 <code class="fs-6">{{ selectedPool.poolName || selectedPool.beanName }}</code>
-                <div class="text-muted small">
+                <span class="text-muted small">
                   bean: <code>{{ selectedPool.beanName }}</code>
-                </div>
+                </span>
+                <span v-if="poolSubtitle(selectedPool)" class="text-muted small pool-subtitle">
+                  · {{ poolSubtitle(selectedPool) }}
+                </span>
+                <span v-if="selectedPool.available" class="badge text-bg-success">live</span>
+                <span v-else class="badge text-bg-secondary">unavailable</span>
+                <span v-if="selectedPool.readOnly" class="badge text-bg-info">read-only datasource</span>
               </div>
-              <span v-if="selectedPool.readOnly" class="badge text-bg-info">read-only datasource</span>
+
+              <div v-if="selectedPool.available" class="d-flex flex-wrap align-items-center gap-1">
+                <span v-for="series in SERIES" :key="series.key" class="badge" :style="{backgroundColor: series.color}">
+                  {{ series.label }}: {{ formatNumber(currentSnapshot?.[series.key]) }}
+                </span>
+              </div>
             </div>
-            <div class="card-body">
-              <div v-if="!selectedPool.available" class="alert alert-warning small mb-3">
-                <i class="bi bi-exclamation-triangle me-1"></i>
+
+            <div class="card-body py-2">
+              <div v-if="!selectedPool.available" class="alert alert-warning small mb-0">
+                <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
                 This pool is not reporting live metrics: {{ selectedPool.unavailableReason }}
               </div>
 
-              <div v-else class="row g-3 align-items-stretch mb-3">
-                <div class="col-md-4">
-                  <div class="d-flex flex-wrap gap-2">
-                    <span
+              <div v-else>
+                <div class="chart-box chart-box--compact">
+                  <svg
+                    aria-label="Live connection pool graph"
+                    preserveAspectRatio="none"
+                    role="img"
+                    viewBox="0 0 100 48"
+                  >
+                    <line class="chart-axis" x1="0" x2="100" y1="44" y2="44" />
+                    <path
                       v-for="series in SERIES"
                       :key="series.key"
-                      class="badge"
-                      :style="{backgroundColor: series.color}"
-                    >
-                      {{ series.label }}: {{ formatNumber(currentSnapshot?.[series.key]) }}
-                    </span>
-                  </div>
-                  <div class="small text-muted mt-2">Sampled on each auto-refresh (last 60 points).</div>
+                      :d="chartPath(series.key)"
+                      :stroke="series.color"
+                      class="chart-line"
+                      fill="none"
+                    />
+                  </svg>
+                  <div v-if="history.length < 2" class="chart-empty text-muted small">Waiting for another sample…</div>
                 </div>
-                <div class="col-md-8">
-                  <div class="chart-box">
-                    <svg
-                      aria-label="Live connection pool graph"
-                      preserveAspectRatio="none"
-                      role="img"
-                      viewBox="0 0 100 48"
-                    >
-                      <line class="chart-axis" x1="0" x2="100" y1="44" y2="44" />
-                      <path
-                        v-for="series in SERIES"
-                        :key="series.key"
-                        :d="chartPath(series.key)"
-                        :stroke="series.color"
-                        class="chart-line"
-                        fill="none"
-                      />
-                    </svg>
-                    <div v-if="history.length < 2" class="chart-empty text-muted small">
-                      Waiting for another sample…
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
-                  <tbody>
-                    <tr>
-                      <th class="text-muted" style="width: 14rem">JDBC URL</th>
-                      <td>
-                        <code>{{ selectedPool.jdbcUrl || '—' }}</code>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Username</th>
-                      <td>
-                        <code>{{ selectedPool.username || '—' }}</code>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Pool library</th>
-                      <td>{{ selectedPool.implementation || '—' }}</td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Driver</th>
-                      <td>
-                        <code>{{ selectedPool.driverClassName || '—' }}</code>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Sizing</th>
-                      <td>
-                        <span>
-                          min idle {{ selectedPool.minimumIdle }} · max pool {{ selectedPool.maximumPoolSize }}
-                        </span>
-                        <RouterLink
-                          v-if="runtimeInsightsAvailable"
-                          :to="{
-                            path: '/runtime-insights',
-                            query: {
-                              theme: 'transactions',
-                              q: selectedPool.beanName || selectedPool.poolName,
-                              all: '1'
-                            }
-                          }"
-                          class="ms-2 small pool-sizing-link"
-                        >
-                          Sizing evidence → Runtime Insights
-                        </RouterLink>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Timeouts</th>
-                      <td>
-                        connection {{ formatMillis(selectedPool.connectionTimeoutMs) }} · validation
-                        {{ formatMillis(selectedPool.validationTimeoutMs) }}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Lifetime</th>
-                      <td>
-                        idle {{ formatMillis(selectedPool.idleTimeoutMs) }} · max lifetime
-                        {{ formatMillis(selectedPool.maxLifetimeMs) }} · keepalive
-                        {{ formatMillis(selectedPool.keepaliveTimeMs) }}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th class="text-muted">Flags</th>
-                      <td>
-                        read-only {{ formatFlag(selectedPool.readOnly) }} · auto-commit
-                        {{ formatFlag(selectedPool.autoCommit) }}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div class="small text-muted mt-1">Sampled on each auto-refresh (last 60 points).</div>
               </div>
             </div>
           </div>
 
-          <PoolSizingGuidance
-            v-if="selectedPool"
-            :error="sizingError"
-            :framework="sizingReport?.framework || null"
-            :loading="sizingLoading"
-            :pool="selectedPool"
-            :recommendation="selectedSizing"
-            :runtime-insights-available="runtimeInsightsAvailable"
-            @retry="fetchSizing"
-          />
+          <PanelTabs
+            class="mb-3"
+            :tabs="detailTabs"
+            :selected="resolvedTab"
+            :id-prefix="tabPrefix"
+            label="Selected connection pool sections"
+            @select="activeTab = $event"
+          >
+            <template #tab="{tab}">
+              <i :class="['bi', tab.icon]" aria-hidden="true"></i>
+              <span>{{ tab.label }}</span>
+              <span v-if="tab.chip" class="bootui-tabs__count">{{ tab.chip }}</span>
+            </template>
+          </PanelTabs>
 
-          <div v-else class="text-muted">Select a pool to inspect live connection usage.</div>
+          <div
+            :id="`${tabPrefix}-panel-sizing`"
+            :aria-labelledby="`${tabPrefix}-tab-sizing`"
+            :hidden="resolvedTab !== 'sizing' || undefined"
+            role="tabpanel"
+          >
+            <PoolSizingGuidance
+              v-if="resolvedTab === 'sizing'"
+              :error="sizingError"
+              :framework="sizingReport?.framework || null"
+              :loading="sizingLoading"
+              :pool="selectedPool"
+              :recommendation="selectedSizing"
+              :runtime-insights-available="runtimeInsightsAvailable"
+              @retry="fetchSizing"
+            />
+          </div>
+
+          <div
+            :id="`${tabPrefix}-panel-configuration`"
+            :aria-labelledby="`${tabPrefix}-tab-configuration`"
+            :hidden="resolvedTab !== 'configuration' || undefined"
+            role="tabpanel"
+          >
+            <div v-if="resolvedTab === 'configuration'" class="card">
+              <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h3 class="mb-0">Pool configuration</h3>
+                <code class="small">{{ selectedPool.beanName }}</code>
+              </div>
+              <div class="card-body">
+                <div class="table-responsive">
+                  <table class="table table-sm align-middle mb-0">
+                    <tbody>
+                      <tr>
+                        <th class="text-muted" style="width: 14rem">JDBC URL</th>
+                        <td>
+                          <code>{{ selectedPool.jdbcUrl || '—' }}</code>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Username</th>
+                        <td>
+                          <code>{{ selectedPool.username || '—' }}</code>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Pool library</th>
+                        <td>{{ selectedPool.implementation || '—' }}</td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Driver</th>
+                        <td>
+                          <code>{{ selectedPool.driverClassName || '—' }}</code>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Sizing</th>
+                        <td>
+                          <span>
+                            min idle {{ selectedPool.minimumIdle }} · max pool {{ selectedPool.maximumPoolSize }}
+                          </span>
+                          <RouterLink
+                            v-if="runtimeInsightsAvailable"
+                            :to="{
+                              path: '/runtime-insights',
+                              query: {
+                                theme: 'transactions',
+                                q: selectedPool.beanName || selectedPool.poolName,
+                                all: '1'
+                              }
+                            }"
+                            class="ms-2 small pool-sizing-link"
+                          >
+                            Sizing evidence → Runtime Insights
+                          </RouterLink>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Timeouts</th>
+                        <td>
+                          connection {{ formatMillis(selectedPool.connectionTimeoutMs) }} · validation
+                          {{ formatMillis(selectedPool.validationTimeoutMs) }}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Lifetime</th>
+                        <td>
+                          idle {{ formatMillis(selectedPool.idleTimeoutMs) }} · max lifetime
+                          {{ formatMillis(selectedPool.maxLifetimeMs) }} · keepalive
+                          {{ formatMillis(selectedPool.keepaliveTimeMs) }}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th class="text-muted">Flags</th>
+                        <td>
+                          read-only {{ formatFlag(selectedPool.readOnly) }} · auto-commit
+                          {{ formatFlag(selectedPool.autoCommit) }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+
+        <div v-else class="text-muted">Select a pool to inspect live connection usage.</div>
+      </template>
     </template>
   </div>
 </template>
 
 <style scoped>
-.pool-list {
-  max-height: 44rem;
-  overflow: auto;
+.pool-pill-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pool-pill-btn {
+  align-items: center;
+  background: var(--bootui-surface);
+  border: 1px solid var(--bootui-border);
+  border-radius: var(--bootui-radius-pill);
+  box-shadow: var(--bootui-shadow-sm);
+  color: var(--bootui-text);
+  display: inline-flex;
+  font-size: 0.85rem;
+  gap: 0.45rem;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.85rem;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.pool-pill-btn:hover:not(.active) {
+  background: var(--bootui-nav-hover-bg);
+  border-color: var(--bootui-green);
+}
+
+.pool-pill-btn.active {
+  background: var(--bootui-nav-active-bg);
+  border-color: transparent;
+  color: var(--bootui-nav-active-color);
+}
+
+.pool-pill-bean {
+  color: var(--bootui-text-muted);
+}
+
+.pool-pill-btn.active .pool-pill-bean {
+  color: inherit;
+}
+
+.pool-pill-btn.active .pool-pill-signal.text-bg-primary {
+  background: var(--bootui-surface-solid) !important;
+  border: 1px solid var(--bootui-border);
+  color: var(--bootui-text) !important;
+}
+
+.pool-pill-dot {
+  border-radius: var(--bootui-radius-pill);
+  display: inline-block;
+  height: 0.5rem;
+  width: 0.5rem;
+}
+
+.pool-pill-dot.is-live {
+  background: var(--bootui-green);
+}
+
+.pool-pill-btn.active .pool-pill-dot.is-live {
+  background: var(--bootui-nav-active-color);
+}
+
+.pool-pill-dot.is-off {
+  background: var(--bootui-secondary);
 }
 
 .chart-box {
@@ -452,20 +607,43 @@ watch(
   width: 100%;
 }
 
+.chart-box.chart-box--compact {
+  min-height: 5.5rem;
+  padding: 0.55rem 0.85rem;
+}
+
+.chart-box.chart-box--compact svg {
+  height: 4.4rem;
+}
+
 .chart-axis {
   stroke: var(--bootui-chart-grid);
-  stroke-width: 0.5;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
 }
 
 .chart-line {
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.5;
+  stroke-width: 1.75px;
+  vector-effect: non-scaling-stroke;
 }
 
 .chart-empty {
   left: 1rem;
   position: absolute;
   top: 1rem;
+}
+
+@media (max-width: 575.98px) {
+  .pool-pill-btn {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pool-pill-btn {
+    transition: none;
+  }
 }
 </style>
