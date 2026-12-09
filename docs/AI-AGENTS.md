@@ -467,7 +467,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   and passive OWASP Top 10:2025 configuration and wire checks (`PT-*`).
   Use `get_pentest_surface` (`bootui pentest surface`) for a read-only attack-surface map correlating routes, auth
   posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic.   When active local probing is armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`,
-  `pentest_probe`, `get_pentest_findings`, `pentest_retest`, and `pentest_abort` verify multi-persona authorization
+  `pentest_probe`, `get_pentest_findings`, `pentest_retest`, and `pentest_abort` verify multi-user authorization
   boundaries and canary/differential sink reachability on `127.0.0.1` (guided end-to-end by the `security-review`
   playbook in `skills/bootui/references/playbooks/`).
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,

@@ -89,8 +89,8 @@ const panel = useAdvisorPanel(props, {
           {{ panel.report.disclaimer }}
           <span v-if="staticOnlyReport"> {{ panel.report.scan.message }}</span>
           <span v-if="pentestingAvailable">
-            For live route discovery, multi-persona authorization (BOLA/BFLA) replays, and active exploit verification
-            on <code class="font-monospace">127.0.0.1</code>, use Pentesting.
+            For live route discovery, multi-user authorization (BOLA/BFLA) replays, and active exploit verification on
+            <code class="font-monospace">127.0.0.1</code>, use Pentesting.
           </span>
           <span v-if="panel.readOnly"> Scanning is read-only. {{ panel.readOnlyReason }}</span>
         </div>

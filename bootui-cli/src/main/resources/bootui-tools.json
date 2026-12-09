@@ -1008,8 +1008,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
-      "description": "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
+      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
+      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
       "example": "bootui pentest bola --limit 25"
     },
     {
@@ -1023,8 +1023,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Return the cached active Glass-Box pentesting report (oracle-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
-      "description": "Return the cached active Glass-Box pentesting report (oracle-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
+      "summary": "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
+      "description": "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink proof chains, and count of discarded unproven candidates) without executing probes.",
       "example": "bootui pentest findings"
     },
     {
@@ -1038,8 +1038,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "List configured (.bootui/personas.properties) and dev-minted pentesting personas (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
-      "description": "List configured (.bootui/personas.properties) and dev-minted pentesting personas (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
+      "summary": "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
+      "description": "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant tags, and credential-presence flags without exposing raw tokens or cookies).",
       "example": "bootui pentest personas"
     },
     {
@@ -1053,8 +1053,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails the independent second-replay verifier oracle.",
-      "description": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails the independent second-replay verifier oracle.",
+      "summary": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails independent two-replay verification.",
+      "description": "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, discarding any candidate that fails independent two-replay verification.",
       "example": "bootui pentest probe --limit 25"
     },
     {
@@ -1083,8 +1083,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
-      "description": "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "summary": "Re-verify one replay-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
+      "description": "Re-verify one replay-verified pentesting finding <id> from get_pentest_findings or pentest_probe (or all retained verified findings when id is omitted) after a code or configuration fix, marking each RESOLVED or STILL_VULNERABLE.",
       "example": "bootui pentest retest <id>",
       "idHelp": "A verified finding id (omit to retest all retained findings) from 'bootui pentest findings' or 'bootui pentest probe'."
     },

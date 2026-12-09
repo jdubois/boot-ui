@@ -3632,9 +3632,9 @@ Initial endpoints:
 | `/bootui/api/pentesting/status`                 | GET    | Active Glass-Box pentesting supervisor mode, safety tier, and request budget           |
 | `/bootui/api/pentesting/abort`                  | POST   | Trip the supervisor abort latch for the current active pentesting run                  |
 | `/bootui/api/pentesting/surface`                | GET    | Passive route-to-sink attack surface inventory (`limit`, `query`)                      |
-| `/bootui/api/pentesting/personas`               | GET    | Configured and loopback-mintable test persona roster (no secrets exposed)              |
-| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-persona BOLA/BFLA authorization matrix                |
-| `/bootui/api/pentesting/findings`               | GET    | Oracle-verified active Glass-Box findings (`PVF-*`)                                    |
+| `/bootui/api/pentesting/personas`               | GET    | Configured and simulated local test user roster (no secrets exposed)                   |
+| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix                   |
+| `/bootui/api/pentesting/findings`               | GET    | Replay-verified active Glass-Box findings (`PVF-*`)                                    |
 | `/bootui/api/pentesting/probe`                  | POST   | Run bounded canary sink probes and second-replay verification (`127.0.0.1`)             |
 | `/bootui/api/pentesting/retest`                 | POST   | Re-verify one (`id`) or all active findings after a code change                        |
 | `/bootui/api/dismissed-rules`                   | GET    | Advisor rules and findings dismissed in `.bootui/boot-ui.yml`                          |

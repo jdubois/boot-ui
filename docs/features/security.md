@@ -22,11 +22,11 @@ console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules
   unprotected AI/MCP `@Tool` methods, runtime-journal database tables and outbound hosts, and untested routes, paired
   with inline single-route **Probe**, **Probe all routes**, and live per-route telemetry animations (`Probing…` →
   settled verified state).
-- **Authorization Matrix** — multi-persona BOLA (IDOR) and BFLA verification across configured
-  (`.bootui/personas.properties`) or loopback-minted local personas, floating confirmed cross-tenant or missing-role
-  outliers to the top with plain-English tooltips, inline per-row **Proof** drawers, and passive route focus from
-  Runtime Insights (`?tab=matrix&route=<route>`) with single-route persona replay that merges cleanly into retained
-  matrix results.
+- **Authorization Matrix** — multi-user BOLA (IDOR) and BFLA verification across configured
+  (`.bootui/personas.properties`) or simulated local test users (`test-user`, `test-peer`, `test-admin`), floating
+  confirmed cross-tenant or missing-role outliers to the top with plain-English tooltips, inline per-row **Proof**
+  drawers, and passive route focus from Runtime Insights (`?tab=matrix&route=<route>`) with single-route replay that
+  merges cleanly into retained matrix results.
 - **Verified Proofs** — canary sink probes and two-replay verification (`PVF-*`) covering open redirects, credentialed
   CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks correlated with
   `SqlTraceRecorder` and `ExceptionStore`, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router
@@ -47,7 +47,7 @@ link to **Java Agent** setup.
 
 Opening the panel reads cached local status and surface metadata without firing probes, outbound network calls, or
 mutations; reading `get_pentest_surface` (`bootui pentest surface`) likewise sends no probe traffic.
-Active Glass-Box probing and loopback persona minting (`bootui.pentesting.active=ON`,
+Active Glass-Box probing and simulated local test users (`bootui.pentesting.active=ON`,
 `bootui.pentesting.persona-minting=ON`) are **enabled by default** in local dev/test (set `bootui.pentesting.active=OFF`
 to disarm) and permanently disabled in production profiles, normal launch mode, or GraalVM native images. Every probe
 targets literal `127.0.0.1` only, excludes BootUI's `/bootui` paths, uses no proxy, follows no redirects, and retains

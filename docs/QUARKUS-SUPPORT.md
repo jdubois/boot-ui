@@ -259,7 +259,7 @@ unavailable; A01 is therefore `NOT_APPLICABLE`, A07 is a `HANDOFF` to the Securi
 use Quarkus-specific `INFO` wording rather than a false pass. The
 explicit scan sends bounded GET and OPTIONS requests directly to `127.0.0.1` across the synthetic missing-resource
 path and up to 7 mapped route prefixes, with no redirect, proxy, or external
-host access. Quarkus also exposes the Glass-Box attack-surface map, Vert.x loopback persona minting
+host access. Quarkus also exposes the Glass-Box attack-surface map, Vert.x simulated local test users
 (`QuarkusPentestPersonaFilter`), and active canary/differential sink probing by default in dev/test (disable with
 `bootui.pentesting.active=OFF`), with `READ_ONLY` probes enabled by default and `DISPOSABLE_ENV` requiring an ephemeral
 `jdbc:h2:mem:` / `jdbc:tc:` datasource or `bootui.pentesting.disposable-attested=true`. See

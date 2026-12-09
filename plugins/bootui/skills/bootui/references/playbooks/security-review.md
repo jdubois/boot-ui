@@ -27,7 +27,7 @@ delegated.
 | `get_spring_security` | `bootui security config --json` | Filter chains, matchers, and authorization rules; Spring MVC and WebFlux only |
 | `get_pentest_status` | `bootui pentest status --json` | Pentesting mode (`DORMANT`/`ARMED`/`DISABLED`), safety tier (`READ_ONLY`/`DISPOSABLE_ENV`), and budget |
 | `get_pentest_surface` | `bootui pentest surface --limit 50 --json` | Read-only route map with auth posture, AI/MCP tools, tables touched, and unexercised routes |
-| `get_pentest_personas` | `bootui pentest personas --json` | Resolved anonymous, minted dev/test, and configured multi-tenant personas (without exposing tokens) |
+| `get_pentest_personas` | `bootui pentest personas --json` | Resolved anonymous, simulated local test users, and configured multi-tenant users (without exposing tokens) |
 | `get_pentest_report` | `bootui pentest report --json` | Cached results of BootUI's bounded loopback wire probes, including dismissed findings |
 | `get_pentest_findings` | `bootui pentest findings --json` | Cached replay-verified Glass-Box pentesting findings and 5-step proof chains |
 | `get_vulnerabilities_report` | `bootui vulnerabilities report --json` | Cached dependency advisories, runtime reach, coverage, and skipped packages |
@@ -47,7 +47,7 @@ reports how many observations it `omitted`.
 | --- | --- | --- |
 | `security_scan` / `bootui security scan` | Re-runs the Security advisor rules and bounded OWASP hygiene checks locally | Local only; replaces the cached report |
 | `pentest_scan` / `bootui pentest scan` | Sends bounded GET/OPTIONS probes to the application's own loopback endpoints (including exposed AI/MCP dotfiles) | Traffic against the running application; AI/MCP dotfile probes are excluded from the request journal, while the synthetic missing-resource probes are recorded and may create log entries |
-| `pentest_bola_scan` / `bootui pentest bola` | Replays parameterized GET routes across anonymous and tenant/role personas to prove BOLA/IDOR or BFLA | Multi-persona loopback traffic; check `get_pentest_status` (`ARMED` + `READ_ONLY`) and `get_runtime_insights --query safe-method-dml` first |
+| `pentest_bola_scan` / `bootui pentest bola` | Replays parameterized GET routes across anonymous, configured, and simulated test users to prove BOLA/IDOR or BFLA | Multi-user loopback traffic; check `get_pentest_status` (`ARMED` + `READ_ONLY`) and `get_runtime_insights --query safe-method-dml` first |
 | `pentest_probe` / `bootui pentest probe` | Runs bounded canary, redirect, CORS, path-desync, JWT-verification, and loopback-callback probes with two-replay confirmation | Loopback probe traffic bounded by `maxRps`/`maxRequests`; mutating `DISPOSABLE_ENV` tier always needs explicit approval |
 | `pentest_retest` / `bootui pentest retest` | Replays previously verified findings after a fix to confirm `RESOLVED` vs `STILL_VULNERABLE` | Bounded loopback replay against the affected route |
 | `pentest_abort` / `bootui pentest abort` | Immediately stops an active pentesting run | Safe emergency stop |
@@ -71,7 +71,7 @@ merely to fill a panel, and never on a production JVM.
 
 Prioritize by exploitability in the application's real deployment, not by count:
 
-1. Oracle-verified BOLA/BFLA or exploit proofs (`get_pentest_findings`), exposed credential/MCP dotfiles, missing
+1. Replay-verified BOLA/BFLA or exploit proofs (`get_pentest_findings`), exposed credential/MCP dotfiles, missing
    authentication or authorization on state-changing routes, and anonymous writes or data reach.
 2. Request input confirmed to reach SQL, commands, file paths, expressions, templates, JNDI lookups, or outbound URLs,
    and unauthenticated AI/MCP tool surfaces reaching side effects.

@@ -334,25 +334,25 @@ public final class McpToolDescriptions {
                             + "active probe run and returning the updated supervisor status."),
             Map.entry(
                     "get_pentest_personas",
-                    "List configured (.bootui/personas.properties) and dev-minted pentesting personas (roles, tenant "
+                    "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant "
                             + "tags, and credential-presence flags without exposing raw tokens or cookies)."),
             Map.entry(
                     "pentest_bola_scan",
-                    "Run supervised multi-persona Broken Object Level Authorization (BOLA/IDOR) and Broken Function "
+                    "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function "
                             + "Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when "
                             + "bootui.pentesting.active=ON, confirming leaks via an independent second replay."),
             Map.entry(
                     "get_pentest_findings",
-                    "Return the cached active Glass-Box pentesting report (oracle-verified findings, source-to-sink "
+                    "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink "
                             + "proof chains, and count of discarded unproven candidates) without executing probes."),
             Map.entry(
                     "pentest_probe",
                     "Run supervised active Glass-Box probes on literal 127.0.0.1 loopback when "
-                            + "bootui.pentesting.active=ON, discarding any candidate that fails the independent "
-                            + "second-replay verifier oracle."),
+                            + "bootui.pentesting.active=ON, discarding any candidate that fails independent "
+                            + "two-replay verification."),
             Map.entry(
                     "pentest_retest",
-                    "Re-verify one oracle-verified pentesting finding <id> from get_pentest_findings or pentest_probe "
+                    "Re-verify one replay-verified pentesting finding <id> from get_pentest_findings or pentest_probe "
                             + "(or all retained verified findings when id is omitted) after a code or configuration "
                             + "fix, marking each RESOLVED or STILL_VULNERABLE."),
             Map.entry(
