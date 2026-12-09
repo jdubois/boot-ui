@@ -27,7 +27,7 @@ concurrency:
 env:
   MAVEN_OPTS: >-
     -Daether.connector.basic.threads=2
-    -Daether.transport.http.maxConnectionsPerRoute=8
+    -Daether.transport.http.maxConnectionsPerRoute=4
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
     -Daether.transport.http.retryHandler.count=10

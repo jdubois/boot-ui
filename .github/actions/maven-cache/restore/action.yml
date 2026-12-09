@@ -88,8 +88,8 @@ runs:
         restore-keys: ${{ steps.keys.outputs.restore-keys }}
 
     # Parallel CI matrix legs share GitHub-hosted runner egress IPs and start together; on a pom.xml bump (exact cache
-    # miss), staggering reader jobs slightly and jittering each runner's resolver retry interval keeps them from hitting
-    # Maven Central in one burst or retrying 429 answers in lockstep.
+    # miss), staggering reader jobs and jittering each runner's resolver retry interval keeps them from hitting Maven
+    # Central in one burst or retrying 429 answers in lockstep.
     - name: Desynchronize Maven Central retries across parallel jobs
       shell: bash
       env:
@@ -99,5 +99,5 @@ runs:
         interval=$((10000 + RANDOM % 8000))
         echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }-Daether.transport.http.retryHandler.interval=$interval" >> "$GITHUB_ENV"
         if [[ "$CACHE_HIT" != true && "$WRITER_SAVE" != true ]]; then
-          sleep $((1 + RANDOM % 15))
+          sleep $((1 + RANDOM % 30))
         fi
