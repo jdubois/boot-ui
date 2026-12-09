@@ -152,8 +152,6 @@ describe('Database connection pools panel', () => {
                 connectionTimeoutMs: 30000,
                 status: 'INSUFFICIENT_EVIDENCE',
                 candidateMaximumPoolSize: null,
-                candidateRangeMin: null,
-                candidateRangeMax: null,
                 candidateIsLowerBound: false,
                 headline: 'Current maximum: 20 · Insufficient checkout evidence.',
                 explanation: 'No JDBC checkouts were recorded for this datasource in the retained window.',
@@ -177,7 +175,6 @@ describe('Database connection pools panel', () => {
                   maxConcurrentConnectionsPerRequest: 0
                 },
                 simulated: null,
-                fitted: null,
                 configuration: {
                   framework: 'spring-boot',
                   mappingVerified: true,
@@ -344,8 +341,6 @@ describe('Database connection pools panel', () => {
                 currentMinimumIdle: 4,
                 connectionTimeoutMs: 30000,
                 candidateMaximumPoolSize: 16,
-                candidateRangeMin: 14,
-                candidateRangeMax: 18,
                 candidateIsLowerBound: false,
                 headline: 'Candidate experiment: 16',
                 explanation: 'Timeouts at 10.',
@@ -368,7 +363,6 @@ describe('Database connection pools panel', () => {
                   maxConcurrentConnectionsPerRequest: 1
                 },
                 simulated: null,
-                fitted: null,
                 configuration: {
                   framework: 'spring-boot',
                   mappingVerified: true,
@@ -389,14 +383,11 @@ describe('Database connection pools panel', () => {
                 currentMinimumIdle: 4,
                 connectionTimeoutMs: 30000,
                 candidateMaximumPoolSize: null,
-                candidateRangeMin: null,
-                candidateRangeMax: null,
                 candidateIsLowerBound: false,
                 headline: 'No resize needed',
                 explanation: 'Healthy.',
                 observed: null,
                 simulated: null,
-                fitted: null,
                 configuration: null,
                 limitations: [],
                 validationSteps: []
@@ -409,14 +400,11 @@ describe('Database connection pools panel', () => {
                 currentMinimumIdle: 2,
                 connectionTimeoutMs: 15000,
                 candidateMaximumPoolSize: null,
-                candidateRangeMin: null,
-                candidateRangeMax: null,
                 candidateIsLowerBound: false,
                 headline: 'Shorten hold time',
                 explanation: 'Outbound HTTP.',
                 observed: null,
                 simulated: null,
-                fitted: null,
                 configuration: null,
                 limitations: [],
                 validationSteps: []
@@ -624,8 +612,6 @@ describe('Database connection pools panel', () => {
                 currentMinimumIdle: 5,
                 connectionTimeoutMs: 30000,
                 candidateMaximumPoolSize: null,
-                candidateRangeMin: null,
-                candidateRangeMax: null,
                 candidateIsLowerBound: false,
                 headline: 'Current maximum: 10 · No resize needed under observed traffic.',
                 explanation: 'No timeouts observed.',
@@ -648,7 +634,6 @@ describe('Database connection pools panel', () => {
                   maxConcurrentConnectionsPerRequest: 1
                 },
                 simulated: null,
-                fitted: null,
                 configuration: {
                   framework: 'spring-boot',
                   mappingVerified: true,

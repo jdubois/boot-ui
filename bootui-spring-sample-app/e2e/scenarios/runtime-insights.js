@@ -436,10 +436,8 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
             connectionTimeoutMs: 30000,
             status: 'CANDIDATE_EXPERIMENT',
             candidateMaximumPoolSize: 16,
-            candidateRangeMin: 14,
-            candidateRangeMax: 18,
             candidateIsLowerBound: false,
-            headline: 'Current maximum: 10 · Candidate experiment: 16 (range 14–18).',
+            headline: 'Current maximum: 10 · Candidate experiment: 16 connections for this recorded workload.',
             explanation: 'Observed pool acquisition timeouts while all 10 connections were active.',
             runtimeInsightsObservationId: `pool-demand:${primaryPool.beanName}`,
             observed: {
@@ -466,20 +464,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
               estimatedConnectionsForTarget: 16,
               targetMet: true,
               lowerBound: false
-            },
-            fitted: {
-              model: 'Universal Scalability Law',
-              steadyWindows: 8,
-              rSquared: 0.918,
-              contentionSigma: 0.041,
-              coherencyKappa: 0.001,
-              kappaSignificantAt95: false,
-              littleLawFloor: 8,
-              diminishingReturnsConnections: 14,
-              plateau99Connections: 18,
-              estimatedPeakThroughputConnections: null,
-              retrogradeObserved: false,
-              coLocatedHostCpuConfounded: true
             },
             configuration: {
               framework,
@@ -508,8 +492,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
             connectionTimeoutMs: 15000,
             status: 'SHORTEN_HOLD_TIME_FIRST',
             candidateMaximumPoolSize: null,
-            candidateRangeMin: null,
-            candidateRangeMax: null,
             candidateIsLowerBound: false,
             headline: 'Current maximum: 6 · Shorten connection hold time before resizing.',
             explanation: '78% of SQL-qualified lease time was spent outside SQL during outbound HTTP calls.',
@@ -533,7 +515,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
               maxConcurrentConnectionsPerRequest: 1
             },
             simulated: null,
-            fitted: null,
             configuration: {
               framework,
               mappingVerified: false,
@@ -562,8 +543,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   await expect(sizingCard.getByTestId('pool-sizing-snippet')).toHaveText(verifiedSnippet)
   await expect(sizingCard.getByTestId('pool-sizing-measured')).toContainText('96 completed')
   await expect(sizingCard.getByTestId('pool-sizing-simulated')).toContainText('FIFO arrival replay: 16 connections')
-  await expect(sizingCard.getByTestId('pool-sizing-fitted')).toContainText('Little floor 8')
-  await expect(sizingCard.getByTestId('pool-sizing-fitted')).not.toContainText('peak N*')
 
   // Verify both dark and light themes preserve legibility and horizontal containment.
   for (const theme of ['dark', 'light']) {
@@ -593,7 +572,6 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
   expect(markdown).toContain('3% during outbound HTTP/RPC')
   expect(markdown).toContain('## Simulated FIFO replay (distinct from measured)')
   expect(markdown).toContain('**Candidate pool size:** 16')
-  expect(markdown).toContain('## Fitted scalability curve (distinct from measured)')
   expect(markdown).not.toContain('undefined')
   expect(markdown).not.toContain('jdbc:postgresql://localhost:5432/app')
   await preview.locator('.ai-export-back').focus()

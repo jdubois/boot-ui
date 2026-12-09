@@ -212,16 +212,6 @@ watch(
                 <span v-if="recommendation.candidateIsLowerBound" class="badge text-bg-secondary ms-1">
                   lower bound
                 </span>
-                <span
-                  v-if="
-                    recommendation.candidateRangeMin != null &&
-                    recommendation.candidateRangeMax != null &&
-                    recommendation.candidateRangeMin !== recommendation.candidateRangeMax
-                  "
-                  class="small text-muted ms-1"
-                >
-                  (range {{ recommendation.candidateRangeMin }}–{{ recommendation.candidateRangeMax }})
-                </span>
               </template>
               <span v-else class="text-muted">No change proposed</span>
             </dd>
@@ -305,22 +295,6 @@ watch(
                   {{ recommendation.simulated.targetQueueWaitP99Ms }} ms ({{
                     recommendation.simulated.targetMet ? 'target met' : 'target not met within search ceiling'
                   }}{{ recommendation.simulated.lowerBound ? ', lower bound' : '' }})
-                </td>
-              </tr>
-              <tr v-if="recommendation.fitted">
-                <th class="text-muted" scope="row">Fitted scalability</th>
-                <td data-testid="pool-sizing-fitted">
-                  USL ({{ recommendation.fitted.steadyWindows }} steady windows, R²
-                  <code>{{ recommendation.fitted.rSquared }}</code>): Little floor
-                  <code>{{ recommendation.fitted.littleLawFloor }}</code> · 95% knee
-                  <code>{{ recommendation.fitted.diminishingReturnsConnections }}</code> · 99% plateau
-                  <code>{{ recommendation.fitted.plateau99Connections }}</code>
-                  <span v-if="recommendation.fitted.estimatedPeakThroughputConnections != null">
-                    · peak N* <code>{{ recommendation.fitted.estimatedPeakThroughputConnections }}</code>
-                  </span>
-                  <span v-if="recommendation.fitted.coLocatedHostCpuConfounded" class="text-muted">
-                    (JVM and DB share host CPUs)
-                  </span>
                 </td>
               </tr>
             </tbody>

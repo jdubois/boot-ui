@@ -28,13 +28,13 @@ acquisition timeout and size agree with the database server's limits is checked 
 (`GET /bootui/api/database-connection-pools/sizing`, MCP `get_database_connection_pool_sizing`, CLI
 `bootui db pool-sizing`) evaluates the same retained checkout evidence as [Runtime Insights](runtime-insights.md)
 (`pool-demand`). It classifies each datasource as `INSUFFICIENT_EVIDENCE`, `NO_RESIZE_NEEDED`,
-`SHORTEN_HOLD_TIME_FIRST`, or `CANDIDATE_EXPERIMENT`, keeping measured checkouts, FIFO arrival replay, and Universal
-Scalability Law (USL) fits distinct without claiming an uneventful local window proves optimal production sizing. When
-`CANDIDATE_EXPERIMENT` applies and the datasource's property prefix is verified (`spring.datasource.hikari.maximum-pool-size`,
-custom `@ConfigurationProperties` Hikari beans, or `quarkus.datasource.*.jdbc.max-size`), it renders a copyable
-`.properties` snippet alongside **Copy configuration**, **Copy for AI**, and **View evidence**; unverified custom Spring
-beans omit the snippet with an explanation. Applying any candidate requires user authorization, the disclosed restart or
-reload, and re-testing an equivalent workload.
+`SHORTEN_HOLD_TIME_FIRST`, or `CANDIDATE_EXPERIMENT`, keeping measured checkouts and FIFO arrival replay distinct
+without claiming an uneventful local window proves optimal production sizing. When `CANDIDATE_EXPERIMENT` applies and
+the datasource's property prefix is verified (`spring.datasource.hikari.maximum-pool-size`, custom
+`@ConfigurationProperties` Hikari beans, or `quarkus.datasource.*.jdbc.max-size`), it renders a copyable `.properties`
+snippet alongside **Copy configuration**, **Copy for AI**, and **View evidence**; unverified custom Spring beans omit
+the snippet with an explanation. Applying any candidate requires user authorization, the disclosed restart or reload,
+and re-testing an equivalent workload.
 
 The connections each request held at once are in [Runtime Insights](runtime-insights.md) (`connections-per-request`);
 this panel links to them, and (**Unreleased** — not in the latest release) both the **Sizing** row and **View evidence**

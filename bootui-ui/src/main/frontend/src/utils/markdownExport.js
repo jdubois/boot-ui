@@ -1106,7 +1106,7 @@ const POOL_SIZING_STATUS_LABELS = {
 
 /**
  * Renders one datasource's structured pool-sizing guidance as a deterministic Markdown brief for AI agents.
- * Keeps measured, simulated, and fitted figures in separate sections, excludes JDBC URLs and credentials,
+ * Keeps measured and simulated figures in separate sections, excludes JDBC URLs and credentials,
  * and states the user-authorized verification workflow explicitly.
  *
  * @param {any} recommendation a `PoolSizingRecommendationDto`
@@ -1145,13 +1145,7 @@ export function poolSizingMarkdown(recommendation, {framework = null} = {}) {
     bullet(
       'Candidate maximum',
       recommendation.candidateMaximumPoolSize != null
-        ? `${recommendation.candidateMaximumPoolSize}${recommendation.candidateIsLowerBound ? ' (lower bound)' : ''}${
-            recommendation.candidateRangeMin != null &&
-            recommendation.candidateRangeMax != null &&
-            recommendation.candidateRangeMin !== recommendation.candidateRangeMax
-              ? `, range ${recommendation.candidateRangeMin}-${recommendation.candidateRangeMax}`
-              : ''
-          }`
+        ? `${recommendation.candidateMaximumPoolSize}${recommendation.candidateIsLowerBound ? ' (lower bound)' : ''}`
         : 'none proposed'
     ),
     recommendation.runtimeInsightsObservationId
@@ -1208,27 +1202,6 @@ export function poolSizingMarkdown(recommendation, {framework = null} = {}) {
         bullet('Target p99 queue wait', `<= ${sim.targetQueueWaitP99Ms} ms`),
         bullet('Candidate pool size', `${sim.estimatedConnectionsForTarget}${sim.lowerBound ? ' (lower bound)' : ''}`),
         bullet('Target met within search ceiling', sim.targetMet ? 'yes' : 'no')
-      ].join('\n')
-    )
-  }
-
-  const fit = recommendation.fitted
-  if (fit) {
-    push(
-      doc,
-      heading(2, 'Fitted scalability curve (distinct from measured)'),
-      [
-        bullet('Model', escapeMarkdown(fit.model)),
-        bullet('Steady windows', `${fit.steadyWindows} (R² ${fit.rSquared})`),
-        bullet(
-          'Coefficients',
-          `contention σ=${fit.contentionSigma}, coherency κ=${fit.coherencyKappa} (${fit.kappaSignificantAt95 ? 'significant at 95%' : 'not significant at 95%'})`
-        ),
-        bullet(
-          'Derived points',
-          `Little floor ${fit.littleLawFloor}, 95% knee ${fit.diminishingReturnsConnections}, 99% plateau ${fit.plateau99Connections}${fit.estimatedPeakThroughputConnections != null ? `, peak N* ${fit.estimatedPeakThroughputConnections}` : ''}`
-        ),
-        bullet('Host CPU co-location caveat', fit.coLocatedHostCpuConfounded ? 'yes' : 'no')
       ].join('\n')
     )
   }

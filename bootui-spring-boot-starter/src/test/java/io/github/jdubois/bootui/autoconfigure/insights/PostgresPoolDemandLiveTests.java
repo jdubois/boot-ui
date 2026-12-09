@@ -155,7 +155,7 @@ class PostgresPoolDemandLiveTests {
             assertThat(summary.sentence()).contains("timed out").contains("while all 2 connections were in use");
             assertThat(summary.sentence()).contains("replaying the recorded arrivals needed at least");
             assertThat(summary.whatToCheck()).anyMatch(check -> check.contains("outside SQL execution"));
-            assertThat(summary.limitations()).anyMatch(lim -> lim.contains("share host CPUs"));
+            assertThat(summary.limitations()).anyMatch(lim -> lim.contains("shared host CPU"));
 
             RuntimeObservationDetailDto detail = service.insight(summary.id());
             assertThat(detail.available()).isTrue();
@@ -244,12 +244,12 @@ class PostgresPoolDemandLiveTests {
     }
 
     @Test
-    void steppedCpuLoadAgainstPostgresEvaluatesCleanlyAndDisclosesSharedHostLimitation() throws Exception {
-        HikariConfig config = baseHikariConfig("uslLoadPool", 12, 10_000L);
+    void concurrentCpuLoadAgainstPostgresEvaluatesCleanlyWithoutFalseTimeouts() throws Exception {
+        HikariConfig config = baseHikariConfig("concurrentLoadPool", 12, 10_000L);
         try (HikariDataSource hikari = new HikariDataSource(config);
                 RuntimeJournal journal = newJournal()) {
             SqlTraceRecorder recorder = newRecorder(journal);
-            DataSource traced = wrap(hikari, recorder, "uslDataSource");
+            DataSource traced = wrap(hikari, recorder, "concurrentDataSource");
 
             int[] concurrencies = {1, 3, 6, 10};
             ExecutorService executor = Executors.newFixedThreadPool(10);
@@ -258,7 +258,7 @@ class PostgresPoolDemandLiveTests {
                     List<Callable<Void>> tasks = new ArrayList<>();
                     for (int w = 0; w < c; w++) {
                         tasks.add(() -> {
-                            for (int iter = 0; iter < 8; iter++) {
+                            for (int iter = 0; iter < 4; iter++) {
                                 try (Connection conn = traced.getConnection();
                                         Statement st = conn.createStatement()) {
                                     st.setQueryTimeout(10);
@@ -282,20 +282,13 @@ class PostgresPoolDemandLiveTests {
             assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
 
             RuntimeInsightsReportDto report = newInsightsService(
-                            journal, recorder, "uslDataSource", postgres.getJdbcUrl(), 12, 10_000L)
+                            journal, recorder, "concurrentDataSource", postgres.getJdbcUrl(), 12, 10_000L)
                     .report();
             assertThat(report.checks())
                     .filteredOn(c -> PoolDemand.KIND.equals(c.kind()))
                     .singleElement()
                     .satisfies(c -> assertThat(c.status()).isEqualTo("EVALUATED"));
-
-            List<RuntimeObservationDto> observations = report.observations().stream()
-                    .filter(o -> PoolDemand.KIND.equals(o.kind()))
-                    .toList();
-            for (RuntimeObservationDto dto : observations) {
-                assertThat(dto.listed()).isFalse();
-                assertThat(dto.limitations()).anyMatch(lim -> lim.contains("share host CPUs"));
-            }
+            assertThat(report.observations()).noneMatch(o -> PoolDemand.KIND.equals(o.kind()));
         }
     }
 

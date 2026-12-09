@@ -1056,10 +1056,8 @@ const databaseConnectionPoolSizingReport = {
       connectionTimeoutMs: 30000,
       status: 'CANDIDATE_EXPERIMENT',
       candidateMaximumPoolSize: 24,
-      candidateRangeMin: 22,
-      candidateRangeMax: 26,
       candidateIsLowerBound: false,
-      headline: 'Current maximum: 20 · Candidate experiment: 24 connections (range 22–26).',
+      headline: 'Current maximum: 20 · Candidate experiment: 24 connections for this recorded workload.',
       explanation:
         '2 checkouts timed out at full capacity (20/20 active, p99 queue wait 86 ms); FIFO arrival replay needed 24 connections to keep 99% of queueing waits under 50 ms.',
       runtimeInsightsObservationId: 'pool-demand:default',
@@ -1087,20 +1085,6 @@ const databaseConnectionPoolSizingReport = {
         estimatedConnectionsForTarget: 24,
         targetMet: true,
         lowerBound: false
-      },
-      fitted: {
-        model: 'Universal Scalability Law',
-        steadyWindows: 10,
-        rSquared: 0.916,
-        contentionSigma: 0.034,
-        coherencyKappa: 0.0011,
-        kappaSignificantAt95: false,
-        littleLawFloor: 14,
-        diminishingReturnsConnections: 22,
-        plateau99Connections: 26,
-        estimatedPeakThroughputConnections: null,
-        retrogradeObserved: false,
-        coLocatedHostCpuConfounded: true
       },
       configuration: {
         framework: 'spring-boot',
@@ -1131,8 +1115,6 @@ const databaseConnectionPoolSizingReport = {
       connectionTimeoutMs: 30000,
       status: 'NO_RESIZE_NEEDED',
       candidateMaximumPoolSize: null,
-      candidateRangeMin: null,
-      candidateRangeMax: null,
       candidateIsLowerBound: false,
       headline: 'Current maximum: 8 · No resize needed under observed traffic.',
       explanation: '148 checkouts completed without timeouts or sustained queueing.',
@@ -1156,7 +1138,6 @@ const databaseConnectionPoolSizingReport = {
         maxConcurrentConnectionsPerRequest: 1
       },
       simulated: null,
-      fitted: null,
       configuration: {
         framework: 'spring-boot',
         mappingVerified: true,

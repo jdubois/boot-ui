@@ -3,14 +3,11 @@ package io.github.jdubois.bootui.engine.insights;
 import io.github.jdubois.bootui.engine.journal.AiPayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
-import io.github.jdubois.bootui.engine.journal.GcPayload;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.OpenConnectionLease;
 import io.github.jdubois.bootui.engine.journal.RestClientPayload;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
-import io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier;
-import io.github.jdubois.bootui.engine.resources.GcPauseRange;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,12 +23,11 @@ import java.util.Set;
 
 /**
  * {@code pool-demand} (#1855, parent #1841): datasource-wide JDBC connection-pool occupancy, waiting-queue pressure,
- * failed-checkout classification, concurrency-aware FIFO trace replay, and gated Universal Scalability Law (USL)
- * lease-time analysis (Mihalcea &amp; Meza, ICASC 2026; Schwartz 2015, Eq. 6).
+ * failed-checkout classification, SQL-vs-non-SQL hold decomposition, and min-heap FIFO arrival replay.
  *
  * <p>Reports measured and simulated counts, checks, and limitations without prescribing configuration patches or
- * severities ({@link Observation} contract). Stays silent when checkouts complete without exhaustion timeouts,
- * sustained queueing above {@value #WAIT_TARGET_MS} ms, or statistically established retrograde over-concurrency.</p>
+ * severities ({@link Observation} contract). Stays silent when checkouts complete without exhaustion timeouts or
+ * sustained full-pool queueing above {@value #WAIT_TARGET_MS} ms.</p>
  */
 public final class PoolDemand implements Observation {
 
@@ -40,13 +36,6 @@ public final class PoolDemand implements Observation {
     static final int MIN_CHECKOUTS = 12;
     static final long WAIT_TARGET_MS = 50L;
     static final long WAIT_TARGET_NANOS = WAIT_TARGET_MS * 1_000_000L;
-    static final int MIN_USL_WINDOWS = 8;
-    static final int MIN_USL_DOF = 5;
-    static final double MIN_USL_R_SQUARED = 0.80;
-    static final double MAX_USL_REL_RMSE = 0.05;
-    static final double USL_ELASTICITY_TARGET = 0.10;
-    static final double USL_PLATEAU_FRACTION = 0.99;
-    static final double MAX_WINDOW_ROUTE_MIX_TV = 0.35;
     private static final int MAX_REPLAY_CANDIDATE = 512;
 
     @Override
@@ -71,13 +60,7 @@ public final class PoolDemand implements Observation {
 
     @Override
     public Set<JournalSource> optionalReads() {
-        return Set.of(
-                JournalSource.SQL,
-                JournalSource.TRANSACTION,
-                JournalSource.REST_CLIENT,
-                JournalSource.AI,
-                JournalSource.GC,
-                JournalSource.RESOURCES);
+        return Set.of(JournalSource.SQL, JournalSource.TRANSACTION, JournalSource.REST_CLIENT, JournalSource.AI);
     }
 
     @Override
@@ -105,9 +88,9 @@ public final class PoolDemand implements Observation {
     }
 
     /**
-     * Returns per-datasource measured, simulated, and fitted pool-demand quantities across {@code snapshot}, reusing
-     * the exact sweep-line, failure-classification, hold-decomposition, USL, and FIFO replay pipeline without
-     * duplicating logic in the recommendation layer.
+     * Returns per-datasource measured and simulated pool-demand quantities across {@code snapshot}, reusing the exact
+     * sweep-line, failure-classification, hold-decomposition, and FIFO replay pipeline without duplicating logic in
+     * the recommendation layer.
      */
     public static Map<String, Measurement> measure(InsightsSnapshot snapshot) {
         if (snapshot == null) {
@@ -127,7 +110,7 @@ public final class PoolDemand implements Observation {
         return Map.copyOf(measurements);
     }
 
-    /** Structured per-datasource measurements, simulation, and USL fit produced by {@link #measure(InsightsSnapshot)}. */
+    /** Structured per-datasource measurements and FIFO simulation produced by {@link #measure(InsightsSnapshot)}. */
     public record Measurement(
             String canonicalDataSource,
             boolean observationPresent,
@@ -143,42 +126,19 @@ public final class PoolDemand implements Observation {
             int peakQueuedWaiters,
             long p99QueueWaitNanos,
             Long maxTimeoutWaitNanos,
-            long queueingWaitCount,
-            long creationWaitCount,
             long decomposedHeldNanos,
             long sqlHeldNanos,
             long outboundHeldNanos,
             long nonSqlHeldNanos,
             String topNonSqlHoldRoute,
-            long gcPausedLeases,
             int maxConcurrentConnectionsPerRequest,
             boolean sameThreadNestedOverlap,
             boolean sustainedQueuePressure,
-            boolean retrogradeDetected,
-            SimulatedReplay simulatedReplay,
-            FittedUsl fittedUsl) {}
+            SimulatedReplay simulatedReplay) {}
 
     /** Counterfactual FIFO arrival replay summary for one datasource. */
     public record SimulatedReplay(
             long targetQueueWaitP99Ms, int targetConnections, boolean targetMet, boolean lowerBound) {}
-
-    /** Statistically fitted USL summary for one datasource. */
-    public record FittedUsl(
-            int steadyWindows,
-            double rSquared,
-            double sigma,
-            double kappa,
-            boolean kappaSignificantAt95,
-            int littleFloor,
-            int diminishingReturnsConnections,
-            int plateau99Connections,
-            Integer peakThroughputConnections,
-            double minConcurrency,
-            double maxConcurrency,
-            double leaseAtMinConcurrencyMs,
-            double leaseAtMaxConcurrencyMs,
-            boolean retrogradeObserved,
-            boolean coLocatedHostCpuConfounded) {}
 
     private record CollectedEvents(
             Map<String, DataSourceEvents> byDataSource,
@@ -189,7 +149,6 @@ public final class PoolDemand implements Observation {
 
     private static CollectedEvents collectEvents(InsightsSnapshot snapshot) {
         Map<String, ProjectedRequest> requestsById = indexRequests(snapshot.requests());
-        Set<String> stwPausedRequestIds = findStwPausedRequests(snapshot);
 
         Map<String, DataSourceEvents> byDataSource = new LinkedHashMap<>();
         long missingMonotonic = 0L;
@@ -221,8 +180,7 @@ public final class PoolDemand implements Observation {
                         ownerKey,
                         event.thread(),
                         event.threadKind(),
-                        requestsById.get(ownerKey),
-                        ownerKey != null && stwPausedRequestIds.contains(ownerKey)));
+                        requestsById.get(ownerKey)));
             } else if (event.payload() instanceof ConnectionFailurePayload fail) {
                 String ds = PoolFacts.canonicalizeDataSourceName(fail.dataSource());
                 if (ds == null) {
@@ -300,31 +258,18 @@ public final class PoolDemand implements Observation {
         int holdSpanCount = completedCount + openCount;
         long[] holdStarts = new long[holdSpanCount];
         long[] holdEnds = new long[holdSpanCount];
-        long maxHoldNanos = 0L;
         int idx = 0;
         for (CompletedLease lease : ds.leases) {
             holdStarts[idx] = lease.obtainedNanos;
             holdEnds[idx] = saturatedAdd(lease.obtainedNanos, lease.heldNanos);
-            maxHoldNanos = Math.max(maxHoldNanos, lease.heldNanos);
             idx++;
         }
         for (OpenSpan open : ds.openLeases) {
             holdStarts[idx] = open.obtainedNanos;
             holdEnds[idx] = saturatedAdd(open.obtainedNanos, open.heldNanos);
-            maxHoldNanos = Math.max(maxHoldNanos, open.heldNanos);
             idx++;
         }
         SweepStats occupancy = sweepIntervals(holdStarts, holdEnds);
-
-        // Right-edge censoring horizon when open leases were not captured (e.g. archived runs).
-        boolean openLeasesAvailable = openSnap != null && openSnap.snapshotNanos() >= 0L;
-        long maxObservedNano = occupancy.spanEnd;
-        for (FailedAttempt fail : ds.failures) {
-            maxObservedNano = Math.max(maxObservedNano, saturatedAdd(fail.startNanos, fail.waitNanos));
-        }
-        long censorHorizon = openLeasesAvailable
-                ? Long.MAX_VALUE
-                : maxObservedNano - Math.max(maxHoldNanos, Math.max(0L, timeoutNanos));
 
         // 2. Classify failed checkouts (using left-limit occupancy so an exact-tie release at failEnd still counts).
         int exhaustedFailures = 0;
@@ -350,8 +295,6 @@ public final class PoolDemand implements Observation {
                 maxExhaustedWaitNanos = Math.max(maxExhaustedWaitNanos, fail.waitNanos);
                 exhaustedAttempts.add(fail);
                 exhaustedSet.add(fail);
-            } else if (!openLeasesAvailable && failEnd > censorHorizon) {
-                unknownFailures++;
             } else if (poolMax != null && activeAtFail < poolMax && fail.waitNanos < WAIT_TARGET_NANOS) {
                 connectErrors++;
             } else {
@@ -428,18 +371,8 @@ public final class PoolDemand implements Observation {
         Arrays.sort(queueOnlyWaits, 0, queueSampleCount);
         long p99QueueWaitNanos = percentileSorted(queueOnlyWaits, queueSampleCount, 0.99);
 
-        // 5. Hold-time decomposition (SQL execution vs. outbound REST/AI calls vs. other held-idle) + GC pause count.
+        // 4. Hold-time decomposition (SQL execution vs. outbound REST/AI calls vs. other held-idle).
         HoldBreakdown holdBreakdown = decomposeHoldTime(ds.name, ds.leases, snapshot.available(JournalSource.SQL));
-
-        // 6. Gated USL lease-time fit over steady-state windows.
-        UslAssessment usl = fitWindowedUsl(ds.leases, poolMax);
-
-        boolean retrogradeDetected = usl != null
-                && usl.fit.kappaSignificantAt95()
-                && usl.nStar < Integer.MAX_VALUE
-                && usl.maxWindowConcurrency > usl.nStar + 1.0
-                && occupancy.peak > usl.nStar
-                && usl.leaseAtMaxConcurrency >= usl.leaseAtMinConcurrency * 1.25;
 
         boolean sustainedQueuePressure = poolMax != null
                 && p99QueueWaitNanos > WAIT_TARGET_NANOS
@@ -447,27 +380,8 @@ public final class PoolDemand implements Observation {
 
         int maxPerRequest = maxNestedConnections(ds, exhaustedAttempts, snapshot);
         boolean sameThreadNested = hasSameThreadNestedOverlap(ds, exhaustedAttempts);
-        boolean coLocated = factsOpt.map(PoolFacts::coLocatedDatabase).orElse(false);
-        FittedUsl fittedUsl = usl == null
-                ? null
-                : new FittedUsl(
-                        usl.steadyWindows,
-                        usl.fit.rSquared(),
-                        usl.fit.model().sigma(),
-                        usl.fit.model().kappa(),
-                        usl.fit.kappaSignificantAt95(),
-                        usl.littleFloor,
-                        usl.diminishingReturns,
-                        usl.plateau99,
-                        usl.fit.kappaSignificantAt95() && usl.nStar < Integer.MAX_VALUE ? usl.nStar : null,
-                        usl.fit.minConcurrency(),
-                        usl.maxWindowConcurrency,
-                        usl.leaseAtMinConcurrency * 1_000.0,
-                        usl.leaseAtMaxConcurrency * 1_000.0,
-                        retrogradeDetected,
-                        coLocated);
 
-        if (exhaustedFailures == 0 && !sustainedQueuePressure && !retrogradeDetected) {
+        if (exhaustedFailures == 0 && !sustainedQueuePressure) {
             boolean healthySufficient = totalAttempts >= MIN_CHECKOUTS && unknownFailures == 0;
             Measurement healthyMeasurement = new Measurement(
                     ds.name,
@@ -484,40 +398,24 @@ public final class PoolDemand implements Observation {
                     waitQueue.peak,
                     p99QueueWaitNanos,
                     null,
-                    queueingWaitCount,
-                    creationWaitCount,
                     holdBreakdown.decomposedHeldNanos,
                     holdBreakdown.sqlHeldNanos,
                     holdBreakdown.outboundHeldNanos,
                     holdBreakdown.nonSqlHeldNanos,
                     holdBreakdown.topNonSqlHoldRoute,
-                    holdBreakdown.gcPausedLeases,
                     maxPerRequest,
                     sameThreadNested,
                     false,
-                    false,
-                    null,
-                    fittedUsl);
+                    null);
             return new DataSourceOutcome(
                     null, unknownFailures > 0 || (poolMax == null && !ds.failures.isEmpty()), healthyMeasurement);
         }
 
-        boolean sufficient = exhaustedFailures > 0
-                || retrogradeDetected
-                || (totalAttempts >= MIN_CHECKOUTS && sustainedQueuePressure);
+        boolean sufficient = exhaustedFailures > 0 || (totalAttempts >= MIN_CHECKOUTS && sustainedQueuePressure);
 
-        // 7. Binary-searched FIFO trace replay when queueing or exhaustion occurred.
-        ReplayResult replay = (exhaustedFailures > 0 || sustainedQueuePressure)
-                ? runBinarySearchReplay(
-                        ds.leases,
-                        ds.openLeases,
-                        exhaustedAttempts,
-                        poolMax,
-                        occupancy.peak,
-                        waitQueue.peak,
-                        usl,
-                        holdBreakdown)
-                : null;
+        // 5. Binary-searched min-heap FIFO arrival replay when queueing or exhaustion occurred.
+        ReplayResult replay = runBinarySearchReplay(
+                ds.leases, ds.openLeases, exhaustedAttempts, poolMax, occupancy.peak, waitQueue.peak);
 
         SimulatedReplay simulatedReplay = replay == null
                 ? null
@@ -537,20 +435,15 @@ public final class PoolDemand implements Observation {
                 waitQueue.peak,
                 p99QueueWaitNanos,
                 exhaustedFailures > 0 ? maxExhaustedWaitNanos : null,
-                queueingWaitCount,
-                creationWaitCount,
                 holdBreakdown.decomposedHeldNanos,
                 holdBreakdown.sqlHeldNanos,
                 holdBreakdown.outboundHeldNanos,
                 holdBreakdown.nonSqlHeldNanos,
                 holdBreakdown.topNonSqlHoldRoute,
-                holdBreakdown.gcPausedLeases,
                 maxPerRequest,
                 sameThreadNested,
                 sustainedQueuePressure,
-                retrogradeDetected,
-                simulatedReplay,
-                fittedUsl);
+                simulatedReplay);
 
         return new DataSourceOutcome(
                 buildFinding(
@@ -570,8 +463,6 @@ public final class PoolDemand implements Observation {
                         queueingWaitCount,
                         creationWaitCount,
                         holdBreakdown,
-                        usl,
-                        retrogradeDetected,
                         replay,
                         maxPerRequest,
                         sufficient),
@@ -596,8 +487,6 @@ public final class PoolDemand implements Observation {
             long queueingWaitCount,
             long creationWaitCount,
             HoldBreakdown holdBreakdown,
-            UslAssessment usl,
-            boolean retrogradeDetected,
             ReplayResult replay,
             int maxPerRequest,
             boolean sufficient) {
@@ -623,29 +512,6 @@ public final class PoolDemand implements Observation {
                         .append(" ms");
             }
             sentence.append('.');
-        } else if (retrogradeDetected && usl != null) {
-            sentence.append("active connections reached ")
-                    .append(occupancy.peak)
-                    .append(poolMax != null ? " of " + poolMax : "")
-                    .append(" (99th percentile ")
-                    .append(occupancy.p99)
-                    .append(", 99.9th percentile ")
-                    .append(occupancy.p999)
-                    .append("), while mean lease time stretched from ")
-                    .append(formatMs(usl.leaseAtMinConcurrency * 1_000.0))
-                    .append(" ms at concurrency ")
-                    .append(String.format(Locale.ROOT, "%.1f", usl.fit.minConcurrency()))
-                    .append(" to ")
-                    .append(formatMs(usl.leaseAtMaxConcurrency * 1_000.0))
-                    .append(" ms at concurrency ")
-                    .append(String.format(Locale.ROOT, "%.1f", usl.maxWindowConcurrency))
-                    .append(" (USL fit R²=")
-                    .append(String.format(Locale.ROOT, "%.2f", usl.fit.rSquared()))
-                    .append(": peak throughput at ")
-                    .append(InsightText.counted(usl.nStar, "connection"))
-                    .append(", diminishing returns at ")
-                    .append(usl.diminishingReturns)
-                    .append(").");
         } else {
             double offeredLoad = occupancy.mean + waitQueue.mean;
             sentence.append("99th-percentile queueing wait reached ")
@@ -691,28 +557,8 @@ public final class PoolDemand implements Observation {
                     + "check `transaction-across-remote-call` and the Transactions panel to shorten lease time before"
                     + " growing the pool).");
         }
-        if (usl != null) {
-            String peakClause;
-            if (usl.nStar == Integer.MAX_VALUE) {
-                peakClause = "";
-            } else if (usl.nStar <= Math.ceil(usl.maxWindowConcurrency * 1.5)) {
-                peakClause = ", USL peak (" + usl.nStar + ")";
-            } else {
-                peakClause = ", extrapolated USL peak (" + usl.nStar + ", unreached within observed concurrency)";
-            }
-            checks.add(String.format(
-                    Locale.ROOT,
-                    "Compare configured pool size against the uncontended Little's Law floor (%d), diminishing-returns"
-                            + " size (%d, 99%% plateau start %d)%s, and the database server's connection limit"
-                            + " (`DB-POOL-002`).",
-                    usl.littleFloor,
-                    usl.diminishingReturns,
-                    usl.plateau99,
-                    peakClause));
-        } else {
-            checks.add("Verify whether this workload and concurrency match expected traffic, and check `DB-POOL-002`"
-                    + " before raising `maximumPoolSize` against the database server's connection limit.");
-        }
+        checks.add("Verify whether this workload and concurrency match expected traffic, and check `DB-POOL-002`"
+                + " before raising `maximumPoolSize` against the database server's connection limit.");
         if (maxPerRequest >= 2) {
             checks.add("At least one request held "
                     + maxPerRequest
@@ -732,9 +578,7 @@ public final class PoolDemand implements Observation {
                 connectErrors,
                 unknownFailures,
                 queueingWaitCount,
-                creationWaitCount,
-                holdBreakdown,
-                usl);
+                creationWaitCount);
 
         List<String> columns = List.of("Route or source", "Checkouts", "Timeouts", "p99 wait (ms)", "Median hold (ms)");
         List<List<String>> rows = buildRouteRows(ds, exhaustedSet);
@@ -765,9 +609,7 @@ public final class PoolDemand implements Observation {
             int connectErrors,
             int unknownFailures,
             long queueingWaitCount,
-            long creationWaitCount,
-            HoldBreakdown holdBreakdown,
-            UslAssessment usl) {
+            long creationWaitCount) {
         List<String> limitations = new ArrayList<>();
         limitations.add("Counts only logical checkouts passing through BootUI's traced DataSource proxy; direct"
                 + " driver or untraced pool borrowers, replica counts, and external poolers (such as PgBouncer) are"
@@ -779,8 +621,8 @@ public final class PoolDemand implements Observation {
                     + " be compared against full-pool saturation.");
         }
         if (facts != null && facts.coLocatedDatabase()) {
-            limitations.add("The JDBC URL targets loopback or a local container, so the JVM and database share host"
-                    + " CPUs and any fitted USL coherency term includes host-level CPU contention.");
+            limitations.add("The JDBC URL targets loopback or a local container, so recorded hold and wait times"
+                    + " include shared host CPU contention.");
         }
         if (connectErrors > 0 || unknownFailures > 0) {
             limitations.add("Excluded "
@@ -795,16 +637,6 @@ public final class PoolDemand implements Observation {
                     + " vs. "
                     + queueingWaitCount
                     + " queueing waits at full pool).");
-        }
-        if (holdBreakdown.gcPausedLeases > 0L) {
-            limitations.add(holdBreakdown.gcPausedLeases
-                    + " leases ran inside requests that recorded a stop-the-world GC pause and were excluded from USL"
-                    + " lease-time fitting.");
-        }
-        if (usl == null) {
-            limitations.add("USL contention/coherency fitting required at least "
-                    + MIN_USL_WINDOWS
-                    + " homogeneous busy windows across distinct concurrency levels and was not applied.");
         }
         long evicted = snapshot.status().evictedByCount() + snapshot.status().evictedByBytes();
         if (evicted > 0L || snapshot.status().droppedTotal() > 0L) {
@@ -826,174 +658,13 @@ public final class PoolDemand implements Observation {
         return limitations;
     }
 
-    private static UslAssessment fitWindowedUsl(List<CompletedLease> leases, Integer poolMax) {
-        if (leases.size() < MIN_USL_WINDOWS * 3) {
-            return null;
-        }
-        List<CompletedLease> clean =
-                leases.stream().filter(l -> !l.gcPaused && l.heldNanos > 0L).toList();
-        if (clean.size() < MIN_USL_WINDOWS * 3) {
-            return null;
-        }
-
-        long cleanMinStart = Long.MAX_VALUE;
-        long cleanMaxEnd = Long.MIN_VALUE;
-        long[] holds = new long[clean.size()];
-        for (int i = 0; i < clean.size(); i++) {
-            CompletedLease l = clean.get(i);
-            cleanMinStart = Math.min(cleanMinStart, l.obtainedNanos);
-            cleanMaxEnd = Math.max(cleanMaxEnd, saturatedAdd(l.obtainedNanos, l.heldNanos));
-            holds[i] = l.heldNanos;
-        }
-        Arrays.sort(holds);
-        long medianHold = holds[holds.length / 2];
-        long span = cleanMaxEnd - cleanMinStart;
-        if (span <= 0L) {
-            return null;
-        }
-        long baseWindow =
-                Math.max(50_000_000L, Math.min(span / MIN_USL_WINDOWS, Math.max(100_000_000L, medianHold * 8L)));
-        // Widen windowNanos so at most 128 windows cover the entire [cleanMinStart, cleanMaxEnd] span.
-        long windowNanos = Math.max(baseWindow, (span + 127L) / 128L);
-        if (windowNanos <= 0L || span / windowNanos < MIN_USL_WINDOWS) {
-            return null;
-        }
-        int numWindows = (int) Math.min(128L, span / windowNanos);
-
-        Map<String, Long> overallRouteMix = new HashMap<>();
-        long[] activeOverlapByWindow = new long[numWindows];
-        double[] fractionalCompletionsByWindow = new double[numWindows];
-        List<Map<String, Long>> windowMixes = new ArrayList<>(numWindows);
-        for (int i = 0; i < numWindows; i++) {
-            windowMixes.add(new HashMap<>());
-        }
-
-        long gridEnd = cleanMinStart + numWindows * windowNanos;
-        for (CompletedLease lease : clean) {
-            String route = lease.unit != null ? lease.unit.route() : "<background>";
-            overallRouteMix.merge(route, lease.heldNanos, Long::sum);
-            long lStart = lease.obtainedNanos;
-            long lEnd = saturatedAdd(lStart, lease.heldNanos);
-            if (lEnd <= cleanMinStart || lStart >= gridEnd) {
-                continue;
-            }
-            int wMin = Math.max(0, (int) ((Math.max(cleanMinStart, lStart) - cleanMinStart) / windowNanos));
-            int wMax =
-                    Math.min(numWindows - 1, (int) ((Math.min(gridEnd - 1L, lEnd - 1L) - cleanMinStart) / windowNanos));
-            for (int w = wMin; w <= wMax; w++) {
-                long wStart = cleanMinStart + w * windowNanos;
-                long wEnd = wStart + windowNanos;
-                long overlap = Math.min(wEnd, lEnd) - Math.max(wStart, lStart);
-                if (overlap > 0L) {
-                    activeOverlapByWindow[w] = saturatedAdd(activeOverlapByWindow[w], overlap);
-                    fractionalCompletionsByWindow[w] += (double) overlap / lease.heldNanos;
-                    windowMixes.get(w).merge(route, overlap, Long::sum);
-                }
-            }
-        }
-
-        List<Double> cList = new ArrayList<>();
-        List<Double> wList = new ArrayList<>();
-        List<Double> wtList = new ArrayList<>();
-        double minCSeen = Double.POSITIVE_INFINITY;
-        double maxCSeen = 0.0;
-        double leaseAtMinC = 0.0;
-        double leaseAtMaxC = 0.0;
-        double sumBusyC = 0.0;
-        double peakWindowThroughput = 0.0;
-        double windowSeconds = windowNanos / 1_000_000_000.0;
-
-        for (int w = 0; w < numWindows; w++) {
-            double completions = fractionalCompletionsByWindow[w];
-            if (completions < 3.0) {
-                continue;
-            }
-            if (!WorkloadWindowQualifier.mixHomogeneous(overallRouteMix, windowMixes.get(w), MAX_WINDOW_ROUTE_MIX_TV)) {
-                continue;
-            }
-            double meanC = (double) activeOverlapByWindow[w] / windowNanos;
-            if (meanC < 1.0) {
-                continue;
-            }
-            double throughput = completions / windowSeconds;
-            if (!(throughput > 0.0)) {
-                continue;
-            }
-            double meanLeaseSec = meanC / throughput;
-            cList.add(meanC);
-            wList.add(meanLeaseSec);
-            wtList.add(Math.min(completions, 20.0));
-            sumBusyC += meanC;
-            if (meanC < minCSeen) {
-                minCSeen = meanC;
-                leaseAtMinC = meanLeaseSec;
-            }
-            if (meanC > maxCSeen) {
-                maxCSeen = meanC;
-                leaseAtMaxC = meanLeaseSec;
-            }
-            peakWindowThroughput = Math.max(peakWindowThroughput, throughput);
-        }
-
-        if (cList.size() < MIN_USL_WINDOWS) {
-            return null;
-        }
-        double[] cArr = cList.stream().mapToDouble(Double::doubleValue).toArray();
-        double[] wArr = wList.stream().mapToDouble(Double::doubleValue).toArray();
-        double[] wtArr = wtList.stream().mapToDouble(Double::doubleValue).toArray();
-        long distinctRounded =
-                Arrays.stream(cArr).mapToLong(c -> Math.round(c)).distinct().count();
-        if (distinctRounded < 4) {
-            return null;
-        }
-
-        final LeaseTimeFitter.Fit fit;
-        try {
-            fit = LeaseTimeFitter.fit(cArr, wArr, wtArr);
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-        if (fit.degreesOfFreedom() < MIN_USL_DOF) {
-            return null;
-        }
-        if (fit.rSquared() < MIN_USL_R_SQUARED && fit.relativeThroughputRmse() > MAX_USL_REL_RMSE) {
-            return null;
-        }
-        if (fit.maxConcurrency() - fit.minConcurrency() < 2.0) {
-            return null;
-        }
-
-        UslModel model = fit.model();
-        int nStar = model.optimalPoolSize();
-        int cap = poolMax != null ? Math.max(poolMax, (int) Math.ceil(maxCSeen)) : (int) Math.ceil(maxCSeen * 1.5);
-        cap = Math.max(1, Math.min(MAX_REPLAY_CANDIDATE, cap));
-        int diminishing = model.poolSizeAtElasticity(USL_ELASTICITY_TARGET, cap);
-        int plateau99 = model.poolSizeAtFraction(USL_PLATEAU_FRACTION, cap);
-        int littleFloor = Math.max(1, (int) Math.ceil(peakWindowThroughput * model.baseLeaseSeconds()));
-        double busyMeanC = sumBusyC / cList.size();
-
-        return new UslAssessment(
-                fit,
-                cList.size(),
-                nStar,
-                diminishing,
-                plateau99,
-                littleFloor,
-                leaseAtMinC,
-                leaseAtMaxC,
-                maxCSeen,
-                busyMeanC);
-    }
-
     private static ReplayResult runBinarySearchReplay(
             List<CompletedLease> leases,
             List<OpenSpan> openLeases,
             List<FailedAttempt> exhaustedAttempts,
             Integer poolMax,
             int observedPeak,
-            int waitQueuePeak,
-            UslAssessment usl,
-            HoldBreakdown holdBreakdown) {
+            int waitQueuePeak) {
         int total = leases.size() + openLeases.size() + exhaustedAttempts.size();
         if (total == 0) {
             return null;
@@ -1057,10 +728,6 @@ public final class PoolDemand implements Observation {
             sortedHolds[i] = baseHolds[order[i]];
         }
 
-        double sqlShare = holdBreakdown.decomposedHeldNanos > 0L
-                ? Math.min(1.0, (double) holdBreakdown.sqlHeldNanos / holdBreakdown.decomposedHeldNanos)
-                : 1.0;
-
         int demandPeak = observedPeak + Math.max(waitQueuePeak, exhaustedAttempts.size());
         int maxCandidate = Math.max(
                 1,
@@ -1068,10 +735,9 @@ public final class PoolDemand implements Observation {
                         MAX_REPLAY_CANDIDATE,
                         Math.max(poolMax != null ? poolMax * 2 : 32, Math.max(demandPeak + 8, Math.min(total, 64)))));
 
-        double maxDemandC = usl != null ? Math.max(usl.maxWindowConcurrency, demandPeak) : demandPeak;
         boolean lowerBound = !exhaustedAttempts.isEmpty() || !openLeases.isEmpty();
 
-        long hiWait = simulateP99Wait(sortedArrivals, sortedHolds, maxCandidate, usl, sqlShare, maxDemandC);
+        long hiWait = simulateP99Wait(sortedArrivals, sortedHolds, maxCandidate);
         if (hiWait > WAIT_TARGET_NANOS) {
             return new ReplayResult(maxCandidate, false, true);
         }
@@ -1080,7 +746,7 @@ public final class PoolDemand implements Observation {
         int hi = maxCandidate;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            long p99 = simulateP99Wait(sortedArrivals, sortedHolds, mid, usl, sqlShare, maxDemandC);
+            long p99 = simulateP99Wait(sortedArrivals, sortedHolds, mid);
             if (p99 <= WAIT_TARGET_NANOS) {
                 hi = mid;
             } else {
@@ -1090,38 +756,16 @@ public final class PoolDemand implements Observation {
         return new ReplayResult(lo, true, lowerBound);
     }
 
-    private static long simulateP99Wait(
-            long[] arrivals,
-            long[] baseHolds,
-            int poolSize,
-            UslAssessment usl,
-            double sqlShare,
-            double maxDemandConcurrency) {
+    private static long simulateP99Wait(long[] arrivals, long[] baseHolds, int poolSize) {
         int n = arrivals.length;
         long[] heap = new long[poolSize];
         long[] waits = new long[n];
-        double holdScale = 1.0;
-        if (usl != null && usl.busyMeanConcurrency >= 1.0) {
-            double simC =
-                    Math.max(1.0, Math.min((double) poolSize, Math.max(usl.busyMeanConcurrency, maxDemandConcurrency)));
-            if (usl.fit.kappaSignificantAt95() && usl.nStar < Integer.MAX_VALUE) {
-                simC = Math.min(simC, Math.max(usl.maxWindowConcurrency, usl.nStar));
-            }
-            double wObs = usl.fit.model().leaseSecondsAt(Math.max(1.0, usl.busyMeanConcurrency));
-            double wSim = usl.fit.model().leaseSecondsAt(simC);
-            if (wObs > 0.0 && Double.isFinite(wSim)) {
-                double dbRatio = Math.min(4.0, Math.max(0.25, wSim / wObs));
-                holdScale = (1.0 - sqlShare) + sqlShare * dbRatio;
-            }
-        }
-
         for (int i = 0; i < n; i++) {
             long arrival = arrivals[i];
             long earliestFree = heap[0];
             long start = Math.max(arrival, earliestFree);
             waits[i] = start - arrival;
-            long scaledHold = Math.max(1_000L, Math.round(baseHolds[i] * holdScale));
-            heap[0] = saturatedAdd(start, scaledHold);
+            heap[0] = saturatedAdd(start, baseHolds[i]);
             siftDown(heap, poolSize);
         }
         Arrays.sort(waits);
@@ -1152,7 +796,7 @@ public final class PoolDemand implements Observation {
     private static SweepStats sweepIntervals(long[] starts, long[] ends) {
         int n = starts.length;
         if (n == 0) {
-            return new SweepStats(0L, 0L, 0, 0, 0, 0.0, new long[0], new int[0]);
+            return new SweepStats(0, 0, 0.0, new long[0], new int[0]);
         }
         // Pack (timestamp, delta) where release (-1, low bit 0) sorts before acquire (+1, low bit 1) at equal instants.
         long[] packed = new long[2 * n];
@@ -1172,7 +816,7 @@ public final class PoolDemand implements Observation {
             }
         }
         if (edgeCount == 0 || maxEnd <= minStart) {
-            return new SweepStats(minStart, maxEnd, 1, 1, 1, 0.0, new long[0], new int[0]);
+            return new SweepStats(1, 1, 0.0, new long[0], new int[0]);
         }
         Arrays.sort(packed, 0, edgeCount);
 
@@ -1212,17 +856,9 @@ public final class PoolDemand implements Observation {
         long totalSpan = maxEnd - minStart;
         double mean = totalSpan > 0L ? weightedArea / totalSpan : 0.0;
         int p99 = timeWeightedPercentile(durationAtLevel, totalSpan, 0.99);
-        int p999 = timeWeightedPercentile(durationAtLevel, totalSpan, 0.999);
 
         return new SweepStats(
-                minStart,
-                maxEnd,
-                peak,
-                p99,
-                p999,
-                mean,
-                Arrays.copyOf(stepTimes, stepCount),
-                Arrays.copyOf(stepValues, stepCount));
+                peak, p99, mean, Arrays.copyOf(stepTimes, stepCount), Arrays.copyOf(stepValues, stepCount));
     }
 
     private static int timeWeightedPercentile(Map<Integer, Long> durationAtLevel, long totalSpan, double quantile) {
@@ -1249,15 +885,11 @@ public final class PoolDemand implements Observation {
         long decomposedHeld = 0L;
         long sqlHeld = 0L;
         long outboundHeld = 0L;
-        long gcPausedCount = 0L;
 
         Set<ProjectedRequest> overlappingRequests = findOverlappingLeaseRequests(leases);
         Map<ProjectedRequest, RequestChildSpans> childIndex = new java.util.IdentityHashMap<>();
         Map<String, Long> nonSqlByRoute = new HashMap<>();
         for (CompletedLease lease : leases) {
-            if (lease.gcPaused) {
-                gcPausedCount++;
-            }
             if (!sqlAvailable
                     || lease.unit == null
                     || lease.heldNanos <= 0L
@@ -1292,7 +924,7 @@ public final class PoolDemand implements Observation {
                 .map(Map.Entry::getKey)
                 .orElse(null);
         long nonSql = Math.max(0L, decomposedHeld - sqlHeld);
-        return new HoldBreakdown(decomposedHeld, sqlHeld, outboundHeld, nonSql, topNonSqlRoute, gcPausedCount);
+        return new HoldBreakdown(decomposedHeld, sqlHeld, outboundHeld, nonSql, topNonSqlRoute);
     }
 
     private static Set<ProjectedRequest> findOverlappingLeaseRequests(List<CompletedLease> leases) {
@@ -1569,35 +1201,6 @@ public final class PoolDemand implements Observation {
         return map;
     }
 
-    private static Set<String> findStwPausedRequests(InsightsSnapshot snapshot) {
-        List<GcPayload> stwPauses = new ArrayList<>();
-        for (RuntimeEvent event : snapshot.collections()) {
-            if (event.payload() instanceof GcPayload gc && gc.pause() && gc.collector() != null) {
-                stwPauses.add(gc);
-            }
-        }
-        if (stwPauses.isEmpty()) {
-            return Set.of();
-        }
-        Set<String> pausedUnits = new LinkedHashSet<>();
-        for (ProjectedRequest req : snapshot.requests()) {
-            if (req.resources() == null) {
-                continue;
-            }
-            outer:
-            for (GcPauseRange range : req.resources().gcPauseRanges()) {
-                for (GcPayload gc : stwPauses) {
-                    if (range.contains(gc.collector(), gc.gcId())) {
-                        String prefix = req.http() ? "request:" : "execution:";
-                        pausedUnits.add(prefix + req.requestId());
-                        break outer;
-                    }
-                }
-            }
-        }
-        return pausedUnits;
-    }
-
     private static String ownerUnitKey(RuntimeEvent event) {
         if (event.requestId() != null) {
             return "request:" + event.requestId();
@@ -1657,8 +1260,7 @@ public final class PoolDemand implements Observation {
         List<String> parts = new ArrayList<>();
         if (healthyDataSources > 0L) {
             parts.add(InsightText.counted(healthyDataSources, "data source")
-                    + " had no pool-exhaustion timeouts, sustained full-pool queueing waits, or established retrograde"
-                    + " lease-time stretching");
+                    + " had no pool-exhaustion timeouts or sustained full-pool queueing waits");
         }
         if (unqualifiedDataSources > 0L) {
             parts.add(InsightText.counted(unqualifiedDataSources, "data source")
@@ -1689,10 +1291,6 @@ public final class PoolDemand implements Observation {
         return values[values.length / 2];
     }
 
-    private static String formatMs(double ms) {
-        return ms < 10.0 ? String.format(Locale.ROOT, "%.1f", ms) : Long.toString(Math.round(ms));
-    }
-
     private static long saturatedAdd(long left, long right) {
         if (right <= 0L) {
             return left;
@@ -1720,8 +1318,7 @@ public final class PoolDemand implements Observation {
             String ownerKey,
             String thread,
             io.github.jdubois.bootui.spi.ThreadKind threadKind,
-            ProjectedRequest unit,
-            boolean gcPaused) {}
+            ProjectedRequest unit) {}
 
     private record FailedAttempt(
             long startNanos,
@@ -1735,15 +1332,7 @@ public final class PoolDemand implements Observation {
 
     private record OpenSpan(long obtainedNanos, long heldNanos, long waitNanos, String requestId) {}
 
-    private record SweepStats(
-            long spanStart,
-            long spanEnd,
-            int peak,
-            int p99,
-            int p999,
-            double mean,
-            long[] stepTimes,
-            int[] stepValues) {
+    private record SweepStats(int peak, int p99, double mean, long[] stepTimes, int[] stepValues) {
 
         int concurrencyAt(long nanoTime) {
             if (stepTimes.length == 0 || nanoTime < stepTimes[0]) {
@@ -1777,20 +1366,7 @@ public final class PoolDemand implements Observation {
             long sqlHeldNanos,
             long outboundHeldNanos,
             long nonSqlHeldNanos,
-            String topNonSqlHoldRoute,
-            long gcPausedLeases) {}
-
-    private record UslAssessment(
-            LeaseTimeFitter.Fit fit,
-            int steadyWindows,
-            int nStar,
-            int diminishingReturns,
-            int plateau99,
-            int littleFloor,
-            double leaseAtMinConcurrency,
-            double leaseAtMaxConcurrency,
-            double maxWindowConcurrency,
-            double busyMeanConcurrency) {}
+            String topNonSqlHoldRoute) {}
 
     private record ReplayResult(int targetSize, boolean targetMet, boolean lowerBound) {}
 
