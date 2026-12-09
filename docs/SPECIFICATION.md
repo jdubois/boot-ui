@@ -3533,7 +3533,8 @@ Initial endpoints:
 | `/bootui/api/live-memory/offload`                 | POST   | Clear BootUI's in-memory capture buffers and request a GC; blocked in read-only mode   |
 | `/bootui/api/live-memory/footprint`               | GET    | Read process-local low-footprint state without changing capture |
 | `/bootui/api/live-memory/footprint`               | POST   | Enable or disable the recording hold; blocked in read-only mode |
-| `/bootui/api/jvm-tuning`                 | GET    | JVM tuning advisor report                                                              |
+| `/bootui/api/jvm-tuning`                 | GET    | JVM tuning budget calculator report                                                    |
+| `/bootui/api/jvm-tuning/advisor`         | GET    | Evidence-driven JVM memory planning, workload/GC observations, GC candidates, and run comparison |
 | `/bootui/api/jvm-tuning/startup-check`   | GET    | Launch-level start-up signals and findings; derived values only                       |
 | `/bootui/api/heap-dump`                      | GET    | Heap dump capture inventory and latest value-free histogram report                     |
 | `/bootui/api/heap-dump/capture`              | POST   | Capture a local heap dump after explicit confirmation                                  |
@@ -3887,7 +3888,7 @@ Design rules:
   - Runtime and integration reads: `get_overview`, `get_health`, `get_config`, `get_beans`, `get_mappings`,
     `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
     `get_cache_stats`,
-    `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_startup_check`, `get_heap_dump_report`,
+    `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_jvm_tuning_advisor`, `get_startup_check`, `get_heap_dump_report`,
     `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
     `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
     `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,

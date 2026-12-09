@@ -92,6 +92,25 @@ class BootUiQuarkusJvmTuningResourceTest {
     }
 
     @Test
+    void advisorReportsEvidenceCandidatesAndRejectsInvalidObjectiveWith400() {
+        Response response = probe().get("/bootui/api/jvm-tuning/advisor?targetJavaVersion=25&targetJvmVendor=temurin");
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode report = response.json();
+        assertThat(report.path("status").asText()).isEqualTo("AVAILABLE");
+        assertThat(report.path("targetJavaVersion").asInt()).isEqualTo(25);
+        assertThat(report.path("candidates").isArray()).isTrue();
+        assertThat(report.path("candidates").size()).isGreaterThanOrEqualTo(4);
+
+        Response invalid = probe().get("/bootui/api/jvm-tuning/advisor?objective=invalid");
+        assertThat(invalid.status()).isEqualTo(400);
+        assertThat(invalid.json().path("error").asText()).contains("objective");
+
+        Response badNumber = probe().get("/bootui/api/jvm-tuning/advisor?cpuCores=abc");
+        assertThat(badNumber.status()).isEqualTo(400);
+        assertThat(badNumber.json().path("error").asText()).contains("cpuCores");
+    }
+
+    @Test
     void kubernetesSnippetOmitsProbesByDefaultWithTheNeutralWarning() {
         Response response = probe().get("/bootui/api/jvm-tuning?totalMemoryMb=65536");
         assertThat(response.status()).isEqualTo(200);

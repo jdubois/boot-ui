@@ -142,7 +142,16 @@ public final class RunBaselineFile {
                 return ignored("it ends early");
             }
             byte[] encoded = in.readNBytes(length);
-            return new Read(RunSummaryCodec.decode(encoded), null);
+            RunSummary decoded = RunSummaryCodec.decode(encoded);
+            int summaryVersion = RunSummaryCodec.codecVersion(encoded);
+            if (summaryVersion >= 0 && summaryVersion < RunSummaryCodec.VERSION) {
+                return ignored("it was written in run summary version "
+                        + summaryVersion
+                        + ", and this BootUI writes version "
+                        + RunSummaryCodec.VERSION
+                        + ", which adds JVM tuning facts");
+            }
+            return new Read(decoded, null);
         } catch (IOException | RuntimeException ex) {
             return ignored("it is not a readable run summary");
         }

@@ -956,6 +956,7 @@ exposes a tool is still what `bootui tools` says.
 | `bootui insights list` | `get_runtime_insights` | `--query` (`all` adds the rows the default list leaves out), `--limit` | read | all |
 | `bootui insights show` | `get_runtime_insight` | `<id>` | read | all |
 | `bootui jms` | `get_jms_activity` | — | read | Spring MVC, WebFlux |
+| `bootui jvm advisor` | `get_jvm_tuning_advisor` | `--query` (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`, `objective:<latency\|throughput\|footprint\|balanced>`, `slo:<ms>`) | read | all |
 | `bootui jvm startup` | `get_startup_check` | — | read | all |
 | `bootui jvm tuning` | `get_jvm_tuning` | — | read | all |
 | `bootui kafka` | `get_kafka_activity` | — | read | all |

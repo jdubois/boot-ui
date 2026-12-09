@@ -430,7 +430,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Core context and integration reads:** `get_overview`, `get_health`, `get_config` (masked), `get_beans`,
   `get_mappings`, `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
   `get_cache_stats`,
-  `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_startup_check`, `get_heap_dump_report`,
+  `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_jvm_tuning_advisor`, `get_startup_check`, `get_heap_dump_report`,
   `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
   `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
   `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
@@ -917,9 +917,12 @@ Every tool that takes an `id` follows one convention, on Spring MVC, WebFlux, an
 - `get_runtime_impact` and `start_method_probe` take a code symbol rather than an id BootUI issued. An impact that
   resolves to nothing answers `status: "NOT_FOUND"` (or `AMBIGUOUS`) with candidates and the calls that resolve it;
   a probe on a method the agent cannot instrument is refused as an action.
-- A `query` is a search, not an id. A query that matches nothing, on `get_code_paths` or any other searchable tool,
-  answers `matched: 0` (with a limitation naming the call that lists everything, on `get_code_paths`), never a tool
-  error; `get_code_paths` answers `available: false` only when its agent evidence is absent.
+- A `query` is a search, not an id, except on `get_jvm_tuning_advisor` where `query` carries structured `key:value`
+  target-deployment qualifiers (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`,
+  `objective:<latency|throughput|footprint|balanced>`, `slo:<ms>`) and invalid qualifiers are rejected as bad input.
+  On searchable tools, a query that matches nothing answers `matched: 0` (with a limitation naming the call that lists
+  everything, on `get_code_paths`), never a tool error; `get_code_paths` answers `available: false` only when its agent
+  evidence is absent.
 
 A panel that is disabled refuses its tools before they run (CLI exit `2`); a tool this application does not advertise
 answers with why its panel is unavailable. For a CI gate, the CLI's advisor scan and report commands take

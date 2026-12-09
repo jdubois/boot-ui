@@ -69,6 +69,7 @@ import io.github.jdubois.bootui.engine.liquibase.LiquibaseService;
 import io.github.jdubois.bootui.engine.loggers.LoggersService;
 import io.github.jdubois.bootui.engine.logtail.LogTailBuffer;
 import io.github.jdubois.bootui.engine.mappings.MappingsService;
+import io.github.jdubois.bootui.engine.memory.JvmTuningAdvisorService;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.memory.MemoryOffloadService;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
@@ -590,6 +591,16 @@ public class BootUiEngineProducer {
     public MemoryReportProvider memoryReportProvider(
             QuarkusMemoryRuntimeConfig runtimeConfig, QuarkusExposurePolicy exposure) {
         return new MemoryReportProvider(runtimeConfig, exposure);
+    }
+
+    @Produces
+    @Singleton
+    public JvmTuningAdvisorService jvmTuningAdvisorService(
+            Instance<RuntimeJournal> journal, Instance<JournalAggregates> aggregates, QuarkusExposurePolicy exposure) {
+        return new JvmTuningAdvisorService(
+                journal.isResolvable() ? journal.get() : null,
+                aggregates.isResolvable() ? aggregates.get() : null,
+                exposure);
     }
 
     /**

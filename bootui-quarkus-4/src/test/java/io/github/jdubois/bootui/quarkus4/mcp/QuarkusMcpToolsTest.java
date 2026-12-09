@@ -135,14 +135,24 @@ class QuarkusMcpToolsTest {
         List<McpTool> tools = ((QuarkusMcpTools) constructor.newInstance(arguments)).tools();
 
         invoke(tools, "get_startup_check", new McpArguments(null, 100, null));
+        invoke(tools, "get_jvm_tuning_advisor", new McpArguments("jdk:25 objective:latency", 100, null));
 
         verify(jvmTuning).startupCheck();
+        verify(jvmTuning).advisorForMcp("jdk:25 objective:latency");
         assertThat(tools)
                 .filteredOn(tool -> tool.name().equals("get_startup_check"))
                 .singleElement()
                 .satisfies(tool -> {
                     assertThat(tool.action()).isFalse();
                     assertThat(tool.schema()).isEqualTo(McpToolSchema.NONE);
+                    assertThat(tool.panelId()).isEqualTo(BootUiPanels.JVM_TUNING);
+                });
+        assertThat(tools)
+                .filteredOn(tool -> tool.name().equals("get_jvm_tuning_advisor"))
+                .singleElement()
+                .satisfies(tool -> {
+                    assertThat(tool.action()).isFalse();
+                    assertThat(tool.schema()).isEqualTo(McpToolSchema.QUERY);
                     assertThat(tool.panelId()).isEqualTo(BootUiPanels.JVM_TUNING);
                 });
     }

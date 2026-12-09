@@ -1,5 +1,8 @@
 <script setup>
-import {computed, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import JvmGcAdvisorTab from './components/JvmGcAdvisorTab.vue'
+import JvmRunComparisonTab from './components/JvmRunComparisonTab.vue'
+import LowFootprintBanner from './components/LowFootprintBanner.vue'
 import MemoryOffloadButton from './components/MemoryOffloadButton.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
@@ -31,6 +34,124 @@ const activeTab = ref('bare-metal')
 const startupReport = ref(null)
 let startupCheckRequested = false
 
+const advisorReport = ref(null)
+const advisorLoading = ref(false)
+const advisorError = ref(null)
+const advisorTargetJdk = ref('')
+const advisorTargetVendor = ref('')
+const advisorCpuCores = ref('')
+const advisorMemoryBudgetMb = ref('')
+const advisorObjective = ref('')
+const advisorLatencySloMs = ref('')
+let advisorRequested = false
+let advisorDebounceTimer = null
+let advisorRequestSeq = 0
+let advisorAbortController = null
+let manualRefreshInFlight = false
+
+function clearAdvisorDebounce() {
+  if (advisorDebounceTimer != null) {
+    clearTimeout(advisorDebounceTimer)
+    advisorDebounceTimer = null
+  }
+}
+
+function cancelInFlightAdvisor() {
+  if (advisorAbortController != null) {
+    advisorAbortController.abort()
+    advisorAbortController = null
+  }
+}
+
+onBeforeUnmount(() => {
+  clearAdvisorDebounce()
+  advisorRequestSeq += 1
+  cancelInFlightAdvisor()
+})
+
+function buildAdvisorUrl() {
+  const params = new URLSearchParams()
+  if (advisorTargetJdk.value !== '' && advisorTargetJdk.value != null) {
+    params.set('targetJavaVersion', String(advisorTargetJdk.value))
+  }
+  if (advisorTargetVendor.value) {
+    params.set('targetJvmVendor', advisorTargetVendor.value)
+  }
+  if (advisorCpuCores.value !== '' && advisorCpuCores.value != null) {
+    params.set('cpuCores', String(advisorCpuCores.value))
+  }
+  if (advisorMemoryBudgetMb.value !== '' && advisorMemoryBudgetMb.value != null) {
+    params.set('memoryBudgetMb', String(advisorMemoryBudgetMb.value))
+  }
+  if (advisorObjective.value) {
+    params.set('objective', advisorObjective.value)
+  }
+  if (advisorLatencySloMs.value !== '' && advisorLatencySloMs.value != null) {
+    params.set('latencySloMs', String(advisorLatencySloMs.value))
+  }
+  const qs = params.toString()
+  return resolveBootUiApiUrl(qs ? `api/jvm-tuning/advisor?${qs}` : 'api/jvm-tuning/advisor')
+}
+
+async function loadAdvisor() {
+  clearAdvisorDebounce()
+  cancelInFlightAdvisor()
+  const seq = ++advisorRequestSeq
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null
+  advisorAbortController = ac
+  advisorRequested = true
+  advisorLoading.value = true
+  advisorError.value = null
+  try {
+    const res = await fetch(buildAdvisorUrl(), ac ? {signal: ac.signal} : undefined)
+    if (seq !== advisorRequestSeq) return
+    const body = await res.json().catch(() => null)
+    if (seq !== advisorRequestSeq) return
+    if (!res.ok) {
+      advisorReport.value = null
+      advisorError.value = body?.error || `Advisor request failed (HTTP ${res.status}).`
+      return
+    }
+    if (body && typeof body.status === 'string' && Array.isArray(body.candidates)) {
+      advisorReport.value = body
+    } else {
+      advisorReport.value = null
+    }
+  } catch (err) {
+    if (seq !== advisorRequestSeq || err?.name === 'AbortError') return
+    advisorReport.value = null
+    advisorError.value = err?.message || 'Failed to load JVM tuning advisor.'
+  } finally {
+    if (advisorAbortController === ac) {
+      advisorAbortController = null
+    }
+    if (seq === advisorRequestSeq) {
+      advisorLoading.value = false
+    }
+  }
+}
+
+function resetAdvisorInputs() {
+  advisorTargetJdk.value = ''
+  advisorTargetVendor.value = ''
+  advisorCpuCores.value = ''
+  advisorMemoryBudgetMb.value = ''
+  advisorObjective.value = ''
+  advisorLatencySloMs.value = ''
+}
+
+async function refreshAll() {
+  manualRefreshInFlight = true
+  try {
+    await load()
+    if (advisorRequested || resolvedTab.value === 'advisor' || resolvedTab.value === 'comparison') {
+      await loadAdvisor()
+    }
+  } finally {
+    manualRefreshInFlight = false
+  }
+}
+
 watch(
   () => Boolean(data.value),
   async (loaded) => {
@@ -55,6 +176,17 @@ const tuningTabs = computed(() => {
   if (data.value?.kubernetes) {
     tabs.push({id: 'kubernetes', label: 'Kubernetes', icon: 'bi-box-seam'})
   }
+  tabs.push({
+    id: 'advisor',
+    label: 'GC & workload',
+    icon: 'bi-cpu',
+    count: Array.isArray(advisorReport.value?.candidates) ? advisorReport.value.candidates.length : null
+  })
+  tabs.push({
+    id: 'comparison',
+    label: 'Run comparison',
+    icon: 'bi-arrow-left-right'
+  })
   if (startupCheckValid.value) {
     tabs.push({
       id: 'startup',
@@ -76,6 +208,42 @@ const resolvedTab = computed(() =>
   tuningTabs.value.some((tab) => tab.id === activeTab.value)
     ? activeTab.value
     : (tuningTabs.value[0]?.id ?? 'bare-metal')
+)
+
+watch(
+  resolvedTab,
+  (tab) => {
+    if ((tab === 'advisor' || tab === 'comparison') && !advisorRequested) {
+      loadAdvisor()
+    }
+  },
+  {immediate: true}
+)
+
+watch(lastUpdated, (updated, prev) => {
+  if (!updated || prev == null || manualRefreshInFlight) return
+  if (resolvedTab.value === 'advisor' || resolvedTab.value === 'comparison') {
+    loadAdvisor()
+  }
+})
+
+watch(
+  [
+    advisorTargetJdk,
+    advisorTargetVendor,
+    advisorCpuCores,
+    advisorMemoryBudgetMb,
+    advisorObjective,
+    advisorLatencySloMs
+  ],
+  () => {
+    if (!advisorRequested) return
+    clearAdvisorDebounce()
+    advisorDebounceTimer = setTimeout(() => {
+      advisorDebounceTimer = null
+      loadAdvisor()
+    }, 300)
+  }
 )
 const isSizingTab = computed(() => resolvedTab.value === 'bare-metal' || resolvedTab.value === 'kubernetes')
 
@@ -139,6 +307,18 @@ async function copyJvmArguments() {
   }
 }
 
+async function copyCandidateFlags({id, flags}) {
+  if (flags) {
+    await copyToClipboard(flags, `gc-${id}`)
+  }
+}
+
+async function copyBaselineProperty(snippet) {
+  if (snippet) {
+    await copyToClipboard(snippet, 'baseline-file-prop')
+  }
+}
+
 function formatPercentage(value) {
   if (value == null) return '—'
   return `${Number(value)
@@ -156,15 +336,15 @@ function formatMiB(bytes) {
     <PanelHeader
       icon="bi-sliders2-vertical"
       title="JVM Tuning"
-      subtitle="Size bare-metal and Kubernetes memory budgets, inspect start-up signals, and review active JVM arguments."
-      :loading="loading"
+      subtitle="Size bare-metal and Kubernetes memory budgets, evaluate GC candidates from passive workload evidence, compare runs, and inspect start-up signals."
+      :loading="loading || advisorLoading"
       :error="error"
       :last-fetched="lastUpdated ? lastUpdated.getTime() : null"
       v-model:auto-refresh="autoRefresh"
-      @refresh="load"
+      @refresh="refreshAll"
     >
       <template #actions>
-        <MemoryOffloadButton @offloaded="load" />
+        <MemoryOffloadButton @offloaded="refreshAll" />
       </template>
     </PanelHeader>
 
@@ -187,6 +367,8 @@ function formatMiB(bytes) {
       </PanelTabs>
 
       <div :id="`jvm-tuning-panel-${resolvedTab}`" :aria-labelledby="`jvm-tuning-tab-${resolvedTab}`" role="tabpanel">
+        <LowFootprintBanner v-if="resolvedTab === 'advisor' || resolvedTab === 'comparison'" class="mb-3" />
+
         <div v-if="isSizingTab && data.calculation" class="card mb-3 jvm-budget-card">
           <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h3><i class="bi bi-calculator me-2 text-primary" aria-hidden="true"></i>JVM memory budget</h3>
@@ -529,6 +711,32 @@ function formatMiB(bytes) {
             </div>
           </div>
         </div>
+
+        <JvmGcAdvisorTab
+          v-else-if="resolvedTab === 'advisor'"
+          v-model:target-java-version="advisorTargetJdk"
+          v-model:target-jvm-vendor="advisorTargetVendor"
+          v-model:cpu-cores="advisorCpuCores"
+          v-model:memory-budget-mb="advisorMemoryBudgetMb"
+          v-model:objective="advisorObjective"
+          v-model:latency-slo-ms="advisorLatencySloMs"
+          :report="advisorReport"
+          :loading="advisorLoading"
+          :error="advisorError"
+          :copied-key="copiedKey"
+          @reset-inputs="resetAdvisorInputs"
+          @copy-flags="copyCandidateFlags"
+        />
+
+        <JvmRunComparisonTab
+          v-else-if="resolvedTab === 'comparison'"
+          :comparison="advisorReport?.runComparison ?? null"
+          :loading="advisorLoading"
+          :error="advisorError"
+          :unavailable-reason="advisorReport?.unavailableReason ?? null"
+          :copied-key="copiedKey"
+          @copy-baseline-prop="copyBaselineProperty"
+        />
 
         <StartupCheckCard v-else-if="resolvedTab === 'startup'" :report="startupReport" />
 

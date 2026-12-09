@@ -653,6 +653,13 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_jvm_tuning_advisor",
+                        McpToolDescriptions.quarkus("get_jvm_tuning_advisor"),
+                        args -> jvmTuning.advisorForMcp(args.query())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "get_startup_check",
                         McpToolDescriptions.quarkus("get_startup_check"),
                         args -> jvmTuning.startupCheck()));

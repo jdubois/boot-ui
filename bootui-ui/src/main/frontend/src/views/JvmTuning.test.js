@@ -125,9 +125,15 @@ describe('JvmTuning', () => {
     const tablist = wrapper.get('[role="tablist"]')
     expect(tablist.attributes('aria-label')).toBe('JVM tuning sections')
     const tabs = tablist.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['Bare metal', 'Kubernetes', 'JVM arguments0'])
-    expect(tabs.map((tab) => tab.attributes('aria-selected'))).toEqual(['true', 'false', 'false'])
-    expect(tabs.map((tab) => tab.attributes('tabindex'))).toEqual(['0', '-1', '-1'])
+    expect(tabs.map((tab) => tab.text())).toEqual([
+      'Bare metal',
+      'Kubernetes',
+      'GC & workload',
+      'Run comparison',
+      'JVM arguments0'
+    ])
+    expect(tabs.map((tab) => tab.attributes('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false'])
+    expect(tabs.map((tab) => tab.attributes('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1'])
     expect(wrapper.findAll('[role="tabpanel"]')).toHaveLength(1)
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('jvm-tuning-tab-bare-metal')
 
@@ -678,5 +684,330 @@ describe('JvmTuning', () => {
     await flushPromises()
 
     expect(fetchMock.mock.calls.length).toBe(calls + 1)
+  })
+
+  it('lazily loads GC & workload candidates and Run comparison only when selected and updates query params', async () => {
+    const advisorFixture = {
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 21,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 4,
+      targetJavaVersion: null,
+      targetJvmVendor: null,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective: null,
+      latencySloMs: null,
+      maskedJvmInputArguments: ['-Xmx512m'],
+      memoryPlanning: {
+        budgetFeasible: true,
+        infeasibilityReason: null,
+        targetBudgetBytes: 1024 * MB,
+        modeledReservedBytes: 560 * MB,
+        observedHeapUsedBytes: 120 * MB,
+        observedHeapCommittedBytes: 256 * MB,
+        observedHeapMaxBytes: 512 * MB,
+        observedMetaspaceUsedBytes: 40 * MB,
+        observedMetaspaceCommittedBytes: 48 * MB,
+        observedCodeCacheCommittedBytes: 32 * MB,
+        observedDirectBufferUsedBytes: null,
+        cgroupLimitBytes: null,
+        cgroupCurrentBytes: null,
+        recommendedMinHeapBytes: 240 * MB,
+        recommendedMaxHeapBytes: 460 * MB,
+        heapRangeBasis:
+          'Lower starting bound (240 MiB) applies 2.0x headroom to observed post-reclaiming-GC occupancy.',
+        initialMaxHeapNote: 'Setting -Xms equal to -Xmx prevents ZGC heap uncommit.',
+        metaspaceCapNote: 'A snapshot-derived MaxMetaspaceSize hard cap can trigger OutOfMemoryError: Metaspace.',
+        kubernetesRequestsVsLimitsNote: 'requests.memory governs scheduling; limits.memory enforces OOM boundaries.',
+        accountingNotes: ['Direct NIO buffer pool metrics are unavailable on this runtime and remain null.'],
+        warnings: ['ZGC is running with -Xms equal to -Xmx.']
+      },
+      workloadEvidence: {
+        journalEnabled: true,
+        runId: 'run-2',
+        windowStartEpochMillis: 15000,
+        windowEndEpochMillis: 45000,
+        warmupMillis: 15000,
+        steadyStateReached: true,
+        windowQualificationNote: 'Steady-state window excludes the first 15 s after application readiness.',
+        collectorFamily: 'G1',
+        collectorBeanNames: ['G1 Young Generation', 'G1 Old Generation'],
+        generationalCollector: true,
+        organicStwGcCount: 6,
+        organicStwGcTotalMillis: 180,
+        organicStwGcMaxMillis: 65,
+        organicStwGcP95Millis: 55,
+        concurrentCycleCount: 0,
+        concurrentCycleTotalMillis: 0,
+        diagnosticGcExcludedCount: 1,
+        unknownOriginGcCount: 0,
+        allocationStallCount: 0,
+        pauseQuantizationApplies: false,
+        liveSetEstimateBytes: 120 * MB,
+        liveSetBasis: 'Peak heap occupancy immediately after steady-state old-generation GC.',
+        allocationRateBytesPerSec: 32 * MB,
+        steadyStateRequestCount: 45,
+        steadyStateErrorCount: 0,
+        requestThroughputPerSec: 1.5,
+        requestLatencyP50Micros: 3200,
+        requestLatencyP95Micros: 28000,
+        requestLatencyP99Micros: 72000,
+        gcOverlappingRequestCount: 3,
+        livePlatformThreads: 32,
+        peakPlatformThreads: 40,
+        cgroupCpuQuotaCores: 2,
+        cgroupCpuPeriods: 100,
+        cgroupCpuThrottledPeriods: 4,
+        cgroupCpuThrottledMillis: 25,
+        cgroupMemoryOomEvents: null,
+        jfrSessionAvailable: false,
+        jfrCpuSamples: null,
+        jfrAllocatedBytes: null,
+        jfrPinnedEvents: null,
+        unavailableSignals: ['opt-in JFR resource profile session (not yet run)'],
+        limitations: ['Observations reflect the workload exercised against this JVM so far.']
+      },
+      candidates: [
+        {
+          id: 'zgc',
+          name: 'Generational ZGC',
+          status: 'RECOMMENDED',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Medium',
+          jvmFlags: ['-XX:+UseZGC'],
+          summary: 'Candidate to evaluate via controlled run comparison.',
+          tradeoffs: ['Consumes concurrent GC CPU threads.'],
+          evidence: ['Max organic STW GC pause: 65 ms.'],
+          compatibilityNotes: ['Java 25 runs Generational ZGC exclusively (JEP 490).']
+        },
+        {
+          id: 'shenandoah',
+          name: 'Generational Shenandoah GC',
+          status: 'UNSUPPORTED',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Low',
+          jvmFlags: [],
+          summary: 'Oracle JDK builds omit Shenandoah GC.',
+          tradeoffs: [],
+          evidence: [],
+          compatibilityNotes: []
+        }
+      ],
+      runComparison: {
+        status: 'CURRENT_BETTER',
+        comparable: true,
+        recommendedWinner: 'current',
+        summary: 'Current run reduced tail latency by at least 15% without regressions.',
+        baselineSource: 'baseline-file',
+        baselineNote: 'The previous run was read from the baseline file.',
+        previousRunId: 'run-1',
+        currentRunId: 'run-2',
+        previousCollector: 'G1 GC',
+        currentCollector: 'Generational ZGC',
+        previousMaxHeapBytes: 1024 * MB,
+        currentMaxHeapBytes: 1024 * MB,
+        previousUnits: 45,
+        currentUnits: 45,
+        routeMixDistance: 0.02,
+        metrics: [
+          {
+            metric: 'warm_p99_latency',
+            label: 'Warm route latency p99',
+            previousValue: '80.00 ms',
+            currentValue: '20.00 ms',
+            delta: '-75.0%',
+            assessment: 'IMPROVED'
+          }
+        ],
+        incomparabilityReasons: [],
+        limitations: ['Use an open-loop load generator (fixed arrival rate).']
+      },
+      guidance: ['Treat budget-calculator options and GC candidates as hypotheses.']
+    }
+
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('api/jvm-tuning/advisor')) {
+        return Promise.resolve(jsonResponse(advisorFixture))
+      }
+      return Promise.resolve(jsonResponse(memoryReport()))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    wrapper = mount(JvmTuning, {
+      global: {
+        stubs: {
+          RouterLink: {template: '<a><slot /></a>'}
+        }
+      }
+    })
+    await flushPromises()
+
+    // Advisor endpoint is NOT called eagerly while on Bare metal.
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('api/jvm-tuning/advisor'))).toBe(false)
+
+    await selectTab(wrapper, 'advisor')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'api/jvm-tuning/advisor',
+      expect.objectContaining({signal: expect.any(AbortSignal)})
+    )
+    expect(wrapper.get('#jvm-tuning-tab-advisor .bootui-tabs__count').text()).toBe('2')
+    expect(wrapper.text()).toContain('240.0 MB – 460.0 MB')
+    // Unknown direct buffer stays 'Unavailable', never '0 B'.
+    expect(wrapper.text()).toContain('Unavailable')
+    expect(wrapper.text()).toContain('Generational ZGC')
+    expect(wrapper.text()).toContain('-XX:+UseZGC')
+    expect(wrapper.text()).toContain('Oracle JDK builds omit Shenandoah GC.')
+    expect(wrapper.text()).toContain('Treat budget-calculator options and GC candidates as hypotheses.')
+
+    const resetBtn = wrapper.findAll('button').find((b) => b.text().includes('Reset target inputs'))
+    expect(resetBtn.attributes('disabled')).toBeDefined()
+
+    // Updating target Java version & objective sends debounced query parameters.
+    await wrapper.get('#advisor-target-jdk').setValue('25')
+    await wrapper.get('#advisor-objective').setValue('LATENCY')
+    expect(resetBtn.attributes('disabled')).toBeUndefined()
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'api/jvm-tuning/advisor?targetJavaVersion=25&objective=LATENCY',
+      expect.objectContaining({signal: expect.any(AbortSignal)})
+    )
+
+    // Auto-refresh tick (10 s) while on advisor tab refreshes advisor report too.
+    const callsBeforeTick = fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor')).length
+    vi.advanceTimersByTime(10_000)
+    await flushPromises()
+    const callsAfterTick = fetchMock.mock.calls.filter(([url]) => url.includes('api/jvm-tuning/advisor')).length
+    expect(callsAfterTick).toBe(callsBeforeTick + 1)
+
+    // Switching to Run comparison reuses the loaded report and displays the winner and metrics table.
+    await selectTab(wrapper, 'comparison')
+    expect(wrapper.text()).toContain('Current run outperformed baseline')
+    expect(wrapper.text()).toContain('Warm route latency p99')
+    expect(wrapper.text()).toContain('-75.0%')
+    expect(wrapper.text()).toContain('Improved')
+  })
+
+  it('ignores out-of-order stale advisor responses and clears stale reports on HTTP 400 across both tabs', async () => {
+    let resolveSlowJdk21
+    const slowJdk21Promise = new Promise((resolve) => {
+      resolveSlowJdk21 = resolve
+    })
+
+    const makeAdvisorBody = (flag) => ({
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 21,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 4,
+      targetJavaVersion: null,
+      targetJvmVendor: null,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective: null,
+      latencySloMs: null,
+      maskedJvmInputArguments: [],
+      memoryPlanning: null,
+      workloadEvidence: null,
+      candidates: [
+        {
+          id: 'zgc',
+          name: 'Generational ZGC',
+          status: 'VIABLE',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Medium',
+          jvmFlags: [flag],
+          summary: 'Summary.',
+          tradeoffs: [],
+          evidence: ['Observed 40 steady-state requests.'],
+          compatibilityNotes: []
+        }
+      ],
+      runComparison: {
+        status: 'NO_CLEAR_WINNER',
+        comparable: true,
+        recommendedWinner: null,
+        summary: 'Select an optimization objective.',
+        baselineSource: 'memory',
+        baselineNote: null,
+        previousRunId: 'r1',
+        currentRunId: 'r2',
+        previousCollector: 'G1 GC',
+        currentCollector: 'Generational ZGC',
+        previousMaxHeapBytes: null,
+        currentMaxHeapBytes: null,
+        previousUnits: 35,
+        currentUnits: 35,
+        routeMixDistance: 0.0,
+        metrics: [],
+        incomparabilityReasons: [],
+        limitations: []
+      },
+      guidance: []
+    })
+
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('cpuCores=-1')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({error: 'cpuCores must be between 1 and 4096.'}), {
+            status: 400,
+            headers: {'content-type': 'application/json'}
+          })
+        )
+      }
+      if (url.includes('targetJavaVersion=21')) {
+        return slowJdk21Promise
+      }
+      if (url.includes('targetJavaVersion=25')) {
+        return Promise.resolve(jsonResponse(makeAdvisorBody('-XX:+UseZGC')))
+      }
+      if (url.includes('api/jvm-tuning/advisor')) {
+        return Promise.resolve(jsonResponse(makeAdvisorBody('-XX:+UseG1GC')))
+      }
+      return Promise.resolve(jsonResponse(memoryReport()))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    wrapper = mount(JvmTuning, {
+      global: {
+        stubs: {
+          RouterLink: {template: '<a><slot /></a>'}
+        }
+      }
+    })
+    await flushPromises()
+    await selectTab(wrapper, 'advisor')
+
+    // Trigger slow JDK 21 request, then supersede with JDK 25 before JDK 21 resolves.
+    await wrapper.get('#advisor-target-jdk').setValue('21')
+    vi.advanceTimersByTime(300)
+    await wrapper.get('#advisor-target-jdk').setValue('25')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(wrapper.text()).toContain('-XX:+UseZGC')
+
+    // Resolve stale JDK 21 response late — must NOT overwrite JDK 25 flags.
+    resolveSlowJdk21(jsonResponse(makeAdvisorBody('-XX:+UseZGC -XX:+ZGenerational')))
+    await flushPromises()
+    expect(wrapper.find('.candidate-flags').text()).toBe('-XX:+UseZGC')
+
+    // Trigger HTTP 400 — clears stale candidate flags and propagates error to Run comparison tab too.
+    await wrapper.get('#advisor-cpu-cores').setValue('-1')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('cpuCores must be between 1 and 4096.')
+    expect(wrapper.find('.candidate-flags').exists()).toBe(false)
+
+    await selectTab(wrapper, 'comparison')
+    expect(wrapper.get('[role="alert"]').text()).toContain('cpuCores must be between 1 and 4096.')
+    expect(wrapper.text()).not.toContain('Select an optimization objective.')
   })
 })

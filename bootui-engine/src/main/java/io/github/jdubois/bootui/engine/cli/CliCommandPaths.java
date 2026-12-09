@@ -81,6 +81,7 @@ public final class CliCommandPaths {
             Map.entry("get_http_sessions", "http sessions"),
             Map.entry("get_jms_activity", "jms"),
             Map.entry("get_jvm_tuning", "jvm tuning"),
+            Map.entry("get_jvm_tuning_advisor", "jvm advisor"),
             Map.entry("get_startup_check", "jvm startup"),
             Map.entry("get_kafka_activity", "kafka"),
             Map.entry("get_liquibase_changesets", "db liquibase"),

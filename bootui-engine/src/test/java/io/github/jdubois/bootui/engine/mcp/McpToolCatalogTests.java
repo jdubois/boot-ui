@@ -15,10 +15,27 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(113);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(113);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(112);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(98);
+        assertThat(McpToolCatalog.entries()).hasSize(114);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(114);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(113);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(99);
+    }
+
+    @Test
+    void jvmTuningAdvisorIsAPassiveQueryReadOnEveryStack() {
+        McpToolCatalog.Entry entry =
+                McpToolCatalog.byName("get_jvm_tuning_advisor").orElseThrow();
+        assertThat(entry.schema()).isEqualTo(McpToolSchema.QUERY);
+        assertThat(entry.schema().ignoredArgumentNames()).containsExactly("limit");
+        assertThat(entry.action()).isFalse();
+        assertThat(entry.panelId()).isEqualTo(BootUiPanels.JVM_TUNING);
+        assertThat(entry.stacks()).containsExactlyInAnyOrder(Stack.values());
+        assertThat(McpLowFootprint.affected("get_jvm_tuning")).isFalse();
+        assertThat(McpLowFootprint.affected("get_startup_check")).isFalse();
+        assertThat(McpLowFootprint.affected("get_jvm_tuning_advisor")).isTrue();
+        assertThat(CliCommandPaths.command("get_jvm_tuning_advisor", Map.of())).isEqualTo("bootui jvm advisor");
+        assertThat(CliCommandPaths.command("get_jvm_tuning_advisor", Map.of("query", "jdk:25 objective:latency")))
+                .isEqualTo("bootui jvm advisor --query 'jdk:25 objective:latency'");
     }
 
     @Test

@@ -86,6 +86,14 @@ class McpToolDescriptionsTests {
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
             assertThat(descriptions.apply("get_startup_check"))
                     .contains("derived values only", "nested-JAR", "STARTUP-", "native image", "changes nothing");
+            assertThat(descriptions.apply("get_jvm_tuning_advisor"))
+                    .contains(
+                            "passive",
+                            "without requesting GC",
+                            "thread dumps",
+                            "hypotheses",
+                            "recommendedWinner",
+                            "jdk:<version>");
         }
     }
 

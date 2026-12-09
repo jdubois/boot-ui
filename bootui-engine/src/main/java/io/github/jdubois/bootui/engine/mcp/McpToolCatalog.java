@@ -242,6 +242,7 @@ public final class McpToolCatalog {
             entry("enable_low_footprint", McpToolSchema.NONE, BootUiPanels.LIVE_MEMORY, true, ALL_STACKS),
             entry("disable_low_footprint", McpToolSchema.NONE, BootUiPanels.LIVE_MEMORY, true, ALL_STACKS),
             entry("get_jvm_tuning", McpToolSchema.NONE, BootUiPanels.JVM_TUNING, false, ALL_STACKS),
+            entry("get_jvm_tuning_advisor", McpToolSchema.QUERY, BootUiPanels.JVM_TUNING, false, ALL_STACKS),
             entry("get_startup_check", McpToolSchema.NONE, BootUiPanels.JVM_TUNING, false, ALL_STACKS),
             entry("get_heap_dump_report", McpToolSchema.NONE, BootUiPanels.HEAP_DUMP, false, ALL_STACKS),
             entry("analyze_heap_dump", McpToolSchema.NONE, BootUiPanels.HEAP_DUMP, true, ALL_STACKS),

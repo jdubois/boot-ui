@@ -285,13 +285,27 @@ public class MemoryReportProvider {
     }
 
     private long directBufferMemoryUsedBytes() {
-        long usedBytes = 0;
-        for (BufferPoolMXBean bufferPool : ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class)) {
-            if ("direct".equalsIgnoreCase(bufferPool.getName())) {
-                usedBytes += Math.max(0, bufferPool.getMemoryUsed());
+        OptionalLong observed =
+                observeDirectBufferMemoryUsedBytes(ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class));
+        return observed.isPresent() ? observed.getAsLong() : 0L;
+    }
+
+    static OptionalLong observeDirectBufferMemoryUsedBytes(List<BufferPoolMXBean> bufferPools) {
+        if (bufferPools == null || bufferPools.isEmpty()) {
+            return OptionalLong.empty();
+        }
+        long usedBytes = 0L;
+        boolean sawDirectPool = false;
+        for (BufferPoolMXBean bufferPool : bufferPools) {
+            if (bufferPool != null && "direct".equalsIgnoreCase(bufferPool.getName())) {
+                long poolUsed = bufferPool.getMemoryUsed();
+                if (poolUsed >= 0) {
+                    sawDirectPool = true;
+                    usedBytes = usedBytes > Long.MAX_VALUE - poolUsed ? Long.MAX_VALUE : usedBytes + poolUsed;
+                }
             }
         }
-        return usedBytes;
+        return sawDirectPool ? OptionalLong.of(usedBytes) : OptionalLong.empty();
     }
 
     private boolean nativeMemoryTrackingEnabled(List<String> inputArgs) {

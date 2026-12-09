@@ -112,7 +112,8 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
     }) => {
       const MB = 1024 * 1024
       await page.route(`**${apiPath}/jvm-tuning*`, async (route) => {
-        if (new URL(route.request().url()).pathname.endsWith('/startup-check')) {
+        const pathname = new URL(route.request().url()).pathname
+        if (pathname.endsWith('/startup-check') || pathname.endsWith('/advisor')) {
           await route.continue()
           return
         }
@@ -247,6 +248,65 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       expect(edited.searchParams.get('totalMemoryMb')).toBe(String(editedTotal))
       expect(edited.searchParams.has('threadCount')).toBe(false)
       expect(edited.searchParams.has('headRoomPercent')).toBe(false)
+    })
+
+    test('evaluates GC & workload candidates and Run comparison across target Java and vendor filters', async ({
+      page
+    }) => {
+      await page.goto(`${uiPath}/#/jvm-tuning`)
+      await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
+      await page.getByLabel('Toggle auto-refresh', {exact: true}).uncheck()
+
+      const advisorTab = page.getByRole('tab', {name: /^GC & workload/})
+      const comparisonTab = page.getByRole('tab', {name: /^Run comparison$/})
+      await expect(advisorTab).toBeVisible()
+      await expect(comparisonTab).toBeVisible()
+
+      const [initialRes] = await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url())
+          return response.request().method() === 'GET' && url.pathname === `${apiPath}/jvm-tuning/advisor`
+        }),
+        advisorTab.click()
+      ])
+      expect(initialRes.status()).toBe(200)
+      const initialBody = await initialRes.json()
+      expect(initialBody.status).toBe('AVAILABLE')
+      expect(initialBody.targetJavaVersion).toBeNull()
+      expect(initialBody.objective).toBeNull()
+
+      await expect(page.getByRole('tabpanel')).toHaveCount(1)
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-advisor')
+      await expect(page.locator('.jvm-planning-card')).toContainText('Memory accounting & heap bounds')
+      await expect(page.locator('.jvm-evidence-card')).toContainText('Passive workload & GC observations')
+      await expect(page.locator('.jvm-candidates-card')).toContainText('Garbage collector candidates')
+
+      const [oracleRes] = await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url())
+          return (
+            response.request().method() === 'GET' &&
+            url.pathname === `${apiPath}/jvm-tuning/advisor` &&
+            url.searchParams.get('targetJavaVersion') === '25' &&
+            url.searchParams.get('targetJvmVendor') === 'oracle'
+          )
+        }),
+        (async () => {
+          await page.locator('#advisor-target-jdk').fill('25')
+          await page.locator('#advisor-target-vendor').selectOption('oracle')
+        })()
+      ])
+      expect(oracleRes.status()).toBe(200)
+      const oracleBody = await oracleRes.json()
+      const oracleShenandoah = oracleBody.candidates.find((c) => c.id === 'shenandoah')
+      expect(oracleShenandoah.status).toBe('UNSUPPORTED')
+      expect(oracleShenandoah.jvmFlags).toEqual([])
+      await expect(page.locator('.jvm-candidates-card')).toContainText('Generational ZGC')
+
+      await comparisonTab.click()
+      await expect(page.getByRole('tabpanel')).toHaveCount(1)
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-comparison')
+      await expect(page.locator('.jvm-comparison-verdict-card')).toContainText('Controlled before/after run comparison')
     })
   })
 }

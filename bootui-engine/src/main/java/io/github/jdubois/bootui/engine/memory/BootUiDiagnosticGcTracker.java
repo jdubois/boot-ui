@@ -101,7 +101,19 @@ public final class BootUiDiagnosticGcTracker {
                 false,
                 () -> ManagementFactory.getRuntimeMXBean().getUptime());
         tracker.attachJvmNotificationListeners();
+        io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.registerDefaultLiveOriginClassifier(
+                tracker::classifyGcOrigin);
         return tracker;
+    }
+
+    /** Bridges {@link #classifyCollection(String, long)} to {@link io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin}. */
+    public io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin classifyGcOrigin(
+            String collectorName, long gcId) {
+        return switch (classifyCollection(collectorName, gcId)) {
+            case DIAGNOSTIC -> io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin.DIAGNOSTIC;
+            case ORGANIC -> io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin.ORGANIC;
+            case UNKNOWN -> io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin.UNKNOWN;
+        };
     }
 
     private void attachJvmNotificationListeners() {

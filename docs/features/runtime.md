@@ -105,8 +105,9 @@ anything. The mode lives in memory only: it is off after a restart and never exp
 read-only and durable history rules as freeing memory.
 
 Exceptions, Log Tail, Live Activity, Runtime Insights, the Scorecard, HTTP Exchanges, Traces, SQL Trace, REST Client,
-Transactions, Kafka, RabbitMQ, JMS, WebSockets, Security Logs, Email, Fault Tolerance events, and AI Framework show a
-"Paused by low-footprint mode" banner for their captured data. Its **Turn off low-footprint mode** button calls the same
+Transactions, Kafka, RabbitMQ, JMS, WebSockets, Security Logs, Email, Fault Tolerance events, AI Framework, and JVM
+Tuning's **GC & workload** and **Run comparison** tabs (**Unreleased**) show a "Paused by low-footprint mode" banner for
+their captured data. Its **Turn off low-footprint mode** button calls the same
 endpoint and follows the Live Memory panel's read-only policy: when that policy forbids the action, the button is
 disabled and the banner shows the reason. A failure or a recorder that does not resume stays visible after the banner
 goes away.
@@ -141,11 +142,12 @@ resumes buffers while the mode is on.
 
 ![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
 
-The JVM Tuning panel organizes memory sizing, launch diagnostics, and active flags into tabs (**Bare metal**,
-**Kubernetes**, **Start-up check**, and **JVM arguments**). **Bare metal** and **Kubernetes** share one process memory
-budget and explain `spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve. **Unreleased
-change:** Compared with the latest release, the panel separates bare-metal options, Kubernetes sizing, the start-up
-check, and current JVM arguments into tabs instead of stacking them on one page.
+The JVM Tuning panel organizes memory sizing, workload-aware collector guidance, run comparison, launch diagnostics,
+and active flags into tabs (**Bare metal**, **Kubernetes**, **GC & workload**, **Run comparison**, **Start-up check**,
+and **JVM arguments**). **Bare metal** and **Kubernetes** share one process memory budget and explain
+`spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve. **Unreleased change:** Compared with
+the latest release, the panel separates bare-metal options, Kubernetes sizing, passive GC and workload guidance,
+controlled run comparison, the start-up check, and current JVM arguments into tabs instead of stacking them on one page.
 
 JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
 configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
@@ -174,6 +176,28 @@ archive is rejected, so the finding asks for `-Xlog:cds` to confirm. Each findin
 `STARTUP-MEASURE-WITH-AGENT`) carries its evidence, a suggested change, and how BootUI confirms it. The check reads
 MXBeans and system properties only and returns derived values, never JVM arguments or paths. It is served at
 `/bootui/api/jvm-tuning/startup-check`, by the `get_startup_check` MCP tool, and by `bootui jvm startup`.
+
+**Unreleased:** Added after the latest release, the **GC & workload** and **Run comparison** tabs add passive,
+evidence-driven memory and garbage-collector guidance on top of the budget calculator without triggering garbage
+collection, heap class histograms, safepoint thread dumps, or JFR sessions. **GC & workload** separates reserved,
+committed, used, and container cgroup-charged memory (keeping unavailable counters `null` rather than `0`), flags
+infeasible budgets, distinguishes `-Xms == -Xmx` (which prevents ZGC heap uncommit) from
+`-XX:InitialRAMPercentage == -XX:MaxRAMPercentage`, warns on snapshot-derived `MaxMetaspaceSize` caps under lazy class
+loading, and separates Kubernetes `requests.memory` (scheduling and Pod QoS) from `limits.memory` (kernel OOM
+enforcement). It summarizes warmup-qualified steady-state traffic, organic stop-the-world GC pauses (excluding
+BootUI-initiated diagnostic collections and keeping concurrent GC cycles separate), post-reclaiming-GC live-set
+estimates (including single-generation ZGC and Shenandoah major cycles with whole-millisecond JMX quantization
+disclosures), Linux cgroup v2 CPU quota and throttling counters when readable, and any completed opt-in JFR resource
+profile. Optional target Java version, JVM distribution, CPU core, memory budget, optimization objective (`LATENCY`,
+`THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO inputs gate G1, ZGC (JEP 439/474/490 across Java 17, 21–22, 23,
+and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix across Java 17–23, 24 JEP 404, and 25+
+JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates without inventing unstated constraints or
+emitting unsupported flags. **Run comparison** compares the current run against the previous run (kept in memory across
+live reloads or persisted across full JVM restarts via `bootui.runtime-journal.baseline-file`, encoded in summary
+version 16), gates on route-mix, failure-rate, profile, datasource, cache, and hardware/container equivalence, and
+declares a `recommendedWinner` only when comparable runs with at least 30 HTTP requests and 20 warm latency samples
+demonstrate a clear improvement without regressions. Both tabs are backed by `/bootui/api/jvm-tuning/advisor`, the
+`get_jvm_tuning_advisor` MCP tool, and `bootui jvm advisor`.
 
 ::: details Calculator details and masking under METADATA_ONLY
 
