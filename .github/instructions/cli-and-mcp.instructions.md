@@ -1,5 +1,5 @@
 ---
-applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-AGENTS.md,docs/CLI.md,skills/**"
+applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-AGENTS.md,docs/CLI.md,skills/**,plugins/bootui/**"
 ---
 
 # CLI, client, and MCP tools
@@ -26,6 +26,7 @@ applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-
   `docs/SPECIFICATION.md`.
 - When a tool is unavailable on a stack, report that honestly through availability rather than removing it from the
   shared catalog.
-- Keep `skills/bootui/SKILL.md` aligned when tools, panels, published coordinates, or install instructions change. It is
-  a user-facing surface that duplicates that information and drifts silently otherwise.
+- Keep `skills/bootui/SKILL.md` aligned when tools, panels, published coordinates, or install instructions change, and
+  copy the updated `skills/bootui` tree to `plugins/bootui/skills/bootui` (`ClaudeCodePluginPayloadTests` enforces exact
+  parity). It is a user-facing surface that duplicates that information and drifts silently otherwise.
 - The CLI and client are published artifacts. Treat their command names, exit codes, and JSON output as public contract.

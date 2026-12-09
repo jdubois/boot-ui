@@ -1,8 +1,8 @@
 # Validation and debugging
 
-[CONTRIBUTING.md](../../../../CONTRIBUTING.md) owns build, formatting, conformance, and publishing commands.
-The [vertical-PR agent](../../../agents/bootui-vertical-pr.agent.md) defines its delivery gates. This guide helps choose
-the inner loop; it does not relax either source's requirements.
+[AGENTS.md](../../../../AGENTS.md), [CONTRIBUTING.md](../../../../CONTRIBUTING.md), and the
+[path-scoped instructions](../../../instructions/) own build, formatting, coverage, conformance, and browser delivery
+gates. This guide helps choose the inner loop; it does not relax those requirements.
 
 ## Establish the environment
 
