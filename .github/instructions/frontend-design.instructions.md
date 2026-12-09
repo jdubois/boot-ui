@@ -25,8 +25,7 @@ applyTo: "bootui-ui/**,bootui-spring-sample-app/e2e/**,bootui-quarkus-sample-app
   `BOOTUI_DEV_API_PATH` for custom mounts. Preserve the browser's `Sec-Fetch-Site: same-origin` through Vite's proxy:
   that metadata permits the upstream port rewrite; Origin-only writes must match scheme, host and effective port.
 - Before screenshots, reset both window scroll and `.bootui-workspace` scroll. Feature screenshots remain 1600x900 WebP at quality 80 with realistic non-sensitive data.
-- A new page under `docs/` needs a `docs/.vuepress/sidebar.js` entry, or it is unreachable on the published site. Verify
-  documentation changes with `npm install && npm run docs:build` from the repository root.
+- For `docs/` page routing and `docs:build` verification, follow `panel-contracts.instructions.md`.
 - Use the Impeccable design skill, when it is available in the session, for design, accessibility, or visual-system
   work; `.impeccable/config.json` holds its rule exemptions. It is an external skill, so fall back to `DESIGN.md` and
   the WCAG rules above when it is not present.

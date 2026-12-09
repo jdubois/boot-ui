@@ -7,15 +7,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiAutoConfiguration;
+import io.github.jdubois.bootui.autoconfigure.architecture.ArchitectureController;
+import io.github.jdubois.bootui.autoconfigure.web.OverviewController;
 import io.github.jdubois.bootui.autoconfigure.web.PanelsController;
+import io.github.jdubois.bootui.autoconfigure.web.VulnerabilitiesController;
 import io.github.jdubois.bootui.engine.mcp.McpTool;
 import io.github.jdubois.bootui.engine.mcp.McpToolSchema;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
@@ -216,6 +222,54 @@ class BootUiMcpAutoConfigurationTests {
                                     .content(body))
                             .andExpect(status().isOk())
                             .andExpect(jsonPath("$.result.tools").isNotEmpty());
+                });
+    }
+
+    @Test
+    void toolsListLeavesLazyPanelControllersAndFactoryBeanCallbacksUntouched() {
+        AtomicInteger factoryTypeCalls = new AtomicInteger();
+        FactoryBean<Object> initializedFactory = new FactoryBean<>() {
+            @Override
+            public Object getObject() {
+                return new Object();
+            }
+
+            @Override
+            public Class<?> getObjectType() {
+                factoryTypeCalls.incrementAndGet();
+                return Object.class;
+            }
+        };
+        webMvcRunner()
+                .withPropertyValues("bootui.enabled=ON", "bootui.mcp.enabled=ON")
+                .withInitializer(
+                        context -> context.getBeanFactory().registerSingleton("probeFactoryBean", initializedFactory))
+                .run(context -> {
+                    ConfigurableListableBeanFactory beanFactory = context.getBeanFactory();
+                    String overviewBean = beanFactory.getBeanNamesForType(OverviewController.class, false, false)[0];
+                    String vulnerabilitiesBean =
+                            beanFactory.getBeanNamesForType(VulnerabilitiesController.class, false, false)[0];
+                    String architectureBean =
+                            beanFactory.getBeanNamesForType(ArchitectureController.class, false, false)[0];
+                    factoryTypeCalls.set(0);
+
+                    SpringMcpBeanLookup lookup = SpringMcpBeanLookup.forBeanFactory(beanFactory);
+                    assertThat(lookup.lazy(context.getBeanProvider(OverviewController.class), OverviewController.class))
+                            .isNotNull();
+                    assertThat(factoryTypeCalls).hasValue(0);
+
+                    MockMvc mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context)
+                            .build();
+                    mvc.perform(post("/bootui/api/mcp")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.result.tools").isNotEmpty());
+
+                    assertThat(beanFactory.containsSingleton(overviewBean)).isFalse();
+                    assertThat(beanFactory.containsSingleton(vulnerabilitiesBean))
+                            .isFalse();
+                    assertThat(beanFactory.containsSingleton(architectureBean)).isFalse();
                 });
     }
 }

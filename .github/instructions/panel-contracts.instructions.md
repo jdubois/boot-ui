@@ -27,4 +27,7 @@ applyTo: "bootui-engine/**,bootui-spring-boot-starter/**,bootui-spring-sample-ap
 - Keep the shared `spring` panel id for the platform-aware Spring/Quarkus application advisor.
 - The conformance suite is availability-driven. A newly available data panel must answer its root GET with 200 JSON on that adapter.
 - Advisor logic changes require the corresponding `docs/*-CHECKS.md` update.
+- Place new `docs/` pages in the right curated group in `docs/.vuepress/sidebar.js` (unlisted pages otherwise fall under
+  **Additional docs**), and verify documentation changes with `npm ci --ignore-scripts && npm run docs:build` from the
+  repository root.
 - Do not add Spring-only compatibility behavior to shared code. Use the engine/SPI seam and honest capability-specific empty states.

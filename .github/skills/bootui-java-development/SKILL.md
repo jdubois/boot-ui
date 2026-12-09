@@ -12,8 +12,8 @@ workflow, not a replacement for repository instructions or a requirement to dele
 
 Follow [repository instructions](../../../AGENTS.md) and the relevant
 [path-scoped instructions](../../instructions/). Consult [the module map](../../../docs/REPOSITORY.md) when locating
-ownership. Build and delivery requirements remain authoritative in [CONTRIBUTING.md](../../../CONTRIBUTING.md) and,
-when selected, the [vertical-PR agent](../../agents/bootui-vertical-pr.agent.md).
+ownership. Build and delivery requirements remain authoritative in [AGENTS.md](../../../AGENTS.md) and
+[CONTRIBUTING.md](../../../CONTRIBUTING.md).
 
 This skill develops BootUI itself. The separate [consumer skill](../../../skills/bootui/SKILL.md) teaches agents to
 install and use BootUI in another application. Dr JSkill's application-creation workflow is not required here.

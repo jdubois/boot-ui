@@ -1,5 +1,5 @@
 ---
-applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/scripts/check-release-integrity.sh,.github/scripts/release-version-policy.sh,.github/scripts/check-action-references.sh,pom.xml,**/pom.xml,README.md,docs/SETUP.md,docs/CLI.md,jbang-catalog.json,package.json,package-lock.json,**/package.json,**/package-lock.json"
+applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/release-line,.github/scripts/*release*,.github/scripts/*central*,.github/scripts/ci-docs-version.py,.github/scripts/ci-examples.py,.github/scripts/workshop-version.py,.github/scripts/consumer-smoke-tests.sh,.github/scripts/check-action-references.sh,docs/ci/release.json,pom.xml,**/pom.xml,README.md,docs/SETUP.md,docs/CLI.md,jbang-catalog.json,plugins/bootui/plugin.json,package.json,package-lock.json,**/package.json,**/package-lock.json"
 ---
 
 # Release and publishing
@@ -36,7 +36,8 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/scri
   Keep the plugin's default output at `target/.flattened-pom.xml`; consumer acceptance compares that file with the installed POM. A new
   published module must declare the plugin too. All three parents stay in the publication reactor and in `excludeArtifacts`.
 - Sample apps, integration tests, coverage, and conformance must retain `maven.deploy.skip=true`, remain in the Central
-  plugin's `excludeArtifacts` list, and stay outside the publication-only reactor in `release.yml`.
+  plugin's `excludeArtifacts` list (count-checked by `check-release-integrity.sh`), and stay outside the
+  publication-only reactor in `release.yml`.
 - The consumer smoke tests live in `.github/scripts/consumer-smoke-tests.sh`. Normal preparation runs them against the
   exact unsigned candidate bundle staged as a file repository by `stage-release-candidate.sh`, before the release
   commit and tag. Tag-entry or `skip_build` runs without successful pre-tag smoke stage and test from the immutable
@@ -58,8 +59,8 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/scri
   must change together; `release.yml` verifies the `bootui-cli-${VERSION}-all.jar` is published.
 - Every published jar module attaches an empty placeholder `javadoc.jar` during `package`, before release-profile
   signing at `verify`; Maven Central requires the file, not generated Javadoc. The release profile's
-  `attach-empty-javadocs` execution covers modules with build output, and the source-less `bootui-ui` keeps its own
-  execution with the same id.
+  `attach-empty-javadocs` execution covers modules with build output, and the source-less `bootui-ui` overrides it by
+  id with `skipIfEmpty=false`.
 - Preserve the immutable source-first workflow sequence: prepare and verify the versioned working tree; commit the exact
   release contents; refuse to continue if the source branch advanced; create and verify a GPG-signed annotated tag; then
   atomically push the release commit and tag before any publication. Publish, verify, smoke-test, and deploy documentation
@@ -78,10 +79,10 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/scri
   `bootui-agent` (2.0 and later) must declare at least `2`; keep `2` when a `main`-to-`v2` sync conflicts on the file.
 - `pages.yml` and `docker-publish.yml` build from a branch, not a tag, so `.github/scripts/release-line-gate.sh`
   decides whether they publish: only when one tag of the branch's line has its artifacts on Maven Central and no newer
-  major does, failing closed on any unreadable answer. This is what keeps merging `v2` into `main` from publishing the
-  2.0 site or images early; `docs/V2-RELEASE.md` is the runbook, and `.github/scripts/rehearse_v2_merge.py` rehearses
-  the merge. Workflow files cannot guard refs created before the gate (old tags, old branches); the GitHub environment
-  deployment policies do.
+  major does, failing closed on any unreadable answer. This is what kept merging `v2` into `main` from publishing the
+  2.0 site or images early (`docs/V2-RELEASE.md` is the historical runbook for that 2.0 transition, rehearsed with
+  `python3 .github/scripts/rehearse_v2_merge.py`). Workflow files cannot guard refs created before the gate (old tags,
+  old branches); the GitHub environment deployment policies do.
 - The documentation site follows the newest major only. `release.yml` dispatches `pages.yml` only when the release's
   major is at least the highest major among the stable tags on origin; an older-major patch skips the redeploy.
   `test_release_version_policy.py`, `test_release_line_gate.py`, and `test_release_integrity.py` cover these rules,
