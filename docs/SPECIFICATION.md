@@ -4147,11 +4147,11 @@ collapsible:
   - Pentesting.
   - Dependencies.
 - Runtime:
+  - JVM Tuning.
   - Health.
   - HTTP Sessions.
   - Metrics.
   - Live Memory.
-  - JVM Tuning.
   - Heap Dump.
   - Threads.
   - Startup Timeline.

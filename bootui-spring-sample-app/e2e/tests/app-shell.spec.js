@@ -10,11 +10,11 @@ const allPanelLinks = [
   {id: 'overview', path: 'scorecard', title: 'Scorecard', heading: /^Scorecard/},
   {id: 'activity', title: 'Live Activity', heading: /Live Activity/},
   {id: 'runtime-insights', title: 'Runtime Insights', heading: /Runtime Insights/},
+  {id: 'jvm-tuning', title: 'JVM Tuning', heading: /^JVM Tuning/},
   {id: 'health', title: 'Health', heading: /^Health/},
   {id: 'http-sessions', title: 'HTTP Sessions', heading: /^HTTP Sessions/},
   {id: 'metrics', title: 'Metrics', heading: /^Metrics/},
   {id: 'live-memory', title: 'Live Memory', heading: /^Live Memory/},
-  {id: 'jvm-tuning', title: 'JVM Tuning', heading: /^JVM Tuning/},
   {id: 'heap-dump', title: 'Heap Dump', heading: /^Heap Dump/},
   {id: 'threads', title: 'Threads', heading: /^Threads/},
   {id: 'memory', title: 'Memory', heading: /^Memory/},
@@ -461,6 +461,20 @@ test.describe('BootUI app shell', () => {
       'Security',
       'Pentesting',
       'Dependencies'
+    ])
+
+    await page.getByRole('button', {name: /Runtime\s+10/}).click()
+    await expect(page.getByRole('group', {name: 'Runtime panels'}).locator('.bootui-nav-link__label')).toHaveText([
+      'JVM Tuning',
+      'Health',
+      'HTTP Sessions',
+      'Metrics',
+      'Live Memory',
+      'Heap Dump',
+      'Threads',
+      'Startup Timeline',
+      'GraalVM',
+      'CRaC'
     ])
 
     await page.getByRole('button', {name: /Database\s+9/}).click()
