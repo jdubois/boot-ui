@@ -1,0 +1,5 @@
+# Explicit allowlist of Quarkus 3 sources generated into bootui-quarkus-4* during generate-sources.
+# Every file here is verified against LaunchMode.NORMAL / ImageMode / BootUiNativeActivation leakage.
+BasePackageRoots.java
+QuarkusAppMetadataCollector.java
+SecurityDeclarationCapture.java

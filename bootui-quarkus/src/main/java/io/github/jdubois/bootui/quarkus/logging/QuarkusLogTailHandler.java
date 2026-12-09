@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.engine.journal.RuntimeEventSink;
 import io.github.jdubois.bootui.engine.journal.ThrowableMarks;
 import io.github.jdubois.bootui.engine.logtail.LogTailBuffer;
 import io.github.jdubois.bootui.engine.support.InternalPackageMatcher;
+import io.github.jdubois.bootui.quarkus.QuarkusActivation;
 import io.github.jdubois.bootui.quarkus.correlation.QuarkusRequestCorrelation;
 import java.text.MessageFormat;
 import java.util.logging.Handler;
@@ -46,12 +47,12 @@ public final class QuarkusLogTailHandler extends Handler {
     }
 
     boolean capturePaused() {
-        return buffer.paused();
+        return QuarkusActivation.isNativeInactive() || buffer.paused();
     }
 
     @Override
     public void publish(LogRecord record) {
-        if (record == null || buffer.paused()) {
+        if (QuarkusActivation.isNativeInactive() || record == null || buffer.paused()) {
             return;
         }
         String logger = record.getLoggerName();

@@ -72,6 +72,7 @@ import io.github.jdubois.bootui.spi.MappingProvider;
 import io.quarkus.runtime.ShutdownEvent;
 import io.smallrye.mutiny.Multi;
 import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.event.Reception;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -341,7 +342,7 @@ public class LiveActivityResource {
      * {@link SwitchableActivityStore} bean itself; the two never both hold a live capture, since a switch
      * only succeeds when the store was not already persistent.
      */
-    void onStop(@Observes ShutdownEvent event) {
+    void onStop(@Observes(notifyObserver = Reception.IF_EXISTS) ShutdownEvent event) {
         synchronized (activityStore) {
             journal = null;
             ActivityCapture capture = switchCapture;

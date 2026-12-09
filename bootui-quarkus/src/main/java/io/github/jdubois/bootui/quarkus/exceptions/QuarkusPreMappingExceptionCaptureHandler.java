@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.quarkus.exceptions;
 
 import io.github.jdubois.bootui.engine.correlation.TraceIdSource;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
+import io.github.jdubois.bootui.quarkus.QuarkusActivation;
 import io.github.jdubois.bootui.quarkus.QuarkusBootUiPaths;
 import io.github.jdubois.bootui.quarkus.correlation.QuarkusRequestCorrelation;
 import io.quarkus.arc.Arc;
@@ -58,6 +59,9 @@ public final class QuarkusPreMappingExceptionCaptureHandler implements ServerRes
 
     @Override
     public void handle(ResteasyReactiveRequestContext requestContext) throws Exception {
+        if (QuarkusActivation.isNativeInactive()) {
+            return;
+        }
         Throwable thrown = requestContext.getThrowable();
         if (thrown == null) {
             return;

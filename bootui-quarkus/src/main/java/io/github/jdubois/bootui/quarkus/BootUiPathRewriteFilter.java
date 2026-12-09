@@ -69,8 +69,7 @@ public class BootUiPathRewriteFilter {
     }
 
     void handle(RoutingContext rc) {
-        // Production: this filter is never wired (prod-dark via build step), but defensive check.
-        if (launchMode == LaunchMode.NORMAL) {
+        if (!QuarkusActivation.isActive(launchMode)) {
             rc.next();
             return;
         }

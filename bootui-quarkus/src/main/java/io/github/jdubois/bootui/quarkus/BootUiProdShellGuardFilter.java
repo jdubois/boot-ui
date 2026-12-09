@@ -71,8 +71,7 @@ public class BootUiProdShellGuardFilter {
     }
 
     void handle(RoutingContext rc) {
-        if (launchMode != LaunchMode.NORMAL) {
-            // Dev/test: the console is meant to be fully reachable, so never touch the request.
+        if (QuarkusActivation.isActive(launchMode)) {
             rc.next();
             return;
         }

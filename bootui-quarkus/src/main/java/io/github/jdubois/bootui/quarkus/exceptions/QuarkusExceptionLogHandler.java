@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.engine.correlation.TraceIdSource;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.support.BootUiThreadLocal;
 import io.github.jdubois.bootui.engine.support.InternalPackageMatcher;
+import io.github.jdubois.bootui.quarkus.QuarkusActivation;
 import io.github.jdubois.bootui.quarkus.QuarkusBootUiPaths;
 import io.github.jdubois.bootui.quarkus.correlation.QuarkusRequestCorrelation;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
@@ -77,7 +78,10 @@ public final class QuarkusExceptionLogHandler extends Handler {
 
     @Override
     public void publish(LogRecord record) {
-        if (record == null || store.paused() || Boolean.TRUE.equals(capturing.get())) {
+        if (QuarkusActivation.isNativeInactive()
+                || record == null
+                || store.paused()
+                || Boolean.TRUE.equals(capturing.get())) {
             return;
         }
         Throwable thrown = record.getThrown();
