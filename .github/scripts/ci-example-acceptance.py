@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -68,6 +69,12 @@ def materialize(kit, version):
         target.write_bytes(content)
         if name == "mvnw" or name.endswith(".sh"):
             target.chmod(0o755)
+    # Reuse the repository's checked-in wrapper jar during CI validation so mvnw does not fetch it from Maven Central
+    # with unretried wget/curl while the published starter-kit archive stays binary-free.
+    wrapper_jar = ROOT / ".mvn/wrapper/maven-wrapper.jar"
+    target_jar = kit / ".mvn/wrapper/maven-wrapper.jar"
+    target_jar.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(wrapper_jar, target_jar)
 
 
 def verify_reports(state, names, expected_workload):

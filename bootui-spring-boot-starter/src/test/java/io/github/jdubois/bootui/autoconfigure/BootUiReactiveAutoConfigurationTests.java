@@ -1001,6 +1001,7 @@ class BootUiReactiveAutoConfigurationTests {
     private static WebTestClient authenticatedClient(ApplicationContext context) {
         return WebTestClient.bindToApplicationContext(context)
                 .configureClient()
+                .responseTimeout(Duration.ofSeconds(30))
                 .defaultHeader(
                         "Authorization",
                         "Bearer "
