@@ -8,12 +8,12 @@ import java.util.List;
  * The union of half-open intervals {@code [start, end)} ({@code docs/PLAN-v2.md} §5.4), so overlapping calls in a
  * request's timeline never add up to more than the time they cover.
  */
-public final class IntervalUnion {
+final class IntervalUnion {
 
     private IntervalUnion() {}
 
     /** The disjoint, sorted intervals covering exactly what {@code intervals} cover; empty intervals are dropped. */
-    public static List<long[]> of(List<long[]> intervals) {
+    static List<long[]> of(List<long[]> intervals) {
         List<long[]> sorted = new ArrayList<>();
         for (long[] interval : intervals) {
             if (interval[1] > interval[0]) {
@@ -34,7 +34,7 @@ public final class IntervalUnion {
     }
 
     /** The total length {@code intervals} cover, each instant counted once. */
-    public static long length(List<long[]> intervals) {
+    static long length(List<long[]> intervals) {
         long total = 0;
         for (long[] interval : of(intervals)) {
             total += interval[1] - interval[0];
