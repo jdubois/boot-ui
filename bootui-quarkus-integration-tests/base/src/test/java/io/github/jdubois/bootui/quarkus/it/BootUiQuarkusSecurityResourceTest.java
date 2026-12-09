@@ -44,8 +44,8 @@ class BootUiQuarkusSecurityResourceTest {
         JsonNode scanned = scan.json();
         assertThat(scanned.path("scan").path("status").asText()).isEqualTo("PARTIAL");
         assertThat(scanned.path("rulesEvaluated").asInt())
-                .as("50 Quarkus/static security rules plus passive PT-A08-001 JDK serialization filter check")
-                .isEqualTo(51);
+                .as("50 Quarkus/static security rules plus 64 consolidated PT-* OWASP hygiene checks")
+                .isEqualTo(114);
         assertThat(scanned.path("analysisErrors")).isEmpty();
         assertThat(scanned.path("evidence").path("limitations").toString())
                 .as("without WebSockets endpoints there is no applicable origin policy to assess")

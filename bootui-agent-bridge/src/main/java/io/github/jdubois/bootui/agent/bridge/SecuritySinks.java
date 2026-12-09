@@ -1064,42 +1064,51 @@ public final class SecuritySinks {
             return true;
         }
         try {
-            Class<?> domType = Class.forName("javax.xml.parsers.DocumentBuilderFactory", false, null);
-            if (domType.isInstance(factory)) {
+            Class<?> domType = resolveXmlType("javax.xml.parsers.DocumentBuilderFactory", factory);
+            if (domType != null && domType.isInstance(factory)) {
                 java.lang.reflect.Method getFeature = domType.getMethod("getFeature", String.class);
-                if (Boolean.TRUE.equals(
-                        getFeature.invoke(factory, "http://apache.org/xml/features/disallow-doctype-decl"))) {
+                if (hasBooleanValue(
+                        getFeature, factory, "http://apache.org/xml/features/disallow-doctype-decl", true)) {
                     return true;
                 }
-                if (Boolean.FALSE.equals(
-                                getFeature.invoke(factory, "http://xml.org/sax/features/external-general-entities"))
-                        && Boolean.FALSE.equals(
-                                getFeature.invoke(factory, "http://xml.org/sax/features/external-parameter-entities"))
-                        && Boolean.FALSE.equals(getFeature.invoke(
-                                factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd"))) {
+                if (hasBooleanValue(getFeature, factory, "http://xml.org/sax/features/external-general-entities", false)
+                        && hasBooleanValue(
+                                getFeature, factory, "http://xml.org/sax/features/external-parameter-entities", false)
+                        && hasBooleanValue(
+                                getFeature,
+                                factory,
+                                "http://apache.org/xml/features/nonvalidating/load-external-dtd",
+                                false)) {
                     return true;
                 }
-                java.lang.reflect.Method getAttr = domType.getMethod("getAttribute", String.class);
-                return "".equals(getAttr.invoke(factory, "http://javax.xml.XMLConstants/property/accessExternalDTD"));
+                try {
+                    java.lang.reflect.Method getAttr = domType.getMethod("getAttribute", String.class);
+                    return ""
+                            .equals(getAttr.invoke(
+                                    factory, "http://javax.xml.XMLConstants/property/accessExternalDTD"));
+                } catch (Throwable ignored) {
+                    // On JDK 17/21 DocumentBuilderFactoryImpl.getAttribute throws NullPointerException when unset.
+                    return false;
+                }
             }
-            Class<?> saxType = Class.forName("javax.xml.parsers.SAXParserFactory", false, null);
-            if (saxType.isInstance(factory)) {
+            Class<?> saxType = resolveXmlType("javax.xml.parsers.SAXParserFactory", factory);
+            if (saxType != null && saxType.isInstance(factory)) {
                 java.lang.reflect.Method getFeature = saxType.getMethod("getFeature", String.class);
-                if (Boolean.TRUE.equals(
-                        getFeature.invoke(factory, "http://apache.org/xml/features/disallow-doctype-decl"))) {
+                if (hasBooleanValue(
+                        getFeature, factory, "http://apache.org/xml/features/disallow-doctype-decl", true)) {
                     return true;
                 }
-                return Boolean.FALSE.equals(
-                                getFeature.invoke(factory, "http://xml.org/sax/features/external-general-entities"))
-                        && Boolean.FALSE.equals(
-                                getFeature.invoke(factory, "http://xml.org/sax/features/external-parameter-entities"));
+                return hasBooleanValue(
+                                getFeature, factory, "http://xml.org/sax/features/external-general-entities", false)
+                        && hasBooleanValue(
+                                getFeature, factory, "http://xml.org/sax/features/external-parameter-entities", false);
             }
-            Class<?> staxType = Class.forName("javax.xml.stream.XMLInputFactory", false, null);
-            if (staxType.isInstance(factory)) {
+            Class<?> staxType = resolveXmlType("javax.xml.stream.XMLInputFactory", factory);
+            if (staxType != null && staxType.isInstance(factory)) {
                 java.lang.reflect.Method getProperty = staxType.getMethod("getProperty", String.class);
-                Object supportDtd = getProperty.invoke(factory, "javax.xml.stream.supportDTD");
-                Object externalEntities = getProperty.invoke(factory, "javax.xml.stream.isSupportingExternalEntities");
-                if (Boolean.FALSE.equals(supportDtd) || Boolean.FALSE.equals(externalEntities)) {
+                if (hasBooleanValue(getProperty, factory, "javax.xml.stream.supportDTD", false)
+                        || hasBooleanValue(
+                                getProperty, factory, "javax.xml.stream.isSupportingExternalEntities", false)) {
                     return true;
                 }
                 try {
@@ -1108,7 +1117,7 @@ public final class SecuritySinks {
                     if ("".equals(dtd)) {
                         return true;
                     }
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                     // Property unsupported on this StAX implementation.
                 }
                 return false;
@@ -1117,6 +1126,28 @@ public final class SecuritySinks {
             return true;
         }
         return true;
+    }
+
+    private static Class<?> resolveXmlType(String className, Object factory) {
+        try {
+            return Class.forName(className, false, ClassLoader.getPlatformClassLoader());
+        } catch (Throwable ignored) {
+            ClassLoader fallback = factory.getClass().getClassLoader();
+            if (fallback == null) {
+                return null;
+            }
+            try {
+                return Class.forName(className, false, fallback);
+            } catch (Throwable ignoredAgain) {
+                return null;
+            }
+        }
+    }
+
+    private static boolean hasBooleanValue(
+            java.lang.reflect.Method getter, Object factory, String name, boolean expected) throws Exception {
+        Object val = getter.invoke(factory, name);
+        return Boolean.valueOf(expected).equals(val);
     }
 
     private static void record(

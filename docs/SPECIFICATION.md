@@ -3909,6 +3909,10 @@ Design rules:
   - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
     `get_security_rule_violations`, and `get_rest_api_rule_violations` (see Advisor violation pages above).
+  - **Unreleased** (added after the latest release) Pentesting surface and active verification:
+    `get_pentest_surface`, `get_pentest_status`, `get_pentest_personas`, and `get_pentest_findings` (reads), plus
+    `pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and `pentest_abort` (bounded actions requiring
+    `bootui.pentesting.active=ON`).
   - Bounded thread investigations: `capture_thread_snapshot`, `start_thread_observation`,
      `cancel_thread_observation`, and `clear_thread_snapshots`, governed by the Threads policy on all stacks.
      Capture-scoped thread IDs and finite session IDs are distinct; retained reads never recapture.

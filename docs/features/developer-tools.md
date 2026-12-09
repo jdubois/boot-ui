@@ -103,6 +103,11 @@ stall.
 `get_spring_data_repositories`, `get_spring_report`, `get_spring_rule_violations`, `get_spring_security`,
 `get_startup_check`, `get_startup_timeline`, and `get_vulnerabilities_report`.
 
+**Pentesting (**Unreleased**, added after the latest release)** — `get_pentest_surface` reads the passive attack-surface
+map without sending traffic; `get_pentest_status`, `get_pentest_personas`, and `get_pentest_findings` read active
+probing state, test users, and cached verified proofs; `pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and
+`pentest_abort` run or stop bounded loopback checks when `bootui.pentesting.active=ON`.
+
 **Recording controls** — `clear_exceptions`, `clear_rest_client_traces`, `clear_sql_traces`, `clear_traces`,
 `clear_transactions`, `pause_rest_client_recording`, `pause_sql_trace_recording`, `pause_transaction_recording`,
 `resume_rest_client_recording`, `resume_sql_trace_recording`, and `resume_transaction_recording`.

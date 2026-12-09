@@ -647,6 +647,34 @@ class SecuritySinksTests {
         List<long[]> records = drain(token);
         assertThat(records).hasSize(1);
         assertThat(records.get(0)[SideEffects.R_KIND]).isEqualTo(SecuritySinks.KIND_XXE);
+
+        // Simulate JDK 17/21 DocumentBuilderFactoryImpl where getAttribute(ACCESS_EXTERNAL_DTD) throws NPE when unset.
+        var jdk17UnhardenedDom = new javax.xml.parsers.DocumentBuilderFactory() {
+            @Override
+            public javax.xml.parsers.DocumentBuilder newDocumentBuilder() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void setAttribute(String name, Object value) {}
+
+            @Override
+            public Object getAttribute(String name) {
+                throw new NullPointerException("attributes is null");
+            }
+
+            @Override
+            public void setFeature(String name, boolean value) {}
+
+            @Override
+            public boolean getFeature(String name) {
+                return !"http://apache.org/xml/features/disallow-doctype-decl".equals(name);
+            }
+        };
+        Shop.xml(jdk17UnhardenedDom);
+        List<long[]> jdk17Records = drain(token);
+        assertThat(jdk17Records).hasSize(1);
+        assertThat(jdk17Records.get(0)[SideEffects.R_KIND]).isEqualTo(SecuritySinks.KIND_XXE);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------
