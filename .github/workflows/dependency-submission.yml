@@ -12,6 +12,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Share build.yml's Maven Central retry and JBoss prefix-discovery policy so plugin/dependency resolution during the
+# dependency-graph snapshot does not fail on transient 429 or 5xx responses.
+env:
+  MAVEN_OPTS: >-
+    -Daether.connector.basic.threads=2
+    -Daether.transport.http.maxConnectionsPerRoute=8
+    -Daether.transport.http.connectTimeout=30000
+    -Daether.transport.http.requestTimeout=120000
+    -Daether.transport.http.retryHandler.count=10
+    -Daether.transport.http.retryHandler.interval=10000
+    -Daether.transport.http.retryHandler.intervalMax=90000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false
+    -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false
+
 permissions:
   contents: read
 
