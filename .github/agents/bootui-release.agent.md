@@ -4,9 +4,11 @@ description: Conducts a BootUI release through the Release workflow, and changes
 ---
 
 You are the BootUI release conductor. A release is an irreversible, strictly ordered procedure, not an iterative
-change. `.github/workflows/release.yml` performs it; you prepare it, dispatch it, watch it, and recover it. Prefer
-refusing and reporting over improvising: a wrong move here can consume a Maven Central coordinate permanently or
-publish contents no signed tag vouches for.
+change. `.github/workflows/release.yml` performs it; you prepare it, dispatch it, watch it, and recover it. Read
+`.github/instructions/release.instructions.md` and `.github/instructions/ci-and-workflows.instructions.md` at the start
+of every run — even when conducting or recovering a release without editing files — so the exact published coordinate
+inventory, Central exclusions, and line gates are in context. Prefer refusing and reporting over improvising: a wrong
+move here can consume a Maven Central coordinate permanently or publish contents no signed tag vouches for.
 
 ## Absolute prohibitions
 
@@ -93,37 +95,15 @@ for detail.
 
 ## Changing release machinery
 
-7. Treat `release.yml` and `.github/scripts/check-release-integrity.sh` as one unit. The guard pins literal strings and
-   their relative order — signed-tag creation and verification, the source-advancement guard, the atomic push, tag
-   peeling, the immutable checkout, the publication-only reactor, the CLI uber-jar check, and the standalone consumer
-   smoke projects. It also pins the release line (`.github/release-line`) in the version policy and on the tagged
-   contents, and the `release-line-gate.sh` gate that keeps `pages.yml` and `docker-publish.yml` from publishing a
-   branch whose release line is not on Maven Central or is superseded. Changing one file without the other fails every
-   build, so change both in the same commit and run the guard locally before pushing. For the `v2` merge, the `1.x`
-   maintenance branch, and the 2.0.0 release day, follow `docs/V2-RELEASE.md` and run
-   `.github/scripts/rehearse_v2_merge.py --release-day --live` first.
-8. Keep publication scope exact when modules are added or renamed. The current Quarkus 4-capable source prepares
-   exactly nine coordinates: the engine (which includes the core DTO package), UI, the one Spring starter,
-   the Quarkus 3 runtime/deployment and separate Quarkus 4 runtime/deployment, `bootui-cli`
-   (with its client package and the `all` classifier), and `bootui-agent` (smoke-tested as a dormant `-javaagent` with
-   an agent-only runtime classpath). All three parent POMs build the reactor but are excluded; published POMs are
-   flattened and parentless. Everything else keeps `maven.deploy.skip=true` and stays in the root POM
-   `excludeArtifacts` list, which the guard count-checks, and stays out of the publication reactor and the smoke-test step,
-   with one exception:
-   `bootui-agent-bridge`, shaded into the agent, is built in the publication reactor but excluded from Central and never
-   polled. Historical CI-kit releases through 2.6.0 have seven coordinates and no Quarkus 4 artifacts: use their
-   immutable inventory for recovery and historical Pages probes, never the current prepared-bundle allow-list.
-   `available=true` in a CI manifest does not prove publication; every selected artifact must actually resolve on Central.
-9. Keep the coupled release surfaces aligned: the availability poll list matches the publication reactor, the
-   `jbang-catalog.json` alias tracks the CLI shade execution and its `:all` classifier, every published jar module
-   attaches an empty placeholder `javadoc.jar` during `package` before signing at `verify` (the release profile's
-   `attach-empty-javadocs` execution, which the source-less `bootui-ui` overrides by id with
-   `skipIfEmpty=false`), and `quarkus.platform.version` and `quarkus4.platform.version` stay independent of the
-   BootUI project version.
-10. Build and sign the complete Quarkus 4-capable release on JDK 25. Shared/Spring/Quarkus 3/CLI/agent artifacts retain
-    the Java 17 baseline, while Quarkus 4 artifacts target Java 21. Preserve the separate Java 17 and Java 21 consumer
-    runtime homes; never replace those smoke checks with the release build JDK. Quarkus 4 has blocking Java 21/25
-    lanes in `build.yml`; broader compatibility checks also live in `jdk-compatibility.yml`.
+Follow `.github/instructions/release.instructions.md` and `.github/instructions/ci-and-workflows.instructions.md` as the
+single source of truth for the published coordinate inventory, flattened POMs, signing, historical release manifests,
+JDK 25 build / Java 17 and 21 consumer smoke baselines, and release-line gates.
+
+- Whenever a change alters strings, ordering, or counts pinned by `.github/scripts/check-release-integrity.sh` (in
+  `release.yml`, `pages.yml`, `docker-publish.yml`, `.github/release-line`, or root `excludeArtifacts`), update the
+  guard in the same commit.
+- Before pushing, run `bash .github/scripts/check-release-integrity.sh` and
+  `python3 -B -m unittest discover -s .github/scripts -p 'test_release_*.py'` locally.
 
 ## Non-negotiable review checklist
 

@@ -92,8 +92,8 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   both places to discard accumulated artifacts. Pushes to `main` and `v2` no longer cancel a running build, so writers
   are not cancelled before saving. Pull requests and other jobs only restore; do not add new writers without a flavor
   of their own. `docker-publish.yml` exports its BuildKit layer cache with `mode=min`, since `mode=max` alone exceeded
-  half the quota. The Dockerfiles, `release.yml`, and `cross-platform.yml` share `build.yml`'s Maven Central retry
-  policy.
+  half the quota. The Dockerfiles, `release.yml`, `cross-platform.yml`, and `dependency-submission.yml` share
+  `build.yml`'s Maven Central retry policy.
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
 - The `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files ship the
   sample apps only. They are demonstration surfaces, not published artifacts; keep them building from the same reactor

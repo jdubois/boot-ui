@@ -31,11 +31,13 @@ permissions:
 # during a cold run would otherwise fail the leg and leave that cache unwritten until the next schedule.
 env:
   MAVEN_OPTS: >-
+    -Daether.connector.basic.threads=2
+    -Daether.transport.http.maxConnectionsPerRoute=8
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
-    -Daether.transport.http.retryHandler.count=5
+    -Daether.transport.http.retryHandler.count=10
     -Daether.transport.http.retryHandler.interval=10000
-    -Daether.transport.http.retryHandler.intervalMax=60000
+    -Daether.transport.http.retryHandler.intervalMax=90000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false

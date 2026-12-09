@@ -3,9 +3,14 @@ package io.github.jdubois.bootui.autoconfigure.reactive;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiReactiveAutoConfiguration;
+import io.github.jdubois.bootui.autoconfigure.architecture.ArchitectureController;
+import io.github.jdubois.bootui.autoconfigure.web.OverviewController;
+import io.github.jdubois.bootui.autoconfigure.web.VulnerabilitiesController;
 import io.github.jdubois.bootui.engine.cli.CliService;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.http.codec.autoconfigure.CodecsAutoConfiguration;
 import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
@@ -35,6 +40,7 @@ class ReactiveBootUiCliControllerTests {
     private static WebTestClient client(ApplicationContext context) {
         return WebTestClient.bindToApplicationContext(context)
                 .configureClient()
+                .responseTimeout(Duration.ofSeconds(30))
                 .defaultHeader(
                         "Authorization",
                         "Bearer " + context.getBean(ApiTokenAuthenticator.class).token())
@@ -161,6 +167,49 @@ class ReactiveBootUiCliControllerTests {
                             .exchange()
                             .expectStatus()
                             .isEqualTo(503);
+                });
+    }
+
+    @Test
+    void cliCatalogLeavesLazyPanelControllersUninstantiatedUntilInvoked() {
+        runner().withPropertyValues("bootui.enabled=ON", "bootui.allow-non-localhost=true")
+                .run(context -> {
+                    ConfigurableListableBeanFactory beanFactory = context.getBeanFactory();
+                    String overviewBean = beanFactory.getBeanNamesForType(OverviewController.class, false, false)[0];
+                    String vulnerabilitiesBean =
+                            beanFactory.getBeanNamesForType(VulnerabilitiesController.class, false, false)[0];
+                    String architectureBean =
+                            beanFactory.getBeanNamesForType(ArchitectureController.class, false, false)[0];
+
+                    WebTestClient client = client(context.getSourceApplicationContext());
+                    client.get()
+                            .uri(CLI)
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.enabled")
+                            .isEqualTo(true)
+                            .jsonPath("$.tools")
+                            .isArray();
+
+                    assertThat(beanFactory.containsSingleton(overviewBean)).isFalse();
+                    assertThat(beanFactory.containsSingleton(vulnerabilitiesBean))
+                            .isFalse();
+                    assertThat(beanFactory.containsSingleton(architectureBean)).isFalse();
+
+                    client.post()
+                            .uri(CLI + "/tools/get_overview")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .bodyValue("{}")
+                            .exchange()
+                            .expectStatus()
+                            .isOk();
+
+                    assertThat(beanFactory.containsSingleton(overviewBean)).isTrue();
+                    assertThat(beanFactory.containsSingleton(vulnerabilitiesBean))
+                            .isFalse();
+                    assertThat(beanFactory.containsSingleton(architectureBean)).isFalse();
                 });
     }
 }
