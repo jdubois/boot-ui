@@ -298,14 +298,26 @@ class ResourceProfileServiceTests {
         assertThat(cleared.comparison()).isNull();
     }
 
+    private static long currentCpuOrWallNanos() {
+        var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (threads.isCurrentThreadCpuTimeSupported() && threads.isThreadCpuTimeEnabled()) {
+            long cpu = threads.getCurrentThreadCpuTime();
+            if (cpu >= 0L) {
+                return cpu;
+            }
+        }
+        return System.nanoTime();
+    }
+
     private static void runBaselineCpu(String requestId, long nanos) throws InterruptedException {
         Thread worker = new Thread(() -> {
             SegmentMeter meter = SegmentMeter.shared();
             meter.begin(requestId);
             try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(CorrelationContext.forRequest(requestId))) {
-                long end = System.nanoTime() + nanos;
+                long startCpu = currentCpuOrWallNanos();
+                long wallDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 long acc = 17;
-                while (System.nanoTime() < end) {
+                while (currentCpuOrWallNanos() - startCpu < nanos && System.nanoTime() - wallDeadline < 0) {
                     for (int i = 0; i < 1_024; i++) {
                         acc = (acc * 1_664_525L + 1_013_904_223L) ^ i;
                     }
@@ -325,9 +337,10 @@ class ResourceProfileServiceTests {
             SegmentMeter meter = SegmentMeter.shared();
             meter.begin(requestId);
             try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(CorrelationContext.forRequest(requestId))) {
-                long end = System.nanoTime() + nanos;
+                long startCpu = currentCpuOrWallNanos();
+                long wallDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
                 long acc = 31;
-                while (System.nanoTime() < end) {
+                while (currentCpuOrWallNanos() - startCpu < nanos && System.nanoTime() - wallDeadline < 0) {
                     byte[] chunk = new byte[4_096];
                     chunk[0] = (byte) acc;
                     for (int i = 0; i < 512; i++) {

@@ -821,7 +821,10 @@ class CodePathsServiceTests {
     }
 
     @Test
-    void pinsBaselineAndComparesPostPinAndCrossReloadTreesWithSlowerNewAndRemovedNodes() throws Exception {
+    void pinsBaselineAndComparesPostPinAndCrossReloadTreesWithSlowerNewAndRemovedNodes() {
+        final long ms = 1_000_000L;
+        // Start on a negative nanoTime epoch so post-pin admission also exercises signed nanoTime wrap/sign crossing.
+        clock.set(-500 * ms);
         CodePathsBaselineStore sharedStore = new CodePathsBaselineStore();
         start(AgentSensorSettings.defaults());
         service.setBaselineStore(sharedStore, "shop-app");
@@ -843,15 +846,24 @@ class CodePathsServiceTests {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("warm call tree");
 
-        // Pre-pin baseline traffic: quote (~5 ms) + audit (~3 ms), plus a legacy route.
+        // Ensure the run's drainer route is attached, then feed deterministic nanosecond fragments on the same clock.
+        service.tree(REQUEST);
+        java.util.function.Consumer<long[]> route = routeOf(claim.drainer());
+
+        // Pre-pin baseline traffic: controller (1 ms own) -> pricing (5 ms) + audit (3 ms), plus a legacy route.
         for (int i = 1; i <= 3; i++) {
-            request(
-                    String.format("a%015x", i),
-                    () -> call(controller, () -> {
-                        call(pricing, () -> sleepMillis(5));
-                        call(audit, () -> sleepMillis(3));
-                    }));
-            request(String.format("b%015x", i), () -> call(controller, () -> sleepMillis(2)));
+            long qStart = clock.getAndAdd(10 * ms);
+            route.accept(Blobs.request(claim.generation(), Long.parseUnsignedLong(String.format("a%015x", i), 16))
+                    .between(qStart, qStart + 9 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 9 * ms, 8 * ms)
+                    .node(0, pricing, CodePaths.PHASE_HANDLER, 1L, 5 * ms, 0L)
+                    .node(0, audit, CodePaths.PHASE_HANDLER, 1L, 3 * ms, 0L)
+                    .blob());
+            long lStart = clock.getAndAdd(3 * ms);
+            route.accept(Blobs.request(claim.generation(), Long.parseUnsignedLong(String.format("b%015x", i), 16))
+                    .between(lStart, lStart + 2 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 2 * ms, 0L)
+                    .blob());
         }
         clock.addAndGet(RequestTreeStore.SETTLE_NANOS);
 
@@ -863,15 +875,16 @@ class CodePathsServiceTests {
 
         // Post-pin traffic: even the very first post-pin request on GET /api/quote is counted as warm immediately;
         // GET /api/legacy is not re-exercised and is marked NOT_EXERCISED (never REMOVED).
-        clock.addAndGet(1_000_000L);
+        // controller keeps 1 ms own time while pricing doubles (2 calls, 20 ms) and discount (4 ms) replaces audit.
+        clock.addAndGet(ms);
         for (int i = 10; i <= 11; i++) {
-            request(
-                    String.format("a%015x", i),
-                    () -> call(controller, () -> {
-                        call(pricing, () -> sleepMillis(10));
-                        call(pricing, () -> sleepMillis(10));
-                        call(discount, () -> sleepMillis(4));
-                    }));
+            long start = clock.getAndAdd(26 * ms);
+            route.accept(Blobs.request(claim.generation(), Long.parseUnsignedLong(String.format("a%015x", i), 16))
+                    .between(start, start + 25 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 25 * ms, 24 * ms)
+                    .node(0, pricing, CodePaths.PHASE_HANDLER, 2L, 20 * ms, 0L)
+                    .node(0, discount, CodePaths.PHASE_HANDLER, 1L, 4 * ms, 0L)
+                    .blob());
         }
         clock.addAndGet(RequestTreeStore.SETTLE_NANOS);
 
@@ -976,8 +989,14 @@ class CodePathsServiceTests {
         CodePathsReport cleared = service.clearBaseline();
         assertThat(cleared.baseline()).isNull();
         // Send completed warm requests within < 2s of endRun() to verify shutdown settles them into PREVIOUS_RUN.
-        request("a000000000000098", () -> call(controller, () -> call(pricing, () -> sleepMillis(5))));
-        request("a000000000000099", () -> call(controller, () -> call(pricing, () -> sleepMillis(5))));
+        for (long req : new long[] {0xa000000000000098L, 0xa000000000000099L}) {
+            long start = clock.getAndAdd(7 * ms);
+            route.accept(Blobs.request(claim.generation(), req)
+                    .between(start, start + 6 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 6 * ms, 5 * ms)
+                    .node(0, pricing, CodePaths.PHASE_HANDLER, 1L, 5 * ms, 0L)
+                    .blob());
+        }
         service.endRun();
         service.close();
         claim.disarm();
@@ -992,14 +1011,6 @@ class CodePathsServiceTests {
                 .filteredOn(r -> r.route().equals("GET /api/quote"))
                 .singleElement()
                 .satisfies(r -> assertThat(r.diff().status()).isEqualTo("NOT_EXERCISED"));
-    }
-
-    private static void sleepMillis(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private void start(AgentSensorSettings sensors) {

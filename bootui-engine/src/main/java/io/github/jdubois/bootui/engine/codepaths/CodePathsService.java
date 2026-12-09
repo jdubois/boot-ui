@@ -494,6 +494,7 @@ public final class CodePathsService implements AutoCloseable {
             }
             baselineStore.pin(applicationKey, nextSnapshot);
             current.pinnedAtNanos = nanoTime.getAsLong();
+            current.hasPinnedAt = true;
             current.postPinRoutes = RouteTrees.warmWindow(current.routes, this::retainedBaselineNodesLocked);
             publish(current);
         }
@@ -512,6 +513,7 @@ public final class CodePathsService implements AutoCloseable {
             if (run != null) {
                 if (run.postPinRoutes != null) {
                     run.postPinRoutes = null;
+                    run.hasPinnedAt = false;
                     run.routes.detachPeerNodes();
                 }
                 publish(run);
@@ -1926,6 +1928,7 @@ public final class CodePathsService implements AutoCloseable {
                 current.routes = current.routes.cleared();
                 current.postPinRoutes = null;
                 current.pinnedAtNanos = 0L;
+                current.hasPinnedAt = false;
                 CodePathsBaselineStore.Snapshot retained = baselineStore.get(applicationKey);
                 if (retained != null && retained.generation() == current.generation) {
                     baselineStore.clear(applicationKey);
@@ -1954,6 +1957,7 @@ public final class CodePathsService implements AutoCloseable {
         RouteTrees routes = newRouteTrees();
         RouteTrees postPinRoutes;
         long pinnedAtNanos;
+        boolean hasPinnedAt;
         final Map<Integer, String> keys = new HashMap<>();
         boolean ended;
         long droppedAtStart;
@@ -1991,7 +1995,7 @@ public final class CodePathsService implements AutoCloseable {
             this.store.onSettled((tree, outcome) -> {
                 boolean assembly = tree.requestId() != null && isAssemblyOnly(tree.requestId());
                 routes.add(tree, outcome.route(), assembly);
-                if (postPinRoutes != null && tree.startNanos() >= pinnedAtNanos) {
+                if (postPinRoutes != null && hasPinnedAt && tree.startNanos() - pinnedAtNanos >= 0L) {
                     postPinRoutes.add(tree, outcome.route(), assembly);
                 }
             });

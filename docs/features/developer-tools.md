@@ -122,7 +122,9 @@ bounded runtime switches, require an attached, armed agent, and follow the Java 
 [Runtime switches](java-agent.md#switching-sensors-at-run-time)).
 
 **Bounded controls** — `clear_*`, `pause_*_recording`, and `resume_*_recording` for exceptions, SQL traces,
-transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, and `analyze_heap_dump`.
+transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
+(**Unreleased**, not in the latest release) `start_resource_profile`, `stop_resource_profile`,
+`pin_resource_profile_baseline`, and `clear_resource_profile_baseline`.
 
 :::
 
@@ -157,7 +159,8 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 98 tools against Spring MVC's 113, before runtime capability filtering, and withholds tools behind Spring-only
+declares 106 tools against Spring MVC's 121 (**Unreleased change**: 98 against 113 in the latest release), before
+runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
 The additive Quarkus 4 adapter retains that contract and `quarkus` discriminator. It does not bridge to Quarkus's
