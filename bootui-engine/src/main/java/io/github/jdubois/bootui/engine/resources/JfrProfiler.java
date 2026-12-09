@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.engine.resources;
 import io.github.jdubois.bootui.engine.support.BootUiThreads;
 import io.github.jdubois.bootui.engine.support.StackFramePrefixes;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -73,6 +75,12 @@ public final class JfrProfiler {
     private Instant endsAt;
     private Instant finishedAt;
     private Analysis analysis;
+    private long sequence;
+    private long completedSequence;
+    private String owner;
+    private String pendingOwner;
+    private WeakReference<Consumer<Snapshot>> completionHook;
+    private WeakReference<Consumer<Snapshot>> pendingCompletionHook;
     private boolean otherRecording;
     private Object recording;
     private Path file;
@@ -112,7 +120,7 @@ public final class JfrProfiler {
             String unavailable = unavailableReason();
             if (unavailable != null) {
                 return new Snapshot(
-                        State.UNAVAILABLE, unavailable, null, false, null, null, null, Analysis.EMPTY, false);
+                        State.UNAVAILABLE, unavailable, null, false, null, null, null, Analysis.EMPTY, false, 0L, null);
             }
         }
         boolean pinningSupported =
@@ -126,7 +134,22 @@ public final class JfrProfiler {
                 endsAt,
                 finishedAt,
                 analysis == null ? Analysis.EMPTY : analysis,
-                otherRecording);
+                otherRecording,
+                sequence,
+                owner);
+    }
+
+    /**
+     * Associates the next started session with {@code applicationOwner} and a weakly-held completion listener so the
+     * starting application maps request ids to routes immediately when the session finishes without retaining its
+     * context across reloads. Ignored while a session is already running.
+     */
+    public synchronized void prepareNextSession(String applicationOwner, Consumer<Snapshot> onCompleted) {
+        if (state == State.RUNNING) {
+            return;
+        }
+        this.pendingOwner = applicationOwner;
+        this.pendingCompletionHook = onCompleted == null ? null : new WeakReference<>(onCompleted);
     }
 
     /**
@@ -152,6 +175,10 @@ public final class JfrProfiler {
             sampler = cpuTime ? CPU_TIME_SAMPLER : EXECUTION_SAMPLER;
             virtualThreadPinningSupported = pinning;
             otherRecording = Jfr.otherRecordings(recording);
+            owner = pendingOwner;
+            completionHook = pendingCompletionHook;
+            pendingOwner = null;
+            pendingCompletionHook = null;
             startedAt = Instant.now();
             endsAt = startedAt.plus(duration);
             finishedAt = null;
@@ -167,6 +194,8 @@ public final class JfrProfiler {
             JfrSegments.activate(false);
             closeQuietly();
             deleteQuietly(destination);
+            pendingOwner = null;
+            pendingCompletionHook = null;
             virtualThreadPinningSupported = false;
             state = State.FAILED;
             reason = "JDK Flight Recorder could not start: " + ex.getMessage();
@@ -224,12 +253,27 @@ public final class JfrProfiler {
         } finally {
             deleteQuietly(recorded);
         }
+        Consumer<Snapshot> hook = null;
+        Snapshot completedSnapshot = null;
         synchronized (this) {
             finishedAt = Instant.now();
             analysis = result;
             state = result == null ? State.FAILED : State.COMPLETED;
             reason = failure;
             finisher = null;
+            if (result != null) {
+                sequence = ++completedSequence;
+                hook = completionHook == null ? null : completionHook.get();
+                completedSnapshot = snapshot();
+            }
+            completionHook = null;
+        }
+        if (hook != null && completedSnapshot != null) {
+            try {
+                hook.accept(completedSnapshot);
+            } catch (RuntimeException ex) {
+                log.log(Level.FINE, "BootUI could not run JFR completion hook", ex);
+            }
         }
     }
 
@@ -279,6 +323,8 @@ public final class JfrProfiler {
      * @param sampler the CPU sampler that ran, {@link #CPU_TIME_SAMPLER} or {@link #EXECUTION_SAMPLER}
      * @param virtualThreadPinningSupported whether {@link #VIRTUAL_THREAD_PINNED_EVENT} is supported in this runtime
      * @param otherRecording whether another JFR recording ran at the start, which may have raised the sampling rate
+     * @param sequence monotonic sequence of the latest completed session, or {@code 0} before any completed
+     * @param owner application key that started the session, or {@code null}
      */
     public record Snapshot(
             State state,
@@ -289,7 +335,34 @@ public final class JfrProfiler {
             Instant endsAt,
             Instant finishedAt,
             Analysis analysis,
-            boolean otherRecording) {}
+            boolean otherRecording,
+            long sequence,
+            String owner) {
+
+        public Snapshot(
+                State state,
+                String reason,
+                String sampler,
+                boolean virtualThreadPinningSupported,
+                Instant startedAt,
+                Instant endsAt,
+                Instant finishedAt,
+                Analysis analysis,
+                boolean otherRecording) {
+            this(
+                    state,
+                    reason,
+                    sampler,
+                    virtualThreadPinningSupported,
+                    startedAt,
+                    endsAt,
+                    finishedAt,
+                    analysis,
+                    otherRecording,
+                    0L,
+                    null);
+        }
+    }
 
     /**
      * One session's samples joined to requests.

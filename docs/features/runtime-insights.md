@@ -430,8 +430,14 @@ The results list, per route, the requests sampled, the CPU samples with a bar fo
 the bytes allocated, virtual-thread pinning event counts, total pinned duration, and hot pinning frames when supported,
 and the hottest CPU application frames. CPU is counted in samples, never as a measured time.
 
+**Unreleased:** Added after the latest release, completed JFR recordings retain the previous recording per application
+automatically and can be pinned explicitly with **Pin as baseline** or cleared with **Clear baseline**. Once a second
+recording completes, **Compared with baseline recording** shows per-route deltas for CPU sample share, allocated bytes,
+virtual-thread pinning events and duration, and hot application frame changes (**grew**, **shrank**, **new**, **gone**).
+
 A runtime without JFR, or a journal that does not record the `resources` source, reports why no session can run.
-`bootui.panels.runtime-insights.read-only` or `bootui.read-only` blocks starting one.
+`bootui.panels.runtime-insights.read-only` or `bootui.read-only` blocks starting, stopping, pinning, or clearing a
+session.
 
 ::: details JFR internals and limits
 

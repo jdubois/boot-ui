@@ -120,6 +120,49 @@ public final class McpToolDescriptions {
                             + "mean no change. Call after tests to verify a change. next names the follow-up calls. A run "
                             + "id no kept run has is a tool error naming previous and the kept run ids."),
             Map.entry(
+                    "get_resource_profile",
+                    "Read Runtime Insights' JFR Profile resources session state, route samples, and differential "
+                            + "baseline comparison without starting a recording. Returns state (IDLE, RUNNING, "
+                            + "COMPLETED, FAILED, or UNAVAILABLE), sampler (jdk.CPUTimeSample or jdk.ExecutionSample), "
+                            + "CPU samples, estimated allocated bytes, virtual-thread pinning events and duration, up "
+                            + "to 20 sampled routes with top application frames, baselinePinned, and comparison "
+                            + "against the PINNED or PREVIOUS_RECORDING baseline (per-route status GREW, SHRANK, NEW, "
+                            + "GONE, or UNCHANGED, CPU sample share delta, allocated bytes delta, pinning delta, and "
+                            + "hot frame changes). Optional query filters routes and comparison rows by route, frame, "
+                            + "or status (grew, shrank, new, gone, unchanged). CPU is statistical sample counts, never "
+                            + "exact wall-clock duration; on JDK 24 and later (JEP 491), synchronized blocks no longer "
+                            + "pin virtual threads."),
+            Map.entry(
+                    "start_resource_profile",
+                    "Start a bounded JFR Profile resources recording in Runtime Insights. An action: obtain explicit "
+                            + "user approval before starting a JFR session; refused while Runtime Insights or BootUI "
+                            + "is read-only. Records CPU samples, allocation samples, and virtual-thread pinning "
+                            + "bounded by bootui.resources.jfr.max-duration (default 30s), joined to request segments "
+                            + "when the session completes or stop_resource_profile ends it. Poll get_resource_profile "
+                            + "until state is COMPLETED after exercising the agreed workload, or call "
+                            + "stop_resource_profile once the workload finishes. Starting a second session "
+                            + "automatically retains the previous completed session for comparison unless a baseline "
+                            + "was explicitly pinned with pin_resource_profile_baseline."),
+            Map.entry(
+                    "stop_resource_profile",
+                    "Stop the running JFR Profile resources recording immediately and return its joined route samples "
+                            + "and baseline comparison. An action: use with user approval to end a session started by "
+                            + "start_resource_profile once the agreed workload finishes; refused while Runtime "
+                            + "Insights or BootUI is read-only."),
+            Map.entry(
+                    "pin_resource_profile_baseline",
+                    "Pin the latest completed JFR Profile resources recording as the baseline for differential "
+                            + "comparison. An action: obtain user approval unless covered by bounded verification; "
+                            + "refused while Runtime Insights or BootUI is read-only, and refused as a tool error if "
+                            + "no completed Profile resources session exists for this application yet. Later "
+                            + "recordings compare against this pinned baseline until clear_resource_profile_baseline "
+                            + "is called."),
+            Map.entry(
+                    "clear_resource_profile_baseline",
+                    "Clear any retained JFR Profile resources baseline recording for this application. An action: ask "
+                            + "the user for approval first; refused while Runtime Insights or BootUI is read-only. "
+                            + "Idempotent when no baseline is retained."),
+            Map.entry(
                     "get_request_profile",
                     "Open a profileable request or scheduled/message execution id from get_live_activity or a "
                             + "get_runtime_insights exemplar. Returns source=journal with the recorded timeline, route or "
@@ -402,13 +445,45 @@ public final class McpToolDescriptions {
                             + "get_agent_status). Without query, the routes slowest warm median first, at most limit "
                             + "(10), each with its top methods by self time; with query, the routes whose label, top "
                             + "methods, or any method their requests ran (a route's first request included) contain it, "
-                            + "and for a single route its method nodes with the most self time. "
+                            + "and for a single route its method nodes with the most self time; baseline reports "
+                            + "whether a PINNED or PREVIOUS_RUN snapshot is retained for compare_code_paths. "
                             + "Times are per warm request; each node's calls list the SQL, REST client, cache, and AI "
                             + "calls recorded while it was the innermost instrumented method on their thread, whose time "
                             + "is part of its self time; calls recorded on another thread carry no stamp and show under "
                             + "no node. An assemblyOnly route's handler ran on an event loop, returned a reactive or "
                             + "asynchronous result, or BootUI could not tell where its work ran, so its tree times "
                             + "assembly, not the work. Node percentiles are approximate, from log2 buckets."),
+            Map.entry(
+                    "compare_code_paths",
+                    "Compare Code Paths route and method call trees against the retained baseline. Advertised only "
+                            + "while the BootUI agent's code-paths sensor records this run (see get_agent_status). "
+                            + "Uses the explicit baseline from pin_code_paths_baseline (comparing the post-pin warm "
+                            + "window within the same run, or the new run after a reload) or the automatic "
+                            + "PREVIOUS_RUN baseline retained across a live reload; without a baseline, returns "
+                            + "matched=0 and a limitation naming pin_code_paths_baseline. Without query, lists routes "
+                            + "with regressions first (SLOWER, FASTER, NEW, NOT_EXERCISED, UNCHANGED), at most limit "
+                            + "(10); query accepts slower, faster, new, not-exercised, unchanged, or a route or method "
+                            + "name. When one route matches, hottestNodes lists its method nodes ordered by largest "
+                            + "own-time and call-count change, with diff status (SLOWER, FASTER, NEW, REMOVED, "
+                            + "UNCHANGED), baselineOwnMillis, deltaOwnMillis, deltaOwnPercent, and "
+                            + "deltaCallsPerRequest. NOT_EXERCISED means no warm request reached that baseline route "
+                            + "since the baseline, never that the route disappeared. An assemblyOnly route times "
+                            + "handler assembly only."),
+            Map.entry(
+                    "pin_code_paths_baseline",
+                    "Pin the current settled Code Paths warm trees as the baseline for differential comparison. An "
+                            + "action: ask the user for approval first unless bounded verification already permits it; "
+                            + "refused while Code Paths or BootUI is read-only. Opens a post-pin measurement window "
+                            + "in the current run so subsequent warm requests compare cleanly against the pre-pin "
+                            + "baseline without restarting the JVM; calling it again after post-pin traffic merges "
+                            + "updated routes while preserving un-exercised baseline routes. Refused as a tool error "
+                            + "when no route has a warm call tree yet (send a warmup request plus measured requests "
+                            + "and wait about two seconds first)."),
+            Map.entry(
+                    "clear_code_paths_baseline",
+                    "Clear any retained Code Paths baseline snapshot and close any post-pin measurement window. An "
+                            + "action: ask the user for approval first; refused while Code Paths or BootUI is "
+                            + "read-only. Idempotent when no baseline is retained."),
             Map.entry(
                     "start_method_probe",
                     "Start a method probe: an action that retransforms one application method of the running "
@@ -840,7 +915,7 @@ public final class McpToolDescriptions {
     }
 
     private static String footprintGuidance(String name) {
-        if (name.startsWith("resume_") || name.equals("start_method_probe")) {
+        if (name.startsWith("resume_") || name.equals("start_method_probe") || name.equals("start_resource_profile")) {
             return " Refused while low-footprint mode is active; call disable_low_footprint first with approval.";
         }
         return McpLowFootprint.affected(name)

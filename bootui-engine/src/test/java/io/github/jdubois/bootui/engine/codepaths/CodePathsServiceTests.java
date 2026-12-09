@@ -820,6 +820,199 @@ class CodePathsServiceTests {
                 .methodKeys(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
     }
 
+    @Test
+    void pinsBaselineAndComparesPostPinAndCrossReloadTreesWithSlowerNewAndRemovedNodes() {
+        final long ms = 1_000_000L;
+        // Start on a negative nanoTime epoch so post-pin admission also exercises signed nanoTime wrap/sign crossing.
+        clock.set(-500 * ms);
+        CodePathsBaselineStore sharedStore = new CodePathsBaselineStore();
+        start(AgentSensorSettings.defaults());
+        service.setBaselineStore(sharedStore, "shop-app");
+        service.setRequestOutcomes(ids -> {
+            Map<String, RequestOutcome> named = new LinkedHashMap<>();
+            for (String id : ids) {
+                named.put(
+                        id, new RequestOutcome(id.startsWith("b") ? "GET /api/legacy" : "GET /api/quote", 200, false));
+            }
+            return named;
+        });
+
+        int controller = CodeInventory.methodId("shop.QuoteController#quote()I");
+        int pricing = CodeInventory.methodId("shop.SlowPricingService#quote()I");
+        int audit = CodeInventory.methodId("shop.SlowPricingService#audit()I");
+        int discount = CodeInventory.methodId("shop.SlowPricingService#applyDiscount()I");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.pinBaseline())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("warm call tree");
+
+        // Ensure the run's drainer route is attached, then feed deterministic nanosecond fragments on the same clock.
+        service.tree(REQUEST);
+        java.util.function.Consumer<long[]> route = routeOf(claim.drainer());
+
+        // Pre-pin baseline traffic: controller (1 ms own) -> pricing (5 ms) + audit (3 ms), plus a legacy route.
+        for (int i = 1; i <= 3; i++) {
+            long qStart = clock.getAndAdd(10 * ms);
+            route.accept(Blobs.request(claim.generation(), Long.parseUnsignedLong(String.format("a%015x", i), 16))
+                    .between(qStart, qStart + 9 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 9 * ms, 8 * ms)
+                    .node(0, pricing, CodePaths.PHASE_HANDLER, 1L, 5 * ms, 0L)
+                    .node(0, audit, CodePaths.PHASE_HANDLER, 1L, 3 * ms, 0L)
+                    .blob());
+            long lStart = clock.getAndAdd(3 * ms);
+            route.accept(Blobs.request(claim.generation(), Long.parseUnsignedLong(String.format("b%015x", i), 16))
+                    .between(lStart, lStart + 2 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 2 * ms, 0L)
+                    .blob());
+        }
+        clock.addAndGet(RequestTreeStore.SETTLE_NANOS);
+
+        CodePathsReport pinned = service.pinBaseline();
+        assertThat(pinned.baseline()).isNotNull();
+        assertThat(pinned.baseline().source()).isEqualTo("PINNED");
+        assertThat(pinned.baseline().routes()).isEqualTo(2);
+        assertThat(pinned.baseline().postPinWindowActive()).isFalse();
+
+        // Post-pin traffic: even the very first post-pin request on GET /api/quote is counted as warm immediately;
+        // GET /api/legacy is not re-exercised and is marked NOT_EXERCISED (never REMOVED).
+        // controller keeps 1 ms own time while pricing doubles (2 calls, 20 ms) and discount (4 ms) replaces audit.
+        clock.addAndGet(ms);
+        for (int i = 10; i <= 11; i++) {
+            long start = clock.getAndAdd(26 * ms);
+            route.accept(Blobs.request(claim.generation(), Long.parseUnsignedLong(String.format("a%015x", i), 16))
+                    .between(start, start + 25 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 25 * ms, 24 * ms)
+                    .node(0, pricing, CodePaths.PHASE_HANDLER, 2L, 20 * ms, 0L)
+                    .node(0, discount, CodePaths.PHASE_HANDLER, 1L, 4 * ms, 0L)
+                    .blob());
+        }
+        clock.addAndGet(RequestTreeStore.SETTLE_NANOS);
+
+        CodePathsReport comparedReport = service.report(true);
+        assertThat(comparedReport.baseline().postPinWindowActive()).isTrue();
+        assertThat(comparedReport.baseline().postPinWarmRequests())
+                .as("post-pin window counts the very first post-pin request on an already-warm run")
+                .isEqualTo(2L);
+        assertThat(comparedReport.routes())
+                .filteredOn(r -> r.route().equals("GET /api/quote"))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.warmRequests())
+                            .as("post-pin window excludes pre-pin requests")
+                            .isEqualTo(2L);
+                    assertThat(r.diff()).isNotNull();
+                    assertThat(r.diff().status()).isEqualTo("SLOWER");
+                    assertThat(r.diff().deltaP50Millis()).isPositive();
+                });
+        assertThat(comparedReport.routes())
+                .filteredOn(r -> r.route().equals("GET /api/legacy"))
+                .singleElement()
+                .satisfies(r -> assertThat(r.diff().status()).isEqualTo("NOT_EXERCISED"));
+
+        // Agent differential reads: status filter, route diff + hottestNodes own-time deltas, and baseline metadata.
+        assertThat(service.agentReport(null, null).baseline()).isNotNull();
+        var slowerOnly = service.agentCompareReport("slower", 10);
+        assertThat(slowerOnly.matched()).isEqualTo(1);
+        assertThat(slowerOnly.routes().get(0).route()).isEqualTo("GET /api/quote");
+
+        var notExercisedOnly = service.agentCompareReport("not-exercised", 10);
+        assertThat(notExercisedOnly.matched()).isEqualTo(1);
+        assertThat(notExercisedOnly.routes().get(0).route()).isEqualTo("GET /api/legacy");
+
+        var byRemovedMethod = service.agentCompareReport("audit", 10);
+        assertThat(byRemovedMethod.matched())
+                .as("compare_code_paths also finds routes whose removed baseline method matches the query")
+                .isEqualTo(1);
+        assertThat(byRemovedMethod.routes().get(0).route()).isEqualTo("GET /api/quote");
+
+        var singleRouteDiff = service.agentCompareReport("GET /api/quote", 10);
+        assertThat(singleRouteDiff.matched()).isEqualTo(1);
+        assertThat(singleRouteDiff.hottestNodes())
+                .as("single-route compare_code_paths returns changed method nodes with own-time and call deltas")
+                .isNotEmpty()
+                .anySatisfy(n -> {
+                    assertThat(n.method()).isEqualTo("shop.SlowPricingService#quote()I");
+                    assertThat(n.diff()).isNotNull();
+                    assertThat(n.diff().status()).isEqualTo("SLOWER");
+                    assertThat(n.diff().deltaCallsPerRequest()).isEqualTo(1.0);
+                })
+                .anySatisfy(n -> {
+                    assertThat(n.method()).isEqualTo("shop.SlowPricingService#audit()I");
+                    assertThat(n.diff()).isNotNull();
+                    assertThat(n.diff().status()).isEqualTo("REMOVED");
+                })
+                .anySatisfy(n -> {
+                    assertThat(n.method()).isEqualTo("shop.SlowPricingService#applyDiscount()I");
+                    assertThat(n.diff()).isNotNull();
+                    assertThat(n.diff().status()).isEqualTo("NEW");
+                });
+
+        CodePathsRouteTreeReport diffTree = service.routeTree("GET /api/quote", null, null, null, true);
+        assertThat(diffTree.routeDiff().status()).isEqualTo("SLOWER");
+        assertThat(diffTree.nodes())
+                .filteredOn(n -> "shop.QuoteController#quote()I".equals(n.method()))
+                .singleElement()
+                .satisfies(n -> assertThat(n.diff().status())
+                        .as("pass-through caller whose own time did not change stays UNCHANGED")
+                        .isEqualTo("UNCHANGED"));
+        assertThat(diffTree.nodes())
+                .filteredOn(n -> "shop.SlowPricingService#quote()I".equals(n.method()))
+                .singleElement()
+                .satisfies(n -> {
+                    assertThat(n.diff().status()).isEqualTo("SLOWER");
+                    assertThat(n.diff().baselineCallsPerRequest()).isEqualTo(1.0);
+                    assertThat(n.callsPerRequest()).isEqualTo(2.0);
+                    assertThat(n.diff().deltaCallsPerRequest()).isEqualTo(1.0);
+                    assertThat(n.diff().deltaOwnMillis()).isPositive();
+                });
+        assertThat(diffTree.nodes())
+                .filteredOn(n -> "shop.SlowPricingService#applyDiscount()I".equals(n.method()))
+                .singleElement()
+                .satisfies(n -> assertThat(n.diff().status()).isEqualTo("NEW"));
+        assertThat(diffTree.nodes())
+                .filteredOn(n -> "shop.SlowPricingService#audit()I".equals(n.method()))
+                .singleElement()
+                .satisfies(n -> {
+                    assertThat(n.diff().status()).isEqualTo("REMOVED");
+                    assertThat(n.requests()).isZero();
+                    assertThat(n.diff().baselineOwnMillis()).isPositive();
+                });
+
+        // Update baseline merges re-exercised routes over un-exercised baseline routes without dropping GET
+        // /api/legacy.
+        CodePathsReport updated = service.pinBaseline();
+        assertThat(updated.baseline().routes())
+                .as("Update baseline preserves baseline routes not re-exercised in the post-pin window")
+                .isEqualTo(2);
+
+        // Clear pinned baseline, then end the run so automatic PREVIOUS_RUN retention kicks in across reload.
+        CodePathsReport cleared = service.clearBaseline();
+        assertThat(cleared.baseline()).isNull();
+        // Send completed warm requests within < 2s of endRun() to verify shutdown settles them into PREVIOUS_RUN.
+        for (long req : new long[] {0xa000000000000098L, 0xa000000000000099L}) {
+            long start = clock.getAndAdd(7 * ms);
+            route.accept(Blobs.request(claim.generation(), req)
+                    .between(start, start + 6 * ms)
+                    .node(-1, controller, CodePaths.PHASE_HANDLER, 1L, 6 * ms, 5 * ms)
+                    .node(0, pricing, CodePaths.PHASE_HANDLER, 1L, 5 * ms, 0L)
+                    .blob());
+        }
+        service.endRun();
+        service.close();
+        claim.disarm();
+
+        // Simulate next run after reload sharing the baseline store.
+        start(AgentSensorSettings.defaults());
+        service.setBaselineStore(sharedStore, "shop-app");
+        CodePathsReport afterReload = service.report(true);
+        assertThat(afterReload.baseline()).isNotNull();
+        assertThat(afterReload.baseline().source()).isEqualTo("PREVIOUS_RUN");
+        assertThat(afterReload.routes())
+                .filteredOn(r -> r.route().equals("GET /api/quote"))
+                .singleElement()
+                .satisfies(r -> assertThat(r.diff().status()).isEqualTo("NOT_EXERCISED"));
+    }
+
     private void start(AgentSensorSettings sensors) {
         claim = AgentClaim.claim(
                 AgentBridgeAccess.bind(AgentBridge.class), "shop", "shop-owner", "dev", List.of("shop"), sensors);

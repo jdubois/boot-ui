@@ -174,4 +174,136 @@ describe('CodePathsTree', () => {
     expect(rows()).toHaveLength(2)
     expect(rows()[1].attributes('aria-expanded')).toBe('false')
   })
+
+  it('renders Baseline vs. Current own/total deltas, accessible status badges, and filters to changed paths', async () => {
+    const diffTree = {
+      ...tree,
+      nodes: [
+        node(0, null, 0, 'REQUEST', null, 140, {ownMillis: 2}),
+        node(1, 0, 1, 'METHOD', CONTROLLER, 130, {
+          ownMillis: 1,
+          diff: {
+            status: 'SLOWER',
+            baselineCallsPerRequest: 1,
+            deltaCallsPerRequest: 0,
+            baselineTotalMillis: 90,
+            deltaTotalMillis: 40,
+            deltaTotalPercent: 44.4,
+            baselineOwnMillis: 1,
+            deltaOwnMillis: 0,
+            deltaOwnPercent: 0,
+            baselineSelfMillis: 1,
+            deltaSelfMillis: 0,
+            deltaSelfPercent: 0
+          }
+        }),
+        node(2, 1, 2, 'METHOD', SERVICE, 125, {
+          ownMillis: 1,
+          callsPerRequest: 2,
+          diff: {
+            status: 'UNCHANGED',
+            baselineCallsPerRequest: 1,
+            deltaCallsPerRequest: 1,
+            baselineTotalMillis: 80,
+            deltaTotalMillis: 45,
+            deltaTotalPercent: 56.3,
+            baselineOwnMillis: 1,
+            deltaOwnMillis: 0,
+            deltaOwnPercent: 0,
+            baselineSelfMillis: 1,
+            deltaSelfMillis: 0,
+            deltaSelfPercent: 0
+          }
+        }),
+        node(3, 2, 3, 'METHOD', SLOW, 110, {
+          ownMillis: 110,
+          diff: {
+            status: 'SLOWER',
+            baselineCallsPerRequest: 1,
+            deltaCallsPerRequest: 0,
+            baselineTotalMillis: 70,
+            deltaTotalMillis: 40,
+            deltaTotalPercent: 57.1,
+            baselineOwnMillis: 70,
+            deltaOwnMillis: 40,
+            deltaOwnPercent: 57.1,
+            baselineSelfMillis: 70,
+            deltaSelfMillis: 40,
+            deltaSelfPercent: 57.1
+          }
+        }),
+        node(4, 1, 2, 'METHOD', AUDIT, 5, {
+          ownMillis: 5,
+          diff: {
+            status: 'UNCHANGED',
+            baselineCallsPerRequest: 1,
+            deltaCallsPerRequest: 0,
+            baselineTotalMillis: 5,
+            deltaTotalMillis: 0,
+            deltaTotalPercent: 0,
+            baselineOwnMillis: 5,
+            deltaOwnMillis: 0,
+            deltaOwnPercent: 0,
+            baselineSelfMillis: 5,
+            deltaSelfMillis: 0,
+            deltaSelfPercent: 0
+          }
+        }),
+        node(5, 2, 3, 'METHOD', 'shop.DiscountService#apply()I', 13, {
+          ownMillis: 13,
+          diff: {
+            status: 'NEW',
+            baselineCallsPerRequest: null,
+            deltaCallsPerRequest: 1,
+            baselineTotalMillis: null,
+            deltaTotalMillis: 13,
+            deltaTotalPercent: null,
+            baselineOwnMillis: null,
+            deltaOwnMillis: 13,
+            deltaOwnPercent: null,
+            baselineSelfMillis: null,
+            deltaSelfMillis: 13,
+            deltaSelfPercent: null
+          }
+        }),
+        node(6, 2, 3, 'METHOD', 'shop.LegacyTax#calc()I', 0, {
+          requests: 0,
+          callsPerRequest: 0,
+          ownMillis: 0,
+          selfMillis: 0,
+          diff: {
+            status: 'REMOVED',
+            baselineCallsPerRequest: 1,
+            deltaCallsPerRequest: -1,
+            baselineTotalMillis: 8,
+            deltaTotalMillis: -8,
+            deltaTotalPercent: -100,
+            baselineOwnMillis: 8,
+            deltaOwnMillis: -8,
+            deltaOwnPercent: -100,
+            baselineSelfMillis: 8,
+            deltaSelfMillis: -8,
+            deltaSelfPercent: -100
+          }
+        })
+      ]
+    }
+
+    mountTree({tree: diffTree, comparing: true})
+    expect(wrapper.get('thead').text()).toContain('Own (ms)')
+    expect(wrapper.get('thead').text()).toContain('Total (ms)')
+    expect(wrapper.text()).toContain('Slower')
+    expect(wrapper.text()).toContain('New')
+    expect(wrapper.text()).toContain('Removed')
+    expect(wrapper.text()).toContain('70.0 → 110')
+    expect(wrapper.text()).toContain('+40.0 ms (+57.1%)')
+    expect(wrapper.text()).toContain('2 (+1)')
+
+    // Toggle "Only changed paths" — unchanged AuditService branch leaves while caller chain stays intact.
+    await wrapper.get('#code-paths-only-changed').setValue(true)
+    expect(wrapper.text()).not.toContain('AuditService.record')
+    expect(wrapper.text()).toContain('QuoteController.quote')
+    expect(wrapper.text()).toContain('DiscountService.apply')
+    expect(wrapper.text()).toContain('LegacyTax.calc')
+  })
 })

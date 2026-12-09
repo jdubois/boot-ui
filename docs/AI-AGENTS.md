@@ -424,9 +424,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   disambiguate equal local IDs; unscoped output warns when it spans applications or runs. Cross-namespace selection is
   refused unless the application opts in. `get_request_profile` does not accept historical scope qualifiers; use an
   origin-scoped browser profile for a previous run.
-- **Runtime Insights reads:** `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`, and
-  `get_runtime_run_comparison`, compact facts an agent can refuse to act on; see
-  [Runtime Insights for agents](#runtime-insights-for-agents).
+- **Runtime Insights reads:** `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
+  `get_runtime_run_comparison`, and `get_resource_profile` (**Unreleased**, not in the latest release), compact facts an
+  agent can refuse to act on; see [Runtime Insights for agents](#runtime-insights-for-agents).
 - **Core context and integration reads:** `get_overview`, `get_health`, `get_config` (masked), `get_beans`,
   `get_mappings`, `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
   `get_cache_stats`,
@@ -442,7 +442,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   an empty result does not rule out lazy repositories. Stack-specific or unavailable capabilities are omitted.
 - **Code Inventory read:** `get_code_inventory`, whether the code changed since the previous run executed in this run;
   see [Did my change run?](#did-my-change-run).
-- **Code Paths read:** `get_code_paths`, which application methods each route spends its time in; see
+- **Code Paths reads and baseline controls:** `get_code_paths`, which application methods each route spends its time in,
+  plus **Unreleased** (not in the latest release) `compare_code_paths`, `pin_code_paths_baseline`, and
+  `clear_code_paths_baseline` for Baseline vs. Current method own-time and call-count diffs; see
   [Where does the handler's time go?](#where-does-the-handler-s-time-go).
 - **Method probes:** `start_method_probe`, an action that needs the user's separate approval, and `get_method_probe`;
   see [Did this method run, and how?](#did-this-method-run-and-how).
@@ -452,7 +454,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`, `resume_transaction_recording`,
   `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`, `resume_rest_client_recording`,
   `postgresql_read`, `mysql_read`, `analyze_heap_dump`, `start_method_probe`,
-  `enable_low_footprint`, `disable_low_footprint`, `enable_agent_sensor`, and `disable_agent_sensor`. The Java agent actions take a switchable sensor id such as
+  `enable_low_footprint`, `disable_low_footprint`, `enable_agent_sensor`, `disable_agent_sensor`, and (**Unreleased**,
+  not in the latest release) `pin_code_paths_baseline`, `clear_code_paths_baseline`, `start_resource_profile`,
+  `stop_resource_profile`, `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`. The Java agent actions take a switchable sensor id such as
   `security-sinks`; use them only with the user's approval, and read `get_agent_status` to confirm the result. They
   require an attached, armed agent and are refused by Java Agent panel read-only policy. Overrides last only for this JVM.
   Enabling `security-sinks` includes its JDK checks; request-value matching additionally requires
@@ -460,10 +464,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   execute an HTTP probe, mutate a database, clear a cache, restart a dev service, or run an agent
   command. The capture controls and the database reads answer
   [compactly](#compact-answers-from-scans-and-capture-controls); the matching read tool returns the rows.
-- **Browser only, by design:** HTTP Probe (it sends requests the user composes), Profile resources and its JDK Flight
-  Recorder results in Runtime Insights, enabling Hibernate statistics, the WebSockets capture switch, changing a logger
-  level, and the other panel controls not listed above have no MCP tool or CLI
-  command. An agent should point the user to the panel rather than work around it.
+- **Browser only, by design:** HTTP Probe (it sends requests the user composes), enabling Hibernate statistics, the
+  WebSockets capture switch, changing a logger level, and the other panel controls not listed above have no MCP tool or
+  CLI command. An agent should point the user to the panel rather than work around it.
 
 ### Low-footprint mode
 
@@ -538,6 +541,11 @@ and cannot consult the current Java agent.
 | `get_runtime_insight` | `bootui insights show <id>` | One observation with every check and at most 20 evidence rows; open its exemplar with `get_request_profile`. Its explicit `INSUFFICIENT` or `PARTIAL` status fails `--fail-on insufficient`. A row the default list leaves out says where its evidence is shown first among its limitations |
 | `get_runtime_impact` | `bootui insights impact <id>` | For a route, bean, class, method (`Class#method`, with parameter types such as `Class#method(String)` for one overload), repository, table, cache, host, or event type: the routes that ran through it, those that did not, and those sharing a resource, at most 8 each with their totals and a limitation naming the rest, or `AMBIGUOUS` with candidates. A bare method name, such as `applyDiscount`, resolves through Code Inventory, `AMBIGUOUS` when several classes declare it; parameters that match no overload return `NOT_FOUND` with the real overloads as `candidates`. With the BootUI agent, a method's `observed` routes are those whose requests' own call trees ran it (`observedFrom: ROUTE_TREES`, each with `executedRequests`), and `notObserved` routes ran without showing it, which proves nothing |
 | `get_runtime_run_comparison` | `bootui insights compare [<id>]` | Omitted `id` or `previous` selects this application's newest kept run, including listener-only or idle runs; another application sharing the JVM is never compared. A run id from `runs` selects another. Comparability first, then `codeChanges` (with the BootUI agent: at most 8 changed or added methods, not run yet first, each with its status and the routes that ran it), then `sideEffects` (with the agent: hosts, file patterns, processes, and variable names new, gone, or whose owner was not exercised, per sensor `COMPARED`, `PARTIAL`, or `NOT_COMPARED` with the reason; at most 8), then at most 8 route/execution behavior rows and edges; latency is left out |
+| `get_resource_profile` | `bootui resource-profile status [--query Q]` | **Unreleased** (not in the latest release): passive JFR `Profile resources` session state, sampler, CPU samples, estimated allocated bytes, virtual-thread pinning, up to 20 routes with hot frames, and `comparison` against the `PINNED` or `PREVIOUS_RECORDING` baseline (`GREW`, `SHRANK`, `NEW`, `GONE`, `UNCHANGED`, CPU share/allocation/pinning deltas, and hot-frame changes); optional `query` filters by route, frame, or status; starts nothing |
+| `start_resource_profile` | `bootui resource-profile start` | **Action** (**Unreleased**, not in the latest release): starts a bounded JFR session (`bootui.resources.jfr.max-duration`, default `30s`) with explicit user approval; refused when read-only or held by low-footprint mode |
+| `stop_resource_profile` | `bootui resource-profile stop` | **Action** (**Unreleased**, not in the latest release): ends the running JFR session immediately and returns its joined route samples and baseline comparison |
+| `pin_resource_profile_baseline` | `bootui resource-profile baseline pin` | **Action** (**Unreleased**, not in the latest release): pins the latest completed JFR session as baseline so later recordings compare against it |
+| `clear_resource_profile_baseline` | `bootui resource-profile baseline clear` | **Action** (**Unreleased**, not in the latest release): clears any retained JFR baseline session |
 
 **Every answer names the next call.** Each of the four answers carries `next`: at most three follow-up calls, each
 with the `bootui` `command` line, the MCP `tool` and its `arguments`, and `why`. The list names the lead observation's
@@ -657,7 +665,10 @@ application methods a route spends its time in, from the agent's `code-paths` se
 
 | Tool | CLI | Returns |
 | --- | --- | --- |
-| `get_code_paths` | `bootui code paths [--query Q] [--limit N]` | At most `limit` (10) routes matching `query` (blank for every route; else a route, or part of a route or of a method its requests ran, a route's first request included), slowest warm median first, each with its warm requests, median and 95th percentile, `assemblyOnly`, and top methods by self time per request; for a single route, its method nodes with the most self time, each with `calls`: the SQL, REST client, cache, and AI calls it issued per request, by kind; then the excluded methods and limitations |
+| `get_code_paths` | `bootui code paths [--query Q] [--limit N]` | At most `limit` (10) routes matching `query` (blank for every route; else a route, or part of a route or of a method its requests ran, a route's first request included), slowest warm median first, each with its warm requests, median and 95th percentile, `assemblyOnly`, and top methods by self time per request; for a single route, its method nodes with the most self time, each with `calls`: the SQL, REST client, cache, and AI calls it issued per request, by kind; then the excluded methods, limitations, and optional `baseline` metadata |
+| `compare_code_paths` | `bootui code compare [--query Q] [--limit N]` | **Unreleased** (not in the latest release): compares warm route and method call trees against the `PINNED` (post-pin warm window or post-reload run) or `PREVIOUS_RUN` baseline, regressions first; `query` accepts `slower`, `faster`, `new`, `not-exercised`, `unchanged`, or a route or method name; for a single route, `hottestNodes` lists method nodes ordered by largest own-time and stamped-call change (`SLOWER`, `FASTER`, `NEW`, `REMOVED`, `UNCHANGED`) |
+| `pin_code_paths_baseline` | `bootui code baseline pin` | **Action** (**Unreleased**, not in the latest release): pins current settled warm trees as baseline and opens a post-pin measurement window; refused when read-only or when no route has a warm tree yet |
+| `clear_code_paths_baseline` | `bootui code baseline clear` | **Action** (**Unreleased**, not in the latest release): clears any retained Code Paths baseline and closes any post-pin window |
 
 Like `get_code_inventory`, it is advertised only while the sensor records this run. Times are per warm request, each
 route's first recorded request kept apart. A node's `calls` are the recorded calls stamped with it: it was the innermost

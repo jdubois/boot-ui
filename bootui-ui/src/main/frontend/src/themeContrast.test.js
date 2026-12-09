@@ -129,8 +129,25 @@ describe.each([
   ['light', lightTokens],
   ['dark', darkTokens]
 ])('%s theme text contrast', (_theme, tokens) => {
-  it.each(['--bootui-text-muted', '--bootui-text-subtle'])('%s clears WCAG AA on every relevant surface', (token) => {
-    const foreground = parseColor(tokens[token])
+  const resolveToken = (name) => {
+    let value = tokens[name]
+    for (let depth = 0; depth < 8; depth += 1) {
+      const ref = value?.match(/^var\((--[\w-]+)\)$/)
+      if (!ref) return parseColor(value)
+      value = tokens[ref[1]]
+    }
+    throw new Error(`Unresolved token ${name}`)
+  }
+
+  it.each([
+    '--bootui-text-muted',
+    '--bootui-text-subtle',
+    '--bootui-diff-slower',
+    '--bootui-diff-faster',
+    '--bootui-diff-new',
+    '--bootui-diff-removed'
+  ])('%s clears WCAG AA on every relevant surface', (token) => {
+    const foreground = resolveToken(token)
     const failures = relevantSurfaces(tokens)
       .map(([name, background]) => ({name, ratio: contrastRatio(foreground, background)}))
       .filter(({ratio}) => ratio < 4.5)

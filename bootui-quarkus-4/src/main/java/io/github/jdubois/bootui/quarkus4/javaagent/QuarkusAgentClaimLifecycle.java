@@ -33,6 +33,7 @@ public class QuarkusAgentClaimLifecycle {
     private final Supplier<CodePathsService> codePaths;
     private final Supplier<SideEffectsService> sideEffects;
     private Supplier<AgentCaughtExceptions> caughtExceptions = () -> null;
+    private volatile CodePathsService startedCodePaths;
     private volatile SideEffectsService startedSideEffects;
 
     @Inject
@@ -108,6 +109,7 @@ public class QuarkusAgentClaimLifecycle {
             CodePathsService paths = codePaths.get();
             if (paths != null) {
                 paths.start();
+                startedCodePaths = paths;
             }
             // Caught exceptions into the runtime journal (PLAN-v2 M5-6a), when the claim asked for the sensor.
             AgentCaughtExceptions caught = caughtExceptions.get();
@@ -126,6 +128,10 @@ public class QuarkusAgentClaimLifecycle {
     void onStop(@Observes ShutdownEvent event) {
         if (ImageMode.current() != ImageMode.JVM) {
             return;
+        }
+        CodePathsService paths = startedCodePaths;
+        if (paths != null) {
+            paths.endRun();
         }
         // Side Effects freezes the run's keys while the claim still says which sensors recorded (M5-7b).
         SideEffectsService effects = startedSideEffects;

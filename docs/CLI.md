@@ -916,6 +916,9 @@ exposes a tool is still what `bootui tools` says.
 | `bootui architecture report` | `get_architecture_report` | — | read | all |
 | `bootui architecture violations` | `get_architecture_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui architecture scan` | `architecture_scan` | — | action | all |
+| `bootui code baseline clear` | `clear_code_paths_baseline` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui code baseline pin` | `pin_code_paths_baseline` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui code compare` | `compare_code_paths` | `[--query Q] [--limit N]` (**Unreleased**, not in the latest release) | read | all |
 | `bootui code inventory` | `get_code_inventory` | `[--query Q] [--limit N]` | read | all |
 | `bootui code paths` | `get_code_paths` | `[--query Q] [--limit N]` | read | all |
 | `bootui side-effects` | `get_side_effects` | `[--query Q] [--limit N]` | read | all |
@@ -982,6 +985,11 @@ exposes a tool is still what `bootui tools` says.
 | `bootui rabbitmq` | `get_rabbitmq_activity` | — | read | all |
 | `bootui repositories` | `get_spring_data_repositories` | — | read | Spring MVC, WebFlux |
 | `bootui request-profile` | `get_request_profile` | `<id>` | read | all |
+| `bootui resource-profile baseline clear` | `clear_resource_profile_baseline` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui resource-profile baseline pin` | `pin_resource_profile_baseline` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui resource-profile start` | `start_resource_profile` | —; ask the user for approval first (**Unreleased**, not in the latest release) | action | all |
+| `bootui resource-profile status` | `get_resource_profile` | `[--query Q]` (**Unreleased**, not in the latest release) | read | all |
+| `bootui resource-profile stop` | `stop_resource_profile` | — (**Unreleased**, not in the latest release) | action | all |
 | `bootui rest-api report` | `get_rest_api_report` | — | read | all |
 | `bootui rest-api violations` | `get_rest_api_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui rest-api scan` | `rest_api_scan` | — | action | all |

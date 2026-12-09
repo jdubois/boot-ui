@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.javaagent;
 
 import io.github.jdubois.bootui.core.dto.CodePathsAgentReport;
+import io.github.jdubois.bootui.core.dto.CodePathsBaselineActionDto;
 import io.github.jdubois.bootui.core.dto.CodePathsBeansReport;
 import io.github.jdubois.bootui.core.dto.CodePathsProbeDto;
 import io.github.jdubois.bootui.core.dto.CodePathsProbeRequest;
@@ -43,8 +44,22 @@ public class CodePathsController {
     }
 
     @GetMapping
+    public CodePathsReport report(@RequestParam(name = "compare", required = false) Boolean compare) {
+        return service.report(Boolean.TRUE.equals(compare));
+    }
+
     public CodePathsReport report() {
         return service.report();
+    }
+
+    @PostMapping("/baseline")
+    public CodePathsReport pinBaseline() {
+        return service.pinBaseline();
+    }
+
+    @DeleteMapping("/baseline")
+    public CodePathsReport clearBaseline() {
+        return service.clearBaseline();
     }
 
     @GetMapping("/route")
@@ -52,7 +67,12 @@ public class CodePathsController {
             @RequestParam(name = "route", required = false) String route,
             @RequestParam(name = "depth", required = false) Integer depth,
             @RequestParam(name = "offset", required = false) Integer offset,
-            @RequestParam(name = "limit", required = false) Integer limit) {
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "compare", required = false) Boolean compare) {
+        return service.routeTree(route, depth, offset, limit, Boolean.TRUE.equals(compare));
+    }
+
+    public CodePathsRouteTreeReport route(String route, Integer depth, Integer offset, Integer limit) {
         return service.routeTree(route, depth, offset, limit);
     }
 
@@ -127,7 +147,7 @@ public class CodePathsController {
         return forAgents(() -> service.probes().probeForAgents(id));
     }
 
-    private static CodePathsProbeDto forAgents(Supplier<CodePathsProbeDto> call) {
+    private static <T> T forAgents(Supplier<T> call) {
         try {
             return call.get();
         } catch (IllegalArgumentException ex) {
@@ -142,6 +162,21 @@ public class CodePathsController {
     /** Code Paths for agents: {@code get_code_paths} and {@code bootui code paths}. */
     public CodePathsAgentReport agentReport(String query, Integer limit) {
         return service.agentReport(query, limit);
+    }
+
+    /** Differential Code Paths for agents: {@code compare_code_paths} and {@code bootui code compare}. */
+    public CodePathsAgentReport agentCompareReport(String query, Integer limit) {
+        return service.agentCompareReport(query, limit);
+    }
+
+    /** Pins the Code Paths baseline for agents: {@code pin_code_paths_baseline} and {@code bootui code baseline pin}. */
+    public CodePathsBaselineActionDto agentPinBaseline() {
+        return forAgents(service::agentPinBaseline);
+    }
+
+    /** Clears the Code Paths baseline for agents: {@code clear_code_paths_baseline} and {@code bootui code baseline clear}. */
+    public CodePathsBaselineActionDto agentClearBaseline() {
+        return forAgents(service::agentClearBaseline);
     }
 
     /** Why Code Paths is unavailable, or {@code null}; the panel's availability. */

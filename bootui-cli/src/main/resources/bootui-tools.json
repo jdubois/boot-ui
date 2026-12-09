@@ -156,6 +156,52 @@
       "example": "bootui cache"
     },
     {
+      "name": "clear_code_paths_baseline",
+      "command": "code baseline clear",
+      "schema": "NONE",
+      "panel": "code-paths",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Clear any retained Code Paths baseline snapshot and close any post-pin measurement window.",
+      "description": "Clear any retained Code Paths baseline snapshot and close any post-pin measurement window. An action: ask the user for approval first; refused while Code Paths or BootUI is read-only. Idempotent when no baseline is retained. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui code baseline clear"
+    },
+    {
+      "name": "pin_code_paths_baseline",
+      "command": "code baseline pin",
+      "schema": "NONE",
+      "panel": "code-paths",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Pin the current settled Code Paths warm trees as the baseline for differential comparison.",
+      "description": "Pin the current settled Code Paths warm trees as the baseline for differential comparison. An action: ask the user for approval first unless bounded verification already permits it; refused while Code Paths or BootUI is read-only. Opens a post-pin measurement window in the current run so subsequent warm requests compare cleanly against the pre-pin baseline without restarting the JVM; calling it again after post-pin traffic merges updated routes while preserving un-exercised baseline routes. Refused as a tool error when no route has a warm call tree yet (send a warmup request plus measured requests and wait about two seconds first). While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui code baseline pin"
+    },
+    {
+      "name": "compare_code_paths",
+      "command": "code compare",
+      "schema": "QUERY_LIMIT",
+      "panel": "code-paths",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Compare Code Paths route and method call trees against the retained baseline.",
+      "description": "Compare Code Paths route and method call trees against the retained baseline. Advertised only while the BootUI agent's code-paths sensor records this run (see get_agent_status). Uses the explicit baseline from pin_code_paths_baseline (comparing the post-pin warm window within the same run, or the new run after a reload) or the automatic PREVIOUS_RUN baseline retained across a live reload; without a baseline, returns matched=0 and a limitation naming pin_code_paths_baseline. Without query, lists routes with regressions first (SLOWER, FASTER, NEW, NOT_EXERCISED, UNCHANGED), at most limit (10); query accepts slower, faster, new, not-exercised, unchanged, or a route or method name. When one route matches, hottestNodes lists its method nodes ordered by largest own-time and call-count change, with diff status (SLOWER, FASTER, NEW, REMOVED, UNCHANGED), baselineOwnMillis, deltaOwnMillis, deltaOwnPercent, and deltaCallsPerRequest. NOT_EXERCISED means no warm request reached that baseline route since the baseline, never that the route disappeared. An assemblyOnly route times handler assembly only. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui code compare --query 'GET /orders'",
+      "queryHelp": "empty (changed routes first), slower, faster, new, not-exercised, unchanged, or a route or method name"
+    },
+    {
       "name": "get_code_inventory",
       "command": "code inventory",
       "schema": "QUERY_LIMIT",
@@ -183,7 +229,7 @@
         "SPRING_WEBFLUX"
       ],
       "summary": "Return Code Paths: which application bean methods each route spends its time in, from the BootUI agent's code-paths sensor.",
-      "description": "Return Code Paths: which application bean methods each route spends its time in, from the BootUI agent's code-paths sensor. Advertised only while that sensor records this run (see get_agent_status). Without query, the routes slowest warm median first, at most limit (10), each with its top methods by self time; with query, the routes whose label, top methods, or any method their requests ran (a route's first request included) contain it, and for a single route its method nodes with the most self time. Times are per warm request; each node's calls list the SQL, REST client, cache, and AI calls recorded while it was the innermost instrumented method on their thread, whose time is part of its self time; calls recorded on another thread carry no stamp and show under no node. An assemblyOnly route's handler ran on an event loop, returned a reactive or asynchronous result, or BootUI could not tell where its work ran, so its tree times assembly, not the work. Node percentiles are approximate, from log2 buckets. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "description": "Return Code Paths: which application bean methods each route spends its time in, from the BootUI agent's code-paths sensor. Advertised only while that sensor records this run (see get_agent_status). Without query, the routes slowest warm median first, at most limit (10), each with its top methods by self time; with query, the routes whose label, top methods, or any method their requests ran (a route's first request included) contain it, and for a single route its method nodes with the most self time; baseline reports whether a PINNED or PREVIOUS_RUN snapshot is retained for compare_code_paths. Times are per warm request; each node's calls list the SQL, REST client, cache, and AI calls recorded while it was the innermost instrumented method on their thread, whose time is part of its self time; calls recorded on another thread carry no stamp and show under no node. An assemblyOnly route's handler ran on an event loop, returned a reactive or asynchronous result, or BootUI could not tell where its work ran, so its tree times assembly, not the work. Node percentiles are approximate, from log2 buckets. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
       "example": "bootui code paths --query 'GET /orders'",
       "queryHelp": "empty (the slowest routes), or a route or method name"
     },
@@ -1103,6 +1149,82 @@
       "description": "Open a profileable request or scheduled/message execution id from get_live_activity or a get_runtime_insights exemplar. Returns source=journal with the recorded timeline, route or execution label, authorizations, resources and touched metadata when retained, plus HTTP-exchange details when available; otherwise source=buffers with the HTTP-exchange profile (SQL N+1 groups, exceptionGroupId, and correlation tiers). An id neither retains is a tool error; available=false with source=none means the journal is off or the id cannot be profiled, and says why. Journal events follow panel visibility and exposure policy; do not infer absent work from a missing event. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
       "example": "bootui request-profile <id>",
       "idHelp": "A profileable request or execution id (an entry id or an observation's exemplarRequestId) from 'bootui activity' or 'bootui insights list'."
+    },
+    {
+      "name": "clear_resource_profile_baseline",
+      "command": "resource-profile baseline clear",
+      "schema": "NONE",
+      "panel": "runtime-insights",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Clear any retained JFR Profile resources baseline recording for this application.",
+      "description": "Clear any retained JFR Profile resources baseline recording for this application. An action: ask the user for approval first; refused while Runtime Insights or BootUI is read-only. Idempotent when no baseline is retained. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui resource-profile baseline clear"
+    },
+    {
+      "name": "pin_resource_profile_baseline",
+      "command": "resource-profile baseline pin",
+      "schema": "NONE",
+      "panel": "runtime-insights",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Pin the latest completed JFR Profile resources recording as the baseline for differential comparison.",
+      "description": "Pin the latest completed JFR Profile resources recording as the baseline for differential comparison. An action: obtain user approval unless covered by bounded verification; refused while Runtime Insights or BootUI is read-only, and refused as a tool error if no completed Profile resources session exists for this application yet. Later recordings compare against this pinned baseline until clear_resource_profile_baseline is called. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui resource-profile baseline pin"
+    },
+    {
+      "name": "start_resource_profile",
+      "command": "resource-profile start",
+      "schema": "NONE",
+      "panel": "runtime-insights",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Start a bounded JFR Profile resources recording in Runtime Insights.",
+      "description": "Start a bounded JFR Profile resources recording in Runtime Insights. An action: obtain explicit user approval before starting a JFR session; refused while Runtime Insights or BootUI is read-only. Records CPU samples, allocation samples, and virtual-thread pinning bounded by bootui.resources.jfr.max-duration (default 30s), joined to request segments when the session completes or stop_resource_profile ends it. Poll get_resource_profile until state is COMPLETED after exercising the agreed workload, or call stop_resource_profile once the workload finishes. Starting a second session automatically retains the previous completed session for comparison unless a baseline was explicitly pinned with pin_resource_profile_baseline. Refused while low-footprint mode is active; call disable_low_footprint first with approval.",
+      "example": "bootui resource-profile start"
+    },
+    {
+      "name": "get_resource_profile",
+      "command": "resource-profile status",
+      "schema": "QUERY",
+      "panel": "runtime-insights",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Read Runtime Insights' JFR Profile resources session state, route samples, and differential baseline comparison without starting a recording.",
+      "description": "Read Runtime Insights' JFR Profile resources session state, route samples, and differential baseline comparison without starting a recording. Returns state (IDLE, RUNNING, COMPLETED, FAILED, or UNAVAILABLE), sampler (jdk.CPUTimeSample or jdk.ExecutionSample), CPU samples, estimated allocated bytes, virtual-thread pinning events and duration, up to 20 sampled routes with top application frames, baselinePinned, and comparison against the PINNED or PREVIOUS_RECORDING baseline (per-route status GREW, SHRANK, NEW, GONE, or UNCHANGED, CPU sample share delta, allocated bytes delta, pinning delta, and hot frame changes). Optional query filters routes and comparison rows by route, frame, or status (grew, shrank, new, gone, unchanged). CPU is statistical sample counts, never exact wall-clock duration; on JDK 24 and later (JEP 491), synchronized blocks no longer pin virtual threads. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui resource-profile status --query 'GET /orders'",
+      "queryHelp": "empty (top sampled and most-changed routes), grew, shrank, new, gone, unchanged, or part of a route or hot frame"
+    },
+    {
+      "name": "stop_resource_profile",
+      "command": "resource-profile stop",
+      "schema": "NONE",
+      "panel": "runtime-insights",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Stop the running JFR Profile resources recording immediately and return its joined route samples and baseline comparison.",
+      "description": "Stop the running JFR Profile resources recording immediately and return its joined route samples and baseline comparison. An action: use with user approval to end a session started by start_resource_profile once the agreed workload finishes; refused while Runtime Insights or BootUI is read-only. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui resource-profile stop"
     },
     {
       "name": "get_rest_api_report",
