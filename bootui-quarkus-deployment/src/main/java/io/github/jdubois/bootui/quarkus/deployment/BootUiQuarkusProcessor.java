@@ -1567,41 +1567,162 @@ class BootUiQuarkusProcessor {
 
     /**
      * Builds the raw JAX-RS route list from the Jandex index: every method on a class-level {@code @Path}
-     * resource that carries an HTTP-method annotation (or its own method-level {@code @Path}) becomes one
-     * {@link RawMapping}. BootUI's own resources are skipped by class FQN and by path.
+     * resource (including JAX-RS annotations inherited from superclasses and implemented interfaces, or concrete
+     * beans implementing a {@code @Path}-annotated interface) that carries an HTTP-method annotation or method-level
+     * {@code @Path} becomes one {@link RawMapping}. BootUI's own resources are skipped by class FQN and by path.
      */
-    private static List<RawMapping> scanMappings(IndexView index) {
-        List<RawMapping> mappings = new ArrayList<>();
+    static List<RawMapping> scanMappings(IndexView index) {
+        Set<RawMapping> mappings = new LinkedHashSet<>();
         for (AnnotationInstance pathAnnotation : index.getAnnotations(PATH)) {
             if (pathAnnotation.target() == null || pathAnnotation.target().kind() != AnnotationTarget.Kind.CLASS) {
                 continue; // method-level @Path is handled per-method against its declaring class below
             }
             ClassInfo resource = pathAnnotation.target().asClass();
-            String resourceClass = resource.name().toString();
-            if (resourceClass.equals(BOOTUI_PACKAGE_PREFIX) || resourceClass.startsWith(BOOTUI_PACKAGE_PREFIX + ".")) {
-                continue; // BootUI's own resources, identified by their package (mirrors the Spring filter)
+            if (isBootUiClass(resource)) {
+                continue;
             }
             String classPath = annotationString(pathAnnotation);
-            String classProduces = mediaTypes(resource.declaredAnnotation(PRODUCES));
-            String classConsumes = mediaTypes(resource.declaredAnnotation(CONSUMES));
-            for (MethodInfo method : resource.methods()) {
-                String httpMethod = httpMethodOf(method);
-                AnnotationInstance methodPath = method.annotation(PATH);
+            if (resource.isInterface()) {
+                List<ClassInfo> implementors = index.getAllKnownImplementors(resource.name()).stream()
+                        .filter(impl -> !impl.isInterface()
+                                && !Modifier.isAbstract(impl.flags())
+                                && !isBootUiClass(impl)
+                                && impl.declaredAnnotation(PATH) == null)
+                        .toList();
+                if (implementors.isEmpty()) {
+                    collectResourceMappings(index, resource, resource.name().toString(), classPath, mappings);
+                } else {
+                    for (ClassInfo implementor : implementors) {
+                        collectResourceMappings(
+                                index, implementor, implementor.name().toString(), classPath, mappings);
+                    }
+                }
+            } else if (!Modifier.isAbstract(resource.flags())) {
+                collectResourceMappings(index, resource, resource.name().toString(), classPath, mappings);
+            }
+        }
+        return List.copyOf(mappings);
+    }
+
+    private static void collectResourceMappings(
+            IndexView index, ClassInfo resource, String handlerClass, String classPath, Set<RawMapping> mappings) {
+        List<ClassInfo> hierarchy = jaxRsHierarchy(index, resource);
+        String classProduces = inheritedClassMediaTypes(hierarchy, PRODUCES);
+        String classConsumes = inheritedClassMediaTypes(hierarchy, CONSUMES);
+        Set<String> visitedSignatures = new HashSet<>();
+        for (ClassInfo owner : hierarchy) {
+            for (MethodInfo candidate : owner.methods()) {
+                if (candidate.isSynthetic()
+                        || Modifier.isStatic(candidate.flags())
+                        || "<init>".equals(candidate.name())
+                        || "<clinit>".equals(candidate.name())) {
+                    continue;
+                }
+                String sig = methodSignatureKey(candidate);
+                if (!visitedSignatures.add(sig)) {
+                    continue;
+                }
+                String httpMethod = inheritedHttpMethod(hierarchy, candidate);
+                AnnotationInstance methodPath = inheritedMethodAnnotation(hierarchy, candidate, PATH);
                 if (httpMethod == null && methodPath == null) {
-                    continue; // not a resource method (helper / lifecycle callback)
+                    continue;
                 }
                 String pattern = joinPaths(classPath, methodPath == null ? null : annotationString(methodPath));
                 if (pattern.equals(BOOTUI_PATH_PREFIX) || pattern.startsWith(BOOTUI_PATH_PREFIX + "/")) {
-                    continue; // belt-and-suspenders: BootUI's own routes by path
+                    continue;
                 }
-                String produces = firstNonNull(mediaTypes(method.annotation(PRODUCES)), classProduces);
-                String consumes = firstNonNull(mediaTypes(method.annotation(CONSUMES)), classConsumes);
-                String handler = resourceClass + "#" + method.name();
+                String produces = firstNonNull(
+                        mediaTypes(inheritedMethodAnnotation(hierarchy, candidate, PRODUCES)), classProduces);
+                String consumes = firstNonNull(
+                        mediaTypes(inheritedMethodAnnotation(hierarchy, candidate, CONSUMES)), classConsumes);
+                String handler = handlerClass + "#" + candidate.name();
                 mappings.add(
                         new RawMapping(httpMethod == null ? "ANY" : httpMethod, pattern, handler, produces, consumes));
             }
         }
-        return mappings;
+    }
+
+    private static List<ClassInfo> jaxRsHierarchy(IndexView index, ClassInfo root) {
+        List<ClassInfo> ordered = new ArrayList<>();
+        Set<DotName> seen = new HashSet<>();
+        java.util.Deque<ClassInfo> queue = new java.util.ArrayDeque<>();
+        queue.add(root);
+        seen.add(root.name());
+        while (!queue.isEmpty()) {
+            ClassInfo current = queue.poll();
+            ordered.add(current);
+            DotName superName = current.superName();
+            if (superName != null && !DotName.OBJECT_NAME.equals(superName) && seen.add(superName)) {
+                ClassInfo superClass = index.getClassByName(superName);
+                if (superClass != null) {
+                    queue.add(superClass);
+                }
+            }
+            for (DotName iface : current.interfaceNames()) {
+                if (seen.add(iface)) {
+                    ClassInfo ifaceInfo = index.getClassByName(iface);
+                    if (ifaceInfo != null) {
+                        queue.add(ifaceInfo);
+                    }
+                }
+            }
+        }
+        return ordered;
+    }
+
+    private static String inheritedClassMediaTypes(List<ClassInfo> hierarchy, DotName annotationName) {
+        for (ClassInfo owner : hierarchy) {
+            String value = mediaTypes(owner.declaredAnnotation(annotationName));
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static String inheritedHttpMethod(List<ClassInfo> hierarchy, MethodInfo target) {
+        for (ClassInfo owner : hierarchy) {
+            MethodInfo match = matchingMethod(owner, target);
+            if (match == null) {
+                continue;
+            }
+            String method = httpMethodOf(match);
+            if (method != null) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    private static AnnotationInstance inheritedMethodAnnotation(
+            List<ClassInfo> hierarchy, MethodInfo target, DotName annotationName) {
+        for (ClassInfo owner : hierarchy) {
+            MethodInfo match = matchingMethod(owner, target);
+            if (match == null) {
+                continue;
+            }
+            AnnotationInstance ann = match.annotation(annotationName);
+            if (ann != null) {
+                return ann;
+            }
+        }
+        return null;
+    }
+
+    private static MethodInfo matchingMethod(ClassInfo owner, MethodInfo target) {
+        for (MethodInfo candidate : owner.methods()) {
+            if (!candidate.isSynthetic()
+                    && !Modifier.isStatic(candidate.flags())
+                    && candidate.name().equals(target.name())
+                    && candidate.parameterTypes().equals(target.parameterTypes())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static String methodSignatureKey(MethodInfo method) {
+        return method.name() + "(" + method.parameterTypes() + ")";
     }
 
     /**

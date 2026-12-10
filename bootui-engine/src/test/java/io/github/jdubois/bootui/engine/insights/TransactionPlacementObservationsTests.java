@@ -571,6 +571,107 @@ class TransactionPlacementObservationsTests {
     }
 
     @Test
+    void detachedReadThenWriteAcrossTransactionsOnKafkaListenerIsReported() {
+        for (int i = 0; i < 3; i++) {
+            CorrelationContext exec = CorrelationContext.forExecution("msg-" + i);
+            // Boundary 1 (100..140): findById read-only transaction.
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.TRANSACTION,
+                    1_000,
+                    40,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new TransactionPayload("SimpleJpaRepository.findById", false, false, false, 100)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    1_000,
+                    5,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new SqlPayload(
+                            "select id, balance from customer where id = ?",
+                            "Repo.find:1",
+                            "db",
+                            false,
+                            null,
+                            null,
+                            120)));
+            // Boundary 2 (160..220): save/merge transaction re-selects customer and updates it.
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.TRANSACTION,
+                    1_001,
+                    60,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new TransactionPayload("SimpleJpaRepository.save", false, false, false, 160)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    1_001,
+                    5,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new SqlPayload(
+                            "select id, balance from customer where id = ?",
+                            "Repo.save:1",
+                            "db",
+                            false,
+                            null,
+                            null,
+                            175)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    1_001,
+                    5,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new SqlPayload(
+                            "update customer set balance = ? where id = ?",
+                            "Repo.save:2",
+                            "db",
+                            false,
+                            null,
+                            null,
+                            200)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.MESSAGING,
+                    1_002,
+                    120_000,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new io.github.jdubois.bootui.engine.journal.MessagingPayload("kafka", false, "orders", false)));
+        }
+        try {
+            assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(ex);
+        }
+
+        List<RuntimeObservationDto> split =
+                byKind(service(InsightsStack.SPRING_MVC).report(), SplitTransactionWrites.KIND);
+        assertThat(split).singleElement().satisfies(o -> {
+            assertThat(o.subject()).isEqualTo("consume kafka:orders");
+            assertThat(o.status()).isEqualTo("OBSERVED");
+            assertThat(o.listed()).isTrue();
+            assertThat(o.sentence())
+                    .contains("read `customer` in one transaction and updated it in a second transaction")
+                    .contains("3 of 3 messages");
+        });
+    }
+
+    @Test
     void sqlAPropagatedTaskRanWhileTheResponseWasWrittenIsNotLazyLoading() {
         for (int i = 0; i < 3; i++) {
             request(

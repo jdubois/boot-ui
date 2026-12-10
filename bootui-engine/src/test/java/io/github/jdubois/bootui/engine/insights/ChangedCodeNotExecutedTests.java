@@ -298,6 +298,36 @@ class ChangedCodeNotExecutedTests {
     }
 
     @Test
+    void serviceBeanSuggestsDependentControllerRoutesFromStructureGraph() {
+        code.set(changes(method("pay", CodeChanges.CHANGED, CodeInventoryService.NEVER_EXECUTED)));
+        RuntimeInsightsService service = service();
+        service.setStructure(() -> new io.github.jdubois.bootui.engine.model.StructureSnapshot(
+                "run-1",
+                List.of(
+                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                "GET /orders", "shop.OrderController", "list"),
+                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                "POST /orders/{id}/pay", "shop.OrderController", "pay"),
+                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                "GET /unrelated", "shop.CatalogController", "catalog")),
+                List.of(
+                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                "orderService", "shop.OrderService", false, List.of()),
+                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                "orderController", "shop.OrderController", false, List.of("orderService")),
+                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                "catalogController", "shop.CatalogController", false, List.of()))));
+
+        assertThat(observations(service.report())).singleElement().satisfies(observation -> {
+            assertThat(observation.whatToCheck()).hasSize(3);
+            assertThat(observation.whatToCheck().get(1))
+                    .contains("`POST /orders/{id}/pay`")
+                    .contains("`GET /orders`")
+                    .doesNotContain("/unrelated");
+        });
+    }
+
+    @Test
     void aMethodThatRunsLaterClearsTheFindingWithoutAJournalEvent() {
         code.set(changes(method("pay", CodeChanges.CHANGED, CodeInventoryService.NEVER_EXECUTED)));
         RuntimeInsightsService service = service();

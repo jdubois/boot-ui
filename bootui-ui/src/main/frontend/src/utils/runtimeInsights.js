@@ -26,6 +26,7 @@ export const THEMES = [
       'orm-auto-flush',
       'large-persistence-context',
       'paged-without-order',
+      'large-result-set',
       'slow-flush'
     ]
   },
@@ -66,10 +67,11 @@ const GROUP_SUMMARIES = {
   'safe-method-dml': 'GET or HEAD requests with recorded database write activity.',
   'proxy-bypass': 'Recorded calls that bypassed proxy advice.',
   'paged-without-order': 'Paged database reads without an explicit ORDER BY.',
+  'large-result-set': 'Database queries that traversed a large or unpaginated result set.',
   'event-loop-blocking': 'JDBC executions or synchronous HTTP calls issued on an event-loop thread.',
   'transaction-across-remote-call': 'Transactions and their connections span outbound calls.',
   'split-transaction-writes': 'Captured write groups whose atomicity needs verification.',
-  'repeated-selects': 'The same SELECT repeated after another statement.',
+  'repeated-selects': 'The same SELECT repeated across loop iterations.',
   'unbatched-write-loop': 'Repeated database writes without JDBC batching.',
   'lazy-sql-after-handler': 'SQL executed after the request handler returned.',
   'connections-per-request': 'A request held more than one database connection together.',

@@ -1031,6 +1031,64 @@ class JournalFactObservationsTests {
     }
 
     @Test
+    void recoveredRetryDoesNotExcuseAnEarlierUnrecoveredExceptionBeforeItsWindow() {
+        CorrelationContext ctx = CorrelationContext.forRequest("r-window");
+        // Unrecovered IOException at t=1000 ms (500 ms before the retry attempt started at t=1480 ms).
+        journal.offer(RuntimeEvent.of(
+                JournalSource.EXCEPTION,
+                1_000,
+                0,
+                ctx,
+                "loop-1",
+                null,
+                false,
+                new ExceptionPayload("g-io-1", "java.io.IOException", "early")));
+        // Retry attempt at t=1500 ms lasting 20 ms (started at 1480 ms), followed by terminal SUCCESS without its own
+        // exception event.
+        journal.offer(RuntimeEvent.of(
+                JournalSource.FAULT_TOLERANCE,
+                1_500,
+                20_000_000L,
+                ctx,
+                "loop-1",
+                null,
+                true,
+                new FaultTolerancePayload(
+                        "quoteRetry", "retry", "QuoteClient#fetch", "RETRY", 1, null, "IOException", true, true)));
+        journal.offer(RuntimeEvent.of(
+                JournalSource.FAULT_TOLERANCE,
+                1_530,
+                10_000_000L,
+                ctx,
+                "loop-1",
+                null,
+                false,
+                new FaultTolerancePayload(
+                        "quoteRetry", "retry", "QuoteClient#fetch", "SUCCESS", 2, null, null, false, false)));
+        journal.offer(RuntimeEvent.of(
+                JournalSource.HTTP,
+                1_550,
+                550_000_000L,
+                ctx,
+                "loop-1",
+                null,
+                false,
+                new HttpPayload("GET", "/api/orders/1", ORDERS, null, 200)));
+        try {
+            assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(ex);
+        }
+
+        List<RuntimeObservationDto> behind =
+                byKind(service(InsightsStack.SPRING_MVC, null).report(), ErrorsBehind2xx.KIND);
+        assertThat(behind).singleElement().satisfies(o -> {
+            assertThat(o.sentence()).contains("recorded an exception").doesNotContain("recovered");
+        });
+    }
+
+    @Test
     void aMessageKeyDropsIdsAndNumericPathSegmentsOnly() {
         assertThat(
                         FrameworkWarningsByRoute.messageKey(

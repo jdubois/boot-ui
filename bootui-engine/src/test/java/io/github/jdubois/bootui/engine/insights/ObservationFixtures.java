@@ -120,6 +120,7 @@ final class ObservationFixtures {
         connectionReacquisition(fixtures);
         readOnlyCandidateTransaction(fixtures);
         pagedWithoutOrder(fixtures);
+        largeResultSet(fixtures);
         transactionAcrossRemoteCall(fixtures);
         lazySqlAfterHandler(fixtures);
         eventLoopBlocking(fixtures);
@@ -370,12 +371,20 @@ final class ObservationFixtures {
                                         + " on l.order_id = o.id"));
                     }
                 }));
-        fixtures.add(counterexample(RepeatedSelects.KIND, "a batch loop with no parent statement before it")
+        fixtures.add(positive(RepeatedSelects.KIND, "a standalone query loop with no parent statement before it")
                 .seed(recording -> {
                     for (int i = 0; i < 3; i++) {
                         Ev[] items = new Ev[6];
                         Arrays.fill(items, sql("select * from items where id = ?"));
                         recording.get("/api/batch").children(items);
+                    }
+                }));
+        fixtures.add(counterexample(RepeatedSelects.KIND, "four fast selects under the repeat and duration thresholds")
+                .seed(recording -> {
+                    for (int i = 0; i < 3; i++) {
+                        Ev[] items = new Ev[4];
+                        Arrays.fill(items, sql("select * from items where id = ?"));
+                        recording.get("/api/few").children(items);
                     }
                 }));
         fixtures.add(counterexample(RepeatedSelects.KIND, "a Kafka listener reading its order in one join")
@@ -774,6 +783,7 @@ final class ObservationFixtures {
                     }
                 }));
         fixtures.add(counterexample(UnbatchedWriteLoop.KIND, "twelve identical selects, which write nothing")
+                .alsoFires(RepeatedSelects.KIND)
                 .seed(recording -> {
                     for (int i = 0; i < 2; i++) {
                         recording
@@ -1435,6 +1445,67 @@ final class ObservationFixtures {
                                         -1,
                                         0,
                                         SqlPayload.Provenance.PREPARATION)));
+                    }
+                }));
+    }
+
+    // ---- large-result-set ---------------------------------------------------------------------------------------
+
+    private static void largeResultSet(List<Fixture> fixtures) {
+        fixtures.add(positive(LargeResultSet.KIND, "an unpaginated villain list traversing 600 rows")
+                .seed(recording -> {
+                    for (int i = 0; i < 2; i++) {
+                        recording
+                                .get("/api/villains")
+                                .children(sql(new SqlPayload(
+                                                "select id, name from villain", "VillainService.all:46", "db", false)
+                                        .withRowCount(600L)));
+                    }
+                }));
+        fixtures.add(positive(LargeResultSet.KIND, "an unbounded companion scan beside a 20-row page on the same table")
+                .seed(recording -> {
+                    for (int i = 0; i < 2; i++) {
+                        recording
+                                .get("/api/records")
+                                .children(
+                                        sql(new SqlPayload(
+                                                        "select id, amount from records where user_id = ? order by id limit ?",
+                                                        "RecordResource.page:30",
+                                                        "db",
+                                                        false)
+                                                .withRowCount(20L)),
+                                        sql(new SqlPayload(
+                                                        "select amount, type from records where user_id = ?",
+                                                        "RecordResource.totals:38",
+                                                        "db",
+                                                        false)
+                                                .withRowCount(180L)));
+                    }
+                }));
+        fixtures.add(counterexample(LargeResultSet.KIND, "a bounded 25-row page with exact row count")
+                .seed(recording -> {
+                    for (int i = 0; i < 3; i++) {
+                        recording
+                                .get("/api/villains/page")
+                                .children(sql(new SqlPayload(
+                                                "select id, name from villain order by id limit ?",
+                                                "VillainService.page:50",
+                                                "db",
+                                                false)
+                                        .withRowCount(25L)));
+                    }
+                }));
+        fixtures.add(counterexample(LargeResultSet.KIND, "a large fetch in one request only")
+                .toleratingInsufficient()
+                .seed(recording -> recording
+                        .get("/api/villains/once")
+                        .children(
+                                sql(new SqlPayload("select id, name from villain", "VillainService.all:46", "db", false)
+                                        .withRowCount(600L)))));
+        fixtures.add(counterexample(LargeResultSet.KIND, "executed selects without an exact JDBC row count")
+                .seed(recording -> {
+                    for (int i = 0; i < 3; i++) {
+                        recording.get("/api/villains/unknown").children(sql("select id, name from villain"));
                     }
                 }));
     }

@@ -2087,17 +2087,10 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   A captured framework-log finding without a proven request population keeps `eligible=0` even with positive
   `affected`; consumers therefore omit request-frequency ratios without discarding the captured facts.
   Each kind's external validation (recorded once in the engine's `ExternalValidation`)
-  decides whether its rows enter the agents' default selection, and is never exposed: no check, row, limitation, MCP
+  decides whether its rows enter the unified default selection, and is never exposed: no check, row, limitation, MCP
   or CLI text names it or a plan identifier, which `UserFacingPlanJargonTests` and the UI's `userFacingText.test.js` enforce.
-  `PASSED` (`errors-behind-2xx`, `changed-code-not-executed`) and `NOT_VALIDATED` (kinds silent or never exercised on
-  the validation applications) are listed by default; `FAILED` (`route-time-breakdown`, `exception-hotspots`,
-  `connections-per-request`, `ai-usage-by-route`, each folded into the panel showing the same evidence, which links to
-  its rows), `UNDER_SAMPLED` (`repeated-selects`, `lazy-sql-after-handler`, `split-transaction-writes`,
-  `unbatched-write-loop`, `readonly-candidate-transaction`, `paged-without-order`, `framework-warnings-by-route`,
-  `anonymous-data-reach`), `NOT_LISTED`
-  (`gc-inflated-latency`, `heap-growth-after-gc`,
-  reached from the Memory panel), and `NOT_JUDGED` (`slow-flush`, `connection-reacquisition`, `pool-demand` (**Unreleased** — added after the latest release), the M5 panel-row kinds, and any kind the registry does not name) are not.
-  Every observation carries `listed`, whether the agents' default selection shows it, and, when it does
+  (**Unreleased change** compared with the latest release: `PASSED` and `NOT_VALIDATED` diagnostic and per-row-prominence kinds—including `errors-behind-2xx`, `changed-code-not-executed`, `lazy-sql-after-handler`, `exception-hotspots`, `framework-warnings-by-route`, `ai-usage-by-route`, `readonly-candidate-transaction`, `repeated-selects`, `route-latency-outliers`, `connections-per-request`, `safe-method-dml`, `transaction-across-remote-call`, `split-transaction-writes`, `unbatched-write-loop`, `after-commit-writes`, `transactional-listener-skipped`, `proxy-bypass`, `event-loop-blocking`, `anonymous-data-reach`, `anonymous-success-on-restricted-route`, `orm-auto-flush`, `large-persistence-context`, `slow-flush`, `connection-reacquisition`, `pool-demand`, `paged-without-order`, `large-result-set`, and `work-after-response`—are eligible for default selection subject to their own per-row prominence rules; `FAILED` (`route-time-breakdown`), `NOT_LISTED` (`gc-inflated-latency`, `heap-growth-after-gc`), and `NOT_JUDGED` (the M5 panel-row kinds and any unregistered kind) are not listed by default.)
+  Every observation carries `listed`, whether default selection shows it, and, when it does
   not, `unlistedReason`: for a kind that is not listed, where its evidence is shown (the panel it is
   folded into, the Memory panel, its own panel, or the full list, a search, or a query naming it), or else the kind's own rule. Within the kinds, a `route-time-breakdown` is prominent with a warm median of 20 ms or more, authorization
   taking 20 % of the warm time, or a median of 50 authorization decisions a request; `exception-hotspots` collapses the
@@ -2107,10 +2100,9 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   after the handler returned and the lazy row names each of its call sites, its check's reason counting them, and names the render-time call site of statements run after the handler; and
   `framework-warnings-by-route` leaves out a `WARN` without a specific check and a 4xx-only `Resolved [...]`, and counts
   in one row the framework `ERROR` events that carried no request id.
-  The browser's **Observations** tab keeps every retained observation available regardless of `listed`; this metadata
-  does not hide or prioritize browser rows. Compact groups name and summarize the check or subject and count its observations,
+  (**Unreleased change** compared with the latest release: the browser's **Observations** tab leads with `listed: true` review candidates by default and exposes unlisted observations via **Show all observations**, active search queries, or `?all=1` / `?insight=<id>` deep links.) Compact groups name and summarize the check or subject and count its observations,
   initially collapsed in suggested review order: specific review candidates before broad timing and usage summaries,
-  not a severity score. Only search and the **Topic** selector narrow the report, independently of each other,
+  not a severity score. Search, the **Topic** selector, and **Show all observations** narrow or expand the report
   without opening details or loading evidence. Opening a group selects its first matching observation and loads only
   its evidence. Multi-observation groups have a labeled **Observation** selector, position count, and **Previous / Next**
   controls; single-observation groups show the subject in Check mode or the check title in Subject mode, without
@@ -2121,7 +2113,7 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   **Clear filters** restores all groups and focuses Search. `PARTIAL` rows visibly identify dropped
   source events and `INSUFFICIENT` rows identify insufficient evidence beside the affected observation, with full
   limitations in its inline detail. Observations are recorded behavior, not confirmed defects. Existing `?theme=`,
-  `?q=`, and `?insight=` deep links retain their meaning; `?all=1` is accepted but no longer needed.
+  `?q=`, `?all=1`, and `?insight=` deep links retain their meaning.
   For a durable historical run, the read can carry `namespace`, `application`, and `run`. That bounded database
   projection uses the same observation engine, but marks omitted events/details/metadata and unavailable live agent
   evidence as partial. Cross-namespace qualification is rejected unless the persistence reader option explicitly

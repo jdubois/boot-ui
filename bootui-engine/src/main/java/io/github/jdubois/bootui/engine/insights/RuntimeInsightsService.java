@@ -582,6 +582,19 @@ public final class RuntimeInsightsService {
         this.cached = null;
     }
 
+    /**
+     * Installs the application's bean/route structure snapshot so {@code changed-code-not-executed} can suggest
+     * declared routes whose controllers depend on a changed service or repository bean.
+     */
+    public synchronized void setStructure(Supplier<io.github.jdubois.bootui.engine.model.StructureSnapshot> structure) {
+        for (Observation observation : observations) {
+            if (observation instanceof ChangedCodeNotExecuted changed) {
+                changed.setStructure(structure);
+            }
+        }
+        this.cached = null;
+    }
+
     /** The observations of 2.0, in report order. */
     public static List<Observation> defaultObservations() {
         return defaultObservations(AiUsageByRoute.DEFAULT_TOKEN_THRESHOLD);
@@ -611,6 +624,7 @@ public final class RuntimeInsightsService {
                 new ConnectionReacquisition(),
                 new ReadOnlyCandidateTransaction(),
                 new PagedWithoutOrder(),
+                new LargeResultSet(),
                 new TransactionAcrossRemoteCall(),
                 new LazySqlAfterHandler(),
                 new EventLoopBlocking(),

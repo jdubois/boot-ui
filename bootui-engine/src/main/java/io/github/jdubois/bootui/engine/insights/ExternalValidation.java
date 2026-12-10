@@ -104,6 +104,7 @@ public final class ExternalValidation {
         put(kinds, PoolDemand.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, ReadOnlyCandidateTransaction.KIND, Outcome.PASSED, null);
         put(kinds, PagedWithoutOrder.KIND, Outcome.NOT_VALIDATED, null);
+        put(kinds, LargeResultSet.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, GcInflatedLatency.KIND, Outcome.NOT_LISTED, DefaultListing.MEMORY);
         put(kinds, HeapGrowthAfterGc.KIND, Outcome.NOT_LISTED, DefaultListing.MEMORY);
         put(kinds, WorkAfterResponse.KIND, Outcome.NOT_VALIDATED, null);

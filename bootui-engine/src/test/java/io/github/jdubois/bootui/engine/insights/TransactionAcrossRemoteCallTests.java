@@ -68,9 +68,10 @@ class TransactionAcrossRemoteCallTests {
         assertThat(found.get(0).sentence())
                 .isEqualTo("`POST /api/orders`: `OrderService.place` kept its transaction open across a call to `GET"
                         + " stock:8080/items` in 4 of 5 requests that both called out and opened a transaction; its"
-                        + " calls took a median 50 ms, and its connection was held a median 99 ms. Estimate: at about"
-                        + " 101 requests per second, this route alone would hold all 10 connections of `db` (pool"
-                        + " size ÷ hold time).");
+                        + " calls took a median 50 ms, and its connection was held a median 99 ms. Capacity note: at"
+                        + " mean 99 ms hold, about 101 requests/s on this route would saturate all 10 connections of"
+                        + " `db` (assuming steady arrivals and no other routes sharing the pool).");
+        assertThat(found.get(0).whatToCheck().get(0)).contains("No SQL write was recorded inside these transactions");
         assertThat(found.get(1).status()).isEqualTo("INSUFFICIENT");
         assertThat(found.get(1).subject()).isEqualTo("PUT /api/stock");
         assertThat(report.checks().stream()
@@ -86,6 +87,47 @@ class TransactionAcrossRemoteCallTests {
                                 .orElseThrow()
                                 .status())
                 .isEqualTo("NOT_APPLICABLE");
+    }
+
+    @Test
+    void concurrentCheckoutsWaitTimeAndSqlWritesAdjustTheCapacityNoteAndGuidance() {
+        for (int i = 0; i < 3; i++) {
+            long holdMs = i == 0 ? 200 : 100;
+            request(
+                    "POST",
+                    "/api/checkout",
+                    transaction("CheckoutService.submit", 0, 220),
+                    new Child(
+                            JournalSource.SQL,
+                            2 * MS,
+                            new io.github.jdubois.bootui.engine.journal.SqlPayload(
+                                    "update orders set status = 'PAID' where id = ?",
+                                    "CheckoutService.submit:40",
+                                    "db",
+                                    false,
+                                    null,
+                                    null,
+                                    10 * MS,
+                                    0L,
+                                    io.github.jdubois.bootui.engine.journal.SqlPayload.Provenance.EXECUTION)),
+                    new Child(JournalSource.CONNECTION, holdMs * MS, new ConnectionPayload("db", 12 * MS, 2, 1 * MS)),
+                    new Child(JournalSource.CONNECTION, 60 * MS, new ConnectionPayload("db", 0, 1, 20 * MS)),
+                    call("/charge", 90, 50));
+        }
+
+        RuntimeInsightsService service =
+                new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null);
+        service.setPoolSizes(dataSource -> "db".equals(dataSource) ? 10 : null);
+        RuntimeObservationDto found = service.report().observations().stream()
+                .filter(o -> o.kind().equals(TransactionAcrossRemoteCall.KIND))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(found.sentence())
+                .contains("median 100 ms (max 200 ms), waiting up to 12 ms for a checkout.")
+                .contains("up to 2 concurrent checkouts per request")
+                .contains("about 38 requests/s");
+        assertThat(found.whatToCheck().get(0)).contains("before the write transaction begins");
     }
 
     @Test

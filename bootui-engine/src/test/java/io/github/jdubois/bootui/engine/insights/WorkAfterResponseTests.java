@@ -343,6 +343,27 @@ class WorkAfterResponseTests {
     }
 
     @Test
+    void fastReadOnlyFireAndForgetTaskIsUnlistedWhileSignificantOrFailedStaysListed() {
+        // Request runs 1_000..1_030 ms; task runs 8 ms after response (ends at 1_038 ms) with 1 SELECT at 1_034 ms.
+        request("/seed/fast-read", 1_000, handoff(1_028, 10, true, 8_000L, false), sql(1_034));
+        // Capped task with single SELECT: prominent (listed = true).
+        request("/seed/capped-read", 1_000, handoff(1_028, 10, true, 8_000L, true), sql(1_034));
+
+        List<RuntimeObservationDto> found = byKind(service(true).report());
+        assertThat(found)
+                .filteredOn(o -> o.subject().equals("GET /seed/fast-read"))
+                .singleElement()
+                .satisfies(o -> {
+                    assertThat(o.status()).isEqualTo("OBSERVED");
+                    assertThat(o.listed()).isFalse();
+                });
+        assertThat(found)
+                .filteredOn(o -> o.subject().equals("GET /seed/capped-read"))
+                .singleElement()
+                .satisfies(o -> assertThat(o.listed()).isTrue());
+    }
+
+    @Test
     void itReadsRestCallsAsWork() {
         request(
                 "/seed/work-after-response",

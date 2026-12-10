@@ -41,6 +41,7 @@ class DefaultListingTests {
             Map.entry(PoolDemand.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(ReadOnlyCandidateTransaction.KIND, ExternalValidation.Outcome.PASSED),
             Map.entry(PagedWithoutOrder.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(LargeResultSet.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(UnbatchedWriteLoop.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(GcInflatedLatency.KIND, ExternalValidation.Outcome.NOT_LISTED),
             Map.entry(HeapGrowthAfterGc.KIND, ExternalValidation.Outcome.NOT_LISTED),

@@ -68,7 +68,7 @@ describe('runtimeInsights helpers', () => {
 
     expect(groups.map((group) => group.title)).toEqual(['Repeated SELECTs', 'Route time breakdown'])
     expect(groups[0].observations.map((observation) => observation.id)).toEqual(['b', 'a'])
-    expect(groups[0].summary).toBe('The same SELECT repeated after another statement.')
+    expect(groups[0].summary).toBe('The same SELECT repeated across loop iterations.')
     expect(groups[0].subjectPreview).toEqual(['GET /api/owners', 'GET /api/orders'])
     expect(groups[0].moreSubjects).toBe(0)
   })
