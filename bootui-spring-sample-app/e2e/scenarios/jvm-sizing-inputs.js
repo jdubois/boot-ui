@@ -350,7 +350,9 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-gc')
       await expect(page.locator('#advisor-target-jdk')).toBeFocused()
 
+      await expect(page.getByTestId('advisor-verdict')).toContainText('Recommendation: Keep')
       await expect(page.getByTestId('candidate-evaluation-basis')).toContainText('Candidate evaluation basis:')
+      await expect(page.getByTestId('advisor-evidence-confidence')).toContainText('Set Target Java version')
       await expect(page.locator('#advisor-evaluate-btn')).toBeDisabled()
       await page.locator('#advisor-target-jdk').fill('25')
       await page.locator('#advisor-target-vendor').selectOption('oracle')

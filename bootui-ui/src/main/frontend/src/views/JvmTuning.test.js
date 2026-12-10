@@ -927,9 +927,30 @@ describe('JvmTuning', () => {
     expect(gcText).toContain('-XX:+UseZGC')
     expect(gcText).toContain('Oracle JDK builds omit Shenandoah GC.')
     expect(gcText).toContain('Treat budget-calculator options and GC candidates as hypotheses.')
+    expect(wrapper.get('[data-testid="advisor-verdict"]').text()).toContain(
+      'Recommended to benchmark: Generational ZGC.'
+    )
     expect(wrapper.get('[data-testid="candidate-evaluation-basis"]').text()).toContain(
       'Candidate evaluation basis: Running Java 21 (Eclipse Adoptium) · 2 cgroup quota core(s) · 512.0 MB observed max heap (no advisor target budget set) · objective unspecified'
     )
+    expect(wrapper.get('[data-testid="advisor-workload-summary"]').text()).toBe(
+      'Observed workload: 45 steady-state requests · 6 organic STW pause(s) · max STW 65 ms (p95 55 ms)'
+    )
+    expect(wrapper.get('[data-testid="advisor-evidence-confidence"]').text()).toContain('Medium evidence')
+    const zgcItem = wrapper.findAll('.candidate-item').find((item) => item.text().includes('Generational ZGC'))
+    const shenandoahItem = wrapper
+      .findAll('.candidate-item')
+      .find((item) => item.text().includes('Generational Shenandoah GC'))
+    expect(zgcItem.text()).toContain('Recommended to test')
+    expect(
+      zgcItem
+        .findAll('button')
+        .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+        .classes()
+    ).toContain('btn-primary')
+    expect(shenandoahItem.text()).toContain('Unsupported')
+    expect(shenandoahItem.text()).not.toContain('evidence')
+    expect(shenandoahItem.text()).not.toContain('confidence')
 
     const resetBtn = wrapper.get('#advisor-reset-btn')
     const evaluateBtn = wrapper.get('#advisor-evaluate-btn')
@@ -1818,5 +1839,174 @@ describe('JvmTuning', () => {
     await selectTab(wrapper, 'budget')
     expect(wrapper.text()).toContain('Memory calculation data is not available for this runtime.')
     expect(wrapper.get('[role="alert"]').attributes('title')).toBeUndefined()
+  })
+
+  it('explains why keeping the active collector is recommended, explains Low evidence confidence once, and differentiates card button hierarchy on lightly loaded apps', async () => {
+    const sampleAppAdvisor = {
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 25,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 8,
+      targetJavaVersion: null,
+      targetJvmVendor: null,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective: null,
+      latencySloMs: null,
+      maskedJvmInputArguments: [],
+      memoryPlanning: null,
+      workloadEvidence: {
+        journalEnabled: true,
+        runId: 'sample-1',
+        windowStartEpochMillis: 15000,
+        windowEndEpochMillis: 25000,
+        warmupMillis: 15000,
+        steadyStateReached: true,
+        windowQualificationNote: 'Steady-state window.',
+        collectorFamily: 'G1',
+        collectorBeanNames: ['G1 Young Generation', 'G1 Old Generation'],
+        generationalCollector: true,
+        organicStwGcCount: 1,
+        organicStwGcTotalMillis: 6,
+        organicStwGcMaxMillis: 6,
+        organicStwGcP95Millis: null,
+        concurrentCycleCount: 0,
+        concurrentCycleTotalMillis: 0,
+        diagnosticGcExcludedCount: 0,
+        unknownOriginGcCount: 0,
+        allocationStallCount: 0,
+        pauseQuantizationApplies: false,
+        liveSetEstimateBytes: null,
+        liveSetBasis: 'Young GC only.',
+        allocationRateBytesPerSec: 4 * MB,
+        steadyStateRequestCount: 3,
+        steadyStateErrorCount: 0,
+        requestThroughputPerSec: 0.3,
+        requestLatencyP50Micros: 2000,
+        requestLatencyP95Micros: 4000,
+        requestLatencyP99Micros: 5000,
+        gcOverlappingRequestCount: 0,
+        livePlatformThreads: 28,
+        peakPlatformThreads: 30,
+        cgroupCpuQuotaCores: null,
+        cgroupCpuPeriods: null,
+        cgroupCpuThrottledPeriods: null,
+        cgroupCpuThrottledMillis: null,
+        cgroupMemoryOomEvents: null,
+        jfrSessionAvailable: false,
+        jfrCpuSamples: null,
+        jfrAllocatedBytes: null,
+        jfrPinnedEvents: null,
+        unavailableSignals: [],
+        limitations: []
+      },
+      candidates: [
+        {
+          id: 'g1',
+          name: 'G1 GC',
+          status: 'BASELINE',
+          currentCollector: true,
+          requiresRestart: false,
+          confidence: 'Low',
+          jvmFlags: ['-XX:+UseG1GC'],
+          summary: 'No reason to switch yet: keep G1 GC unless representative traffic shows GC pauses missing target.',
+          tradeoffs: ['Balances throughput, footprint, and bounded pause targets.'],
+          evidence: ['Observed 3/20 post-warmup HTTP requests.'],
+          compatibilityNotes: ['Flags target the running JVM Java 25.']
+        },
+        {
+          id: 'zgc',
+          name: 'Generational ZGC',
+          status: 'VIABLE',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Low',
+          jvmFlags: ['-XX:+UseZGC'],
+          summary: 'Use for sub-millisecond pause ceilings.',
+          tradeoffs: ['Consumes concurrent GC CPU threads.'],
+          evidence: ['Observed 3/20 post-warmup HTTP requests.'],
+          compatibilityNotes: ['Java 25 runs Generational ZGC exclusively (JEP 490).']
+        },
+        {
+          id: 'serial',
+          name: 'Serial GC',
+          status: 'NOT_RECOMMENDED',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Low',
+          jvmFlags: [],
+          summary: 'Not recommended on multi-core services.',
+          tradeoffs: ['Lowest collector native-memory footprint.'],
+          evidence: ['Observed 3/20 post-warmup HTTP requests.'],
+          compatibilityNotes: []
+        }
+      ],
+      runComparison: null,
+      guidance: ['Benchmark collector or heap changes before adopting them in production.']
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementation((url) =>
+          Promise.resolve(jsonResponse(url.includes('api/jvm-tuning/advisor') ? sampleAppAdvisor : memoryReport()))
+        )
+    )
+
+    wrapper = mountJvmTuning()
+    await flushPromises()
+    await selectTab(wrapper, 'gc')
+
+    // Top-level verdict explicitly recommends keeping G1 GC.
+    const verdict = wrapper.get('[data-testid="advisor-verdict"]').text()
+    expect(verdict).toContain('Recommendation: Keep G1 GC (active default).')
+    expect(verdict).toContain('20+ post-warmup requests')
+
+    // Basis banner explains Low confidence once with exact progress (3/20) and deduplicated workload stats.
+    expect(wrapper.get('[data-testid="advisor-workload-summary"]').text()).toBe(
+      'Observed workload: 3/20 post-warmup requests · 1 organic STW pause(s) · max STW 6 ms'
+    )
+    const confidenceRow = wrapper.get('[data-testid="advisor-evidence-confidence"]').text()
+    expect(confidenceRow).toContain('Preliminary evidence')
+    expect(confidenceRow).toContain(
+      'Set Target Java version and run 20+ post-warmup requests (currently 3/20) to reach Medium.'
+    )
+
+    const items = wrapper.findAll('.candidate-item')
+    expect(items).toHaveLength(3)
+    const [g1Card, zgcCard, serialCard] = items
+
+    // G1 wears one green 'Keep current (active)' badge without duplicate 'Active in this JVM' or repeated confidence badges.
+    expect(g1Card.text()).toContain('Keep current (active)')
+    expect(g1Card.text()).not.toContain('Active in this JVM')
+    expect(g1Card.text()).not.toContain('Low confidence')
+    expect(g1Card.text()).not.toContain('Preliminary evidence')
+    expect(g1Card.find('.badge').classes()).toContain('text-bg-success')
+    expect(
+      g1Card
+        .findAll('button')
+        .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+        .classes()
+    ).toContain('btn-outline-secondary')
+
+    // ZGC wears 'Alternative' with outline button, and <details> focuses on tradeoffs & compatibility without duplicating evidence.
+    expect(zgcCard.text()).toContain('Alternative')
+    expect(zgcCard.text()).not.toContain('Preliminary evidence')
+    expect(
+      zgcCard
+        .findAll('button')
+        .find((b) => b.text().includes('Apply to Bare metal & Kubernetes'))
+        .classes()
+    ).toContain('btn-outline-secondary')
+    expect(zgcCard.find('details summary').text()).toBe('Tradeoffs & JDK compatibility')
+    expect(zgcCard.find('details').text()).not.toContain('Observed 3/20 post-warmup HTTP requests.')
+
+    // Serial GC ('Not recommended') never carries a confidence badge.
+    expect(serialCard.text()).toContain('Not recommended')
+    expect(serialCard.text()).not.toContain('Preliminary evidence')
+    expect(serialCard.text()).not.toContain('confidence')
   })
 })

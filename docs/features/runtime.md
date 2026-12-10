@@ -62,8 +62,9 @@ objective (`LATENCY`, `THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO in
 **Evaluate target** (while unsubmitted edits show an **Unapplied edits** indicator, infeasible target budgets surface
 their exact reason, and **Reset** restores observed defaults) to gate G1, ZGC (JEP 439/474/490 across Java 17, 21–22,
 23, and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix across Java 17–23, 24 JEP 404, and 25+
-JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates with an explicit evaluation-basis line and
-without inventing unstated constraints or emitting unsupported flags; clicking **Apply to Bare metal & Kubernetes** on
+JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates with a top-level collector verdict, a single
+evaluation-basis and evidence-confidence summary, and without inventing unstated constraints or emitting unsupported
+flags; clicking **Apply to Bare metal & Kubernetes** on
 any supported candidate prepends its target-gated flags client-side to the **Bare metal** options and **Kubernetes**
 `JAVA_TOOL_OPTIONS` tabs (while `GET /bootui/api/jvm-tuning` and `get_jvm_tuning` remain collector-free, and the UI
 updates or clears applied flags if target inputs or the shared budget make them ineligible). **Compare** includes inline

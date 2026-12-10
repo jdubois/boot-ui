@@ -239,20 +239,20 @@ public final class JvmTuningAdvisorService {
     private static List<String> buildGuidance(
             JvmWorkloadEvidenceDto workload, JvmMemoryPlanningNotesDto planning, JvmRunComparisonDto comparison) {
         List<String> steps = new ArrayList<>();
-        steps.add("Treat budget-calculator options and GC candidates as hypotheses, never automatic winners; changing"
-                + " collector or heap startup flags always requires a JVM restart.");
+        steps.add("Benchmark collector or heap changes before adopting them in production; startup flags always"
+                + " require a JVM restart.");
         if (planning != null && !planning.budgetFeasible()) {
-            steps.add("Adjust target memory budget, thread reserve, or live-set footprint first: the current target"
-                    + " budget cannot accommodate non-heap reservations and required heap headroom.");
+            steps.add("Fix the memory budget first: the target budget cannot fit non-heap reservations and required"
+                    + " heap headroom.");
         }
         if (workload == null || !workload.steadyStateReached() || workload.steadyStateRequestCount() < 20) {
-            steps.add("Drive a bounded, open-loop steady-state workload after warmup (and optionally run Runtime"
-                    + " Insights > Profile resources for JFR CPU/allocation attribution) before choosing a candidate.");
+            steps.add("Run representative traffic after the 15 s warmup window (at least 20 requests, optionally with"
+                    + " Runtime Insights > Profile resources) before switching collectors.");
         }
         if (comparison != null && "NO_BASELINE".equals(comparison.status())) {
-            steps.add("Configure bootui.runtime-journal.baseline-file (for example target/bootui-baseline.bin),"
-                    + " exercise the baseline workload, stop cleanly, and restart with one candidate flag set to"
-                    + " measure before/after impact.");
+            steps.add("To compare two collectors across restarts, set bootui.runtime-journal.baseline-file (for"
+                    + " example target/bootui-baseline.bin), run your workload, stop cleanly, and restart with the new"
+                    + " flag.");
         }
         return List.copyOf(steps);
     }

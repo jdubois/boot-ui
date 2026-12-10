@@ -346,30 +346,30 @@ public final class JvmGcAdvisor {
             flags = List.of();
         } else if (budgetInfeasible) {
             status = isCurrent ? "BASELINE" : "CONDITIONAL";
-            summary = "Resolve the infeasible target memory budget before adopting collector flags.";
+            summary = "Fix the target memory budget or thread/headroom reserves before selecting collector flags.";
         } else if (isCurrent && (!signals.strongEvidence() || !signals.pauseProblemEstablished())) {
             status = "BASELINE";
             summary = signals.strongEvidence()
-                    ? "Keep G1 GC as the baseline: observed steady-state pauses ("
+                    ? "No reason to switch: steady-state STW pauses ("
                             + signals.describePauses()
-                            + ") show no clear pause bottleneck requiring a collector switch."
-                    : "Keep G1 GC as the baseline until a steady-state representative workload establishes a latency,"
-                            + " throughput, or footprint bottleneck.";
+                            + ") are within normal bounds for G1 GC."
+                    : "No reason to switch yet: keep G1 GC unless representative traffic shows GC pauses or memory"
+                            + " footprint missing your target.";
         } else if (!isCurrent
                 && signals.strongEvidence()
                 && (signals.pauseProblemEstablished() || signals.zgcStruggling())
                 && OBJECTIVE_BALANCED.equals(inputs.objective())) {
             status = "RECOMMENDED";
-            summary = "General-purpose generational collector suited to balanced latency, throughput, and container"
-                    + " footprint when sub-10 ms pause ceilings are not required.";
+            summary = "Recommended to benchmark for balanced latency, throughput, and container footprint when"
+                    + " sub-10 ms pause ceilings are not required.";
         } else if (signals.tinySingleCoreContainer() && OBJECTIVE_FOOTPRINT.equals(inputs.objective())) {
             status = isCurrent ? "BASELINE" : "VIABLE";
-            summary = "Viable on small containers, though Serial GC uses less collector metadata when a single core"
+            summary = "Works in small containers, though Serial GC uses less collector metadata when a single core"
                     + " and minimal footprint dominate.";
         } else {
             status = isCurrent ? "BASELINE" : "VIABLE";
-            summary = "Viable general-purpose collector hypothesis; compare against low-pause or throughput candidates"
-                    + " under representative load before switching.";
+            summary = "Use for balanced throughput, footprint, and bounded pauses when sub-10 ms tail-latency ceilings"
+                    + " are not required.";
         }
 
         return new GcCandidateDto(
@@ -472,28 +472,27 @@ public final class JvmGcAdvisor {
                     + " deployment platform before adopting.";
         } else if (isCurrent && (!signals.strongEvidence() || !signals.zgcStruggling())) {
             status = "BASELINE";
-            summary = "Keep " + name + " as the baseline: concurrent collection is already active without observed"
-                    + " allocation stalls requiring a fallback.";
+            summary = "No reason to switch: " + name + " is active without observed allocation stalls.";
         } else if (signals.strongEvidence()
                 && signals.pauseProblemEstablished()
                 && (OBJECTIVE_LATENCY.equals(inputs.objective()) || signals.subTenMsSlo())) {
             status = isCurrent ? "BASELINE" : "RECOMMENDED";
-            summary = "Candidate to evaluate via controlled run comparison: observed STW pauses ("
+            summary = "Recommended to benchmark: observed STW pauses ("
                     + signals.describePauses()
-                    + ") conflict with tail-latency goals, and CPU/heap headroom permits concurrent GC.";
+                    + ") conflict with your latency target, and CPU/heap headroom supports concurrent GC.";
         } else if (OBJECTIVE_LATENCY.equals(inputs.objective()) || signals.subTenMsSlo()) {
             status = isCurrent ? "BASELINE" : "VIABLE";
-            summary = "Hypothesis candidate for strict tail-latency goals; establish a steady-state pause bottleneck"
-                    + " and benchmark against the current collector under representative traffic.";
+            summary = "Use for strict tail-latency SLOs (sub-millisecond pauses); confirm a steady-state pause"
+                    + " bottleneck under load and benchmark against the current collector.";
         } else if (OBJECTIVE_FOOTPRINT.equals(inputs.objective()) || OBJECTIVE_THROUGHPUT.equals(inputs.objective())) {
             status = isCurrent ? "BASELINE" : "VIABLE";
-            summary = "Viable when low pauses matter, though G1 or Parallel GC typically uses less CPU or heap"
-                    + " headroom for pure "
+            summary = "Use only when sub-millisecond pauses outweigh pure "
                     + inputs.objective().toLowerCase(Locale.ROOT)
-                    + " objectives.";
+                    + "; G1 or Parallel GC typically uses less CPU and heap headroom.";
         } else {
             status = isCurrent ? "BASELINE" : "VIABLE";
-            summary = "Viable low-pause candidate when >= 2 CPU cores and >= 2x live-set heap headroom are available.";
+            summary = "Use for sub-millisecond pause ceilings; trades ~5-15% CPU throughput and requires >= 2 CPU"
+                    + " cores plus >= 2x live-set heap headroom.";
         }
 
         return new GcCandidateDto(
@@ -643,16 +642,17 @@ public final class JvmGcAdvisor {
                     + " container image before deploying.";
         } else if (isCurrent) {
             status = "BASELINE";
-            summary = "Keep " + name + " as the baseline unless controlled run comparison shows a regression.";
+            summary =
+                    "No reason to switch: " + name + " is active; keep it unless a run comparison shows a regression.";
         } else if (signals.strongEvidence()
                 && signals.pauseProblemEstablished()
                 && (OBJECTIVE_LATENCY.equals(inputs.objective()) || signals.subTenMsSlo())) {
             status = effectiveJava == 24 ? "CONDITIONAL" : "RECOMMENDED";
-            summary = "Low-pause concurrent collector supported on the target OpenJDK build; benchmark alongside ZGC"
-                    + " and G1 under identical load.";
+            summary = "Recommended to benchmark alongside ZGC for low-pause latency targets on Shenandoah-enabled"
+                    + " OpenJDK builds.";
         } else {
             status = effectiveJava == 24 ? "CONDITIONAL" : "VIABLE";
-            summary = "Viable low-pause alternative on OpenJDK vendors that ship Shenandoah GC.";
+            summary = "Use as a low-pause concurrent alternative on OpenJDK vendors that ship Shenandoah GC.";
         }
 
         return new GcCandidateDto(
@@ -706,7 +706,7 @@ public final class JvmGcAdvisor {
                     + " compactions violate tight p99/SLO targets.";
         } else if (isCurrent && (!signals.strongEvidence() || !signals.pauseProblemEstablished())) {
             status = "BASELINE";
-            summary = "Keep Parallel GC as the baseline while pause durations remain acceptable for this workload.";
+            summary = "No reason to switch: Parallel GC pause durations remain acceptable for this workload.";
         } else if (signals.strongEvidence()
                 && OBJECTIVE_THROUGHPUT.equals(inputs.objective())
                 && !singleCore
@@ -717,11 +717,12 @@ public final class JvmGcAdvisor {
                         || "SHENANDOAH".equals(currentFamily)
                         || "SERIAL".equals(currentFamily))) {
             status = isCurrent ? "BASELINE" : "RECOMMENDED";
-            summary = "Throughput-oriented candidate for batch, worker, or compute-bound workloads without strict"
+            summary = "Recommended to benchmark for batch, worker, or compute-bound throughput without strict"
                     + " tail-latency SLOs.";
         } else {
             status = isCurrent ? "BASELINE" : "VIABLE";
-            summary = "Viable hypothesis when aggregate throughput outweighs request tail-latency pauses.";
+            summary = "Use for batch or compute-bound workloads when maximum throughput matters more than"
+                    + " stop-the-world tail-latency pauses.";
         }
 
         return new GcCandidateDto(
@@ -776,13 +777,13 @@ public final class JvmGcAdvisor {
             summary = "Resolve the infeasible target memory budget first.";
         } else if (isCurrent && tinyFootprintFit && !signals.pauseProblemEstablished()) {
             status = "BASELINE";
-            summary = "Keep Serial GC as the baseline for this single-core / small-heap footprint.";
+            summary = "No reason to switch: Serial GC fits this single-core, small-heap footprint.";
         } else if (signals.strongEvidence()
                 && tinyFootprintFit
                 && OBJECTIVE_FOOTPRINT.equals(inputs.objective())
                 && !"SERIAL".equals(currentFamily)) {
             status = "RECOMMENDED";
-            summary = "Lowest-footprint collector for <= 1 vCPU micro-containers with <= 256 MiB heap budgets and"
+            summary = "Recommended to benchmark for <= 1 vCPU micro-containers with <= 256 MiB heap budgets and"
                     + " modest request concurrency.";
         } else if (latencyOrMultiCore && !isCurrent) {
             status = "NOT_RECOMMENDED";
@@ -792,9 +793,9 @@ public final class JvmGcAdvisor {
         } else {
             status = isCurrent ? "BASELINE" : "VIABLE";
             summary = isCurrent && effectiveCores != null && effectiveCores >= 2.0
-                    ? "Serial GC is currently active (often via small-container ergonomics); consider G1 GC if"
+                    ? "Serial GC is currently active (often via small-container ergonomics); switch to G1 GC if"
                             + " multi-core request concurrency or pause times grow."
-                    : "Suitable only for tiny single-vCPU / sub-256 MiB containers.";
+                    : "Use only in <= 1 vCPU micro-containers with <= 256 MiB heaps and low request concurrency.";
         }
 
         return new GcCandidateDto(
@@ -1038,7 +1039,22 @@ public final class JvmGcAdvisor {
 
         List<String> summary = new ArrayList<>();
         if (!steady) {
-            summary.add("Steady-state observation window has not completed yet; candidates are starting hypotheses.");
+            summary.add("Warmup window active ("
+                    + requests
+                    + "/"
+                    + MIN_STEADY_REQUESTS_FOR_RECOMMENDATION
+                    + " post-warmup HTTP requests); collector changes are not recommended until steady-state load is"
+                    + " observed.");
+        } else if (requests < MIN_STEADY_REQUESTS_FOR_RECOMMENDATION) {
+            summary.add("Observed "
+                    + requests
+                    + "/"
+                    + MIN_STEADY_REQUESTS_FOR_RECOMMENDATION
+                    + " post-warmup HTTP requests and "
+                    + workload.organicStwGcCount()
+                    + " organic STW GC pause(s); run at least "
+                    + MIN_STEADY_REQUESTS_FOR_RECOMMENDATION
+                    + " requests for steady-state evidence.");
         } else {
             summary.add("Observed " + requests + " steady-state HTTP request(s) and " + workload.organicStwGcCount()
                     + " organic STW GC pause(s).");
