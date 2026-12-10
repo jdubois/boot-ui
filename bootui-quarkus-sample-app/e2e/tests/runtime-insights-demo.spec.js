@@ -49,6 +49,7 @@ test.describe('Runtime Insights demo', () => {
     }
     // Internal validation history is not a user-facing classification.
     await expect(page.locator('.insight-list')).not.toContainText(/validat/i)
+    await page.locator('.insight-toggle-all').click()
     await openInsightObservation(page, expect, 'Route time breakdown', 'GET /api/secure/products')
     const detail = page.locator('.insight-detail')
     await expect(detail.locator('#insight-sentence')).toContainText('warm median')

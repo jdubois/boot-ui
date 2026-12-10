@@ -50,8 +50,13 @@ public final class ConnectionReacquisition implements Observation {
 
     @Override
     public Set<JournalSource> optionalReads() {
-        return Set.of(JournalSource.SQL, JournalSource.TRANSACTION);
+        return Set.of(JournalSource.SQL, JournalSource.TRANSACTION, JournalSource.REST_CLIENT, JournalSource.AI);
     }
+
+    /** Minimum acquisition count or acquisition duration (5 ms) before listing a route without placed lazy sites. */
+    static final int PROMINENT_ACQUISITIONS = 3;
+
+    static final long PROMINENT_ACQUISITION_NANOS = 5_000_000L;
 
     @Override
     public Evaluation evaluate(InsightsSnapshot snapshot) {
@@ -66,6 +71,7 @@ public final class ConnectionReacquisition implements Observation {
                 snapshot.byRoute().entrySet()) {
             List<Reacquired> reacquired = new ArrayList<>();
             long measured = 0;
+            boolean anyExternalCall = false;
             for (ProjectedRequest request : route.getValue()) {
                 Reacquired worst = worstSession(request, placeable);
                 if (worst == null) {
@@ -73,19 +79,35 @@ public final class ConnectionReacquisition implements Observation {
                 }
                 measured++;
                 if (worst.acquisitions >= MIN_ACQUISITIONS) {
+                    boolean externalCall =
+                            !request.children(JournalSource.REST_CLIENT).isEmpty()
+                                    || !request.children(JournalSource.AI).isEmpty();
+                    // Two cheap borrows on a request that called an external service or model is the deliberate
+                    // read-then-call-then-write pattern that avoids holding a connection across network I/O.
+                    if (externalCall
+                            && worst.acquisitions == MIN_ACQUISITIONS
+                            && worst.acquisitionNanos < PROMINENT_ACQUISITION_NANOS) {
+                        continue;
+                    }
+                    anyExternalCall |= externalCall;
                     reacquired.add(worst);
                 }
             }
             eligible += measured;
             if (!reacquired.isEmpty()) {
-                findings.add(finding(snapshot, route.getKey(), reacquired, measured, placeable));
+                findings.add(finding(snapshot, route.getKey(), reacquired, measured, placeable, anyExternalCall));
             }
         }
         return new Evaluation(eligible, findings);
     }
 
     private Finding finding(
-            InsightsSnapshot snapshot, String route, List<Reacquired> reacquired, long measured, boolean placeable) {
+            InsightsSnapshot snapshot,
+            String route,
+            List<Reacquired> reacquired,
+            long measured,
+            boolean placeable,
+            boolean anyExternalCall) {
         reacquired.sort(Comparator.comparingInt((Reacquired r) -> r.acquisitions)
                 .reversed()
                 .thenComparing(Comparator.comparingLong((Reacquired r) -> r.acquisitionNanos)
@@ -137,7 +159,17 @@ public final class ConnectionReacquisition implements Observation {
         boolean openInView =
                 snapshot.stack() != InsightsStack.SPRING_WEBFLUX && snapshot.stack() != InsightsStack.QUARKUS;
         int most = reacquired.get(0).acquisitions;
-        return new Finding(
+        long maxAcquisitionNanos =
+                reacquired.stream().mapToLong(r -> r.acquisitionNanos).max().orElse(0L);
+        String leadCheck = anyExternalCall
+                ? "Group adjacent database work before or after outbound HTTP or AI calls; do not wrap external calls"
+                        + " in a single transaction, which holds a database connection across network I/O."
+                : openInView
+                        ? "Run the reads in one transaction (or fetch what the view needs in the handler); with"
+                                + " open-in-view the view's lazy loading re-borrows connections."
+                        : "Run the reads in one transaction (or fetch what the response needs in the handler); reads"
+                                + " outside a transaction re-borrow a connection each time.";
+        Finding finding = new Finding(
                 route,
                 route,
                 sufficient,
@@ -150,17 +182,16 @@ public final class ConnectionReacquisition implements Observation {
                 measured,
                 reacquired.size(),
                 List.of(
-                        openInView
-                                ? "Run the reads in one transaction (or fetch what the view needs in the handler);"
-                                        + " with open-in-view the view's lazy loading re-borrows connections."
-                                : "Run the reads in one transaction (or fetch what the response needs in the"
-                                        + " handler); reads outside a transaction re-borrow a connection each time.",
+                        leadCheck,
                         "With `hibernate.connection.provider_disables_autocommit=true` and a pool that disables"
                                 + " auto-commit, Hibernate delays acquisition until the first statement."),
                 reacquired.stream().limit(3).map(r -> r.requestId).toList(),
                 columns,
                 rows,
                 limitations);
+        boolean prominent = sufficient
+                && (most >= PROMINENT_ACQUISITIONS || maxAcquisitionNanos >= PROMINENT_ACQUISITION_NANOS || sites);
+        return prominent ? finding : finding.unlisted(ExternalValidation.ON_REQUEST);
     }
 
     /**

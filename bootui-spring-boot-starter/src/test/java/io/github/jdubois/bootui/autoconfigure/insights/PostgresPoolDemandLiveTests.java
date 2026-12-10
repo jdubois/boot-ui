@@ -151,7 +151,7 @@ class PostgresPoolDemandLiveTests {
             RuntimeObservationDto summary = observations.get(0);
             assertThat(summary.kind()).isEqualTo("pool-demand");
             assertThat(summary.subject()).isEqualTo("ordersDataSource");
-            assertThat(summary.listed()).isFalse();
+            assertThat(summary.listed()).isTrue();
             assertThat(summary.sentence()).contains("timed out").contains("while all 2 connections were in use");
             assertThat(summary.sentence()).contains("replaying the recorded arrivals needed at least");
             assertThat(summary.whatToCheck()).anyMatch(check -> check.contains("outside SQL execution"));

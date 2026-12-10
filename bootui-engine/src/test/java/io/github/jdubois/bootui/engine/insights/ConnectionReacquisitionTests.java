@@ -65,9 +65,9 @@ class ConnectionReacquisitionTests {
                             && limitation.contains("DELAYED_ACQUISITION_AND_RELEASE_AFTER_STATEMENT"))
                     .anyMatch(limitation -> limitation.contains("`lazy-sql-after-handler`"));
             assertThat(observation.listed())
-                    .as("a kind added after the validation is reached on request")
-                    .isFalse();
-            assertThat(observation.unlistedReason()).isNotBlank();
+                    .as("five connection borrows in one session is a default review candidate")
+                    .isTrue();
+            assertThat(observation.unlistedReason()).isNull();
             RuntimeObservationDetailDto detail =
                     service(InsightsStack.SPRING_MVC).insight(observation.id());
             assertThat(detail.columns())
@@ -351,6 +351,9 @@ class ConnectionReacquisitionTests {
         for (InsightsStack stack : List.of(InsightsStack.QUARKUS, InsightsStack.SPRING_WEBFLUX)) {
             assertThat(observations(stack)).singleElement().satisfies(observation -> {
                 assertThat(observation.status()).isEqualTo("OBSERVED");
+                assertThat(observation.listed())
+                        .as("minor two-borrow unplaced sessions stay behind Show all observations")
+                        .isFalse();
                 assertThat(observation.limitations()).noneMatch(limitation -> limitation.contains("lazy-sql-after"));
             });
         }
@@ -360,6 +363,46 @@ class ConnectionReacquisitionTests {
                         .anyMatch(limitation -> limitation.contains("Call sites are omitted"));
             });
         }
+    }
+
+    @Test
+    void twoCheapBorrowsAcrossAnAiOrRestCallAreIgnoredAndLargerExternalCallRoutesNeverAdviseOneTransaction() {
+        for (int i = 0; i < 4; i++) {
+            request(
+                    orm(2, MS / 5, 2),
+                    new Child(
+                            JournalSource.AI,
+                            "http-1",
+                            new io.github.jdubois.bootui.engine.journal.AiPayload(
+                                    io.github.jdubois.bootui.engine.journal.AiPayload.CHAT,
+                                    "openai",
+                                    "gpt-4o",
+                                    800L,
+                                    40L,
+                                    "stop",
+                                    false),
+                            300 * MS));
+        }
+        assertThat(observations(InsightsStack.QUARKUS)).isEmpty();
+
+        for (int i = 0; i < 4; i++) {
+            request(
+                    orm(4, 6 * MS, 4),
+                    new Child(
+                            JournalSource.REST_CLIENT,
+                            "http-1",
+                            new io.github.jdubois.bootui.engine.journal.RestClientPayload(
+                                    "POST", "billing:8080", "/charge", 200, "RestClient", false),
+                            250 * MS));
+        }
+        assertThat(observations(InsightsStack.QUARKUS)).singleElement().satisfies(observation -> {
+            assertThat(observation.listed()).isTrue();
+            assertThat(observation.whatToCheck())
+                    .noneMatch(check -> check.contains("Run the reads in one transaction"))
+                    .first()
+                    .asString()
+                    .contains("do not wrap external calls in a single transaction");
+        });
     }
 
     private RuntimeInsightsService service(InsightsStack stack) {

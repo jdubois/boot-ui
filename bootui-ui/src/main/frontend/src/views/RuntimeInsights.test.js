@@ -735,7 +735,7 @@ describe('Runtime Insights panel', () => {
     expect(wrapper.text()).toContain('No observations match your filters.')
   })
 
-  it('shows short routes alongside other observations without a widening control or hidden-row labels', async () => {
+  it('leads with review candidates by default and reveals unlisted observations via Show all observations', async () => {
     const fast = {
       ...report.observations[0],
       id: 'route-time-breakdown:fast',
@@ -750,22 +750,31 @@ describe('Runtime Insights panel', () => {
       checks: [...report.checks, {...report.checks[0], kind: 'route-time-breakdown', title: 'Route time breakdown'}],
       observations: [{...report.observations[0], listed: true, unlistedReason: null}, fast]
     }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url) =>
-        Promise.resolve(jsonResponse(String(url).includes('/insights/') ? {...detail, observation: fast} : withFast))
-      )
+    const fetchMock = vi.fn((url) =>
+      Promise.resolve(jsonResponse(String(url).includes('/insights/') ? {...detail, observation: fast} : withFast))
     )
+    vi.stubGlobal('fetch', fetchMock)
     wrapper = mountPanel()
     await flushPromises()
 
-    expect(wrapper.findAll('.insight-group-toggle')).toHaveLength(2)
+    expect(wrapper.findAll('.insight-group-toggle')).toHaveLength(1)
     expect(wrapper.findAll('.insight-row.open')).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Show all routes')
     expect(wrapper.text()).not.toContain('Not listed by default')
+    expect(wrapper.get('#insight-result-count').text()).toBe(
+      'Showing 1 review candidate of 2 observations, in 1 group.'
+    )
+    const toggleAll = wrapper.get('.insight-toggle-all')
+    expect(toggleAll.attributes('aria-pressed')).toBe('false')
+    expect(toggleAll.text()).toBe('Show all observations (2)')
+
+    await toggleAll.trigger('click')
+    expect(toggleAll.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('.insight-group-toggle')).toHaveLength(2)
     expect(wrapper.get('#insight-result-count').text()).toBe('All 2 observations, in 2 groups. Nothing excluded.')
     await openRow(wrapper, 'GET /api/fast')
     expect(wrapper.get('.insight-detail').text()).not.toContain('Not listed by default')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('api/runtime-insights'))).toHaveLength(1)
   })
 
   it('keeps the open observation when a refresh leaves it out of the default list', async () => {
@@ -1285,10 +1294,14 @@ describe('Runtime Insights panel', () => {
     await flushPromises()
 
     expect(wrapper.get('#insight-verdict-title').text()).toBe('3 observations recorded across 9 requests')
-    expect(wrapper.get('#insight-result-count').text()).toBe('All 3 observations, in 2 groups. Nothing excluded.')
+    expect(wrapper.get('#insight-result-count').text()).toBe(
+      'Showing 2 review candidates of 3 observations, in 2 groups.'
+    )
     expect(wrapper.findAll('.insight-row.open')).toHaveLength(1)
-    expect(wrapper.get('.insight-observation-select').findAll('option')).toHaveLength(2)
     expect(wrapper.get('.insight-row.open').text()).toContain('GET /api/fast')
+    await wrapper.get('.insight-toggle-all').trigger('click')
+    expect(wrapper.get('#insight-result-count').text()).toBe('All 3 observations, in 2 groups. Nothing excluded.')
+    expect(wrapper.get('.insight-observation-select').findAll('option')).toHaveLength(2)
   })
 
   it('keeps search and topic independent and restores every row with an accessible clear action', async () => {
@@ -1343,6 +1356,7 @@ describe('Runtime Insights panel', () => {
     )
     wrapper = mountPanel()
     await flushPromises()
+    await wrapper.get('.insight-toggle-all').trigger('click')
 
     await openRow(wrapper)
     const select = wrapper.get('.insight-observation-select')

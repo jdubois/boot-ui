@@ -52,8 +52,8 @@ class ReadOnlyCandidateTransactionTests {
             assertThat(observation.sentence())
                     .isEqualTo("`" + METHOD + "` ran 4 read-write transactions that changed no entity and issued no"
                             + " write.");
-            assertThat(observation.listed()).isFalse();
-            assertThat(observation.unlistedReason()).isNotBlank();
+            assertThat(observation.listed()).isTrue();
+            assertThat(observation.unlistedReason()).isNull();
             assertThat(observation.whatToCheck())
                     .anyMatch(check -> check.contains("@Transactional(readOnly = true)"))
                     .anyMatch(check -> check.contains("Keep it read-write"));

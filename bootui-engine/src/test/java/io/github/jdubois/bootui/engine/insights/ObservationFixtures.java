@@ -218,6 +218,21 @@ final class ObservationFixtures {
                                     sql("select * from catalog_reviews where catalog_id = 99")
                                             .took(40 * MS));
                 }));
+        fixtures.add(counterexample(
+                        RouteLatencyOutliers.KIND,
+                        "a 302 registration write is not compared against fast 200 validation-error re-renders")
+                .seed(recording -> {
+                    recording.post("/registration").status(302).duration(140 * MS);
+                    for (int i = 0; i < 5; i++) {
+                        recording.post("/registration").status(200).duration(6 * MS);
+                    }
+                    recording
+                            .post("/registration")
+                            .status(302)
+                            .duration(128 * MS)
+                            .children(sql("insert into users (id, email, password) values (1, 'a', 'b')")
+                                    .took(6 * MS));
+                }));
     }
 
     private static void warmOrder(Recording recording) {
@@ -1119,6 +1134,27 @@ final class ObservationFixtures {
                 .seed(recording -> {
                     for (int i = 0; i < 2; i++) {
                         ormRequest(recording, "/api/orders/twice", acquiring(4));
+                    }
+                }));
+        fixtures.add(counterexample(
+                        ConnectionReacquisition.KIND, "two cheap connection borrows separated by an outbound REST call")
+                .seed(recording -> {
+                    for (int i = 0; i < 3; i++) {
+                        recording
+                                .post("/api/messages")
+                                .duration(300 * MS)
+                                .children(
+                                        new Ev(JournalSource.ORM, 20 * MS, acquiring(2)),
+                                        new Ev(
+                                                JournalSource.REST_CLIENT,
+                                                250 * MS,
+                                                new RestClientPayload(
+                                                        "POST",
+                                                        "llm:8080",
+                                                        "/v1/chat/completions",
+                                                        200,
+                                                        "RestClient",
+                                                        false)));
                     }
                 }));
     }

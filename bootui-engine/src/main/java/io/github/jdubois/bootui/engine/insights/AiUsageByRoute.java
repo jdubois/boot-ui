@@ -34,6 +34,8 @@ public final class AiUsageByRoute implements Observation {
     /** The tokens of one model call above which a single call is enough to report the route. */
     public static final long DEFAULT_TOKEN_THRESHOLD = 8_000;
 
+    static final String AI_PANEL = "The AI panel lists the same calls with their tokens and links here.";
+
     private final long tokenThreshold;
 
     public AiUsageByRoute() {
@@ -190,7 +192,7 @@ public final class AiUsageByRoute implements Observation {
         if (usage.callsWithTokens < usage.modelCalls) {
             limitations.add("Some model calls reported no tokens, so token totals are a floor.");
         }
-        return new Finding(
+        Finding finding = new Finding(
                 route,
                 route,
                 sufficient,
@@ -203,6 +205,13 @@ public final class AiUsageByRoute implements Observation {
                 usage.rows,
                 limitations,
                 usage.tier());
+        boolean actionable = sufficient
+                && (usage.growingRequests > 0
+                        || usage.lengthLimited > 0
+                        || usage.overThreshold > 0
+                        || usage.failed > 0
+                        || usage.mostCallsInOneRequest > 2);
+        return actionable ? finding : finding.unlisted(AI_PANEL);
     }
 
     private static final class Usage {

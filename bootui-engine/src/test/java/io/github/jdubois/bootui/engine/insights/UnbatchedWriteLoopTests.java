@@ -57,7 +57,9 @@ class UnbatchedWriteLoopTests {
         assertThat(observation.sentence())
                 .isEqualTo("`POST /api/audit` ran `insert into audit (order_id) values (?)` 10 or more times, each"
                         + " without a JDBC batch, in 3 of 3 requests, up to 15 times in one.");
-        assertThat(observation.listed()).as("not listed by default").isFalse();
+        assertThat(observation.listed())
+                .as("listed as a review candidate by default")
+                .isTrue();
         assertThat(observation.limitations())
                 .anyMatch(limitation -> limitation.contains("batch size of one"))
                 .anyMatch(limitation -> limitation.contains("within one transaction"));

@@ -412,11 +412,12 @@ behind 2xx answers, anonymous writes — each as one sentence with an exemplar r
    exchanges only. `0` means not exercised only when the limitations say so; an observation that names a request or
    execution, a limitation naming retained scheduled runs or consumed messages, or evicted events mean work ran that
    `requests` does not count. A run-level observation with no exemplar does not. Then read `checksNotRun` and
-   `limitations`, then each observation's sentence, `verify` line, and exemplar request. The empty query is the default
-   list the panel shows, which leaves several kinds out, for example time breakdowns, exception hotspots, repeated
-   SELECTs, and garbage collection and heap rows. A limitation names each kind the default list left out with its count;
-   verify any row against the code before acting on it. `--query all` lists every row, each with `listed`, and `--query repeated-selects` returns the
-   repeats. Past the limit, listed rows come first and every kind appears once before any kind twice; list one
+   `limitations`, then each observation's sentence, `verify` line, and exemplar request. (**Unreleased change:**
+   Compared with the latest release, the empty query shares the browser's review-candidate default, including SQL, ORM,
+   pool, 5xx/100%-4xx exception, framework `ERROR`, and AI loop/growth candidates while leaving routine time breakdowns,
+   4xx summaries, and garbage collection and heap rows out.) A limitation names each kind the default list left out with
+   its count; verify any row against the code before acting on it. `--query all` lists every row, each with `listed`,
+   and `--query repeated-selects` narrows to repeats. Past the limit, listed rows come first and every kind appears once before any kind twice; list one
    kind with `--query <kind>` such as `--query proxy-bypass`. `notExercised` lists routes no request reached.
 3. Follow `next`: every insights answer names at most three follow-up calls, each with the
    `command` to run and the MCP `tool` and `arguments`, restricted to tools this application advertises.

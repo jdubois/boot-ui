@@ -87,6 +87,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Unified Runtime Insights review-candidate selection and outlier/ORM safeguards** aligns the browser and MCP/CLI
+  default list on actionable review candidates (with a **Show all observations** toggle for routine timing, 4xx, and
+  memory rows), separates incompatible status/write baselines and calls out unattributed handler gaps in
+  `route-latency-outliers`, suppresses single-transaction advice across outbound HTTP/AI calls in
+  `connection-reacquisition`, and reports explicit R2DBC and unsecured-app availability reasons
+  ([Runtime Insights](docs/features/runtime-insights.md); [#1841](https://github.com/jdubois/boot-ui/issues/1841)).
 - **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing
   the `bootui-agent` JAR by ~2 MB while preserving all sensors and agent coexistence.
 - **Zero-dependency `bootui-cli`** replaces `picocli` with a JDK command-line parser and help renderer, shrinking the

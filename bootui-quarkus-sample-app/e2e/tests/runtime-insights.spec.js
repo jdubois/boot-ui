@@ -37,6 +37,10 @@ test.describe('Runtime Insights view', () => {
 
     await expect(page.locator('.insight-show-all')).toHaveCount(0)
     await expect(page.getByRole('combobox', {name: 'Topic', exact: true})).toHaveValue('')
+    const showAllBtn = page.locator('.insight-toggle-all')
+    if ((await showAllBtn.count()) > 0 && (await showAllBtn.getAttribute('aria-pressed')) !== 'true') {
+      await showAllBtn.click()
+    }
     const timing = page.locator('.insight-group').filter({has: page.getByText('Route time breakdown', {exact: true})})
     const toggle = timing.locator('.insight-group-toggle')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')

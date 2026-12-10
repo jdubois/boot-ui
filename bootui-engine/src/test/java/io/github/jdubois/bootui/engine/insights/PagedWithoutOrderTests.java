@@ -63,8 +63,8 @@ class PagedWithoutOrderTests {
             assertThat(observation.limitations())
                     .anyMatch(limitation -> limitation.contains("key lookup"))
                     .anyMatch(limitation -> limitation.contains("arbitrary"));
-            assertThat(observation.listed()).isFalse();
-            assertThat(observation.unlistedReason()).isNotBlank();
+            assertThat(observation.listed()).isTrue();
+            assertThat(observation.unlistedReason()).isNull();
         });
         assertThat(check().status()).isEqualTo("EVALUATED");
         assertThat(check().reason()).isNull();

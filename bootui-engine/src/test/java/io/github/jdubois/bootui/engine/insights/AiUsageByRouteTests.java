@@ -49,6 +49,10 @@ class AiUsageByRouteTests {
                         .orElseThrow();
 
         assertThat(observation.sentence()).doesNotContain("grew").doesNotContain("1.0 times");
+        assertThat(observation.listed())
+                .as("routine two-call descriptive token usage stays folded into the AI panel")
+                .isFalse();
+        assertThat(observation.unlistedReason()).isEqualTo(AiUsageByRoute.AI_PANEL);
         assertThat(observation.whatToCheck())
                 .noneMatch(check -> check.contains("trim"))
                 .first()
@@ -77,6 +81,7 @@ class AiUsageByRouteTests {
 
         assertThat(usage).singleElement().satisfies(observation -> {
             assertThat(observation.status()).isEqualTo("OBSERVED");
+            assertThat(observation.listed()).isTrue();
             assertThat(observation.minimumTier()).isEqualTo("TRACE_ID");
             assertThat(observation.sentence())
                     .isEqualTo("`GET /api/assistant` made 5 AI operations in 2 of 2 requests: 4 model calls, up to 3"

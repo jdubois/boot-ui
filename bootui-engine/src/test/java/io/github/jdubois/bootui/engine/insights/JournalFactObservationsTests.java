@@ -721,7 +721,8 @@ class JournalFactObservationsTests {
                 .filter(observation -> observation.subject().equals(ExceptionHotspots.BEHIND_4XX))
                 .findFirst()
                 .orElseThrow();
-        assertThat(counted.listed()).isTrue();
+        assertThat(counted.listed()).isFalse();
+        assertThat(counted.unlistedReason()).isEqualTo(ExceptionHotspots.EXCEPTIONS_PANEL);
         assertThat(counted.sentence())
                 .isEqualTo("1 exception group on 1 route was recorded only behind 4xx responses: 2 occurrences in 2"
                         + " requests.");
@@ -897,8 +898,9 @@ class JournalFactObservationsTests {
                 .isEqualTo(ExceptionHotspots.CAUGHT_IN_EXECUTION);
         RuntimeObservationDto caught = bySubject.get(ExceptionHotspots.CAUGHT_IN_RUNS);
         assertThat(caught.listed())
-                .as("caught exceptions stay counted where the default list shows them")
-                .isTrue();
+                .as("caught exceptions in completed runs stay folded into the Exceptions panel unless expanded")
+                .isFalse();
+        assertThat(caught.unlistedReason()).isEqualTo(ExceptionHotspots.EXCEPTIONS_PANEL);
         assertThat(caught.sentence())
                 .isEqualTo("1 exception group was recorded in 1 scheduled job or listener whose runs or messages"
                         + " completed: 1 occurrence in 1 run or message.");

@@ -40,6 +40,8 @@ public final class ExceptionHotspots implements Observation {
     /** The key and subject of the row counting the groups seen only behind 4xx responses. */
     static final String BEHIND_4XX = "Behind 4xx responses";
 
+    static final String EXCEPTIONS_PANEL = "The Exceptions panel lists the same exceptions and links here.";
+
     /** Why a group seen only behind 4xx responses is left out of the default list. */
     static final String ONLY_4XX = "It was recorded only behind 4xx responses, which are usually intended, and is"
             + " counted in the row Behind 4xx responses.";
@@ -181,47 +183,52 @@ public final class ExceptionHotspots implements Observation {
                 + (collapsed.size() == 1 ? "was" : "were");
         if (http) {
             return new Finding(
-                    BEHIND_4XX,
-                    BEHIND_4XX,
-                    true,
-                    InsightText.counted(collapsed.size(), "exception group") + " on "
-                            + InsightText.counted(units.size(), "route") + " "
-                            + (collapsed.size() == 1 ? "was" : "were") + " recorded only behind 4xx responses: "
-                            + InsightText.counted(occurrences, "occurrence") + " in "
-                            + InsightText.counted(requests.size(), "request") + ".",
-                    0,
-                    0,
-                    List.of(
-                            "Check that each of these 4xx responses is the one the caller should get, such as 400 for"
-                                    + " invalid input; Show all routes lists each group with its requests.",
-                            GENERIC_CHECK),
-                    exemplars,
-                    List.of("Route", "Exception", "Requests", "Occurrences", "Statuses"),
-                    rows,
-                    List.of("A group also seen behind a 5xx response, a redirect, or a 2xx response, or not observed"
-                            + " in the previous run, is not counted here."));
+                            BEHIND_4XX,
+                            BEHIND_4XX,
+                            true,
+                            InsightText.counted(collapsed.size(), "exception group") + " on "
+                                    + InsightText.counted(units.size(), "route") + " "
+                                    + (collapsed.size() == 1 ? "was" : "were") + " recorded only behind 4xx responses: "
+                                    + InsightText.counted(occurrences, "occurrence") + " in "
+                                    + InsightText.counted(requests.size(), "request") + ".",
+                            0,
+                            0,
+                            List.of(
+                                    "Check that each of these 4xx responses is the one the caller should get, such as 400 for"
+                                            + " invalid input; Show all routes lists each group with its requests.",
+                                    GENERIC_CHECK),
+                            exemplars,
+                            List.of("Route", "Exception", "Requests", "Occurrences", "Statuses"),
+                            rows,
+                            List.of(
+                                    "A group also seen behind a 5xx response, a redirect, or a 2xx response, or not observed"
+                                            + " in the previous run, is not counted here."))
+                    .unlisted(EXCEPTIONS_PANEL);
         }
         return new Finding(
-                CAUGHT_IN_RUNS,
-                CAUGHT_IN_RUNS,
-                true,
-                groups + " recorded in "
-                        + InsightText.counted(units.size(), "scheduled job or listener", "scheduled jobs or listeners")
-                        + " whose runs or messages completed: "
-                        + InsightText.counted(occurrences, "occurrence") + " in "
-                        + InsightText.counted(requests.size(), "run or message", "runs or messages") + ".",
-                0,
-                0,
-                List.of(
-                        "Check that each job or listener meant to catch these exceptions, and that it logs or"
-                                + " retries what it caught; Show all routes lists each group with its runs.",
-                        GENERIC_CHECK),
-                exemplars,
-                List.of("Job or listener", "Exception", "Runs or messages", "Occurrences"),
-                rows,
-                List.of("A group also seen in a run or message that failed, or not observed in the previous run, is"
-                        + " not counted here. Errors behind 2xx responses reads HTTP requests only, so this row is"
-                        + " where these exceptions are counted."));
+                        CAUGHT_IN_RUNS,
+                        CAUGHT_IN_RUNS,
+                        true,
+                        groups + " recorded in "
+                                + InsightText.counted(
+                                        units.size(), "scheduled job or listener", "scheduled jobs or listeners")
+                                + " whose runs or messages completed: "
+                                + InsightText.counted(occurrences, "occurrence") + " in "
+                                + InsightText.counted(requests.size(), "run or message", "runs or messages") + ".",
+                        0,
+                        0,
+                        List.of(
+                                "Check that each job or listener meant to catch these exceptions, and that it logs or"
+                                        + " retries what it caught; Show all routes lists each group with its runs.",
+                                GENERIC_CHECK),
+                        exemplars,
+                        List.of("Job or listener", "Exception", "Runs or messages", "Occurrences"),
+                        rows,
+                        List.of(
+                                "A group also seen in a run or message that failed, or not observed in the previous run, is"
+                                        + " not counted here. Errors behind 2xx responses reads HTTP requests only, so this row is"
+                                        + " where these exceptions are counted."))
+                .unlisted(EXCEPTIONS_PANEL);
     }
 
     private Finding finding(

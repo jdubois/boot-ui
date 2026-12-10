@@ -24,6 +24,14 @@ public record SqlCapture(boolean recorded, String reason) {
     public static final String R2DBC_ONLY = "This application's database access is not recorded: it uses R2DBC, and"
             + " BootUI records JDBC statements through a traced DataSource, not R2DBC.";
 
+    /**
+     * Why statements are not recorded when the application uses R2DBC in a child context whose parent context cannot be
+     * inspected passively.
+     */
+    public static final String R2DBC_WITH_PARENT_CONTEXT = "This application uses R2DBC, which BootUI does not record"
+            + " (BootUI records JDBC statements through a traced DataSource), and existing SQL capture metadata cannot"
+            + " be completed across an application-context hierarchy.";
+
     /** Why statements are not recorded when SQL capture is turned off. */
     public static final String DISABLED =
             "SQL capture is disabled (bootui.sql-trace.enabled=false), so no statement is recorded.";

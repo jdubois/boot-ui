@@ -134,6 +134,7 @@ public class RuntimeInsightsController {
             return recorder == null ? null : recorder.openConnectionsSnapshot();
         });
         this.insights.setSqlCapture(new SpringSqlCapture(context));
+        this.insights.setAuthorizationCapture(new SpringAuthorizationCapture(context));
         this.insights.setCacheCapture(new SpringCacheCapture(context));
         this.insights.setLogCoverage(() -> logCoverage(context));
         // Without BootUI's event multicaster, as beside Spring Modulith's, no application event is recorded (M4-8).

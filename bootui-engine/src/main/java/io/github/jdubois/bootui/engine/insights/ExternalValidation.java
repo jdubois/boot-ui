@@ -80,42 +80,30 @@ public final class ExternalValidation {
                 Outcome.FAILED,
                 "A request's Why this route is slow, in Live Activity, shows its route's breakdown.");
         put(kinds, RouteLatencyOutliers.KIND, Outcome.NOT_VALIDATED, null);
-        put(kinds, RepeatedSelects.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
-        put(kinds, LazySqlAfterHandler.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
-        put(
-                kinds,
-                ExceptionHotspots.KIND,
-                Outcome.FAILED,
-                "The Exceptions panel lists the same exceptions and links here.");
+        put(kinds, RepeatedSelects.KIND, Outcome.NOT_VALIDATED, null);
+        put(kinds, LazySqlAfterHandler.KIND, Outcome.PASSED, null);
+        put(kinds, ExceptionHotspots.KIND, Outcome.PASSED, null);
         put(kinds, ErrorsBehind2xx.KIND, Outcome.PASSED, null);
-        put(
-                kinds,
-                ConnectionsPerRequest.KIND,
-                Outcome.FAILED,
-                "The Database connection pools panel shows the pools and links here.");
+        put(kinds, ConnectionsPerRequest.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, SafeMethodDml.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, TransactionAcrossRemoteCall.KIND, Outcome.NOT_VALIDATED, null);
-        put(kinds, SplitTransactionWrites.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
-        put(kinds, UnbatchedWriteLoop.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
+        put(kinds, SplitTransactionWrites.KIND, Outcome.NOT_VALIDATED, null);
+        put(kinds, UnbatchedWriteLoop.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, AfterCommitWrites.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, TransactionalListenerSkipped.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, ProxyBypass.KIND, Outcome.NOT_VALIDATED, null);
-        put(kinds, FrameworkWarningsByRoute.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
+        put(kinds, FrameworkWarningsByRoute.KIND, Outcome.PASSED, null);
         put(kinds, EventLoopBlocking.KIND, Outcome.NOT_VALIDATED, null);
-        put(
-                kinds,
-                AiUsageByRoute.KIND,
-                Outcome.FAILED,
-                "The AI panel lists the same calls with their tokens and links here.");
-        put(kinds, AnonymousDataReach.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
+        put(kinds, AiUsageByRoute.KIND, Outcome.PASSED, null);
+        put(kinds, AnonymousDataReach.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, AnonymousSuccessOnRestrictedRoute.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, OrmAutoFlush.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, LargePersistenceContext.KIND, Outcome.NOT_VALIDATED, null);
-        put(kinds, SlowFlush.KIND, Outcome.NOT_JUDGED, ON_REQUEST);
-        put(kinds, ConnectionReacquisition.KIND, Outcome.NOT_JUDGED, ON_REQUEST);
-        put(kinds, PoolDemand.KIND, Outcome.NOT_JUDGED, ON_REQUEST);
-        put(kinds, ReadOnlyCandidateTransaction.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
-        put(kinds, PagedWithoutOrder.KIND, Outcome.UNDER_SAMPLED, ON_REQUEST);
+        put(kinds, SlowFlush.KIND, Outcome.NOT_VALIDATED, null);
+        put(kinds, ConnectionReacquisition.KIND, Outcome.NOT_VALIDATED, null);
+        put(kinds, PoolDemand.KIND, Outcome.NOT_VALIDATED, null);
+        put(kinds, ReadOnlyCandidateTransaction.KIND, Outcome.PASSED, null);
+        put(kinds, PagedWithoutOrder.KIND, Outcome.NOT_VALIDATED, null);
         put(kinds, GcInflatedLatency.KIND, Outcome.NOT_LISTED, DefaultListing.MEMORY);
         put(kinds, HeapGrowthAfterGc.KIND, Outcome.NOT_LISTED, DefaultListing.MEMORY);
         put(kinds, WorkAfterResponse.KIND, Outcome.NOT_VALIDATED, null);
