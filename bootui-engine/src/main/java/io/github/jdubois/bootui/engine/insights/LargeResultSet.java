@@ -77,7 +77,13 @@ public final class LargeResultSet implements Observation {
                         continue;
                     }
                     String fingerprint = SqlShapes.fingerprint(sql.sql());
-                    if (!isSelect(fingerprint)) {
+                    if (!isSelectOrWithPrefix(fingerprint)) {
+                        continue;
+                    }
+                    SqlRowLimits.Analysis analysis = analyses.computeIfAbsent(sql.sql(), SqlRowLimits::analyze);
+                    // Writable CTEs (WITH ... UPDATE/DELETE/INSERT) have analysis.select() == false and report affected
+                    // write rows rather than traversed ResultSet rows.
+                    if (analysis.complete() ? !analysis.select() : !isPlainSelectPrefix(fingerprint)) {
                         continue;
                     }
                     if (!sql.executed()) {
@@ -89,7 +95,6 @@ public final class LargeResultSet implements Observation {
                         continue;
                     }
                     sawMeasuredSelect = true;
-                    SqlRowLimits.Analysis analysis = analyses.computeIfAbsent(sql.sql(), SqlRowLimits::analyze);
                     measuredSelects.add(new SelectExec(
                             fingerprint,
                             InsightText.statement(sql.sql()),
@@ -152,8 +157,7 @@ public final class LargeResultSet implements Observation {
             StatementGroup group =
                     groups.computeIfAbsent(entry.getKey(), fp -> new StatementGroup(agg.statement, agg.analysis));
             group.observeAllRows(agg.maxRowsInOneExecution);
-            boolean largeDirect =
-                    agg.maxRowsInOneExecution >= MIN_LARGE_ROWS || agg.totalRows >= MIN_SUMMED_ROWS_IN_REQUEST;
+            boolean largeDirect = agg.maxRowsInOneExecution >= MIN_LARGE_ROWS;
             Long pagedCompanionRows = companionPagedRows(agg, minBoundedRowsByTable);
             if (!largeDirect && pagedCompanionRows == null) {
                 continue;
@@ -192,19 +196,18 @@ public final class LargeResultSet implements Observation {
     }
 
     private static Finding finding(String route, String fingerprint, StatementGroup group, long eligible) {
-        group.flaggedRuns.sort(
-                Comparator.comparingLong((FlaggedRun run) -> run.totalRows).reversed());
+        group.flaggedRuns.sort(Comparator.comparingLong((FlaggedRun run) -> run.maxRows)
+                .thenComparingLong(run -> run.totalRows)
+                .reversed());
         FlaggedRun worst = group.flaggedRuns.get(0);
+        long overallMaxRows = worst.maxRows;
         boolean sufficient = group.flaggedRuns.size() >= MIN_REQUESTS;
         boolean companionScan = group.flaggedRuns.stream().anyMatch(run -> run.pagedCompanionRows != null);
         boolean unpaginated = group.analysis.complete() && group.analysis.select() && !group.analysis.rowLimit();
-        boolean grew = group.observedRequests >= 3
-                && group.minObservedRows >= MIN_COMPANION_SCAN_ROWS
-                && group.maxObservedRows >= MIN_LARGE_ROWS
-                && group.maxObservedRows >= 2 * group.minObservedRows;
+        boolean grew = group.grewChronologically();
         String unit = InsightText.unit(route);
         StringBuilder sentence = new StringBuilder(
-                "`" + route + "` traversed up to " + worst.maxRows + " JDBC rows from `" + group.statement + "`");
+                "`" + route + "` traversed up to " + overallMaxRows + " JDBC rows from `" + group.statement + "`");
         if (worst.executions > 1) {
             sentence.append(" (")
                     .append(worst.totalRows)
@@ -225,9 +228,9 @@ public final class LargeResultSet implements Observation {
                 .append(InsightText.counted(eligible, unit));
         if (grew) {
             sentence.append(", growing from ")
-                    .append(group.minObservedRows)
+                    .append(group.firstObservedRows)
                     .append(" to ")
-                    .append(group.maxObservedRows)
+                    .append(group.lastObservedRows)
                     .append(" rows across this run");
         }
         sentence.append(
@@ -235,8 +238,8 @@ public final class LargeResultSet implements Observation {
 
         List<String> checks = new ArrayList<>();
         if (companionScan) {
-            checks.add("This request already fetched a bounded page on the same table: replace the full-table"
-                    + " companion scan with a SQL aggregate (`COUNT`, `SUM`) or projection limited to the page.");
+            checks.add("This request already fetched a bounded page on the same table: replace the unbounded"
+                    + " companion query with a SQL aggregate (`COUNT`, `SUM`) or projection limited to the page.");
         } else if (unpaginated) {
             checks.add("Check whether `" + (worst.callSite != null ? worst.callSite : route)
                     + "` needs every row at once or should paginate with `LIMIT` / `Pageable` and project only"
@@ -273,11 +276,15 @@ public final class LargeResultSet implements Observation {
                                 + " relative to JPA entities or HTTP response items.",
                         "Queries that stop reading a ResultSet early or whose driver does not report traversed rows"
                                 + " are not counted here."));
-        boolean prominent = sufficient || worst.maxRows >= HIGH_SINGLE_REQUEST_ROWS;
+        boolean prominent = sufficient || overallMaxRows >= HIGH_SINGLE_REQUEST_ROWS;
         return prominent ? finding : finding.unlisted(ExternalValidation.ON_REQUEST);
     }
 
-    private static boolean isSelect(String fingerprint) {
+    private static boolean isPlainSelectPrefix(String fingerprint) {
+        return fingerprint != null && fingerprint.stripLeading().regionMatches(true, 0, "select", 0, 6);
+    }
+
+    private static boolean isSelectOrWithPrefix(String fingerprint) {
         if (fingerprint == null) {
             return false;
         }
@@ -333,8 +340,9 @@ public final class LargeResultSet implements Observation {
         final SqlRowLimits.Analysis analysis;
         final List<FlaggedRun> flaggedRuns = new ArrayList<>();
         int observedRequests;
-        long minObservedRows = Long.MAX_VALUE;
-        long maxObservedRows;
+        long firstObservedRows = -1L;
+        long lastObservedRows = -1L;
+        boolean monotonicNonDecreasing = true;
 
         StatementGroup(String statement, SqlRowLimits.Analysis analysis) {
             this.statement = statement;
@@ -342,9 +350,21 @@ public final class LargeResultSet implements Observation {
         }
 
         void observeAllRows(long maxRowsInRequest) {
+            if (observedRequests == 0) {
+                firstObservedRows = maxRowsInRequest;
+            } else if (maxRowsInRequest < lastObservedRows) {
+                monotonicNonDecreasing = false;
+            }
             observedRequests++;
-            minObservedRows = Math.min(minObservedRows, maxRowsInRequest);
-            maxObservedRows = Math.max(maxObservedRows, maxRowsInRequest);
+            lastObservedRows = maxRowsInRequest;
+        }
+
+        boolean grewChronologically() {
+            return observedRequests >= 3
+                    && monotonicNonDecreasing
+                    && firstObservedRows >= MIN_COMPANION_SCAN_ROWS
+                    && lastObservedRows >= MIN_LARGE_ROWS
+                    && lastObservedRows >= 2 * firstObservedRows;
         }
     }
 

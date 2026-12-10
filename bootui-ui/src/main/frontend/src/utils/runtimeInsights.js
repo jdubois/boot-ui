@@ -106,12 +106,22 @@ export function availableThemes(report) {
 
 /** Whether an observation is shown in the default review-candidate view. */
 export function isDefaultObservation(observation) {
-  return observation?.listed !== false
+  if (observation?.listed === false) return false
+  if (
+    observation?.kind === 'repeated-selects' &&
+    Array.isArray(observation?.limitations) &&
+    observation.limitations.some(
+      (line) => typeof line === 'string' && line.includes('under 50 ms of summed measured time')
+    )
+  ) {
+    return false
+  }
+  return true
 }
 
 /** Count of retained observations left out of the default review-candidate view. */
 export function unlistedObservationCount(report) {
-  return (report?.observations ?? []).filter((observation) => observation?.listed === false).length
+  return (report?.observations ?? []).filter((observation) => !isDefaultObservation(observation)).length
 }
 
 /**

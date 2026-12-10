@@ -300,23 +300,39 @@ class ChangedCodeNotExecutedTests {
     @Test
     void serviceBeanSuggestsDependentControllerRoutesFromStructureGraph() {
         code.set(changes(method("pay", CodeChanges.CHANGED, CodeInventoryService.NEVER_EXECUTED)));
-        RuntimeInsightsService service = service();
-        service.setStructure(() -> new io.github.jdubois.bootui.engine.model.StructureSnapshot(
-                "run-1",
-                List.of(
-                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
-                                "GET /orders", "shop.OrderController", "list"),
-                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
-                                "POST /orders/{id}/pay", "shop.OrderController", "pay"),
-                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
-                                "GET /unrelated", "shop.CatalogController", "catalog")),
-                List.of(
-                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
-                                "orderService", "shop.OrderService", false, List.of()),
-                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
-                                "orderController", "shop.OrderController", false, List.of("orderService")),
-                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
-                                "catalogController", "shop.CatalogController", false, List.of()))));
+        java.util.concurrent.atomic.AtomicBoolean beansPanel = new java.util.concurrent.atomic.AtomicBoolean(true);
+        RuntimeInsightsService service = new RuntimeInsightsService(
+                journal,
+                null,
+                panel -> (!panel.equals("beans") || beansPanel.get())
+                        && (panelEnabled || !panel.equals("code-inventory")),
+                null,
+                List::of);
+        service.setCodeInventory(code::get);
+        io.github.jdubois.bootui.engine.model.RuntimeModelService models =
+                new io.github.jdubois.bootui.engine.model.RuntimeModelService(
+                        journal,
+                        null,
+                        runId -> new io.github.jdubois.bootui.engine.model.StructureSnapshot(
+                                runId,
+                                List.of(
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                                "GET /orders", "shop.OrderController$$SpringCGLIB$$0", "list"),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                                "POST /orders/{id}/pay", "shop.OrderController$$SpringCGLIB$$0", "pay"),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                                "GET /unrelated", "shop.CatalogController", "catalog")),
+                                List.of(
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                                "orderService", "shop.OrderService$$SpringCGLIB$$0", false, List.of()),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                                "orderController",
+                                                "shop.OrderController$$SpringCGLIB$$0",
+                                                false,
+                                                List.of("orderService")),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                                "catalogController", "shop.CatalogController", false, List.of()))));
+        service.setStructure(models::loadStructure);
 
         assertThat(observations(service.report())).singleElement().satisfies(observation -> {
             assertThat(observation.whatToCheck()).hasSize(3);
@@ -325,6 +341,11 @@ class ChangedCodeNotExecutedTests {
                     .contains("`GET /orders`")
                     .doesNotContain("/unrelated");
         });
+
+        beansPanel.set(false);
+        assertThat(observations(service.report()))
+                .singleElement()
+                .satisfies(observation -> assertThat(observation.whatToCheck()).hasSize(2));
     }
 
     @Test

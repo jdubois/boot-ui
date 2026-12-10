@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
+import io.github.jdubois.bootui.engine.sqltrace.SqlTables;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -59,8 +60,8 @@ public final class SplitTransactionWrites implements Observation {
             long routeEligible = 0;
             long unplaced = 0;
             List<List<String>> rows = new ArrayList<>();
-            List<List<String>> readThenWriteRows = new ArrayList<>();
-            String readThenWriteTable = null;
+            Map<String, List<List<String>>> readThenWriteByTable = new LinkedHashMap<>();
+            Map<String, Boolean> visibleTableName = new LinkedHashMap<>();
             for (ProjectedRequest request : route.getValue()) {
                 List<RuntimeEvent> writes = request.children(JournalSource.SQL).stream()
                         .filter(SplitTransactionWrites::committedWrite)
@@ -122,10 +123,10 @@ public final class SplitTransactionWrites implements Observation {
                 } else if (placed) {
                     DetachedMerge merge = detachedReadThenWrite(request, writes, windows, boundaries);
                     if (merge != null) {
-                        if (readThenWriteTable == null) {
-                            readThenWriteTable = merge.table();
-                        }
-                        readThenWriteRows.add(List.of(request.requestId(), "2", merge.describe()));
+                        visibleTableName.merge(merge.table(), merge.tableVisibleInShape(), Boolean::logicalAnd);
+                        readThenWriteByTable
+                                .computeIfAbsent(merge.table(), t -> new ArrayList<>())
+                                .add(List.of(request.requestId(), "2", merge.describe()));
                     }
                 }
             }
@@ -134,10 +135,16 @@ public final class SplitTransactionWrites implements Observation {
             if (!rows.isEmpty()) {
                 findings.add(finding(route.getKey(), rows, routeEligible, unplaced, snapshot));
             }
-            if (!readThenWriteRows.isEmpty()) {
-                findings.add(readThenWriteFinding(
-                        route.getKey(), readThenWriteTable, readThenWriteRows, routeEligible, unplaced, snapshot));
-            }
+            long finalRouteEligible = routeEligible;
+            long finalUnplaced = unplaced;
+            readThenWriteByTable.forEach((table, mergeRows) -> findings.add(readThenWriteFinding(
+                    route.getKey(),
+                    Boolean.TRUE.equals(visibleTableName.get(table)) ? table : null,
+                    table,
+                    mergeRows,
+                    finalRouteEligible,
+                    finalUnplaced,
+                    snapshot)));
         }
         return new Evaluation(
                 eligible,
@@ -258,6 +265,7 @@ public final class SplitTransactionWrites implements Observation {
 
     private record DetachedMerge(
             String table,
+            boolean tableVisibleInShape,
             int readBoundaryNumber,
             int writeBoundaryNumber,
             String readStatement,
@@ -282,8 +290,7 @@ public final class SplitTransactionWrites implements Observation {
             return null;
         }
         TransactionWindows.Window writeBoundary = null;
-        RuntimeEvent updateWrite = null;
-        Set<String> updatedTables = new LinkedHashSet<>();
+        Map<String, RuntimeEvent> writeByTargetTable = new LinkedHashMap<>();
         String writeSource = null;
         for (RuntimeEvent write : writes) {
             TransactionWindows.Window boundary = boundary(windows, write);
@@ -304,15 +311,17 @@ public final class SplitTransactionWrites implements Observation {
                 if (trimmed.regionMatches(true, 0, "update", 0, 6)
                         || trimmed.regionMatches(true, 0, "delete", 0, 6)
                         || trimmed.regionMatches(true, 0, "merge", 0, 5)) {
-                    if (updateWrite == null) {
-                        updateWrite = write;
-                        writeSource = dataSource(sql);
+                    String target = SqlTables.writeTarget(sql.sql());
+                    if (target != null && !target.isBlank()) {
+                        if (writeByTargetTable.isEmpty()) {
+                            writeSource = dataSource(sql);
+                        }
+                        writeByTargetTable.putIfAbsent(target, write);
                     }
-                    updatedTables.addAll(SqlShapes.tables(sql.sql()));
                 }
             }
         }
-        if (updateWrite == null || updatedTables.isEmpty()) {
+        if (writeByTargetTable.isEmpty()) {
             return null;
         }
         Set<String> mergeSelectFingerprints = new LinkedHashSet<>();
@@ -349,13 +358,21 @@ public final class SplitTransactionWrites implements Observation {
                 continue;
             }
             for (String table : SqlShapes.tables(sql.sql())) {
-                if (updatedTables.contains(table)) {
+                RuntimeEvent matchingWrite = writeByTargetTable.get(table);
+                if (matchingWrite != null) {
+                    String readShape = InsightText.statement(sql.sql());
+                    String writeShape = InsightText.statement(((SqlPayload) matchingWrite.payload()).sql());
+                    boolean visible = readShape
+                                    .toLowerCase(java.util.Locale.ROOT)
+                                    .contains(table)
+                            && writeShape.toLowerCase(java.util.Locale.ROOT).contains(table);
                     return new DetachedMerge(
                             table,
+                            visible,
                             boundaries.indexOf(readBoundary) + 1,
                             boundaries.indexOf(writeBoundary) + 1,
-                            InsightText.statement(sql.sql()),
-                            InsightText.statement(((SqlPayload) updateWrite.payload()).sql()),
+                            readShape,
+                            writeShape,
                             mergeSelectFingerprints.contains(fp));
                 }
             }
@@ -365,22 +382,32 @@ public final class SplitTransactionWrites implements Observation {
 
     private Finding readThenWriteFinding(
             String route,
-            String table,
+            String displayTable,
+            String keyTable,
             List<List<String>> rows,
             long eligible,
             long unplaced,
             InsightsSnapshot snapshot) {
         boolean sufficient = rows.size() >= MIN_READ_THEN_WRITE;
         String unit = InsightText.unit(route);
-        String sentence = "`" + route + "` read `" + table
-                + "` in one transaction and updated it in a second transaction in " + rows.size() + " of "
+        String targetPhrase = displayTable != null ? "`" + displayTable + "`" : "the same table";
+        String sentence = "`" + route + "` read " + targetPhrase
+                + " in one transaction and updated it in a second transaction in " + rows.size() + " of "
                 + InsightText.counted(eligible, unit) + " that wrote"
                 + (sufficient
                         ? "; concurrent work can overwrite changes between the two transactions."
                         : " (" + MIN_READ_THEN_WRITE + " " + unit + "s needed to establish a pattern).");
+        boolean outboundComplete = snapshot.available(JournalSource.REST_CLIENT)
+                && snapshot.dropped(JournalSource.REST_CLIENT) == 0
+                && (!snapshot.records(JournalSource.AI)
+                        || (snapshot.available(JournalSource.AI) && snapshot.dropped(JournalSource.AI) == 0));
         List<String> limitations = new ArrayList<>();
         limitations.add("Boundaries are matched by monotonic time and thread name; optimistic `@Version` columns are"
                 + " not inspected here.");
+        if (!outboundComplete) {
+            limitations.add("Outbound HTTP or AI call capture is disabled or incomplete, so an external call between"
+                    + " the two transactions could not be ruled out.");
+        }
         if (unplaced > 0) {
             limitations.add(InsightText.counted(unplaced, unit)
                     + " could not be placed against transaction boundaries and "
@@ -390,18 +417,23 @@ public final class SplitTransactionWrites implements Observation {
             limitations.add("A reactive transaction belongs to a request only when its pipeline carried the request's"
                     + " context to the thread it began on.");
         }
+        List<String> checks = List.of(
+                "To prevent concurrent lost updates, guard the write with an `@Version` optimistic lock,"
+                        + " `SELECT ... FOR UPDATE`, or an atomic conditional `UPDATE`.",
+                outboundComplete
+                        ? "If no external call separates the read and update, wrap both in one `@Transactional`"
+                                + " method so JPA modifies the managed entity without detaching and re-selecting it"
+                                + " on `save`."
+                        : "Verify no outbound HTTP or AI call runs between the two transactions before combining"
+                                + " them into one `@Transactional` method.");
         Finding finding = new Finding(
-                route + ":read-then-write",
+                route + ":read-then-write:" + InsightText.stableHash(keyTable),
                 route,
                 sufficient,
                 sentence,
                 eligible,
                 rows.size(),
-                List.of(
-                        "Wrap the read and update in one `@Transactional` method so JPA modifies the managed entity"
-                                + " without detaching and re-selecting it on `save`.",
-                        "If separate transactions are intentional, verify an `@Version` optimistic lock or"
-                                + " conditional `UPDATE` prevents lost updates."),
+                checks,
                 rows.stream().limit(3).map(row -> row.get(0)).toList(),
                 List.of("Request", "Recorded groups", "Boundaries"),
                 rows,

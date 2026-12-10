@@ -2,9 +2,13 @@ package io.github.jdubois.bootui.autoconfigure.insights;
 
 import io.github.jdubois.bootui.engine.insights.AuthorizationCapture;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.type.MethodMetadata;
 import org.springframework.util.ClassUtils;
 
 /**
@@ -15,6 +19,8 @@ final class SpringAuthorizationCapture implements Supplier<AuthorizationCapture>
 
     static final String CUSTOMIZER_BEAN = "bootUiAuthorizationDecisionCustomizer";
     static final String OBSERVATION_REGISTRY = "io.micrometer.observation.ObservationRegistry";
+    static final String BOUNDED_INSPECTION =
+            "Whether authorization decisions are recorded could not be verified passively across more than 4,096 beans.";
     private static final int MAX_INSPECTED_BEANS = 4_096;
 
     private final ApplicationContext context;
@@ -40,28 +46,81 @@ final class SpringAuthorizationCapture implements Supplier<AuthorizationCapture>
         }
         try {
             Class<?> registryType = ClassUtils.forName(OBSERVATION_REGISTRY, loader);
-            String[] singletons = beans.getSingletonNames();
-            for (int i = 0, limit = Math.min(singletons.length, MAX_INSPECTED_BEANS); i < limit; i++) {
-                String name = singletons[i];
-                Object existing = beans.containsSingleton(name) ? beans.getSingleton(name) : null;
-                if (registryType.isInstance(existing)) {
-                    return AuthorizationCapture.capturing();
+            Object noopInstance = noopInstance(registryType);
+            int inspected = 0;
+            BeanFactory cursor = beans;
+            while (cursor instanceof ConfigurableListableBeanFactory factory) {
+                String[] singletons = factory.getSingletonNames();
+                for (String name : singletons) {
+                    if (++inspected > MAX_INSPECTED_BEANS) {
+                        return AuthorizationCapture.notRecorded(BOUNDED_INSPECTION);
+                    }
+                    Object existing = factory.containsSingleton(name) ? factory.getSingleton(name) : null;
+                    if (registryType.isInstance(existing)
+                            && existing != noopInstance
+                            && !isNoopRegistry(existing.getClass())) {
+                        return AuthorizationCapture.capturing();
+                    }
                 }
-            }
-            String[] definitions = beans.getBeanDefinitionNames();
-            for (int i = 0, limit = Math.min(definitions.length, MAX_INSPECTED_BEANS); i < limit; i++) {
-                var definition = beans.getBeanDefinition(definitions[i]);
-                if (definition.isAbstract()) {
-                    continue;
+                String[] definitions = factory.getBeanDefinitionNames();
+                for (String name : definitions) {
+                    if (++inspected > MAX_INSPECTED_BEANS) {
+                        return AuthorizationCapture.notRecorded(BOUNDED_INSPECTION);
+                    }
+                    if (factory.containsSingleton(name)) {
+                        continue;
+                    }
+                    BeanDefinition definition = factory.getBeanDefinition(name);
+                    if (definition.isAbstract()) {
+                        continue;
+                    }
+                    Class<?> declared = passiveDeclaredType(definition, loader);
+                    if (declared != null && registryType.isAssignableFrom(declared) && !isNoopRegistry(declared)) {
+                        return AuthorizationCapture.capturing();
+                    }
                 }
-                Class<?> declared = definition.getResolvableType().resolve();
-                if (declared != null && registryType.isAssignableFrom(declared)) {
-                    return AuthorizationCapture.capturing();
-                }
+                cursor = factory.getParentBeanFactory();
             }
             return AuthorizationCapture.notRecorded(AuthorizationCapture.NO_OBSERVATION_REGISTRY);
         } catch (ClassNotFoundException | LinkageError ex) {
             return AuthorizationCapture.notRecorded(AuthorizationCapture.NO_OBSERVATION_REGISTRY);
+        }
+    }
+
+    private static Object noopInstance(Class<?> registryType) {
+        try {
+            return registryType.getField("NOOP").get(null);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static boolean isNoopRegistry(Class<?> type) {
+        return type.getSimpleName().toLowerCase(java.util.Locale.ROOT).contains("noop");
+    }
+
+    private static Class<?> passiveDeclaredType(BeanDefinition definition, ClassLoader loader) {
+        Class<?> resolved = definition.getResolvableType().resolve();
+        if (resolved != null) {
+            return resolved;
+        }
+        String typeName = null;
+        if (definition instanceof AnnotatedBeanDefinition annotated) {
+            MethodMetadata factoryMethod = annotated.getFactoryMethodMetadata();
+            if (factoryMethod != null) {
+                typeName = factoryMethod.getReturnTypeName();
+            }
+        }
+        if (typeName == null) {
+            typeName = definition.getBeanClassName();
+        }
+        if (typeName == null || typeName.isBlank()) {
+            return null;
+        }
+        try {
+            return ClassUtils.forName(typeName, loader);
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return null;
         }
     }
 }

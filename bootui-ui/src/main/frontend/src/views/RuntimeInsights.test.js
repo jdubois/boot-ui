@@ -1720,4 +1720,55 @@ describe('Runtime Insights panel', () => {
     await flushPromises()
     expect(wrapper.get('.insight-observation-select').element.value).toBe(breakdown.id)
   })
+
+  it('shows no-matches instead of unlisted-measurements prompt when search matches neither listed nor unlisted rows', async () => {
+    const unlistedBreakdown = {
+      ...report.observations[0],
+      id: 'route-time-breakdown:fast',
+      kind: 'route-time-breakdown',
+      subject: 'GET /api/fast',
+      listed: false,
+      unlistedReason: 'A request Why this route is slow shows its breakdown.'
+    }
+    const mixedReport = {
+      ...report,
+      checks: [
+        ...report.checks,
+        {kind: 'route-time-breakdown', title: 'Route time breakdown', status: 'EVALUATED'},
+        {kind: 'heap-growth-after-gc', title: 'Heap growth after GC', status: 'EVALUATED'}
+      ],
+      observations: [
+        report.observations[0],
+        unlistedBreakdown,
+        {
+          ...report.observations[0],
+          id: 'heap:1',
+          kind: 'heap-growth-after-gc',
+          subject: 'Heap',
+          listed: false,
+          unlistedReason: 'Reached from Memory.'
+        }
+      ]
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(jsonResponse(mixedReport)))
+    )
+    wrapper = mountPanel()
+    await flushPromises()
+
+    // Topic = Memory has 1 unlisted match and 0 listed matches -> shows insight-only-measurements.
+    await wrapper.get('.insight-topic').setValue('memory')
+    await flushPromises()
+    expect(wrapper.find('.insight-only-measurements').exists()).toBe(true)
+    expect(wrapper.find('.insight-no-matches').exists()).toBe(false)
+
+    // Search = 'no-such-route-xyz' matches 0 listed AND 0 unlisted -> shows insight-no-matches.
+    await wrapper.get('.insight-topic').setValue('')
+    await wrapper.get('.insight-search').setValue('no-such-route-xyz')
+    await flushPromises()
+    expect(wrapper.find('.insight-no-matches').exists()).toBe(true)
+    expect(wrapper.get('.insight-no-matches').text()).toContain('No observations match your filters.')
+    expect(wrapper.find('.insight-only-measurements').exists()).toBe(false)
+  })
 })

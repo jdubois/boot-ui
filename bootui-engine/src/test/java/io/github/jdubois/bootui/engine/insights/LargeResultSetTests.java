@@ -80,6 +80,27 @@ class LargeResultSetTests {
     }
 
     @Test
+    void writableCtesAndShrinkingRowCountsDoNotTriggerFalseClaims() {
+        for (int i = 0; i < 3; i++) {
+            request(
+                    "/api/cleanup",
+                    select(
+                            "with expired as (select id from events where ts < ?) delete from events where id in (select id from expired)",
+                            "Cleanup.purge:22",
+                            750L));
+        }
+        request("/api/shrinking", select("select id, name from villain", "VillainService.all:46", 900L));
+        request("/api/shrinking", select("select id, name from villain", "VillainService.all:46", 600L));
+        request("/api/shrinking", select("select id, name from villain", "VillainService.all:46", 150L));
+
+        List<RuntimeObservationDto> found = observations(service().report());
+        assertThat(found).singleElement().satisfies(o -> {
+            assertThat(o.subject()).isEqualTo("GET /api/shrinking");
+            assertThat(o.sentence()).contains("traversed up to 900 JDBC rows").doesNotContain("growing");
+        });
+    }
+
+    @Test
     void nullRowCountsAndPreparationsAreCountedInReasonRatherThanTreatedAsZeroRows() {
         request("/api/unknown", new SqlPayload("select id from orders", "OrderRepo.all:10", "db", false));
         request(

@@ -260,6 +260,22 @@ public final class RuntimeModelService {
         return snapshot == null ? StructureSnapshot.empty(null) : snapshot;
     }
 
+    /**
+     * Loads and caches this run's structure snapshot without projecting the full journal runtime model, so callers
+     * such as {@code changed-code-not-executed} can read bean-graph route hints on demand without waiting for an
+     * unrelated Change Impact read.
+     */
+    public synchronized StructureSnapshot loadStructure() {
+        String runId = journal == null ? null : journal.status().runId();
+        if (snapshot == null
+                || !java.util.Objects.equals(runId, snapshotRun)
+                || (snapshot.routes().isEmpty() && snapshot.beans().isEmpty())) {
+            snapshot = read(runId);
+            snapshotRun = runId;
+        }
+        return snapshot;
+    }
+
     private StructureSnapshot read(String runId) {
         try {
             StructureSnapshot read = structure.apply(runId);

@@ -151,7 +151,7 @@ public class RuntimeInsightsController {
         if (journalAggregates != null) {
             this.insights.setDeclaredRoutes(DeclaredRouteTemplates.declared(mappings), journalAggregates::routeLabels);
         }
-        this.insights.setStructure(models::structure);
+        this.insights.setStructure(models::loadStructure);
 
         ObjectProvider<JavaAgentService> javaAgent = context.getBeanProvider(JavaAgentService.class);
         this.insights.setAgent(

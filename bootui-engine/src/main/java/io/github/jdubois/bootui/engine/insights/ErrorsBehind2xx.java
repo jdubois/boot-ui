@@ -272,39 +272,31 @@ public final class ErrorsBehind2xx implements Observation {
         return Boolean.TRUE.equals(handoff.afterResponse());
     }
 
-    private static final long RECOVERY_START_SLACK_MILLIS = 50L;
+    private record Attempt(int index, int floor) {}
 
     private static Set<Integer> recoveredExceptions(ProjectedRequest request, Set<JournalSource> readable) {
         Set<Integer> recovered = new java.util.HashSet<>();
         if (!readable.contains(JournalSource.FAULT_TOLERANCE) || !readable.contains(JournalSource.EXCEPTION)) {
             return recovered;
         }
-        Map<Policy, List<Integer>> retries = new LinkedHashMap<>();
+        Map<Policy, List<Attempt>> retries = new LinkedHashMap<>();
         Map<Policy, Integer> floorByPolicy = new java.util.HashMap<>();
-        Map<String, Integer> rollbackFloorByThread = new java.util.HashMap<>();
         for (int i = 0; i < request.children().size(); i++) {
             RuntimeEvent event = request.children().get(i);
-            if (event.payload() instanceof TransactionPayload tx && tx.rolledBack() && !tx.nested()) {
-                rollbackFloorByThread.put(String.valueOf(event.thread()), i + 1);
-                continue;
-            }
             if (event.source() != JournalSource.FAULT_TOLERANCE
                     || !(event.payload() instanceof FaultTolerancePayload policy)
                     || policy.policy() == null) {
                 continue;
             }
             Policy key = new Policy(policy.policy(), policy.policyType(), policy.target());
-            int floor = Math.max(
-                    floorByPolicy.getOrDefault(key, 0),
-                    rollbackFloorByThread.getOrDefault(String.valueOf(event.thread()), 0));
+            int floor = floorByPolicy.getOrDefault(key, 0);
             if (FaultToleranceVocabulary.OUTCOME_RETRY.equals(policy.outcome())) {
-                retries.computeIfAbsent(key, k -> new ArrayList<>()).add(i);
+                retries.computeIfAbsent(key, k -> new ArrayList<>()).add(new Attempt(i, floor));
             } else if (FaultToleranceVocabulary.OUTCOME_SUCCESS.equals(policy.outcome()) && !policy.failure()) {
-                List<Integer> attempts = retries.remove(key);
+                List<Attempt> attempts = retries.remove(key);
                 if (attempts != null) {
-                    int attemptFloor = floor;
-                    for (int attempt : attempts) {
-                        recoverException(request, attempt, attemptFloor, recovered);
+                    for (Attempt attempt : attempts) {
+                        recoverException(request, attempt.index(), attempt.floor(), recovered);
                     }
                 }
                 floorByPolicy.put(key, i + 1);
@@ -326,15 +318,17 @@ public final class ErrorsBehind2xx implements Observation {
         if (policy.failureCategory() == null) {
             return;
         }
-        long attemptStartMillis = event.epochMillis() > 0 && event.durationNanos() > 0
-                ? event.epochMillis() - event.durationNanos() / 1_000_000L
-                : Long.MIN_VALUE;
-        // A failed attempt can account for at most one earlier exception within its active attempt window.
+        // For OUTCOME_FALLBACK, FaultToleranceEventRecorder already stores startMillis in epochMillis.
+        long fallbackStartMillis =
+                FaultToleranceVocabulary.OUTCOME_FALLBACK.equals(policy.outcome()) && event.epochMillis() > 0
+                        ? event.epochMillis()
+                        : Long.MIN_VALUE;
+        // A failed attempt can account for at most one earlier exception since the policy's prior terminal outcome.
         for (int i = attempt - 1; i >= Math.max(0, floor); i--) {
             RuntimeEvent candidate = request.children().get(i);
-            if (attemptStartMillis != Long.MIN_VALUE
+            if (fallbackStartMillis != Long.MIN_VALUE
                     && candidate.epochMillis() > 0
-                    && candidate.epochMillis() + RECOVERY_START_SLACK_MILLIS < attemptStartMillis) {
+                    && candidate.epochMillis() + 50L < fallbackStartMillis) {
                 continue;
             }
             if (!recovered.contains(i)

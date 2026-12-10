@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService.ChangedClass;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService.ChangedCode;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
+import io.github.jdubois.bootui.engine.model.BeanInvocations;
 import io.github.jdubois.bootui.engine.model.StructureSnapshot;
 import io.github.jdubois.bootui.engine.sqltrace.RouteLabel;
 import io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver;
@@ -155,7 +156,8 @@ public final class ChangedCodeNotExecuted implements Observation {
         }
         List<Finding> findings = new ArrayList<>();
         List<MappingDto> declared = declared();
-        StructureSnapshot structureSnap = currentStructure();
+        StructureSnapshot structureSnap = null;
+        boolean structureLoaded = false;
         long tracked = 0;
         long untracked = 0;
         for (ChangedClass changed : code.classes()) {
@@ -181,6 +183,10 @@ public final class ChangedCodeNotExecuted implements Observation {
             }
             tracked += classTracked;
             if (!rows.isEmpty()) {
+                if (mapped.isEmpty() && !structureLoaded) {
+                    structureSnap = currentStructure();
+                    structureLoaded = true;
+                }
                 List<String> structuralCandidates = mapped.isEmpty()
                         ? dependentRoutesForClass(structureSnap, changed.className(), changed.routes())
                         : List.of();
@@ -318,7 +324,10 @@ public final class ChangedCodeNotExecuted implements Observation {
                 || structure.routes().isEmpty()) {
             return List.of();
         }
-        String normalized = className.replace('$', '.');
+        String normalized = normalizeUserType(className);
+        if (normalized == null) {
+            return List.of();
+        }
         Map<String, StructureSnapshot.Bean> byName = new HashMap<>();
         Map<String, List<String>> dependentsByBean = new HashMap<>();
         Deque<String> queue = new ArrayDeque<>();
@@ -330,7 +339,7 @@ public final class ChangedCodeNotExecuted implements Observation {
                         .computeIfAbsent(dep, ignored -> new ArrayList<>())
                         .add(bean.name());
             }
-            if (bean.type() != null && bean.type().replace('$', '.').equals(normalized)) {
+            if (normalized.equals(normalizeUserType(bean.type()))) {
                 queue.add(bean.name());
                 depth.put(bean.name(), 0);
             }
@@ -349,11 +358,9 @@ public final class ChangedCodeNotExecuted implements Observation {
                 if (depth.putIfAbsent(dependent, currentDepth + 1) == null) {
                     queue.add(dependent);
                     StructureSnapshot.Bean bean = byName.get(dependent);
-                    if (bean != null && bean.type() != null) {
-                        String type = bean.type().replace('$', '.');
-                        if (!type.equals(normalized)) {
-                            reachingTypes.add(type);
-                        }
+                    String type = bean == null ? null : normalizeUserType(bean.type());
+                    if (type != null && !type.equals(normalized)) {
+                        reachingTypes.add(type);
                     }
                 }
             }
@@ -368,8 +375,8 @@ public final class ChangedCodeNotExecuted implements Observation {
             if (route.handlerClass() == null || route.route() == null) {
                 continue;
             }
-            String handlerType = route.handlerClass().replace('$', '.');
-            if (reachingTypes.contains(handlerType)) {
+            String handlerType = normalizeUserType(route.handlerClass());
+            if (handlerType != null && reachingTypes.contains(handlerType)) {
                 if (seenOnClass.contains(route.route())) {
                     exercisedAfter.add(route.route());
                 } else {
@@ -380,6 +387,11 @@ public final class ChangedCodeNotExecuted implements Observation {
         List<String> result = new ArrayList<>(unexercisedFirst);
         result.addAll(exercisedAfter);
         return List.copyOf(result);
+    }
+
+    private static String normalizeUserType(String type) {
+        String user = BeanInvocations.userClass(type);
+        return user == null ? null : user.replace('$', '.');
     }
 
     /**

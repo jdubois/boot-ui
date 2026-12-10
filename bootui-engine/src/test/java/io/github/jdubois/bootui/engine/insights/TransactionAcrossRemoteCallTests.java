@@ -69,9 +69,12 @@ class TransactionAcrossRemoteCallTests {
                 .isEqualTo("`POST /api/orders`: `OrderService.place` kept its transaction open across a call to `GET"
                         + " stock:8080/items` in 4 of 5 requests that both called out and opened a transaction; its"
                         + " calls took a median 50 ms, and its connection was held a median 99 ms. Capacity note: at"
-                        + " mean 99 ms hold, about 101 requests/s on this route would saturate all 10 connections of"
-                        + " `db` (assuming steady arrivals and no other routes sharing the pool).");
-        assertThat(found.get(0).whatToCheck().get(0)).contains("No SQL write was recorded inside these transactions");
+                        + " mean 99 ms connection-time per request, about 101 requests/s on this route would saturate"
+                        + " all 10 connections of `db` (assuming steady arrivals and no other routes sharing the"
+                        + " pool).");
+        assertThat(found.get(0).whatToCheck().get(0))
+                .as("3 unrecorded statements ran on the connection, so write absence is not proven")
+                .contains("before the transaction begins or after it commits");
         assertThat(found.get(1).status()).isEqualTo("INSUFFICIENT");
         assertThat(found.get(1).subject()).isEqualTo("PUT /api/stock");
         assertThat(report.checks().stream()
@@ -125,8 +128,8 @@ class TransactionAcrossRemoteCallTests {
 
         assertThat(found.sentence())
                 .contains("median 100 ms (max 200 ms), waiting up to 12 ms for a checkout.")
-                .contains("up to 2 concurrent checkouts per request")
-                .contains("about 38 requests/s");
+                .contains("(up to 2 concurrent checkouts per request)")
+                .contains("about 52 requests/s");
         assertThat(found.whatToCheck().get(0)).contains("before the write transaction begins");
     }
 

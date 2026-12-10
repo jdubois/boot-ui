@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.example.bootui.errorcontract.QuarkusMappingFixtures.DeletesContract;
+import com.example.bootui.errorcontract.QuarkusMappingFixtures.GenericCrud;
 import com.example.bootui.errorcontract.QuarkusMappingFixtures.HeroResourceInheritingVerb;
+import com.example.bootui.errorcontract.QuarkusMappingFixtures.ItemResource;
+import com.example.bootui.errorcontract.QuarkusMappingFixtures.ReRootedVillainResource;
 import com.example.bootui.errorcontract.QuarkusMappingFixtures.VillainResourceFromInterfacePath;
 import com.example.bootui.errorcontract.QuarkusMappingFixtures.VillainsContract;
 import io.github.jdubois.bootui.quarkus.mappings.RawMapping;
@@ -51,5 +54,27 @@ class BootUiQuarkusProcessorMappingsTest {
                                 "/api/heroes/{id}",
                                 HeroResourceInheritingVerb.class.getName() + "#deleteOne",
                                 null));
+    }
+
+    @Test
+    void honorsJaxRsSection36OverrideErasedGenericsAndConcreteReRootedPaths() throws IOException {
+        List<RawMapping> reRooted =
+                BootUiQuarkusProcessor.scanMappings(indexOf(VillainsContract.class, ReRootedVillainResource.class));
+        assertThat(reRooted)
+                .as("interface @Path is not emitted separately when its concrete implementor declares @Path")
+                .extracting(RawMapping::method, RawMapping::pattern, RawMapping::handler)
+                .containsExactlyInAnyOrder(
+                        tuple("GET", "/api/v2/villains", ReRootedVillainResource.class.getName() + "#listVillains"),
+                        tuple(
+                                "DELETE",
+                                "/api/v2/villains",
+                                ReRootedVillainResource.class.getName() + "#deleteAllVillains"));
+
+        List<RawMapping> generics = BootUiQuarkusProcessor.scanMappings(indexOf(GenericCrud.class, ItemResource.class));
+        assertThat(generics)
+                .extracting(RawMapping::method, RawMapping::pattern, RawMapping::handler)
+                .containsExactlyInAnyOrder(
+                        tuple("GET", "/api/items/{id}", ItemResource.class.getName() + "#getOne"),
+                        tuple("POST", "/api/items", ItemResource.class.getName() + "#remove"));
     }
 }

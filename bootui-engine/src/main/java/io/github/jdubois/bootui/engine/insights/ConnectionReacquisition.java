@@ -50,7 +50,19 @@ public final class ConnectionReacquisition implements Observation {
 
     @Override
     public Set<JournalSource> optionalReads() {
-        return Set.of(JournalSource.SQL, JournalSource.TRANSACTION, JournalSource.REST_CLIENT, JournalSource.AI);
+        return Set.of(JournalSource.SQL, JournalSource.TRANSACTION);
+    }
+
+    @Override
+    public Set<JournalSource> optionalReads(InsightsSnapshot snapshot) {
+        java.util.EnumSet<JournalSource> sources = java.util.EnumSet.of(JournalSource.SQL, JournalSource.TRANSACTION);
+        if (snapshot.dropped(JournalSource.REST_CLIENT) > 0) {
+            sources.add(JournalSource.REST_CLIENT);
+        }
+        if (snapshot.dropped(JournalSource.AI) > 0) {
+            sources.add(JournalSource.AI);
+        }
+        return sources;
     }
 
     /** Minimum acquisition count or acquisition duration (5 ms) before listing a route without placed lazy sites. */
@@ -158,17 +170,24 @@ public final class ConnectionReacquisition implements Observation {
         }
         boolean openInView =
                 snapshot.stack() != InsightsStack.SPRING_WEBFLUX && snapshot.stack() != InsightsStack.QUARKUS;
+        boolean outboundComplete = snapshot.available(JournalSource.REST_CLIENT)
+                && snapshot.dropped(JournalSource.REST_CLIENT) == 0
+                && (!snapshot.records(JournalSource.AI)
+                        || (snapshot.available(JournalSource.AI) && snapshot.dropped(JournalSource.AI) == 0));
         int most = reacquired.get(0).acquisitions;
         long maxAcquisitionNanos =
                 reacquired.stream().mapToLong(r -> r.acquisitionNanos).max().orElse(0L);
         String leadCheck = anyExternalCall
                 ? "Group adjacent database work before or after outbound HTTP or AI calls; do not wrap external calls"
                         + " in a single transaction, which holds a database connection across network I/O."
-                : openInView
-                        ? "Run the reads in one transaction (or fetch what the view needs in the handler); with"
-                                + " open-in-view the view's lazy loading re-borrows connections."
-                        : "Run the reads in one transaction (or fetch what the response needs in the handler); reads"
-                                + " outside a transaction re-borrow a connection each time.";
+                : !outboundComplete
+                        ? "Group reads in one transaction (or fetch what the handler needs upfront) only after"
+                                + " verifying no outbound HTTP or AI call runs between the borrows."
+                        : openInView
+                                ? "Run the reads in one transaction (or fetch what the view needs in the handler); with"
+                                        + " open-in-view the view's lazy loading re-borrows connections."
+                                : "Run the reads in one transaction (or fetch what the response needs in the handler);"
+                                        + " reads outside a transaction re-borrow a connection each time.";
         Finding finding = new Finding(
                 route,
                 route,

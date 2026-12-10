@@ -5,16 +5,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Each observation kind's external validation, the one place that decides it ({@code docs/PLAN-v2.md} M4-20, D35, D36):
- * the outcome of the per-kind gate applied to the M4-20 rerun, as recorded in {@code docs/V2-VALIDATION-REPORT.md}
- * ("Per-kind gates"). A kind passes with at least 3 default-visible facts on at least 2 applications, at least half of
- * them useful to both reviewers, and nothing misleading; below that it is folded into its panel or hidden; a kind that
- * stayed silent is listed.
- *
- * <p>The outcome decides whether a kind's rows are listed by default, on every stack, in the panel and to agents. It
- * is never shown to users: the validation lives in the plan and the validation report, and a row the default list leaves
- * out says only where its evidence is, when another panel shows it. A kind this registry does not name, such as one of M5's observations, is a kind
- * added after M4-20: it ships as rows of its own panel and is not listed until it passes the gate (D36).</p>
+ * Whole-kind default-list eligibility across every stack, in the browser panel and to MCP/CLI agents (#1841). Kinds
+ * marked {@link Outcome#PASSED} or {@link Outcome#NOT_VALIDATED} participate in the review-candidate default list
+ * subject to each kind's own per-row prominence rules; kinds marked {@link Outcome#FAILED}, {@link Outcome#NOT_LISTED},
+ * or {@link Outcome#NOT_JUDGED} stay out of the default list and are reachable via <b>Show all observations</b>, search,
+ * deep links, or an explicit query. It is never shown to users: no check, row, or limitation exposes internal gate
+ * names.
  */
 public final class ExternalValidation {
 

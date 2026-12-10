@@ -70,8 +70,7 @@ public final class LargePersistenceContext implements Observation {
                     .mapToLong(t -> t.flushNanos + t.autoFlushNanos)
                     .max()
                     .orElse(0L);
-            boolean prominent =
-                    maxFlushNanos > 0 && (sufficient || maxFlushNanos >= PROMINENT_INSUFFICIENT_FLUSH_NANOS);
+            boolean prominent = sufficient || maxFlushNanos >= PROMINENT_INSUFFICIENT_FLUSH_NANOS;
             Finding finding = new Finding(
                     route.getKey(),
                     route.getKey(),

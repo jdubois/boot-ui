@@ -107,9 +107,18 @@ public final class TransactionAcrossRemoteCall implements Observation {
                     String method = open.method();
                     Connection held = connection(request, callStart);
                     int concurrent = held == null ? 1 : peakConcurrent(request, held.dataSource());
-                    boolean wrote = snapshot.available(JournalSource.SQL) && wroteInWindow(request, open);
+                    WriteState writeState = writeStateInWindow(snapshot, request, open);
                     methods.computeIfAbsent(method, m -> new Method())
-                            .add(request, open, call, describe(payload), held, concurrent, wrote, seen.add(method));
+                            .add(
+                                    request,
+                                    open,
+                                    call,
+                                    describe(payload),
+                                    held,
+                                    concurrent,
+                                    held == null ? 0L : totalHeldInRequest(request, held.dataSource()),
+                                    writeState,
+                                    seen.add(method));
                 }
                 for (RuntimeEvent call : restCalls) {
                     if (!timedRest(call)) {
@@ -126,7 +135,7 @@ public final class TransactionAcrossRemoteCall implements Observation {
                     String method = open.method();
                     Connection held = connection(request, callStart);
                     int concurrent = held == null ? 1 : peakConcurrent(request, held.dataSource());
-                    boolean wrote = snapshot.available(JournalSource.SQL) && wroteInWindow(request, open);
+                    WriteState writeState = writeStateInWindow(snapshot, request, open);
                     methods.computeIfAbsent(method, m -> new Method())
                             .add(
                                     request,
@@ -135,7 +144,8 @@ public final class TransactionAcrossRemoteCall implements Observation {
                                     describe(payload, snapshot.exposure()),
                                     held,
                                     concurrent,
-                                    wrote,
+                                    held == null ? 0L : totalHeldInRequest(request, held.dataSource()),
+                                    writeState,
                                     seen.add(method));
                 }
             }
@@ -189,17 +199,16 @@ public final class TransactionAcrossRemoteCall implements Observation {
         }
         sentence.append('.');
         List<String> limitations = new ArrayList<>();
-        if (sufficient && holds.length > 0 && found.meanHoldNanos() > 0) {
+        if (sufficient && holds.length > 0 && found.meanRequestHoldNanos() > 0) {
             Optional<Integer> pool = snapshot.poolSize(found.dataSource);
             if (pool.isPresent()) {
-                double meanHoldNanos = found.meanHoldNanos();
+                double meanHoldNanos = found.meanRequestHoldNanos();
                 int concurrent = Math.max(1, found.peakConcurrent);
-                long perSecond =
-                        Math.max(1, Math.round((pool.get() / (double) concurrent) * 1_000_000_000.0 / meanHoldNanos));
+                long perSecond = Math.max(1, Math.round(pool.get() * 1_000_000_000.0 / meanHoldNanos));
                 sentence.append(" Capacity note: at mean ")
                         .append(InsightText.millis(Math.round(meanHoldNanos)))
-                        .append(" ms hold")
-                        .append(concurrent > 1 ? " and up to " + concurrent + " concurrent checkouts per request" : "")
+                        .append(" ms connection-time per request")
+                        .append(concurrent > 1 ? " (up to " + concurrent + " concurrent checkouts per request)" : "")
                         .append(", about ")
                         .append(perSecond)
                         .append(" requests/s on this route would saturate all ")
@@ -220,22 +229,33 @@ public final class TransactionAcrossRemoteCall implements Observation {
             limitations.add("A reactive transaction belongs to a request only when its pipeline carried the request's"
                     + " context to the thread it began on.");
         }
-        List<String> checks = found.sawWrite
-                ? List.of(
-                        "Make the remote call before the write transaction begins or after it commits, so no"
-                                + " connection waits on the network.",
-                        "If the external call and database write must succeed together, consider an outbox or a"
-                                + " compensating action instead of one open transaction.",
-                        "Check `pool-demand` in Runtime Insights for datasource-wide occupancy, queueing waits, and"
-                                + " acquisition timeouts.")
-                : List.of(
-                        "No SQL write was recorded inside these transactions: finish the read transaction before"
-                                + " calling out (or remove `@Transactional` from the outer orchestration method) so"
-                                + " no connection is held during network I/O.",
-                        "If an unrecorded write belongs to the unit of work, use an outbox or compensating action"
-                                + " rather than holding a pooled connection open across the remote call.",
-                        "Check `pool-demand` in Runtime Insights for datasource-wide occupancy, queueing waits, and"
-                                + " acquisition timeouts.");
+        List<String> checks;
+        if (found.sawWrite) {
+            checks = List.of(
+                    "Make the remote call before the write transaction begins or after it commits, so no"
+                            + " connection waits on the network.",
+                    "If the external call and database write must succeed together, consider an outbox or a"
+                            + " compensating action instead of one open transaction.",
+                    "Check `pool-demand` in Runtime Insights for datasource-wide occupancy, queueing waits, and"
+                            + " acquisition timeouts.");
+        } else if (found.allProvenReadOnly()) {
+            checks = List.of(
+                    "No SQL write was recorded inside these transactions: finish the read transaction before"
+                            + " calling out (or remove `@Transactional` from the outer orchestration method) so"
+                            + " no connection is held during network I/O.",
+                    "If an unrecorded write belongs to the unit of work, use an outbox or compensating action"
+                            + " rather than holding a pooled connection open across the remote call.",
+                    "Check `pool-demand` in Runtime Insights for datasource-wide occupancy, queueing waits, and"
+                            + " acquisition timeouts.");
+        } else {
+            checks = List.of(
+                    "Make the remote call before the transaction begins or after it commits, so no connection"
+                            + " waits on the network.",
+                    "If the call belongs to the unit of work, consider an outbox or a compensating action"
+                            + " instead.",
+                    "Check `pool-demand` in Runtime Insights for datasource-wide occupancy, queueing waits, and"
+                            + " acquisition timeouts.");
+        }
         return new Finding(
                 route + ":" + InsightText.stableHash(method),
                 route,
@@ -273,39 +293,56 @@ public final class TransactionAcrossRemoteCall implements Observation {
         return windows;
     }
 
-    private static boolean wroteInWindow(ProjectedRequest request, Window open) {
-        if (open.readOnly()) {
-            return false;
-        }
-        for (RuntimeEvent event : request.children(JournalSource.SQL)) {
-            if (!(event.payload() instanceof SqlPayload sql) || sql.failed() || !sql.executed()) {
-                continue;
-            }
-            if (!isWriteSql(sql.sql())) {
-                continue;
-            }
-            if (sql.completedNanos() < 0 || event.durationNanos() < 0) {
-                return true;
-            }
-            long start = sql.completedNanos() - event.durationNanos();
-            if (start >= open.start() && sql.completedNanos() <= open.end()) {
-                return true;
-            }
-        }
-        return false;
+    private enum WriteState {
+        WROTE,
+        PROVEN_READ_ONLY,
+        UNKNOWN
     }
 
-    private static boolean isWriteSql(String rawSql) {
-        String fp = SqlShapes.fingerprint(rawSql);
-        if (fp == null || fp.isBlank()) {
-            return false;
+    private static WriteState writeStateInWindow(InsightsSnapshot snapshot, ProjectedRequest request, Window open) {
+        if (open.readOnly()) {
+            return WriteState.PROVEN_READ_ONLY;
         }
-        String trimmed = fp.stripLeading();
-        return trimmed.regionMatches(true, 0, "insert", 0, 6)
-                || trimmed.regionMatches(true, 0, "update", 0, 6)
-                || trimmed.regionMatches(true, 0, "delete", 0, 6)
-                || trimmed.regionMatches(true, 0, "merge", 0, 5)
-                || trimmed.regionMatches(true, 0, "replace", 0, 7);
+        if (!snapshot.available(JournalSource.SQL)
+                || snapshot.dropped(JournalSource.SQL) > 0
+                || !snapshot.sqlExecutionEligible(request)) {
+            return WriteState.UNKNOWN;
+        }
+        boolean unplaceable = false;
+        for (RuntimeEvent event : request.children(JournalSource.SQL)) {
+            if (!(event.payload() instanceof SqlPayload sql) || sql.failed()) {
+                continue;
+            }
+            if (!sql.executed()) {
+                unplaceable = true;
+                continue;
+            }
+            boolean isWrite = !SqlShapes.writes(sql.sql()).isEmpty();
+            if (sql.completedNanos() < 0 || event.durationNanos() < 0) {
+                if (isWrite) {
+                    return WriteState.WROTE;
+                }
+                unplaceable = true;
+                continue;
+            }
+            long start = sql.completedNanos() - event.durationNanos();
+            if (isWrite && start >= open.start() && sql.completedNanos() <= open.end()) {
+                return WriteState.WROTE;
+            }
+        }
+        return unplaceable ? WriteState.UNKNOWN : WriteState.PROVEN_READ_ONLY;
+    }
+
+    private static long totalHeldInRequest(ProjectedRequest request, String dataSource) {
+        long sum = 0L;
+        for (RuntimeEvent event : request.children(JournalSource.CONNECTION)) {
+            if (event.payload() instanceof ConnectionPayload conn
+                    && event.durationNanos() > 0
+                    && java.util.Objects.equals(dataSource, conn.dataSource())) {
+                sum += event.durationNanos();
+            }
+        }
+        return sum;
     }
 
     private static boolean timedAi(RuntimeEvent event) {
@@ -395,12 +432,15 @@ public final class TransactionAcrossRemoteCall implements Observation {
         private final List<List<String>> rows = new ArrayList<>();
         private final List<Long> calls = new ArrayList<>();
         private final List<Long> holds = new ArrayList<>();
+        private final List<Long> requestHolds = new ArrayList<>();
         private long transactions;
         private long slowest;
         private long maxHoldNanos;
         private long maxWaitNanos;
         private int peakConcurrent = 1;
         private boolean sawWrite;
+        private boolean sawUnknownWriteState;
+        private int provenReadOnlyCount;
         private String slowestCall;
         private String firstCall;
         private String dataSource;
@@ -412,19 +452,27 @@ public final class TransactionAcrossRemoteCall implements Observation {
                 String described,
                 Connection held,
                 int concurrentInRequest,
-                boolean wrote,
+                long requestTotalHeldNanos,
+                WriteState writeState,
                 boolean newTransaction) {
-            sawWrite |= wrote;
+            if (writeState == WriteState.WROTE) {
+                sawWrite = true;
+            } else if (writeState == WriteState.PROVEN_READ_ONLY) {
+                provenReadOnlyCount++;
+            } else {
+                sawUnknownWriteState = true;
+            }
             peakConcurrent = Math.max(peakConcurrent, concurrentInRequest);
             if (newTransaction) {
                 transactions++;
-                if (held != null) {
-                    holds.add(held.heldNanos());
-                    maxHoldNanos = Math.max(maxHoldNanos, held.heldNanos());
-                    maxWaitNanos = Math.max(maxWaitNanos, held.waitNanos());
+                if (held != null && (dataSource == null || java.util.Objects.equals(dataSource, held.dataSource()))) {
                     if (dataSource == null) {
                         dataSource = held.dataSource();
                     }
+                    holds.add(held.heldNanos());
+                    requestHolds.add(Math.max(held.heldNanos(), requestTotalHeldNanos));
+                    maxHoldNanos = Math.max(maxHoldNanos, held.heldNanos());
+                    maxWaitNanos = Math.max(maxWaitNanos, held.waitNanos());
                 }
             }
             if (firstCall == null) {
@@ -444,6 +492,10 @@ public final class TransactionAcrossRemoteCall implements Observation {
                     held == null ? "" : InsightText.millis(held.waitNanos())));
         }
 
+        boolean allProvenReadOnly() {
+            return !sawWrite && !sawUnknownWriteState && provenReadOnlyCount > 0;
+        }
+
         long[] callNanos() {
             return calls.stream().mapToLong(Long::longValue).toArray();
         }
@@ -452,15 +504,15 @@ public final class TransactionAcrossRemoteCall implements Observation {
             return holds.stream().mapToLong(Long::longValue).toArray();
         }
 
-        double meanHoldNanos() {
-            if (holds.isEmpty()) {
+        double meanRequestHoldNanos() {
+            if (requestHolds.isEmpty()) {
                 return 0.0;
             }
             double sum = 0.0;
-            for (long h : holds) {
+            for (long h : requestHolds) {
                 sum += h;
             }
-            return sum / holds.size();
+            return sum / requestHolds.size();
         }
     }
 }

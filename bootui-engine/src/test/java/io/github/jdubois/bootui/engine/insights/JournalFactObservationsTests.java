@@ -1033,7 +1033,7 @@ class JournalFactObservationsTests {
     @Test
     void recoveredRetryDoesNotExcuseAnEarlierUnrecoveredExceptionBeforeItsWindow() {
         CorrelationContext ctx = CorrelationContext.forRequest("r-window");
-        // Unrecovered IOException at t=1000 ms (500 ms before the retry attempt started at t=1480 ms).
+        // Unrecovered IOException at t=1000 ms, before an earlier completed invocation of quoteRetry at t=1100 ms.
         journal.offer(RuntimeEvent.of(
                 JournalSource.EXCEPTION,
                 1_000,
@@ -1043,8 +1043,18 @@ class JournalFactObservationsTests {
                 null,
                 false,
                 new ExceptionPayload("g-io-1", "java.io.IOException", "early")));
-        // Retry attempt at t=1500 ms lasting 20 ms (started at 1480 ms), followed by terminal SUCCESS without its own
-        // exception event.
+        journal.offer(RuntimeEvent.of(
+                JournalSource.FAULT_TOLERANCE,
+                1_100,
+                10_000_000L,
+                ctx,
+                "loop-1",
+                null,
+                false,
+                new FaultTolerancePayload(
+                        "quoteRetry", "retry", "QuoteClient#fetch", "SUCCESS", 1, null, null, false, false)));
+        // Second invocation of quoteRetry retries without recording its own ExceptionPayload, then succeeds:
+        // floorByPolicy prevents it from reaching back past invocation #1 to steal the t=1000 ms IOException.
         journal.offer(RuntimeEvent.of(
                 JournalSource.FAULT_TOLERANCE,
                 1_500,
@@ -1065,6 +1075,25 @@ class JournalFactObservationsTests {
                 false,
                 new FaultTolerancePayload(
                         "quoteRetry", "retry", "QuoteClient#fetch", "SUCCESS", 2, null, null, false, false)));
+        // Fallback starting at t=1480 ms also cannot reach back to the t=1000 ms IOException.
+        journal.offer(RuntimeEvent.of(
+                JournalSource.FAULT_TOLERANCE,
+                1_480,
+                20_000_000L,
+                ctx,
+                "loop-1",
+                null,
+                false,
+                new FaultTolerancePayload(
+                        "quoteFallback",
+                        "fallback",
+                        "QuoteClient#fetch",
+                        "FALLBACK",
+                        1,
+                        null,
+                        "IOException",
+                        false,
+                        true)));
         journal.offer(RuntimeEvent.of(
                 JournalSource.HTTP,
                 1_550,

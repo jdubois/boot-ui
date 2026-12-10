@@ -129,6 +129,7 @@ public final class RuntimeInsightsService {
     private long cachedCodePathsBoundary;
     private boolean cachedCodePathsVisible;
     private boolean cachedCodeInventoryVisible;
+    private boolean cachedStructureVisible;
     private boolean cachedOpenOverflow;
     private long cachedCollectedUnclosed;
     private String cachedPropagationReason;
@@ -584,15 +585,26 @@ public final class RuntimeInsightsService {
 
     /**
      * Installs the application's bean/route structure snapshot so {@code changed-code-not-executed} can suggest
-     * declared routes whose controllers depend on a changed service or repository bean.
+     * declared routes whose controllers depend on a changed service or repository bean, gated on both the Beans and
+     * Mappings panels being enabled.
      */
     public synchronized void setStructure(Supplier<io.github.jdubois.bootui.engine.model.StructureSnapshot> structure) {
+        Supplier<io.github.jdubois.bootui.engine.model.StructureSnapshot> gated =
+                structure == null ? null : () -> structureVisible() ? structure.get() : null;
         for (Observation observation : observations) {
             if (observation instanceof ChangedCodeNotExecuted changed) {
-                changed.setStructure(structure);
+                changed.setStructure(gated);
             }
         }
         this.cached = null;
+    }
+
+    private boolean structureVisible() {
+        try {
+            return panelEnabled.test(BootUiPanels.BEANS) && panelEnabled.test(BootUiPanels.MAPPINGS);
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     /** The observations of 2.0, in report order. */
@@ -876,6 +888,7 @@ public final class RuntimeInsightsService {
         boolean pathsVisible = (codePathsFingerprint != null || codePathsRead != null) && codePathsVisible();
         boolean inventoryVisible =
                 (codeInventoryFingerprint != null || codeInventoryRead != null) && codeInventoryVisible();
+        boolean structVisible = structureVisible();
         boolean openOverflow = liveOpen != null && liveOpen.overflowed();
         long collectedUnclosed = liveOpen == null ? 0 : liveOpen.collectedUnclosed();
         String propagationReason = propagationReason();
@@ -898,6 +911,7 @@ public final class RuntimeInsightsService {
                 && cachedCodePathsBoundary == pathsBoundary
                 && cachedCodePathsVisible == pathsVisible
                 && cachedCodeInventoryVisible == inventoryVisible
+                && cachedStructureVisible == structVisible
                 && cachedOpenOverflow == openOverflow
                 && cachedCollectedUnclosed == collectedUnclosed
                 && Objects.equals(cachedPropagationReason, propagationReason)) {
@@ -975,6 +989,7 @@ public final class RuntimeInsightsService {
         cachedCodePathsBoundary = pathsBoundary;
         cachedCodePathsVisible = pathsVisible;
         cachedCodeInventoryVisible = inventoryVisible;
+        cachedStructureVisible = structVisible;
         cachedOpenOverflow = openOverflow;
         cachedCollectedUnclosed = collectedUnclosed;
         cachedPropagationReason = propagationReason;

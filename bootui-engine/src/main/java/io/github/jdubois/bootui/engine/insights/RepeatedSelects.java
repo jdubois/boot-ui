@@ -204,9 +204,7 @@ public final class RepeatedSelects implements Observation {
         }
         return counts.values().stream()
                 .filter(repeat -> repeat.executions() >= MIN_COSTLY_REPEATS
-                        && (repeat.preceded()
-                                || repeat.callSite() != null
-                                || !repeat.issuers().isEmpty()))
+                        && (repeat.preceded() || repeat.maxSameSiteExecutions() >= MIN_COSTLY_REPEATS))
                 .toList();
     }
 
@@ -226,21 +224,26 @@ public final class RepeatedSelects implements Observation {
         List<Repeat> standard = candidates.stream()
                 .filter(repeat -> repeat.executions() >= MIN_REPEATS)
                 .toList();
-        if (!standard.isEmpty()) {
+        if (standard.size() >= MIN_REQUESTS) {
             return finding(route, fingerprint, new ArrayList<>(standard), eligible, snapshot, false);
         }
-        // High-cost 3-4 repeat loops: require >= MIN_REQUESTS and >= 50 ms of summed measured repeat SQL time.
+        // High-cost 3+ repeat loops: require >= MIN_REQUESTS and >= 50 ms of summed measured repeat SQL time.
         long measuredSum = 0L;
+        boolean allMeasured = true;
         for (Repeat repeat : candidates) {
             if (repeat.unknownTime() || !repeat.measured()) {
-                return null;
+                allMeasured = false;
+                break;
             }
             measuredSum += repeat.nanos();
         }
-        if (candidates.size() < MIN_REQUESTS || measuredSum < DEFAULT_LIST_FLOOR_NANOS) {
-            return null;
+        if (allMeasured && candidates.size() >= MIN_REQUESTS && measuredSum >= DEFAULT_LIST_FLOOR_NANOS) {
+            return finding(route, fingerprint, new ArrayList<>(candidates), eligible, snapshot, true);
         }
-        return finding(route, fingerprint, new ArrayList<>(candidates), eligible, snapshot, true);
+        if (!standard.isEmpty()) {
+            return finding(route, fingerprint, new ArrayList<>(standard), eligible, snapshot, false);
+        }
+        return null;
     }
 
     private Finding finding(
@@ -331,7 +334,7 @@ public final class RepeatedSelects implements Observation {
         if (snapshot.available(JournalSource.TRANSACTION) && snapshot.dropped(JournalSource.TRANSACTION) > 0) {
             limitations.add("Transaction events were dropped, so whether repeats ran inside one is unknown.");
         }
-        if (repeats.stream().allMatch(Repeat::afterHandlerOnly)) {
+        if (repeats.stream().allMatch(repeat -> repeat.afterHandlerOnly(floor))) {
             limitations.add(REPEATED_AFTER_HANDLER);
         }
         if (named) {
@@ -527,11 +530,23 @@ public final class RepeatedSelects implements Observation {
         }
 
         /**
-         * Whether it repeated after the handler returned: {@value #MIN_REPEATS} or more executions there, and fewer
-         * before.
+         * Whether it repeated after the handler returned: {@code floor} or more executions there, and fewer before.
          */
-        boolean afterHandlerOnly() {
-            return afterHandler >= MIN_REPEATS && executions - afterHandler < MIN_REPEATS;
+        boolean afterHandlerOnly(int floor) {
+            return afterHandler >= floor && executions - afterHandler < floor;
+        }
+
+        int maxSameSiteExecutions() {
+            int max = 0;
+            for (Map.Entry<String, Integer> entry : sites.entrySet()) {
+                String raw = entry.getKey().startsWith(AFTER_HANDLER)
+                        ? entry.getKey().substring(AFTER_HANDLER.length())
+                        : entry.getKey();
+                if (!raw.isEmpty()) {
+                    max = Math.max(max, entry.getValue());
+                }
+            }
+            return max;
         }
 
         private static int afterHandler(SqlPayload sql) {

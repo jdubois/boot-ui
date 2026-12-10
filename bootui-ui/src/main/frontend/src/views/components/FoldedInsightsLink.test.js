@@ -18,7 +18,7 @@ describe('FoldedInsightsLink', () => {
     const wrapper = mountLink()
 
     expect(wrapper.text()).toContain('Exception groups per route, from the runtime journal, are in Runtime Insights')
-    expect(wrapper.text()).toContain('which does not list them by default.')
+    expect(wrapper.text()).toContain('with all observations shown.')
     expect(wrapper.text()).not.toMatch(/validat/i)
     expect(JSON.parse(wrapper.find('a').attributes('data-to'))).toEqual({
       path: '/runtime-insights',

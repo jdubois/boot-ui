@@ -36,14 +36,13 @@ Items marked **deferred** are not implemented in the current code. They are not 
 
 ## Runtime Insights
 
-- **Agent defaults omit several kinds; the browser shows every retained observation.** The compact MCP/CLI default
-  leaves out `route-time-breakdown`, `exception-hotspots`, `connections-per-request`, `ai-usage-by-route`,
-  `repeated-selects`, `lazy-sql-after-handler`, `split-transaction-writes`, `unbatched-write-loop`,
-  `readonly-candidate-transaction`, `framework-warnings-by-route`, `anonymous-data-reach`, `connection-reacquisition`,
-  `paged-without-order`, `slow-flush`, and `pool-demand` (**Unreleased change:** `pool-demand` is added after the latest
-  release). Use an agent query naming a kind or route, or `all`, to include them.
-  Browser search and Topic only narrow the complete list. Every row is a fact to verify against the code before acting
-  on it, not a confirmed defect.
+- **Default selection focuses on review candidates across browser, MCP, and CLI (**Unreleased change** compared with the
+  latest release).** Both the browser's initial **Observations** view and the empty MCP/CLI query omit routine
+  `route-time-breakdown` rows, 4xx-only / caught-in-completed-run `exception-hotspots`, generic framework `WARN`s,
+  routine 1–2 call `ai-usage-by-route` summaries, sub-threshold ORM flushes, and `gc-inflated-latency` /
+  `heap-growth-after-gc`. Select **Show all observations** in the browser, search by route/text, or pass `query=all` (or
+  a kind or route) in MCP/CLI to inspect every retained observation. Every row is a fact to verify against the code
+  before acting on it, not a confirmed defect.
 - **`pool-demand` (**Unreleased** — not in the latest release) observes logical checkouts of this JVM's traced
   `DataSource` proxies only.** Direct driver connections, untraced pool borrowers, other application replicas, and
   external connection poolers such as PgBouncer are outside visibility. Its FIFO replay approximates HikariCP's

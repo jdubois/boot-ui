@@ -97,17 +97,17 @@ dive** action when Pentesting is available and enabled:
 
 ### The observations
 
-Thirty observations (**Unreleased change:** twenty-nine in the latest release) examine the journal's retained completed
-work and garbage collections, plus Code Inventory's changed-method evidence. The table says what each counts; the
-drawers below hold the qualifications.
+Thirty-one observations (**Unreleased change:** twenty-nine in the latest release) examine the journal's retained
+completed work and garbage collections, plus Code Inventory's changed-method evidence. The table says what each counts;
+the drawers below hold the qualifications.
 
 | Observation                             | What it counts                                                                            |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `route-time-breakdown`                  | Where a route's warm requests spend their time, by phase                                  |
-| `route-latency-outliers`                | Slow requests compared against a retained warm `2xx` baseline on the same route           |
+| `route-latency-outliers`                | Slow requests compared against a retained warm baseline cohort on the same route          |
 | `exception-hotspots`                    | Exception groups per route                                                                |
 | `errors-behind-2xx`                     | 2xx responses that hid a rollback, exception, failed task, `ERROR` log, or downstream 5xx |
-| `repeated-selects`                      | The same SELECT run repeatedly in one request (N+1)                                       |
+| `repeated-selects`                      | The same SELECT run repeatedly in one request                                             |
 | `connections-per-request`               | Requests holding two or more connections of one data source at once                       |
 | `pool-demand`                           | **Unreleased:** Datasource checkout timeouts and sustained full-pool queueing waits |
 | `safe-method-dml`                       | GET or HEAD requests that wrote                                                           |
@@ -125,6 +125,7 @@ drawers below hold the qualifications.
 | `connection-reacquisition`              | Requests whose Hibernate session borrowed a JDBC connection two or more times in a row    |
 | `readonly-candidate-transaction`        | Spring: read-write transactions of one method that changed no entity and ran no write     |
 | `paged-without-order`                   | SELECTs that limit their rows without an `ORDER BY`, per route                            |
+| `large-result-set`                      | **Unreleased:** Executed SELECTs traversing 500+ JDBC rows or unbounded companion scans   |
 | `gc-inflated-latency`                   | Slowest requests that overlapped a stop-the-world GC pause                                |
 | `transactional-listener-skipped`        | Spring: a `@TransactionalEventListener` that never ran                                    |
 | `after-commit-writes`                   | Spring: JDBC writes run by an after-commit, after-rollback, or after-completion listener  |

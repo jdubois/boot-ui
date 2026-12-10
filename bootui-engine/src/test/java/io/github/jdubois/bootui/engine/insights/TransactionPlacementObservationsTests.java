@@ -668,7 +668,76 @@ class TransactionPlacementObservationsTests {
             assertThat(o.sentence())
                     .contains("read `customer` in one transaction and updated it in a second transaction")
                     .contains("3 of 3 messages");
+            assertThat(o.whatToCheck().get(0)).contains("@Version");
         });
+    }
+
+    @Test
+    void updateSubqueryReferencingEarlierReadTableDoesNotFalselyClaimThatTableWasUpdated() {
+        for (int i = 0; i < 3; i++) {
+            CorrelationContext exec = CorrelationContext.forExecution("sub-" + i);
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.TRANSACTION,
+                    1_000,
+                    40,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new TransactionPayload("OrderRepo.find", false, false, false, 100)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    1_000,
+                    5,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new SqlPayload("select id from orders where id = ?", "Repo.find:1", "db", false, null, null, 120)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.TRANSACTION,
+                    1_001,
+                    60,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new TransactionPayload("AccountRepo.adjust", false, false, false, 160)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.SQL,
+                    1_001,
+                    5,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new SqlPayload(
+                            "update accounts set balance = 0 where order_id in (select id from orders where id = ?)",
+                            "Repo.adjust:2",
+                            "db",
+                            false,
+                            null,
+                            null,
+                            200)));
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.MESSAGING,
+                    1_002,
+                    120_000,
+                    exec,
+                    "kafka-1",
+                    null,
+                    false,
+                    new io.github.jdubois.bootui.engine.journal.MessagingPayload("kafka", false, "accounts", false)));
+        }
+        try {
+            assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(ex);
+        }
+
+        assertThat(byKind(service(InsightsStack.SPRING_MVC).report(), SplitTransactionWrites.KIND))
+                .isEmpty();
     }
 
     @Test

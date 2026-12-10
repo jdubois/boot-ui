@@ -151,6 +151,13 @@ const themes = computed(() =>
 )
 const filtersActive = computed(() => query.value.trim() !== '' || theme.value !== '')
 const unlistedCount = computed(() => unlistedObservationCount(report.value))
+const hiddenMatchesCount = computed(() => {
+  if (showAll.value || groups.value.length > 0 || unlistedCount.value === 0) return 0
+  return groupObservations(report.value, {...filters.value, all: true}).reduce(
+    (sum, group) => sum + group.observations.length,
+    0
+  )
+})
 // The verdict speaks for the run, whatever the list is filtered to.
 const counts = computed(() => ({
   total: report.value?.observations?.length ?? 0,
@@ -700,12 +707,13 @@ provide(
             </p>
 
             <div
-              v-if="groups.length === 0 && !showAll && unlistedCount > 0"
+              v-if="groups.length === 0 && hiddenMatchesCount > 0"
               class="alert alert-secondary py-2 px-3 small mb-3 insight-only-measurements"
             >
               <template v-if="filtersActive">
                 No review candidates match this filter; select <strong>Show all observations</strong> above to include
-                additional recorded observations.
+                {{ formatNumber(hiddenMatchesCount) }} additional recorded
+                {{ hiddenMatchesCount === 1 ? 'observation' : 'observations' }}.
               </template>
               <template v-else>
                 No review candidates in this window. {{ formatNumber(unlistedCount) }} additional per-route or memory

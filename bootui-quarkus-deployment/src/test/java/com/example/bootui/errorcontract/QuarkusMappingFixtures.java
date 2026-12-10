@@ -46,4 +46,42 @@ public final class QuarkusMappingFixtures {
         @Override
         public void deleteOne(long id) {}
     }
+
+    @Path("/api/v2/villains")
+    public static class ReRootedVillainResource implements VillainsContract {
+
+        @Override
+        public List<String> listVillains() {
+            return List.of();
+        }
+
+        @Override
+        public void deleteAllVillains() {}
+    }
+
+    public interface GenericCrud<ID> {
+
+        @GET
+        @Path("/{id}")
+        String getOne(ID id);
+
+        @DELETE
+        @Path("/{id}")
+        void remove(ID id);
+    }
+
+    @Path("/api/items")
+    public static class ItemResource implements GenericCrud<Long> {
+
+        @Override
+        public String getOne(Long id) {
+            return "";
+        }
+
+        // JAX-RS §3.6: declaring @jakarta.ws.rs.POST overrides ALL JAX-RS method annotations on GenericCrud#remove,
+        // so @Path("/{id}") from the interface must NOT be inherited onto this method.
+        @jakarta.ws.rs.POST
+        @Override
+        public void remove(Long id) {}
+    }
 }

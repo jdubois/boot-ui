@@ -108,10 +108,15 @@ public final class RouteLatencyOutliers implements Observation {
             List<ProjectedRequest> warm = requests.subList(1, requests.size());
             eligible += warm.size();
 
-            List<ProjectedRequest> topSlow = slowestSuccessful(warm, MAX_OUTLIER_CANDIDATES);
+            List<ProjectedRequest> topSlow = slowestAcrossCohorts(warm, MAX_OUTLIER_CANDIDATES);
             if (topSlow.isEmpty()) {
                 continue;
             }
+            long overallMaxWarmNanos = warm.stream()
+                    .filter(r -> r.status() >= 200 && r.status() < 400)
+                    .mapToLong(ProjectedRequest::durationNanos)
+                    .max()
+                    .orElse(0L);
 
             SelectedOutlier selected = null;
             for (ProjectedRequest candidate : topSlow) {
@@ -133,6 +138,7 @@ public final class RouteLatencyOutliers implements Observation {
             int cohortCount = selected.cohortCount();
             long warmP50Nanos = selected.warmP50Nanos();
             String cohortLabel = selected.statusClass() == 3 ? "warm 3xx request" : "warm 2xx request";
+            String requestNoun = slowest.durationNanos() >= overallMaxWarmNanos ? "slowest request" : "slow request";
 
             List<String> limitations = new ArrayList<>();
             if (!snapshot.firstRequestIsCold()) {
@@ -146,7 +152,7 @@ public final class RouteLatencyOutliers implements Observation {
             String route = entry.getKey();
             boolean sufficient = cohortCount >= MIN_WARM_REQUESTS;
             String sentence = sufficient
-                    ? "On `" + route + "`, slowest request `" + slowest.requestId() + "` took "
+                    ? "On `" + route + "`, " + requestNoun + " `" + slowest.requestId() + "` took "
                             + InsightText.millis(slowest.durationNanos()) + " ms against "
                             + InsightText.millis(baseline.durationNanos()) + " ms in warm baseline `"
                             + baseline.requestId() + "` (warm median " + InsightText.millis(warmP50Nanos)
@@ -185,6 +191,24 @@ public final class RouteLatencyOutliers implements Observation {
         return new Evaluation(eligible, findings);
     }
 
+    private static List<ProjectedRequest> slowestAcrossCohorts(List<ProjectedRequest> warm, int maxPerCohort) {
+        Map<Integer, List<ProjectedRequest>> byCohort = new LinkedHashMap<>();
+        for (ProjectedRequest req : warm) {
+            if (req.status() < 200 || req.status() >= 400) {
+                continue;
+            }
+            int key = (req.status() / 100) * 10 + (!req.safeMethod() && hasExecutedOrPreparedSqlWrite(req) ? 1 : 0);
+            byCohort.computeIfAbsent(key, k -> new ArrayList<>()).add(req);
+        }
+        List<ProjectedRequest> candidates = new ArrayList<>();
+        for (List<ProjectedRequest> cohort : byCohort.values()) {
+            candidates.addAll(slowestSuccessful(cohort, maxPerCohort));
+        }
+        candidates.sort(java.util.Comparator.comparingLong(ProjectedRequest::durationNanos)
+                .reversed());
+        return candidates;
+    }
+
     private static List<ProjectedRequest> slowestSuccessful(List<ProjectedRequest> warm, int max) {
         List<ProjectedRequest> top = new ArrayList<>(max);
         for (ProjectedRequest req : warm) {
@@ -219,18 +243,18 @@ public final class RouteLatencyOutliers implements Observation {
         }
         OutlierMetrics targetMetrics = OutlierMetrics.of(candidate);
         List<ProjectedRequest> cohort = statusCohort;
-        // On non-safe methods (POST/PUT/PATCH/DELETE), do not compare a request that wrote to the database against
-        // validation-error re-renders that executed no writes when warm write requests exist on the same status class.
-        if (!candidate.safeMethod() && targetMetrics.hasSqlWrites) {
-            List<ProjectedRequest> writeCohort = new ArrayList<>();
+        // On non-safe methods (POST/PUT/PATCH/DELETE), separate write-bearing requests from non-write validation/read
+        // requests when comparable warm cohorts exist.
+        if (!candidate.safeMethod()) {
+            List<ProjectedRequest> matchingWriteCohort = new ArrayList<>();
             for (ProjectedRequest req : statusCohort) {
-                if (req == candidate || hasExecutedOrPreparedSqlWrite(req)) {
-                    writeCohort.add(req);
+                if (req == candidate || hasExecutedOrPreparedSqlWrite(req) == targetMetrics.hasSqlWrites) {
+                    matchingWriteCohort.add(req);
                 }
             }
-            if (writeCohort.size() >= MIN_PRELIMINARY_WARM_REQUESTS) {
-                cohort = writeCohort;
-            } else {
+            if (matchingWriteCohort.size() >= MIN_PRELIMINARY_WARM_REQUESTS) {
+                cohort = matchingWriteCohort;
+            } else if (targetMetrics.hasSqlWrites) {
                 return null;
             }
         }
@@ -442,6 +466,8 @@ public final class RouteLatencyOutliers implements Observation {
         long explainedDeltaNanos = 0L;
         if (sqlVerified) {
             explainedDeltaNanos += Math.max(0L, target.sqlDurationNanos - base.sqlDurationNanos);
+        } else if (snapshot.available(JournalSource.ORM) && (target.hasOrm || base.hasOrm)) {
+            explainedDeltaNanos += Math.max(0L, target.ormStatementNanos - base.ormStatementNanos);
         }
         if (snapshot.available(JournalSource.CONNECTION) && (target.hasConnection || base.hasConnection)) {
             explainedDeltaNanos += Math.max(0L, target.connectionWaitNanos - base.connectionWaitNanos);
@@ -449,12 +475,21 @@ public final class RouteLatencyOutliers implements Observation {
         if (snapshot.available(JournalSource.REST_CLIENT) && (target.restClientCalls > 0 || base.restClientCalls > 0)) {
             explainedDeltaNanos += Math.max(0L, target.restClientDurationNanos - base.restClientDurationNanos);
         }
+        if (snapshot.available(JournalSource.AI) && (target.aiDurationNanos > 0 || base.aiDurationNanos > 0)) {
+            explainedDeltaNanos += Math.max(0L, target.aiDurationNanos - base.aiDurationNanos);
+        }
+        if (snapshot.available(JournalSource.MESSAGING)
+                && (target.messagingDurationNanos > 0 || base.messagingDurationNanos > 0)) {
+            explainedDeltaNanos += Math.max(0L, target.messagingDurationNanos - base.messagingDurationNanos);
+        }
         if (snapshot.available(JournalSource.ORM) && (target.hasOrm || base.hasOrm)) {
             explainedDeltaNanos += Math.max(0L, target.ormFlushNanos - base.ormFlushNanos);
         }
         long totalDeltaNanos = Math.max(0L, slowest.durationNanos() - baseline.durationNanos());
         long unattributedNanos = Math.max(0L, totalDeltaNanos - explainedDeltaNanos);
+        boolean unmeasuredSqlPresent = target.hasUnverifiedSql && !target.hasOrm;
         boolean mostlyUnattributed = !highlights.isEmpty()
+                && !unmeasuredSqlPresent
                 && totalDeltaNanos > 0
                 && unattributedNanos >= MIN_UNATTRIBUTED_GAP_NANOS
                 && explainedDeltaNanos * 2 < totalDeltaNanos;
@@ -544,10 +579,13 @@ public final class RouteLatencyOutliers implements Observation {
         int cacheMisses;
         int restClientCalls;
         long restClientDurationNanos;
+        long aiDurationNanos;
+        long messagingDurationNanos;
         boolean hasOrm;
         int ormFlushes;
         int ormAutoFlushes;
         long ormFlushNanos;
+        long ormStatementNanos;
         boolean ormEntitiesMeasured;
         boolean ormEntitiesUnmeasured;
         int ormMaxEntities;
@@ -591,11 +629,16 @@ public final class RouteLatencyOutliers implements Observation {
                 } else if (payload instanceof RestClientPayload) {
                     metrics.restClientCalls++;
                     metrics.restClientDurationNanos += Math.max(0, event.durationNanos());
+                } else if (event.source() == JournalSource.AI) {
+                    metrics.aiDurationNanos += Math.max(0, event.durationNanos());
+                } else if (event.source() == JournalSource.MESSAGING) {
+                    metrics.messagingDurationNanos += Math.max(0, event.durationNanos());
                 } else if (payload instanceof OrmPayload orm) {
                     metrics.hasOrm = true;
                     metrics.ormFlushes += orm.flushes();
                     metrics.ormAutoFlushes += orm.partialFlushes();
                     metrics.ormFlushNanos += Math.max(0L, orm.flushNanos()) + Math.max(0L, orm.partialFlushNanos());
+                    metrics.ormStatementNanos += Math.max(0L, orm.statementNanos());
                     if (orm.entitiesInContext() >= 0) {
                         metrics.ormEntitiesMeasured = true;
                         metrics.ormMaxEntities = Math.max(metrics.ormMaxEntities, orm.entitiesInContext());
