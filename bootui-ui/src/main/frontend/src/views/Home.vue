@@ -1,7 +1,7 @@
 <script setup>
 import {computed, inject, onActivated, onDeactivated, ref, useId, watch} from 'vue'
 import {useRouter} from 'vue-router'
-import {homeAgentGuide, homeGuide, homePanelDescriptions} from '../utils/homeGuide.js'
+import {homeAgentGuide, homeGuide, homePanelDescriptions, isVisibleHomePanel} from '../utils/homeGuide.js'
 import {createPanelLookup, resolveRouteTitle, routePanelState} from '../utils/panelNavigation.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import PanelHeader from './components/PanelHeader.vue'
@@ -66,14 +66,24 @@ function destination(name) {
   }
 }
 
+function visibleDestinations(names) {
+  return names.map(destination).filter((panel) => isVisibleHomePanel(panel.name, lookup.value))
+}
+
 const sections = computed(() => [
   ...homeGuide.map((section) => ({
     ...section,
-    topics: section.topics.map((topic) => ({...topic, icon: null, destinations: topic.panels.map(destination)})),
+    topics: section.topics
+      .map((topic) => ({
+        ...topic,
+        icon: null,
+        destinations: visibleDestinations(topic.panels)
+      }))
+      .filter((topic) => topic.destinations.length > 0),
     destinations: [],
     resources: []
   })),
-  {...homeAgentGuide, topics: null, destinations: homeAgentGuide.panels.map(destination)}
+  {...homeAgentGuide, topics: null, destinations: visibleDestinations(homeAgentGuide.panels)}
 ])
 const currentGuide = computed(() => sections.value.find((section) => section.id === selectedGuide.value))
 const currentTopic = computed(() => currentGuide.value?.topics?.find((topic) => topic.id === selectedTopic.value))
@@ -132,11 +142,26 @@ function finishStep(element) {
 }
 
 watch(sections, () => {
+  if (selectedGuide.value && selectedTopic.value && !currentTopic.value && !currentResource.value) {
+    selectedTopic.value = null
+    return
+  }
   const focused = document.activeElement
   if (!active.value || !(focused instanceof HTMLElement) || !guide.value?.contains(focused)) return
+  const choice = focused.closest('[data-home-choice]')
+  if (choice) {
+    const choiceId = choice.getAttribute('data-home-choice')
+    if (!choices.value?.some((candidate) => candidate.id === choiceId)) {
+      step.value.querySelector('h2').focus()
+      return
+    }
+  }
   const item = focused.closest('[data-home-panel]')
-  if (item && !destination(item.getAttribute('data-home-panel')).navigable) {
-    step.value.querySelector('h2').focus()
+  if (item) {
+    const name = item.getAttribute('data-home-panel')
+    if (!isVisibleHomePanel(name, lookup.value) || !destination(name).navigable) {
+      step.value.querySelector('h2').focus()
+    }
   }
 })
 </script>

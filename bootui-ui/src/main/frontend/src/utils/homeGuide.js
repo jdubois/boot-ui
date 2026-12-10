@@ -1,3 +1,40 @@
+const NOT_APPLICABLE_REASON = /\bnot applicable\b/i
+
+export const availableOnlyPanels = new Set([
+  'postgresql',
+  'mysql',
+  'flyway',
+  'liquibase',
+  'data',
+  'hibernate',
+  'hibernate-statistics',
+  'transactions',
+  'kafka',
+  'rabbitmq',
+  'jms',
+  'email',
+  'websockets',
+  'rest-client-trace',
+  'cache',
+  'scheduled',
+  'fault-tolerance',
+  'ai',
+  'http-sessions',
+  'spring-security',
+  'devtools',
+  'dev-services'
+])
+
+export function isPanelNotApplicable(panel) {
+  return panel?.available === false && NOT_APPLICABLE_REASON.test(panel.unavailableReason ?? '')
+}
+
+export function isVisibleHomePanel(name, panelLookup) {
+  const panel = panelLookup.get(name)
+  if (isPanelNotApplicable(panel)) return false
+  return !availableOnlyPanels.has(name) || panel?.available === true
+}
+
 export const homeGuide = [
   {
     id: 'understand',
@@ -8,32 +45,53 @@ export const homeGuide = [
       {
         id: 'wiring',
         title: 'Configuration and wiring',
-        description: 'Find effective settings and understand which components were created.',
-        panels: ['config', 'profile-diff', 'beans', 'conditions']
+        description: 'Find effective settings, logger levels and created components.',
+        panels: ['config', 'profile-diff', 'loggers', 'beans', 'conditions']
       },
       {
         id: 'web',
         title: 'HTTP routes and access rules',
-        description: 'Find an endpoint and see how access is configured.',
-        panels: ['mappings', 'spring-security']
+        description: 'Find endpoints and see how access is configured.',
+        panels: ['mappings', 'websockets', 'spring-security', 'security']
       },
       {
         id: 'data',
         title: 'Database setup and persistence',
-        description: 'Explore connections, repositories, entity mappings and migrations.',
-        panels: ['database-connection-pools', 'data', 'hibernate', 'flyway', 'liquibase']
+        description: 'Explore connections, schema, repositories, entity mappings and migrations.',
+        panels: [
+          'database-connection-pools',
+          'postgresql',
+          'mysql',
+          'data',
+          'hibernate',
+          'flyway',
+          'liquibase',
+          'database-advisor'
+        ]
       },
       {
         id: 'memory',
         title: 'Memory and JVM',
-        description: 'Understand JVM sizing or choose a memory assessment.',
-        panels: ['jvm-tuning', 'memory']
+        description: 'Understand JVM sizing, inspect heap usage or choose a memory assessment.',
+        panels: ['jvm-tuning', 'live-memory', 'memory']
       },
       {
         id: 'services',
         title: 'Application services',
-        description: 'Discover caching, scheduled work, resilience and AI integrations.',
-        panels: ['cache', 'scheduled', 'fault-tolerance', 'ai']
+        description: 'Discover health checks, clients, messaging, caching, scheduled work, resilience and AI.',
+        panels: [
+          'health',
+          'rest-client-trace',
+          'cache',
+          'scheduled',
+          'fault-tolerance',
+          'websockets',
+          'email',
+          'kafka',
+          'rabbitmq',
+          'jms',
+          'ai'
+        ]
       },
       {
         id: 'local',
@@ -58,14 +116,24 @@ export const homeGuide = [
       {
         id: 'start',
         title: 'Where should I investigate first?',
-        description: 'Start with recorded observations, recent activity or an explicit health check.',
-        panels: ['runtime-insights', 'activity', 'health']
+        description: 'Start with recorded observations, recent activity, logs, exceptions or a health check.',
+        panels: ['runtime-insights', 'activity', 'log-tail', 'exceptions', 'health']
       },
       {
         id: 'http',
         title: 'A request or downstream call',
         description: 'Follow incoming traffic, outgoing calls and their timing.',
-        panels: ['http-exchanges', 'traces', 'rest-client-trace', 'http-probe', 'http-sessions', 'websockets']
+        panels: [
+          'http-exchanges',
+          'activity',
+          'traces',
+          'rest-client-trace',
+          'fault-tolerance',
+          'http-probe',
+          'mappings',
+          'http-sessions',
+          'websockets'
+        ]
       },
       {
         id: 'errors',
@@ -96,7 +164,7 @@ export const homeGuide = [
         id: 'messages',
         title: 'Messages or background work',
         description: 'Explore messaging, scheduled tasks, caches and AI activity.',
-        panels: ['email', 'kafka', 'rabbitmq', 'jms', 'scheduled', 'cache', 'ai']
+        panels: ['activity', 'email', 'kafka', 'rabbitmq', 'jms', 'websockets', 'scheduled', 'cache', 'ai']
       },
       {
         id: 'code',
@@ -128,13 +196,32 @@ export const homeGuide = [
         id: 'slow',
         title: 'Slow requests and hot code',
         description: 'Find where requests spend their time and which methods are hot.',
-        panels: ['runtime-insights', 'traces', 'code-paths', 'threads']
+        panels: [
+          'runtime-insights',
+          'http-exchanges',
+          'traces',
+          'rest-client-trace',
+          'cache',
+          'ai',
+          'code-paths',
+          'threads',
+          'metrics'
+        ]
       },
       {
         id: 'database',
         title: 'Database throughput',
         description: 'Size connection pools and find costly queries and transactions.',
-        panels: ['database-connection-pools', 'sql-trace', 'hibernate-statistics', 'transactions']
+        panels: [
+          'database-connection-pools',
+          'sql-trace',
+          'hibernate-statistics',
+          'transactions',
+          'postgresql',
+          'mysql',
+          'database-advisor',
+          'hibernate'
+        ]
       },
       {
         id: 'compare',
@@ -160,7 +247,7 @@ export const homeGuide = [
         id: 'posture',
         title: 'Security configuration and access rules',
         description: 'Review security findings, filter chains and recorded access events.',
-        panels: ['security', 'spring-security', 'security-logs']
+        panels: ['security', 'pentesting', 'spring-security', 'http-sessions', 'security-logs', 'side-effects']
       },
       {
         id: 'dependencies',
@@ -210,7 +297,7 @@ export const homeGuide = [
         id: 'execution',
         title: 'Did my change run?',
         description: 'Use retained Java-agent evidence to explore execution and call paths.',
-        panels: ['code-inventory', 'code-paths']
+        panels: ['code-inventory', 'code-paths', 'side-effects']
       },
       {
         id: 'tools',
