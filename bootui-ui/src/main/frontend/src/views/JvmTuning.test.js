@@ -128,7 +128,7 @@ describe('JvmTuning', () => {
     vi.unstubAllGlobals()
   })
 
-  it('organizes JVM tuning into 7 concise tabs starting with Observe, followed by Budget, GC & target, Bare metal, Kubernetes, Compare, and Launch', async () => {
+  it('organizes JVM tuning into 7 concise tabs starting with Observe, followed by Startup, Budget, GC & target, Bare metal, Kubernetes, and Compare', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(memoryReport())))
 
     wrapper = mountJvmTuning()
@@ -140,12 +140,12 @@ describe('JvmTuning', () => {
     const tabs = tablist.findAll('[role="tab"]')
     expect(tabs.map((tab) => tab.text())).toEqual([
       'Observe',
+      'Startup',
       'Budget',
       'GC & target',
       'Bare metal',
       'Kubernetes',
-      'Compare',
-      'Launch'
+      'Compare'
     ])
     expect(tabs.map((tab) => tab.attributes('aria-selected'))).toEqual([
       'true',
@@ -162,6 +162,13 @@ describe('JvmTuning', () => {
     expect(wrapper.find('#jvm-target-memory').exists()).toBe(false)
 
     await tabs[0].trigger('keydown', {key: 'ArrowRight'})
+    await flushPromises()
+
+    expect(wrapper.get('#jvm-tuning-tab-startup').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('jvm-tuning-tab-startup')
+    expect(wrapper.text()).toContain('Current JVM Arguments')
+
+    await tabs[1].trigger('keydown', {key: 'ArrowRight'})
     await flushPromises()
 
     expect(wrapper.get('#jvm-tuning-tab-budget').attributes('aria-selected')).toBe('true')
@@ -322,7 +329,7 @@ describe('JvmTuning', () => {
       const kubernetesCard = wrapper.get('#kubernetes-calculator-card')
       expect(kubernetesCard.get('.options-box code').text()).toBe(changed.kubernetes.yaml)
 
-      await selectTab(wrapper, 'launch')
+      await selectTab(wrapper, 'startup')
       expect(wrapper.text()).toContain('Current JVM Arguments')
       expect(wrapper.text()).toContain('2')
       expect(wrapper.text()).toContain('-Xmx256m')
@@ -630,7 +637,7 @@ describe('JvmTuning', () => {
     expect(wrapper.get('#jvm-headroom').element.value).toBe('0')
   })
 
-  it('renders Launch with start-up finding count once after the memory report, above Current JVM Arguments', async () => {
+  it('renders Startup with start-up finding count once after the memory report, above Current JVM Arguments', async () => {
     const startupCheck = {
       applicable: true,
       notApplicableReason: null,
@@ -673,12 +680,12 @@ describe('JvmTuning', () => {
     wrapper = mountJvmTuning()
     await flushPromises()
 
-    const launchTab = wrapper.get('#jvm-tuning-tab-launch')
-    expect(launchTab.text()).toContain('Launch')
-    expect(launchTab.get('.bootui-tabs__count').text()).toBe('1')
+    const startupTab = wrapper.get('#jvm-tuning-tab-startup')
+    expect(startupTab.text()).toContain('Startup')
+    expect(startupTab.get('.bootui-tabs__count').text()).toBe('1')
     expect(wrapper.find('.startup-check').exists()).toBe(false)
 
-    await selectTab(wrapper, 'launch')
+    await selectTab(wrapper, 'startup')
 
     const card = wrapper.get('.startup-check')
     expect(card.text()).toContain('Start-up check')
@@ -697,7 +704,7 @@ describe('JvmTuning', () => {
     expect(fetchMock.mock.calls.filter(([url]) => url.includes('startup-check'))).toHaveLength(1)
   })
 
-  it('shows why the start-up check does not apply and keeps Launch available when startup-check returns an unexpected payload', async () => {
+  it('shows why the start-up check does not apply and keeps Startup available when startup-check returns an unexpected payload', async () => {
     let startupCheck = {applicable: false, notApplicableReason: 'Runs as a native image.', signals: null, findings: []}
     vi.stubGlobal(
       'fetch',
@@ -710,16 +717,16 @@ describe('JvmTuning', () => {
 
     wrapper = mountJvmTuning()
     await flushPromises()
-    expect(wrapper.get('#jvm-tuning-tab-launch').find('.bootui-tabs__count').exists()).toBe(false)
-    await selectTab(wrapper, 'launch')
+    expect(wrapper.get('#jvm-tuning-tab-startup').find('.bootui-tabs__count').exists()).toBe(false)
+    await selectTab(wrapper, 'startup')
     expect(wrapper.get('.startup-check').text()).toContain('Runs as a native image.')
     wrapper.unmount()
 
     startupCheck = {error: 'Not found'}
     wrapper = mountJvmTuning()
     await flushPromises()
-    expect(wrapper.get('#jvm-tuning-tab-launch').find('.bootui-tabs__count').exists()).toBe(false)
-    await selectTab(wrapper, 'launch')
+    expect(wrapper.get('#jvm-tuning-tab-startup').find('.bootui-tabs__count').exists()).toBe(false)
+    await selectTab(wrapper, 'startup')
     expect(wrapper.find('.startup-check').exists()).toBe(false)
     expect(wrapper.text()).toContain('Current JVM Arguments')
   })

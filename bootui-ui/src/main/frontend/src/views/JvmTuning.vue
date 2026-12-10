@@ -530,17 +530,17 @@ const startupCheckValid = computed(
 
 const tuningTabs = computed(() => [
   {id: 'observe', label: 'Observe', icon: 'bi-activity'},
+  {
+    id: 'startup',
+    label: 'Startup',
+    icon: 'bi-speedometer2',
+    count: startupCheckValid.value && startupReport.value.applicable ? startupReport.value.findings.length : null
+  },
   {id: 'budget', label: 'Budget', icon: 'bi-pie-chart'},
   {id: 'gc', label: 'GC & target', icon: 'bi-cpu'},
   {id: 'bare-metal', label: 'Bare metal', icon: 'bi-rocket-takeoff'},
   ...(data.value?.kubernetes ? [{id: 'kubernetes', label: 'Kubernetes', icon: 'bi-box-seam'}] : []),
-  {id: 'comparison', label: 'Compare', icon: 'bi-arrow-left-right'},
-  {
-    id: 'launch',
-    label: 'Launch',
-    icon: 'bi-speedometer2',
-    count: startupCheckValid.value && startupReport.value.applicable ? startupReport.value.findings.length : null
-  }
+  {id: 'comparison', label: 'Compare', icon: 'bi-arrow-left-right'}
 ])
 
 const resolvedTab = computed(() =>
@@ -695,7 +695,7 @@ function formatMiB(bytes) {
     <PanelHeader
       icon="bi-sliders2-vertical"
       title="JVM Tuning"
-      subtitle="Observe passive GC and memory vitals, size bare-metal and Kubernetes budgets with target-gated collectors, compare runs, and inspect launch signals."
+      subtitle="Observe passive GC and memory vitals, inspect startup signals and active flags, size bare-metal and Kubernetes budgets with target-gated collectors, and compare runs."
       :loading="loading || advisorLoading || observedAdvisorLoading"
       :error="error"
       :last-fetched="lastUpdated ? lastUpdated.getTime() : null"
@@ -735,6 +735,42 @@ function formatMiB(bytes) {
             @navigate-budget="navigateToTab('budget', '#jvm-target-memory')"
           />
         </template>
+
+        <div v-else-if="resolvedTab === 'startup'" class="jvm-startup-stack">
+          <StartupCheckCard v-if="startupCheckValid" class="mb-3" :report="startupReport" />
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <h3><i class="bi bi-terminal me-2 text-muted" aria-hidden="true"></i>Current JVM Arguments</h3>
+                <span class="badge text-bg-secondary">{{ formatNumber(data.jvmInputArguments?.length ?? 0) }}</span>
+              </div>
+              <button
+                v-if="data.jvmInputArguments?.length"
+                type="button"
+                :class="['btn btn-sm', copiedKey === 'jvm-arguments' ? 'btn-success' : 'btn-outline-secondary']"
+                @click="copyJvmArguments"
+              >
+                <i
+                  :class="['bi', copiedKey === 'jvm-arguments' ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
+                  aria-hidden="true"
+                ></i>
+                {{ copiedKey === 'jvm-arguments' ? 'Copied!' : 'Copy' }}
+              </button>
+            </div>
+            <div class="card-body">
+              <ul
+                v-if="data.jvmInputArguments && data.jvmInputArguments.length"
+                class="list-unstyled mb-0 jvm-arg-list"
+              >
+                <li v-for="(arg, index) in data.jvmInputArguments" :key="`${index}-${arg}`" class="jvm-arg-item">
+                  <code class="bootui-break-anywhere">{{ arg }}</code>
+                </li>
+              </ul>
+              <p v-else class="text-muted small mb-0">No explicit JVM arguments were passed at startup.</p>
+            </div>
+          </div>
+        </div>
 
         <template v-else-if="resolvedTab === 'budget'">
           <div v-if="data.calculation" class="card jvm-budget-card">
@@ -1329,42 +1365,6 @@ function formatMiB(bytes) {
             @copy-baseline-prop="copyBaselineProperty"
           />
         </template>
-
-        <div v-else-if="resolvedTab === 'launch'" class="jvm-launch-stack">
-          <StartupCheckCard v-if="startupCheckValid" class="mb-3" :report="startupReport" />
-
-          <div class="card">
-            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <div class="d-flex flex-wrap align-items-center gap-2">
-                <h3><i class="bi bi-terminal me-2 text-muted" aria-hidden="true"></i>Current JVM Arguments</h3>
-                <span class="badge text-bg-secondary">{{ formatNumber(data.jvmInputArguments?.length ?? 0) }}</span>
-              </div>
-              <button
-                v-if="data.jvmInputArguments?.length"
-                type="button"
-                :class="['btn btn-sm', copiedKey === 'jvm-arguments' ? 'btn-success' : 'btn-outline-secondary']"
-                @click="copyJvmArguments"
-              >
-                <i
-                  :class="['bi', copiedKey === 'jvm-arguments' ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
-                  aria-hidden="true"
-                ></i>
-                {{ copiedKey === 'jvm-arguments' ? 'Copied!' : 'Copy' }}
-              </button>
-            </div>
-            <div class="card-body">
-              <ul
-                v-if="data.jvmInputArguments && data.jvmInputArguments.length"
-                class="list-unstyled mb-0 jvm-arg-list"
-              >
-                <li v-for="(arg, index) in data.jvmInputArguments" :key="`${index}-${arg}`" class="jvm-arg-item">
-                  <code class="bootui-break-anywhere">{{ arg }}</code>
-                </li>
-              </ul>
-              <p v-else class="text-muted small mb-0">No explicit JVM arguments were passed at startup.</p>
-            </div>
-          </div>
-        </div>
       </div>
     </template>
 

@@ -7,16 +7,16 @@
 
 ![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
 
-The JVM Tuning panel organizes JVM tuning into seven concise workflow tabs (**Observe**, **Budget**, **GC & target**,
-**Bare metal**, **Kubernetes**, **Compare**, and **Launch**). **Observe** opens first with passive workload, GC, and
-memory-accounting observations from the running JVM; **Budget** defines one shared process memory, platform-thread, and
-headroom model for **Bare metal** and **Kubernetes** while explaining `spring.threads.virtual.enabled=true` alongside
-the platform-thread stack reserve; **GC & target** evaluates garbage-collector candidates for the running or target
-runtime; **Bare metal** and **Kubernetes** emit deployment-specific options; **Compare** scores controlled before/after
-runs; and **Launch** pairs the start-up check with active JVM flags. **Unreleased change:** Compared with the latest
-release, **JVM Tuning** is listed first in the **Runtime** menu, replaces the single-page calculator with those seven
-workflow tabs, and lets an operator apply an eligible collector candidate from **GC & target** directly into the
-**Bare metal** JVM options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet.
+The JVM Tuning panel organizes JVM tuning into seven concise workflow tabs (**Observe**, **Startup**, **Budget**,
+**GC & target**, **Bare metal**, **Kubernetes**, and **Compare**). **Observe** opens first with passive workload, GC,
+and memory-accounting observations from the running JVM; **Startup** pairs the start-up check with active JVM flags;
+**Budget** defines one shared process memory, platform-thread, and headroom model for **Bare metal** and **Kubernetes**
+while explaining `spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve; **GC & target**
+evaluates garbage-collector candidates for the running or target runtime; **Bare metal** and **Kubernetes** emit
+deployment-specific options; and **Compare** scores controlled before/after runs. **Unreleased change:** Compared with
+the latest release, **JVM Tuning** is listed first in the **Runtime** menu, replaces the single-page calculator with
+those seven workflow tabs, and lets an operator apply an eligible collector candidate from **GC & target** directly into
+the **Bare metal** JVM options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet.
 
 JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
 configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
@@ -31,7 +31,7 @@ uses `-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercenta
 fixed heap sizes, and a health-probes toggle adds framework-default probe paths on the named container port `http`.
 Verify those paths and that port name against your deployment.
 
-**Unreleased:** Added after the latest release, the **Start-up check** card inside **Launch** reports
+**Unreleased:** Added after the latest release, the **Start-up check** card inside **Startup** reports
 launch-level signals that make start-up slow: the JDK version,
 whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested
 and actually mapped (`java.vm.info` reports `sharing`), whether the BootUI Java agent is attached, and the processors
