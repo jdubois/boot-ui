@@ -89,8 +89,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Vendor database panels on Home** surface PostgreSQL and MySQL in the database setup, behavior, and throughput
-  topics only when available in the running application ([Home](docs/features/README.md#home)).
+- **Context-aware integrations on Home** show optional database, migration, ORM, messaging, service, and
+  framework-specific panels across relevant Home guides only when available in the running application
+  ([Home](docs/features/README.md#home); [#1888](https://github.com/jdubois/boot-ui/pull/1888)).
 - **Home performance and security guides** add **Tune its performance** and **Test its security** to Home and rename
   **Review the code** to **Review its code**, moving Pentesting out of it
   ([Home](docs/features/README.md#home); [#1887](https://github.com/jdubois/boot-ui/pull/1887)).

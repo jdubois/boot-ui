@@ -87,10 +87,16 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       .filter((panel) => !availableOnlyPanels.has(panel.id) || panel.available === true)
       .map((panel) => panel.id)
     expect([...ids].sort()).toEqual(expectedIds.sort())
-    for (const vendorId of availableOnlyPanels) {
+    for (const vendorId of ['postgresql', 'mysql']) {
       const vendorAvailable = manifest.panels.find((panel) => panel.id === vendorId)?.available === true
       for (const topicKey of ['understand/data', 'behavior/database', 'tune/database']) {
         expect(topicPanels.get(topicKey)?.includes(vendorId)).toBe(vendorAvailable)
+      }
+    }
+    for (const messagingId of ['email', 'kafka', 'rabbitmq', 'jms']) {
+      const messagingAvailable = manifest.panels.find((panel) => panel.id === messagingId)?.available === true
+      for (const topicKey of ['understand/services', 'behavior/messages']) {
+        expect(topicPanels.get(topicKey)?.includes(messagingId)).toBe(messagingAvailable)
       }
     }
     expect([...ids]).toEqual(expect.arrayContaining(['startup', 'heap-dump', 'threads']))
@@ -161,12 +167,14 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await page.route(`**${apiPath}/panels`, async (route) => {
       const response = await route.fetch()
       const manifest = await response.json()
-      manifest.panels = manifest.panels.filter((panel) => panel.id !== 'transactions')
+      manifest.panels = manifest.panels.filter((panel) => panel.id !== 'sql-trace')
       for (const panel of manifest.panels) {
         if (panel.id === 'config') panel.enabled = false
         if (panel.id === 'postgresql')
           Object.assign(panel, {available: false, unavailableReason: 'No PostgreSQL datasource is configured.'})
         if (panel.id === 'mysql') Object.assign(panel, {available: true, enabled: true, readOnly: false})
+        if (panel.id === 'jms') Object.assign(panel, {available: false, unavailableReason: 'No JmsTemplate bean.'})
+        if (panel.id === 'rabbitmq') Object.assign(panel, {available: true, enabled: true, readOnly: false})
         if (panel.id === 'code-paths')
           Object.assign(panel, {available: false, unavailableReason: 'Attach the Java agent.'})
         if (panel.id === 'memory')
@@ -191,10 +199,18 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await expect(config.locator('.home-guide-arrow')).toHaveCount(0)
     await back(page, 'root')
     await topic(page, 'behavior', 'database')
-    await expect(page.locator('[data-home-panel="transactions"]')).toContainText('not reported')
-    await expect(page.locator('[data-home-panel="transactions"] [aria-disabled="true"]')).toBeVisible()
+    await expect(page.locator('[data-home-panel="sql-trace"]')).toContainText('not reported')
+    await expect(page.locator('[data-home-panel="sql-trace"] [aria-disabled="true"]')).toBeVisible()
     await expect(page.locator('[data-home-panel="mysql"] a')).toBeVisible()
     await expect(page.locator('[data-home-panel="postgresql"]')).toHaveCount(0)
+    await back(page, 'root')
+    await topic(page, 'understand', 'services')
+    await expect(page.locator('[data-home-panel="rabbitmq"] a')).toBeVisible()
+    await expect(page.locator('[data-home-panel="jms"]')).toHaveCount(0)
+    await back(page, 'root')
+    await topic(page, 'behavior', 'messages')
+    await expect(page.locator('[data-home-panel="rabbitmq"] a')).toBeVisible()
+    await expect(page.locator('[data-home-panel="jms"]')).toHaveCount(0)
     await back(page, 'root')
     await topic(page, 'tune', 'database')
     await expect(page.locator('[data-home-panel="mysql"] a')).toBeVisible()

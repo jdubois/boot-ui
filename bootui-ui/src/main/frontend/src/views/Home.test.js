@@ -73,15 +73,17 @@ describe('Home decision guides', () => {
     expect(new Set(placements)).toEqual(new Set(panelRoutes.map((route) => route.name)))
     expect([...availableOnlyPanels].every((name) => panelRoutes.some((route) => route.name === name))).toBe(true)
     expect(Object.keys(homePanelDescriptions).sort()).toEqual(panelRoutes.map((route) => route.name).sort())
-    for (const [sectionId, topicId] of [
-      ['understand', 'data'],
-      ['behavior', 'database'],
-      ['tune', 'database']
+    for (const [sectionId, topicId, expectedPanels] of [
+      ['understand', 'data', ['postgresql', 'mysql', 'flyway', 'liquibase', 'hibernate', 'database-advisor']],
+      ['behavior', 'database', ['postgresql', 'mysql', 'hibernate-statistics', 'transactions']],
+      ['tune', 'database', ['postgresql', 'mysql', 'hibernate', 'database-advisor']],
+      ['understand', 'services', ['health', 'rest-client-trace', 'kafka', 'rabbitmq', 'jms', 'email', 'websockets']],
+      ['behavior', 'messages', ['activity', 'kafka', 'rabbitmq', 'jms', 'email', 'websockets']]
     ]) {
       const topic = homeGuide
         .find((section) => section.id === sectionId)
         .topics.find((candidate) => candidate.id === topicId)
-      expect(topic.panels).toEqual(expect.arrayContaining(['postgresql', 'mysql']))
+      expect(topic.panels).toEqual(expect.arrayContaining(expectedPanels))
     }
     const {wrapper} = await mountHome()
     const reached = []
@@ -90,6 +92,7 @@ describe('Home decision guides', () => {
       expect(wrapper.findAll('.home-guide-choice')).toHaveLength(section.topics.length)
       expect(wrapper.find('[data-home-panel]').exists()).toBe(false)
       for (const topic of section.topics) {
+        expect(new Set(topic.panels).size).toBe(topic.panels.length)
         expect(topic.panels.some((name) => !availableOnlyPanels.has(name))).toBe(true)
         await wrapper.get(`[data-home-choice="${topic.id}"]`).trigger('click')
         expect(wrapper.find('[data-home-choice]').exists()).toBe(false)
@@ -151,7 +154,9 @@ describe('Home decision guides', () => {
     expect(wrapper.find('a.home-guide-panel-link').exists()).toBe(false)
     expect(wrapper.get('[data-home-panel="config"]').text()).toContain('Checking availability')
     panels.value = completeManifest('quarkus')
-    panels.value.panels = panels.value.panels.filter((panel) => panel.id !== 'transactions' && panel.id !== 'mysql')
+    panels.value.panels = panels.value.panels.filter(
+      (panel) => panel.id !== 'sql-trace' && panel.id !== 'mysql' && panel.id !== 'jms'
+    )
     Object.assign(
       panels.value.panels.find((panel) => panel.id === 'config'),
       {enabled: false}
@@ -180,9 +185,11 @@ describe('Home decision guides', () => {
     await openTopic(wrapper, 'review', 'design')
     expect(wrapper.get('[data-home-panel="spring"] .home-guide-choice-title').text()).toBe('Quarkus')
     await openTopic(wrapper, 'behavior', 'database')
-    expect(wrapper.get('[data-home-panel="transactions"]').text()).toContain('not reported')
-    expect(wrapper.get('[data-home-panel="transactions"]').find('a').exists()).toBe(false)
+    expect(wrapper.get('[data-home-panel="sql-trace"]').text()).toContain('not reported')
+    expect(wrapper.get('[data-home-panel="sql-trace"]').find('a').exists()).toBe(false)
     expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
+    await openTopic(wrapper, 'behavior', 'messages')
+    expect(wrapper.find('[data-home-panel="jms"]').exists()).toBe(false)
     await openTopic(wrapper, 'behavior', 'code')
     expect(wrapper.get('[data-home-panel="code-paths"]').text()).toContain('Attach the Java agent')
     expect(wrapper.get('[data-home-panel="code-paths"]').find('a').exists()).toBe(false)
@@ -194,7 +201,7 @@ describe('Home decision guides', () => {
     expect(wrapper.get('[data-home-panel="memory"]').find('a').exists()).toBe(false)
   })
 
-  it('shows vendor-specific database panels only when available while keeping disabled policy and focus honest', async () => {
+  it('shows optional integration panels only when available while keeping disabled policy and focus honest', async () => {
     const panels = ref(null)
     const {wrapper} = await mountHome({panels})
     const databaseTopics = [
@@ -208,14 +215,36 @@ describe('Home decision guides', () => {
       expect(wrapper.find('[data-home-panel="postgresql"]').exists()).toBe(false)
       expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
     }
+    for (const [section, topic, corePanel] of [
+      ['understand', 'services', 'health'],
+      ['behavior', 'messages', 'activity']
+    ]) {
+      await openTopic(wrapper, section, topic)
+      expect(wrapper.get(`[data-home-panel="${corePanel}"]`).text()).toContain('Checking availability')
+      expect(wrapper.find('[data-home-panel="jms"]').exists()).toBe(false)
+      expect(wrapper.find('[data-home-panel="kafka"]').exists()).toBe(false)
+      expect(wrapper.find('[data-home-panel="rabbitmq"]').exists()).toBe(false)
+    }
 
     const manifest = completeManifest()
-    Object.assign(
-      manifest.panels.find((panel) => panel.id === 'mysql'),
-      {available: false, unavailableReason: 'No MySQL JDBC datasource is configured.'}
-    )
+    for (const unavailableId of ['mysql', 'jms', 'rabbitmq']) {
+      Object.assign(
+        manifest.panels.find((panel) => panel.id === unavailableId),
+        {available: false, unavailableReason: `${unavailableId} is not configured.`}
+      )
+    }
     panels.value = manifest
     await flushPromises()
+
+    for (const [section, topic] of [
+      ['understand', 'services'],
+      ['behavior', 'messages']
+    ]) {
+      await openTopic(wrapper, section, topic)
+      expect(wrapper.get('[data-home-panel="kafka"] a').attributes('href')).toBe('/console/kafka')
+      expect(wrapper.find('[data-home-panel="jms"]').exists()).toBe(false)
+      expect(wrapper.find('[data-home-panel="rabbitmq"]').exists()).toBe(false)
+    }
 
     for (const [section, topic] of databaseTopics) {
       await openTopic(wrapper, section, topic)
