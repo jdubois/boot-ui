@@ -119,6 +119,12 @@ public final class ReactiveHttpExchangeTraceFilter extends AbstractReactiveBootU
                     String finalTraceId = traceId;
                     whenRendered(exchange, signal, status -> {
                         long end = System.currentTimeMillis();
+                        var correlation = ReactiveRequestCorrelationFilter.correlation(exchange);
+                        boolean failedOrSlow =
+                                RequestSlowThreshold.isFailedOrSlow(status, end - start, requestSlowThresholdMs);
+                        if (!correlation.sampled() && !failedOrSlow) {
+                            return;
+                        }
                         registry.record(
                                 new HttpExchangeTrace(
                                         start,
@@ -127,9 +133,8 @@ public final class ReactiveHttpExchangeTraceFilter extends AbstractReactiveBootU
                                         path,
                                         finalTraceId,
                                         routeTemplate(exchange),
-                                        ReactiveRequestCorrelationFilter.correlation(exchange)
-                                                .requestId()),
-                                RequestSlowThreshold.isFailedOrSlow(status, end - start, requestSlowThresholdMs));
+                                        correlation.requestId()),
+                                failedOrSlow);
                     });
                 });
     }

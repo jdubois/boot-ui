@@ -14,6 +14,9 @@ import io.github.jdubois.bootui.engine.resources.ResourceUsage;
  * @param asyncStarted whether the request went asynchronous, as a Spring MVC request whose handler returned a
  *     {@code DeferredResult} or a {@code CompletableFuture}: its event is still published once its response
  *     completed, with that final status and duration, but its work ran on threads other than the one it arrived on
+ * @param childrenSampled whether routine child events ({@code SQL}, {@code CACHE}, {@code TRANSACTION}, {@code ORM},
+ *     {@code REST_CLIENT}) were sampled for this request; {@code false} when an unsampled request was tail-rescued
+ *     because it failed ({@code 5xx}) or crossed the slow-request threshold
  */
 public record HttpPayload(
         String method,
@@ -23,8 +26,22 @@ public record HttpPayload(
         int status,
         ResourceUsage resources,
         RequestTiming timing,
-        boolean asyncStarted)
+        boolean asyncStarted,
+        boolean childrenSampled)
         implements RuntimeEventPayload {
+
+    /** An exchange whose routine child events were sampled. */
+    public HttpPayload(
+            String method,
+            String path,
+            String routeTemplate,
+            String operation,
+            int status,
+            ResourceUsage resources,
+            RequestTiming timing,
+            boolean asyncStarted) {
+        this(method, path, routeTemplate, operation, status, resources, timing, asyncStarted, true);
+    }
 
     /** A synchronous exchange. */
     public HttpPayload(
@@ -35,7 +52,7 @@ public record HttpPayload(
             int status,
             ResourceUsage resources,
             RequestTiming timing) {
-        this(method, path, routeTemplate, operation, status, resources, timing, false);
+        this(method, path, routeTemplate, operation, status, resources, timing, false, true);
     }
 
     /** An exchange without its timing. */
@@ -64,7 +81,8 @@ public record HttpPayload(
                 status,
                 resources,
                 timing,
-                asyncStarted);
+                asyncStarted,
+                childrenSampled);
     }
 
     /** Its fixed part and its strings, each counted as the payload's own. */

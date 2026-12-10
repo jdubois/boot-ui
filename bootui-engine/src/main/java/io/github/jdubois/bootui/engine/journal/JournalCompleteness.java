@@ -38,6 +38,9 @@ public final class JournalCompleteness {
     static final String SQL_UNSCOPED = PREFIX + "sql-unscoped";
     static final String SQL_WINDOW_UNSCOPED = PREFIX + "sql-window-unscoped";
     static final String SQL_SCOPE_INCOMPLETE = PREFIX + "sql-scope-incomplete";
+    static final String UNSAMPLED_REQUESTS = PREFIX + "unsampled-requests";
+    static final String WINDOW_UNSAMPLED_REQUESTS = PREFIX + "window-unsampled-requests";
+    static final String UNSAMPLED_ROUTE = PREFIX + "unsampled-route:";
 
     private JournalCompleteness() {}
 
@@ -70,6 +73,14 @@ public final class JournalCompleteness {
         return snapshot.overflowed().getOrDefault(FAILED + source.propertyName(), 0L);
     }
 
+    public static long unsampledRequests(AggregatesSnapshot snapshot) {
+        return snapshot.overflowed().getOrDefault(UNSAMPLED_REQUESTS, 0L);
+    }
+
+    public static long windowUnsampledRequests(AggregatesSnapshot snapshot) {
+        return snapshot.overflowed().getOrDefault(WINDOW_UNSAMPLED_REQUESTS, 0L);
+    }
+
     public static boolean windowComplete(AggregatesSnapshot snapshot, JournalSource source) {
         return verified(snapshot)
                 && snapshot.overflowed().getOrDefault(SOURCE + source.propertyName(), 0L) == 1
@@ -90,6 +101,7 @@ public final class JournalCompleteness {
         return wholeRunComplete(snapshot, source)
                 && wholeRunComplete(snapshot, root)
                 && countersComplete(snapshot, source, root)
+                && (root != JournalSource.HTTP || source == JournalSource.HTTP || unsampledRequests(snapshot) == 0)
                 && (root == JournalSource.HTTP
                         ? snapshot.run().openRequests() == 0
                         : snapshot.overflowed().getOrDefault(JournalAggregates.OPEN_EXECUTIONS, 0L) == 0);
@@ -218,6 +230,7 @@ public final class JournalCompleteness {
         return verified(snapshot)
                 && (root == null || wholeRunComplete(snapshot, root))
                 && (target == null || wholeRunComplete(snapshot, target))
+                && (root != JournalSource.HTTP || unsampledRequests(snapshot) == 0)
                 && snapshot.overflowed().getOrDefault(JournalAggregates.EDGES, 0L) == 0
                 && snapshot.run().openRequests() == 0
                 && snapshot.overflowed().getOrDefault(JournalAggregates.OPEN_EXECUTIONS, 0L) == 0
@@ -264,14 +277,17 @@ public final class JournalCompleteness {
                             route == null ? 0 : route.cacheMisses(),
                             route == null ? 0 : route.aiTokens(),
                             route == null ? JournalAggregates.RouteAuthorization.NONE : route.authorization(),
-                            route == null ? JournalAggregates.RouteOrm.none() : route.orm()));
+                            route == null ? JournalAggregates.RouteOrm.none() : route.orm(),
+                            route == null ? 0 : route.sampledRequests()));
         });
         return List.copyOf(routes.values());
     }
 
     static int positiveEntries(Map<String, Long> metadata) {
         return (int) metadata.keySet().stream()
-                .filter(key -> key.startsWith(CROSSING_ROUTE) || key.startsWith(CROSSING_EXECUTION))
+                .filter(key -> key.startsWith(CROSSING_ROUTE)
+                        || key.startsWith(CROSSING_EXECUTION)
+                        || key.startsWith(UNSAMPLED_ROUTE))
                 .count();
     }
 
@@ -281,11 +297,12 @@ public final class JournalCompleteness {
         metadata.forEach((key, count) -> {
             if (!key.startsWith(CROSSING_ROUTE)
                     && !key.startsWith(CROSSING_ERRORS)
-                    && !key.startsWith(CROSSING_EXECUTION)) {
+                    && !key.startsWith(CROSSING_EXECUTION)
+                    && !key.startsWith(UNSAMPLED_ROUTE)) {
                 kept.put(key, count);
             }
         });
-        for (String prefix : List.of(CROSSING_ROUTE, CROSSING_EXECUTION)) {
+        for (String prefix : List.of(CROSSING_ROUTE, CROSSING_EXECUTION, UNSAMPLED_ROUTE)) {
             metadata.entrySet().stream()
                     .filter(entry -> entry.getKey().startsWith(prefix))
                     .sorted(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder())

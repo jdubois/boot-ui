@@ -125,7 +125,7 @@ public final class BootUiCorrelation {
             SegmentMeter.shared().switchTo(null);
         } else {
             CURRENT.set(context);
-            SegmentMeter.shared().switchTo(context.requestId());
+            SegmentMeter.shared().switchTo(context.sampled() ? context.requestId() : null);
         }
         return previous;
     }

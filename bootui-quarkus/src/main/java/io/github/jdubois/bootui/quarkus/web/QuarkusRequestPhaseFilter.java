@@ -49,6 +49,9 @@ public class QuarkusRequestPhaseFilter implements ContainerRequestFilter, Contai
 
     @Override
     public void filter(ContainerRequestContext request) {
+        if (!QuarkusRequestCorrelation.current().sampled()) {
+            return;
+        }
         mark(RequestPhase.HANDLER);
         QuarkusRequestSegments.enter(request);
         assemblyOnlyUnlessBlocking();
@@ -177,11 +180,15 @@ public class QuarkusRequestPhaseFilter implements ContainerRequestFilter, Contai
     }
 
     private void mark(RequestPhase phase) {
+        CorrelationContext current = QuarkusRequestCorrelation.current();
+        if (!current.sampled()) {
+            return;
+        }
         // Where the BootUI agent's code-paths nodes record the phase they entered in (docs/PLAN-v2.md M5-4a), on the
         // thread that runs the resource method.
         AgentCodePaths.phase(phase);
         try {
-            phases.mark(QuarkusRequestCorrelation.current().requestId(), phase);
+            phases.mark(current.requestId(), phase);
         } catch (RuntimeException ex) {
             // Phase markers are diagnostics only; the request continues untouched.
         }

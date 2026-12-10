@@ -179,6 +179,10 @@ public class QuarkusHttpExchangeCaptureFilter {
             } catch (RuntimeException failure) {
                 logCaptureFailure(failure);
             }
+            if (!correlation.sampled()) {
+                rc.next();
+                return;
+            }
             // The BootUI agent's code-paths fragment of this request on the event loop (docs/PLAN-v2.md M5-4a): a
             // blocking resource method runs on a worker, where its own fragment starts at its outermost bean call.
             AgentCodePaths.begin();
@@ -210,13 +214,17 @@ public class QuarkusHttpExchangeCaptureFilter {
                                 .getHeader(
                                         io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
                                                 .SELF_PROBE_HEADER))) {
+            io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.clear();
             // BootUI's own request: never recorded, and the work it does, on the event loop or a worker, stays out of
             // the runtime journal (docs/PLAN-v2.md §5.2).
             QuarkusRequestCorrelation.attach(CorrelationContext.BOOTUI);
             return CorrelationContext.BOOTUI;
         }
-        CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next());
-        QuarkusRequestCorrelation.attach(correlation, rc.request().method().name(), path);
+        String method = rc.request().method().name();
+        boolean sampled =
+                io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.consumeOrSample(journal, method, path);
+        CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next(), sampled);
+        QuarkusRequestCorrelation.attach(correlation, method, path);
         return correlation;
     }
 
@@ -224,21 +232,29 @@ public class QuarkusHttpExchangeCaptureFilter {
     private void observe(RoutingContext rc, CorrelationContext correlation) {
         String path = rc.normalizedPath();
         String requestId = correlation.requestId();
+        boolean sampled = correlation.sampled();
         long startNanos = System.nanoTime();
         Instant started = Instant.now();
-        if (phases != null) {
+        if (sampled && phases != null) {
             phases.begin(requestId);
         }
-        if (journal.records(JournalSource.RESOURCES)) {
+        if (sampled && journal.records(JournalSource.RESOURCES)) {
             SegmentMeter.shared().begin(requestId);
         }
         HttpServerRequest request = rc.request();
-        Map<String, List<String>> requestHeaders = headers(request.headers());
-        String traceId = currentTraceId();
+        Map<String, List<String>> requestHeaders = sampled ? headers(request.headers()) : null;
+        String traceId = sampled ? currentTraceId() : null;
         String thread = Thread.currentThread().getName();
         AtomicReference<Map<String, List<String>>> committedResponseHeaders = new AtomicReference<>();
         rc.addHeadersEndHandler(v -> {
             exposeRequestIdHeaderIfAllowed(rc, requestId);
+            if (!sampled
+                    && !RequestSlowThreshold.isFailedOrSlow(
+                            rc.response().getStatusCode(),
+                            (System.nanoTime() - startNanos) / 1_000_000L,
+                            buffer.slowThresholdMillis())) {
+                return;
+            }
             try {
                 committedResponseHeaders.set(headers(rc.response().headers()));
             } catch (RuntimeException failure) {
@@ -248,7 +264,9 @@ public class QuarkusHttpExchangeCaptureFilter {
         java.util.concurrent.atomic.AtomicBoolean completed = new java.util.concurrent.atomic.AtomicBoolean();
         java.util.function.IntConsumer complete = status -> {
             // A late body end can run on a different worker after close-time capture; its phase must still clear.
-            AgentCodePaths.clearPhase();
+            if (sampled) {
+                AgentCodePaths.clearPhase();
+            }
             if (!completed.compareAndSet(false, true)) {
                 return;
             }
@@ -257,22 +275,37 @@ public class QuarkusHttpExchangeCaptureFilter {
             try {
                 long durationNanos = System.nanoTime() - startNanos;
                 long durationMs = durationNanos / 1_000_000L;
+                boolean failedOrSlow =
+                        RequestSlowThreshold.isFailedOrSlow(status, durationMs, buffer.slowThresholdMillis());
+                if (!sampled && !failedOrSlow) {
+                    journal.recordUnsampledRequest(
+                            request.method().name(),
+                            path,
+                            null,
+                            null,
+                            status,
+                            started.toEpochMilli(),
+                            durationNanos,
+                            requestId);
+                    return;
+                }
                 HttpServerResponse response = rc.response();
                 // Ends the request's measurement (docs/PLAN-v2.md §5.11), closing the segment its worker left open.
-                ResourceUsage resources = SegmentMeter.shared().take(requestId);
-                if (phases != null) {
+                ResourceUsage resources = sampled ? SegmentMeter.shared().take(requestId) : null;
+                if (sampled && phases != null) {
                     phases.end(requestId);
                 }
+                String resolvedTraceId = sampled ? traceId : currentTraceId();
                 try {
                     journal.offer(RuntimeEvent.of(
                             JournalSource.HTTP,
                             started.toEpochMilli(),
                             durationNanos,
                             correlation,
-                            traceId,
+                            resolvedTraceId,
                             thread,
                             null,
-                            RequestSlowThreshold.isFailedOrSlow(status, durationMs, buffer.slowThresholdMillis()),
+                            failedOrSlow,
                             new HttpPayload(
                                     request.method().name(),
                                     path,
@@ -280,7 +313,12 @@ public class QuarkusHttpExchangeCaptureFilter {
                                     null,
                                     status,
                                     resources,
-                                    RequestTiming.of(startNanos, phases == null ? null : phases.markers(requestId)))));
+                                    sampled
+                                            ? RequestTiming.of(
+                                                    startNanos, phases == null ? null : phases.markers(requestId))
+                                            : null,
+                                    false,
+                                    sampled)));
                 } catch (RuntimeException ex) {
                     // Publishing never disturbs the request it observes.
                 }
@@ -293,9 +331,9 @@ public class QuarkusHttpExchangeCaptureFilter {
                         remoteAddr(rc),
                         principal(rc),
                         null,
-                        requestHeaders,
+                        requestHeaders != null ? requestHeaders : headers(request.headers()),
                         responseHeaders(response, committedResponseHeaders.get()),
-                        traceId,
+                        resolvedTraceId,
                         null,
                         requestId));
             } catch (RuntimeException failure) {

@@ -212,6 +212,7 @@ public final class RuntimeInsightsAgentView {
                 report.window() != null
                         && report.window().evictedEvents() == 0
                         && report.window().droppedEvents() == 0
+                        && report.window().unsampledRequests() == 0
                         && report.window().recordingClears() == 0
                         && !report.window().captureInterrupted(),
                 ALL.equalsIgnoreCase(asked) ? report.exercisedOwnerCounts() : Map.of());

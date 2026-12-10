@@ -138,6 +138,28 @@ describe('Runtime Insights panel', () => {
     expect(wrapper.text()).toContain('journal disabled')
   })
 
+  it('surfaces unsampled request count in the window summary when adaptive sampling was active', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          jsonResponse({
+            ...report,
+            window: {...report.window, unsampledRequests: 480},
+            limitations: [
+              'Adaptive sampling kept 20 of 500 routine requests above 100 requests/s; route counts, latency percentiles, errors, and slow requests cover all traffic.'
+            ]
+          })
+        )
+      )
+    )
+    wrapper = mountPanel()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('480 unsampled')
+    expect(wrapper.text()).toContain('Adaptive sampling kept 20 of 500 routine requests above 100 requests/s')
+  })
+
   it('opens the JFR profile tab from a route breakdown without starting a recording', async () => {
     const breakdown = {
       ...report.observations[0],

@@ -244,7 +244,8 @@ public final class DurableJournalEvidence {
                             http.status(),
                             http.resources(),
                             http.timing(),
-                            http.asyncStarted());
+                            http.asyncStarted(),
+                            http.childrenSampled());
                 }
             } else if (replacement instanceof ExceptionPayload exception) {
                 DurableJournalDetail detail = exceptions.get(entry.sequence());
@@ -306,7 +307,11 @@ public final class DurableJournalEvidence {
                 base.listenerFailures(),
                 base.clears(),
                 base.offloadedEvents(),
-                base.durableOffloadedThrough());
+                base.durableOffloadedThrough(),
+                base.adaptiveSamplingActive(),
+                base.samplingThresholdPerSecond(),
+                base.sampledRequests(),
+                base.unsampledRequests());
     }
 
     private static JournalEvidenceSnapshot.Completeness completeness(

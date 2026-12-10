@@ -115,6 +115,20 @@ public final class AgentHandoffs implements RuntimeEventPublisher {
             if (context.bootUi() || (context.requestId() == null && context.executionId() == null)) {
                 return null;
             }
+            if (!context.sampled()) {
+                return new Object[] {
+                    context.requestId(),
+                    context.executionId(),
+                    context.traceId(),
+                    context.spanId(),
+                    context.routeTemplate(),
+                    context.handler(),
+                    context.linkedTraceId(),
+                    Long.valueOf(clock.millis()),
+                    Long.valueOf(nanoTime.getAsLong()),
+                    Boolean.FALSE
+                };
+            }
             return new Object[] {
                 context.requestId(),
                 context.executionId(),
@@ -155,6 +169,7 @@ public final class AgentHandoffs implements RuntimeEventPublisher {
                 // context.
                 return null;
             }
+            boolean sampled = snapshot.length <= SNAPSHOT_LENGTH || !Boolean.FALSE.equals(snapshot[SNAPSHOT_LENGTH]);
             String executionId = requestId == null ? parentExecutionId : ExecutionIds.nextAsync();
             CorrelationContext context = new CorrelationContext(
                     requestId,
@@ -166,7 +181,8 @@ public final class AgentHandoffs implements RuntimeEventPublisher {
                     null,
                     null,
                     text(snapshot[6]),
-                    false);
+                    false,
+                    sampled);
             long submittedEpochMillis = snapshot[7] instanceof Long millis ? millis : clock.millis();
             Long submittedNanos = snapshot[8] instanceof Long nanos ? nanos : null;
             Thread thread = Thread.currentThread();
@@ -404,6 +420,9 @@ public final class AgentHandoffs implements RuntimeEventPublisher {
         }
 
         private void publish(long durationNanos, long endAllocated) {
+            if (!context.sampled() && !failed) {
+                return;
+            }
             RuntimeEventSink journal = sink;
             if (!journal.records(JournalSource.AGENT_EXECUTORS)) {
                 return;

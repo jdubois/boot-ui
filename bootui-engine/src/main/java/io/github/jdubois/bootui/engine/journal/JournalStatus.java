@@ -29,6 +29,11 @@ import java.util.Map;
  * @param clears how many times the retained events were cleared since startup; a clear is not an eviction
  * @param offloadedEvents events removed from memory after durable acknowledgement
  * @param durableOffloadedThrough greatest original sequence acknowledged as durably offloaded
+ * @param adaptiveSamplingActive whether rate-adaptive request sampling shed routine capture in this run or is active
+ * @param samplingThresholdPerSecond inbound requests/s threshold above which adaptive sampling activates, or {@code 0}
+ *     when adaptive sampling is disabled
+ * @param sampledRequests total inbound requests whose routine child capture was sampled
+ * @param unsampledRequests total inbound routine requests whose child capture was skipped above threshold
  */
 public record JournalStatus(
         boolean enabled,
@@ -54,11 +59,72 @@ public record JournalStatus(
         long listenerFailures,
         long clears,
         long offloadedEvents,
-        long durableOffloadedThrough) {
+        long durableOffloadedThrough,
+        boolean adaptiveSamplingActive,
+        int samplingThresholdPerSecond,
+        long sampledRequests,
+        long unsampledRequests) {
 
     public JournalStatus {
         accepted = accepted == null ? Map.of() : Map.copyOf(accepted);
         dropped = dropped == null ? Map.of() : Map.copyOf(dropped);
+    }
+
+    /** Compatibility constructor for callers that do not report adaptive request sampling. */
+    public JournalStatus(
+            boolean enabled,
+            String instanceId,
+            String runId,
+            long lastSequence,
+            int retainedEvents,
+            long retainedBytes,
+            int dictionaryEntries,
+            long dictionaryBytes,
+            int maxEvents,
+            long maxBytes,
+            int reserved,
+            int reservedCapacity,
+            long evictedByCount,
+            long evictedByBytes,
+            String bindingBound,
+            Long oldestRetainedEpochMillis,
+            int queueDepth,
+            int queueCapacity,
+            Map<JournalSource, Long> accepted,
+            Map<JournalSource, Long> dropped,
+            long listenerFailures,
+            long clears,
+            long offloadedEvents,
+            long durableOffloadedThrough) {
+        this(
+                enabled,
+                instanceId,
+                runId,
+                lastSequence,
+                retainedEvents,
+                retainedBytes,
+                dictionaryEntries,
+                dictionaryBytes,
+                maxEvents,
+                maxBytes,
+                reserved,
+                reservedCapacity,
+                evictedByCount,
+                evictedByBytes,
+                bindingBound,
+                oldestRetainedEpochMillis,
+                queueDepth,
+                queueCapacity,
+                accepted,
+                dropped,
+                listenerFailures,
+                clears,
+                offloadedEvents,
+                durableOffloadedThrough,
+                false,
+                enabled ? RequestSamplingSettings.DEFAULT_THRESHOLD_PER_SECOND : 0,
+                0,
+                0);
     }
 
     /** Compatibility constructor for callers that do not report durable compaction. */
@@ -108,6 +174,10 @@ public record JournalStatus(
                 dropped,
                 listenerFailures,
                 clears,
+                0,
+                0,
+                false,
+                enabled ? RequestSamplingSettings.DEFAULT_THRESHOLD_PER_SECOND : 0,
                 0,
                 0);
     }

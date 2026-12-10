@@ -89,6 +89,7 @@ public final class RuntimeJournal
     private final int routineQueueLimit;
     private final JournalDictionary dictionary;
     private final EvidenceRing ring;
+    private final AdaptiveRequestSampler requestSampler;
     private final List<JournalListener> listeners = new CopyOnWriteArrayList<>();
     private final SqlCaptureScopes sqlCaptureScopes = new SqlCaptureScopes();
     private final LongAdder[] accepted = adders();
@@ -292,6 +293,26 @@ public final class RuntimeJournal
             IntConsumer beforeQueueDrain,
             long dispatcherPollMillis,
             long dispatchLingerNanos) {
+        this(
+                settings,
+                run,
+                startDispatcher,
+                beforeQueueOffer,
+                beforeQueueDrain,
+                dispatcherPollMillis,
+                dispatchLingerNanos,
+                System::nanoTime);
+    }
+
+    RuntimeJournal(
+            RuntimeJournalSettings settings,
+            RunIdentity run,
+            boolean startDispatcher,
+            Runnable beforeQueueOffer,
+            IntConsumer beforeQueueDrain,
+            long dispatcherPollMillis,
+            long dispatchLingerNanos,
+            java.util.function.LongSupplier samplerNanoClock) {
         this.settings = Objects.requireNonNull(settings, "settings must not be null");
         this.run = Objects.requireNonNull(run, "run must not be null");
         this.beforeQueueOffer = beforeQueueOffer;
@@ -299,6 +320,7 @@ public final class RuntimeJournal
         this.dispatcherPollMillis = dispatcherPollMillis;
         this.dispatchLingerNanos = dispatchLingerNanos;
         this.routineQueueLimit = settings.routineQueueLimit();
+        this.requestSampler = new AdaptiveRequestSampler(settings.sampling(), samplerNanoClock);
         this.dictionary =
                 new JournalDictionary(DICTIONARY_MAX_ENTRIES, settings.maxBytes() * DICTIONARY_BYTES_PERCENT / 100);
         this.ring = new EvidenceRing(
@@ -312,6 +334,52 @@ public final class RuntimeJournal
         } else {
             dispatcher = null;
         }
+    }
+
+    @Override
+    public boolean sampleRequest(String method, String path) {
+        if (!settings.enabled() || paused || isBootUiWork()) {
+            return true;
+        }
+        boolean sampled = requestSampler.sampleRequest(method, path);
+        if (!sampled) {
+            io.github.jdubois.bootui.engine.javaagent.AgentRequestValues.recordUnsampledRequest();
+        }
+        return sampled;
+    }
+
+    @Override
+    public void recordUnsampledRequest(
+            String method,
+            String path,
+            String routeTemplate,
+            String operation,
+            int status,
+            long epochMillis,
+            long durationNanos,
+            String requestId) {
+        if (paused || !settings.records(JournalSource.HTTP) || isBootUiWork()) {
+            return;
+        }
+        for (JournalListener listener : listeners) {
+            if (listener instanceof JournalAggregates aggregates) {
+                try {
+                    aggregates.recordUnsampledHttp(
+                            method, path, routeTemplate, operation, status, epochMillis, durationNanos, requestId);
+                } catch (RuntimeException ex) {
+                    listenerFailures.increment();
+                    log.log(
+                            Level.WARNING,
+                            "A runtime journal listener failed to record an unsampled request aggregate",
+                            ex);
+                }
+            }
+        }
+    }
+
+    /** The journal's adaptive whole-request sampler. */
+    public AdaptiveRequestSampler requestSampler() {
+        return requestSampler;
     }
 
     /**
@@ -1234,7 +1302,13 @@ public final class RuntimeJournal
                 listenerFailures.sum(),
                 clearsDone,
                 offloadedEvents,
-                durableOffloadedThrough);
+                durableOffloadedThrough,
+                requestSampler.active(),
+                settings.enabled() && settings.sampling().enabled()
+                        ? settings.sampling().thresholdPerSecond()
+                        : 0,
+                requestSampler.sampledRequests(),
+                requestSampler.unsampledRequests());
     }
 
     HotEvidence hotEvidence() {
@@ -1268,7 +1342,8 @@ public final class RuntimeJournal
                 boolean exact = advanced == 0
                         && status.retainedEvents() == prior.retainedEvents()
                         && status.evictedByCount() == prior.evictedByCount()
-                        && status.evictedByBytes() == prior.evictedByBytes();
+                        && status.evictedByBytes() == prior.evictedByBytes()
+                        && status.unsampledRequests() == prior.unsampledRequests();
                 boolean recent = allowRecent && advanced >= 128 && now - previous.readAt() < POLLING_REUSE_WINDOW_NANOS;
                 if ((exact || recent) && status.dropped().equals(prior.dropped())) {
                     return priorEvidence;

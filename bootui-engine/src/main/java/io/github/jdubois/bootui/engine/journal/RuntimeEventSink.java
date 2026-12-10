@@ -83,4 +83,27 @@ public interface RuntimeEventSink {
 
     /** Declares the actual feeder's scope, independently of whether it has emitted a statement yet. */
     default void registerSqlCapture(String dataSource, SqlPayload.Provenance provenance) {}
+
+    /**
+     * Decides once at inbound request entry whether routine per-request capture is sampled for {@code method} and
+     * {@code path}. Implementations without adaptive sampling always return {@code true}.
+     */
+    default boolean sampleRequest(String method, String path) {
+        return true;
+    }
+
+    /**
+     * Records a lightweight whole-run route aggregate update for a completed request whose routine child capture was
+     * not sampled and that neither failed ({@code 5xx}) nor crossed the slow-request threshold, without allocating a
+     * {@link RuntimeEvent} or touching {@link EvidenceRing}.
+     */
+    default void recordUnsampledRequest(
+            String method,
+            String path,
+            String routeTemplate,
+            String operation,
+            int status,
+            long epochMillis,
+            long durationNanos,
+            String requestId) {}
 }

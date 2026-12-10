@@ -193,6 +193,9 @@ public final class CacheActivityRecorder implements RuntimeEventPublisher, Memor
                 invalidateCapture(managerName);
             }
             CorrelationContext context = ownership.context();
+            if (!context.sampled()) {
+                return;
+            }
             CacheActivityEvent event = new CacheActivityEvent(
                     sequence.incrementAndGet(),
                     epochMillis.getAsLong(),

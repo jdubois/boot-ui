@@ -31,7 +31,11 @@ public final class OrmSessionEvents {
     public static Session open() {
         try {
             RuntimeEventSink sink = journal;
-            return sink.records(JournalSource.ORM) ? new Session(sink, CORRELATION.current()) : null;
+            if (!sink.records(JournalSource.ORM)) {
+                return null;
+            }
+            CorrelationContext context = CORRELATION.current();
+            return context.sampled() ? new Session(sink, context) : null;
         } catch (RuntimeException ex) {
             return null;
         }
@@ -198,6 +202,9 @@ public final class OrmSessionEvents {
                 CorrelationContext context = owner;
                 if (context == null || (context.requestId() == null && context.executionId() == null)) {
                     context = CORRELATION.current();
+                }
+                if (!context.sampled()) {
+                    return;
                 }
                 sink.offer(RuntimeEvent.of(
                         JournalSource.ORM,
