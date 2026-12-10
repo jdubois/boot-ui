@@ -596,11 +596,18 @@ class SpringAgentScenarioIT {
                                 Map.of("Content-Type", "application/json"),
                                 "{\"query\":\"" + route + "\"}")
                         .json();
-            } while (!compared.path("baseline").path("postPinWindowActive").asBoolean()
+            } while ((!compared.path("baseline").path("postPinWindowActive").asBoolean()
+                            || compared.path("baseline")
+                                            .path("postPinWarmRequests")
+                                            .asLong()
+                                    < 2)
                     && System.nanoTime() < deadline);
             assertThat(compared.path("baseline").path("postPinWindowActive").asBoolean())
                     .as(compared.toString())
                     .isTrue();
+            assertThat(compared.path("baseline").path("postPinWarmRequests").asLong())
+                    .as(compared.toString())
+                    .isGreaterThanOrEqualTo(2);
             assertThat(compared.path("matched").asInt()).isEqualTo(1);
             assertThat(compared.path("routes")
                             .path(0)

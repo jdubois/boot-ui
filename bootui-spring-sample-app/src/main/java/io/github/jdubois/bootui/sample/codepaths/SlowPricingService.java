@@ -19,7 +19,7 @@ public class SlowPricingService {
     public int quote(String sku) {
         long sleepMillis = QUOTE_MILLIS;
         if (sku != null && (sku.startsWith("slow-") || sku.startsWith("discount-slow-"))) {
-            sleepMillis = 120;
+            sleepMillis = 400;
         } else if (sku != null && (sku.startsWith("fast-") || sku.startsWith("discount-fast-"))) {
             sleepMillis = 12;
         }

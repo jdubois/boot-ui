@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Slow sample pricing route.** Slow quote requests now leave a clearer timing gap from regular quotes for reliable
+  Code Paths comparisons across hosts.
+
 ### Added
 
 - **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
