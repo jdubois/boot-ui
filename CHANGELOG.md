@@ -7,11 +7,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
-
-- **Slow sample pricing route.** Slow quote requests now leave a clearer timing gap from regular quotes for reliable
-  Code Paths comparisons across hosts.
-
 ### Added
 
 - **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
@@ -96,6 +91,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([#1875](https://github.com/jdubois/boot-ui/issues/1875)).
 - **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
   next steps, and simplifies status badges and summaries ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+- **Slow sample pricing route.** Slow quote requests now leave a clearer timing gap from regular quotes for reliable
+  Code Paths comparisons across hosts.
 - **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing
   the `bootui-agent` JAR by ~2 MB while preserving all sensors and agent coexistence.
 - **Zero-dependency `bootui-cli`** replaces `picocli` with a JDK command-line parser and help renderer, shrinking the
