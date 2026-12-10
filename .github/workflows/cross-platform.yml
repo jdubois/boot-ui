@@ -179,6 +179,12 @@ jobs:
           NATIVE_TARGET: ${{ matrix.target }}
         run: bash .github/scripts/setup-quarkus-4-graalvm.sh "$NATIVE_TARGET" target/ci/graalvm-quarkus-4
 
+      - name: Cache the published CLI witness
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/bootui-published-cli
+          key: published-cli-${{ hashFiles('.github/scripts/published-cli-smoke.sh') }}
+
       - name: Compile and execute the actual native console
         env:
           NATIVE_TARGET: ${{ matrix.target }}

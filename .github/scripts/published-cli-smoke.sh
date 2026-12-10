@@ -42,7 +42,10 @@ mkdir -p "$WORK_DIR"
 WORK_DIR="$(cd "$WORK_DIR" && pwd)"
 readonly WORK_DIR
 readonly BASE_URL="http://127.0.0.1:${PORT}"
-readonly CLI_JAR="$WORK_DIR/bootui-cli-${PUBLISHED_CLI_VERSION}-all.jar"
+readonly CLI_JAR_NAME="bootui-cli-${PUBLISHED_CLI_VERSION}-all.jar"
+readonly CLI_JAR="$WORK_DIR/${CLI_JAR_NAME}"
+readonly CLI_CACHE_DIR="${BOOTUI_PUBLISHED_CLI_CACHE:-$HOME/.cache/bootui-published-cli}"
+readonly CACHED_CLI_JAR="$CLI_CACHE_DIR/${CLI_JAR_NAME}"
 readonly APP_LOG="$WORK_DIR/sample-app.log"
 
 sha256_hex() {
@@ -55,10 +58,20 @@ fail() {
 }
 
 if [[ ! -f "$CLI_JAR" ]]; then
-  curl -fsSL --proto '=https' --proto-redir '=https' \
-    --connect-timeout 30 --max-time 300 --retry 5 --retry-delay 10 --retry-max-time 300 \
-    -o "$CLI_JAR.part" "$PUBLISHED_CLI_URL"
-  mv "$CLI_JAR.part" "$CLI_JAR"
+  if [[ -f "$CACHED_CLI_JAR" && "$(sha256_hex "$CACHED_CLI_JAR")" == "$PUBLISHED_CLI_SHA256" ]]; then
+    cp "$CACHED_CLI_JAR" "$CLI_JAR"
+  else
+    # Omit --retry-delay so curl uses exponential backoff and honors Retry-After across Central 429 windows.
+    curl -fsSL --proto '=https' --proto-redir '=https' \
+      --connect-timeout 30 --max-time 300 --retry 8 --retry-max-time 420 \
+      -o "$CLI_JAR.part" "$PUBLISHED_CLI_URL"
+    mv "$CLI_JAR.part" "$CLI_JAR"
+    if [[ "$(sha256_hex "$CLI_JAR")" == "$PUBLISHED_CLI_SHA256" ]]; then
+      mkdir -p "$CLI_CACHE_DIR"
+      cp "$CLI_JAR" "$CACHED_CLI_JAR.part.$$"
+      mv "$CACHED_CLI_JAR.part.$$" "$CACHED_CLI_JAR"
+    fi
+  fi
 fi
 actual_sha256="$(sha256_hex "$CLI_JAR")"
 if [[ "$actual_sha256" != "$PUBLISHED_CLI_SHA256" ]]; then

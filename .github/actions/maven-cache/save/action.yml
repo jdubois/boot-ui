@@ -24,6 +24,22 @@ runs:
       shell: bash
       run: rm -rf ~/.m2/repository/com/julien-dubois
 
+    - name: Normalize _remote.repositories keys before saving
+      if: inputs.save == 'true' && inputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        script="$ACTION_DIR/../normalize_tracking.py"
+        if command -v cygpath >/dev/null 2>&1; then
+          script="$(cygpath -w "$script")"
+        fi
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B "$script"
+        else
+          python -B "$script"
+        fi
+
     - name: Save the Maven repository
       if: inputs.save == 'true' && inputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
