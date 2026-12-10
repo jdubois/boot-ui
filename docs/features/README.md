@@ -48,7 +48,7 @@ Every panel has a place in the five diagnostic guides; useful destinations can a
 
 **Unreleased change:** compared with the latest release, **Tune performance** groups start-up, memory and garbage
 collection, slow requests, database throughput, and before-and-after comparisons. **Test its security** groups
-security configuration, Pentesting and HTTP Probe, and dependency risks; Pentesting is no longer under **Review the
+penetration testing (Pentesting and HTTP Probe), security configuration, and dependency risks; Pentesting is no longer under **Review the
 code**.
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to

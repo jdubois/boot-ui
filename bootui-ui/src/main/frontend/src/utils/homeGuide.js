@@ -147,20 +147,20 @@ export const homeGuide = [
   {
     id: 'security',
     title: 'Test its security',
-    description: 'Review security configuration, probe the running application and check dependency risks.',
+    description: 'Run penetration tests, review security configuration and check dependency risks.',
     icon: 'bi-shield-check',
     topics: [
+      {
+        id: 'probe',
+        title: 'Penetration testing',
+        description: 'Review the scope, then explicitly send bounded requests to this application only.',
+        panels: ['pentesting', 'http-probe']
+      },
       {
         id: 'posture',
         title: 'Security configuration and access rules',
         description: 'Review security findings, filter chains and recorded access events.',
         panels: ['security', 'spring-security', 'security-logs']
-      },
-      {
-        id: 'probe',
-        title: 'Probe the running application',
-        description: 'Review the scope, then explicitly send bounded requests to this application only.',
-        panels: ['pentesting', 'http-probe']
       },
       {
         id: 'dependencies',
