@@ -182,7 +182,7 @@ test.describe('JVM Tuning view', () => {
 })
 
 test.describe('JVM Tuning start-up check', () => {
-  test('shows the launch signals and findings in Launch without leaking any JVM argument into Start-up check', async ({
+  test('shows the launch signals and findings in Startup without leaking any JVM argument into Start-up check', async ({
     openView,
     page
   }) => {
@@ -197,10 +197,10 @@ test.describe('JVM Tuning start-up check', () => {
     const report = await startupResult.json()
     expect(report.applicable).toBe(true)
 
-    const launchTab = page.getByRole('tab', {name: /^Launch/})
-    await expect(launchTab).toBeVisible()
-    await expect(launchTab.locator('.bootui-tabs__count')).toHaveText(String(report.findings.length))
-    await launchTab.click()
+    const startupTab = page.getByRole('tab', {name: /^Startup/})
+    await expect(startupTab).toBeVisible()
+    await expect(startupTab.locator('.bootui-tabs__count')).toHaveText(String(report.findings.length))
+    await startupTab.click()
 
     const card = page.locator('.startup-check')
     await expect(card.getByRole('heading', {name: 'Start-up check'})).toBeVisible()

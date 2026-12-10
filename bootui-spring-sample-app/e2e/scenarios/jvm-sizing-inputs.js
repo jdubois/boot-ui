@@ -16,32 +16,49 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.getByRole('tabpanel')).toHaveCount(1)
 
       const observeTab = tablist.getByRole('tab', {name: /^Observe$/})
+      const startupTab = tablist.getByRole('tab', {name: /^Startup/})
       const budgetTab = tablist.getByRole('tab', {name: /^Budget$/})
       const gcTab = tablist.getByRole('tab', {name: /^GC & target$/})
       const bareMetalTab = tablist.getByRole('tab', {name: /^Bare metal$/})
       const kubernetesTab = tablist.getByRole('tab', {name: /^Kubernetes$/})
       const comparisonTab = tablist.getByRole('tab', {name: /^Compare$/})
-      const launchTab = tablist.getByRole('tab', {name: /^Launch/})
 
       await expect(tablist.getByRole('tab')).toHaveCount(7)
+      const tabIds = await tablist.getByRole('tab').evaluateAll((els) => els.map((el) => el.id))
+      expect(tabIds).toEqual([
+        'jvm-tuning-tab-observe',
+        'jvm-tuning-tab-startup',
+        'jvm-tuning-tab-budget',
+        'jvm-tuning-tab-gc',
+        'jvm-tuning-tab-bare-metal',
+        'jvm-tuning-tab-kubernetes',
+        'jvm-tuning-tab-comparison'
+      ])
       const tabRowTops = await tablist
         .getByRole('tab')
         .evaluateAll((els) => Array.from(new Set(els.map((el) => Math.round(el.getBoundingClientRect().top)))))
       expect(tabRowTops).toHaveLength(1)
 
       await expect(observeTab).toHaveAttribute('aria-selected', 'true')
+      await expect(startupTab).toHaveAttribute('aria-selected', 'false')
       await expect(budgetTab).toHaveAttribute('aria-selected', 'false')
       await expect(gcTab).toHaveAttribute('aria-selected', 'false')
       await expect(bareMetalTab).toHaveAttribute('aria-selected', 'false')
       await expect(kubernetesTab).toHaveAttribute('aria-selected', 'false')
       await expect(comparisonTab).toHaveAttribute('aria-selected', 'false')
-      await expect(launchTab).toHaveAttribute('aria-selected', 'false')
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-observe')
       await expect(page.locator('.jvm-evidence-card')).toBeVisible()
       await expect(page.locator('#jvm-target-memory')).toHaveCount(0)
       await expect(page.locator('#kubernetesBurstableEnabled')).toHaveCount(0)
 
       await observeTab.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(startupTab).toBeFocused()
+      await expect(startupTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel')).toHaveCount(1)
+      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-startup')
+      await expect(page.locator('#jvm-target-memory')).toHaveCount(0)
+
       await page.keyboard.press('ArrowRight')
       await expect(budgetTab).toBeFocused()
       await expect(budgetTab).toHaveAttribute('aria-selected', 'true')
@@ -69,19 +86,13 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-kubernetes')
       await expect(page.locator('#kubernetesBurstableEnabled')).toBeVisible()
 
-      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('End')
       await expect(comparisonTab).toBeFocused()
       await expect(comparisonTab).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel')).toHaveCount(1)
       await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-comparison')
       await expect(page.locator('#jvm-target-memory')).toHaveCount(0)
       await expect(page.locator('#comparison-objective')).toBeVisible()
-
-      await page.keyboard.press('End')
-      await expect(launchTab).toBeFocused()
-      await expect(launchTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'jvm-tuning-tab-launch')
-      await expect(page.locator('#jvm-target-memory')).toHaveCount(0)
 
       await page.keyboard.press('Home')
       await expect(observeTab).toBeFocused()
@@ -203,7 +214,7 @@ export function registerJvmSizingInputTests(test, expect, {uiPath = '/bootui', a
       await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
       await page.getByLabel('Toggle auto-refresh', {exact: true}).uncheck()
 
-      await page.getByRole('tab', {name: /^Launch/}).click()
+      await page.getByRole('tab', {name: /^Startup/}).click()
       await expect(page.locator('.card', {hasText: 'Current JVM Arguments'})).toContainText('-Xmx256m')
 
       await page.getByRole('tab', {name: /^Budget$/}).click()

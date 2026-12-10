@@ -194,7 +194,7 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     expect(parseInt(afterMatch[1], 10)).toBeGreaterThan(beforeXmx)
   })
 
-  test('shows the start-up check card inside Launch on Quarkus with Spring-only signals marked Unknown', async ({
+  test('shows the start-up check card inside Startup on Quarkus with Spring-only signals marked Unknown', async ({
     openView,
     page
   }) => {
@@ -209,7 +209,7 @@ test.describe('JVM Tuning view (Quarkus)', () => {
     const report = await startupResult.json()
     expect(report.applicable).toBe(true)
 
-    await page.getByRole('tab', {name: /^Launch/}).click()
+    await page.getByRole('tab', {name: /^Startup/}).click()
     const card = page.locator('.startup-check')
     await expect(card.getByRole('heading', {name: 'Start-up check'})).toBeVisible()
     await expect(card.locator('dt', {hasText: 'Time to ready'}).locator('+ dd')).toHaveText('Unknown')

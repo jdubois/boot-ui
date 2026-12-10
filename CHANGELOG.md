@@ -13,8 +13,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
   ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
   [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
-- **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Budget**,
-  **GC & target**, **Bare metal**, **Kubernetes**, **Compare**, and **Launch** tabs and serves
+- **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Startup**, **Budget**,
+  **GC & target**, **Bare metal**, **Kubernetes**, and **Compare** tabs and serves
   `GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory/GC
   observations, target-gated collector flag integration, and across-restart run comparisons
   ([JVM Tuning](docs/features/runtime.md#jvm-tuning); [#1840](https://github.com/jdubois/boot-ui/issues/1840)).
