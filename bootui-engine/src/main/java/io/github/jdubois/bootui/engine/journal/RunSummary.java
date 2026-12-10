@@ -14,8 +14,11 @@ import java.util.Objects;
  * @param aggregates the run's aggregates, possibly without their least-used entries, which {@code header} counts
  * @param sideEffects what the run did outside the JVM, as the BootUI agent's Side Effects saw it (M5-7b), or {@code
  *     null} when it ran without them
+ * @param jvmFacts derived, secret-free JVM launch and run-end facts for tuning comparisons, or {@code null} when an
+ *     earlier summary recorded none
  */
-public record RunSummary(Header header, AggregatesSnapshot aggregates, RunSideEffects sideEffects) {
+public record RunSummary(
+        Header header, AggregatesSnapshot aggregates, RunSideEffects sideEffects, RunJvmFacts jvmFacts) {
 
     public RunSummary {
         Objects.requireNonNull(header, "header must not be null");
@@ -23,7 +26,11 @@ public record RunSummary(Header header, AggregatesSnapshot aggregates, RunSideEf
     }
 
     public RunSummary(Header header, AggregatesSnapshot aggregates) {
-        this(header, aggregates, null);
+        this(header, aggregates, null, null);
+    }
+
+    public RunSummary(Header header, AggregatesSnapshot aggregates, RunSideEffects sideEffects) {
+        this(header, aggregates, sideEffects, null);
     }
 
     /** The summary of {@code run}, which ended at {@code endedAtEpochMillis}, from its final aggregates. */
@@ -50,7 +57,7 @@ public record RunSummary(Header header, AggregatesSnapshot aggregates, RunSideEf
             RunStart runStart,
             RunSideEffects sideEffects,
             long endedAtEpochMillis) {
-        return of(run, null, aggregates, runStart, sideEffects, endedAtEpochMillis);
+        return of(run, null, aggregates, runStart, sideEffects, null, endedAtEpochMillis);
     }
 
     /**
@@ -64,6 +71,20 @@ public record RunSummary(Header header, AggregatesSnapshot aggregates, RunSideEf
             AggregatesSnapshot aggregates,
             RunStart runStart,
             RunSideEffects sideEffects,
+            long endedAtEpochMillis) {
+        return of(run, application, aggregates, runStart, sideEffects, null, endedAtEpochMillis);
+    }
+
+    /**
+     * The summary of {@code run} of the application {@code application}, including optional {@link RunJvmFacts}.
+     */
+    public static RunSummary of(
+            RunIdentity run,
+            String application,
+            AggregatesSnapshot aggregates,
+            RunStart runStart,
+            RunSideEffects sideEffects,
+            RunJvmFacts jvmFacts,
             long endedAtEpochMillis) {
         long events = aggregates.run().events().values().stream()
                 .mapToLong(Long::longValue)
@@ -83,7 +104,8 @@ public record RunSummary(Header header, AggregatesSnapshot aggregates, RunSideEf
                         runStart,
                         application),
                 aggregates,
-                sideEffects);
+                sideEffects,
+                jvmFacts);
     }
 
     /**

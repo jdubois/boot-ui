@@ -200,7 +200,9 @@ public final class TransactionAcrossRemoteCall implements Observation {
                         "Make the remote call before the transaction begins or after it commits, so no connection"
                                 + " waits on the network.",
                         "If the call belongs to the unit of work, consider an outbox or a compensating action"
-                                + " instead."),
+                                + " instead.",
+                        "Check `pool-demand` in Runtime Insights for datasource-wide occupancy, queueing waits, and"
+                                + " acquisition timeouts."),
                 found.rows.stream().map(row -> row.get(0)).distinct().limit(3).toList(),
                 List.of("Request", "Call", "Call (ms)", "Transaction open (ms)", "Connection held (ms)"),
                 found.rows,

@@ -105,6 +105,105 @@ public record ComparabilityFacts(
     }
 
     /**
+     * Whether {@code urlOrShape} points at a database co-located on the same host (loopback, embedded memory/file,
+     * local Unix domain socket, Testcontainers {@code jdbc:tc:}, or local container bridge), where the client JVM and
+     * the database contend for the same physical CPUs unless the loopback port is a remote tunnel. Accepts either a
+     * raw JDBC URL or an already-reduced {@link #urlShape(String)}.
+     */
+    public static boolean isCoLocatedUrl(String urlOrShape) {
+        if (urlOrShape == null || urlOrShape.isBlank()) {
+            return false;
+        }
+        String lower = urlOrShape.strip().toLowerCase(Locale.ROOT);
+        String shape = urlShape(lower);
+        if (shape.startsWith("jdbc:tc:") || shape.endsWith(":mem") || shape.endsWith(":file")) {
+            return true;
+        }
+        if (hasLocalUnixSocketParam(lower) || isOracleSidLoopback(lower)) {
+            return true;
+        }
+        int slashes = shape.indexOf("://");
+        if (slashes < 0) {
+            return false;
+        }
+        String host = shape.substring(slashes + 3);
+        int backslash = host.indexOf('\\');
+        if (backslash > 0) {
+            host = host.substring(0, backslash);
+        }
+        return isLoopbackOrLocalBridgeHost(host);
+    }
+
+    private static boolean hasLocalUnixSocketParam(String lowerUrl) {
+        return lowerUrl.contains("host=/")
+                || lowerUrl.contains("host=%2f")
+                || lowerUrl.contains("unixsocket=")
+                || lowerUrl.contains("unixsocketpath=")
+                || lowerUrl.contains("socket=/")
+                || lowerUrl.contains("socket=%2f");
+    }
+
+    private static boolean isOracleSidLoopback(String lowerUrl) {
+        if (!lowerUrl.startsWith("jdbc:oracle:") || lowerUrl.contains("@//")) {
+            return false;
+        }
+        int at = lowerUrl.indexOf('@');
+        if (at < 0 || at + 1 >= lowerUrl.length()) {
+            return false;
+        }
+        String target = lowerUrl.substring(at + 1);
+        int colon = target.startsWith("[") ? target.indexOf("]:") + 1 : target.indexOf(':');
+        String host = colon > 0 ? target.substring(0, colon) : token(target);
+        return isLoopbackOrLocalBridgeHost(host);
+    }
+
+    private static boolean isLoopbackOrLocalBridgeHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        return host.equals("localhost")
+                || isIpv4Loopback(host)
+                || host.equals("[::1]")
+                || host.equals("::1")
+                || host.equals("[0:0:0:0:0:0:0:1]")
+                || host.equals("0:0:0:0:0:0:0:1")
+                || host.equals("[::ffff:127.0.0.1]")
+                || host.equals("::ffff:127.0.0.1")
+                || host.equals("0.0.0.0")
+                || host.equals("host.docker.internal")
+                || host.equals("host.containers.internal")
+                || host.endsWith(".containers.internal");
+    }
+
+    private static boolean isIpv4Loopback(String host) {
+        if (!host.startsWith("127.")) {
+            return false;
+        }
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) {
+            return false;
+        }
+        for (int i = 1; i < 4; i++) {
+            String part = parts[i];
+            if (part.isEmpty() || part.length() > 3) {
+                return false;
+            }
+            int value = 0;
+            for (int j = 0; j < part.length(); j++) {
+                char ch = part.charAt(j);
+                if (ch < '0' || ch > '9') {
+                    return false;
+                }
+                value = value * 10 + (ch - '0');
+            }
+            if (value > 255) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Why a run with these facts is not comparable with a run with {@code previous}, data sources first, or an empty
      * list when it is.
      */

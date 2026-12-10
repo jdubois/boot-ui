@@ -29,7 +29,7 @@ export function confidenceBadgeClass(confidence) {
   return 'text-bg-secondary'
 }
 
-export function useMemoryReport({endpoint = 'api/live-memory', tuningInputs = false} = {}) {
+export function useMemoryReport({endpoint = 'api/live-memory', tuningInputs = false, onPeriodicRefresh = null} = {}) {
   const data = ref(null)
   const error = ref(null)
   const lastUpdated = ref(null)
@@ -75,7 +75,8 @@ export function useMemoryReport({endpoint = 'api/live-memory', tuningInputs = fa
     return query ? `?${query}` : ''
   }
 
-  async function fetchMemory() {
+  async function fetchMemory(options = {}) {
+    const wasLoaded = lastUpdated.value != null
     try {
       const res = await fetch(resolveBootUiApiUrl(endpoint + buildQuery()))
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -92,6 +93,9 @@ export function useMemoryReport({endpoint = 'api/live-memory', tuningInputs = fa
           initializingInputs = false
         })
       }
+      if (wasLoaded && !options?.debouncedInput && !options?.manual && typeof onPeriodicRefresh === 'function') {
+        void Promise.resolve(onPeriodicRefresh()).catch(() => {})
+      }
     } catch (e) {
       error.value = formatLoadError(e, 'Unable to load memory data')
     }
@@ -100,7 +104,7 @@ export function useMemoryReport({endpoint = 'api/live-memory', tuningInputs = fa
   function scheduleReload() {
     if (debounceHandle) clearTimeout(debounceHandle)
     debounceHandle = setTimeout(() => {
-      load()
+      loadAfterCurrent({debouncedInput: true})
     }, 300)
   }
 
@@ -119,7 +123,7 @@ export function useMemoryReport({endpoint = 'api/live-memory', tuningInputs = fa
     )
   }
 
-  const {autoRefresh, loading, hasLoaded, initialLoading, load} = useAutoRefresh(fetchMemory)
+  const {autoRefresh, loading, hasLoaded, initialLoading, load, loadAfterCurrent} = useAutoRefresh(fetchMemory)
 
   onBeforeUnmount(() => {
     if (debounceHandle) clearTimeout(debounceHandle)

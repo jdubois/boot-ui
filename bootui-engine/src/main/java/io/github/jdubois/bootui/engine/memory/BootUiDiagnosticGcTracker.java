@@ -101,7 +101,19 @@ public final class BootUiDiagnosticGcTracker {
                 false,
                 () -> ManagementFactory.getRuntimeMXBean().getUptime());
         tracker.attachJvmNotificationListeners();
+        io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.registerDefaultLiveOriginClassifier(
+                tracker::classifyGcOrigin);
         return tracker;
+    }
+
+    /** Bridges {@link #classifyCollection(String, long)} to {@link io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin}. */
+    public io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin classifyGcOrigin(
+            String collectorName, long gcId) {
+        return switch (classifyCollection(collectorName, gcId)) {
+            case DIAGNOSTIC -> io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin.DIAGNOSTIC;
+            case ORGANIC -> io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin.ORGANIC;
+            case UNKNOWN -> io.github.jdubois.bootui.engine.journal.WorkloadWindowQualifier.GcOrigin.UNKNOWN;
+        };
     }
 
     private void attachJvmNotificationListeners() {
@@ -301,6 +313,63 @@ public final class BootUiDiagnosticGcTracker {
 
     public synchronized int recordedWindows() {
         return recordedWindows;
+    }
+
+    /** Origin of a completed garbage collection relative to BootUI's own diagnostic windows. */
+    public enum CollectionOrigin {
+        /** Confirmed inside an active or retained BootUI diagnostic window. */
+        DIAGNOSTIC,
+        /** Confirmed outside all BootUI diagnostic windows with complete tracker history. */
+        ORGANIC,
+        /** Provenance cannot be established (tracker reset, window ring truncated, or missing baseline). */
+        UNKNOWN
+    }
+
+    /**
+     * Classifies whether a completed collection identified by {@code (collectorName, gcId)} fell inside an active or
+     * retained BootUI diagnostic window, outside all of them, or has incomplete provenance.
+     */
+    public synchronized CollectionOrigin classifyCollection(String collectorName, long gcId) {
+        if (collectorName == null || gcId < 0) {
+            return CollectionOrigin.UNKNOWN;
+        }
+        for (DiagnosticWindow window : diagnosticWindows) {
+            LongRange range = window.collectorRanges().get(collectorName);
+            if (range != null && range.contains(gcId)) {
+                return CollectionOrigin.DIAGNOSTIC;
+            }
+            MemoryContext.GcEvent after = window.afterEvent();
+            if (after != null
+                    && after.available()
+                    && collectorName.equals(after.collectorName())
+                    && after.id() == gcId) {
+                return CollectionOrigin.DIAGNOSTIC;
+            }
+        }
+        if (activeDepth > 0) {
+            if (activeBeforeSample == null) {
+                return CollectionOrigin.UNKNOWN;
+            }
+            Long prevCount = activeBeforeSample.perCollectorCounts().get(collectorName);
+            if (prevCount == null || prevCount < 0) {
+                return CollectionOrigin.UNKNOWN;
+            }
+            if (gcId > prevCount) {
+                return CollectionOrigin.DIAGNOSTIC;
+            }
+        }
+        if (diagnosticHistoryTruncated || epoch > 0) {
+            return CollectionOrigin.UNKNOWN;
+        }
+        return CollectionOrigin.ORGANIC;
+    }
+
+    /**
+     * Whether a completed collection identified by {@code (collectorName, gcId)} is confirmed to have fallen inside an
+     * active or retained BootUI diagnostic window.
+     */
+    public synchronized boolean isDiagnosticCollection(String collectorName, long gcId) {
+        return classifyCollection(collectorName, gcId) == CollectionOrigin.DIAGNOSTIC;
     }
 
     synchronized Snapshot snapshot() {

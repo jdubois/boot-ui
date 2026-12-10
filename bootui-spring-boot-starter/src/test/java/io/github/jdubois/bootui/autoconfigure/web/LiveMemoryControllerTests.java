@@ -232,4 +232,38 @@ class LiveMemoryControllerTests {
                 .andExpect(jsonPath("$.findings[?(@.id == 'STARTUP-LAZY-GLOBAL')].severity")
                         .value("LOW"));
     }
+
+    @Test
+    void advisorRouteProjectsReportAndRejectsInvalidObjectiveWith400() throws Exception {
+        MockMvc mvc = standaloneSetup(new JvmTuningController(
+                        stubbedProvider(),
+                        mock(SpringStartupCheckFacts.class),
+                        new io.github.jdubois.bootui.engine.memory.JvmTuningAdvisorService(null, null, null)))
+                .build();
+
+        mvc.perform(get("/bootui/api/jvm-tuning/advisor")
+                        .param("targetJavaVersion", "25")
+                        .param("targetJvmVendor", "temurin")
+                        .param("objective", "LATENCY")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AVAILABLE"))
+                .andExpect(jsonPath("$.targetJavaVersion").value(25))
+                .andExpect(jsonPath("$.targetJvmVendor").value("temurin"))
+                .andExpect(jsonPath("$.objective").value("LATENCY"))
+                .andExpect(jsonPath("$.candidates").isArray())
+                .andExpect(jsonPath("$.runComparison.status").value("UNAVAILABLE"));
+
+        mvc.perform(get("/bootui/api/jvm-tuning/advisor")
+                        .param("objective", "NOT_AN_OBJECTIVE")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mvc.perform(get("/bootui/api/jvm-tuning/advisor")
+                        .param("cpuCores", "abc")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("cpuCores")));
+    }
 }

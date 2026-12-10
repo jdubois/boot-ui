@@ -13,6 +13,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
   ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
   [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
+- **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Budget**,
+  **GC & target**, **Bare metal**, **Kubernetes**, **Compare**, and **Launch** tabs and serves
+  `GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory/GC
+  observations, target-gated collector flag integration, and across-restart run comparisons
+  ([JVM Tuning](docs/features/runtime.md#jvm-tuning); [#1840](https://github.com/jdubois/boot-ui/issues/1840)).
 
 - **Persistent background Pentesting runs, live per-route probing animations, and How Probes Work tab.** Active
   Pentesting runs (`Run all checks`, persona matrix, and route probes) now continue uninterrupted when navigating across
@@ -76,9 +81,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([#1629](https://github.com/jdubois/boot-ui/issues/1629), [#1665](https://github.com/jdubois/boot-ui/pull/1665)).
 - **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
   cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+- **Connection pool demand insights and sizing guidance** report JDBC checkout contention in Runtime Insights and add
+  evidence-qualified **Pool sizing** guidance with verified `.properties` snippets across UI, MCP, and CLI
+  ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 
 ### Changed
 
+- **Database Connection Pools layout** uses a full-width live chart above **Pool sizing** and **Configuration** tabs,
+  showing a horizontal pool switcher only when multiple datasources exist ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 - **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
   classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
   effective/overridden status and exposure-policy masking

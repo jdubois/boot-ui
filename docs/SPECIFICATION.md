@@ -1142,9 +1142,11 @@ Features:
   An insufficient budget returns the existing invalid/error shape with no options or YAML, not an inflated budget
   or a recommendation below observed demand.
 - The JVM Tuning panel suggests bare-metal JVM options derived from the calculator output, including `-Xms`/`-Xmx`
-  (equal for a fixed modeled heap), `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, and `-Xss`. It deliberately
-  leaves the running JVM's collector unchanged and does not synthesize direct-memory, pre-touch, compact-header,
-  string-deduplication, or out-of-memory policy flags from a memory snapshot.
+  (equal for a fixed modeled heap), `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, and `-Xss`. By default it
+  leaves the running JVM's collector unchanged (**Unreleased change** compared with the latest release: an operator can
+  optionally apply target-gated collector flags from **GC & target** client-side in the UI) and does not
+  synthesize direct-memory, pre-touch, compact-header, string-deduplication, or out-of-memory policy flags from a memory
+  snapshot.
 - The JVM Tuning panel suggests Kubernetes resources and `JAVA_TOOL_OPTIONS` with percentage-based heap sizing
   (`-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercentage`) instead of fixed `-Xmx` / `-Xms`.
   Equal memory request and limit values are reported as `Depends on CPU`, because Kubernetes Guaranteed QoS also
@@ -2092,7 +2094,7 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   `unbatched-write-loop`, `readonly-candidate-transaction`, `paged-without-order`, `framework-warnings-by-route`,
   `anonymous-data-reach`), `NOT_LISTED`
   (`gc-inflated-latency`, `heap-growth-after-gc`,
-  reached from the Memory panel), and `NOT_JUDGED` (`slow-flush`, `connection-reacquisition`, the M5 panel-row kinds, and any kind the registry does not name) are not.
+  reached from the Memory panel), and `NOT_JUDGED` (`slow-flush`, `connection-reacquisition`, `pool-demand` (**Unreleased** — added after the latest release), the M5 panel-row kinds, and any kind the registry does not name) are not.
   Every observation carries `listed`, whether the agents' default selection shows it, and, when it does
   not, `unlistedReason`: for a kind that is not listed, where its evidence is shown (the panel it is
   folded into, the Memory panel, its own panel, or the full list, a search, or a query naming it), or else the kind's own rule. Within the kinds, a `route-time-breakdown` is prominent with a warm median of 20 ms or more, authorization
@@ -2708,8 +2710,9 @@ Features:
   compare the connection pool with the server's limits (six `DB-POOL-*` rules), and flag server
   settings or EOL major versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven
   `DB-SERVER-*` rules). These rules never run on missing evidence: they are `SKIPPED` with a
-  reason, and the Database Connection Pools, PostgreSQL and MySQL panels stay neutral, since the verdict belongs to the
-  scored advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
+  reason, while PostgreSQL and MySQL stay neutral and Database Connection Pools keeps its configuration table neutral
+  alongside its unscored, evidence-qualified Pool sizing guidance (**Unreleased change:** added after the latest
+  release), since scored rule verdicts belong to the advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
   application advisor), `DB-POOL-007` checks Quarkus transaction requirement, and `DB-SERVER-009` flags EOL server major
   versions.
 - When a Hibernate metamodel is available, compare only entities with explicit `@Table(name = ...)` (and
@@ -3533,6 +3536,7 @@ Initial endpoints:
 | `/bootui/api/metrics/detail`                 | GET    | Meter detail with tag filters and samples paged at 100 by default (1,000 maximum)       |
 | `/bootui/api/database-connection-pools/pools` | GET    | JDBC connection pool metadata                                                          |
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
+| `/bootui/api/database-connection-pools/sizing` | GET   | **Unreleased:** Evidence-qualified JDBC pool-sizing report and verified `.properties` mapping (added after the latest release) |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
 | `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
 | `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                   |
@@ -3542,7 +3546,8 @@ Initial endpoints:
 | `/bootui/api/live-memory/offload`                 | POST   | Clear BootUI's in-memory capture buffers and request a GC; blocked in read-only mode   |
 | `/bootui/api/live-memory/footprint`               | GET    | Read process-local low-footprint state without changing capture |
 | `/bootui/api/live-memory/footprint`               | POST   | Enable or disable the recording hold; blocked in read-only mode |
-| `/bootui/api/jvm-tuning`                 | GET    | JVM tuning advisor report                                                              |
+| `/bootui/api/jvm-tuning`                 | GET    | JVM tuning budget calculator report                                                    |
+| `/bootui/api/jvm-tuning/advisor`         | GET    | Evidence-driven JVM memory planning, workload/GC observations, GC candidates, and run comparison |
 | `/bootui/api/jvm-tuning/startup-check`   | GET    | Launch-level start-up signals and findings; derived values only                       |
 | `/bootui/api/heap-dump`                      | GET    | Heap dump capture inventory and latest value-free histogram report                     |
 | `/bootui/api/heap-dump/capture`              | POST   | Capture a local heap dump after explicit confirmation                                  |
@@ -3909,7 +3914,7 @@ Design rules:
   - Runtime and integration reads: `get_overview`, `get_health`, `get_config`, `get_beans`, `get_mappings`,
     `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
     `get_cache_stats`,
-    `get_database_connection_pools`, `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_startup_check`, `get_heap_dump_report`,
+    `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release, serving `GET /bootui/api/database-connection-pools/sizing`), `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — added after the latest release, serving `GET /bootui/api/jvm-tuning/advisor`), `get_startup_check`, `get_heap_dump_report`,
     `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
     `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
     `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
@@ -4177,11 +4182,11 @@ collapsible:
   - Security.
   - Dependencies.
 - Runtime:
+  - JVM Tuning.
   - Health.
   - HTTP Sessions.
   - Metrics.
   - Live Memory.
-  - JVM Tuning.
   - Heap Dump.
   - Threads.
   - Startup Timeline.

@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.core.dto.RuntimeRunComparisonDto;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.insights.ChangeImpactService;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
+import io.github.jdubois.bootui.engine.insights.PoolFacts;
 import io.github.jdubois.bootui.engine.insights.ResourceProfileService;
 import io.github.jdubois.bootui.engine.insights.RunComparisonService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
@@ -38,6 +39,7 @@ import io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.quarkus.logging.QuarkusLogCoverage;
 import io.github.jdubois.bootui.spi.BeanProvider;
+import io.github.jdubois.bootui.spi.ConnectionPoolProvider;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
 import io.github.jdubois.bootui.spi.MappingProvider;
 import jakarta.enterprise.inject.Instance;
@@ -134,6 +136,11 @@ public class RuntimeInsightsResource {
             this.insights.setDeclaredRoutes(DeclaredRouteTemplates.declared(mappings), journalAggregates::routeLabels);
         }
         this.insights.setSqlCapture(() -> sqlCapture(sqlTraceRecorder));
+        this.insights.setOpenConnections(() -> {
+            SqlTraceRecorder recorder =
+                    sqlTraceRecorder != null && sqlTraceRecorder.isResolvable() ? sqlTraceRecorder.get() : null;
+            return recorder == null ? null : recorder.openConnectionsSnapshot();
+        });
         this.insights.setLogCoverage(() -> logCoverage);
         this.insights.setUnrecordedWork(
                 UnrecordedWork.detect(Thread.currentThread().getContextClassLoader()));
@@ -180,6 +187,15 @@ public class RuntimeInsightsResource {
     void setDurableJournal(Instance<DurableJournalRuntime> runtimes, Instance<DurableJournalSettings> settings) {
         this.durableRuntime = runtimes.isResolvable() ? runtimes.get() : null;
         this.durableSettings = settings.isResolvable() ? settings.get() : null;
+    }
+
+    @Inject
+    void setConnectionPools(Instance<ConnectionPoolProvider> connectionPools) {
+        this.insights.setPoolFacts(name -> {
+            ConnectionPoolProvider provider =
+                    connectionPools != null && connectionPools.isResolvable() ? connectionPools.get() : null;
+            return PoolFacts.fromProvider(provider, null).apply(name);
+        });
     }
 
     void setDurableJournal(DurableJournalRuntime runtime, DurableJournalSettings settings) {

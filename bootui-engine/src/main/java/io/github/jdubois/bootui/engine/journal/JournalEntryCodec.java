@@ -126,7 +126,8 @@ public final class JournalEntryCodec {
         LIFECYCLE(19, LifecyclePayload.class),
         WEBSOCKET(20, WebSocketPayload.class),
         ASYNC_HANDOFF(21, AsyncHandoffPayload.class),
-        CAUGHT_EXCEPTION(22, CaughtExceptionPayload.class);
+        CAUGHT_EXCEPTION(22, CaughtExceptionPayload.class),
+        CONNECTION_FAILURE(23, ConnectionFailurePayload.class);
 
         private final int id;
         private final Class<? extends RuntimeEventPayload> type;
@@ -509,6 +510,14 @@ public final class JournalEntryCodec {
                     string(p.foundAt());
                     data.writeInt(p.identity());
                 }
+                case CONNECTION_FAILURE -> {
+                    ConnectionFailurePayload p = (ConnectionFailurePayload) payload;
+                    string(p.dataSource());
+                    data.writeLong(p.waitNanos());
+                    data.writeLong(p.startNanos());
+                    string(p.exceptionClass());
+                    string(p.sqlState());
+                }
             }
         }
     }
@@ -805,6 +814,8 @@ public final class JournalEntryCodec {
                             string(),
                             string(),
                             data.readInt());
+                case CONNECTION_FAILURE ->
+                    new ConnectionFailurePayload(string(), data.readLong(), data.readLong(), string(), string());
             };
         }
     }

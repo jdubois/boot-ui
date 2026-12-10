@@ -226,7 +226,28 @@ const memory = {
     {name: 'Metaspace', usedBytes: 82 * MB, committedBytes: 94 * MB, maxBytes: 94 * MB, usedPercent: 87},
     {name: 'CodeCache', usedBytes: 34 * MB, committedBytes: 48 * MB, maxBytes: 96 * MB, usedPercent: 35}
   ],
-  jvmInputArguments: ['-Dspring.profiles.active=dev,local', '-XX:+UseG1GC']
+  jvmInputArguments: ['-Dspring.profiles.active=dev,local', '-XX:+UseG1GC'],
+  kubernetes: {
+    requestMemoryBytes: 768 * MB,
+    limitMemoryBytes: 768 * MB,
+    burstableRequestMemoryBytes: 576 * MB,
+    currentSnapshotBytes: 404 * MB,
+    detectedContainerLimitBytes: 2048 * MB,
+    requestMemory: '768Mi',
+    limitMemory: '768Mi',
+    burstableRequestMemory: '576Mi',
+    currentSnapshotMemory: '404Mi',
+    detectedContainerLimitMemory: '2048Mi',
+    qosClass: 'Depends on CPU',
+    confidence: 'Medium',
+    warnings: [],
+    yaml: 'resources:\n  requests:\n    memory: "768Mi"\n  limits:\n    memory: "768Mi"',
+    maxRamPercentage: 57.031,
+    initialRamPercentage: 57.031,
+    javaToolOptions: '-XX:MaxRAMPercentage=57.031 -XX:MinRAMPercentage=57.031 -XX:InitialRAMPercentage=57.031',
+    burstableEnabled: false,
+    healthProbesEnabled: true
+  }
 }
 
 const health = {
@@ -980,6 +1001,7 @@ const databaseConnectionPoolsReport = {
     {
       beanName: 'dataSource',
       poolName: 'HikariPool-1',
+      implementation: 'HikariCP',
       available: true,
       unavailableReason: null,
       jdbcUrl: 'jdbc:postgresql://localhost:5432/bootui_sample',
@@ -998,6 +1020,7 @@ const databaseConnectionPoolsReport = {
     {
       beanName: 'readReplicaDataSource',
       poolName: 'HikariPool-read',
+      implementation: 'HikariCP',
       available: true,
       unavailableReason: null,
       jdbcUrl: 'jdbc:postgresql://replica:5432/bootui_sample',
@@ -1016,14 +1039,138 @@ const databaseConnectionPoolsReport = {
   ]
 }
 
-const databaseConnectionPoolSnapshots = {
-  'HikariPool-1': {active: 6, idle: 9, total: 15, pending: 1},
-  'HikariPool-read': {active: 2, idle: 4, total: 6, pending: 0}
+const databaseConnectionPoolSnapshotSeries = {
+  'HikariPool-1': [
+    {active: 8, idle: 12, total: 20, pending: 0},
+    {active: 14, idle: 6, total: 20, pending: 0},
+    {active: 20, idle: 0, total: 20, pending: 3},
+    {active: 18, idle: 2, total: 20, pending: 1}
+  ],
+  'HikariPool-read': [
+    {active: 2, idle: 6, total: 8, pending: 0},
+    {active: 3, idle: 5, total: 8, pending: 0}
+  ]
 }
+const databaseConnectionPoolSnapshotCounters = {}
 
 function databaseConnectionPoolSnapshot(poolName) {
-  const base = databaseConnectionPoolSnapshots[poolName] || {active: 0, idle: 0, total: 0, pending: 0}
+  const series = databaseConnectionPoolSnapshotSeries[poolName] || [{active: 0, idle: 0, total: 0, pending: 0}]
+  const index = databaseConnectionPoolSnapshotCounters[poolName] || 0
+  databaseConnectionPoolSnapshotCounters[poolName] = index + 1
+  const base = series[index % series.length]
   return {poolName, ...base}
+}
+
+const databaseConnectionPoolSizingReport = {
+  poolLibraryPresent: true,
+  framework: 'spring-boot',
+  runtimeInsightsAvailable: true,
+  total: 2,
+  pools: [
+    {
+      beanName: 'dataSource',
+      poolName: 'HikariPool-1',
+      canonicalDataSource: 'default',
+      implementation: 'HikariCP',
+      currentMaximumPoolSize: 20,
+      currentMinimumIdle: 5,
+      connectionTimeoutMs: 30000,
+      status: 'CANDIDATE_EXPERIMENT',
+      candidateMaximumPoolSize: 24,
+      candidateIsLowerBound: false,
+      headline: 'Current maximum: 20 · Candidate experiment: 24 connections for this recorded workload.',
+      explanation:
+        '2 checkouts timed out at full capacity (20/20 active, p99 queue wait 86 ms); FIFO arrival replay needed 24 connections to keep 99% of queueing waits under 50 ms.',
+      runtimeInsightsObservationId: 'pool-demand:default',
+      observed: {
+        captureActive: true,
+        staleOrIncomplete: false,
+        completedCheckouts: 312,
+        inFlightCheckouts: 6,
+        poolTimeoutFailures: 2,
+        connectionErrors: 0,
+        unclassifiedFailures: 0,
+        peakActiveConnections: 20,
+        p99ActiveConnections: 20,
+        meanActiveConnections: 13.4,
+        peakQueuedWaiters: 4,
+        p99QueueWaitMs: 86,
+        maxTimeoutWaitMs: 30002,
+        nonSqlHoldPercent: 9,
+        outboundCallHoldPercent: 0,
+        maxConcurrentConnectionsPerRequest: 1
+      },
+      simulated: {
+        model: 'FIFO arrival replay',
+        targetQueueWaitP99Ms: 50,
+        estimatedConnectionsForTarget: 24,
+        targetMet: true,
+        lowerBound: false
+      },
+      configuration: {
+        framework: 'spring-boot',
+        mappingVerified: true,
+        propertyKey: 'spring.datasource.hikari.maximum-pool-size',
+        snippet: '# Spring Boot: default Hikari datasource\nspring.datasource.hikari.maximum-pool-size=24',
+        mappingNote:
+          'Verified @ConfigurationProperties(prefix = "spring.datasource.hikari") binding on Hikari bean \'dataSource\'.',
+        reloadRequirement:
+          'Requires an application restart (or Spring DevTools restart) for the updated pool size to take effect.'
+      },
+      limitations: [
+        'Local development traffic may not match production concurrency, query mix, or network latency; treat any candidate as a bounded experiment.',
+        'Check total connection budget across all application replicas and external poolers against the database server max_connections (DB-POOL-002).'
+      ],
+      validationSteps: [
+        'Verify replicas * 24 stays safely below the database server max_connections (DB-POOL-002 in Database Advisor).',
+        'Propose updating only spring.datasource.hikari.maximum-pool-size=24 with explicit user authorization, restart, and compare steady-state p99 wait.'
+      ]
+    },
+    {
+      beanName: 'readReplicaDataSource',
+      poolName: 'HikariPool-read',
+      canonicalDataSource: 'readreplicadatasource',
+      implementation: 'HikariCP',
+      currentMaximumPoolSize: 8,
+      currentMinimumIdle: 2,
+      connectionTimeoutMs: 30000,
+      status: 'NO_RESIZE_NEEDED',
+      candidateMaximumPoolSize: null,
+      candidateIsLowerBound: false,
+      headline: 'Current maximum: 8 · No resize needed under observed traffic.',
+      explanation: '148 checkouts completed without timeouts or sustained queueing.',
+      runtimeInsightsObservationId: null,
+      observed: {
+        captureActive: true,
+        staleOrIncomplete: false,
+        completedCheckouts: 148,
+        inFlightCheckouts: 2,
+        poolTimeoutFailures: 0,
+        connectionErrors: 0,
+        unclassifiedFailures: 0,
+        peakActiveConnections: 4,
+        p99ActiveConnections: 3,
+        meanActiveConnections: 1.6,
+        peakQueuedWaiters: 0,
+        p99QueueWaitMs: 0,
+        maxTimeoutWaitMs: null,
+        nonSqlHoldPercent: 4,
+        outboundCallHoldPercent: 0,
+        maxConcurrentConnectionsPerRequest: 1
+      },
+      simulated: null,
+      configuration: {
+        framework: 'spring-boot',
+        mappingVerified: true,
+        propertyKey: 'app.read-replica.hikari.maximum-pool-size',
+        snippet: null,
+        mappingNote: 'Verified.',
+        reloadRequirement: 'Requires an application restart.'
+      },
+      limitations: ['Local development traffic may not match production concurrency.'],
+      validationSteps: []
+    }
+  ]
 }
 
 const flyway = {
@@ -5979,7 +6126,7 @@ const screenshots = [
     }
   ],
   ['live-memory', 'Live Memory', 'bootui-live-memory.webp', waitForText('Memory Pools')],
-  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Bare metal JVM options')],
+  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Passive workload & GC observations')],
   [
     'heap-dump',
     'Heap Dump',
@@ -6034,8 +6181,12 @@ const screenshots = [
     'bootui-database-connection-pools.webp',
     async (page) => {
       await page.getByText('HikariPool-1').first().waitFor()
-      await page.getByText('jdbc:postgresql://localhost:5432/bootui_sample').waitFor()
-      await page.waitForTimeout(4500)
+      await page.locator('.pool-sizing-card').waitFor()
+      for (let i = 0; i < 3; i += 1) {
+        await page.getByRole('button', {name: 'Refresh panel', exact: true}).click()
+        await page.waitForTimeout(150)
+      }
+      await page.locator('.chart-empty').waitFor({state: 'hidden'})
     }
   ],
   [
@@ -6732,6 +6883,97 @@ async function handleApiRoute(route) {
         }
       ]
     })
+  if (endpoint.startsWith('jvm-tuning/advisor'))
+    return fulfillJson(route, {
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 21,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 8,
+      targetJavaVersion: null,
+      targetJvmVendor: null,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective: null,
+      latencySloMs: null,
+      maskedJvmInputArguments: ['-Xms512m', '-Xmx1024m', '-XX:+UseG1GC'],
+      memoryPlanning: {
+        budgetFeasible: true,
+        infeasibilityReason: null,
+        targetBudgetBytes: 2048 * 1024 * 1024,
+        modeledReservedBytes: 640 * 1024 * 1024,
+        observedHeapUsedBytes: 184 * 1024 * 1024,
+        observedHeapCommittedBytes: 512 * 1024 * 1024,
+        observedHeapMaxBytes: 1024 * 1024 * 1024,
+        observedMetaspaceUsedBytes: 62 * 1024 * 1024,
+        observedMetaspaceCommittedBytes: 68 * 1024 * 1024,
+        observedCodeCacheCommittedBytes: 42 * 1024 * 1024,
+        observedDirectBufferUsedBytes: 12 * 1024 * 1024,
+        cgroupLimitBytes: 2048 * 1024 * 1024,
+        cgroupCurrentBytes: 792 * 1024 * 1024,
+        recommendedMinHeapBytes: 320 * 1024 * 1024,
+        recommendedMaxHeapBytes: 1280 * 1024 * 1024,
+        heapRangeBasis:
+          'Lower bound (320 MiB) applies 2.0x headroom to observed post-GC live set (160 MiB); upper bound leaves 640 MiB for non-heap regions, thread stacks, and container headroom.',
+        initialMaxHeapNote:
+          'Setting -Xms equal to -Xmx avoids resize pauses on G1/Parallel, whereas ZGC needs -Xms below -Xmx if you expect idle heap uncommit.',
+        metaspaceCapNote:
+          'A snapshot-derived MaxMetaspaceSize hard cap can trigger OutOfMemoryError: Metaspace if lazy routes or proxies load classes later.',
+        kubernetesRequestsVsLimitsNote:
+          'requests.memory governs Pod scheduling and QoS class; limits.memory enforces the Linux kernel cgroup OOM kill boundary.',
+        accountingNotes: [],
+        warnings: []
+      },
+      workloadEvidence: {
+        journalEnabled: true,
+        runId: 'run-2026-04',
+        windowStartEpochMillis: nowMillis - 180000,
+        windowEndEpochMillis: nowMillis,
+        warmupMillis: 15000,
+        steadyStateReached: true,
+        windowQualificationNote: 'Steady-state window excludes the first 15 s after application readiness.',
+        collectorFamily: 'G1',
+        collectorBeanNames: ['G1 Young Generation', 'G1 Old Generation'],
+        generationalCollector: true,
+        organicStwGcCount: 8,
+        organicStwGcTotalMillis: 112,
+        organicStwGcMaxMillis: 24,
+        organicStwGcP95Millis: 19,
+        concurrentCycleCount: 2,
+        concurrentCycleTotalMillis: 38,
+        diagnosticGcExcludedCount: 0,
+        unknownOriginGcCount: 0,
+        allocationStallCount: 0,
+        pauseQuantizationApplies: false,
+        liveSetEstimateBytes: 160 * 1024 * 1024,
+        liveSetBasis: 'Peak heap occupancy immediately after steady-state old-generation GC.',
+        allocationRateBytesPerSec: 28 * 1024 * 1024,
+        steadyStateRequestCount: 420,
+        steadyStateErrorCount: 1,
+        requestThroughputPerSec: 14.2,
+        requestLatencyP50Micros: 4800,
+        requestLatencyP95Micros: 18400,
+        requestLatencyP99Micros: 41200,
+        gcOverlappingRequestCount: 2,
+        livePlatformThreads: 38,
+        peakPlatformThreads: 44,
+        cgroupCpuQuotaCores: 4,
+        cgroupCpuPeriods: 1200,
+        cgroupCpuThrottledPeriods: 6,
+        cgroupCpuThrottledMillis: 18,
+        cgroupMemoryOomEvents: 0,
+        jfrSessionAvailable: false,
+        jfrCpuSamples: null,
+        jfrAllocatedBytes: null,
+        jfrPinnedEvents: null,
+        unavailableSignals: [],
+        limitations: []
+      },
+      candidates: [],
+      runComparison: null,
+      guidance: []
+    })
   if (endpoint.startsWith('live-memory') || endpoint.startsWith('jvm-tuning')) return fulfillJson(route, memory)
   if (endpoint === 'health') return fulfillJson(route, health)
   if (endpoint === 'http-sessions') return fulfillJson(route, httpSessions)
@@ -6803,6 +7045,7 @@ async function handleApiRoute(route) {
   if (endpoint === 'liquibase/update')
     return fulfillJson(route, {status: 'success', message: 'Applied 2 pending Liquibase change set(s).'})
   if (endpoint === 'database-connection-pools/pools') return fulfillJson(route, databaseConnectionPoolsReport)
+  if (endpoint === 'database-connection-pools/sizing') return fulfillJson(route, databaseConnectionPoolSizingReport)
   if (endpoint.startsWith('database-connection-pools/pools/') && endpoint.endsWith('/snapshot')) {
     const poolName = endpoint.slice('database-connection-pools/pools/'.length, -'/snapshot'.length)
     return fulfillJson(route, databaseConnectionPoolSnapshot(poolName))

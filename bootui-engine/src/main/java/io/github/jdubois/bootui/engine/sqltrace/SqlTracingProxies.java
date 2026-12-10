@@ -267,13 +267,46 @@ public final class SqlTracingProxies {
                     && !(target instanceof AutoCloseable)) {
                 return null;
             }
+            boolean getConnection = isGetConnectionMethod(method);
+            long startMillis = getConnection ? System.currentTimeMillis() : 0L;
             long start = System.nanoTime();
-            Object result = invokeTarget(method, args);
-            if ("getConnection".equals(method.getName()) && result instanceof Connection connection) {
-                return wrapConnection(
-                        connection, recorder, name, recorder.checkoutConnection(name, System.nanoTime() - start));
+            final Object result;
+            try {
+                result = invokeTarget(method, args);
+            } catch (Throwable failure) {
+                if (getConnection) {
+                    try {
+                        recorder.failConnectionCheckout(
+                                name, startMillis, start, Math.max(0L, System.nanoTime() - start), failure);
+                    } catch (Throwable ignored) {
+                        // Never replace or suppress the application's exception.
+                    }
+                }
+                throw failure;
+            }
+            if (getConnection && result instanceof Connection connection) {
+                ConnectionCheckout checkout =
+                        recorder.checkoutConnection(name, Math.max(0L, System.nanoTime() - start));
+                Connection wrapped = wrapConnection(connection, recorder, name, checkout);
+                recorder.trackOpenCheckout(checkout, wrapped);
+                return wrapped;
             }
             return result;
+        }
+
+        private static boolean isGetConnectionMethod(Method method) {
+            if (!"getConnection".equals(method.getName())) {
+                return false;
+            }
+            int count = method.getParameterCount();
+            if (count == 0) {
+                return true;
+            }
+            if (count == 2) {
+                Class<?>[] params = method.getParameterTypes();
+                return params[0] == String.class && params[1] == String.class;
+            }
+            return false;
         }
     }
 
@@ -314,10 +347,12 @@ public final class SqlTracingProxies {
             String name = method.getName();
             if (("close".equals(name) && method.getParameterCount() == 0) || "abort".equals(name)) {
                 finishPendingResults();
+                long releaseEndNanos = System.nanoTime();
+                recorder.beginReleaseConnection(checkout, releaseEndNanos);
                 try {
                     return invokeTarget(method, args);
                 } finally {
-                    recorder.releaseConnection(checkout);
+                    recorder.releaseConnection(checkout, releaseEndNanos);
                 }
             }
             if ("commit".equals(name)

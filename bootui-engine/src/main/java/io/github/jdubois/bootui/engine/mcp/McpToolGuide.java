@@ -62,6 +62,9 @@ public final class McpToolGuide {
             Map.entry("get_thread_detail", args("id", "<id>")),
             Map.entry("get_thread_observation", args("id", "<id>")),
             Map.entry("cancel_thread_observation", args("id", "<id>")),
+            Map.entry(
+                    "get_jvm_tuning_advisor",
+                    args("query", "jdk:25 vendor:temurin cores:4 memory:2048 objective:latency slo:25")),
             Map.entry("get_code_inventory", args("query", "changed")),
             Map.entry("get_code_paths", args("query", "GET /orders")),
             Map.entry("compare_code_paths", args("query", "GET /orders")),
@@ -188,6 +191,12 @@ public final class McpToolGuide {
                     "get_resource_profile",
                     "empty (top sampled and most-changed routes), grew, shrank, new, gone, unchanged, or part of a"
                             + " route or hot frame"),
+            Map.entry(
+                    "get_jvm_tuning_advisor",
+                    "optional whitespace-separated key:value qualifiers: jdk:<version>, vendor:<temurin|redhat|corretto|"
+                            + "zulu|liberica|microsoft|oracle|semeru|native-image>, cores:<count>, memory:<mib>,"
+                            + " objective:<latency|throughput|footprint|balanced>, and slo:<ms>; omit query to evaluate"
+                            + " observed defaults without inventing target constraints"),
             Map.entry(
                     "get_side_effects",
                     "a sensor id such as processes, network, files, environment, blocking, thread-activity,"

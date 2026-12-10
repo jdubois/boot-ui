@@ -16,8 +16,10 @@ import io.github.jdubois.bootui.engine.javaagent.AgentCodePaths;
 import io.github.jdubois.bootui.engine.javaagent.AgentRequestValues;
 import io.github.jdubois.bootui.engine.javaagent.RequestInputSinks;
 import io.github.jdubois.bootui.engine.journal.ApplicationFrames;
+import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
+import io.github.jdubois.bootui.engine.journal.OpenConnectionLease;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.RuntimeEventPublisher;
 import io.github.jdubois.bootui.engine.journal.RuntimeEventSink;
@@ -32,13 +34,21 @@ import io.github.jdubois.bootui.spi.IdleReclaimable;
 import io.github.jdubois.bootui.spi.MemoryOffloadable;
 import io.github.jdubois.bootui.spi.ThreadKind;
 import io.github.jdubois.bootui.spi.ThreadKindClassifier;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.sql.SQLException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -347,10 +357,27 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     private final Set<String> dataSourceNames = new ConcurrentSkipListSet<>();
     private final SqlCaptureScopes sqlCaptureScopes = new SqlCaptureScopes();
     private final Object journalBindingLock = new Object();
+    private static final int MAX_TRACKED_OPEN_CHECKOUTS = 4_096;
+
+    private static final class CheckoutRef extends WeakReference<Object> {
+        final ConnectionCheckout checkout;
+
+        CheckoutRef(ConnectionCheckout checkout, Object referent, ReferenceQueue<Object> queue) {
+            super(referent, queue);
+            this.checkout = checkout;
+        }
+    }
+
     private long journalGeneration;
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
     private final CorrelationSource correlation = new CorrelationSource();
     private final ThreadKinds threadKinds = new ThreadKinds();
+    private final ReferenceQueue<Object> collectedCheckouts = new ReferenceQueue<>();
+    private final ConcurrentHashMap<ConnectionCheckout, CheckoutRef> openCheckouts = new ConcurrentHashMap<>();
+    private final AtomicInteger openCheckoutCount = new AtomicInteger();
+    private final AtomicBoolean openCheckoutsOverflowed = new AtomicBoolean();
+    private final AtomicLong collectedUnclosedCount = new AtomicLong();
+    private final ConcurrentHashMap<String, AtomicLong> collectedUnclosedByDataSource = new ConcurrentHashMap<>();
     private volatile RequestPhases requestPhases;
     private volatile SpanEnricher spanEnricher = SpanEnricher.NO_OP;
     private volatile RuntimeEventSink journal = RuntimeEventSink.NONE;
@@ -1002,16 +1029,218 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     }
 
     /**
+     * Registers an active borrowed connection against a weak reference to its returned proxy so live occupancy reads
+     * see unclosed leases without pinning leaked {@code Connection} objects. Excludes BootUI's own work.
+     */
+    public void trackOpenCheckout(ConnectionCheckout checkout, Object proxyHandle) {
+        if (checkout == null
+                || proxyHandle == null
+                || checkout.closing().get()
+                || checkout.released().get()
+                || (checkout.context() != null && checkout.context().bootUi())) {
+            return;
+        }
+        drainCollectedCheckouts();
+        while (true) {
+            int current = openCheckoutCount.get();
+            if (current >= MAX_TRACKED_OPEN_CHECKOUTS) {
+                openCheckoutsOverflowed.set(true);
+                return;
+            }
+            if (openCheckoutCount.compareAndSet(current, current + 1)) {
+                break;
+            }
+        }
+        CheckoutRef ref = new CheckoutRef(checkout, proxyHandle, collectedCheckouts);
+        if (openCheckouts.put(checkout, ref) != null) {
+            openCheckoutCount.decrementAndGet();
+        }
+        if ((checkout.closing().get() || checkout.released().get()) && openCheckouts.remove(checkout, ref)) {
+            openCheckoutCount.decrementAndGet();
+        }
+    }
+
+    /**
+     * Snapshot of currently open, uncollected connection checkouts at the current monotonic instant.
+     */
+    public OpenConnectionLease.Snapshot openConnectionsSnapshot() {
+        drainCollectedCheckouts();
+        long snapshotNanos = System.nanoTime();
+        if (openCheckouts.isEmpty()) {
+            openCheckoutsOverflowed.set(false);
+            return new OpenConnectionLease.Snapshot(
+                    List.of(), snapshotNanos, false, collectedUnclosedCount.get(), snapshotCollectedUnclosedByDs());
+        }
+        List<OpenConnectionLease> active = new ArrayList<>(openCheckouts.size());
+        for (Map.Entry<ConnectionCheckout, CheckoutRef> entry : openCheckouts.entrySet()) {
+            ConnectionCheckout checkout = entry.getKey();
+            CheckoutRef ref = entry.getValue();
+            if (checkout.closing().get() || checkout.released().get()) {
+                if (openCheckouts.remove(checkout, ref)) {
+                    openCheckoutCount.decrementAndGet();
+                }
+                continue;
+            }
+            if (ref.get() == null) {
+                if (openCheckouts.remove(checkout, ref)) {
+                    openCheckoutCount.decrementAndGet();
+                    if (!checkout.closing().get() && !checkout.released().get()) {
+                        recordCollectedUnclosed(checkout);
+                    }
+                }
+                continue;
+            }
+            CorrelationContext ctx = checkout.context();
+            active.add(new OpenConnectionLease(
+                    checkout.dataSource(),
+                    checkout.epochMillis(),
+                    checkout.obtainedNanos(),
+                    checkout.waitNanos(),
+                    ctx == null ? null : ctx.requestId(),
+                    ctx == null ? null : ctx.executionId()));
+        }
+        if (active.size() < MAX_TRACKED_OPEN_CHECKOUTS) {
+            openCheckoutsOverflowed.set(false);
+        }
+        return new OpenConnectionLease.Snapshot(
+                active,
+                snapshotNanos,
+                openCheckoutsOverflowed.get(),
+                collectedUnclosedCount.get(),
+                snapshotCollectedUnclosedByDs());
+    }
+
+    private void drainCollectedCheckouts() {
+        CheckoutRef ref;
+        while ((ref = (CheckoutRef) collectedCheckouts.poll()) != null) {
+            if (openCheckouts.remove(ref.checkout, ref)) {
+                openCheckoutCount.decrementAndGet();
+                if (!ref.checkout.closing().get() && !ref.checkout.released().get()) {
+                    recordCollectedUnclosed(ref.checkout);
+                }
+            }
+        }
+    }
+
+    private void recordCollectedUnclosed(ConnectionCheckout checkout) {
+        collectedUnclosedCount.incrementAndGet();
+        String ds = io.github.jdubois.bootui.engine.insights.PoolFacts.canonicalizeDataSourceName(
+                checkout == null ? null : checkout.dataSource());
+        if (ds != null
+                && (collectedUnclosedByDataSource.containsKey(ds) || collectedUnclosedByDataSource.size() < 64)) {
+            collectedUnclosedByDataSource
+                    .computeIfAbsent(ds, k -> new AtomicLong())
+                    .incrementAndGet();
+        }
+    }
+
+    private Map<String, Long> snapshotCollectedUnclosedByDs() {
+        if (collectedUnclosedByDataSource.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Long> copy = new java.util.LinkedHashMap<>();
+        collectedUnclosedByDataSource.forEach((k, v) -> copy.put(k, v.get()));
+        return Map.copyOf(copy);
+    }
+
+    /**
+     * Publishes a failed {@code DataSource.getConnection} attempt to the runtime journal ({@code #1855}) with
+     * {@code durationNanos = 0L} (no connection held) and {@code failedOrSlow = true} so timeouts survive routine
+     * eviction. Never stores the exception message or arguments.
+     */
+    public void failConnectionCheckout(
+            String dataSource, long attemptStartMillis, long startNanos, long waitNanos, Throwable failure) {
+        if (!enabled || BootUiJdbcCaptureGuard.isSuppressed() || !journal.records(JournalSource.CONNECTION)) {
+            return;
+        }
+        try {
+            long boundedWait = Math.max(0L, waitNanos);
+            long startEpoch = attemptStartMillis > 0L
+                    ? attemptStartMillis
+                    : Math.max(0L, System.currentTimeMillis() - boundedWait / 1_000_000L);
+            String exceptionClass = failure == null ? null : failure.getClass().getName();
+            String sqlState = extractSqlState(failure);
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.CONNECTION,
+                    startEpoch,
+                    0L,
+                    correlation.current(),
+                    Thread.currentThread().getName(),
+                    threadKinds.current(),
+                    true,
+                    new ConnectionFailurePayload(dataSource, boundedWait, startNanos, exceptionClass, sqlState)));
+        } catch (Throwable ignored) {
+            // Publishing never disturbs the application's failed getConnection throwable.
+        }
+    }
+
+    private static String extractSqlState(Throwable failure) {
+        if (failure == null) {
+            return null;
+        }
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Deque<Throwable> queue = new ArrayDeque<>();
+        queue.add(failure);
+        visited.add(failure);
+        int inspected = 0;
+        while (!queue.isEmpty() && inspected++ < 16) {
+            Throwable current = queue.removeFirst();
+            if (current instanceof SQLException sqlEx) {
+                String state = ConnectionFailurePayload.sanitizeSqlState(sqlEx.getSQLState());
+                if (state != null) {
+                    return state;
+                }
+                SQLException next = sqlEx.getNextException();
+                if (next != null && visited.add(next)) {
+                    queue.addLast(next);
+                }
+            }
+            Throwable cause = current.getCause();
+            if (cause != null && visited.add(cause)) {
+                queue.addLast(cause);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Marks a checkout as leaving application hold right before {@code Connection.close()} returns the pooled
+     * connection to the pool, so another thread acquiring that physical connection inside {@code delegate.close()}
+     * never overlaps this checkout in {@link #openConnectionsSnapshot()}.
+     */
+    public void beginReleaseConnection(ConnectionCheckout checkout, long releaseEndNanos) {
+        if (checkout == null || !checkout.beginClose(releaseEndNanos)) {
+            return;
+        }
+        if (openCheckouts.remove(checkout) != null) {
+            openCheckoutCount.decrementAndGet();
+        }
+    }
+
+    /**
      * Publishes a logical connection to the journal when the application releases it, with how long it waited for it
      * and held it, and the statements that ran on it. A connection held for at least the slow-query threshold is kept
      * with failed and slow events. A second release of the same connection is ignored.
      */
     public void releaseConnection(ConnectionCheckout checkout) {
+        releaseConnection(checkout, System.nanoTime());
+    }
+
+    /**
+     * Publishes a logical connection to the journal using the earliest {@code releaseEndNanos} captured immediately
+     * before delegating {@code close()} to the underlying pool, avoiding microsecond handoff overlaps even when
+     * concurrent threads invoke {@code close()} on the same wrapper.
+     */
+    public void releaseConnection(ConnectionCheckout checkout, long releaseEndNanos) {
         if (checkout == null || !checkout.release()) {
             return;
         }
+        if (openCheckouts.remove(checkout) != null) {
+            openCheckoutCount.decrementAndGet();
+        }
         try {
-            long heldNanos = Math.max(0, System.nanoTime() - checkout.obtainedNanos());
+            long closeNanos = checkout.effectiveCloseNanos(releaseEndNanos);
+            long heldNanos = Math.max(0, closeNanos - checkout.obtainedNanos());
             journal.offer(RuntimeEvent.of(
                     JournalSource.CONNECTION,
                     checkout.epochMillis(),

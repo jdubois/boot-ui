@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.engine.codepaths.CodePathStamps;
 import io.github.jdubois.bootui.engine.codepaths.HandlerMethods;
 import io.github.jdubois.bootui.engine.journal.AiPayload;
 import io.github.jdubois.bootui.engine.journal.AuthorizationPayload;
+import io.github.jdubois.bootui.engine.journal.ConnectionFailurePayload;
 import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.MessagingPayload;
@@ -1182,6 +1183,11 @@ public final class RouteTimeBreakdown implements Observation {
                     && connection.waitNanos() > 0) {
                 to = connection.checkoutNanos() - startNanos;
                 from = to - connection.waitNanos();
+            } else if (child.payload() instanceof ConnectionFailurePayload failure
+                    && failure.startNanos() >= 0
+                    && failure.waitNanos() > 0) {
+                from = failure.startNanos() - startNanos;
+                to = from + failure.waitNanos();
             } else {
                 return null;
             }

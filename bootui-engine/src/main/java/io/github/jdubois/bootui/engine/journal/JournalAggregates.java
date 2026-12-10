@@ -158,6 +158,20 @@ public final class JournalAggregates implements JournalListener {
     private volatile RunBaselineFile baseline;
     private volatile String application;
     private volatile Supplier<RunSideEffects> sideEffects;
+    private volatile Supplier<RunJvmFacts.Launch> jvmLaunchSupplier = RunJvmFacts.Launch::current;
+    private volatile java.util.function.BiFunction<String, Long, WorkloadWindowQualifier.GcOrigin> gcOriginClassifier;
+    private long stwGcPauseCount;
+    private long stwGcPauseTotalNanos;
+    private long stwGcPauseMaxNanos = -1L;
+    private long concurrentGcCycleCount;
+    private long concurrentGcCycleTotalNanos;
+    private long diagnosticGcCount;
+    private long unknownOriginGcCount;
+    private long peakPostGcHeapBytes = -1L;
+    private long peakHeapUsedBytes = -1L;
+    private long lastRecordedGcEpochMillis = Long.MIN_VALUE;
+    private long httpFirstEpochMillis = Long.MAX_VALUE;
+    private long httpLastEpochMillis = Long.MIN_VALUE;
     private RunStart runStart;
     private Long runReadyAtEpochMillis;
     private RuntimeJournal journal;
@@ -290,13 +304,58 @@ public final class JournalAggregates implements JournalListener {
         this.sideEffects = sideEffects;
     }
 
+    /** Overrides the JVM launch-facts supplier (for deterministic unit tests). */
+    public void setJvmLaunchSupplier(Supplier<RunJvmFacts.Launch> jvmLaunchSupplier) {
+        this.jvmLaunchSupplier = jvmLaunchSupplier == null ? RunJvmFacts.Launch::current : jvmLaunchSupplier;
+    }
+
+    /** Overrides the live diagnostic GC classifier (defaults to {@link WorkloadWindowQualifier#classifyGc(GcPayload)}). */
+    public void setGcOriginClassifier(
+            java.util.function.BiFunction<String, Long, WorkloadWindowQualifier.GcOrigin> gcOriginClassifier) {
+        this.gcOriginClassifier = gcOriginClassifier;
+    }
+
+    /** Snapshot of the current run's accumulated {@link RunJvmFacts} so far. */
+    public synchronized RunJvmFacts jvmFactsSnapshot() {
+        RunJvmFacts.Launch launch;
+        try {
+            launch = jvmLaunchSupplier.get();
+        } catch (RuntimeException ex) {
+            launch = RunJvmFacts.Launch.current();
+        }
+        ResourceTrack.Totals totals = resourceTrack.totals();
+        long processCpu =
+                totals.measuredProcessCpuSweeps() > 0 && totals.processCpuNanos() >= 0 ? totals.processCpuNanos() : -1L;
+        long maxHeapUsed = Math.max(peakHeapUsedBytes, totals.peakHeapUsedBytes());
+        return RunJvmFacts.of(
+                launch,
+                stwGcPauseCount,
+                stwGcPauseTotalNanos,
+                stwGcPauseMaxNanos,
+                concurrentGcCycleCount,
+                concurrentGcCycleTotalNanos,
+                diagnosticGcCount,
+                unknownOriginGcCount,
+                peakPostGcHeapBytes,
+                maxHeapUsed,
+                processCpu,
+                httpFirstEpochMillis == Long.MAX_VALUE ? -1L : httpFirstEpochMillis,
+                httpLastEpochMillis == Long.MIN_VALUE ? -1L : httpLastEpochMillis);
+    }
+
     @Override
     public void onClose() {
         RunHistory target = history;
         RunIdentity ended = run;
         if (target != null && ended != null) {
             RunSummary summary = RunSummary.of(
-                    ended, application, snapshot(), runStart(), runSideEffects(), System.currentTimeMillis());
+                    ended,
+                    application,
+                    snapshot(),
+                    runStart(),
+                    runSideEffects(),
+                    jvmFactsSnapshot(),
+                    System.currentTimeMillis());
             target.record(summary);
             RunBaselineFile file = baseline;
             if (file != null) {
@@ -348,19 +407,59 @@ public final class JournalAggregates implements JournalListener {
             sqlUnscopedExecutions++;
             windowSqlUnscopedExecutions++;
         }
-        runCounts[source]++;
-        runNanos[source] += Math.max(0, event.durationNanos());
+        if (payload instanceof ConnectionFailurePayload failure) {
+            String failureOwner = ObservedEdges.ownerKey(event);
+            if (failureOwner != null
+                    && (crossingOwners.containsKey(failureOwner)
+                            || (clearBoundary.clears() > 0 && event.epochMillis() <= clearBoundary.epochMillis()))) {
+                return;
+            }
+            firstEpochMillis = Math.min(firstEpochMillis, event.epochMillis());
+            lastEpochMillis = Math.max(lastEpochMillis, event.epochMillis());
+            CompletedRequest completedRequest = event.requestId() == null ? null : completed.get(event.requestId());
+            boolean expiredRequest = event.requestId() != null
+                    && completedRequest == null
+                    && expiredRequestIds.containsKey(event.requestId());
+            if (expiredRequest) {
+                lateAttributionExpiry++;
+            }
+            PendingRequest children = event.requestId() == null
+                    ? executionChildren(event.executionId())
+                    : completedRequest != null
+                            ? completedRequest.children
+                            : expiredRequest ? null : pendingFor(event.requestId());
+            long wait = Math.max(0L, failure.waitNanos());
+            if (children != null) {
+                children.connectionWaitNanos += wait;
+            }
+            if (completedRequest != null) {
+                completedRequest.route.connectionWaitNanos += wait;
+            } else {
+                Route completedExecution =
+                        event.requestId() == null ? completedExecutions.get(event.executionId()) : null;
+                if (completedExecution != null) {
+                    completedExecution.connectionWaitNanos += wait;
+                }
+            }
+            return;
+        }
         firstEpochMillis = Math.min(firstEpochMillis, event.epochMillis());
         lastEpochMillis = Math.max(lastEpochMillis, event.epochMillis());
+        runCounts[source]++;
+        runNanos[source] += Math.max(0, event.durationNanos());
         if (payload instanceof GcPayload gc) {
-            collected(gc, Math.max(0, event.durationNanos()));
+            collected(gc, Math.max(0, event.durationNanos()), event.epochMillis());
             return;
         }
         if (payload instanceof LifecyclePayload lifecycle) {
             if (runStart == null && LifecyclePayload.RUN_STARTED.equals(lifecycle.kind())) {
                 runStart = lifecycle.runStart();
                 // The event lasts from the application's start until it was ready.
-                runReadyAtEpochMillis = event.epochMillis() + Math.max(0, event.durationNanos()) / 1_000_000L;
+                long readyAt = event.epochMillis() + Math.max(0, event.durationNanos()) / 1_000_000L;
+                if (runReadyAtEpochMillis == null && lastRecordedGcEpochMillis < readyAt) {
+                    resetJvmGcCounters();
+                }
+                runReadyAtEpochMillis = readyAt;
             }
             return;
         }
@@ -405,6 +504,10 @@ public final class JournalAggregates implements JournalListener {
             threadFamilies.get(ThreadFamilies.of(event.thread())).add(event);
         }
         if (event.source() == JournalSource.HTTP && payload instanceof HttpPayload http) {
+            if (event.epochMillis() >= 0) {
+                httpFirstEpochMillis = Math.min(httpFirstEpochMillis, event.epochMillis());
+                httpLastEpochMillis = Math.max(httpLastEpochMillis, event.epochMillis());
+            }
             if (http.status() >= 500) {
                 failedRequests++;
             }
@@ -745,7 +848,11 @@ public final class JournalAggregates implements JournalListener {
     }
 
     /** Adds a collection's pause to the routes of the requests already folded that it completed during. */
-    private void collected(GcPayload gc, long pauseNanos) {
+    private void collected(GcPayload gc, long pauseNanos, long epochMillis) {
+        if ((clearBoundary.clears() <= 0 || epochMillis > clearBoundary.epochMillis())
+                && (runReadyAtEpochMillis == null || epochMillis >= runReadyAtEpochMillis)) {
+            recordJvmGcFact(gc, pauseNanos, epochMillis);
+        }
         if (!gc.pause() || gc.collector() == null) {
             return;
         }
@@ -756,6 +863,42 @@ public final class JournalAggregates implements JournalListener {
             for (String label : labels) {
                 routes.get(label).gcPauseNanos += pauseNanos;
             }
+        }
+    }
+
+    private void recordJvmGcFact(GcPayload gc, long durationNanos, long epochMillis) {
+        lastRecordedGcEpochMillis = Math.max(lastRecordedGcEpochMillis, epochMillis);
+        var classifier = gcOriginClassifier;
+        WorkloadWindowQualifier.GcOrigin origin = classifier != null
+                ? WorkloadWindowQualifier.classifyGc(gc, classifier)
+                : WorkloadWindowQualifier.classifyGc(gc);
+        if (origin == WorkloadWindowQualifier.GcOrigin.DIAGNOSTIC) {
+            diagnosticGcCount++;
+            return;
+        }
+        if (origin == WorkloadWindowQualifier.GcOrigin.UNKNOWN) {
+            unknownOriginGcCount++;
+        }
+        if (gc.heapBeforeBytes() >= 0) {
+            peakHeapUsedBytes = Math.max(peakHeapUsedBytes, gc.heapBeforeBytes());
+        }
+        if (gc.heapAfterBytes() >= 0) {
+            peakHeapUsedBytes = Math.max(peakHeapUsedBytes, gc.heapAfterBytes());
+        }
+        if (WorkloadWindowQualifier.isMajorOrOldGenReclaimingGc(gc)) {
+            peakPostGcHeapBytes = Math.max(peakPostGcHeapBytes, gc.heapAfterBytes());
+        }
+        if (gc.pause()) {
+            stwGcPauseCount++;
+            stwGcPauseTotalNanos = stwGcPauseTotalNanos > Long.MAX_VALUE - durationNanos
+                    ? Long.MAX_VALUE
+                    : stwGcPauseTotalNanos + durationNanos;
+            stwGcPauseMaxNanos = Math.max(stwGcPauseMaxNanos, durationNanos);
+        } else {
+            concurrentGcCycleCount++;
+            concurrentGcCycleTotalNanos = concurrentGcCycleTotalNanos > Long.MAX_VALUE - durationNanos
+                    ? Long.MAX_VALUE
+                    : concurrentGcCycleTotalNanos + durationNanos;
         }
     }
 
@@ -1003,6 +1146,22 @@ public final class JournalAggregates implements JournalListener {
         crossingExecutions.clear();
         crossingOwners.clear();
         Arrays.fill(windowFailedAggregations, 0);
+        resetJvmGcCounters();
+        httpFirstEpochMillis = Long.MAX_VALUE;
+        httpLastEpochMillis = Long.MIN_VALUE;
+    }
+
+    private void resetJvmGcCounters() {
+        stwGcPauseCount = 0;
+        stwGcPauseTotalNanos = 0;
+        stwGcPauseMaxNanos = -1L;
+        concurrentGcCycleCount = 0;
+        concurrentGcCycleTotalNanos = 0;
+        diagnosticGcCount = 0;
+        unknownOriginGcCount = 0;
+        peakPostGcHeapBytes = -1L;
+        peakHeapUsedBytes = -1L;
+        lastRecordedGcEpochMillis = Long.MIN_VALUE;
     }
 
     /**

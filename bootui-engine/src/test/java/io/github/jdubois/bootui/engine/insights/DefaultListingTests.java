@@ -38,6 +38,7 @@ class DefaultListingTests {
             Map.entry(LargePersistenceContext.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(SlowFlush.KIND, ExternalValidation.Outcome.NOT_JUDGED),
             Map.entry(ConnectionReacquisition.KIND, ExternalValidation.Outcome.NOT_JUDGED),
+            Map.entry(PoolDemand.KIND, ExternalValidation.Outcome.NOT_JUDGED),
             Map.entry(ReadOnlyCandidateTransaction.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
             Map.entry(PagedWithoutOrder.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
             Map.entry(UnbatchedWriteLoop.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),

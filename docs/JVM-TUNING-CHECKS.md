@@ -1,8 +1,12 @@
 # JVM Tuning Advisor Model
 
-The JVM Tuning panel is a deterministic memory-budget calculator, not an automatic performance tuner. It turns live,
-local JVM observations and operator inputs into a reviewable starting point. It does not modify the running process,
-select a garbage collector, inspect application traffic, or claim that a snapshot predicts peak production demand.
+The JVM Tuning budget calculator (`GET /bootui/api/jvm-tuning`) is a deterministic memory-budget calculator, not an
+automatic performance tuner. It turns live, local JVM observations and operator inputs into a reviewable starting point.
+It does not modify the running process, select a garbage collector in its base calculation, inspect application traffic,
+or claim that a snapshot predicts peak production demand (**Unreleased:** the companion workload-aware advisor across
+**Observe**, **GC & target**, and **Compare** described at the end of this document adds passive workload/GC hypotheses
+and controlled run comparisons, and lets operators optionally apply target-gated collector flags client-side in the
+browser UI).
 
 This document records the evidence and decisions behind the shared engine used by Spring MVC, Spring WebFlux, and
 Quarkus. The compatibility baseline is Java 17 through Java 26, Spring Boot 4.1, and Quarkus 3.33 LTS.
@@ -237,10 +241,10 @@ also need reconciliation with copied percentages; BootUI does not merge or remov
 | Quarkus health capability | **RETAIN LIMITED SIGNAL; ENHANCEMENT DEFERRED** | Extension presence is not full effective endpoint/management routing evidence. |
 | Native image/alternative JVMs | **RETAIN LIMITATIONS** | Native-image tuning is unavailable; HotSpot options require manual review on alternative JVM implementations. |
 
-Rejected new candidates include automatic CPU sizing, fixed GC pause targets, large pages, NUMA settings, Shenandoah or
-ZGC recommendations, automatic NMT enablement, and a universal native-overhead multiplier. They are unavailable on part
-of the supported range, depend on workload/host/cluster policy, or cannot be derived reliably from current local
-observations.
+From the static memory-budget calculator alone, rejected automatic additions include CPU sizing, fixed GC pause targets,
+large pages, NUMA settings, unconditional Shenandoah or ZGC injection, automatic NMT enablement, and a universal
+native-overhead multiplier. Collector candidates are instead evaluated separately in the workload-aware **GC & target**
+tab (**Unreleased**) and applied only on explicit operator request.
 
 ## Platform behavior and limitations
 
@@ -272,3 +276,47 @@ observations.
   observation layer.
 - **YAML scope:** the output is a container fragment, not a complete Deployment. It does not invent CPU resources,
   container names, images, security context, or a `ports` declaration.
+
+## Evidence-driven GC & workload advisor and run comparison
+
+Alongside the deterministic budget calculator (`GET /bootui/api/jvm-tuning`), BootUI serves a passive, workload-aware
+advisor (`GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor`):
+
+- **Zero intrusive passive actions:** advisor reads inspect lightweight MXBeans (`MemoryMXBean`, `MemoryPoolMXBean`,
+  `BufferPoolMXBean`, `ClassLoadingMXBean`, `ThreadMXBean` thread counts, `GarbageCollectorMXBean`, and
+  `HotSpotDiagnosticMXBean.getVMOption`), readable Linux cgroup files (`memory.max`, `memory.current`, `memory.events`,
+  `cpu.max`, `cpu.stat`), the in-memory `RuntimeJournal` / `JournalAggregates`, and any already-completed opt-in
+  `JfrProfiler` snapshot. Passive advisor reads never invoke `ThreadDumpService`, `MemoryCollector`,
+  `GC.class_histogram`, or `JfrProfiler.start`.
+- **Memory accounting honesty:** unavailable pool, direct-buffer, and cgroup counters remain `null` rather than `0`.
+  Post-reclaiming-GC live-set bounds are never inflated by transient uncollected host `heapUsed` garbage, while young-GC
+  post-collection occupancy is never promoted to a complete live set. `-Xms == -Xmx` is distinguished from
+  `InitialRAMPercentage == MaxRAMPercentage` (and `-XX:InitialHeapSize`), which do not set `MinHeapSize`.
+- **Steady-state qualification and GC attribution:** warmup exclusion (`WorkloadWindowQualifier`) is separated from
+  evidence-ring eviction so ring turnover never flips `steadyStateReached` to `false` or substitutes whole-run route
+  aggregates into steady-state throughput. Diagnostic collections recorded by `BootUiDiagnosticGcTracker` or diagnostic
+  GC causes are excluded from organic STW pause metrics, and concurrent GC cycles (`pause == false`) are kept strictly
+  separate from stop-the-world pauses.
+- **Target-JDK and vendor candidate gating (`JvmGcAdvisor`):**
+  - Unprovided target fields (`targetJavaVersion`, `targetJvmVendor`, `cpuCores`, `memoryBudgetMb`, `objective`,
+    `latencySloMs`) remain `null`. When the current collector is healthy or steady-state evidence is weak, the running
+    collector stays `BASELINE` and alternatives are capped at `VIABLE` hypotheses.
+  - **ZGC:** Java 17–20 emits `-XX:+UseZGC` (single-generation); Java 21–22 emits `-XX:+UseZGC -XX:+ZGenerational`
+    (JEP 439); Java 23 emits `-XX:+UseZGC` (generational default, JEP 474); Java 24+ emits `-XX:+UseZGC` (JEP 490) and
+    flags active `-XX:±ZGenerational` arguments as obsolete/ignored warnings.
+  - **Shenandoah:** probes `HotSpotDiagnosticMXBean.getVMOption("UseShenandoahGC")` on the running JVM when
+    `targetJvmVendor` is omitted, and applies whole-token vendor verification when specified (marking Oracle JDK and
+    GraalVM `UNSUPPORTED` with empty flags). Emits `-XX:+UseShenandoahGC` on Java 17–23,
+    `-XX:+UnlockExperimentalVMOptions -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` (`CONDITIONAL`, JEP 404)
+    on Java 24, and `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` (product, JEP 521) on Java 25+.
+  - **Eclipse OpenJ9 / IBM Semeru and GraalVM Native Image:** never emit invalid HotSpot `-XX:+Use*GC` flags.
+- **Controlled previous-versus-current run comparison (`JvmRunComparator`, `RunSummary` v16):**
+  - `RunSummaryCodec` version 16 persists derived, secret-free `RunJvmFacts` (collector family, generational mode, max
+    and initial heap, processor count, cgroup memory/CPU limits, Java version/vendor, organic STW pause count/nanos/max,
+    concurrent cycle count/nanos, peak post-reclaiming-GC heap, process CPU nanos, HTTP request window bounds, and a
+    strict whitelist of plain `-Xms`/`-Xmx`/`-Xss`/`-XX:` sizing/GC flags). Legacy v15 baseline files are ignored once
+    with a clear version explanation; missing configured baseline files surface an explicit abrupt-exit / OOM-kill hint.
+  - Declares `recommendedWinner` (`"current"` or `"previous"`) only when `WorkloadComparability` and hardware/container
+    limits match, at least one JVM tuning setting changed, both runs have at least 30 HTTP requests and 20 warm latency
+    samples, and the challenger achieves at least a 15% symmetric improvement on the target objective without material
+    (>10%) latency, pause, throughput, SLO, or 5xx regressions.

@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.HikariPoolDto;
 import io.github.jdubois.bootui.core.dto.HikariPoolSnapshotDto;
 import io.github.jdubois.bootui.core.dto.HikariPoolsReport;
+import io.github.jdubois.bootui.core.dto.PoolSizingReportDto;
 import io.github.jdubois.bootui.engine.support.CredentialRedaction;
 import io.github.jdubois.bootui.spi.ConnectionPoolInfo;
 import io.github.jdubois.bootui.spi.ConnectionPoolProvider;
@@ -39,9 +40,38 @@ public final class ConnectionPoolService {
 
     private final ExposurePolicy exposure;
 
+    private volatile PoolSizingRecommendationService sizingService;
+
     public ConnectionPoolService(ConnectionPoolProvider provider, ExposurePolicy exposure) {
         this.provider = provider;
         this.exposure = exposure;
+    }
+
+    /** Attaches the passive sizing recommendation service without altering legacy two-arg construction. */
+    public void setSizingService(PoolSizingRecommendationService sizingService) {
+        this.sizingService = sizingService;
+    }
+
+    /** Evidence-qualified pool sizing recommendations across all configured pools. */
+    public PoolSizingReportDto sizing() {
+        PoolSizingRecommendationService delegate = this.sizingService;
+        if (delegate != null) {
+            return delegate.report();
+        }
+        String inferredFramework = PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT;
+        if (provider != null) {
+            try {
+                List<ConnectionPoolInfo> current = provider.existingPools();
+                if (current != null
+                        && current.stream()
+                                .anyMatch(p -> p != null && ConnectionPoolInfo.AGROAL.equals(p.implementation()))) {
+                    inferredFramework = PoolSizingRecommendationService.FRAMEWORK_QUARKUS;
+                }
+            } catch (RuntimeException ignored) {
+                // Keep default framework label when provider lookup fails.
+            }
+        }
+        return new PoolSizingRecommendationService(provider, inferredFramework, null, null, null, null, null).report();
     }
 
     /** The pool report: every pool's masked metadata, sizing/timeout settings and latest snapshot. */

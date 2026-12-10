@@ -891,6 +891,166 @@ class SqlTracingProxiesTests {
         assertThat(recorder.recent()).hasSize(1);
     }
 
+    @Test
+    void stampsReleaseBeforeUnderlyingPoolHandsConnectionToNextBorrower() throws Exception {
+        SqlTraceRecorder recorder = recorder();
+        List<RuntimeEvent> connectionEvents = java.util.Collections.synchronizedList(new ArrayList<>());
+        recorder.setRuntimeEventSink(new RuntimeEventSink() {
+            @Override
+            public boolean offer(RuntimeEvent event) {
+                if (event.source() == JournalSource.CONNECTION) {
+                    connectionEvents.add(event);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean records(JournalSource source) {
+                return source == JournalSource.CONNECTION;
+            }
+        });
+
+        // Single-slot blocking pool where Connection.close() hands the slot to a parked borrower and pauses 10 ms
+        // BEFORE returning to the caller, reproducing HikariCP ConcurrentBag handoff inside delegate.close().
+        java.util.concurrent.ArrayBlockingQueue<Object> singleSlot = new java.util.concurrent.ArrayBlockingQueue<>(1);
+        singleSlot.add(new Object());
+        DataSource singleConnectionPool = (DataSource) Proxy.newProxyInstance(
+                SqlTracingProxiesTests.class.getClassLoader(),
+                new Class<?>[] {DataSource.class},
+                (proxy, method, args) -> {
+                    if ("getConnection".equals(method.getName())) {
+                        Object token = singleSlot.take();
+                        return Proxy.newProxyInstance(
+                                SqlTracingProxiesTests.class.getClassLoader(),
+                                new Class<?>[] {Connection.class},
+                                (cProxy, cMethod, cArgs) -> {
+                                    if ("close".equals(cMethod.getName()) && cMethod.getParameterCount() == 0) {
+                                        singleSlot.put(token);
+                                        Thread.sleep(10L);
+                                        return null;
+                                    }
+                                    if (cMethod.getDeclaringClass() == Object.class) {
+                                        return "PooledConn";
+                                    }
+                                    return null;
+                                });
+                    }
+                    return null;
+                });
+
+        DataSource traced = SqlTracingProxies.wrapNamed(singleConnectionPool, recorder, "singleSlotPool");
+        Connection first = traced.getConnection();
+        java.util.concurrent.CountDownLatch waiterStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> secondBorrower =
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    waiterStarted.countDown();
+                    try (Connection second = traced.getConnection()) {
+                        assertThat(recorder.openConnectionsSnapshot().leases()).hasSize(1);
+                    } catch (SQLException ex) {
+                        throw new RuntimeException(ex);
+                    }
+                });
+
+        waiterStarted.await();
+        Thread.sleep(5L);
+        first.close();
+        secondBorrower.join();
+
+        assertThat(connectionEvents).hasSize(2);
+        RuntimeEvent firstEvent = connectionEvents.stream()
+                .min(java.util.Comparator.comparingLong(e -> ((ConnectionPayload) e.payload()).checkoutNanos()))
+                .orElseThrow();
+        RuntimeEvent secondEvent = connectionEvents.stream()
+                .max(java.util.Comparator.comparingLong(e -> ((ConnectionPayload) e.payload()).checkoutNanos()))
+                .orElseThrow();
+        long firstEnd = ((ConnectionPayload) firstEvent.payload()).checkoutNanos() + firstEvent.durationNanos();
+        long secondStart = ((ConnectionPayload) secondEvent.payload()).checkoutNanos();
+        assertThat(firstEnd).isLessThanOrEqualTo(secondStart);
+    }
+
+    @Test
+    void concurrentClosePreservesEarliestCloseTimestampAndDoesNotCountClosingCheckoutAsUnclosedLeak() throws Exception {
+        SqlTraceRecorder recorder = recorder();
+        List<RuntimeEvent> connectionEvents = java.util.Collections.synchronizedList(new ArrayList<>());
+        recorder.setRuntimeEventSink(new RuntimeEventSink() {
+            @Override
+            public boolean offer(RuntimeEvent event) {
+                if (event.source() == JournalSource.CONNECTION) {
+                    connectionEvents.add(event);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean records(JournalSource source) {
+                return source == JournalSource.CONNECTION;
+            }
+        });
+
+        java.util.concurrent.CountDownLatch insideFirstClose = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releaseFirstClose = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean firstEntered = new java.util.concurrent.atomic.AtomicBoolean();
+
+        DataSource ds = (DataSource) Proxy.newProxyInstance(
+                SqlTracingProxiesTests.class.getClassLoader(),
+                new Class<?>[] {DataSource.class},
+                (proxy, method, args) -> {
+                    if ("getConnection".equals(method.getName())) {
+                        return Proxy.newProxyInstance(
+                                SqlTracingProxiesTests.class.getClassLoader(),
+                                new Class<?>[] {Connection.class},
+                                (cProxy, cMethod, cArgs) -> {
+                                    if ("close".equals(cMethod.getName()) && cMethod.getParameterCount() == 0) {
+                                        if (firstEntered.compareAndSet(false, true)) {
+                                            insideFirstClose.countDown();
+                                            releaseFirstClose.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                                        }
+                                        return null;
+                                    }
+                                    return null;
+                                });
+                    }
+                    return null;
+                });
+
+        DataSource traced = SqlTracingProxies.wrapNamed(ds, recorder, "concurrentClosePool");
+        Connection conn = traced.getConnection();
+
+        java.util.concurrent.CompletableFuture<Void> closerA = java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                conn.close();
+            } catch (SQLException ex) {
+                throw new RuntimeException(ex);
+            }
+        });
+
+        assertThat(insideFirstClose.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                .isTrue();
+        long afterFirstCloseEnteredNanos = System.nanoTime();
+        Thread.sleep(20L);
+        // Second caller finishes close() immediately while closerA is still parked inside delegate.close().
+        conn.close();
+        releaseFirstClose.countDown();
+        closerA.join();
+
+        assertThat(connectionEvents).hasSize(1);
+        RuntimeEvent event = connectionEvents.get(0);
+        long recordedEnd = ((ConnectionPayload) event.payload()).checkoutNanos() + event.durationNanos();
+        assertThat(recordedEnd).isLessThanOrEqualTo(afterFirstCloseEnteredNanos);
+
+        // Verify a closing checkout whose proxy reference is cleared before release() is never counted as leaked.
+        ConnectionCheckout closingCheckout = recorder.checkoutConnection("closingGcPool", 1_000L);
+        Object ephemeralHandle = new Object();
+        recorder.trackOpenCheckout(closingCheckout, ephemeralHandle);
+        closingCheckout.beginClose(System.nanoTime());
+        ephemeralHandle = null;
+        for (int attempt = 0; attempt < 5; attempt++) {
+            System.gc();
+            Thread.sleep(5L);
+        }
+        assertThat(recorder.openConnectionsSnapshot().collectedUnclosed()).isZero();
+    }
+
     private static DataSource newForeignTracedProxy(DataSource realTarget) throws Exception {
         ForeignMarkerClassLoader loader = new ForeignMarkerClassLoader();
         Class<?> foreignMarker = Class.forName(SqlTracedDataSource.class.getName(), true, loader);

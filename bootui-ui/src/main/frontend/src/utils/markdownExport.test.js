@@ -12,6 +12,7 @@ import {
   inlineCode,
   loadExceptionCorrelation,
   loadProfileExceptionDetails,
+  poolSizingMarkdown,
   profileMarkdown
 } from './markdownExport.js'
 
@@ -662,5 +663,68 @@ describe('insightMarkdown', () => {
   it('says why an observation is unavailable instead of exporting nothing', () => {
     const {markdown} = insightMarkdown({available: false, unavailableReason: 'No observation x.'})
     expect(markdown).toContain('No observation x.')
+  })
+
+  it('exports DTO-shaped pool sizing guidance without undefined or NaN placeholders', () => {
+    const {markdown, omissions} = poolSizingMarkdown(
+      {
+        beanName: 'dataSource',
+        poolName: 'HikariPool-1',
+        canonicalDataSource: 'default',
+        implementation: 'HikariCP',
+        currentMaximumPoolSize: 10,
+        currentMinimumIdle: 5,
+        connectionTimeoutMs: 30000,
+        status: 'CANDIDATE_EXPERIMENT',
+        candidateMaximumPoolSize: 16,
+        candidateIsLowerBound: true,
+        headline: 'Current maximum: 10 · Candidate experiment: at least 16 connections for this recorded workload.',
+        explanation: '2 checkouts timed out at capacity 10; FIFO replay needed at least 16 connections.',
+        runtimeInsightsObservationId: 'pool-demand:abc12345',
+        observed: {
+          captureActive: true,
+          staleOrIncomplete: false,
+          completedCheckouts: 240,
+          inFlightCheckouts: 2,
+          poolTimeoutFailures: 2,
+          connectionErrors: 0,
+          unclassifiedFailures: 0,
+          peakActiveConnections: 10,
+          p99ActiveConnections: 10,
+          meanActiveConnections: 8.5,
+          peakQueuedWaiters: 4,
+          p99QueueWaitMs: 85,
+          maxTimeoutWaitMs: 30001,
+          nonSqlHoldPercent: 18,
+          outboundCallHoldPercent: 6,
+          maxConcurrentConnectionsPerRequest: 1
+        },
+        simulated: {
+          model: 'FIFO arrival replay',
+          targetQueueWaitP99Ms: 50,
+          estimatedConnectionsForTarget: 16,
+          targetMet: true,
+          lowerBound: true
+        },
+        configuration: {
+          framework: 'spring-boot',
+          mappingVerified: true,
+          propertyKey: 'spring.datasource.hikari.maximum-pool-size',
+          snippet: '# Spring Boot: default Hikari datasource\nspring.datasource.hikari.maximum-pool-size=16',
+          mappingNote: 'Verified @ConfigurationProperties(prefix = "spring.datasource.hikari") binding.',
+          reloadRequirement: 'Requires an application restart.'
+        },
+        limitations: ['Local development traffic may not match production concurrency.'],
+        validationSteps: ['Obtain explicit user authorization before editing configuration files.']
+      },
+      {framework: 'spring-boot'}
+    )
+
+    expect(markdown).not.toContain('undefined')
+    expect(markdown).not.toContain('NaN')
+    expect(markdown).toContain('18% outside SQL, 6% during outbound HTTP/RPC')
+    expect(markdown).toContain('- **Candidate pool size:** 16 (lower bound)')
+    expect(markdown).toContain('spring.datasource.hikari.maximum-pool-size=16')
+    expect(omissions.length).toBeGreaterThanOrEqual(2)
   })
 })

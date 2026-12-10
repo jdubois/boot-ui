@@ -35,6 +35,16 @@ public interface ConnectionPoolProvider {
     List<ConnectionPoolInfo> pools();
 
     /**
+     * Already-created connection pools safe to inspect on passive background or summary reads (such as Runtime Insights
+     * and durable-journal metadata heartbeats) without instantiating lazy beans, resolving dynamic AOP targets, or
+     * borrowing connections. Defaults to {@link #pools()} for runtimes whose active-pool enumeration is already
+     * passive.
+     */
+    default List<ConnectionPoolInfo> existingPools() {
+        return pools();
+    }
+
+    /**
      * The pool that physically backs {@code dataSource}, so a consumer that holds a datasource (the Hibernate
      * advisor, through the persistence unit's connection provider) can read that pool's settings. The scalar
      * {@link ConnectionPoolInfo} carries no {@code DataSource} reference, so this lookup is the only seam from a
@@ -62,5 +72,24 @@ public interface ConnectionPoolProvider {
      */
     default Map<String, Map<String, String>> driverProperties() {
         return Map.of();
+    }
+
+    /**
+     * Verified external configuration property mapping for {@code pool}'s maximum pool size, or {@code null} when the
+     * provider supplies none. Never borrows a connection, mutates a bean, or guesses a property prefix for custom
+     * datasources whose binding cannot be proven.
+     */
+    default PoolConfigMapping configMapping(ConnectionPoolInfo pool) {
+        return null;
+    }
+
+    /**
+     * Whether BootUI's JDBC checkout instrumentation covers {@code pool}. Defaults to {@code true}; runtimes that wrap
+     * only a subset of datasources (such as Quarkus, whose {@code @Alternative} {@link DataSource} proxy instruments
+     * only the unnamed default Agroal datasource) return {@code false} for uninstrumented pools so sizing guidance
+     * reports {@code observed.captureActive=false} rather than asking for traffic that will never record checkouts.
+     */
+    default boolean isCheckoutCaptureSupported(ConnectionPoolInfo pool) {
+        return true;
     }
 }

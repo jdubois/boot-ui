@@ -85,7 +85,6 @@ import io.github.jdubois.bootui.spi.ExposurePolicy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.InitializingBean;
@@ -149,6 +148,7 @@ public class LiveActivityController implements InitializingBean {
     private final ObjectProvider<DataSource> dataSourceProvider;
     private DurableJournalSettings durableJournalSettings;
     private ObjectProvider<DurableJournalStore> durableJournalStores;
+    private ObjectProvider<io.github.jdubois.bootui.spi.ConnectionPoolProvider> connectionPools;
     private ExceptionStore durableExceptionStore;
     private DurableJournalRuntime durableJournalRuntime = new DurableJournalRuntime();
     private volatile boolean deferredDurableCapture;
@@ -434,6 +434,11 @@ public class LiveActivityController implements InitializingBean {
         return null;
     }
 
+    @Autowired(required = false)
+    void setConnectionPools(ObjectProvider<io.github.jdubois.bootui.spi.ConnectionPoolProvider> connectionPools) {
+        this.connectionPools = connectionPools;
+    }
+
     private DurableJournalCapture startDurablePersistence(RuntimeJournal journal, DurableJournalStore store) {
         store.verifySchema();
         List<DurableJournalDetailProvider> providers = new ArrayList<>();
@@ -456,7 +461,8 @@ public class LiveActivityController implements InitializingBean {
                         journal,
                         durableJournalSettings.identity(),
                         InsightsStack.SPRING_MVC,
-                        Map.of(),
+                        io.github.jdubois.bootui.engine.insights.PoolFacts.sizesMap(
+                                connectionPools == null ? null : connectionPools.getIfAvailable()),
                         null,
                         phase == DurableJournalRunMetadata.Phase.END
                                 ? RunHistory.shared().summaries().stream()

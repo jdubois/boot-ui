@@ -3,6 +3,114 @@
 > **Release status:** This page follows the current source. Items marked **Unreleased** or **Unreleased change** are not
 > in the latest release.
 
+## JVM Tuning
+
+![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
+
+The JVM Tuning panel organizes JVM tuning into seven concise workflow tabs (**Observe**, **Budget**, **GC & target**,
+**Bare metal**, **Kubernetes**, **Compare**, and **Launch**). **Observe** opens first with passive workload, GC, and
+memory-accounting observations from the running JVM; **Budget** defines one shared process memory, platform-thread, and
+headroom model for **Bare metal** and **Kubernetes** while explaining `spring.threads.virtual.enabled=true` alongside
+the platform-thread stack reserve; **GC & target** evaluates garbage-collector candidates for the running or target
+runtime; **Bare metal** and **Kubernetes** emit deployment-specific options; **Compare** scores controlled before/after
+runs; and **Launch** pairs the start-up check with active JVM flags. **Unreleased change:** Compared with the latest
+release, **JVM Tuning** is listed first in the **Runtime** menu, replaces the single-page calculator with those seven
+workflow tabs, and lets an operator apply an eligible collector candidate from **GC & target** directly into the
+**Bare metal** JVM options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet.
+
+JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
+configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
+values are replaced. Under the default `MASKED` mode a secret-named or secret-looking value is shown as `******`,
+including options of `-javaagent:`, `-agentlib:`, and `-agentpath:`, and the shell commands of `-XX:OnError` and
+`-XX:OnOutOfMemoryError` are always masked. Only `FULL`, or `MASKED` with `bootui.mask-secrets=false`, shows the raw
+arguments.
+
+The bare-metal calculator partitions a target process memory budget into heap, metaspace, code cache, direct memory,
+thread stacks, and headroom, then produces copyable JVM options with fixed `-Xms` and `-Xmx`. The Kubernetes calculator
+uses `-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercentage` in `JAVA_TOOL_OPTIONS` instead of
+fixed heap sizes, and a health-probes toggle adds framework-default probe paths on the named container port `http`.
+Verify those paths and that port name against your deployment.
+
+**Unreleased:** Added after the latest release, the **Start-up check** card inside **Launch** reports
+launch-level signals that make start-up slow: the JDK version,
+whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested
+and actually mapped (`java.vm.info` reports `sharing`), whether the BootUI Java agent is attached, and the processors
+the JVM sees. On Spring it adds global lazy initialization (from the property or set in code), JSP on embedded Tomcat
+with its TLD skip patterns (`server.tomcat.servlet.additional-tld-skip-patterns`, or
+`server.tomcat.additional-tld-skip-patterns` before Spring Boot 4.2), and the time to ready; Quarkus reports these as
+unknown. Archive findings apply to HotSpot only, and not to a training run that writes an archive or to a JVM started
+with sharing turned off. On JDK 21 and earlier, the default CDS archive can still report `sharing` after an application
+archive is rejected, so the finding asks for `-Xlog:cds` to confirm. Each finding (`STARTUP-NESTED-JAR`, `STARTUP-AOT-REJECTED`,
+`STARTUP-AOT-AVAILABLE`, `STARTUP-CDS-AVAILABLE`, `STARTUP-LAZY-GLOBAL`, `STARTUP-TLD-SCAN`, `STARTUP-SINGLE-CPU`,
+`STARTUP-MEASURE-WITH-AGENT`) carries its evidence, a suggested change, and how BootUI confirms it. The check reads
+MXBeans and system properties only and returns derived values, never JVM arguments or paths. It is served at
+`/bootui/api/jvm-tuning/startup-check`, by the `get_startup_check` MCP tool, and by `bootui jvm startup`.
+
+**Unreleased:** Added after the latest release, **Observe**, **GC & target**, and **Compare** add passive,
+evidence-driven memory and garbage-collector guidance on top of the budget calculator without triggering garbage
+collection, heap class histograms, safepoint thread dumps, or JFR sessions. **Observe** separates reserved,
+committed, used, and container cgroup-charged memory (keeping unavailable counters `null` rather than `0`), flags
+infeasible container budgets, distinguishes `-Xms == -Xmx` (which prevents ZGC heap uncommit) from
+`-XX:InitialRAMPercentage == -XX:MaxRAMPercentage`, warns on snapshot-derived `MaxMetaspaceSize` caps under lazy class
+loading, and separates Kubernetes `requests.memory` (scheduling and Pod QoS) from `limits.memory` (kernel OOM
+enforcement). It summarizes warmup-qualified steady-state traffic, organic stop-the-world GC pauses (excluding
+BootUI-initiated diagnostic collections and keeping concurrent GC cycles separate), post-reclaiming-GC live-set
+estimates (including single-generation ZGC and Shenandoah major cycles with whole-millisecond JMX quantization
+disclosures), Linux cgroup v2 CPU quota and throttling counters when readable, and any completed opt-in JFR resource
+profile. In **GC & target**, optional target Java version, JVM distribution, CPU core, memory budget, optimization
+objective (`LATENCY`, `THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO inputs are submitted explicitly via
+**Evaluate target** (while unsubmitted edits show an **Unapplied edits** indicator, infeasible target budgets surface
+their exact reason, and **Reset** restores observed defaults) to gate G1, ZGC (JEP 439/474/490 across Java 17, 21–22,
+23, and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix across Java 17–23, 24 JEP 404, and 25+
+JEP 521), Parallel, Serial, OpenJ9, and GraalVM Native Image candidates with an explicit evaluation-basis line and
+without inventing unstated constraints or emitting unsupported flags; clicking **Apply to Bare metal & Kubernetes** on
+any supported candidate prepends its target-gated flags client-side to the **Bare metal** options and **Kubernetes**
+`JAVA_TOOL_OPTIONS` tabs (while `GET /bootui/api/jvm-tuning` and `get_jvm_tuning` remain collector-free, and the UI
+updates or clears applied flags if target inputs or the shared budget make them ineligible). **Compare** includes inline
+optimization objective and latency SLO scoring controls and compares the current run against the previous run (kept in
+memory across live reloads or persisted across full JVM restarts via `bootui.runtime-journal.baseline-file`, encoded in
+summary version 16), gates on route-mix, failure-rate, profile, datasource, cache, and hardware/container equivalence,
+and declares a `recommendedWinner` only when comparable runs with at least 30 HTTP requests and 20 warm latency samples
+demonstrate a clear improvement without regressions. All three tabs are backed by `/bootui/api/jvm-tuning/advisor`, the
+`get_jvm_tuning_advisor` MCP tool, and `bootui jvm advisor`.
+
+::: details Calculator details and masking under METADATA_ONLY
+
+- `METADATA_ONLY` masks every `-D` system property value and every agent option string. It keeps `-X` and `-XX` flags
+  visible for tuning, with plain values such as `75`, `512m`, or `summary`, but masks free-text values such as paths,
+  commands, and `-Xlog` selections.
+- Unless an operator explicitly applies a collector candidate in **GC & target** in the browser UI, the bare-metal
+  calculator keeps the current collector and omits workload-specific GC, direct-memory-cap, pre-touch,
+  compact-header, string-deduplication, and out-of-memory policy flags.
+- Every generated heap option must fit observed heap used and the generic 2 MiB bound after rounding. Untouched host
+  defaults target at least 128 MiB or observed heap used plus a 20% starting allowance, whichever is larger, after
+  headroom. This snapshot requires no GC and is not a peak-demand guarantee. Explicit and detected budgets do not
+  require that allowance; insufficient budgets, including the 2 GiB default clamp, produce no options or YAML.
+- Metaspace reserves the larger of the class-count model and current Metaspace committed bytes plus 25%, rounded up
+  to MiB. It reuses one passive pool observation without adding Compressed Class Space again; unavailable observations
+  retain the class model with an explicit note. This is a starting allowance, not a peak-demand guarantee:
+  exceeding `MaxMetaspaceSize` can cause `OutOfMemoryError: Metaspace`.
+- The Kubernetes calculator sets equal memory request and limit by default but labels Pod QoS `Depends on CPU`, because
+  Guaranteed QoS also needs matching non-zero CPU resources on every container. You can attempt a lower, snapshot-based
+  Burstable request instead. It retains the 15%/64 MiB snapshot margin but covers at least the modeled heap plus
+  observed non-heap committed. The model also bounds the downward-rounded initial-heap option against the selected
+  limit. The raw non-heap aggregate can contain overlapping pool accounting; BootUI does not deduplicate it or add
+  individual pools again. An infeasible floor produces no Kubernetes options or YAML rather than exceeding the limit
+  or shrinking below that bound. Review modeled headroom/reservations or turn Burstable off; a larger total alone
+  need not fix the floor. Default emitted resources stay equal-request, while the informational Burstable alternative
+  is also floored when opt-in is off. These remain starting heuristics, not peak-demand or effective-heap guarantees.
+- On Spring the startup probe reuses `/actuator/health/liveness`, while Quarkus has a dedicated `/q/health/started`.
+
+The full model is recorded in
+[`JVM-TUNING-CHECKS.md`](https://github.com/jdubois/boot-ui/blob/main/docs/JVM-TUNING-CHECKS.md).
+
+:::
+
+::: warning Not available in GraalVM native images
+Heap, GC, and flag tuning does not apply to a native executable. When BootUI detects one, the panel moves to the
+sidebar's *Disabled / unavailable* group and explains why.
+:::
+
 ## Health
 
 ![BootUI Health panel](../images/bootui-health.webp)
@@ -105,8 +213,9 @@ anything. The mode lives in memory only: it is off after a restart and never exp
 read-only and durable history rules as freeing memory.
 
 Exceptions, Log Tail, Live Activity, Runtime Insights, the Scorecard, HTTP Exchanges, Traces, SQL Trace, REST Client,
-Transactions, Kafka, RabbitMQ, JMS, WebSockets, Security Logs, Email, Fault Tolerance events, and AI Framework show a
-"Paused by low-footprint mode" banner for their captured data. Its **Turn off low-footprint mode** button calls the same
+Transactions, Kafka, RabbitMQ, JMS, WebSockets, Security Logs, Email, Fault Tolerance events, AI Framework, and JVM
+Tuning's **Observe**, **GC & target**, and **Compare** tabs (**Unreleased**) show a "Paused by low-footprint mode"
+banner for their captured data. Its **Turn off low-footprint mode** button calls the same
 endpoint and follows the Live Memory panel's read-only policy: when that policy forbids the action, the button is
 disabled and the banner shows the reason. A failure or a recorder that does not resume stays visible after the banner
 goes away.
@@ -135,80 +244,6 @@ Panels show what was captured before the pause, or nothing. Quarkus pauses the c
 never creates a lazy one. On Spring it coexists with [`bootui.free-on-idle`](../PROPERTIES.md): the idle tracker never
 resumes buffers while the mode is on.
 
-:::
-
-## JVM Tuning
-
-![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
-
-The JVM Tuning panel organizes memory sizing, launch diagnostics, and active flags into tabs (**Bare metal**,
-**Kubernetes**, **Start-up check**, and **JVM arguments**). **Bare metal** and **Kubernetes** share one process memory
-budget and explain `spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve. **Unreleased
-change:** Compared with the latest release, the panel separates bare-metal options, Kubernetes sizing, the start-up
-check, and current JVM arguments into tabs instead of stacking them on one page.
-
-JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
-configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
-values are replaced. Under the default `MASKED` mode a secret-named or secret-looking value is shown as `******`,
-including options of `-javaagent:`, `-agentlib:`, and `-agentpath:`, and the shell commands of `-XX:OnError` and
-`-XX:OnOutOfMemoryError` are always masked. Only `FULL`, or `MASKED` with `bootui.mask-secrets=false`, shows the raw
-arguments.
-
-The bare-metal calculator partitions a target process memory budget into heap, metaspace, code cache, direct memory,
-thread stacks, and headroom, then produces copyable JVM options with fixed `-Xms` and `-Xmx`. The Kubernetes calculator
-uses `-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercentage` in `JAVA_TOOL_OPTIONS` instead of
-fixed heap sizes, and a health-probes toggle adds framework-default probe paths on the named container port `http`.
-Verify those paths and that port name against your deployment.
-
-**Unreleased:** Added after the latest release, the **Start-up check** tab reports launch-level signals that make
-start-up slow: the JDK version,
-whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested
-and actually mapped (`java.vm.info` reports `sharing`), whether the BootUI Java agent is attached, and the processors
-the JVM sees. On Spring it adds global lazy initialization (from the property or set in code), JSP on embedded Tomcat
-with its TLD skip patterns (`server.tomcat.servlet.additional-tld-skip-patterns`, or
-`server.tomcat.additional-tld-skip-patterns` before Spring Boot 4.2), and the time to ready; Quarkus reports these as
-unknown. Archive findings apply to HotSpot only, and not to a training run that writes an archive or to a JVM started
-with sharing turned off. On JDK 21 and earlier, the default CDS archive can still report `sharing` after an application
-archive is rejected, so the finding asks for `-Xlog:cds` to confirm. Each finding (`STARTUP-NESTED-JAR`, `STARTUP-AOT-REJECTED`,
-`STARTUP-AOT-AVAILABLE`, `STARTUP-CDS-AVAILABLE`, `STARTUP-LAZY-GLOBAL`, `STARTUP-TLD-SCAN`, `STARTUP-SINGLE-CPU`,
-`STARTUP-MEASURE-WITH-AGENT`) carries its evidence, a suggested change, and how BootUI confirms it. The check reads
-MXBeans and system properties only and returns derived values, never JVM arguments or paths. It is served at
-`/bootui/api/jvm-tuning/startup-check`, by the `get_startup_check` MCP tool, and by `bootui jvm startup`.
-
-::: details Calculator details and masking under METADATA_ONLY
-
-- `METADATA_ONLY` masks every `-D` system property value and every agent option string. It keeps `-X` and `-XX` flags
-  visible for tuning, with plain values such as `75`, `512m`, or `summary`, but masks free-text values such as paths,
-  commands, and `-Xlog` selections.
-- The bare-metal calculator keeps the current collector and omits workload-specific GC, direct-memory-cap, pre-touch,
-  compact-header, string-deduplication, and out-of-memory policy flags.
-- Every generated heap option must fit observed heap used and the generic 2 MiB bound after rounding. Untouched host
-  defaults target at least 128 MiB or observed heap used plus a 20% starting allowance, whichever is larger, after
-  headroom. This snapshot requires no GC and is not a peak-demand guarantee. Explicit and detected budgets do not
-  require that allowance; insufficient budgets, including the 2 GiB default clamp, produce no options or YAML.
-- Metaspace reserves the larger of the class-count model and current Metaspace committed bytes plus 25%, rounded up
-  to MiB. It reuses one passive pool observation without adding Compressed Class Space again; unavailable observations
-  retain the class model with an explicit note. This is a starting allowance, not a peak-demand guarantee:
-  exceeding `MaxMetaspaceSize` can cause `OutOfMemoryError: Metaspace`.
-- The Kubernetes calculator sets equal memory request and limit by default but labels Pod QoS `Depends on CPU`, because
-  Guaranteed QoS also needs matching non-zero CPU resources on every container. You can attempt a lower, snapshot-based
-  Burstable request instead. It retains the 15%/64 MiB snapshot margin but covers at least the modeled heap plus
-  observed non-heap committed. The model also bounds the downward-rounded initial-heap option against the selected
-  limit. The raw non-heap aggregate can contain overlapping pool accounting; BootUI does not deduplicate it or add
-  individual pools again. An infeasible floor produces no Kubernetes options or YAML rather than exceeding the limit
-  or shrinking below that bound. Review modeled headroom/reservations or turn Burstable off; a larger total alone
-  need not fix the floor. Default emitted resources stay equal-request, while the informational Burstable alternative
-  is also floored when opt-in is off. These remain starting heuristics, not peak-demand or effective-heap guarantees.
-- On Spring the startup probe reuses `/actuator/health/liveness`, while Quarkus has a dedicated `/q/health/started`.
-
-The full model is recorded in
-[`JVM-TUNING-CHECKS.md`](https://github.com/jdubois/boot-ui/blob/main/docs/JVM-TUNING-CHECKS.md).
-
-:::
-
-::: warning Not available in GraalVM native images
-Heap, GC, and flag tuning does not apply to a native executable. When BootUI detects one, the panel moves to the
-sidebar's *Disabled / unavailable* group and explains why.
 :::
 
 ## Heap Dump

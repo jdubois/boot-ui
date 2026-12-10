@@ -1,7 +1,10 @@
 package io.github.jdubois.bootui.quarkus4.web;
 
+import io.github.jdubois.bootui.core.dto.JvmTuningAdvisorReport;
 import io.github.jdubois.bootui.core.dto.LiveMemoryReport;
 import io.github.jdubois.bootui.core.dto.StartupCheckReport;
+import io.github.jdubois.bootui.engine.mcp.McpToolClientException;
+import io.github.jdubois.bootui.engine.memory.JvmTuningAdvisorService;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
 import io.github.jdubois.bootui.engine.startup.StartupCheck;
 import io.github.jdubois.bootui.engine.startup.StartupCheckContext;
@@ -11,6 +14,8 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.util.Map;
 
 /**
  * JAX-RS resource for the JVM Tuning panel ({@code GET /bootui/api/jvm-tuning}).
@@ -28,10 +33,16 @@ import jakarta.ws.rs.core.MediaType;
 public class JvmTuningResource {
 
     private final MemoryReportProvider provider;
+    private final JvmTuningAdvisorService advisorService;
+
+    public JvmTuningResource(MemoryReportProvider provider) {
+        this(provider, new JvmTuningAdvisorService(null, null, null));
+    }
 
     @Inject
-    public JvmTuningResource(MemoryReportProvider provider) {
+    public JvmTuningResource(MemoryReportProvider provider, JvmTuningAdvisorService advisorService) {
         this.provider = provider;
+        this.advisorService = advisorService;
     }
 
     @GET
@@ -44,6 +55,35 @@ public class JvmTuningResource {
             @QueryParam("kubernetesActuatorEnabled") Boolean kubernetesActuatorEnabled) {
         return provider.buildReport(
                 totalMemoryMb, threadCount, headRoomPercent, kubernetesBurstableEnabled, kubernetesActuatorEnabled);
+    }
+
+    @GET
+    @Path("/advisor")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response advisor(
+            @QueryParam("targetJavaVersion") String targetJavaVersion,
+            @QueryParam("targetJvmVendor") String targetJvmVendor,
+            @QueryParam("cpuCores") String cpuCores,
+            @QueryParam("memoryBudgetMb") String memoryBudgetMb,
+            @QueryParam("objective") String objective,
+            @QueryParam("latencySloMs") String latencySloMs) {
+        try {
+            return Response.ok(advisorService.advise(
+                            targetJavaVersion, targetJvmVendor, cpuCores, memoryBudgetMb, objective, latencySloMs))
+                    .build();
+        } catch (IllegalArgumentException ex) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", ex.getMessage() == null ? "Invalid request" : ex.getMessage()))
+                    .build();
+        }
+    }
+
+    public JvmTuningAdvisorReport advisorForMcp(String query) {
+        try {
+            return advisorService.adviseFromQuery(query);
+        } catch (IllegalArgumentException ex) {
+            throw new McpToolClientException(400, ex.getMessage() == null ? "Invalid request" : ex.getMessage());
+        }
     }
 
     /**

@@ -288,6 +288,7 @@ describe('theme coverage', () => {
       'errors-behind-2xx',
       'connections-per-request',
       'connection-reacquisition',
+      'pool-demand',
       'split-transaction-writes',
       'transaction-across-remote-call',
       'transactional-listener-skipped',

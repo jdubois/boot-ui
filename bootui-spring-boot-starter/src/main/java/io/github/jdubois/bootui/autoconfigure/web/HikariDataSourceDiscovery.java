@@ -12,6 +12,7 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
 public final class HikariDataSourceDiscovery {
 
@@ -21,12 +22,58 @@ public final class HikariDataSourceDiscovery {
         return !discover(factory).isEmpty();
     }
 
+    private static final int MAX_SINGLETON_NAMES = 4_096;
+
     public static List<PoolEntry> discover(ListableBeanFactory factory) {
         List<PoolEntry> entries = new ArrayList<>();
         Set<String> seenBeanNames = new HashSet<>();
         Set<HikariDataSource> seenDataSources = Collections.newSetFromMap(new IdentityHashMap<>());
         addDirectHikariBeans(factory, entries, seenBeanNames, seenDataSources);
+        addPassivelyWrappedHikariBeans(factory, entries, seenBeanNames, seenDataSources);
         addDataSourceBeans(factory, entries, seenBeanNames, seenDataSources);
+        return entries;
+    }
+
+    /**
+     * Discovers only already-instantiated singleton Hikari pools without calling {@code getBean} or
+     * {@code getBeanNamesForType}, so lazy {@code DataSource} beans, initialized {@code FactoryBean} type callbacks,
+     * and dynamic AOP targets are never triggered on passive reads.
+     */
+    public static List<PoolEntry> discoverExisting(ListableBeanFactory factory) {
+        ListableBeanFactory effective =
+                factory instanceof org.springframework.context.ConfigurableApplicationContext cac
+                        ? cac.getBeanFactory()
+                        : factory;
+        if (!(effective instanceof SingletonBeanRegistry registry)) {
+            return List.of();
+        }
+        if (registry.getSingletonCount() > MAX_SINGLETON_NAMES) {
+            return List.of();
+        }
+        String[] names = registry.getSingletonNames();
+        if (names == null || names.length > MAX_SINGLETON_NAMES) {
+            return List.of();
+        }
+        List<PoolEntry> entries = new ArrayList<>();
+        Set<String> seenBeanNames = new HashSet<>();
+        Set<HikariDataSource> seenDataSources = Collections.newSetFromMap(new IdentityHashMap<>());
+        // First pass: direct or passively wrapped (SQL-traced / static-AOP) HikariDataSource singletons, matching
+        // discover()'s ordering so direct beans win over DelegatingDataSource wrappers.
+        for (String name : names) {
+            Object singleton = registry.containsSingleton(name) ? registry.getSingleton(name) : null;
+            if (singleton instanceof DataSource candidate
+                    && unwrapPassiveWrappers(candidate) instanceof HikariDataSource hikari) {
+                add(entries, seenBeanNames, seenDataSources, name, hikari);
+            }
+        }
+        // Second pass: other wrapped/proxied DataSource singletons whose target already exists in memory.
+        for (String name : names) {
+            Object singleton = registry.containsSingleton(name) ? registry.getSingleton(name) : null;
+            if (singleton instanceof DataSource candidate
+                    && !(unwrapPassiveWrappers(candidate) instanceof HikariDataSource)) {
+                add(entries, seenBeanNames, seenDataSources, name, existingHikariTarget(candidate));
+            }
+        }
         return entries;
     }
 
@@ -38,6 +85,19 @@ public final class HikariDataSourceDiscovery {
         for (String beanName : beanNamesForType(factory, HikariDataSource.class)) {
             HikariDataSource dataSource = bean(factory, beanName, HikariDataSource.class);
             add(entries, seenBeanNames, seenDataSources, beanName, dataSource);
+        }
+    }
+
+    private static void addPassivelyWrappedHikariBeans(
+            ListableBeanFactory factory,
+            List<PoolEntry> entries,
+            Set<String> seenBeanNames,
+            Set<HikariDataSource> seenDataSources) {
+        for (String beanName : beanNamesForType(factory, DataSource.class)) {
+            DataSource dataSource = bean(factory, beanName, DataSource.class);
+            if (dataSource != null && unwrapPassiveWrappers(dataSource) instanceof HikariDataSource hikari) {
+                add(entries, seenBeanNames, seenDataSources, beanName, hikari);
+            }
         }
     }
 
@@ -156,6 +216,26 @@ public final class HikariDataSourceDiscovery {
         }
     }
 
+    /**
+     * Unwraps BootUI's own SQL Trace proxy and any static Spring AOP proxy around {@code dataSource} without calling
+     * third-party {@code unwrap} or resolving dynamic AOP targets.
+     */
+    public static DataSource unwrapPassiveWrappers(DataSource dataSource) {
+        DataSource current = dataSource;
+        for (int depth = 0; current != null && depth < 8; depth++) {
+            if (isBootUiTracingProxy(current)) {
+                current = tracedTarget(current);
+                continue;
+            }
+            if (SpringAopDataSources.isProxy(current)) {
+                current = SpringAopDataSources.staticTarget(current);
+                continue;
+            }
+            break;
+        }
+        return current;
+    }
+
     private static HikariDataSource hikariTarget(DataSource dataSource, boolean existingOnly) {
         if (dataSource instanceof HikariDataSource hikariDataSource) {
             return hikariDataSource;
@@ -164,7 +244,14 @@ public final class HikariDataSourceDiscovery {
         if (advisedTarget != null) {
             return advisedTarget;
         }
-        return !existingOnly || isBootUiTracingProxy(dataSource) ? wrapperTarget(dataSource) : null;
+        if (existingOnly) {
+            if (!isBootUiTracingProxy(dataSource)) {
+                return null;
+            }
+            DataSource target = tracedTarget(dataSource);
+            return target == null ? null : hikariTarget(target, true);
+        }
+        return wrapperTarget(dataSource);
     }
 
     private static HikariDataSource advisedTarget(DataSource dataSource, boolean existingOnly) {

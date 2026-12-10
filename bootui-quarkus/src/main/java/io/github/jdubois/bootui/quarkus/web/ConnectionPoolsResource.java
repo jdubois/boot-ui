@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.quarkus.web;
 
 import io.github.jdubois.bootui.core.dto.HikariPoolSnapshotDto;
 import io.github.jdubois.bootui.core.dto.HikariPoolsReport;
+import io.github.jdubois.bootui.core.dto.PoolSizingReportDto;
 import io.github.jdubois.bootui.engine.datasource.ConnectionPoolService;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -37,6 +38,13 @@ public class ConnectionPoolsResource {
     @Produces(MediaType.APPLICATION_JSON)
     public HikariPoolsReport pools() {
         return service.report();
+    }
+
+    @GET
+    @Path("/sizing")
+    @Produces(MediaType.APPLICATION_JSON)
+    public PoolSizingReportDto sizing() {
+        return service.sizing();
     }
 
     @GET

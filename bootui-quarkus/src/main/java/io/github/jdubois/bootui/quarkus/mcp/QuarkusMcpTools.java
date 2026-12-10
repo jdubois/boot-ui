@@ -734,6 +734,13 @@ public class QuarkusMcpTools {
                         "get_database_connection_pools",
                         McpToolDescriptions.quarkus("get_database_connection_pools"),
                         args -> connectionPools.pools()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_database_connection_pool_sizing",
+                        McpToolDescriptions.quarkus("get_database_connection_pool_sizing"),
+                        args -> connectionPools.sizing()));
 
         // --- Additional panel tools ---
         addIfAvailable(
@@ -758,6 +765,13 @@ public class QuarkusMcpTools {
                         "get_jvm_tuning",
                         McpToolDescriptions.quarkus("get_jvm_tuning"),
                         args -> MemoryAgentViews.jvmTuning(jvmTuning.jvmTuning(null, null, null, null, null))));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_jvm_tuning_advisor",
+                        McpToolDescriptions.quarkus("get_jvm_tuning_advisor"),
+                        args -> jvmTuning.advisorForMcp(args.query())));
         addIfAvailable(
                 registry,
                 availability,

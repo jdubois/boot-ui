@@ -122,6 +122,7 @@ import io.github.jdubois.bootui.engine.kafka.KafkaActivityRecorder;
 import io.github.jdubois.bootui.engine.liquibase.LiquibaseService;
 import io.github.jdubois.bootui.engine.loggers.LoggersService;
 import io.github.jdubois.bootui.engine.mappings.MappingsService;
+import io.github.jdubois.bootui.engine.memory.JvmTuningAdvisorService;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.memory.MemoryOffloadService;
 import io.github.jdubois.bootui.engine.memory.MemoryReportProvider;
@@ -1244,6 +1245,16 @@ public class BootUiEngineConfiguration {
                 new SpringMemoryRuntimeConfig(environment, applicationContext.getClassLoader()), exposure);
     }
 
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    JvmTuningAdvisorService bootUiJvmTuningAdvisorService(
+            ObjectProvider<RuntimeJournal> journal,
+            ObjectProvider<JournalAggregates> aggregates,
+            BootUiExposure exposure) {
+        return new JvmTuningAdvisorService(journal.getIfAvailable(), aggregates.getIfAvailable(), exposure);
+    }
+
     /**
      * <b>Free BootUI memory</b> for the Live Memory, JVM Tuning, Heap Dump, and Memory panels. It reads the singletons
      * the context has already created, on each call, so it never instantiates a lazy capture store nor links an
@@ -2180,8 +2191,28 @@ public class BootUiEngineConfiguration {
         @Lazy
         @ConditionalOnMissingBean
         ConnectionPoolService bootUiConnectionPoolService(
-                ConnectionPoolProvider connectionPoolProvider, BootUiExposure exposure) {
-            return new ConnectionPoolService(connectionPoolProvider, exposure);
+                ConnectionPoolProvider connectionPoolProvider,
+                BootUiExposure exposure,
+                ApplicationContext context,
+                BootUiProperties properties,
+                ObjectProvider<RuntimeJournal> journal,
+                ObjectProvider<JournalAggregates> aggregates,
+                ObjectProvider<SqlTraceRecorder> sqlTraceRecorder) {
+            ConnectionPoolService service = new ConnectionPoolService(connectionPoolProvider, exposure);
+            JournalAggregates agg = aggregates.getIfAvailable();
+            io.github.jdubois.bootui.engine.insights.InsightsStack insightsStack =
+                    context instanceof org.springframework.boot.web.context.reactive.ReactiveWebApplicationContext
+                            ? io.github.jdubois.bootui.engine.insights.InsightsStack.SPRING_WEBFLUX
+                            : io.github.jdubois.bootui.engine.insights.InsightsStack.SPRING_MVC;
+            service.setSizingService(new io.github.jdubois.bootui.engine.datasource.PoolSizingRecommendationService(
+                    connectionPoolProvider,
+                    io.github.jdubois.bootui.engine.datasource.PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT,
+                    insightsStack,
+                    journal.getIfAvailable(),
+                    sqlTraceRecorder.getIfAvailable(),
+                    agg == null ? null : agg.declaredRoutes(),
+                    properties::isPanelEnabled));
+            return service;
         }
     }
 
@@ -2232,6 +2263,7 @@ public class BootUiEngineConfiguration {
                     runtime,
                     stores,
                     exceptions,
+                    context.getBeanProvider(ConnectionPoolProvider.class),
                     context instanceof ReactiveWebApplicationContext
                             ? InsightsStack.SPRING_WEBFLUX
                             : InsightsStack.SPRING_MVC);

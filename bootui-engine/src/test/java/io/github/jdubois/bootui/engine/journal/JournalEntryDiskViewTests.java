@@ -428,7 +428,11 @@ class JournalEntryDiskViewTests {
                                 123,
                                 CaughtExceptionPayload.CAUGHT_AGAIN,
                                 "Service.log",
-                                0)));
+                                0)),
+                fixture(
+                        JournalSource.CONNECTION,
+                        new ConnectionFailurePayload(
+                                "main", 30_000_000_000L, 9_876L, "java.sql.SQLTransientConnectionException", "08001")));
     }
 
     private static Fixture fixture(JournalSource source, RuntimeEventPayload payload) {

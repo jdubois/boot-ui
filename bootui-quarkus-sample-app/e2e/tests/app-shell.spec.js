@@ -19,11 +19,11 @@ const PANEL_HEADINGS = {
   overview: /^Scorecard/,
   activity: /Live Activity/,
   'runtime-insights': /Runtime Insights/,
+  'jvm-tuning': /^JVM Tuning/,
   health: /^Health/,
   'http-sessions': /^HTTP Sessions/,
   metrics: /^Metrics/,
   'live-memory': /^Live Memory/,
-  'jvm-tuning': /^JVM Tuning/,
   'heap-dump': /^Heap Dump/,
   threads: /^Threads/,
   memory: /^Memory/,
@@ -224,7 +224,7 @@ test.describe('BootUI app shell (Quarkus)', () => {
     ).toHaveCount(0)
   })
 
-  test('pins Home at the top of the sidebar and lists Developer tools panels', async ({page}) => {
+  test('pins Home at the top of the sidebar and lists Runtime and Developer tools panels', async ({page}) => {
     await page.goto('/bootui/')
 
     await expect(page.getByRole('group', {name: 'Home panels'}).locator('.bootui-nav-link__label')).toHaveText([
@@ -233,6 +233,10 @@ test.describe('BootUI app shell (Quarkus)', () => {
       'Live Activity',
       'Runtime Insights'
     ])
+    await page.getByRole('button', {name: /Runtime\s+\d+/}).click()
+    await expect(
+      page.getByRole('group', {name: 'Runtime panels'}).locator('.bootui-nav-link__label').first()
+    ).toHaveText('JVM Tuning')
     await page.getByRole('button', {name: /Developer tools\s+\d+/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')

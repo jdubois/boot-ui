@@ -2600,7 +2600,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         JsonNode report = probe.get(api("/runtime-insights")).json();
         assertThat(report.path("checks").size())
                 .as("every observation reports whether it ran")
-                .isEqualTo(29);
+                .isEqualTo(30);
         // Each kind's external validation (docs/PLAN-v2.md M4-20) decides its default listing on every stack, but
         // stays internal: no check carries it, and no row's reason mentions it.
         for (JsonNode check : report.path("checks")) {
@@ -2613,6 +2613,7 @@ public abstract class AbstractBootUiApiConformanceTest {
                 "exception-hotspots",
                 "connections-per-request",
                 "connection-reacquisition",
+                "pool-demand",
                 "slow-flush",
                 "ai-usage-by-route",
                 "repeated-selects",
@@ -2666,6 +2667,70 @@ public abstract class AbstractBootUiApiConformanceTest {
 
     private static boolean bootstrapAgentBridgeAbsent() {
         return JavaAgentPresence.detached();
+    }
+
+    @Test
+    void databaseConnectionPoolSizingExposesStructuredFrameworkAwareAssessment() {
+        assumeTrue(
+                isPanelUsableInLiveManifest("database-connection-pools"),
+                "database-connection-pools panel is not available in this environment");
+        Response poolsRes = probe().get(api("/database-connection-pools/pools"));
+        Response sizingRes = probe().get(api("/database-connection-pools/sizing"));
+
+        assertThat(poolsRes.status()).isEqualTo(200);
+        assertThat(sizingRes.status()).isEqualTo(200);
+        JsonNode pools = poolsRes.json();
+        JsonNode sizing = sizingRes.json();
+        assertThat(sizing.path("poolLibraryPresent").asBoolean())
+                .isEqualTo(pools.path("poolLibraryPresent").asBoolean());
+        assertThat(sizing.path("framework").asText()).isIn("spring-boot", "quarkus");
+        assertThat(sizing.path("total").asInt()).isEqualTo(pools.path("total").asInt());
+        assertThat(sizing.path("pools").size()).isEqualTo(pools.path("pools").size());
+
+        for (JsonNode entry : sizing.path("pools")) {
+            assertThat(entry.path("status").asText())
+                    .isIn(
+                            "INSUFFICIENT_EVIDENCE",
+                            "NO_RESIZE_NEEDED",
+                            "SHORTEN_HOLD_TIME_FIRST",
+                            "CANDIDATE_EXPERIMENT");
+            assertThat(entry.path("headline").asText()).isNotBlank();
+            assertThat(entry.path("explanation").asText()).isNotBlank();
+            JsonNode observed = entry.path("observed");
+            assertThat(observed.isObject()).isTrue();
+            assertThat(observed.has("captureActive")).isTrue();
+            assertThat(observed.has("completedCheckouts")).isTrue();
+            assertThat(observed.has("poolTimeoutFailures")).isTrue();
+            assertThat(observed.has("nonSqlHoldPercent")).isTrue();
+            assertThat(observed.has("outboundCallHoldPercent")).isTrue();
+            assertThat(observed.has("maxConcurrentConnectionsPerRequest")).isTrue();
+            assertThat(entry.path("configuration").isObject()).isTrue();
+            assertThat(entry.path("limitations").isArray()).isTrue();
+            assertThat(entry.path("limitations").size()).isGreaterThanOrEqualTo(2);
+            assertThat(entry.path("validationSteps").isArray()).isTrue();
+            assertThat(entry.path("validationSteps").size()).isGreaterThanOrEqualTo(2);
+            if (!"CANDIDATE_EXPERIMENT".equals(entry.path("status").asText())) {
+                assertThat(entry.path("candidateMaximumPoolSize").isNull()).isTrue();
+                assertThat(entry.path("configuration").path("snippet").isNull()).isTrue();
+            }
+            String beanName = entry.path("beanName").asText();
+            if ("dataSource".equals(beanName)
+                    && "spring-boot".equals(sizing.path("framework").asText())) {
+                assertThat(entry.path("configuration").path("mappingVerified").asBoolean())
+                        .as("Spring Boot auto-configured dataSource must resolve verified Hikari property key")
+                        .isTrue();
+                assertThat(entry.path("configuration").path("propertyKey").asText())
+                        .isEqualTo("spring.datasource.hikari.maximum-pool-size");
+            }
+            if ("default".equals(beanName)
+                    && "quarkus".equals(sizing.path("framework").asText())) {
+                assertThat(entry.path("configuration").path("mappingVerified").asBoolean())
+                        .as("Quarkus default Agroal datasource must resolve verified max-size key")
+                        .isTrue();
+                assertThat(entry.path("configuration").path("propertyKey").asText())
+                        .isEqualTo("quarkus.datasource.jdbc.max-size");
+            }
+        }
     }
 
     @Test
@@ -3524,6 +3589,51 @@ public abstract class AbstractBootUiApiConformanceTest {
                 .doesNotContain(JVM_SECRET_ARGUMENT_KEY)
                 .doesNotContain(JVM_SECRET_ARGUMENT_VALUE)
                 .doesNotContain("-javaagent:");
+    }
+
+    @Test
+    void jvmTuningAdvisorServesMaskedEvidenceCandidatesAndRejectsInvalidParameters() {
+        assertThat(isPanelUsableInLiveManifest("jvm-tuning")).isTrue();
+        Response defaultResponse = probe().get(api("/jvm-tuning/advisor"));
+        assertThat(defaultResponse.status()).isEqualTo(200);
+        JsonNode defaultReport = defaultResponse.json();
+        assertThat(defaultReport.path("status").asText()).isIn("AVAILABLE", "UNAVAILABLE");
+        assertThat(defaultReport.path("targetJavaVersion").isNull()).isTrue();
+        assertThat(defaultReport.path("objective").isNull()).isTrue();
+        assertThat(defaultReport.path("memoryPlanning").isObject()).isTrue();
+        assertThat(defaultReport.path("workloadEvidence").isObject()).isTrue();
+        assertThat(defaultReport.path("candidates").isArray()).isTrue();
+        assertThat(defaultReport.path("runComparison").isObject()).isTrue();
+        assertThat(defaultReport.path("maskedJvmInputArguments").isArray()).isTrue();
+        assertThat(defaultResponse.body())
+                .as("advisor must mask secret JVM arguments under default exposure policy")
+                .doesNotContain(JVM_SECRET_ARGUMENT_VALUE);
+        List<String> maskedArgs = new java.util.ArrayList<>();
+        defaultReport.path("maskedJvmInputArguments").forEach(node -> maskedArgs.add(node.asText()));
+        String expectedSecretPrefix = "-D" + JVM_SECRET_ARGUMENT_KEY + "=";
+        if (maskedArgs.stream().anyMatch(arg -> arg.startsWith(expectedSecretPrefix))) {
+            assertThat(maskedArgs).contains(expectedSecretPrefix + "******");
+        }
+
+        Response targeted = probe().get(
+                        api(
+                                "/jvm-tuning/advisor?targetJavaVersion=25&targetJvmVendor=temurin&cpuCores=4&memoryBudgetMb=2048&objective=LATENCY&latencySloMs=25"));
+        assertThat(targeted.status()).isEqualTo(200);
+        JsonNode targetedJson = targeted.json();
+        assertThat(targetedJson.path("targetJavaVersion").asInt()).isEqualTo(25);
+        assertThat(targetedJson.path("targetJvmVendor").asText()).isEqualTo("temurin");
+        assertThat(targetedJson.path("objective").asText()).isEqualTo("LATENCY");
+
+        Response invalid = probe().get(api("/jvm-tuning/advisor?objective=BOGUS"));
+        assertThat(invalid.status()).isEqualTo(400);
+        assertThat(invalid.json().path("error").asText()).contains("objective");
+
+        for (String badQuery : List.of("cpuCores=abc", "memoryBudgetMb=1.5", "targetJavaVersion=99999999999")) {
+            String paramName = badQuery.substring(0, badQuery.indexOf('='));
+            Response badNumeric = probe().get(api("/jvm-tuning/advisor?" + badQuery));
+            assertThat(badNumeric.status()).as(badQuery).isEqualTo(400);
+            assertThat(badNumeric.json().path("error").asText()).contains(paramName);
+        }
     }
 
     @Test

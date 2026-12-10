@@ -5,6 +5,7 @@ import com.zaxxer.hikari.HikariPoolMXBean;
 import io.github.jdubois.bootui.core.SecretMasker;
 import io.github.jdubois.bootui.core.dto.HikariPoolSnapshotDto;
 import io.github.jdubois.bootui.core.dto.HikariPoolsReport;
+import io.github.jdubois.bootui.core.dto.PoolSizingReportDto;
 import io.github.jdubois.bootui.engine.datasource.ConnectionPoolService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +42,11 @@ public class DatabaseConnectionPoolsController {
     @GetMapping("/pools")
     public HikariPoolsReport pools() {
         return service.report();
+    }
+
+    @GetMapping("/sizing")
+    public PoolSizingReportDto sizing() {
+        return service.sizing();
     }
 
     @GetMapping("/pools/{name}/snapshot")

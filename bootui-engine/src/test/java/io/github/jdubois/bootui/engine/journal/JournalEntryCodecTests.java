@@ -326,7 +326,7 @@ class JournalEntryCodecTests {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {-1, 23, Integer.MAX_VALUE})
+    @ValueSource(ints = {-1, 24, Integer.MAX_VALUE})
     void rejectsUnknownPayloadIds(int id) throws IOException {
         assertThatThrownBy(() -> JournalEntryCodec.decode(payloadBytes(id, out -> {})))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -687,7 +687,12 @@ class JournalEntryCodecTests {
                                 456)),
                 new Fixture(
                         JournalSource.AGENT_CAUGHT_EXCEPTIONS,
-                        new CaughtExceptionPayload(null, null, null, -1, List.of(), 0, null, null, 0, null, null, 0)));
+                        new CaughtExceptionPayload(null, null, null, -1, List.of(), 0, null, null, 0, null, null, 0)),
+                new Fixture(
+                        JournalSource.CONNECTION,
+                        new ConnectionFailurePayload(
+                                "main", 30_000_000_000L, 9_876L, "java.sql.SQLTransientConnectionException", "08001")),
+                new Fixture(JournalSource.CONNECTION, new ConnectionFailurePayload(null, 0L, -1L, null, null)));
     }
 
     private record Fixture(JournalSource source, RuntimeEventPayload payload) {

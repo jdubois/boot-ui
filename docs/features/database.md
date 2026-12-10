@@ -10,23 +10,46 @@ These panels read the database your application is already connected to. The rul
 The Database Connection Pools panel inspects supported JDBC pool beans. It is read-only: it never executes SQL,
 borrows a connection, or resizes a pool, and it fails closed when no supported pool is present.
 
-For each pool it shows the identity and library, the masked JDBC URL and username, the driver, the minimum and maximum
-sizing, and the timeout and lifetime settings. Closed and uninitialized pools carry an unavailable reason. A live chart
-polls bounded snapshots of active, idle, total, and pending connections every two seconds.
+For each pool it shows the identity and library, current active, idle, total, and pending connection counts, and a live
+chart over the last 60 samples (polled every ten seconds while auto-refresh is on). Closed and uninitialized pools
+carry an unavailable reason.
 
-The panel only shows settings; it never judges them. Whether the pool's lifetime, keepalive, acquisition timeout and
-size agree with the database server's limits is checked by the
+**Unreleased change:** Compared with the latest release (which used a side-by-side pool list and stacked settings
+table), the panel uses a full-width workspace: a horizontal pill strip switches between pools only when an application
+configures more than one datasource (and stays hidden for a single pool), and tabs below the live chart switch between
+**Pool sizing** and **Configuration**.
+
+The **Configuration** tab remains neutral: it lists the masked JDBC URL and username, driver, minimum and maximum
+sizing, and timeout, lifetime, and flag settings without scoring them, while whether the pool's lifetime, keepalive,
+acquisition timeout and size agree with the database server's limits is checked by the
 [Connection pool rules](../DATABASE-ADVISOR-CHECKS.md#connection-pool) of the Database advisor.
 
+**Unreleased:** Added after the latest release, the **Pool sizing** tab
+(`GET /bootui/api/database-connection-pools/sizing`, MCP `get_database_connection_pool_sizing`, CLI
+`bootui db pool-sizing`) evaluates the same retained checkout evidence as [Runtime Insights](runtime-insights.md)
+(`pool-demand`). It classifies each datasource as `INSUFFICIENT_EVIDENCE`, `NO_RESIZE_NEEDED`,
+`SHORTEN_HOLD_TIME_FIRST`, or `CANDIDATE_EXPERIMENT`, keeping measured checkouts and FIFO arrival replay distinct
+without claiming an uneventful local window proves optimal production sizing. When `CANDIDATE_EXPERIMENT` applies and
+the datasource's property prefix is verified (`spring.datasource.hikari.maximum-pool-size`, custom
+`@ConfigurationProperties` Hikari beans, or `quarkus.datasource.*.jdbc.max-size`), it renders a copyable `.properties`
+snippet alongside **Copy configuration**, **Copy for AI**, and **View evidence**; unverified custom Spring beans omit
+the snippet with an explanation. Applying any candidate requires user authorization, the disclosed restart or reload,
+and re-testing an equivalent workload.
+
 The connections each request held at once are in [Runtime Insights](runtime-insights.md) (`connections-per-request`);
-this panel links to them.
+this panel links to them, and (**Unreleased** — not in the latest release) both the **Sizing** row and **View evidence**
+open Runtime Insights on the **Transactions** topic (expanding the datasource's `pool-demand` observation when present)
+when Runtime Insights is enabled and available.
 
 ::: details On Quarkus: served over Agroal
 
 The panel is served over **Agroal** instead of HikariCP and looks the same. Pool metrics require
 `quarkus.datasource.jdbc.metrics.enabled=true`; with metrics disabled the configuration still renders but the live
 snapshot is marked unavailable. **Pool library** reads `Agroal`. Settings Agroal does not expose (validation timeout,
-keepalive interval, read-only flag) render as "—"; a maximum lifetime of `0` means no limit.
+keepalive interval, read-only flag) render as "—"; a maximum lifetime of `0` means no limit. **Unreleased:** JDBC
+checkout capture for **Pool sizing** wraps only the unnamed default Agroal datasource (`quarkus.datasource.jdbc.max-size`);
+named `@DataSource` pools resolve their verified `quarkus.datasource.<name>.jdbc.max-size` key while reporting
+`INSUFFICIENT_EVIDENCE` because checkouts are not captured (not in the latest release).
 
 :::
 

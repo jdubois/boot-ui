@@ -2,11 +2,16 @@
 import {expect, test} from './fixtures.js'
 import {
   openInsightObservation,
-  verifyInsightGroups
+  verifyInsightGroups,
+  verifyPoolSizingInsightsLink
 } from '../../../bootui-spring-sample-app/e2e/scenarios/runtime-insights.js'
 
 test('opens group evidence in one click with accessible selection and fetch-free filters', async ({page, openView}) => {
   await verifyInsightGroups(page, expect, openView)
+})
+
+test('links pool sizing passively from Database Connection Pools to Runtime Insights', async ({page, openView}) => {
+  await verifyPoolSizingInsightsLink(page, expect, openView)
 })
 
 /**

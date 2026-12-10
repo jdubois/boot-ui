@@ -738,6 +738,10 @@ public class ReactiveBootUiMcpTools {
                     "get_database_connection_pools",
                     McpToolDescriptions.spring("get_database_connection_pools"),
                     args -> connectionPoolsBean.get().pools()));
+            registry.add(tool(
+                    "get_database_connection_pool_sizing",
+                    McpToolDescriptions.spring("get_database_connection_pool_sizing"),
+                    args -> connectionPoolsBean.get().sizing()));
         }
     }
 
@@ -866,6 +870,10 @@ public class ReactiveBootUiMcpTools {
                     "get_jvm_tuning",
                     McpToolDescriptions.spring("get_jvm_tuning"),
                     args -> MemoryAgentViews.jvmTuning(jvmTuningBean.get().jvmTuning(null, null, null, null, null))));
+            registry.add(tool(
+                    "get_jvm_tuning_advisor",
+                    McpToolDescriptions.spring("get_jvm_tuning_advisor"),
+                    args -> jvmTuningBean.get().advisorForMcp(args.query())));
             registry.add(tool(
                     "get_startup_check",
                     McpToolDescriptions.spring("get_startup_check"),

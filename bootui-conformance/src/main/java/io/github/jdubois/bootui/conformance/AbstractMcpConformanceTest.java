@@ -136,6 +136,49 @@ public abstract class AbstractMcpConformanceTest {
         }
     }
 
+    @Test
+    void testJvmTuningAdvisorToolAcceptsQualifiersAndReportsInvalidQueryInBand() throws Exception {
+        assertThat(enableMcp()).isTrue();
+        try (var cleanup = new ConformanceCleanup(this::disableMcp)) {
+            Response legacyOk = probe().request(
+                            "POST",
+                            "/bootui/api/mcp",
+                            Map.of("Content-Type", "application/json"),
+                            McpCompactAnswerContract.call(
+                                    "get_jvm_tuning_advisor",
+                                    "{\"query\":\"jdk:25 vendor:temurin cores:4 memory:2048 objective:latency slo:25\"}"));
+            assertThat(legacyOk.status()).isEqualTo(200);
+            JsonNode legacyPayload = new ObjectMapper()
+                    .readTree(legacyOk.json()
+                            .path("result")
+                            .path("content")
+                            .get(0)
+                            .path("text")
+                            .asText());
+            assertThat(legacyPayload.path("targetJavaVersion").asInt()).isEqualTo(25);
+            assertThat(legacyPayload.path("targetJvmVendor").asText()).isEqualTo("temurin");
+            assertThat(legacyPayload.path("objective").asText()).isEqualTo("LATENCY");
+
+            Response modernOk = modernRequest(
+                    "tools/call", "1", "get_jvm_tuning_advisor", "\"arguments\":{\"query\":\"jdk:25 latency\"}");
+            assertThat(modernOk.status()).isEqualTo(200);
+            JsonNode okResult = modernOk.json().path("result");
+            assertThat(okResult.path("isError").asBoolean()).as(modernOk.body()).isFalse();
+            JsonNode payload = new ObjectMapper()
+                    .readTree(okResult.path("content").get(0).path("text").asText());
+            assertThat(payload.path("targetJavaVersion").asInt()).isEqualTo(25);
+            assertThat(payload.path("objective").asText()).isEqualTo("LATENCY");
+            assertThat(payload.path("candidates").isArray()).isTrue();
+
+            Response invalid = modernRequest(
+                    "tools/call", "2", "get_jvm_tuning_advisor", "\"arguments\":{\"query\":\"objective:bogus\"}");
+            assertThat(invalid.status()).isEqualTo(200);
+            JsonNode errResult = invalid.json().path("result");
+            assertThat(errResult.path("isError").asBoolean()).isTrue();
+            assertThat(errResult.path("content").get(0).path("text").asText()).contains("objective");
+        }
+    }
+
     private Response modernRequest(String method, String id, String name, String params) {
         Map<String, String> headers = new java.util.LinkedHashMap<>();
         headers.put("Content-Type", "application/json");
@@ -1267,6 +1310,7 @@ public abstract class AbstractMcpConformanceTest {
                                 "exception-hotspots",
                                 "connections-per-request",
                                 "connection-reacquisition",
+                                "pool-demand",
                                 "slow-flush",
                                 "ai-usage-by-route",
                                 "repeated-selects",
@@ -1326,6 +1370,42 @@ public abstract class AbstractMcpConformanceTest {
                 assertThat(unknownRun.path("content").get(0).path("text").asText())
                         .as("it names the id and the default comparison instead")
                         .contains("conformance-unknown-run", "previous");
+            }
+        }
+    }
+
+    @Test
+    void testMcpPoolSizingMatchesRestContractWhenConnectionPoolsAreAvailable() throws Exception {
+        Response manifest = probe().get("/bootui/api/panels");
+        boolean poolsAvailable = false;
+        for (JsonNode p : manifest.json().path("panels")) {
+            if ("database-connection-pools".equals(p.path("id").asText())) {
+                poolsAvailable =
+                        p.path("enabled").asBoolean() && p.path("available").asBoolean();
+                break;
+            }
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                poolsAvailable, "database-connection-pools is not usable in this test fixture");
+        assertThat(enableMcp()).as("this adapter claims MCP support").isTrue();
+        try (var cleanup = new ConformanceCleanup(this::disableMcp)) {
+            JsonNode restSizing =
+                    probe().get("/bootui/api/database-connection-pools/sizing").json();
+            JsonNode mcpSizing = callTool("get_database_connection_pool_sizing", "{}");
+            assertThat(mcpSizing.path("framework")).isEqualTo(restSizing.path("framework"));
+            assertThat(mcpSizing.path("poolLibraryPresent")).isEqualTo(restSizing.path("poolLibraryPresent"));
+            assertThat(mcpSizing.path("pools").size())
+                    .isEqualTo(restSizing.path("pools").size());
+            for (int i = 0; i < restSizing.path("pools").size(); i++) {
+                JsonNode rPool = restSizing.path("pools").get(i);
+                JsonNode mPool = mcpSizing.path("pools").get(i);
+                assertThat(mPool.path("beanName")).isEqualTo(rPool.path("beanName"));
+                assertThat(mPool.path("status")).isEqualTo(rPool.path("status"));
+                assertThat(mPool.path("candidateMaximumPoolSize")).isEqualTo(rPool.path("candidateMaximumPoolSize"));
+                assertThat(mPool.path("configuration").path("propertyKey"))
+                        .isEqualTo(rPool.path("configuration").path("propertyKey"));
+                assertThat(mPool.path("configuration").path("snippet"))
+                        .isEqualTo(rPool.path("configuration").path("snippet"));
             }
         }
     }
