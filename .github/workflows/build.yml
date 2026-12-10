@@ -2155,6 +2155,7 @@ jobs:
           modules="$SAMPLE_MODULE"
           if [[ "$AGENT_LEG" == 'true' ]]; then modules="$modules,bootui-agent"; fi
           ./mvnw -T 1C -B -ntp -pl "$modules" -am -DskipTests install
+          ./mvnw -B -ntp -pl "$SAMPLE_MODULE" io.quarkus:quarkus-maven-plugin:go-offline -Dmode=dev
 
       - name: Check the BootUI agent jar
         if: env.SKIP_LEG != 'true' && (matrix.suite.id == 'agent')

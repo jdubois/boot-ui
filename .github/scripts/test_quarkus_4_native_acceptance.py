@@ -961,12 +961,27 @@ class NativeAcceptanceTests(unittest.TestCase):
             name, argv = commands.run.call_args.args
             self.assertEqual("download-published-cli", name)
             self.assertNotIn("--retry-delay", argv)
-            for flag, value in (("--connect-timeout", "30"), ("--max-time", "300"), ("--retry", "8"),
-                                ("--retry-max-time", "420"),
+            for flag, value in (("--connect-timeout", "30"), ("--max-time", "300"), ("--retry", "5"),
+                                ("--retry-max-time", "180"),
                                 ("--proto", "=https"), ("--proto-redir", "=https")):
                 index = argv.index(flag)
                 self.assertEqual(value, argv[index + 1])
-            self.assertGreaterEqual(commands.run.call_args.kwargs["timeout"], 750)
+            self.assertGreaterEqual(commands.run.call_args.kwargs["timeout"], 420)
+
+            # Falls back to Google's Maven Central mirror when primary Central returns 429, still checking SHA-256.
+            commands.run.reset_mock()
+            cached.unlink()
+            resolved.unlink()
+
+            def fail_primary_then_succeed(step_name, step_argv, **_kwargs):
+                if step_name == "download-published-cli":
+                    raise HARNESS.AcceptanceFailure("download-published-cli exited 22")
+                Path(step_argv[step_argv.index("--output") + 1]).write_bytes(payload)
+                return ""
+
+            commands.run.side_effect = fail_primary_then_succeed
+            self.assertEqual(resolved, HARNESS.obtain_cli(commands, repository))
+            self.assertEqual(2, commands.run.call_count)
 
             # Reuses the SHA-256-verified witness cache when .m2 has no matching jar.
             commands.run.reset_mock()
