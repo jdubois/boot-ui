@@ -15,7 +15,9 @@ import io.github.jdubois.bootui.engine.support.BootUiThreadLocal;
  */
 public final class EarlyRequestSampling {
 
-    static final long MAX_AGE_NANOS = 50_000_000L;
+    // Cold first-request routing/CDI/security initialization or GC/CPU contention on 2-vCPU CI runners can pause a
+    // serving thread for several hundred milliseconds between the root OTel Sampler and the correlation filter.
+    static final long MAX_AGE_NANOS = 5_000_000_000L;
 
     private static final ThreadLocal<Decision> PENDING = new BootUiThreadLocal<>();
 
