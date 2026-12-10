@@ -116,7 +116,7 @@ export const homeGuide = [
         id: 'startup',
         title: 'Start-up time',
         description: 'Find slow start-up steps and launch options that could start faster.',
-        panels: ['startup', 'jvm-tuning', 'crac', 'graalvm']
+        panels: ['jvm-tuning', 'startup', 'crac', 'graalvm']
       },
       {
         id: 'memory',
