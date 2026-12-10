@@ -2886,6 +2886,32 @@ class SecurityScannerTests {
         assertThat(errors).extracting(SecurityRuleResultDto::status).containsOnly(SecurityRuleSupport.ERROR);
     }
 
+    @Test
+    void defaultSpringMvcPreFlightRequestFilterKeepsFilterMetadataKnownWhileCustomHandlerFailsClosed() {
+        var defaultPreFlight = new org.springframework.web.filter.PreFlightRequestFilter(
+                new org.springframework.web.servlet.handler.DefaultPreFlightRequestHandler());
+        var authz = new AuthorizationFilter(new SingleResultAuthorizationManager<>(new AuthorizationDecision(false)));
+        var knownFactory = new DefaultListableBeanFactory();
+        knownFactory.registerSingleton(
+                "springSecurityFilterChain",
+                new FilterChainProxy(
+                        List.of(new DefaultSecurityFilterChain(AnyRequestMatcher.INSTANCE, defaultPreFlight, authz))));
+        SecurityReport knownReport = new SecurityScanner(knownFactory, new MockEnvironment(), CLOCK).scan();
+        assertThat(knownReport.evidence().limitations())
+                .noneMatch(reason -> reason.contains("custom or unsupported filters"));
+
+        var customPreFlight = new org.springframework.web.filter.PreFlightRequestFilter((req, res) -> {});
+        var customFactory = new DefaultListableBeanFactory();
+        customFactory.registerSingleton(
+                "springSecurityFilterChain",
+                new FilterChainProxy(
+                        List.of(new DefaultSecurityFilterChain(AnyRequestMatcher.INSTANCE, customPreFlight, authz))));
+        SecurityReport customReport = new SecurityScanner(customFactory, new MockEnvironment(), CLOCK).scan();
+        assertThat(customReport.scan().status()).isEqualTo("PARTIAL");
+        assertThat(customReport.evidence().limitations())
+                .anyMatch(reason -> reason.contains("custom or unsupported filters"));
+    }
+
     private static SecurityRuleResultDto result(String id, String status) {
         return new SecurityRuleResultDto(
                 id,

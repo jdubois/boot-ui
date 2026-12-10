@@ -16,6 +16,8 @@ import java.net.JarURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -219,6 +221,56 @@ class ArchUnitClassImportsTests {
                         .hasMessageContaining("[72]");
             }
             Files.delete(archive);
+        }
+    }
+
+    @Test
+    void importsPackagesWhenWebappClassLoaderExposesOpaqueWarUrls() throws Exception {
+        try (ApplicationClasses application = new ApplicationClasses()) {
+            application.write("WarController", 61);
+            byte[] expectedBytes = Files.readAllBytes(application.classFile("WarController"));
+            Path war = application.root.resolve("application.war");
+            String packagePath = application.packageName.replace('.', '/') + "/";
+            String webInfClasses = "WEB-INF/classes/" + packagePath;
+            try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(war))) {
+                out.putNextEntry(new JarEntry(webInfClasses));
+                out.closeEntry();
+                out.putNextEntry(new JarEntry(webInfClasses + "WarController.class"));
+                out.write(expectedBytes);
+                out.closeEntry();
+            }
+
+            URLStreamHandler warHandler = new URLStreamHandler() {
+                @Override
+                protected URLConnection openConnection(URL url) throws IOException {
+                    throw new IOException("Tomcat war: URLs are not directly opened by ArchUnit");
+                }
+            };
+            URL warClassesUrl = new URL(null, "war:" + war.toUri() + "*/WEB-INF/classes/", warHandler);
+            URL warPackageUrl = new URL(null, "war:" + war.toUri() + "*/" + webInfClasses, warHandler);
+
+            try (URLClassLoader webappLoader =
+                    new URLClassLoader(new URL[] {warClassesUrl}, application.originalClassLoader) {
+                        @Override
+                        public java.util.Enumeration<URL> getResources(String name) throws IOException {
+                            if (name.equals(application.packageName.replace('.', '/'))) {
+                                return java.util.Collections.enumeration(List.of(warPackageUrl));
+                            }
+                            return super.getResources(name);
+                        }
+                    }) {
+                JavaClasses classes = application.inClassLoader(
+                        webappLoader, () -> ArchUnitClassImports.importPackages(List.of(application.packageName)));
+                assertThat(classes)
+                        .extracting(JavaClass::getName)
+                        .containsExactly(application.className("WarController"));
+
+                ArchUnitBytecodeImports.Result withBytecode = application.inClassLoader(
+                        webappLoader, () -> ArchUnitBytecodeImports.importPackages(List.of(application.packageName)));
+                JavaClass imported = withBytecode.classes().get(application.className("WarController"));
+                assertThat(withBytecode.bytecode().bytesOf(imported))
+                        .hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo(expectedBytes));
+            }
         }
     }
 
