@@ -136,19 +136,25 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 self.assertIn("Quarkus 4 release documentation", result.stderr)
 
     def test_quarkus_4_jvm_native_and_candidate_lanes_remain_blocking(self):
-        source = (ROOT / ".github/workflows/build.yml").read_text()
-        for old, new in (
-            ("  quarkus-4:\n", "  quarkus-4:\n    if: false\n"),
-            ("  quarkus-4-native:\n", "  quarkus-4-native:\n    continue-on-error: true\n"),
-            ("runner: ubuntu-24.04-arm", "runner: ubuntu-24.04"),
-            ("runner: macos-15", "runner: macos-15-intel"),
-            ("java: [ '21', '25' ]", "java: [ '21' ]"),
-            ('echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"',
+        build = ".github/workflows/build.yml"
+        daily = ".github/workflows/cross-platform.yml"
+        for relative, old, new in (
+            (build, "  quarkus-4:\n", "  quarkus-4:\n    if: false\n"),
+            (build, "  quarkus-4-native:\n", "  quarkus-4-native:\n    continue-on-error: true\n"),
+            (build, "runner: ubuntu-24.04\n", "runner: ubuntu-24.04-arm\n"),
+            (build, "java: [ '21', '25' ]", "java: [ '21' ]"),
+            (build, 'echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"',
              'echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_OUTPUT"'),
+            (daily, "  quarkus-4-native:\n", "  quarkus-4-native:\n    continue-on-error: true\n"),
+            (daily, "runner: ubuntu-24.04-arm", "runner: ubuntu-24.04"),
+            (daily, "runner: macos-15", "runner: macos-15-intel"),
+            (daily, "        target: [ linux-arm64, macos-arm64 ]", "        target: [ linux-arm64 ]"),
+            (daily, "    - cron: '17 5 * * *'\n", ""),
         ):
-            with self.subTest(mutation=old):
+            with self.subTest(workflow=relative, mutation=old):
+                source = (ROOT / relative).read_text()
                 self.assertIn(old, source)
-                result = self.check(root_files={".github/workflows/build.yml": source.replace(old, new)})
+                result = self.check(root_files={relative: source.replace(old, new)})
                 self.assertNotEqual(result.returncode, 0, result.stdout)
 
     def check(
@@ -183,7 +189,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
             env = dict(os.environ)
             if root_files is not None:
                 root = Path(directory) / "repository"
-                for relative in ["pom.xml", ".github/release-line", ".github/workflows/build.yml"] + [f"{m}/pom.xml" for m in PUBLISHED]:
+                for relative in ["pom.xml", ".github/release-line", ".github/workflows/build.yml",
+                                 ".github/workflows/cross-platform.yml"] + [f"{m}/pom.xml" for m in PUBLISHED]:
                     target = root / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text((ROOT / relative).read_text(encoding="utf-8"), encoding="utf-8")

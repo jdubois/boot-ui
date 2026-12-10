@@ -910,41 +910,55 @@ for literal in '          -pl bootui-quarkus-4-deployment,bootui-quarkus-4-integ
     report_workflow_error "$BUILD_WORKFLOW" "Quarkus 4 JVM lanes must execute their contracts and Action consumer ('$literal')"
   fi
 done
-q4_native="$(job_block "$BUILD_WORKFLOW" quarkus-4-native)"
-for literal in '    runs-on: ${{ matrix.runner }}' \
-  '      fail-fast: false' \
-  '        target: [ linux-x86_64, linux-arm64, macos-arm64 ]' \
-  '        fixture: [ jdbc, hibernate ]'; do
-  if ! grep -Fxq "$literal" <<<"$q4_native"; then
-    report_workflow_error "$BUILD_WORKFLOW" "native acceptance must execute both JDBC and Hibernate on all three real targets ('$literal')"
+# Native acceptance runs Linux x86-64 on every change (build.yml) and Linux ARM64 and macOS ARM64 daily
+# (cross-platform.yml); together both fixtures must execute, blocking, on all three real targets.
+readonly CROSS_PLATFORM_WORKFLOW="$REPOSITORY_ROOT/.github/workflows/cross-platform.yml"
+check_native_lane() {
+  local file="$1" targets="$2" native step literal pair target runner
+  shift 2
+  native="$(job_block "$file" quarkus-4-native)"
+  for literal in '    runs-on: ${{ matrix.runner }}' \
+    '      fail-fast: false' \
+    "        target: [ $targets ]" \
+    '        fixture: [ jdbc, hibernate ]'; do
+    if ! grep -Fxq "$literal" <<<"$native"; then
+      report_workflow_error "$file" "native acceptance must execute both JDBC and Hibernate on its real targets ('$literal')"
+    fi
+  done
+  for pair in "$@"; do
+    target="${pair%|*}"; runner="${pair#*|}"
+    if ! [[ "$native" == *"          - target: $target"$'\n'"            runner: $runner"$'\n'* ]]; then
+      report_workflow_error "$file" "native acceptance must execute on its real $target runner ($runner)"
+    fi
+  done
+  if grep -Eq '^    if:|^[[:space:]]*continue-on-error:|^[[:space:]]*exclude:|setup-qemu|platforms:' <<<"$native"; then
+    report_workflow_error "$file" 'native acceptance must be blocking real-target execution of every fixture leg, never emulation'
   fi
-done
-for pair in 'linux-x86_64|ubuntu-24.04' 'linux-arm64|ubuntu-24.04-arm' 'macos-arm64|macos-15'; do
-  target="${pair%|*}"; runner="${pair#*|}"
-  if ! [[ "$q4_native" == *"          - target: $target"$'\n'"            runner: $runner"$'\n'* ]]; then
-    report_workflow_error "$BUILD_WORKFLOW" "native acceptance must execute on its real $target runner ($runner)"
-  fi
-done
-if grep -Eq '^    if:|^[[:space:]]*continue-on-error:|^[[:space:]]*exclude:|setup-qemu|platforms:' <<<"$q4_native"; then
-  report_workflow_error "$BUILD_WORKFLOW" 'native acceptance must be blocking real-target execution of every fixture leg, never emulation'
+  for step in 'Install checksum-pinned Mandrel 25.0.5.1-Final' 'Compile and execute the actual native console'; do
+    if grep -Eq '^[[:space:]]*if:' <<<"$(step_block "$file" quarkus-4-native "$step")"; then
+      report_workflow_error "$file" "native acceptance must run '$step' unconditionally in every fixture leg"
+    fi
+  done
+  for literal in '        run: bash .github/scripts/setup-quarkus-4-graalvm.sh "$NATIVE_TARGET" target/ci/graalvm-quarkus-4' \
+    '          NATIVE_FIXTURE: ${{ matrix.fixture }}' \
+    '          python3 -B .github/scripts/quarkus-4-native-acceptance.py' \
+    '          --target "$NATIVE_TARGET" --fixture "$NATIVE_FIXTURE" --maven-repo "$GITHUB_WORKSPACE/.m2"' \
+    '          --output "target/quarkus-4-native-evidence/$NATIVE_TARGET/$NATIVE_FIXTURE"' \
+    '          name: quarkus-4-native-${{ matrix.target }}-${{ matrix.fixture }}' \
+    '          path: target/quarkus-4-native-evidence/${{ matrix.target }}/${{ matrix.fixture }}/' \
+    '          if-no-files-found: error'; do
+    if ! grep -Fxq "$literal" <<<"$native"; then
+      report_workflow_error "$file" "native acceptance requires its verified compiler and real execution harness ('$literal')"
+    fi
+  done
+}
+check_native_lane "$BUILD_WORKFLOW" 'linux-x86_64' 'linux-x86_64|ubuntu-24.04'
+check_native_lane "$CROSS_PLATFORM_WORKFLOW" 'linux-arm64, macos-arm64' \
+  'linux-arm64|ubuntu-24.04-arm' 'macos-arm64|macos-15'
+if ! grep -Eq "^    - cron: '" "$CROSS_PLATFORM_WORKFLOW" ||
+  ! grep -Fxq '  workflow_dispatch:' "$CROSS_PLATFORM_WORKFLOW"; then
+  report_workflow_error "$CROSS_PLATFORM_WORKFLOW" 'daily native acceptance must stay scheduled and manually runnable'
 fi
-for step in 'Install checksum-pinned Mandrel 25.0.5.1-Final' 'Compile and execute the actual native console'; do
-  if grep -Eq '^[[:space:]]*if:' <<<"$(step_block "$BUILD_WORKFLOW" quarkus-4-native "$step")"; then
-    report_workflow_error "$BUILD_WORKFLOW" "native acceptance must run '$step' unconditionally in every fixture leg"
-  fi
-done
-for literal in '        run: bash .github/scripts/setup-quarkus-4-graalvm.sh "$NATIVE_TARGET" target/ci/graalvm-quarkus-4' \
-  '          NATIVE_FIXTURE: ${{ matrix.fixture }}' \
-  '          python3 -B .github/scripts/quarkus-4-native-acceptance.py' \
-  '          --target "$NATIVE_TARGET" --fixture "$NATIVE_FIXTURE" --maven-repo "$GITHUB_WORKSPACE/.m2"' \
-  '          --output "target/quarkus-4-native-evidence/$NATIVE_TARGET/$NATIVE_FIXTURE"' \
-  '          name: quarkus-4-native-${{ matrix.target }}-${{ matrix.fixture }}' \
-  '          path: target/quarkus-4-native-evidence/${{ matrix.target }}/${{ matrix.fixture }}/' \
-  '          if-no-files-found: error'; do
-  if ! grep -Fxq "$literal" <<<"$q4_native"; then
-    report_workflow_error "$BUILD_WORKFLOW" "native acceptance requires its verified compiler and real execution harness ('$literal')"
-  fi
-done
 
 # Every branch declares its release line, consistent with its project version.
 project_version="$(perl -0ne 'print $1 and exit if m{<artifactId>bootui-parent</artifactId>\s*<version>([^<]+)</version>}' "$ROOT_POM")"

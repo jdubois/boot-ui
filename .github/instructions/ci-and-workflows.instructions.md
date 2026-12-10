@@ -74,6 +74,10 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
 - `build.yml`'s `action-smoke` job invokes the checkout's root Action with `uses: ./` and the explicit trusted
   `cli-jar` source-build input. It consumes the same run's `bootui-action-cli` and `bootui-spring-sample-app` artifacts
   from `build`; preserve their names and paths together, and keep artifact names unique if the build matrix expands.
+- Quarkus 4 native acceptance (`quarkus-4-native`) runs Linux x86-64 in `build.yml` on every change and Linux ARM64
+  and macOS ARM64 daily in `cross-platform.yml`, whose scarce runners and long native compiles more than doubled the
+  Build. The release integrity guard requires both fixtures, blocking, on all three real targets across the two
+  workflows; run Cross-platform manually on the release commit before releasing.
 - `dependency-submission.yml` submits the Maven dependency tree, transitive dependencies included, to the dependency
   graph on pushes to `main` only, since Dependabot alerts read only the default branch. GitHub's automatic dependency
   submission is turned off because it ran on every branch and pull request; keep it off.
@@ -83,9 +87,9 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   restore keys fall back to the newest entry of the same flavor (`jdk17`, `jdk21plus` for Quarkus 4 JDKs, or
   `quarkus-lts`), then of any flavor on the same OS. Only one writer per flavor and OS saves, on pushes to `main`,
   manual runs on `main`, or scheduled runs: `build.yml`'s `build`, Java 25 `quarkus-4` (which first resolves the JDK
-  compatibility lanes' and release candidate's modules), `quarkus-lts`, and the macOS hibernate `quarkus-4-native` leg,
-  plus `cross-platform.yml`'s Windows and macOS legs. The native lanes seed their isolated repository from the restored
-  one. The writer calls `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial
+  compatibility lanes' and release candidate's modules), `quarkus-lts`, plus `cross-platform.yml`'s Windows and
+  macOS `build` legs and its macOS hibernate `quarkus-4-native` leg. The native lanes seed their isolated repository
+  from the restored one. The writer calls `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial
   repository; it drops `com/julien-dubois` artifacts and saves at least monthly, starting from its newest entry. A
   separate `maven-cache-prune` job, the only one with `actions: write` and running no build code, then deletes every
   entry but the newest per OS and flavor (`.github/scripts/prune-maven-caches.sh`). Bump the `maven-v2` key prefix in

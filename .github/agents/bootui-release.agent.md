@@ -31,7 +31,8 @@ These override any instinct carried over from ordinary pull-request work, where 
    rejects anything else through `.github/scripts/release-version-policy.sh`. Confirm which branch is being released:
    `main`, or the `N.x` maintenance branch for a patch to an older major; the workflow refuses any other branch.
 2. Preflight before dispatching, because most of this cannot be fixed after a tag exists:
-   - The source branch is green on `build.yml` at the exact SHA to be released.
+   - The source branch is green on `build.yml` at the exact SHA to be released, and on a manually dispatched
+     `cross-platform.yml` run at that SHA (it carries the ARM64 Quarkus 4 native acceptance).
    - `bash .github/scripts/check-release-integrity.sh` passes locally.
    - `CHANGELOG.md` has its `[Unreleased]` heading cut to `## [VERSION] - YYYY-MM-DD`, landed on the source branch as
      its own commit before dispatch. The workflow never touches `CHANGELOG.md`, so a release run against an uncut

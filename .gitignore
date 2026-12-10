@@ -72,3 +72,6 @@ docs/.vuepress/public/ci/bootui-ci-examples.zip
 
 # Local HyperFrames video projects and their renders; published videos live as GitHub Release assets
 /videos/
+
+# Python bytecode
+__pycache__/

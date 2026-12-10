@@ -694,8 +694,9 @@ UI, browser-facing API responses, or sample-app behavior:
 Install that sample and the agent before its agent suite. Neither JVM browser suite proves native support.
 `npm run test:fixtures` in the same e2e workspace checks both generations' deterministic OSV startup/readiness
 without starting Maven, a browser, or Dev Services.
-The Build workflow's `quarkus-4-native` jobs compile and run the opt-in local native console with JDBC and Hibernate
-fixtures on Linux x86-64, Linux ARM64, and macOS ARM64, through `.github/scripts/quarkus-4-native-acceptance.py`. To
+The `quarkus-4-native` jobs compile and run the opt-in local native console with JDBC and Hibernate fixtures through
+`.github/scripts/quarkus-4-native-acceptance.py`: on Linux x86-64 in the Build workflow, and on Linux ARM64 and macOS
+ARM64 in the daily Cross-platform workflow, which maintainers also run manually on the release commit. To
 reproduce a job, install `bootui-quarkus-4-deployment,bootui-cli,bootui-conformance` with `-am -DskipTests` into an
 isolated repository, set `JAVA_HOME` to the checksum-pinned GraalVM from `.github/scripts/setup-quarkus-4-graalvm.sh`,
 and pass the host's `--target`, a `--fixture`, the same absolute `--maven-repo`, and an `--output` directory. The
@@ -1020,7 +1021,8 @@ is delayed. In the same commit, remove the documentation's **Unreleased**, **Unr
 rewrite each removed **Unreleased change** note as the current behavior. Markers compare with "the latest release"
 rather than naming a version, so the ones that remain stay correct; CI's `docs-release-markers.py check` rejects a
 marker that names a BootUI version. Do not edit `> **Next release:**` blocks: the
-workflow rewrites them. The exact source SHA must be green on `build.yml`; avoid merging other
+workflow rewrites them. The exact source SHA must be green on `build.yml`, and on a manual `cross-platform.yml` run,
+which carries the ARM64 Quarkus 4 native acceptance; avoid merging other
 changes during the release run. For preparation-only work, stop before dispatch:
 leave Maven/npm versions and install coordinates for the workflow, and do not
 create a tag or publish locally. The workflow checks release integrity, including
