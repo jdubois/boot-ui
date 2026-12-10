@@ -87,6 +87,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
+  next steps, and simplifies status badges and summaries ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 - **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing
   the `bootui-agent` JAR by ~2 MB while preserving all sensors and agent coexistence.
 - **Zero-dependency `bootui-cli`** replaces `picocli` with a JDK command-line parser and help renderer, shrinking the

@@ -87,28 +87,238 @@ async function handleResetInputs() {
   document.getElementById('advisor-target-jdk')?.focus()
 }
 
-const CANDIDATE_STATUS_BADGE = {
-  RECOMMENDED: 'text-bg-success',
-  BASELINE: 'text-bg-primary',
-  VIABLE: 'text-bg-secondary',
-  CONDITIONAL: 'text-bg-warning',
-  NOT_RECOMMENDED: 'text-bg-secondary',
-  UNSUPPORTED: 'text-bg-secondary'
-}
-
-const CANDIDATE_STATUS_LABEL = {
-  RECOMMENDED: 'Recommended hypothesis',
-  BASELINE: 'Current baseline',
-  VIABLE: 'Viable option',
-  CONDITIONAL: 'Conditional',
-  NOT_RECOMMENDED: 'Not recommended',
-  UNSUPPORTED: 'Unsupported'
-}
-
 const planning = computed(() => props.report?.memoryPlanning ?? null)
 const evidence = computed(() => props.report?.workloadEvidence ?? null)
 const candidates = computed(() => (Array.isArray(props.report?.candidates) ? props.report.candidates : []))
 const guidance = computed(() => (Array.isArray(props.report?.guidance) ? props.report.guidance : []))
+
+const recommendedCandidates = computed(() => candidates.value.filter((candidate) => candidate.status === 'RECOMMENDED'))
+const hasRecommendedCandidate = computed(() => recommendedCandidates.value.length > 0)
+const baselineCandidate = computed(
+  () =>
+    candidates.value.find((candidate) => candidate.status === 'BASELINE') ||
+    candidates.value.find((candidate) => candidate.currentCollector) ||
+    null
+)
+
+function formatCandidateNames(items) {
+  const names = items.map((item) => item.name)
+  if (names.length <= 1) return names[0] || ''
+  if (names.length === 2) return `${names[0]} or ${names[1]}`
+  return `${names.slice(0, -1).join(', ')}, or ${names.at(-1)}`
+}
+
+function candidateStatusBadge(candidate) {
+  switch (candidate.status) {
+    case 'RECOMMENDED':
+      return 'text-bg-success'
+    case 'BASELINE':
+      return hasRecommendedCandidate.value ? 'text-bg-primary' : 'text-bg-success'
+    case 'CONDITIONAL':
+      return 'text-bg-warning'
+    case 'VIABLE':
+    case 'NOT_RECOMMENDED':
+    case 'UNSUPPORTED':
+    default:
+      return 'text-bg-secondary'
+  }
+}
+
+function candidateStatusLabel(candidate) {
+  switch (candidate.status) {
+    case 'RECOMMENDED':
+      return 'Recommended to test'
+    case 'BASELINE':
+      if (hasRecommendedCandidate.value) {
+        return candidate.currentCollector ? 'Current collector' : 'Current baseline'
+      }
+      return candidate.currentCollector ? 'Keep current (active)' : 'Keep baseline'
+    case 'VIABLE':
+      return 'Alternative'
+    case 'CONDITIONAL':
+      return 'Conditional'
+    case 'NOT_RECOMMENDED':
+      return 'Not recommended'
+    case 'UNSUPPORTED':
+      return 'Unsupported'
+    default:
+      return candidate.status
+  }
+}
+
+function applyButtonClass(candidate) {
+  if (props.appliedGc?.id === candidate.id) return 'btn-success'
+  if (candidate.status === 'RECOMMENDED') return 'btn-primary'
+  return 'btn-outline-secondary'
+}
+
+function isConfidenceEligible(candidate) {
+  return (
+    candidate.status !== 'NOT_RECOMMENDED' &&
+    candidate.status !== 'UNSUPPORTED' &&
+    candidate.id !== 'native-image' &&
+    candidate.id !== 'openj9'
+  )
+}
+
+const advisorVerdict = computed(() => {
+  const r = props.report
+  if (!r || r.status === 'UNAVAILABLE') return null
+  if (planning.value && !planning.value.budgetFeasible) return null
+  if (!candidates.value.length) return null
+
+  if (candidates.value.length === 1 && candidates.value[0].id === 'native-image') {
+    return {
+      icon: 'bi-info-circle text-secondary',
+      headline: 'HotSpot collector flags do not apply to GraalVM Native Image.',
+      detail:
+        'Native executables choose their collector at native-image build time (Serial GC by default; --gc=G1 on supported Linux targets).'
+    }
+  }
+  if (candidates.value.length === 1 && candidates.value[0].id === 'openj9') {
+    return {
+      icon: 'bi-info-circle text-secondary',
+      headline: 'HotSpot collector flags are omitted for Eclipse OpenJ9 / IBM Semeru.',
+      detail:
+        'OpenJ9 selects policies via -Xgcpolicy (gencon by default, balanced, optthruput, or metronome) rather than -XX:+Use*GC.'
+    }
+  }
+
+  if (recommendedCandidates.value.length > 0) {
+    const names = formatCandidateNames(recommendedCandidates.value)
+    const detail = baselineCandidate.value
+      ? `Observed GC behavior conflicts with your target goal on ${baselineCandidate.value.name} — apply a candidate below, restart, and verify before/after impact in Compare.`
+      : 'Matches your target runtime and optimization goal — apply a candidate below, restart, and verify before/after impact in Compare.'
+    return {
+      icon: 'bi-bullseye text-success',
+      headline: `Recommended to benchmark: ${names}.`,
+      detail
+    }
+  }
+
+  const steadyCount = evidence.value?.steadyStateRequestCount ?? 0
+  const steadyReady = Boolean(evidence.value?.steadyStateReached && steadyCount >= 20)
+
+  if (baselineCandidate.value) {
+    const suffix = baselineCandidate.value.currentCollector ? ' (active default).' : '.'
+    let detail
+    if (steadyReady && (r.objective != null || r.latencySloMs != null)) {
+      detail =
+        'Observed steady-state pauses fit your target — no collector switch is needed unless a controlled run comparison proves a gain.'
+    } else if (steadyReady) {
+      detail = `No GC pause or stall bottleneck was observed across ${formatNumber(steadyCount)} steady-state requests. Set an optimization objective above only if you want to test specific latency, throughput, or footprint goals.`
+    } else {
+      detail =
+        'No reason to switch yet — BootUI only suggests another collector when steady-state load (20+ post-warmup requests) and an optimization goal show GC pauses or stalls hurting your target.'
+    }
+    return {
+      icon: 'bi-check2-circle text-success',
+      headline: `Recommendation: Keep ${baselineCandidate.value.name}${suffix}`,
+      detail
+    }
+  }
+
+  if (candidates.value.some((candidate) => candidate.status === 'VIABLE')) {
+    return {
+      icon: 'bi-info-circle text-primary',
+      headline: 'No collector switch is recommended yet.',
+      detail:
+        'Set an optimization objective and exercise 20+ post-warmup requests to test whether switching collectors improves on your baseline.'
+    }
+  }
+
+  return {
+    icon: 'bi-exclamation-circle text-warning',
+    headline: 'No unconditional collector candidate fits these target constraints.',
+    detail: 'Review the compatibility and constraint notes on each collector below.'
+  }
+})
+
+const workloadSummaryText = computed(() => {
+  const ev = evidence.value
+  if (!ev) return null
+  if (!ev.journalEnabled) {
+    return 'Runtime journal disabled (no request or GC pause history)'
+  }
+  const reqCount = ev.steadyStateRequestCount ?? 0
+  const stwCount = ev.organicStwGcCount ?? 0
+  const parts = []
+  if (!ev.steadyStateReached) {
+    parts.push(`Warmup window (${formatNumber(reqCount)}/20 post-warmup requests)`)
+  } else if (reqCount < 20) {
+    parts.push(`${formatNumber(reqCount)}/20 post-warmup requests`)
+    parts.push(`${formatNumber(stwCount)} organic STW pause(s)`)
+  } else {
+    parts.push(`${formatNumber(reqCount)} steady-state requests`)
+    parts.push(`${formatNumber(stwCount)} organic STW pause(s)`)
+  }
+  if (ev.organicStwGcMaxMillis != null) {
+    const p95 = ev.organicStwGcP95Millis != null ? ` (p95 ${formatNumber(ev.organicStwGcP95Millis)} ms)` : ''
+    parts.push(`max STW ${formatNumber(ev.organicStwGcMaxMillis)} ms${p95}`)
+  }
+  if ((ev.allocationStallCount ?? 0) > 0) {
+    parts.push(`${formatNumber(ev.allocationStallCount)} allocation stall(s)`)
+  }
+  return parts.join(' · ')
+})
+
+const evidenceConfidenceInfo = computed(() => {
+  const r = props.report
+  if (!r || r.status === 'UNAVAILABLE') return null
+  const eligible = candidates.value.filter(isConfidenceEligible)
+  if (!eligible.length) return null
+
+  const level = eligible.some((candidate) => candidate.confidence === 'Medium') ? 'Medium' : 'Low'
+  const ev = evidence.value
+  const reqCount = ev?.steadyStateRequestCount ?? 0
+
+  if (level === 'Medium') {
+    let explanation
+    if (r.targetJavaVersion != null && ev) {
+      explanation = `Target Java ${r.targetJavaVersion} and ${formatNumber(reqCount)} post-warmup requests observed (local runs cap at Medium; verify in Compare).`
+    } else if (ev) {
+      explanation = `${formatNumber(reqCount)} post-warmup requests observed (local runs cap at Medium; verify in Compare).`
+    } else {
+      explanation = 'Target runtime constraints specified (local runs cap at Medium; verify in Compare).'
+    }
+    return {level, badgeLabel: 'Medium evidence', explanation}
+  }
+
+  const missingJdk = r.targetJavaVersion == null
+  const journalOff = ev != null && !ev.journalEnabled
+  const inWarmup = ev != null && ev.journalEnabled && !ev.steadyStateReached
+  const fewRequests = !ev || !ev.steadyStateReached || reqCount < 20
+
+  let explanation
+  if (journalOff) {
+    explanation = missingJdk
+      ? 'Set Target Java version, enable the runtime journal, and run 20+ post-warmup requests to reach Medium.'
+      : 'Enable the runtime journal and run 20+ post-warmup requests to reach Medium.'
+  } else if (missingJdk && inWarmup) {
+    explanation = `Set Target Java version and run 20+ post-warmup requests after the 15s warmup window (currently ${formatNumber(reqCount)}/20) to reach Medium.`
+  } else if (missingJdk && fewRequests) {
+    explanation = `Set Target Java version and run 20+ post-warmup requests (currently ${formatNumber(reqCount)}/20) to reach Medium.`
+  } else if (missingJdk) {
+    explanation = `Set Target Java version above to confirm your deployment JDK and reach Medium (${formatNumber(reqCount)} post-warmup requests recorded).`
+  } else if (inWarmup) {
+    explanation = `Run 20+ post-warmup requests after the 15s warmup window (currently ${formatNumber(reqCount)}/20) to reach Medium.`
+  } else if (fewRequests) {
+    explanation = `Run 20+ post-warmup requests (currently ${formatNumber(reqCount)}/20) to reach Medium.`
+  } else {
+    explanation = 'Select a verified Target JVM distribution to reach Medium.'
+  }
+
+  return {level, badgeLabel: 'Preliminary evidence', explanation}
+})
+
+function showCardConfidence(candidate) {
+  if (!isConfidenceEligible(candidate) || !evidenceConfidenceInfo.value) return false
+  return candidate.confidence !== evidenceConfidenceInfo.value.level
+}
+
+function cardConfidenceLabel(confidence) {
+  return confidence === 'Medium' ? 'Medium evidence' : 'Preliminary evidence'
+}
 
 const evaluationBasisText = computed(() => {
   const r = props.report
@@ -183,9 +393,9 @@ const evaluationBasisText = computed(() => {
     </div>
     <div class="card-body" :aria-busy="syncPending ? 'true' : undefined">
       <p class="text-muted small mb-3 jvm-prose">
-        Leave fields blank to rank collectors for this running JVM without inventing target constraints or an
-        optimization goal, or specify target parameters and click <strong>Evaluate target</strong>. Collector flags
-        always require a JVM restart.
+        By default, BootUI checks whether your active collector is healthy and lists compatible alternatives. Set your
+        deployment target and goal below, then click <strong>Evaluate target</strong> to test production constraints.
+        Collector changes require a JVM restart.
       </p>
 
       <form novalidate @submit.prevent="handleEvaluate">
@@ -358,13 +568,40 @@ const evaluationBasisText = computed(() => {
           <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ report.unavailableReason }}
         </div>
 
+        <div v-if="advisorVerdict" class="advisor-verdict-banner mb-3 small" data-testid="advisor-verdict">
+          <div class="d-flex align-items-start gap-2 jvm-prose">
+            <i :class="['bi', advisorVerdict.icon, 'flex-shrink-0', 'mt-1']" aria-hidden="true"></i>
+            <div>
+              <div class="fw-semibold text-body">{{ advisorVerdict.headline }}</div>
+              <div class="text-muted mt-1">{{ advisorVerdict.detail }}</div>
+            </div>
+          </div>
+        </div>
+
         <div
           v-if="evaluationBasisText"
           class="evaluation-basis-tile small text-muted mb-3"
           data-testid="candidate-evaluation-basis"
         >
-          <span class="fw-semibold text-body">Candidate evaluation basis:</span>
-          {{ evaluationBasisText }}
+          <div>
+            <span class="fw-semibold text-body">Candidate evaluation basis:</span>
+            {{ evaluationBasisText }}
+          </div>
+          <div v-if="workloadSummaryText" class="mt-1" data-testid="advisor-workload-summary">
+            <span class="fw-semibold text-body">Observed workload:</span>
+            {{ workloadSummaryText }}
+          </div>
+          <div
+            v-if="evidenceConfidenceInfo"
+            class="mt-1 d-flex flex-wrap align-items-center gap-2"
+            data-testid="advisor-evidence-confidence"
+          >
+            <span class="fw-semibold text-body">Evidence confidence:</span>
+            <span :class="['badge', confidenceBadgeClass(evidenceConfidenceInfo.level)]">
+              {{ evidenceConfidenceInfo.badgeLabel }}
+            </span>
+            <span>{{ evidenceConfidenceInfo.explanation }}</span>
+          </div>
         </div>
 
         <div
@@ -437,19 +674,27 @@ const evaluationBasisText = computed(() => {
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
               <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="fw-semibold">{{ candidate.name }}</span>
-                <span :class="['badge', CANDIDATE_STATUS_BADGE[candidate.status] || 'text-bg-secondary']">
-                  {{ CANDIDATE_STATUS_LABEL[candidate.status] || candidate.status }}
+                <span :class="['badge', candidateStatusBadge(candidate)]">
+                  {{ candidateStatusLabel(candidate) }}
                 </span>
-                <span v-if="candidate.currentCollector" class="badge text-bg-secondary">Active in this JVM</span>
+                <span
+                  v-if="candidate.currentCollector && candidate.status !== 'BASELINE'"
+                  class="badge text-bg-secondary"
+                >
+                  Active in this JVM
+                </span>
                 <span v-if="candidate.requiresRestart" class="badge text-bg-secondary">Restart required</span>
-                <span :class="['badge', confidenceBadgeClass(candidate.confidence)]">
-                  {{ candidate.confidence }} confidence
+                <span
+                  v-if="showCardConfidence(candidate)"
+                  :class="['badge', confidenceBadgeClass(candidate.confidence)]"
+                >
+                  {{ cardConfidenceLabel(candidate.confidence) }}
                 </span>
               </div>
               <div v-if="candidate.jvmFlags?.length" class="d-flex flex-wrap gap-2">
                 <button
                   type="button"
-                  :class="['btn btn-sm', appliedGc?.id === candidate.id ? 'btn-success' : 'btn-primary']"
+                  :class="['btn btn-sm', applyButtonClass(candidate)]"
                   :aria-pressed="appliedGc?.id === candidate.id ? 'true' : 'false'"
                   :disabled="(hasDraftChanges || syncPending) && appliedGc?.id !== candidate.id"
                   @click="appliedGc?.id === candidate.id ? emit('clear-applied-gc') : emit('apply-gc', candidate)"
@@ -485,12 +730,12 @@ const evaluationBasisText = computed(() => {
               >{{ candidate.jvmFlags.join(' ') }}</code
             ></pre>
 
-            <details class="advisor-details small">
-              <summary class="text-muted">Tradeoffs, evidence &amp; target compatibility</summary>
+            <details
+              v-if="candidate.compatibilityNotes?.length || candidate.tradeoffs?.length"
+              class="advisor-details small"
+            >
+              <summary class="text-muted">Tradeoffs &amp; JDK compatibility</summary>
               <div class="mt-2 text-muted jvm-prose">
-                <ul v-if="candidate.evidence?.length" class="mb-2 ps-3">
-                  <li v-for="item in candidate.evidence" :key="item">{{ item }}</li>
-                </ul>
                 <ul v-if="candidate.compatibilityNotes?.length" class="mb-2 ps-3">
                   <li v-for="note in candidate.compatibilityNotes" :key="note">{{ note }}</li>
                 </ul>
@@ -524,6 +769,7 @@ const evaluationBasisText = computed(() => {
   max-width: 72ch;
 }
 
+.advisor-verdict-banner,
 .evaluation-basis-tile,
 .applied-gc-banner {
   background: var(--bootui-surface-alt);

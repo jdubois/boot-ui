@@ -630,5 +630,17 @@ test.describe('BootUI on Spring WebFlux', () => {
     await expect(page.locator('.panel-availability-alert')).toContainText('Not applicable on Spring WebFlux')
   })
 
+  test('JVM Tuning GC & target surfaces top-level collector verdict and evidence confidence on WebFlux', async ({
+    page
+  }) => {
+    await page.goto('/bootui/#/jvm-tuning')
+    await expect(page.getByRole('heading', {name: 'JVM Tuning', exact: true})).toBeVisible()
+    await page.getByRole('tab', {name: /^GC & target$/}).click()
+
+    await expect(page.getByTestId('advisor-verdict')).toContainText('Recommendation: Keep')
+    await expect(page.getByTestId('advisor-evidence-confidence')).toContainText('Set Target Java version')
+    await expect(page.locator('.candidate-item').first()).toContainText('Keep current (active)')
+  })
+
   registerResourceLedgerTests(test, expect)
 })
