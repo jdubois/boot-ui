@@ -87,6 +87,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Home performance and security guides** add **Tune its performance** and **Test its security** to Home and rename
+  **Review the code** to **Review its code**, moving Pentesting out of it
+  ([Home](docs/features/README.md#home); [#1887](https://github.com/jdubois/boot-ui/pull/1887)).
 - **Lower active-console overhead** reduces Live Activity and Runtime Insights refresh work under sustained traffic
   ([#1875](https://github.com/jdubois/boot-ui/issues/1875)).
 - **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
