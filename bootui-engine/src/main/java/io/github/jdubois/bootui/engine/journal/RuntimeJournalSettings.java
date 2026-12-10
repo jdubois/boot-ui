@@ -15,6 +15,7 @@ import java.util.Set;
  * @param reservedSharePercent the share of {@code maxEvents} kept for failed and slow events
  * @param reservedQueueSharePercent the share of {@code queueCapacity} kept for failed and slow events
  * @param sources the sources recorded
+ * @param sampling rate-adaptive whole-request sampling settings under sustained traffic
  */
 public record RuntimeJournalSettings(
         boolean enabled,
@@ -23,7 +24,8 @@ public record RuntimeJournalSettings(
         int queueCapacity,
         int reservedSharePercent,
         int reservedQueueSharePercent,
-        Set<JournalSource> sources) {
+        Set<JournalSource> sources,
+        RequestSamplingSettings sampling) {
 
     public static final int DEFAULT_MAX_EVENTS = 50_000;
 
@@ -44,6 +46,27 @@ public record RuntimeJournalSettings(
         reservedSharePercent = Math.min(100, Math.max(0, reservedSharePercent));
         reservedQueueSharePercent = Math.min(100, Math.max(0, reservedQueueSharePercent));
         sources = sources == null || sources.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(sources));
+        sampling = sampling == null ? RequestSamplingSettings.defaults() : sampling;
+    }
+
+    /** Compatibility constructor using {@link RequestSamplingSettings#defaults()}. */
+    public RuntimeJournalSettings(
+            boolean enabled,
+            int maxEvents,
+            long maxBytes,
+            int queueCapacity,
+            int reservedSharePercent,
+            int reservedQueueSharePercent,
+            Set<JournalSource> sources) {
+        this(
+                enabled,
+                maxEvents,
+                maxBytes,
+                queueCapacity,
+                reservedSharePercent,
+                reservedQueueSharePercent,
+                sources,
+                enabled ? RequestSamplingSettings.defaults() : RequestSamplingSettings.disabled());
     }
 
     /** The defaults: enabled, 50,000 events, {@link #defaultMaxBytes}, a 10,000-event queue, and every source. */
@@ -55,7 +78,8 @@ public record RuntimeJournalSettings(
                 DEFAULT_QUEUE_CAPACITY,
                 DEFAULT_RESERVED_SHARE_PERCENT,
                 DEFAULT_RESERVED_SHARE_PERCENT,
-                JournalSource.all());
+                JournalSource.all(),
+                RequestSamplingSettings.defaults());
     }
 
     /**
@@ -67,6 +91,17 @@ public record RuntimeJournalSettings(
      */
     public static RuntimeJournalSettings of(
             boolean enabled, int maxEvents, Long maxBytes, int queueCapacity, String sources) {
+        return of(enabled, maxEvents, maxBytes, queueCapacity, sources, RequestSamplingSettings.defaults());
+    }
+
+    /** {@link #of(boolean, int, Long, int, String)} with explicit {@link RequestSamplingSettings}. */
+    public static RuntimeJournalSettings of(
+            boolean enabled,
+            int maxEvents,
+            Long maxBytes,
+            int queueCapacity,
+            String sources,
+            RequestSamplingSettings sampling) {
         return new RuntimeJournalSettings(
                 enabled,
                 maxEvents,
@@ -76,7 +111,23 @@ public record RuntimeJournalSettings(
                 queueCapacity,
                 DEFAULT_RESERVED_SHARE_PERCENT,
                 DEFAULT_RESERVED_SHARE_PERCENT,
-                sources == null || sources.isBlank() ? JournalSource.all() : JournalSource.parse(sources));
+                sources == null || sources.isBlank() ? JournalSource.all() : JournalSource.parse(sources),
+                enabled
+                        ? (sampling == null ? RequestSamplingSettings.defaults() : sampling)
+                        : RequestSamplingSettings.disabled());
+    }
+
+    /** Returns a copy of these settings with {@code replacement} adaptive sampling settings. */
+    public RuntimeJournalSettings withSampling(RequestSamplingSettings replacement) {
+        return new RuntimeJournalSettings(
+                enabled,
+                maxEvents,
+                maxBytes,
+                queueCapacity,
+                reservedSharePercent,
+                reservedQueueSharePercent,
+                sources,
+                replacement);
     }
 
     /**

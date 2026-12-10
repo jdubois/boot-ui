@@ -32,6 +32,7 @@ public final class JournalEntryCodec {
 
     private static final int MAGIC = 0x42554a45; // BUJE
     private static final int VERSION = 1;
+    private static final int VERSION_WITH_HTTP_SAMPLING = 2;
 
     /**
      * ApplicationFrames is not a record. Its public factory recomputes retention accounting, losing the unshared-byte
@@ -47,12 +48,15 @@ public final class JournalEntryCodec {
         }
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            Out out = new Out(new DataOutputStream(bytes));
+            RuntimeEvent event = entry.event();
+            int version = event.payload() instanceof HttpPayload http && !http.childrenSampled()
+                    ? VERSION_WITH_HTTP_SAMPLING
+                    : VERSION;
+            Out out = new Out(new DataOutputStream(bytes), version);
             out.data.writeInt(MAGIC);
-            out.data.writeInt(VERSION);
+            out.data.writeInt(version);
             out.data.writeLong(entry.sequence());
             out.data.writeInt(entry.estimatedBytes());
-            RuntimeEvent event = entry.event();
             out.enumeration(event.source());
             out.data.writeLong(event.epochMillis());
             out.data.writeLong(event.durationNanos());
@@ -74,14 +78,15 @@ public final class JournalEntryCodec {
             throw new IllegalArgumentException("Journal entry bytes must not be null");
         }
         try {
-            In in = new In(new DataInputStream(new ByteArrayInputStream(bytes)));
-            if (in.data.readInt() != MAGIC) {
+            DataInputStream stream = new DataInputStream(new ByteArrayInputStream(bytes));
+            if (stream.readInt() != MAGIC) {
                 throw new IllegalArgumentException("Invalid journal entry magic");
             }
-            int version = in.data.readInt();
-            if (version != VERSION) {
+            int version = stream.readInt();
+            if (version != VERSION && version != VERSION_WITH_HTTP_SAMPLING) {
                 throw new IllegalArgumentException("Unsupported journal entry codec version: " + version);
             }
+            In in = new In(stream, version);
             long sequence = in.data.readLong();
             int estimatedBytes = in.data.readInt();
             RuntimeEvent event = new RuntimeEvent(
@@ -155,9 +160,11 @@ public final class JournalEntryCodec {
     private static final class Out {
 
         private final DataOutputStream data;
+        private final int version;
 
-        private Out(DataOutputStream data) {
+        private Out(DataOutputStream data, int version) {
             this.data = data;
+            this.version = version;
         }
 
         private void string(String value) throws IOException {
@@ -285,6 +292,9 @@ public final class JournalEntryCodec {
                     resources(p.resources());
                     timing(p.timing());
                     data.writeBoolean(p.asyncStarted());
+                    if (version >= VERSION_WITH_HTTP_SAMPLING) {
+                        data.writeBoolean(p.childrenSampled());
+                    }
                 }
                 case SQL -> {
                     SqlPayload p = (SqlPayload) payload;
@@ -525,9 +535,11 @@ public final class JournalEntryCodec {
     private static final class In {
 
         private final DataInputStream data;
+        private final int version;
 
-        private In(DataInputStream data) {
+        private In(DataInputStream data, int version) {
             this.data = data;
+            this.version = version;
         }
 
         private boolean bool() throws IOException {
@@ -675,7 +687,15 @@ public final class JournalEntryCodec {
             return switch (type) {
                 case HTTP ->
                     new HttpPayload(
-                            string(), string(), string(), string(), data.readInt(), resources(), timing(), bool());
+                            string(),
+                            string(),
+                            string(),
+                            string(),
+                            data.readInt(),
+                            resources(),
+                            timing(),
+                            bool(),
+                            version >= VERSION_WITH_HTTP_SAMPLING ? bool() : true);
                 case SQL ->
                     new SqlPayload(
                             string(),

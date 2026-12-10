@@ -634,7 +634,9 @@ public final class SqlTracingProxies {
                 return invokeTarget(method, args);
             }
             if (name.startsWith("set") && isParameterSetter(method, args)) {
-                captureParameter(name, args);
+                if (recorder.isCaptureParameters()) {
+                    captureParameter(name, args);
+                }
                 return invokeTarget(method, args);
             }
             if ("clearParameters".equals(name)) {
@@ -781,7 +783,9 @@ public final class SqlTracingProxies {
                             statementType,
                             category,
                             sql,
-                            preparedSql != null && recorder.capturesForPanel() ? orderedParameters() : List.of(),
+                            preparedSql != null && recorder.isCaptureParameters() && recorder.capturesForPanel()
+                                    ? orderedParameters()
+                                    : List.of(),
                             nanos(start),
                             success,
                             error,

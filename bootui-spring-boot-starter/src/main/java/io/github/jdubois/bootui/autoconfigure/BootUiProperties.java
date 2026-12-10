@@ -2810,6 +2810,9 @@ public class BootUiProperties {
          */
         private String baselineFile;
 
+        /** Rate-adaptive whole-request sampling settings under sustained traffic. */
+        private final Sampling sampling = new Sampling();
+
         public boolean isEnabled() {
             return enabled;
         }
@@ -2866,6 +2869,10 @@ public class BootUiProperties {
             this.sources = sources;
         }
 
+        public Sampling getSampling() {
+            return sampling;
+        }
+
         /** The engine settings these properties describe. */
         public RuntimeJournalSettings toSettings() {
             return RuntimeJournalSettings.of(
@@ -2873,7 +2880,64 @@ public class BootUiProperties {
                     maxEvents,
                     maxBytes == null ? null : maxBytes.toBytes(),
                     queueCapacity,
-                    sources == null ? null : String.join(",", sources));
+                    sources == null ? null : String.join(",", sources),
+                    sampling.toSettings());
+        }
+
+        /** Rate-adaptive whole-request sampling settings ({@code bootui.runtime-journal.sampling.*}). */
+        public static class Sampling {
+
+            /** Whether rate-adaptive sampling above {@code threshold-per-second} is enabled. */
+            private boolean enabled = true;
+
+            /** Inbound requests/s at or below which 100 % of requests are sampled. */
+            private int thresholdPerSecond =
+                    io.github.jdubois.bootui.engine.journal.RequestSamplingSettings.DEFAULT_THRESHOLD_PER_SECOND;
+
+            /** Target routine requests/s sampled globally once arrival exceeds {@code threshold-per-second}. */
+            private int targetPerSecond =
+                    io.github.jdubois.bootui.engine.journal.RequestSamplingSettings.DEFAULT_TARGET_PER_SECOND;
+
+            /** Minimum routine requests/s sampled per normalized route slot under load so quiet routes are not starved. */
+            private int perRouteFloorPerSecond =
+                    io.github.jdubois.bootui.engine.journal.RequestSamplingSettings.DEFAULT_PER_ROUTE_FLOOR_PER_SECOND;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
+            public int getThresholdPerSecond() {
+                return thresholdPerSecond;
+            }
+
+            public void setThresholdPerSecond(int thresholdPerSecond) {
+                this.thresholdPerSecond = thresholdPerSecond;
+            }
+
+            public int getTargetPerSecond() {
+                return targetPerSecond;
+            }
+
+            public void setTargetPerSecond(int targetPerSecond) {
+                this.targetPerSecond = targetPerSecond;
+            }
+
+            public int getPerRouteFloorPerSecond() {
+                return perRouteFloorPerSecond;
+            }
+
+            public void setPerRouteFloorPerSecond(int perRouteFloorPerSecond) {
+                this.perRouteFloorPerSecond = perRouteFloorPerSecond;
+            }
+
+            public io.github.jdubois.bootui.engine.journal.RequestSamplingSettings toSettings() {
+                return new io.github.jdubois.bootui.engine.journal.RequestSamplingSettings(
+                        enabled, thresholdPerSecond, targetPerSecond, perRouteFloorPerSecond);
+            }
         }
     }
 

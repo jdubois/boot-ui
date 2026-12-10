@@ -102,7 +102,8 @@ final class JournalEntryDiskView {
                     p.status(),
                     p.resources(),
                     p.timing(),
-                    p.asyncStarted());
+                    p.asyncStarted(),
+                    p.childrenSampled());
         }
         if (payload instanceof SqlPayload p) {
             return new SqlPayload(

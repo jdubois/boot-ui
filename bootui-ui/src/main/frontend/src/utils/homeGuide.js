@@ -107,8 +107,72 @@ export const homeGuide = [
     ]
   },
   {
+    id: 'tune',
+    title: 'Tune its performance',
+    description: 'Speed up start-up and requests, right-size memory and compare runs.',
+    icon: 'bi-graph-up-arrow',
+    topics: [
+      {
+        id: 'startup',
+        title: 'Start-up time',
+        description: 'Find slow start-up steps and launch options that could start faster.',
+        panels: ['jvm-tuning', 'startup', 'crac', 'graalvm']
+      },
+      {
+        id: 'memory',
+        title: 'Memory and garbage collection',
+        description: 'Size the heap, choose a collector and find what retains memory.',
+        panels: ['jvm-tuning', 'live-memory', 'memory', 'heap-dump']
+      },
+      {
+        id: 'slow',
+        title: 'Slow requests and hot code',
+        description: 'Find where requests spend their time and which methods are hot.',
+        panels: ['runtime-insights', 'traces', 'code-paths', 'threads']
+      },
+      {
+        id: 'database',
+        title: 'Database throughput',
+        description: 'Size connection pools and find costly queries and transactions.',
+        panels: ['database-connection-pools', 'sql-trace', 'hibernate-statistics', 'transactions']
+      },
+      {
+        id: 'compare',
+        title: 'Before and after a change',
+        description: 'Compare a baseline with a later run to confirm a gain or find a regression.',
+        panels: ['code-paths', 'jvm-tuning', 'runtime-insights']
+      }
+    ]
+  },
+  {
+    id: 'security',
+    title: 'Test its security',
+    description: 'Run penetration tests, review security configuration and check dependency risks.',
+    icon: 'bi-shield-check',
+    topics: [
+      {
+        id: 'probe',
+        title: 'Penetration testing',
+        description: 'Review the scope, then explicitly send bounded requests to this application only.',
+        panels: ['pentesting', 'http-probe']
+      },
+      {
+        id: 'posture',
+        title: 'Security configuration and access rules',
+        description: 'Review security findings, filter chains and recorded access events.',
+        panels: ['security', 'spring-security', 'security-logs']
+      },
+      {
+        id: 'dependencies',
+        title: 'Dependency risks',
+        description: 'Check dependencies for known advisories; external lookups require an explicit action.',
+        panels: ['vulnerabilities']
+      }
+    ]
+  },
+  {
     id: 'review',
-    title: 'Review the code',
+    title: 'Review its code',
     description: 'Choose an assessment to find improvements in your code and configuration.',
     icon: 'bi-diagram-2',
     topics: [
@@ -133,8 +197,8 @@ export const homeGuide = [
       {
         id: 'security',
         title: 'Security and dependency risks',
-        description: 'Choose a security assessment and review its scope before running it.',
-        panels: ['security', 'pentesting', 'vulnerabilities']
+        description: 'Review security configuration findings and dependency advisories.',
+        panels: ['security', 'vulnerabilities']
       },
       {
         id: 'deployment',
@@ -222,7 +286,7 @@ export const homeAgentGuide = {
 export const homePanelDescriptions = {
   overview: 'Compare cached advisor scores, findings and assessment coverage.',
   activity: 'Browse recent recorded work across the application.',
-  'runtime-insights': 'Find useful observations and open the recorded evidence behind them.',
+  'runtime-insights': 'Find useful observations, compare profiles and open the recorded evidence behind them.',
   architecture: 'Assess code structure, dependencies and architecture rules.',
   'rest-api': 'Review API design, endpoint contracts and error handling.',
   spring: 'Review framework-specific application practices.',
@@ -230,13 +294,13 @@ export const homePanelDescriptions = {
   hibernate: 'Review entity mappings, fetching and persistence practices.',
   memory: 'Review memory findings and their supporting evidence.',
   security: 'Assess the application security configuration.',
-  pentesting: 'Review the checks and scope before explicitly starting an assessment.',
+  pentesting: 'Review the attack surface and authorization matrix, then explicitly start bounded probes.',
   vulnerabilities: 'Inspect dependency advisories; external lookups require an explicit action.',
   health: 'Open health contributors and run their checks; some may contact dependencies.',
   'http-sessions': 'Inspect active server-side HTTP sessions.',
   metrics: 'Explore available measurements, counters and gauges.',
   'live-memory': 'Inspect current heap, non-heap and memory-pool usage.',
-  'jvm-tuning': 'Understand JVM flags, memory sizing and container recommendations.',
+  'jvm-tuning': 'Get evidence-based heap, collector, start-up and container recommendations, and compare runs.',
   'heap-dump': 'Explicitly capture or inspect heap evidence when you need deeper analysis.',
   threads: 'Inspect thread states and explicitly acquire thread-stack evidence.',
   startup: 'Find which startup steps took time.',
@@ -248,7 +312,7 @@ export const homePanelDescriptions = {
   beans: 'Explore registered components and their dependencies.',
   conditions: 'Understand why auto-configuration matched or did not match.',
   mappings: 'Find HTTP routes and their handlers.',
-  'database-connection-pools': 'Inspect reported JDBC pools and their configuration.',
+  'database-connection-pools': 'Inspect JDBC pools, their live usage and pool sizing guidance.',
   postgresql: 'Explicitly inspect PostgreSQL operational evidence.',
   mysql: 'Explicitly inspect MySQL operational evidence.',
   'sql-trace': 'Inspect recorded JDBC statements and their timing.',
@@ -275,7 +339,7 @@ export const homePanelDescriptions = {
   'http-exchanges': 'Inspect retained incoming HTTP requests and responses.',
   'http-probe': 'Compose and explicitly send a bounded HTTP request.',
   'java-agent': 'Inspect agent setup and control permitted runtime sensors.',
-  'code-paths': 'Explore recorded method paths and their timing; requires the Java agent.',
+  'code-paths': 'Explore and compare recorded method paths and their timing; requires the Java agent.',
   'code-inventory': 'See observed execution and change evidence; requires the Java agent.',
   'side-effects': 'Inspect recorded side effects; requires the Java agent.',
   'mcp-server': 'Connect a coding agent to the local, opt-in diagnostic tools.',

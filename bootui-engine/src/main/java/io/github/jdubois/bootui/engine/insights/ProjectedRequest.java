@@ -31,6 +31,8 @@ import java.util.List;
  * @param kind whether it is an HTTP request, a scheduled run, or a consumed message
  * @param failed whether it ended in failure: a 5xx response, or an exception that escaped its scheduled run or message
  *     handler, so nothing caught it
+ * @param childrenSampled whether routine child events were sampled for this request; {@code false} for a tail-rescued
+ *     {@code 5xx} or slow request whose routine child work was skipped above the adaptive sampling threshold
  */
 public record ProjectedRequest(
         String requestId,
@@ -46,11 +48,46 @@ public record ProjectedRequest(
         String traceId,
         String thread,
         Kind kind,
-        boolean failed) {
+        boolean failed,
+        boolean childrenSampled) {
 
     public ProjectedRequest {
         children = List.copyOf(children);
         kind = kind == null ? Kind.HTTP : kind;
+    }
+
+    /** Compatibility constructor assuming {@code childrenSampled = true}. */
+    public ProjectedRequest(
+            String requestId,
+            String route,
+            String method,
+            String path,
+            int status,
+            long startMillis,
+            long durationNanos,
+            List<RuntimeEvent> children,
+            RequestTiming timing,
+            ResourceUsage resources,
+            String traceId,
+            String thread,
+            Kind kind,
+            boolean failed) {
+        this(
+                requestId,
+                route,
+                method,
+                path,
+                status,
+                startMillis,
+                durationNanos,
+                children,
+                timing,
+                resources,
+                traceId,
+                thread,
+                kind,
+                failed,
+                true);
     }
 
     /** Whether it is an HTTP request rather than a scheduled run or a consumed message. */

@@ -95,8 +95,8 @@ In `application.yml`, `ON`, `OFF`, `yes`, `no`, `true`, and `false` are booleans
 
 BootUI is now available at <http://localhost:8080/bootui>.
 
-The [Home guides](features/README.md#home) help you choose a panel: understand the app, follow its behavior, or review
-the code. To start an assessment, follow **Review the code**, open an available advisor and choose its run action
+The [Home guides](features/README.md#home) help you choose a panel: understand the app, follow its behavior, tune its
+performance, test its security, or review its code. To start an assessment, follow **Review its code**, open an available advisor and choose its run action
 (for example **Run architecture checks**).
 Regular advisor rows start collapsed; search or
 filter by severity, open a row for its cached samples, and preview **Copy for AI** to share qualified evidence.

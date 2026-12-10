@@ -300,16 +300,18 @@ and stops only the duplicate caller's spinner.
 ### Home guide
 
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
-**Understand this application**, **Follow its behavior**, **Review the code**, and **Let your agent help**, each with a short
-explanation. The three diagnostic guides progressively reveal topics, then destinations, covering every panel with
-intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
+**Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
+its code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
+release: **Tune its performance** and **Test its security** were added, **Review the code** was renamed **Review its
+code**, and Pentesting moved to **Test its security**). The five diagnostic guides progressively reveal topics, then destinations, covering every
+panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
 MCP Server and Command Line without starting an agent or installing or enabling tools.
 
 Only the selected level is shown. Forward and back navigation slide in opposite directions, with reduced-motion
 support, inert transitioning views, unique semantic ids and focus transfer/restoration. Breadcrumbs lead back;
-the Home icon and title return to the initial four choices.
+the Home icon and title return to the initial six choices.
 Menu choices reveal navigation without mounting destination panels or collecting their diagnostics. Disabled,
 unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable. Read-only
 destinations remain navigable. Labels and policy come from the existing route catalogue and panel manifest.
@@ -3696,7 +3698,7 @@ Initial endpoints:
 | `/bootui/api/activity/request/{id}`          | GET    | Per-request profile correlating SQL, exceptions, auth, REST client calls, cache accesses, and trace for one HTTP exchange |
 | `/bootui/api/activity/request/{id}/journal`  | GET    | One request as the runtime journal recorded it: its work on one timeline, the collections that completed while it ran, its CPU time and allocated bytes, how it compares with its route's p50 and p95, its intra-route baseline comparison (`?compareWith=<requestId>`), and the tables, transactions, caches, messages, hosts, and log templates it touched |
 | `/bootui/api/activity/use-existing-datasource` | POST | Hot-switch Live Activity from in-memory to the existing `DataSource` (confirmation-gated) |
-| `/bootui/api/activity/journal`               | GET    | The runtime journal's status: retained events and bytes against their bounds, events recorded and dropped per source, and the previous runs whose summaries are kept |
+| `/bootui/api/activity/journal`               | GET    | The runtime journal's status: retained events and bytes against their bounds, events recorded and dropped per source, adaptive whole-request sampling counters (`adaptiveSamplingActive`, `samplingThresholdPerSecond`, `sampledRequests`, `unsampledRequests`; **Unreleased**, not in the latest release), and the previous runs whose summaries are kept |
 | `/bootui/api/activity/journal/clear`         | POST   | **Clear recording**: drop the run's recorded events and aggregates (confirmation-gated, blocked by read-only policy) |
 | `/bootui/api/activity/resources`             | GET    | The run's resource track and CPU ledger: one point per sweep (process CPU split into requests, thread families, and the JVM's own work; heap; allocation; threads) and the run's totals, or why the sampler does not run |
 | `/bootui/api/runtime-insights`               | GET    | Runtime Insights: the journal's retained events projected into observations, with the window, per-source correlation coverage, each check's status, limitations, and the declared routes not exercised in this run |

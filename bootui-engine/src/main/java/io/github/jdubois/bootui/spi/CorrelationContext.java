@@ -25,6 +25,9 @@ package io.github.jdubois.bootui.spi;
  *     that sent it, or {@code null}
  * @param bootUi whether the work is BootUI's own, such as the SQL a BootUI panel runs while serving its request, which
  *     the runtime journal never records ({@code docs/PLAN-v2.md} §5.2)
+ * @param sampled whether routine per-request capture is sampled for this request ({@code true} below the adaptive
+ *     sampling threshold and for every sampled request above it; {@code false} when routine child capture is shed
+ *     while preserving whole-run route aggregates and error/slow anomaly rescue)
  */
 public record CorrelationContext(
         String requestId,
@@ -36,18 +39,45 @@ public record CorrelationContext(
         String transactionId,
         String dataSource,
         String linkedTraceId,
-        boolean bootUi) {
+        boolean bootUi,
+        boolean sampled) {
 
     /** The context of work that no request or execution owns. */
     public static final CorrelationContext NONE =
-            new CorrelationContext(null, null, null, null, null, null, null, null, null, false);
+            new CorrelationContext(null, null, null, null, null, null, null, null, null, false, true);
 
     /**
      * The context of BootUI's own requests: no request id, since BootUI never shows its own traffic, but marked so that
      * the work they do, wherever it runs, stays out of the runtime journal.
      */
     public static final CorrelationContext BOOTUI =
-            new CorrelationContext(null, null, null, null, null, null, null, null, null, true);
+            new CorrelationContext(null, null, null, null, null, null, null, null, null, true, false);
+
+    /** A context with explicit {@code linkedTraceId} and {@code bootUi}, sampled by default. */
+    public CorrelationContext(
+            String requestId,
+            String executionId,
+            String traceId,
+            String spanId,
+            String routeTemplate,
+            String handler,
+            String transactionId,
+            String dataSource,
+            String linkedTraceId,
+            boolean bootUi) {
+        this(
+                requestId,
+                executionId,
+                traceId,
+                spanId,
+                routeTemplate,
+                handler,
+                transactionId,
+                dataSource,
+                linkedTraceId,
+                bootUi,
+                !bootUi);
+    }
 
     /** A context of the application's own work. */
     public CorrelationContext(
@@ -59,12 +89,28 @@ public record CorrelationContext(
             String handler,
             String transactionId,
             String dataSource) {
-        this(requestId, executionId, traceId, spanId, routeTemplate, handler, transactionId, dataSource, null, false);
+        this(
+                requestId,
+                executionId,
+                traceId,
+                spanId,
+                routeTemplate,
+                handler,
+                transactionId,
+                dataSource,
+                null,
+                false,
+                true);
     }
 
-    /** A context for a new inbound request. */
+    /** A context for a new inbound request, sampled by default. */
     public static CorrelationContext forRequest(String requestId) {
         return NONE.withRequestId(requestId);
+    }
+
+    /** A context for a new inbound request with an explicit whole-request sampling decision. */
+    public static CorrelationContext forRequest(String requestId, boolean sampled) {
+        return new CorrelationContext(requestId, null, null, null, null, null, null, null, null, false, sampled);
     }
 
     /** A context for a new scheduled run or consumed message. */
@@ -83,7 +129,25 @@ public record CorrelationContext(
                 && transactionId == null
                 && dataSource == null
                 && linkedTraceId == null
-                && !bootUi;
+                && !bootUi
+                && sampled;
+    }
+
+    public CorrelationContext withSampled(boolean value) {
+        return sampled == value
+                ? this
+                : new CorrelationContext(
+                        requestId,
+                        executionId,
+                        traceId,
+                        spanId,
+                        routeTemplate,
+                        handler,
+                        transactionId,
+                        dataSource,
+                        linkedTraceId,
+                        bootUi,
+                        value);
     }
 
     public CorrelationContext withRequestId(String value) {
@@ -97,7 +161,8 @@ public record CorrelationContext(
                 transactionId,
                 dataSource,
                 linkedTraceId,
-                bootUi);
+                bootUi,
+                sampled);
     }
 
     public CorrelationContext withExecutionId(String value) {
@@ -111,7 +176,8 @@ public record CorrelationContext(
                 transactionId,
                 dataSource,
                 linkedTraceId,
-                bootUi);
+                bootUi,
+                sampled);
     }
 
     public CorrelationContext withTrace(String trace, String span) {
@@ -125,7 +191,8 @@ public record CorrelationContext(
                 transactionId,
                 dataSource,
                 linkedTraceId,
-                bootUi);
+                bootUi,
+                sampled);
     }
 
     public CorrelationContext withRoute(String template, String handlerName) {
@@ -139,7 +206,8 @@ public record CorrelationContext(
                 transactionId,
                 dataSource,
                 linkedTraceId,
-                bootUi);
+                bootUi,
+                sampled);
     }
 
     public CorrelationContext withTransactionId(String value) {
@@ -153,7 +221,8 @@ public record CorrelationContext(
                 value,
                 dataSource,
                 linkedTraceId,
-                bootUi);
+                bootUi,
+                sampled);
     }
 
     /** This context linked to the trace a consumed message's {@code traceparent} names. */
@@ -168,7 +237,8 @@ public record CorrelationContext(
                 transactionId,
                 dataSource,
                 value,
-                bootUi);
+                bootUi,
+                sampled);
     }
 
     public CorrelationContext withDataSource(String value) {
@@ -182,6 +252,7 @@ public record CorrelationContext(
                 transactionId,
                 value,
                 linkedTraceId,
-                bootUi);
+                bootUi,
+                sampled);
     }
 }

@@ -77,6 +77,10 @@ public final class WorkAfterResponse implements Observation {
 
     @Override
     public String notApplicable(InsightsSnapshot snapshot) {
+        return propagationReason();
+    }
+
+    String propagationReason() {
         String reason;
         try {
             reason = propagationUnavailable.get();

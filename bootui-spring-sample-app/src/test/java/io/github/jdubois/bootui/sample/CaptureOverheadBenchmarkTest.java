@@ -73,16 +73,19 @@ class CaptureOverheadBenchmarkTest {
 
     @Test
     void measuresBootUiCaptureOverhead() throws Exception {
+        int passes = Integer.getInteger("bootui.benchmark.passes", PASSES);
+        boolean sampling = Boolean.parseBoolean(System.getProperty("bootui.benchmark.sampling", "true"));
         // The first application started in this JVM also pays for JIT-compiling shared code, so it is discarded.
-        run("JVM warm-up, discarded", "ON");
+        run("JVM warm-up, discarded", "ON", sampling);
         List<Result> on = new ArrayList<>();
         List<Result> off = new ArrayList<>();
         List<Result> results = new ArrayList<>();
-        for (int pass = 1; pass <= PASSES; pass++) {
+        for (int pass = 1; pass <= passes; pass++) {
             // Alternate the order (on/off, then off/on) so that drift over time does not favour one configuration.
             boolean onFirst = pass % 2 == 1;
             for (boolean bootUiOn : onFirst ? new boolean[] {true, false} : new boolean[] {false, true}) {
-                Result result = run("BootUI " + (bootUiOn ? "on" : "off") + ", pass " + pass, bootUiOn ? "ON" : "OFF");
+                Result result = run(
+                        "BootUI " + (bootUiOn ? "on" : "off") + ", pass " + pass, bootUiOn ? "ON" : "OFF", sampling);
                 (bootUiOn ? on : off).add(result);
                 results.add(result);
             }
@@ -133,7 +136,7 @@ class CaptureOverheadBenchmarkTest {
         return values.length % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
     }
 
-    private Result run(String label, String bootUi) throws Exception {
+    private Result run(String label, String bootUi, boolean sampling) throws Exception {
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(BootUiSampleApplication.class)
                 .properties(
                         "server.port=0",
@@ -145,6 +148,7 @@ class CaptureOverheadBenchmarkTest {
                         "management.tracing.sampling.probability=1.0",
                         "logging.level.root=WARN",
                         "bootui.enabled=" + bootUi,
+                        "bootui.runtime-journal.sampling.enabled=" + sampling,
                         "bootui.show-banner=false",
                         "bootui.overrides-file=target/capture-overhead/application-bootui.properties")
                 .run()) {

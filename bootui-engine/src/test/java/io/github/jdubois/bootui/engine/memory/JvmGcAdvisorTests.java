@@ -143,9 +143,64 @@ class JvmGcAdvisorTests {
         List<GcCandidateDto> healthy = advisor.evaluateCandidates(
                 temurin, JvmGcAdvisor.AdvisorInputs.NONE, feasiblePlanning(1024 * MB), healthyG1Workload());
         assertThat(byId(healthy, "g1").status()).isEqualTo("BASELINE");
+        assertThat(byId(healthy, "g1").summary()).startsWith("No reason to switch:");
         assertThat(byId(healthy, "g1").jvmFlags())
                 .containsExactly("-XX:+UseG1GC")
                 .noneMatch(flag -> flag.startsWith("-Xmn") || flag.contains("NewSize"));
+
+        // Post-warmup window with < 20 requests explains the 20-request steady-state threshold in evidence and summary.
+        JvmWorkloadEvidenceDto lightPostWarmupG1 = new JvmWorkloadEvidenceDto(
+                true,
+                "run-light",
+                10_000L,
+                28_000L,
+                15_000L,
+                true,
+                "Steady state.",
+                "G1",
+                List.of("G1 Young Generation", "G1 Old Generation"),
+                true,
+                1L,
+                6L,
+                6L,
+                null,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                false,
+                null,
+                "Young GC only.",
+                4 * MB,
+                3L,
+                0L,
+                0.2,
+                2_000L,
+                3_000L,
+                4_000L,
+                0L,
+                24,
+                28,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                List.of(),
+                List.of());
+        GcCandidateDto lightG1 = byId(
+                advisor.evaluateCandidates(
+                        temurin, JvmGcAdvisor.AdvisorInputs.NONE, feasiblePlanning(1024 * MB), lightPostWarmupG1),
+                "g1");
+        assertThat(lightG1.status()).isEqualTo("BASELINE");
+        assertThat(lightG1.confidence()).isEqualTo("Low");
+        assertThat(lightG1.summary()).startsWith("No reason to switch yet: keep G1 GC");
+        assertThat(lightG1.evidence()).anyMatch(item -> item.contains("3/20 post-warmup HTTP requests"));
 
         // 4. 1-core / 256 MiB FOOTPRINT container recommends Serial GC and rejects ZGC/Shenandoah.
         JvmGcAdvisor.AdvisorInputs microFootprint =

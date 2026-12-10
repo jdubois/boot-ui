@@ -101,11 +101,16 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
     public HttpHandler apply(HttpHandler handler) {
         return (request, response) -> {
             if (isBootUiPath(request)) {
+                io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.clear();
                 // BootUI's own request: never recorded, and the work it does, on whichever scheduler, stays out of
                 // the runtime journal (docs/PLAN-v2.md §5.2).
                 return correlated(CorrelationContext.BOOTUI, () -> handler.handle(request, response));
             }
-            CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next());
+            String method =
+                    request.getMethod() == null ? null : request.getMethod().name();
+            boolean sampled = io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.consumeOrSample(
+                    journal, method, pathWithinApplication(request));
+            CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next(), sampled);
             ServerHttpResponse effectiveResponse =
                     decorateResponseForRequestIdHeader(request, response, correlation.requestId());
             return correlated(
@@ -132,7 +137,11 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
                     return tracked(effectiveExchange, correlation, chain);
                 }
             }
-            CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next());
+            ServerHttpRequest req = exchange.getRequest();
+            String method = req.getMethod() == null ? null : req.getMethod().name();
+            boolean sampled = io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.consumeOrSample(
+                    journal, method, pathWithinApplication(req));
+            CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next(), sampled);
             exchange.getAttributes().put(CORRELATION_ATTRIBUTE, correlation);
             ServerWebExchange effectiveExchange = ensureDecoratedExchange(exchange, correlation.requestId());
             return correlated(
@@ -147,7 +156,7 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
      */
     private Mono<Void> tracked(ServerWebExchange exchange, CorrelationContext correlation, WebFilterChain chain) {
         String requestId = correlation.requestId();
-        if (!AgentRequestValues.active()) {
+        if (!correlation.sampled() || !AgentRequestValues.active()) {
             return trackedChain(exchange, correlation, chain)
                     .doFinally(signal -> writeRequestIdHeaderWhenUncommitted(exchange.getResponse()));
         }
@@ -305,7 +314,7 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
     private Mono<Void> trackedChain(ServerWebExchange exchange, CorrelationContext correlation, WebFilterChain chain) {
         RuntimeEventSink sink = journal;
         RequestPhases requestPhases = phases;
-        if (requestPhases != null) {
+        if (correlation.sampled() && requestPhases != null) {
             // The timeline the GraphQL operation and Spring Security authentication observation handlers write into,
             // ended by published() on completion, failure, and cancellation. WebFlux marks no phase inside it, so the
             // request's phase stays unknown rather than reported as the filters (docs/PLAN-v2.md §5.1). A request id
@@ -331,7 +340,8 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
             WebFilterChain chain) {
         long startNanos = System.nanoTime();
         long start = System.currentTimeMillis();
-        if (sink.records(JournalSource.RESOURCES)) {
+        boolean sampled = correlation.sampled();
+        if (sampled && sink.records(JournalSource.RESOURCES)) {
             SegmentMeter.shared().begin(correlation.requestId());
         }
         Mono<Void> filtered;
@@ -343,7 +353,7 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
         }
         return filtered.doFinally(signal -> {
             try {
-                if (requestPhases != null) {
+                if (sampled && requestPhases != null) {
                     // The request's chain terminated: WebFlux renders a failure after it unwinds, so a failed
                     // request ends here rather than when its response is written.
                     requestPhases.end(correlation.requestId());
@@ -352,7 +362,7 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
                     return;
                 }
                 // Ends the request's measurement (docs/PLAN-v2.md §5.11) with its chain, as its timeline ends.
-                ResourceUsage resources = SegmentMeter.shared().take(correlation.requestId());
+                ResourceUsage resources = sampled ? SegmentMeter.shared().take(correlation.requestId()) : null;
                 // A failure is published once WebFlux's exception handlers rendered it, with the status they chose.
                 ReactiveHttpExchangeTraceFilter.whenRendered(
                         exchange,
@@ -391,7 +401,17 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
             status = 200;
         }
         ServerHttpRequest request = exchange.getRequest();
+        String method = request.getMethod() == null ? null : request.getMethod().name();
+        String path = request.getURI() == null ? null : request.getURI().getPath();
+        String routeTemplate = ReactiveHttpExchangeTraceFilter.routeTemplate(exchange);
         String requestId = correlation.requestId();
+        boolean sampled = correlation.sampled();
+        boolean failedOrSlow =
+                RequestSlowThreshold.isFailedOrSlow(status, durationNanos / 1_000_000, requestSlowThresholdMs);
+        if (!sampled && !failedOrSlow) {
+            sink.recordUnsampledRequest(method, path, routeTemplate, null, status, start, durationNanos, requestId);
+            return;
+        }
         sink.offer(RuntimeEvent.of(
                 JournalSource.HTTP,
                 start,
@@ -402,18 +422,22 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
                 // single serving thread.
                 Thread.currentThread().getName(),
                 null,
-                RequestSlowThreshold.isFailedOrSlow(status, durationNanos / 1_000_000, requestSlowThresholdMs),
+                failedOrSlow,
                 new HttpPayload(
-                        request.getMethod() == null ? null : request.getMethod().name(),
-                        request.getURI() == null ? null : request.getURI().getPath(),
-                        ReactiveHttpExchangeTraceFilter.routeTemplate(exchange),
-                        requestPhases == null ? null : requestPhases.operationOf(requestId),
+                        method,
+                        path,
+                        routeTemplate,
+                        sampled && requestPhases != null ? requestPhases.operationOf(requestId) : null,
                         status,
                         resources,
                         // WebFlux marks no handler or response phase, so only the request's start and the
                         // authentication time Spring Security observed are known.
-                        RequestTiming.of(
-                                startNanos, requestPhases == null ? null : requestPhases.markers(requestId)))));
+                        sampled
+                                ? RequestTiming.of(
+                                        startNanos, requestPhases == null ? null : requestPhases.markers(requestId))
+                                : null,
+                        false,
+                        sampled)));
     }
 
     /**
@@ -445,8 +469,8 @@ public final class ReactiveRequestCorrelationFilter extends AbstractReactiveBoot
      * request is marked here.
      */
     private static Mono<Void> assembled(CorrelationContext correlation, Supplier<Mono<Void>> work) {
-        if (!AgentCodePaths.bound()) {
-            // Without the agent, the pipeline is exactly what it was.
+        if (!correlation.sampled() || !AgentCodePaths.bound()) {
+            // Without the agent, or on an unsampled request, the pipeline is exactly what it was.
             return work.get();
         }
         return Mono.fromDirect((Publisher<Void>) subscriber -> {

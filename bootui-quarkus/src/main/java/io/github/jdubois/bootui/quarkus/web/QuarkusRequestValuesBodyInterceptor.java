@@ -26,7 +26,7 @@ public class QuarkusRequestValuesBodyInterceptor implements ReaderInterceptor {
         try {
             if (entity != null && AgentRequestValues.active()) {
                 CorrelationContext correlation = QuarkusRequestCorrelation.current();
-                if (!correlation.bootUi() && correlation.requestId() != null) {
+                if (!correlation.bootUi() && correlation.sampled() && correlation.requestId() != null) {
                     AgentRequestValues.Values values = new AgentRequestValues.Values()
                             .assessment(context.getHeaders().getFirst(AgentRequestValues.ASSESSMENT_HEADER))
                             .addStructuredObject(null, entity);

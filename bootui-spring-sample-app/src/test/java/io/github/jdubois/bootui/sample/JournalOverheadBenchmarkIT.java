@@ -57,6 +57,56 @@ class JournalOverheadBenchmarkIT {
             "--logging.level.org.hibernate.SQL=WARN");
 
     @Test
+    @EnabledIfSystemProperty(named = "bootui.benchmark.adaptive", matches = "true")
+    void measuresAdaptiveSampledJournalThroughputOverhead() throws Exception {
+        int passes = Integer.getInteger("bootui.benchmark.passes", 3);
+        String route = CaptureOverheadBenchmarkTest.ROUTE;
+        run("JVM warm-up (adaptive), discarded", true, true, 0, route);
+        List<Result> results = new ArrayList<>();
+        double[] ratios = new double[passes];
+        long unsampledTotal = 0;
+        for (int pass = 1; pass <= passes; pass++) {
+            boolean onFirst = pass % 2 == 1;
+            Result journalOn = null;
+            Result journalOff = null;
+            for (boolean journal : onFirst ? new boolean[] {true, false} : new boolean[] {false, true}) {
+                Run run = run(
+                        "Journal " + (journal ? "on (adaptive)" : "off") + ", pass " + pass,
+                        journal,
+                        true,
+                        pass,
+                        route);
+                results.add(run.result());
+                if (journal) {
+                    journalOn = run.result();
+                    unsampledTotal += run.unsampledRequests();
+                } else {
+                    journalOff = run.result();
+                }
+            }
+            ratios[pass - 1] = journalOn.throughput() / journalOff.throughput();
+        }
+        double medianRatio = median(ratios);
+        double overheadPercent = (1 - medianRatio) * 100;
+        Path directory = Path.of("target", "journal-overhead");
+        Files.createDirectories(directory);
+        Files.writeString(
+                directory.resolve(REPORT + "-adaptive.properties"),
+                String.format(
+                        Locale.ROOT,
+                        "overheadPercent=%.1f%nmedianRatio=%.4f%npasses=%d%nunsampledRequests=%d%n",
+                        overheadPercent,
+                        medianRatio,
+                        passes,
+                        unsampledTotal),
+                StandardCharsets.UTF_8);
+        assertThat(results).allSatisfy(result -> assertThat(result.requests()).isPositive());
+        assertThat(unsampledTotal)
+                .as("adaptive sampling shed routine requests above threshold")
+                .isPositive();
+    }
+
+    @Test
     void measuresTheRuntimeJournalsThroughputOverhead() throws Exception {
         int passes = Integer.getInteger("bootui.benchmark.passes", 3);
         String route = CaptureOverheadBenchmarkTest.ROUTE;
@@ -196,12 +246,18 @@ class JournalOverheadBenchmarkIT {
         return overheadPercent <= TARGET_PERCENT ? "PASS" : "FAIL";
     }
 
-    private record Run(Result result, long droppedEvents) {}
+    private record Run(Result result, long droppedEvents, long unsampledRequests) {}
 
     private static Run run(String label, boolean journal, int pass, String route) throws Exception {
+        return run(label, journal, false, pass, route);
+    }
+
+    private static Run run(String label, boolean journal, boolean adaptiveSampling, int pass, String route)
+            throws Exception {
         List<String> arguments = new ArrayList<>(ARGUMENTS);
         arguments.add("--bootui.runtime-journal.enabled=" + journal);
-        String name = "journal-overhead-" + (journal ? "on" : "off") + "-" + pass;
+        arguments.add("--bootui.runtime-journal.sampling.enabled=" + adaptiveSampling);
+        String name = "journal-overhead-" + (journal ? "on" : "off") + (adaptiveSampling ? "-adaptive-" : "-") + pass;
         try (SampleExecutableJar sample = SampleExecutableJar.start(name, JVM_OPTIONS, arguments)) {
             assertThat(sample.probe()
                             .get("/bootui/api/java-agent")
@@ -235,7 +291,8 @@ class JournalOverheadBenchmarkIT {
             long[] all = samples.stream().flatMapToLong(Arrays::stream).sorted().toArray();
             return new Run(
                     new Result(label, all.length, seconds, all),
-                    status.path("droppedEvents").asLong());
+                    status.path("droppedEvents").asLong(),
+                    status.path("unsampledRequests").asLong());
         }
     }
 

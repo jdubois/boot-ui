@@ -315,7 +315,7 @@ public final class RunComparison {
                                         + run + " never ran."));
                     }
                 }
-                if (route.requests() >= MIN_REQUESTS
+                if ((execution ? route.requests() : route.sampledRequests()) >= MIN_REQUESTS
                         && !statements.containsKey("Other")
                         && !oldStatements.containsKey("Other")
                         && JournalCompleteness.absenceKnown(now, JournalSource.SQL, root)) {
@@ -362,74 +362,78 @@ public final class RunComparison {
                 continue;
             }
             compared++;
-            if (counterComparable(sharedSources, now, then, JournalSource.SQL, root)) {
-                perRequest(
-                        behavior,
-                        "statements-per-request",
-                        "statements",
-                        name,
-                        run,
-                        old,
-                        route,
-                        child(old, JournalSource.SQL),
-                        child(route, JournalSource.SQL),
-                        unit);
-            }
-            if (counterComparable(sharedSources, now, then, JournalSource.REST_CLIENT, root)) {
-                perRequest(
-                        behavior,
-                        "rest-calls-per-request",
-                        "REST calls",
-                        name,
-                        run,
-                        old,
-                        route,
-                        child(old, JournalSource.REST_CLIENT),
-                        child(route, JournalSource.REST_CLIENT),
-                        unit);
-            }
-            if (counterComparable(sharedSources, now, then, JournalSource.AI, root)) {
-                perRequest(
-                        behavior,
-                        "ai-calls-per-request",
-                        "AI calls",
-                        name,
-                        run,
-                        old,
-                        route,
-                        child(old, JournalSource.AI),
-                        child(route, JournalSource.AI),
-                        unit);
-            }
-            if (counterComparable(sharedSources, now, then, JournalSource.CACHE, root)) {
-                perRequest(
-                        behavior,
-                        "cache-misses-per-request",
-                        "cache misses",
-                        name,
-                        run,
-                        old,
-                        route,
-                        old.cacheMisses(),
-                        route.cacheMisses(),
-                        unit);
-            }
-            if (counterComparable(sharedSources, now, then, JournalSource.AI, root)) {
-                tokens(behavior, name, run, old, route, unit);
-            }
-            if (ormInBoth && counterComparable(sharedSources, now, then, JournalSource.ORM, root)) {
-                perRequest(
-                        behavior,
-                        "flushes-per-request",
-                        "Hibernate flushes",
-                        name,
-                        run,
-                        old,
-                        route,
-                        old.orm().flushes() + old.orm().autoFlushes(),
-                        route.orm().flushes() + route.orm().autoFlushes(),
-                        unit);
-                entities(behavior, name, run, old, route, unit);
+            long currentChildBase = execution ? route.requests() : route.sampledRequests();
+            long oldChildBase = execution ? old.requests() : old.sampledRequests();
+            if (currentChildBase >= MIN_REQUESTS && oldChildBase >= MIN_REQUESTS) {
+                if (counterComparable(sharedSources, now, then, JournalSource.SQL, root)) {
+                    perRequest(
+                            behavior,
+                            "statements-per-request",
+                            "statements",
+                            name,
+                            run,
+                            oldChildBase,
+                            currentChildBase,
+                            child(old, JournalSource.SQL),
+                            child(route, JournalSource.SQL),
+                            unit);
+                }
+                if (counterComparable(sharedSources, now, then, JournalSource.REST_CLIENT, root)) {
+                    perRequest(
+                            behavior,
+                            "rest-calls-per-request",
+                            "REST calls",
+                            name,
+                            run,
+                            oldChildBase,
+                            currentChildBase,
+                            child(old, JournalSource.REST_CLIENT),
+                            child(route, JournalSource.REST_CLIENT),
+                            unit);
+                }
+                if (counterComparable(sharedSources, now, then, JournalSource.AI, root)) {
+                    perRequest(
+                            behavior,
+                            "ai-calls-per-request",
+                            "AI calls",
+                            name,
+                            run,
+                            oldChildBase,
+                            currentChildBase,
+                            child(old, JournalSource.AI),
+                            child(route, JournalSource.AI),
+                            unit);
+                }
+                if (counterComparable(sharedSources, now, then, JournalSource.CACHE, root)) {
+                    perRequest(
+                            behavior,
+                            "cache-misses-per-request",
+                            "cache misses",
+                            name,
+                            run,
+                            oldChildBase,
+                            currentChildBase,
+                            old.cacheMisses(),
+                            route.cacheMisses(),
+                            unit);
+                }
+                if (counterComparable(sharedSources, now, then, JournalSource.AI, root)) {
+                    tokens(behavior, name, run, old, route, oldChildBase, currentChildBase, unit);
+                }
+                if (ormInBoth && counterComparable(sharedSources, now, then, JournalSource.ORM, root)) {
+                    perRequest(
+                            behavior,
+                            "flushes-per-request",
+                            "Hibernate flushes",
+                            name,
+                            run,
+                            oldChildBase,
+                            currentChildBase,
+                            old.orm().flushes() + old.orm().autoFlushes(),
+                            route.orm().flushes() + route.orm().autoFlushes(),
+                            unit);
+                    entities(behavior, name, run, old, route, unit);
+                }
             }
             if (execution) {
                 statusShare(behavior, name, run, old, route, 4, "failures", unit);
@@ -538,6 +542,13 @@ public final class RunComparison {
             partial = true;
             limitations.add(run + " was cleared; counters compare only complete executions started after the clear,"
                     + " and remaining evidence cannot prove whole-run absence.");
+        }
+        if (httpVisible && JournalCompleteness.unsampledRequests(snapshot) > 0) {
+            partial = true;
+            limitations.add(run + " used adaptive request sampling for "
+                    + JournalCompleteness.unsampledRequests(snapshot)
+                    + " routine requests; route counts, error shares, and latency cover all traffic, per-request"
+                    + " child rates use sampled requests, and absent child work is not compared as removed.");
         }
         Set<JournalSource> relevant = EnumSet.copyOf(COMPARISON_SOURCES);
         relevant.retainAll(shared);
@@ -775,13 +786,13 @@ public final class RunComparison {
             String noun,
             String route,
             String run,
-            RouteStats old,
-            RouteStats current,
+            long oldRequests,
+            long currentRequests,
             long before,
             long after,
             String unit) {
-        double then = (double) before / old.requests();
-        double now = (double) after / current.requests();
+        double then = (double) before / oldRequests;
+        double now = (double) after / currentRequests;
         double shift = Math.abs(now - then);
         if (shift < 0.5 || shift < 0.1 * Math.max(then, now)) {
             return;
@@ -793,12 +804,12 @@ public final class RunComparison {
                 now > then ? "INCREASED" : "DECREASED",
                 then,
                 now,
-                old.requests(),
-                current.requests(),
+                oldRequests,
+                currentRequests,
                 "`" + route + "` ran " + decimal(now) + " " + noun + " per " + unit + ", "
                         + (now > then ? "up" : "down")
-                        + " from " + decimal(then) + " in " + run + " (" + current.requests() + " and "
-                        + old.requests() + " " + unit + "s)."));
+                        + " from " + decimal(then) + " in " + run + " (" + currentRequests + " and "
+                        + oldRequests + " " + unit + "s)."));
     }
 
     /** Entities in the persistence context per request that flushed, a shift of at least 20 and a fifth (M4-9). */
@@ -827,9 +838,16 @@ public final class RunComparison {
     }
 
     private static void tokens(
-            List<RuntimeRunChangeDto> rows, String route, String run, RouteStats old, RouteStats current, String unit) {
-        double then = (double) old.aiTokens() / old.requests();
-        double now = (double) current.aiTokens() / current.requests();
+            List<RuntimeRunChangeDto> rows,
+            String route,
+            String run,
+            RouteStats old,
+            RouteStats current,
+            long oldRequests,
+            long currentRequests,
+            String unit) {
+        double then = (double) old.aiTokens() / oldRequests;
+        double now = (double) current.aiTokens() / currentRequests;
         double shift = Math.abs(now - then);
         if (shift < 100 || shift < 0.2 * Math.max(then, now)) {
             return;
@@ -841,8 +859,8 @@ public final class RunComparison {
                 now > then ? "INCREASED" : "DECREASED",
                 then,
                 now,
-                old.requests(),
-                current.requests(),
+                oldRequests,
+                currentRequests,
                 "`" + route + "` used " + Math.round(now) + " model tokens per " + unit + ", "
                         + (now > then ? "up" : "down") + " from " + Math.round(then) + " in " + run + "."));
     }

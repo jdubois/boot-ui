@@ -689,6 +689,12 @@ public final class RestClientTraceRecorder implements IdleReclaimable, RuntimeEv
         if (isSyntheticPentestCallback(host, path)) {
             return;
         }
+        long nanos = Math.max(0, durationNanos);
+        long duration = nanos / 1_000_000;
+        boolean failedOrSlow = isFailedOrSlow(success, status, isSlow(duration));
+        if (!caller.sampled() && !failedOrSlow) {
+            return;
+        }
         boolean panel = capturesForPanel();
         boolean toJournal = journal.records(JournalSource.REST_CLIENT);
         // The stack is walked only for what keeps it: the panel's call sites, or the journal's application frames.
@@ -697,12 +703,9 @@ public final class RestClientTraceRecorder implements IdleReclaimable, RuntimeEv
         // The issuing thread's innermost instrumented method, when the BootUI agent records code paths (§5.14).
         long stamp = !toJournal ? 0L : codePathStamp == STAMP_HERE ? AgentCodePaths.stamp() : codePathStamp;
         long timestamp = System.currentTimeMillis();
-        long nanos = Math.max(0, durationNanos);
-        long duration = nanos / 1_000_000;
         String maskedUri = truncate(UriMasking.maskUserInfo(uri), maxUriLength);
         String truncatedPath = truncate(path, maxUriLength);
         ThreadKind kind = threadKind == null ? threadKinds.current() : threadKind;
-        boolean failedOrSlow = isFailedOrSlow(success, status, isSlow(duration));
         if (panel) {
             CapturedCall entry = new CapturedCall(
                     sequence.incrementAndGet(),

@@ -1744,7 +1744,22 @@ final class SecurityScanner {
     }
 
     private static boolean filterMetadataKnown(List<Filter> filters) {
-        return filters.stream().noneMatch(filter -> frameworkTypeName(filter).equals("Unknown"));
+        for (Filter filter : filters) {
+            String name = frameworkTypeName(filter);
+            if ("Unknown".equals(name)) {
+                return false;
+            }
+            if ("PreFlightRequestFilter".equals(name)) {
+                Object handler = readField(filter, "handler");
+                if (handler == null
+                        || !handler.getClass()
+                                .getName()
+                                .equals("org.springframework.web.servlet.handler.DefaultPreFlightRequestHandler")) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean csrfMetadataKnown(List<Filter> filters) {

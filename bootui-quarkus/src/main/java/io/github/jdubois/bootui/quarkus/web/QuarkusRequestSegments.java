@@ -52,10 +52,11 @@ final class QuarkusRequestSegments {
             if (!BootUiCorrelation.current().isEmpty() || Context.isOnEventLoopThread()) {
                 return;
             }
-            String requestId = QuarkusRequestCorrelation.current().requestId();
-            if (requestId == null) {
+            var current = QuarkusRequestCorrelation.current();
+            if (!current.sampled() || current.requestId() == null) {
                 return;
             }
+            String requestId = current.requestId();
             SegmentMeter.shared().switchTo(requestId);
             onCompletion(request, requestId, Thread.currentThread());
         } catch (RuntimeException | LinkageError ex) {

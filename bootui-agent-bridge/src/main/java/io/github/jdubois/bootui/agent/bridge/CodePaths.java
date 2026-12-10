@@ -298,10 +298,13 @@ public final class CodePaths {
                     flush(frame);
                 }
             }
-            if (frame.untracked >= target) {
+            if (frame.untracked >= target && frame.untracked != frame.begun) {
                 frame.untracked = -1;
             }
             if (frame.begun > target) {
+                if (frame.untracked == frame.begun) {
+                    frame.untracked = -1;
+                }
                 frame.begun = -1;
                 frame.nested = 0;
             }
@@ -371,7 +374,16 @@ public final class CodePaths {
             frame.begun = -1;
             frame.nested = 0;
         } else {
-            owner = owner();
+            Object raw = rawOwnerCapture();
+            if (isUnsampledCapture(raw)) {
+                frame.untracked = frame.depth;
+                frame.begun = frame.depth;
+                return parseOwnerIds(raw);
+            }
+            owner = parseOwner(raw);
+            if (owner == null && raw == null && activeOwnerClaim() != null && !Reentrancy.guarded()) {
+                UNOWNED.increment();
+            }
         }
         if (owner == null) {
             return null;
@@ -417,6 +429,11 @@ public final class CodePaths {
         }
         frame.phase = PHASE_UNKNOWN;
         Tree tree = frame.tree;
+        if (tree == null && frame.begun >= 0 && frame.untracked == frame.begun) {
+            frame.untracked = -1;
+            frame.begun = -1;
+            return;
+        }
         if (tree != null && frame.begun >= 0 && frame.begun == frame.base) {
             if (tree.level > 0) {
                 tree.flags |= FLAG_CUT;
@@ -592,7 +609,14 @@ public final class CodePaths {
         if (Thread.currentThread() == selfTestThread) {
             return;
         }
-        long[] owner = owner();
+        Object raw = rawOwnerCapture();
+        if (isUnsampledCapture(raw)) {
+            return;
+        }
+        long[] owner = parseOwner(raw);
+        if (owner == null && activeOwnerClaim() != null && !Reentrancy.guarded()) {
+            UNOWNED.increment();
+        }
         if (owner == null) {
             return;
         }
@@ -607,16 +631,33 @@ public final class CodePaths {
         push(frame, tree, 1, id);
     }
 
-    /**
-     * The owner of the work on this thread: {@code {request, execution, executionKind}}, or {@code null} when the claim
-     * is not armed for the sensor, the work is BootUI's own, a capture is already in progress, or nothing owns it.
-     */
-    private static long[] owner() {
+    private static Claim activeOwnerClaim() {
         if (Reentrancy.bootUiWork()) {
             return null;
         }
         Claim claim = AgentBridge.current();
         if (claim == null || !claim.armed || claim.generation != generation || !claim.hasSensor(SENSOR)) {
+            return null;
+        }
+        return claim;
+    }
+
+    private static Object rawOwnerCapture() {
+        Claim claim = activeOwnerClaim();
+        return claim == null ? null : capture(claim);
+    }
+
+    static boolean isUnsampledCapture(Object payload) {
+        return payload instanceof Object[] values && values.length > 9 && Boolean.FALSE.equals(values[9]);
+    }
+
+    /**
+     * The owner of the work on this thread: {@code {request, execution, executionKind}}, or {@code null} when the claim
+     * is not armed for the sensor, the work is BootUI's own, a capture is already in progress, or nothing owns it.
+     */
+    private static long[] owner() {
+        Claim claim = activeOwnerClaim();
+        if (claim == null) {
             return null;
         }
         long[] owner = captureOwner(claim);
@@ -651,8 +692,15 @@ public final class CodePaths {
         }
     }
 
-    /** A capture's payload as {@code {request, execution, executionKind}}, or {@code null} when it names no owner. */
+    /** A capture's payload as {@code {request, execution, executionKind}}, or {@code null} when it names no owner or is unsampled. */
     static long[] parseOwner(Object payload) {
+        if (isUnsampledCapture(payload)) {
+            return null;
+        }
+        return parseOwnerIds(payload);
+    }
+
+    private static long[] parseOwnerIds(Object payload) {
         if (!(payload instanceof Object[])) {
             return null;
         }

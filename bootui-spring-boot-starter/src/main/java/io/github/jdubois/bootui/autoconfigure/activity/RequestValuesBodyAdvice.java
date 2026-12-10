@@ -40,7 +40,7 @@ public final class RequestValuesBodyAdvice extends RequestBodyAdviceAdapter impl
         try {
             if (AgentRequestValues.active() && body != null) {
                 CorrelationContext correlation = BootUiCorrelation.current();
-                if (!correlation.bootUi() && correlation.requestId() != null) {
+                if (!correlation.bootUi() && correlation.sampled() && correlation.requestId() != null) {
                     AgentRequestValues.Values values = new AgentRequestValues.Values()
                             .assessment(inputMessage.getHeaders().getFirst(AgentRequestValues.ASSESSMENT_HEADER))
                             .addStructuredObject(null, body);

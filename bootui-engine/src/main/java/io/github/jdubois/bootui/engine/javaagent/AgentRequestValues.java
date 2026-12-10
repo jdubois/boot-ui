@@ -77,6 +77,13 @@ public final class AgentRequestValues {
         return ADAPTER_SKIPPED.sum();
     }
 
+    /** Counts an inbound request skipped by adaptive sampling while {@link #active()} was on. */
+    public static void recordUnsampledRequest() {
+        if (active()) {
+            ADAPTER_SKIPPED.increment();
+        }
+    }
+
     private static volatile boolean enabled;
     private static volatile Handles handles = Handles.locate();
 

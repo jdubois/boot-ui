@@ -8,6 +8,7 @@ const MAX_BACKOFF_MS = 30_000
 const MAX_RETRIES = 5
 const LONG_DELAY_MS = 60_000
 const STABLE_MS = 5_000
+const FOLLOW_UP_DELAY_MS = 500
 
 /** @typedef {'connecting'|'connected'|'reconnecting'|'paused'|'unavailable'} EventStreamConnectionState */
 
@@ -46,7 +47,10 @@ export function useEventStreamRefresh(
   /** @type {EventSource | null} */
   let eventSource = null
   let inFlight = false
-  let pendingRefresh = false
+  let pendingUpdate = false
+  let pendingLoad = null
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let followUpTimer = null
   let retryCount = 0
   /** @type {ReturnType<typeof setTimeout> | null} */
   let retryTimer = null
@@ -56,21 +60,37 @@ export function useEventStreamRefresh(
   async function load(...args) {
     if (!refreshEnabled.value) return
     if (inFlight) {
-      pendingRefresh = true
+      pendingLoad = args
       return
     }
+    return runLoad(args)
+  }
+
+  async function runLoad(args) {
+    clearFollowUp()
     inFlight = true
     try {
       return await refresh(...args)
     } finally {
       inFlight = false
-      if (pendingRefresh) {
-        pendingRefresh = false
-        // Coalesce everything observed during this request into one immediate follow-up. A notification
-        // arriving during that follow-up starts a new single follow-up cycle rather than an unbounded
-        // synchronous drain loop.
-        void load()
+      if (pendingLoad !== null) {
+        const next = pendingLoad
+        pendingLoad = null
+        void load(...next)
+      } else if (pendingUpdate && canConnect()) {
+        followUpTimer = setTimeout(() => {
+          clearFollowUp()
+          if (canConnect()) void runLoad([])
+        }, FOLLOW_UP_DELAY_MS)
       }
+    }
+  }
+
+  function clearFollowUp() {
+    pendingUpdate = false
+    if (followUpTimer !== null) {
+      clearTimeout(followUpTimer)
+      followUpTimer = null
     }
   }
 
@@ -95,10 +115,15 @@ export function useEventStreamRefresh(
     }
   }
 
-  function teardownConnection() {
+  function disconnectStream() {
     clearRetryTimer()
     clearStabilityTimer()
     closeEventSource()
+  }
+
+  function teardownConnection() {
+    clearFollowUp()
+    disconnectStream()
   }
 
   function canConnect() {
@@ -152,12 +177,12 @@ export function useEventStreamRefresh(
   }
 
   function startAutoRefresh(reconnecting = retryCount > 0) {
-    teardownConnection()
-
     if (!canConnect()) {
+      teardownConnection()
       connectionState.value = 'paused'
       return
     }
+    disconnectStream()
     if (typeof EventSource !== 'function') {
       connectionState.value = 'unavailable'
       return
@@ -193,7 +218,11 @@ export function useEventStreamRefresh(
 
     source.addEventListener('update', () => {
       if (eventSource === source && canConnect()) {
-        load()
+        if (inFlight) {
+          pendingUpdate = true
+        } else if (followUpTimer === null) {
+          void runLoad([])
+        }
       }
     })
   }
@@ -241,6 +270,7 @@ export function useEventStreamRefresh(
   })
 
   onBeforeUnmount(() => {
+    pendingLoad = null
     document.removeEventListener('visibilitychange', onVisibilityChange)
     teardownConnection()
   })

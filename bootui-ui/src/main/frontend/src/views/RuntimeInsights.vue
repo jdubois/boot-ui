@@ -384,6 +384,7 @@ const windowText = computed(() => {
   }
   parts.push(`${formatNumber(window.droppedEvents)} dropped`)
   if (window.evictedEvents > 0) parts.push(`${formatNumber(window.evictedEvents)} evicted`)
+  if ((window.unsampledRequests ?? 0) > 0) parts.push(`${formatNumber(window.unsampledRequests)} unsampled`)
   return parts.join(' · ')
 })
 

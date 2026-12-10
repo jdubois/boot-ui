@@ -40,6 +40,8 @@ import reactor.core.publisher.Mono;
 public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
 
     private final boolean skipBootUiRequests;
+    private final boolean ownsRetention;
+    private final long slowThresholdMillis;
     private final String path;
     private final String apiPath;
     private final HttpExchangeRecording recording;
@@ -51,9 +53,10 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
             BootUiSelfDataFilter selfDataFilter) {
         super(repository, includes);
         this.recording = new HttpExchangeRecording(repository, includes);
-        this.skipBootUiRequests = repository instanceof BootUiHttpExchangeRepository bootUiRepository
-                && bootUiRepository.ownsRetention()
-                && !selfDataFilter.shouldInclude(true);
+        this.ownsRetention =
+                repository instanceof BootUiHttpExchangeRepository bootUiRepository && bootUiRepository.ownsRetention();
+        this.skipBootUiRequests = this.ownsRetention && !selfDataFilter.shouldInclude(true);
+        this.slowThresholdMillis = Math.max(0L, properties.getActivity().getRequestSlowThresholdMs());
         this.path = properties.getPath();
         this.apiPath = properties.getApiPath();
     }
@@ -72,6 +75,39 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
             return chain.filter(exchange);
         }
         if (skipBootUiRequests && isBootUiPath(BootUiReactivePaths.pathWithinApplication(req))) {
+            return chain.filter(exchange);
+        }
+        if (ownsRetention
+                && !ReactiveRequestCorrelationFilter.correlation(exchange).sampled()) {
+            java.time.Instant startedAt = java.time.Instant.now();
+            long startNanos = System.nanoTime();
+            ServerHttpResponse response = exchange.getResponse();
+            response.beforeCommit(() -> {
+                ReactiveResponse reactiveResponse = new ReactiveResponse(response);
+                long durationNanos = Math.max(0L, System.nanoTime() - startNanos);
+                if (!io.github.jdubois.bootui.engine.web.RequestSlowThreshold.isFailedOrSlow(
+                        reactiveResponse.getStatus(), durationNanos / 1_000_000L, slowThresholdMillis)) {
+                    return Mono.empty();
+                }
+                return Mono.zip(
+                                exchange.getPrincipal().singleOptional(),
+                                exchange.getSession().singleOptional())
+                        .doOnNext(values -> recording.finishRescued(
+                                startedAt,
+                                durationNanos,
+                                new ReactiveRequest(req),
+                                reactiveResponse,
+                                () -> values.getT1().orElse(null),
+                                () -> {
+                                    WebSession s = values.getT2().orElse(null);
+                                    return s != null && s.isStarted() ? s.getId() : null;
+                                }))
+                        .onErrorResume(RuntimeException.class, failure -> {
+                            HttpExchangeRecording.logFailure(failure);
+                            return Mono.empty();
+                        })
+                        .then();
+            });
             return chain.filter(exchange);
         }
         return Mono.defer(() -> Mono.zip(

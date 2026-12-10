@@ -55,6 +55,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -690,6 +691,122 @@ class RuntimeInsightsServiceTests {
         assertThat(RuntimeInsightsAgentView.list(report, "repeated-selects", 20).observations())
                 .extracting(observation -> observation.subject())
                 .contains("GET /api/cheap");
+    }
+
+    @Test
+    void coalescesHeavyChurnUntilTheWindowExpiresButNeverAcrossOffloadOrVisibilityChanges() {
+        AtomicLong clock = new AtomicLong();
+        var hidden = new AtomicReference<String>();
+        RuntimeInsightsService service = new RuntimeInsightsService(
+                journal,
+                null,
+                panel -> !panel.equals(hidden.get()),
+                InsightsStack.SPRING_MVC,
+                List::of,
+                List.of(),
+                clock::get);
+        request("GET", "/initial");
+        RuntimeInsightsReportDto first = service.report();
+        assertThat(service.report()).isSameAs(first);
+
+        request("GET", "/one-more");
+        RuntimeInsightsReportDto lowRate = service.report();
+        assertThat(lowRate.window().requests()).isEqualTo(2);
+        for (int i = 0; i < 128; i++) {
+            request("GET", "/busy");
+        }
+        clock.set(999_999_999L);
+        assertThat(service.report()).isSameAs(lowRate);
+        clock.incrementAndGet();
+        assertThat(service.report().window().requests()).isEqualTo(130);
+
+        hidden.set(BootUiPanels.HTTP_EXCHANGES);
+        assertThat(service.report().window().requests()).isZero();
+        hidden.set(null);
+        assertThat(service.report().window().requests()).isEqualTo(130);
+        assertThat(journal.offloadDurableThrough(journal.status().lastSequence(), 0))
+                .isPositive();
+        assertThat(service.report().window().retainedEvents()).isZero();
+    }
+
+    @Test
+    void invalidatesImmediatelyInsideTheChurnWindowOnCodeInventoryPassiveLogWindowAndMidReadOffload() {
+        AtomicLong clock = new AtomicLong();
+        AtomicLong inventoryRevision = new AtomicLong(1L);
+        var logWindow = new AtomicReference<>(
+                new io.github.jdubois.bootui.engine.exceptions.LogCoverage.PassiveWindow(0L, null, null));
+        RuntimeInsightsService service = new RuntimeInsightsService(
+                journal,
+                null,
+                panel -> true,
+                InsightsStack.SPRING_MVC,
+                List::of,
+                RuntimeInsightsService.defaultObservations(),
+                clock::get);
+        service.setCodeInventory(() -> null, inventoryRevision::get);
+        service.setLogCoverage(() -> new io.github.jdubois.bootui.engine.exceptions.LogCoverage() {
+            @Override
+            public String gap(long fromMillis, long toMillis) {
+                return logWindow.get().gap(fromMillis);
+            }
+
+            @Override
+            public List<String> bypassingLoggers() {
+                return List.of();
+            }
+
+            @Override
+            public PassiveWindow passiveWindow() {
+                return logWindow.get();
+            }
+        });
+
+        request("GET", "/initial");
+        RuntimeInsightsReportDto initial = service.report();
+        assertThat(initial.available()).isTrue();
+
+        for (int i = 0; i < 128; i++) {
+            request("GET", "/busy");
+        }
+        clock.set(100_000_000L);
+        assertThat(service.report()).isSameAs(initial);
+
+        // Agent code-inventory revision change inside the 1s churn window must invalidate immediately.
+        inventoryRevision.incrementAndGet();
+        RuntimeInsightsReportDto afterInventory = service.report();
+        assertThat(afterInventory).isNotSameAs(initial);
+        assertThat(afterInventory.window().requests()).isEqualTo(129);
+
+        for (int i = 0; i < 128; i++) {
+            request("GET", "/busy");
+        }
+        clock.set(200_000_000L);
+        assertThat(service.report()).isSameAs(afterInventory);
+
+        // Passive log-coverage window change inside the 1s churn window must also invalidate immediately.
+        logWindow.set(new io.github.jdubois.bootui.engine.exceptions.LogCoverage.PassiveWindow(
+                Long.MAX_VALUE, "the logging configuration was reset during its request", null));
+        RuntimeInsightsReportDto afterLogReset = service.report();
+        assertThat(afterLogReset).isNotSameAs(afterInventory);
+        assertThat(afterLogReset.window().requests()).isEqualTo(257);
+
+        // A routine durable offload racing mid-projection must still return a valid report instead of failing closed,
+        // without caching pre-offload entries across the offload boundary.
+        AtomicLong offloads = new AtomicLong();
+        RuntimeInsightsService midReadOffload = new RuntimeInsightsService(
+                journal,
+                () -> {
+                    if (offloads.getAndIncrement() == 0L) {
+                        journal.offloadDurableThrough(journal.status().lastSequence(), 5);
+                    }
+                    return io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver.empty();
+                },
+                panel -> true,
+                InsightsStack.SPRING_MVC,
+                List::of);
+        RuntimeInsightsReportDto duringOffload = midReadOffload.report();
+        assertThat(duringOffload.available()).isTrue();
+        assertThat(midReadOffload.report().window().retainedEvents()).isLessThanOrEqualTo(5);
     }
 
     @Test
