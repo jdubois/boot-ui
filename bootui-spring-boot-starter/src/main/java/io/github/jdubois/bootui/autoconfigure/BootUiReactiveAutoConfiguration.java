@@ -28,6 +28,7 @@ import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpPanelPolicy;
 import io.github.jdubois.bootui.autoconfigure.memory.MemoryController;
 import io.github.jdubois.bootui.autoconfigure.monitoring.BootUiSelfDataFilter;
 import io.github.jdubois.bootui.autoconfigure.mysql.MySqlController;
+import io.github.jdubois.bootui.autoconfigure.oracle.OracleController;
 import io.github.jdubois.bootui.autoconfigure.otlp.OtlpSpanDecoder;
 import io.github.jdubois.bootui.autoconfigure.otlp.SpringTelemetrySettings;
 import io.github.jdubois.bootui.autoconfigure.pentesting.PentestingController;
@@ -259,6 +260,7 @@ import tools.jackson.databind.ObjectMapper;
     DatabaseAdvisorController.class,
     PostgresqlController.class,
     MySqlController.class,
+    OracleController.class,
     SpringCacheController.class,
     DevServicesController.class,
     VulnerabilitiesController.class,
@@ -337,6 +339,7 @@ public class BootUiReactiveAutoConfiguration {
             DatabaseAdvisorController.class.getName(),
             PostgresqlController.class.getName(),
             MySqlController.class.getName(),
+            OracleController.class.getName(),
             HttpExchangesController.class.getName(),
             HttpProbeController.class.getName(),
             HeapDumpController.class.getName(),
@@ -434,6 +437,7 @@ public class BootUiReactiveAutoConfiguration {
                 ObjectProvider<DatabaseAdvisorController> databaseAdvisor,
                 ObjectProvider<PostgresqlController> postgresql,
                 ObjectProvider<MySqlController> mysql,
+                ObjectProvider<OracleController> oracle,
                 ObjectProvider<VulnerabilitiesController> vulnerabilities,
                 ObjectProvider<LoggersController> loggers,
                 ObjectProvider<ConditionsController> conditions,
@@ -472,6 +476,7 @@ public class BootUiReactiveAutoConfiguration {
                     databaseAdvisor,
                     postgresql,
                     mysql,
+                    oracle,
                     vulnerabilities,
                     loggers,
                     conditions,

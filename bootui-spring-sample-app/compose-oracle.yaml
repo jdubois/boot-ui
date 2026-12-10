@@ -1,0 +1,24 @@
+# A distinct project prevents a previously started PostgreSQL or MySQL service becoming a second JDBC candidate.
+name: bootui-spring-sample-oracle
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment:
+      ORACLE_PASSWORD: bootui-root-password
+      APP_USER: bootui
+      APP_USER_PASSWORD: bootui-password
+    volumes:
+      - ./docker/oracle/01-bootui-diagnostics.sql:/container-entrypoint-initdb.d/01-bootui-diagnostics.sql:ro
+    ports:
+      - "127.0.0.1::1521"
+    healthcheck:
+      test: [ "CMD", "healthcheck.sh" ]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 30s
+  redis:
+    extends:
+      file: compose.yaml
+      service: redis

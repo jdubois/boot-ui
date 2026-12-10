@@ -278,6 +278,15 @@ A reactive app with only R2DBC remains unavailable with a JDBC-specific hint.
 
 :::
 
+::: details Oracle integration
+
+**Unreleased:** Added after the latest release, the Oracle operational panel (`OracleController`) shares the exact
+same MVC/WebFlux binding pattern: `GET <api-path>/oracle` and `get_oracle_report` read only the sanitized engine cache,
+while `POST <api-path>/oracle/read` and `oracle_read` execute pack-free JDBC queries off the Netty event loop via
+`ReactiveBootUiHandlerAdapter` under the eight `bootui.oracle.*` row caps. R2DBC-only applications remain unavailable.
+
+:::
+
 ::: details Messaging panels (Kafka, RabbitMQ, JMS)
 
 `KafkaController`, `RabbitController`, and `JmsController`, plus their template/listener-factory `BeanPostProcessor`

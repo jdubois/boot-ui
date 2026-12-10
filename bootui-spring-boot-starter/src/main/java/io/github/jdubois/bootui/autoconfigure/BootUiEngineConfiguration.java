@@ -131,6 +131,8 @@ import io.github.jdubois.bootui.engine.metrics.MetricsReportProvider;
 import io.github.jdubois.bootui.engine.model.StructureSnapshots;
 import io.github.jdubois.bootui.engine.mysql.MySqlInsightService;
 import io.github.jdubois.bootui.engine.mysql.MySqlRowLimits;
+import io.github.jdubois.bootui.engine.oracle.OracleInsightService;
+import io.github.jdubois.bootui.engine.oracle.OracleRowLimits;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.pentesting.PentestingScanner;
 import io.github.jdubois.bootui.engine.postgres.PostgresInsightService;
@@ -935,6 +937,31 @@ public class BootUiEngineConfiguration {
                         mysql.getMaxLockWaits(),
                         mysql.getMaxReplicationChannels(),
                         mysql.getMaxSettings()));
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    OracleInsightService bootUiOracleInsightService(
+            ObjectProvider<ListableBeanFactory> beanFactoryProvider,
+            BootUiExposure exposure,
+            BootUiProperties properties) {
+        SpringDatabaseAdvisorDataSourceProvider provider =
+                new SpringDatabaseAdvisorDataSourceProvider(beanFactoryProvider);
+        BootUiProperties.Oracle oracle = properties.getOracle();
+        return OracleInsightService.using(
+                provider::discover,
+                exposure,
+                Clock.systemUTC(),
+                new OracleRowLimits(
+                        oracle.getMaxSessions(),
+                        oracle.getMaxStatements(),
+                        oracle.getMaxWaits(),
+                        oracle.getMaxIndexes(),
+                        oracle.getMaxTables(),
+                        oracle.getMaxTablespaces(),
+                        oracle.getMaxLocks(),
+                        oracle.getMaxSettings()));
     }
 
     @Bean

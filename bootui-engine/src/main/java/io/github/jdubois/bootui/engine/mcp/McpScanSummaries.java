@@ -15,6 +15,9 @@ import io.github.jdubois.bootui.core.dto.MemoryReport;
 import io.github.jdubois.bootui.core.dto.MySqlDataSourceDto;
 import io.github.jdubois.bootui.core.dto.MySqlInsightReport;
 import io.github.jdubois.bootui.core.dto.MySqlSectionDto;
+import io.github.jdubois.bootui.core.dto.OracleDataSourceDto;
+import io.github.jdubois.bootui.core.dto.OracleInsightReport;
+import io.github.jdubois.bootui.core.dto.OracleSectionDto;
 import io.github.jdubois.bootui.core.dto.PentestingFindingDto;
 import io.github.jdubois.bootui.core.dto.PentestingReport;
 import io.github.jdubois.bootui.core.dto.PostgresDatabaseDto;
@@ -311,6 +314,31 @@ public final class McpScanSummaries {
         }
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("reportTool", "get_mysql_report");
+        summary.put("status", report.status());
+        summary.put("message", report.message());
+        summary.put("readAt", report.readAt());
+        summary.put("dataSourcesRead", report.dataSourcesRead());
+        summary.put("truncated", report.truncated());
+        summary.put("dataSources", dataSources);
+        summary.put("diagnostics", report.diagnostics().size());
+        summary.put("limitations", report.limitations());
+        return summary;
+    }
+
+    /** An Oracle read's summary: the read's status and each datasource's and section's coverage, without rows. */
+    public static Map<String, Object> oracle(OracleInsightReport report) {
+        List<Map<String, Object>> dataSources = new ArrayList<>();
+        for (OracleDataSourceDto dataSource : report.dataSources()) {
+            List<Map<String, Object>> sections = new ArrayList<>();
+            for (OracleSectionDto section : dataSource.sections()) {
+                sections.add(section(
+                        section.id(), section.status(), section.reason(), section.rowCount(), section.truncated()));
+            }
+            dataSources.add(database(
+                    dataSource.name(), dataSource.status(), dataSource.message(), dataSource.truncated(), sections));
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("reportTool", "get_oracle_report");
         summary.put("status", report.status());
         summary.put("message", report.message());
         summary.put("readAt", report.readAt());

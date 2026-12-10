@@ -79,6 +79,8 @@ import io.github.jdubois.bootui.engine.metrics.MetricsReportProvider;
 import io.github.jdubois.bootui.engine.model.StructureSnapshots;
 import io.github.jdubois.bootui.engine.mysql.MySqlInsightService;
 import io.github.jdubois.bootui.engine.mysql.MySqlRowLimits;
+import io.github.jdubois.bootui.engine.oracle.OracleInsightService;
+import io.github.jdubois.bootui.engine.oracle.OracleRowLimits;
 import io.github.jdubois.bootui.engine.pentesting.PentestingScanner;
 import io.github.jdubois.bootui.engine.postgres.PostgresInsightService;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
@@ -196,6 +198,10 @@ public class BootUiEngineProducer {
 
     void validateMySqlLimits(@jakarta.enterprise.event.Observes io.quarkus.runtime.StartupEvent event, Config config) {
         mySqlRowLimits(config);
+    }
+
+    void validateOracleLimits(@jakarta.enterprise.event.Observes io.quarkus.runtime.StartupEvent event, Config config) {
+        oracleRowLimits(config);
     }
 
     /**
@@ -1819,6 +1825,39 @@ public class BootUiEngineProducer {
                 ? defaultValue
                 : config.getValue(property, Integer.class);
         return MySqlRowLimits.requireValid(property, value);
+    }
+
+    @Produces
+    @Singleton
+    public OracleInsightService oracleInsightService(
+            @Any Instance<DataSource> dataSources,
+            QuarkusExposurePolicy exposure,
+            Config config,
+            BeanManager beanManager) {
+        QuarkusDatabaseAdvisorDataSourceProvider provider =
+                new QuarkusDatabaseAdvisorDataSourceProvider(dataSources, beanManager);
+        return OracleInsightService.using(provider::discover, exposure, Clock.systemUTC(), oracleRowLimits(config));
+    }
+
+    static OracleRowLimits oracleRowLimits(Config config) {
+        OracleRowLimits defaults = OracleRowLimits.defaults();
+        return new OracleRowLimits(
+                oracleRowLimit(config, "max-sessions", defaults.maxSessions()),
+                oracleRowLimit(config, "max-statements", defaults.maxStatements()),
+                oracleRowLimit(config, "max-waits", defaults.maxWaits()),
+                oracleRowLimit(config, "max-indexes", defaults.maxIndexes()),
+                oracleRowLimit(config, "max-tables", defaults.maxTables()),
+                oracleRowLimit(config, "max-tablespaces", defaults.maxTablespaces()),
+                oracleRowLimit(config, "max-locks", defaults.maxLocks()),
+                oracleRowLimit(config, "max-settings", defaults.maxSettings()));
+    }
+
+    private static int oracleRowLimit(Config config, String name, int defaultValue) {
+        String property = "bootui.oracle." + name;
+        int value = config.getConfigValue(property).getRawValue() == null
+                ? defaultValue
+                : config.getValue(property, Integer.class);
+        return OracleRowLimits.requireValid(property, value);
     }
 
     /**

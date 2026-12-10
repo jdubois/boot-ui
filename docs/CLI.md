@@ -543,6 +543,20 @@ the client's wait, not MySQL collection or pool-acquisition bounds.
 
 Exit `0` means a report was returned, not complete coverage or a healthy database. Inspect its status, section
 reasons, timestamps, and limitations. Row-cap truncation, server digest overflow, missing permissions/instrumentation,
+
+### Oracle reads
+
+**Unreleased:** Added after the latest release, `bootui db oracle report` (`get_oracle_report`) and
+`bootui db oracle read` (`oracle_read`) mirror the MySQL command pair for Oracle Database 19c+ JDBC datasources on
+Spring MVC, WebFlux with JDBC, and Quarkus with JDBC, using strictly pack-free `V$` and dictionary views:
+
+```bash
+bootui db oracle report --json
+bootui db oracle read --json
+```
+
+`report` reads the sanitized in-memory cache without contacting Oracle; `read` is an explicit action blocked by
+`bootui.read-only=true` or `bootui.panels.oracle.read-only=true`. See [Oracle](features/database.md#oracle).
 and timeouts are different limitations. Missing replication evidence is not an empty successful channel list.
 Preserve exact decimal-string counters, byte sizes, and numeric IDs; `null` means unknown. Scope can be server-wide
 or default-schema-associated, not application-only. There are no scores or advisor recommendations.
@@ -952,6 +966,8 @@ exposes a tool is still what `bootui tools` says.
 | `bootui db liquibase` | `get_liquibase_changesets` | — | read | all |
 | `bootui db mysql read` | `mysql_read` | — | action | all with MySQL JDBC |
 | `bootui db mysql report` | `get_mysql_report` | — | read | all with MySQL JDBC |
+| `bootui db oracle read` | `oracle_read` | — | action | all with Oracle JDBC (**Unreleased**) |
+| `bootui db oracle report` | `get_oracle_report` | — | read | all with Oracle JDBC (**Unreleased**) |
 | `bootui db pool-sizing` | `get_database_connection_pool_sizing` | — | read | all (**Unreleased**) |
 | `bootui db pools` | `get_database_connection_pools` | — | read | all |
 | `bootui db postgres read` | `postgresql_read` | — | action | all |

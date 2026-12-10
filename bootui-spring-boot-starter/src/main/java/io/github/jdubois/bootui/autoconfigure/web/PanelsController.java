@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.mysql.MySqlDataSourceDetection;
+import io.github.jdubois.bootui.engine.oracle.OracleDataSourceDetection;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels.Panel;
 import io.github.jdubois.bootui.engine.postgres.PostgresDataSourceDetection;
@@ -239,6 +240,13 @@ public class PanelsController {
                         applicationContext.getBeanNamesForType(javax.sql.DataSource.class, true, false).length == 0
                                 ? "No JDBC DataSource bean is available; reactive clients alone are not supported."
                                 : "No MySQL JDBC datasource is configured. MariaDB requires a separate integration.");
+            case BootUiPanels.ORACLE ->
+                availability(
+                        declaredDatabaseAvailable(
+                                OracleDataSourceDetection::isOracleJdbcUrl, "oracle.jdbc.OracleDriver"),
+                        applicationContext.getBeanNamesForType(javax.sql.DataSource.class, true, false).length == 0
+                                ? "No JDBC DataSource bean is available; reactive clients alone are not supported."
+                                : "No Oracle JDBC datasource is configured.");
             case BootUiPanels.TRANSACTIONS ->
                 availability(
                         beanPresent("org.springframework.transaction.ConfigurableTransactionManager"),

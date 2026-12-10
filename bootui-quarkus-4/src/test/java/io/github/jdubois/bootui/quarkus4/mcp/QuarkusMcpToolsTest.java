@@ -375,6 +375,7 @@ class QuarkusMcpToolsTest {
                         mock(DatabaseAdvisorResource.class),
                         mock(PostgresqlResource.class),
                         mock(MySqlResource.class),
+                        mock(OracleResource.class),
                         mock(VulnerabilitiesResource.class),
                         mock(LoggersResource.class),
                         mock(ScheduledResource.class),

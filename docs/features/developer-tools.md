@@ -101,7 +101,7 @@ stall.
 `get_database_advisor_report`, `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release), `get_dev_services`, `get_devtools_status`,
 `get_fault_tolerance`, `get_graalvm_report`, `get_heap_dump_report`, `get_hibernate_report`,
 `get_hibernate_statistics`, `get_http_sessions`, `get_jms_activity`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — added after the latest release), `get_liquibase_changesets`,
-`get_live_memory`, `get_memory_report`, `get_mysql_report`, `get_pentest_report`, `get_postgresql_report`,
+`get_live_memory`, `get_memory_report`, `get_mysql_report`, `get_oracle_report` (**Unreleased** — added after the latest release), `get_pentest_report`, `get_postgresql_report`,
 `get_profile_diff`, `get_rabbitmq_activity`, `get_rest_api_report`, `get_scheduled_tasks`, `get_security_report`,
 `get_spring_data_repositories`, `get_spring_report`, `get_spring_rule_violations`, `get_spring_security`,
 `get_startup_check`, `get_startup_timeline`, and `get_vulnerabilities_report`.
@@ -130,7 +130,7 @@ bounded runtime switches, require an attached, armed agent, and follow the Java 
 
 **Bounded controls** — `clear_*`, `pause_*_recording`, and `resume_*_recording` for exceptions, SQL traces,
 transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
-(**Unreleased**, not in the latest release) `start_resource_profile`, `stop_resource_profile`,
+(**Unreleased**, not in the latest release) `oracle_read`, `start_resource_profile`, `stop_resource_profile`,
 `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`.
 
 :::

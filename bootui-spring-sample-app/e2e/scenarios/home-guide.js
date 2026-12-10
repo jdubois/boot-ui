@@ -104,7 +104,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     for (const panel of manifest.panels) {
       if (isPanelNotApplicable(panel)) expect(ids.has(panel.id)).toBe(false)
     }
-    for (const vendorId of ['postgresql', 'mysql']) {
+    for (const vendorId of ['postgresql', 'mysql', 'oracle']) {
       const vendorAvailable = manifest.panels.find((panel) => panel.id === vendorId)?.available === true
       for (const topicKey of ['understand/data', 'behavior/database', 'tune/database']) {
         expect(topicPanels.get(topicKey)?.includes(vendorId)).toBe(vendorAvailable)

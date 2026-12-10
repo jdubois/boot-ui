@@ -3,6 +3,7 @@ const NOT_APPLICABLE_REASON = /\bnot applicable\b/i
 export const availableOnlyPanels = new Set([
   'postgresql',
   'mysql',
+  'oracle',
   'flyway',
   'liquibase',
   'data',
@@ -62,6 +63,7 @@ export const homeGuide = [
           'database-connection-pools',
           'postgresql',
           'mysql',
+          'oracle',
           'data',
           'hibernate',
           'flyway',
@@ -157,6 +159,7 @@ export const homeGuide = [
           'hibernate-statistics',
           'postgresql',
           'mysql',
+          'oracle',
           'database-connection-pools'
         ]
       },
@@ -219,6 +222,7 @@ export const homeGuide = [
           'transactions',
           'postgresql',
           'mysql',
+          'oracle',
           'database-advisor',
           'hibernate'
         ]
@@ -402,6 +406,7 @@ export const homePanelDescriptions = {
   'database-connection-pools': 'Inspect JDBC pools, their live usage and pool sizing guidance.',
   postgresql: 'Explicitly inspect PostgreSQL operational evidence.',
   mysql: 'Explicitly inspect MySQL operational evidence.',
+  oracle: 'Explicitly inspect pack-free Oracle operational evidence.',
   'sql-trace': 'Inspect recorded JDBC statements and their timing.',
   transactions: 'Follow recorded transaction boundaries, commits and rollbacks.',
   'hibernate-statistics': 'Inspect ORM statistics when collection is enabled.',

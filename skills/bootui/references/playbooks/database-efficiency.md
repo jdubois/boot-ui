@@ -46,9 +46,10 @@ Do not install JDBC or enable statistics just to populate diagnostics. Ask befor
    or `database_advisor_scan` (`bootui db scan --json`). A named delegation covers only its named scan:
    `database_advisor_scan` additionally contacts the database for metadata and needs that separate explicit approval;
    this is not a requirement for `hibernate_scan`. Rescan only within the approved scope.
-6. If the hypothesis needs MySQL server evidence, follow
-   [the MySQL recipe](../java-agent-and-recipes.md#read-mysql-operational-evidence), not arbitrary SQL. Server-wide
-   counters include other clients; absent observed index activity never authorizes dropping an index.
+6. If the hypothesis needs MySQL or (**Unreleased** — not in the latest release) Oracle server evidence, follow
+   [the MySQL recipe](../java-agent-and-recipes.md#read-mysql-operational-evidence) or
+   [the Oracle recipe](../java-agent-and-recipes.md#read-oracle-operational-evidence), not arbitrary SQL. Server-wide
+   and container-wide counters include other clients; absent observed index activity never authorizes dropping an index.
 7. For JDBC connection-pool contention or sizing, read `get_database_connection_pool_sizing`
    (`bootui db pool-sizing --json`) and, when `runtimeInsightsObservationId` is present, open `get_runtime_insight`
    (`bootui insights show <id> --json`). Respect the four statuses strictly:

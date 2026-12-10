@@ -568,7 +568,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Bounded controls (actions):** `clear_exceptions`, `clear_sql_traces`, `pause_sql_trace_recording`,
   `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`, `resume_transaction_recording`,
   `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`, `resume_rest_client_recording`,
-  `postgresql_read`, `mysql_read`, `analyze_heap_dump`, `start_method_probe`,
+  `postgresql_read`, `mysql_read`, (**Unreleased**) `oracle_read`, `analyze_heap_dump`, `start_method_probe`,
   `enable_low_footprint`, `disable_low_footprint`, `enable_agent_sensor`, `disable_agent_sensor`, and (**Unreleased**,
   not in the latest release) `pin_code_paths_baseline`, `clear_code_paths_baseline`, `start_resource_profile`,
   `stop_resource_profile`, `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`. The Java agent actions take a switchable sensor id such as
@@ -880,6 +880,10 @@ Unknown values are `null`; large/unsigned counters, byte sizes, and numeric IDs 
 retain precision.
 Do not request raw session/sample SQL or lock values, infer recommendations from absent metrics, grant privileges,
 or enable Performance Schema automatically. See [MySQL](features/database.md#mysql) for the eight areas and
+
+**Unreleased:** Added after the latest release, Oracle exposes the matching argument-free pair `get_oracle_report`
+(cached, zero SQL) and `oracle_read` (explicit bounded pack-free read) on MVC, WebFlux with JDBC, and Quarkus with
+JDBC; see [Oracle](features/database.md#oracle).
 capability-specific permissions, and [CLI equivalents](CLI.md#mysql-reads).
 
 ### Reading retained advisor violations
@@ -1188,9 +1192,9 @@ A vulnerability row is a vulnerable dependency: `id` is its coordinates, `title`
 its advisory count. So for `vulnerabilities_scan`, `findingsFound` counts vulnerable dependencies while
 `severityCounts` counts advisories, as the Dependencies report does. The summary adds the inventory's
 `dependencies`, `scanningEnabled`, and `coverage`.
-`postgresql_read` and `mysql_read` grade nothing, so they answer with the read's `status`, `message`, `readAt`,
+`postgresql_read`, `mysql_read`, and (**Unreleased**) `oracle_read` grade nothing, so they answer with the read's `status`, `message`, `readAt`,
 `truncated`, and each database's status and sections (`id`, `status`, `reason`, `rowCount`, `truncated`); read the
-rows with `get_postgresql_report` or `get_mysql_report`.
+rows with `get_postgresql_report`, `get_mysql_report`, or `get_oracle_report`.
 
 The capture controls — `pause_*`, `resume_*` and `clear_*` for SQL Trace, Transactions, and REST Client Trace, plus
 `clear_exceptions` and `clear_traces` — all answer with one acknowledgement:

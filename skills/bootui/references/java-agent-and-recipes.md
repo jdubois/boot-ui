@@ -168,6 +168,26 @@ raising a CLI timeout does not extend collector or pool budgets. Consult the
 [MySQL guide](https://github.com/jdubois/boot-ui/blob/main/docs/features/database.md#mysql) for exact keys,
 capability-specific permissions, tested driver/pool combinations, and execution bounds.
 
+## Read Oracle operational evidence
+
+**Unreleased:** Added after the latest release, the Oracle operational panel supports Oracle Database 19c and later
+(tested live against Oracle Database Free) over JDBC on Spring MVC, WebFlux, and Quarkus. It strictly avoids paid
+Oracle Diagnostics Pack (`DBA_HIST_*`, `V$ACTIVE_SESSION_HISTORY`), Tuning Pack (`V$SQL_MONITOR`), cross-instance
+`GV$`, `V$OPEN_CURSOR`, and `DBA_FREE_SPACE` queries.
+
+1. Prefer `bootui db oracle report --json` / `get_oracle_report`. This reads the sanitized cache, never Oracle.
+2. Only after an explicit request or approval, use `bootui db oracle read --json` / `oracle_read`. Neither tool
+   accepts SQL, a schema selector, or a server address.
+3. Inspect report status, section scopes (`INSTANCE`, `CONTAINER`, `SELECTED_SCHEMA`, `SCHEMA_QUOTA`, `SESSION`),
+   reasons, and hints across vital signs and DB time composition, sessions/blocking/open cursors, literal-redacted
+   statement rankings (with fetch-size and parse ratios), foreground wait events, schema tables/stats freshness,
+   indexes, tablespaces/undo, and curated settings/NLS.
+4. Preserve exact decimal-string counters, byte sizes, and `FORCE_MATCHING_SIGNATURE` values; `null` means unknown,
+   not zero. Sampled `DBA_INDEX_USAGE` absences never prove an index is safe to drop, and ungranted `SYS.V_$*` or
+   `SYS.DBA_*` views degrade only their own section.
+5. The eight `bootui.oracle.max-*` row limits are static positive integers below `2147483647`, requiring restart.
+   Consult the [Oracle guide](https://github.com/jdubois/boot-ui/blob/main/docs/features/database.md#oracle).
+
 ## Read retained advisor violations
 
 The Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, and Database advisors report

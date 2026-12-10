@@ -231,6 +231,11 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-oracle-free</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!--
             The BootUI agent, for SpringAgentScenarioIT, which starts the sample in its own JVM with -javaagent and this
             jar's path (${com.julien-dubois.bootui:bootui-agent:jar}). Kept off every test class path: an agent jar is
@@ -329,6 +334,7 @@
                 <configuration>
                     <!-- A secret-named system property the API conformance suite asserts is masked in JVM input arguments. -->
                     <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Dbootui.conformance.jvm-password=conformance-raw-jvm-secret</argLine>
+                    <excludedGroups>oracle-live</excludedGroups>
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>com.julien-dubois.bootui:bootui-agent</classpathDependencyExclude>
                     </classpathDependencyExcludes>
@@ -596,6 +602,50 @@
                     <artifactId>crac</artifactId>
                 </dependency>
             </dependencies>
+        </profile>
+        <profile>
+            <id>oracle-sample</id>
+            <dependencies>
+                <!-- Opt-in driver and Flyway plugin for run-local-oracle.sh (Oracle Free Use Terms and Conditions);
+                     kept out of default sample packaging so published sample images carry no ojdbc binary. -->
+                <dependency>
+                    <groupId>com.oracle.database.jdbc</groupId>
+                    <artifactId>ojdbc11</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-database-oracle</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>oracle-live</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.oracle.database.jdbc</groupId>
+                    <artifactId>ojdbc11</artifactId>
+                    <scope>test</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-database-oracle</artifactId>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <groups>oracle-live</groups>
+                            <excludedGroups combine.self="override"/>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

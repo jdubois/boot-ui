@@ -13,6 +13,18 @@ class CredentialRedactionTests {
     }
 
     @Test
+    void redactsOracleJdbcCredentialsWithoutDoubleSlashAuthority() {
+        assertThat(CredentialRedaction.redact("jdbc:oracle:thin:scott/tiger@//db.internal:1521/FREEPDB1"))
+                .isEqualTo("jdbc:oracle:thin:******@//db.internal:1521/FREEPDB1");
+        assertThat(CredentialRedaction.redact("jdbc:oracle:thin:scott/\"p@ssword\"@db.internal:1521:XE"))
+                .isEqualTo("jdbc:oracle:thin:******@db.internal:1521:XE");
+        assertThat(CredentialRedaction.redact("jdbc:p6spy:oracle:oci:scott/tiger@tnsalias"))
+                .isEqualTo("jdbc:p6spy:oracle:oci:******@tnsalias");
+        assertThat(CredentialRedaction.redact("jdbc:oracle:thin:@//db.internal:1521/FREEPDB1"))
+                .isEqualTo("jdbc:oracle:thin:@//db.internal:1521/FREEPDB1");
+    }
+
+    @Test
     void redactsCredentialQueryParametersInBothCommonSeparatorStyles() {
         assertThat(CredentialRedaction.redact("jdbc:mysql://db/app?user=root&password=hunter2&useSsl=true"))
                 .isEqualTo("jdbc:mysql://db/app?user=******&password=******&useSsl=true");
