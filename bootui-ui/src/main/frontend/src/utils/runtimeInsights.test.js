@@ -68,7 +68,7 @@ describe('runtimeInsights helpers', () => {
 
     expect(groups.map((group) => group.title)).toEqual(['Repeated SELECTs', 'Route time breakdown'])
     expect(groups[0].observations.map((observation) => observation.id)).toEqual(['b', 'a'])
-    expect(groups[0].summary).toBe('The same SELECT repeated after another statement.')
+    expect(groups[0].summary).toBe('The same SELECT repeated across loop iterations.')
     expect(groups[0].subjectPreview).toEqual(['GET /api/owners', 'GET /api/orders'])
     expect(groups[0].moreSubjects).toBe(0)
   })
@@ -110,7 +110,7 @@ describe('runtimeInsights helpers', () => {
     expect(ids('route-time-breakdown')).toEqual(['c'])
   })
 
-  it('shows every retained row without consulting agent default-list metadata', () => {
+  it('leads with default review candidates while keeping unlisted observations reachable via all or search', () => {
     const withUnlisted = {
       ...report,
       observations: [
@@ -132,21 +132,26 @@ describe('runtimeInsights helpers', () => {
         .flatMap((group) => group.observations)
         .map((observation) => observation.id)
 
-    expect(ids()).toEqual(['b', 'a', 'd', 'c'])
-    expect(ids({all: true})).toEqual(ids())
+    expect(ids()).toEqual(['b', 'a', 'c'])
+    expect(ids({all: true})).toEqual(['b', 'a', 'd', 'c'])
+    expect(ids({keepId: 'd'})).toEqual(['b', 'a', 'd', 'c'])
     expect(ids({query: '/api/fast'})).toEqual(['d'])
-    expect(ids({theme: 'time'})).toEqual(['d', 'c'])
+    expect(ids({theme: 'time'})).toEqual(['c'])
+    expect(ids({theme: 'time', all: true})).toEqual(['d', 'c'])
     expect(themeOf('gc-inflated-latency')).toBe('memory')
   })
 
   it('does not confuse review order with evidence status, affected volume, or agent selection', () => {
-    const groups = groupObservations({
-      ...report,
-      observations: [
-        {...report.observations[2], affected: 5000, listed: true},
-        {...report.observations[0], id: 'errors', kind: 'errors-behind-2xx', status: 'PARTIAL', listed: false}
-      ]
-    })
+    const groups = groupObservations(
+      {
+        ...report,
+        observations: [
+          {...report.observations[2], affected: 5000, listed: true},
+          {...report.observations[0], id: 'errors', kind: 'errors-behind-2xx', status: 'PARTIAL', listed: false}
+        ]
+      },
+      {all: true}
+    )
     expect(groups.map((group) => group.kind)).toEqual(['errors-behind-2xx', 'route-time-breakdown'])
     expect(groups[0].observations[0].status).toBe('PARTIAL')
   })
@@ -317,8 +322,14 @@ describe('topic filters', () => {
   ]
   const run = {checks, observations}
 
-  it('includes every recorded topic, independently of search and agent default listing', () => {
+  it('includes every recorded topic, counting default candidates or all observations when expanded', () => {
     expect(themeFilters(run).map(({id, count}) => [id, count])).toEqual([
+      ['', 2],
+      ['time', 0],
+      ['queries', 1],
+      ['errors', 1]
+    ])
+    expect(themeFilters(run, {all: true}).map(({id, count}) => [id, count])).toEqual([
       ['', 3],
       ['time', 1],
       ['queries', 1],

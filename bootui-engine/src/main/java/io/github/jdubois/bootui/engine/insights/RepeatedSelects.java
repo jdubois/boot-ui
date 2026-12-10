@@ -41,6 +41,7 @@ public final class RepeatedSelects implements Observation {
 
     public static final String KIND = "repeated-selects";
     static final int MIN_REPEATS = 5;
+    static final int MIN_COSTLY_REPEATS = 3;
     static final int MIN_REQUESTS = 3;
 
     /**
@@ -148,8 +149,12 @@ public final class RepeatedSelects implements Observation {
                             .add(repeat);
                 }
             }
-            byFingerprint.forEach((fingerprint, repeats) ->
-                    findings.add(finding(route.getKey(), fingerprint, repeats, requests.size(), snapshot)));
+            byFingerprint.forEach((fingerprint, repeats) -> {
+                Finding candidate = candidateFinding(route.getKey(), fingerprint, repeats, requests.size(), snapshot);
+                if (candidate != null) {
+                    findings.add(candidate);
+                }
+            });
         }
         List<String> limitations = new ArrayList<>();
         if (uncounted > 0) {
@@ -167,7 +172,10 @@ public final class RepeatedSelects implements Observation {
         return event.payload() instanceof SqlPayload sql && !sql.executed();
     }
 
-    /** The SELECTs one request repeated after a different statement, one per fingerprint. */
+    /**
+     * The repeated SELECTs in one request, one per fingerprint: either preceded by a different statement, or repeated
+     * from a recorded application loop call site / code-paths method without a preceding query.
+     */
     static List<Repeat> repeats(ProjectedRequest request, boolean transactionsPlaceable) {
         TransactionWindows windows = transactionsPlaceable ? new TransactionWindows(request) : null;
         Map<String, Repeat> counts = new LinkedHashMap<>();
@@ -183,19 +191,20 @@ public final class RepeatedSelects implements Observation {
             if (firstFingerprint == null) {
                 firstFingerprint = fingerprint;
             }
-            if (!isSelect(fingerprint) || fingerprint.equals(firstFingerprint)) {
-                // A repeat counts only after a different statement ran first, as a parent query would.
+            if (!isSelect(fingerprint)) {
                 continue;
             }
+            boolean preceded = !fingerprint.equals(firstFingerprint);
             Repeat current = counts.get(fingerprint);
             counts.put(
                     fingerprint,
                     current == null
-                            ? Repeat.first(request, fingerprint, event, sql, windows)
-                            : current.plus(event, sql, windows));
+                            ? Repeat.first(request, fingerprint, event, sql, windows, preceded)
+                            : current.plus(event, sql, windows, preceded));
         }
         return counts.values().stream()
-                .filter(repeat -> repeat.executions() >= MIN_REPEATS)
+                .filter(repeat -> repeat.executions() >= MIN_COSTLY_REPEATS
+                        && (repeat.preceded() || repeat.maxSameSiteExecutions() >= MIN_COSTLY_REPEATS))
                 .toList();
     }
 
@@ -210,12 +219,46 @@ public final class RepeatedSelects implements Observation {
         }
     }
 
+    private Finding candidateFinding(
+            String route, String fingerprint, List<Repeat> candidates, long eligible, InsightsSnapshot snapshot) {
+        List<Repeat> standard = candidates.stream()
+                .filter(repeat -> repeat.executions() >= MIN_REPEATS)
+                .toList();
+        if (standard.size() >= MIN_REQUESTS) {
+            return finding(route, fingerprint, new ArrayList<>(standard), eligible, snapshot, false);
+        }
+        // High-cost 3+ repeat loops: require >= MIN_REQUESTS and >= 50 ms of summed measured repeat SQL time.
+        long measuredSum = 0L;
+        boolean allMeasured = true;
+        for (Repeat repeat : candidates) {
+            if (repeat.unknownTime() || !repeat.measured()) {
+                allMeasured = false;
+                break;
+            }
+            measuredSum += repeat.nanos();
+        }
+        if (allMeasured && candidates.size() >= MIN_REQUESTS && measuredSum >= DEFAULT_LIST_FLOOR_NANOS) {
+            return finding(route, fingerprint, new ArrayList<>(candidates), eligible, snapshot, true);
+        }
+        if (!standard.isEmpty()) {
+            return finding(route, fingerprint, new ArrayList<>(standard), eligible, snapshot, false);
+        }
+        return null;
+    }
+
     private Finding finding(
-            String route, String fingerprint, List<Repeat> repeats, long eligible, InsightsSnapshot snapshot) {
+            String route,
+            String fingerprint,
+            List<Repeat> repeats,
+            long eligible,
+            InsightsSnapshot snapshot,
+            boolean costlyFewRepeats) {
         repeats.sort(Comparator.comparingInt(Repeat::executions).reversed());
         int most = repeats.get(0).executions();
         String statement = repeats.get(0).statement();
         boolean sufficient = repeats.size() >= MIN_REQUESTS;
+        boolean anyPreceded = repeats.stream().anyMatch(Repeat::preceded);
+        int floor = costlyFewRepeats ? MIN_COSTLY_REPEATS : MIN_REPEATS;
         IntFunction<String> keys = methodKeys;
         BiFunction<String, Integer, IssuingMethod> found = issuingMethods;
         Map<Integer, IssuingMethod> methods = new HashMap<>();
@@ -236,13 +279,14 @@ public final class RepeatedSelects implements Observation {
         }
         Issuer issuer = issuers.isEmpty() ? null : issuer(issuers, names);
         boolean named = issuer != null;
+        String contextPhrase = anyPreceded ? " after another statement" : " without a preceding SQL query";
         String sentence = sufficient
-                ? "`" + route + "` ran `" + statement + "` " + MIN_REPEATS
-                        + " or more times after"
-                        + " another statement in " + repeats.size() + " of "
+                ? "`" + route + "` ran `" + statement + "` " + floor
+                        + " or more times" + contextPhrase
+                        + " in " + repeats.size() + " of "
                         + InsightText.counted(eligible, InsightText.unit(route)) + ", up to " + most + " times in one."
                 : "`" + route + "`: " + repeats.size() + " of " + MIN_REQUESTS + " " + InsightText.unit(route)
-                        + "s needed to report `" + statement + "` repeated " + MIN_REPEATS
+                        + "s needed to report `" + statement + "` repeated " + floor
                         + " or more times.";
         if (named) {
             sentence += " Issued by " + issuer.markdown() + ".";
@@ -290,7 +334,7 @@ public final class RepeatedSelects implements Observation {
         if (snapshot.available(JournalSource.TRANSACTION) && snapshot.dropped(JournalSource.TRANSACTION) > 0) {
             limitations.add("Transaction events were dropped, so whether repeats ran inside one is unknown.");
         }
-        if (repeats.stream().allMatch(Repeat::afterHandlerOnly)) {
+        if (repeats.stream().allMatch(repeat -> repeat.afterHandlerOnly(floor))) {
             limitations.add(REPEATED_AFTER_HANDLER);
         }
         if (named) {
@@ -316,15 +360,27 @@ public final class RepeatedSelects implements Observation {
             }
         }
         List<String> checks = new ArrayList<>();
-        if (named) {
-            checks.add("Look at `" + issuer.label()
-                    + "`, which issued the repeats: check whether it loops over the rows the"
-                    + " first statement returned and loads each one's children.");
+        if (anyPreceded) {
+            if (named) {
+                checks.add("Look at `" + issuer.label()
+                        + "`, which issued the repeats: check whether it loops over the rows the"
+                        + " first statement returned and loads each one's children.");
+            }
+            checks.add("Open an exemplar request in Live Activity and check whether each repeat loads the children"
+                    + " of one row the first statement returned (a possible N+1), or runs independent lookups.");
+            checks.add("If it does, load them with one statement, such as a join or an IN list, in SQL Trace's"
+                    + " call site.");
+        } else {
+            String loopOwner = named
+                    ? "`" + issuer.label() + "`"
+                    : repeats.get(0).callSite() != null ? "`" + repeats.get(0).callSite() + "`" : "the caller";
+            checks.add(
+                    "No parent SQL query ran first, so this is a standalone query loop rather than a parent-query"
+                            + " N+1; check whether " + loopOwner
+                            + " loops over request items or IDs and can batch into one `WHERE ... IN (...)` or `findAllById` query.");
+            checks.add("Open an exemplar request in Live Activity to verify whether the repeated reads use distinct"
+                    + " keys or re-read the same row within one request.");
         }
-        checks.add("Open an exemplar request in Live Activity and check whether each repeat loads the children"
-                + " of one row the first statement returned.");
-        checks.add("If it does, load them with one statement, such as a join or an IN list, in SQL Trace's"
-                + " call site.");
         List<String> columns =
                 new ArrayList<>(List.of("Request", "Executions", "Time (ms)", "Call site", "Phase", "In transaction"));
         if (named) {
@@ -446,7 +502,8 @@ public final class RepeatedSelects implements Observation {
             int afterHandler,
             String phase,
             String inTransaction,
-            Map<Integer, Integer> issuers) {
+            Map<Integer, Integer> issuers,
+            boolean preceded) {
 
         /**
          * The call site that issued most of its executions, preferring one after the handler on a tie, or {@code null}
@@ -473,11 +530,23 @@ public final class RepeatedSelects implements Observation {
         }
 
         /**
-         * Whether it repeated after the handler returned: {@value #MIN_REPEATS} or more executions there, and fewer
-         * before.
+         * Whether it repeated after the handler returned: {@code floor} or more executions there, and fewer before.
          */
-        boolean afterHandlerOnly() {
-            return afterHandler >= MIN_REPEATS && executions - afterHandler < MIN_REPEATS;
+        boolean afterHandlerOnly(int floor) {
+            return afterHandler >= floor && executions - afterHandler < floor;
+        }
+
+        int maxSameSiteExecutions() {
+            int max = 0;
+            for (Map.Entry<String, Integer> entry : sites.entrySet()) {
+                String raw = entry.getKey().startsWith(AFTER_HANDLER)
+                        ? entry.getKey().substring(AFTER_HANDLER.length())
+                        : entry.getKey();
+                if (!raw.isEmpty()) {
+                    max = Math.max(max, entry.getValue());
+                }
+            }
+            return max;
         }
 
         private static int afterHandler(SqlPayload sql) {
@@ -503,7 +572,8 @@ public final class RepeatedSelects implements Observation {
                 String fingerprint,
                 RuntimeEvent event,
                 SqlPayload sql,
-                TransactionWindows windows) {
+                TransactionWindows windows,
+                boolean preceded) {
             long duration = event.durationNanos();
             boolean unknown = duration < 0;
             return new Repeat(
@@ -518,7 +588,8 @@ public final class RepeatedSelects implements Observation {
                     afterHandler(sql),
                     phaseLabel(sql.phase()),
                     transactionLabel(event, windows),
-                    issuer(Map.of(), sql));
+                    issuer(Map.of(), sql),
+                    preceded);
         }
 
         /** {@code issuers} with the method that issued {@code sql}, when its stamp names one. */
@@ -532,7 +603,7 @@ public final class RepeatedSelects implements Observation {
             return java.util.Collections.unmodifiableMap(merged);
         }
 
-        Repeat plus(RuntimeEvent event, SqlPayload sql, TransactionWindows windows) {
+        Repeat plus(RuntimeEvent event, SqlPayload sql, TransactionWindows windows, boolean wasPreceded) {
             long duration = event.durationNanos();
             boolean unknown = unknownTime || duration < 0;
             return new Repeat(
@@ -547,7 +618,8 @@ public final class RepeatedSelects implements Observation {
                     afterHandler + afterHandler(sql),
                     merge(phase, phaseLabel(sql.phase())),
                     merge(inTransaction, transactionLabel(event, windows)),
-                    issuer(issuers, sql));
+                    issuer(issuers, sql),
+                    preceded || wasPreceded);
         }
     }
 }

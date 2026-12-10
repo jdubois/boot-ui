@@ -1304,23 +1304,8 @@ public abstract class AbstractMcpConformanceTest {
                         .as("the default list shows only rows listed by default (M4-19)")
                         .isTrue();
                 assertThat(observation.path("kind").asText())
-                        .as("kinds that did not pass their external validation are not listed by default (M4-20)")
-                        .isNotIn(
-                                "route-time-breakdown",
-                                "exception-hotspots",
-                                "connections-per-request",
-                                "connection-reacquisition",
-                                "pool-demand",
-                                "slow-flush",
-                                "ai-usage-by-route",
-                                "repeated-selects",
-                                "lazy-sql-after-handler",
-                                "split-transaction-writes",
-                                "readonly-candidate-transaction",
-                                "paged-without-order",
-                                "unbatched-write-loop",
-                                "framework-warnings-by-route",
-                                "anonymous-data-reach");
+                        .as("descriptive and memory kinds folded into dedicated panels are not listed by default")
+                        .isNotIn("route-time-breakdown", "gc-inflated-latency", "heap-growth-after-gc");
             }
             for (JsonNode limitation : byDefault.path("limitations")) {
                 assertThat(limitation.asText().toLowerCase(java.util.Locale.ROOT))

@@ -18,7 +18,8 @@ import {
   groupVisual,
   numericColumns,
   splitSubjectBadge,
-  themeFilters
+  themeFilters,
+  unlistedObservationCount
 } from '../utils/runtimeInsights.js'
 import {insightMarkdown} from '../utils/markdownExport.js'
 import {codeChanges, comparisonSummary} from '../utils/runComparison.js'
@@ -50,7 +51,14 @@ const route = useRoute()
 const query = ref(typeof route?.query?.q === 'string' ? route.query.q : '')
 const theme = ref(typeof route?.query?.theme === 'string' ? route.query.theme : '')
 const groupBy = ref(route?.query?.groupBy === 'subject' ? 'subject' : 'check')
+const showAll = ref(route?.query?.all === '1')
 const selectedId = ref(typeof route?.query?.insight === 'string' ? route.query.insight : null)
+watch(
+  () => route?.query?.all,
+  (val) => {
+    if (val === '1') showAll.value = true
+  }
+)
 const searchInput = ref(null)
 let deepLinkChecked = false
 const initialImpact = typeof route?.query?.impact === 'string' ? route.query.impact : ''
@@ -107,6 +115,9 @@ async function fetchReport() {
       deepLinkChecked = true
       const linked = report.value?.observations?.find((observation) => observation.id === selectedId.value)
       if (linked) {
+        if (linked.listed === false) {
+          showAll.value = true
+        }
         await nextTick()
         document.getElementById(rowId(linked.id))?.scrollIntoView?.({block: 'center'})
       }
@@ -123,16 +134,35 @@ const {autoRefresh, loading, initialLoading, load} = useAutoRefresh(fetchReport,
 
 const filters = computed(() => ({
   query: query.value,
-  theme: theme.value
+  theme: theme.value,
+  all: showAll.value,
+  keepId: selectedId.value
 }))
 const checkGroups = computed(() => groupObservations(report.value, filters.value))
 const subjectGroups = computed(() => groupObservationsBySubject(report.value, filters.value))
 const groups = computed(() => (groupBy.value === 'subject' ? subjectGroups.value : checkGroups.value))
 const filteredObservations = computed(() => checkGroups.value.flatMap((group) => group.observations))
-const themes = computed(() => themeFilters(report.value, {theme: theme.value}))
+const themes = computed(() =>
+  themeFilters(report.value, {
+    theme: theme.value,
+    all: showAll.value,
+    keepId: selectedId.value
+  })
+)
 const filtersActive = computed(() => query.value.trim() !== '' || theme.value !== '')
+const unlistedCount = computed(() => unlistedObservationCount(report.value))
+const hiddenMatchesCount = computed(() => {
+  if (showAll.value || groups.value.length > 0 || unlistedCount.value === 0) return 0
+  return groupObservations(report.value, {...filters.value, all: true}).reduce(
+    (sum, group) => sum + group.observations.length,
+    0
+  )
+})
 // The verdict speaks for the run, whatever the list is filtered to.
-const counts = computed(() => ({total: report.value?.observations?.length ?? 0}))
+const counts = computed(() => ({
+  total: report.value?.observations?.length ?? 0,
+  listed: Math.max(0, (report.value?.observations?.length ?? 0) - unlistedCount.value)
+}))
 
 function groupTouchesChangedRoute(group) {
   if (!changedRoutes.value.size) return false
@@ -620,6 +650,18 @@ provide(
                 </div>
               </div>
               <button
+                v-if="unlistedCount > 0"
+                type="button"
+                class="btn btn-sm insight-toggle-all"
+                :class="showAll ? 'btn-primary' : 'btn-outline-secondary'"
+                :aria-pressed="showAll ? 'true' : 'false'"
+                @click="showAll = !showAll"
+              >
+                <i class="bi bi-layers me-1" aria-hidden="true"></i>Show all observations ({{
+                  formatNumber(counts.total)
+                }})
+              </button>
+              <button
                 v-if="filtersActive"
                 type="button"
                 class="btn btn-outline-secondary btn-sm insight-clear-filters"
@@ -648,6 +690,12 @@ provide(
                 {{ formatNumber(filteredObservations.length) }} of {{ formatNumber(counts.total) }} observations match
                 your filters, in {{ formatNumber(groups.length) }} {{ groups.length === 1 ? 'group' : 'groups' }}.
               </template>
+              <template v-else-if="!showAll && unlistedCount > 0">
+                Showing {{ formatNumber(filteredObservations.length) }} review
+                {{ filteredObservations.length === 1 ? 'candidate' : 'candidates' }} of {{ formatNumber(counts.total) }}
+                {{ counts.total === 1 ? 'observation' : 'observations' }}, in {{ formatNumber(groups.length) }}
+                {{ groups.length === 1 ? 'group' : 'groups' }}.
+              </template>
               <template v-else>
                 All {{ formatNumber(counts.total) }} {{ counts.total === 1 ? 'observation' : 'observations' }}, in
                 {{ formatNumber(groups.length) }} {{ groups.length === 1 ? 'group' : 'groups' }}. Nothing excluded.
@@ -658,7 +706,22 @@ provide(
               confirmed defects.
             </p>
 
-            <p v-if="groups.length === 0" class="text-muted small mb-3 insight-no-matches">
+            <div
+              v-if="groups.length === 0 && hiddenMatchesCount > 0"
+              class="alert alert-secondary py-2 px-3 small mb-3 insight-only-measurements"
+            >
+              <template v-if="filtersActive">
+                No review candidates match this filter; select <strong>Show all observations</strong> above to include
+                {{ formatNumber(hiddenMatchesCount) }} additional recorded
+                {{ hiddenMatchesCount === 1 ? 'observation' : 'observations' }}.
+              </template>
+              <template v-else>
+                No review candidates in this window. {{ formatNumber(unlistedCount) }} additional per-route or memory
+                {{ unlistedCount === 1 ? 'observation is' : 'observations are' }} recorded; select
+                <strong>Show all observations</strong> above to inspect them.
+              </template>
+            </div>
+            <p v-else-if="groups.length === 0" class="text-muted small mb-3 insight-no-matches">
               No observations match your filters. Change the search or topic, or clear filters.
             </p>
 

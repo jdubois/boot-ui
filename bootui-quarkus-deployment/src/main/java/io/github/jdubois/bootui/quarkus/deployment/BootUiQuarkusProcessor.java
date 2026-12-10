@@ -1567,41 +1567,188 @@ class BootUiQuarkusProcessor {
 
     /**
      * Builds the raw JAX-RS route list from the Jandex index: every method on a class-level {@code @Path}
-     * resource that carries an HTTP-method annotation (or its own method-level {@code @Path}) becomes one
-     * {@link RawMapping}. BootUI's own resources are skipped by class FQN and by path.
+     * resource (including JAX-RS annotations inherited from superclasses and implemented interfaces, or concrete
+     * beans implementing a {@code @Path}-annotated interface) that carries an HTTP-method annotation or method-level
+     * {@code @Path} becomes one {@link RawMapping}. BootUI's own resources are skipped by class FQN and by path.
      */
-    private static List<RawMapping> scanMappings(IndexView index) {
-        List<RawMapping> mappings = new ArrayList<>();
+    static List<RawMapping> scanMappings(IndexView index) {
+        Set<RawMapping> mappings = new LinkedHashSet<>();
         for (AnnotationInstance pathAnnotation : index.getAnnotations(PATH)) {
             if (pathAnnotation.target() == null || pathAnnotation.target().kind() != AnnotationTarget.Kind.CLASS) {
                 continue; // method-level @Path is handled per-method against its declaring class below
             }
             ClassInfo resource = pathAnnotation.target().asClass();
-            String resourceClass = resource.name().toString();
-            if (resourceClass.equals(BOOTUI_PACKAGE_PREFIX) || resourceClass.startsWith(BOOTUI_PACKAGE_PREFIX + ".")) {
-                continue; // BootUI's own resources, identified by their package (mirrors the Spring filter)
+            if (isBootUiClass(resource)) {
+                continue;
             }
             String classPath = annotationString(pathAnnotation);
-            String classProduces = mediaTypes(resource.declaredAnnotation(PRODUCES));
-            String classConsumes = mediaTypes(resource.declaredAnnotation(CONSUMES));
-            for (MethodInfo method : resource.methods()) {
-                String httpMethod = httpMethodOf(method);
-                AnnotationInstance methodPath = method.annotation(PATH);
+            if (resource.isInterface()) {
+                List<ClassInfo> concreteImpls = index.getAllKnownImplementors(resource.name()).stream()
+                        .filter(impl ->
+                                !impl.isInterface() && !Modifier.isAbstract(impl.flags()) && !isBootUiClass(impl))
+                        .toList();
+                if (concreteImpls.isEmpty()) {
+                    if (resource.declaredAnnotation(DotName.createSimple(
+                                    "org.eclipse.microprofile.rest.client.inject.RegisterRestClient"))
+                            == null) {
+                        collectResourceMappings(index, resource, resource.name().toString(), classPath, mappings);
+                    }
+                } else {
+                    for (ClassInfo implementor : concreteImpls) {
+                        if (implementor.declaredAnnotation(PATH) == null) {
+                            collectResourceMappings(
+                                    index, implementor, implementor.name().toString(), classPath, mappings);
+                        }
+                    }
+                }
+            } else if (Modifier.isAbstract(resource.flags())) {
+                for (ClassInfo sub : index.getAllKnownSubclasses(resource.name())) {
+                    if (!sub.isInterface()
+                            && !Modifier.isAbstract(sub.flags())
+                            && !isBootUiClass(sub)
+                            && sub.declaredAnnotation(PATH) == null) {
+                        collectResourceMappings(index, sub, sub.name().toString(), classPath, mappings);
+                    }
+                }
+            } else {
+                collectResourceMappings(index, resource, resource.name().toString(), classPath, mappings);
+            }
+        }
+        return List.copyOf(mappings);
+    }
+
+    private static void collectResourceMappings(
+            IndexView index, ClassInfo resource, String handlerClass, String classPath, Set<RawMapping> mappings) {
+        List<ClassInfo> hierarchy = jaxRsHierarchy(index, resource);
+        String classProduces = inheritedClassMediaTypes(hierarchy, PRODUCES);
+        String classConsumes = inheritedClassMediaTypes(hierarchy, CONSUMES);
+        List<MethodInfo> seenMethods = new ArrayList<>();
+        for (ClassInfo owner : hierarchy) {
+            for (MethodInfo candidate : owner.methods()) {
+                if (candidate.isSynthetic()
+                        || Modifier.isStatic(candidate.flags())
+                        || "<init>".equals(candidate.name())
+                        || "<clinit>".equals(candidate.name())) {
+                    continue;
+                }
+                if (seenMethods.stream().anyMatch(existing -> sameErasedMethod(existing, candidate))) {
+                    continue;
+                }
+                seenMethods.add(candidate);
+                // JAX-RS §3.6: annotations on a super-method are inherited all-or-nothing; once an overriding method
+                // declares any JAX-RS method annotation, superclass/interface JAX-RS method annotations are ignored.
+                MethodInfo annotatedDecl = findJaxRsAnnotatedMethod(hierarchy, candidate);
+                if (annotatedDecl == null) {
+                    continue;
+                }
+                String httpMethod = httpMethodOf(annotatedDecl);
+                AnnotationInstance methodPath = annotatedDecl.annotation(PATH);
                 if (httpMethod == null && methodPath == null) {
-                    continue; // not a resource method (helper / lifecycle callback)
+                    continue;
                 }
                 String pattern = joinPaths(classPath, methodPath == null ? null : annotationString(methodPath));
                 if (pattern.equals(BOOTUI_PATH_PREFIX) || pattern.startsWith(BOOTUI_PATH_PREFIX + "/")) {
-                    continue; // belt-and-suspenders: BootUI's own routes by path
+                    continue;
                 }
-                String produces = firstNonNull(mediaTypes(method.annotation(PRODUCES)), classProduces);
-                String consumes = firstNonNull(mediaTypes(method.annotation(CONSUMES)), classConsumes);
-                String handler = resourceClass + "#" + method.name();
+                String produces = firstNonNull(mediaTypes(annotatedDecl.annotation(PRODUCES)), classProduces);
+                String consumes = firstNonNull(mediaTypes(annotatedDecl.annotation(CONSUMES)), classConsumes);
+                String handler = handlerClass + "#" + candidate.name();
                 mappings.add(
                         new RawMapping(httpMethod == null ? "ANY" : httpMethod, pattern, handler, produces, consumes));
             }
         }
-        return mappings;
+    }
+
+    private static List<ClassInfo> jaxRsHierarchy(IndexView index, ClassInfo root) {
+        List<ClassInfo> ordered = new ArrayList<>();
+        Set<DotName> seen = new HashSet<>();
+        ClassInfo cls = root;
+        while (cls != null && seen.add(cls.name())) {
+            ordered.add(cls);
+            DotName superName = cls.superName();
+            cls = superName != null && !DotName.OBJECT_NAME.equals(superName) ? index.getClassByName(superName) : null;
+        }
+        java.util.Deque<ClassInfo> ifaceQueue = new java.util.ArrayDeque<>();
+        for (ClassInfo classNode : List.copyOf(ordered)) {
+            for (DotName iface : classNode.interfaceNames()) {
+                if (seen.add(iface)) {
+                    ClassInfo ifaceInfo = index.getClassByName(iface);
+                    if (ifaceInfo != null) {
+                        ifaceQueue.add(ifaceInfo);
+                    }
+                }
+            }
+        }
+        while (!ifaceQueue.isEmpty()) {
+            ClassInfo current = ifaceQueue.poll();
+            ordered.add(current);
+            for (DotName superIface : current.interfaceNames()) {
+                if (seen.add(superIface)) {
+                    ClassInfo ifaceInfo = index.getClassByName(superIface);
+                    if (ifaceInfo != null) {
+                        ifaceQueue.add(ifaceInfo);
+                    }
+                }
+            }
+        }
+        return ordered;
+    }
+
+    private static String inheritedClassMediaTypes(List<ClassInfo> hierarchy, DotName annotationName) {
+        for (ClassInfo owner : hierarchy) {
+            String value = mediaTypes(owner.declaredAnnotation(annotationName));
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static MethodInfo findJaxRsAnnotatedMethod(List<ClassInfo> hierarchy, MethodInfo target) {
+        for (ClassInfo owner : hierarchy) {
+            MethodInfo match = matchingMethod(owner, target);
+            if (match != null && hasAnyJaxRsMethodAnnotation(match)) {
+                return match;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasAnyJaxRsMethodAnnotation(MethodInfo method) {
+        return httpMethodOf(method) != null
+                || method.hasAnnotation(PATH)
+                || method.hasAnnotation(PRODUCES)
+                || method.hasAnnotation(CONSUMES);
+    }
+
+    private static MethodInfo matchingMethod(ClassInfo owner, MethodInfo target) {
+        for (MethodInfo candidate : owner.methods()) {
+            if (!candidate.isSynthetic()
+                    && !Modifier.isStatic(candidate.flags())
+                    && sameErasedMethod(candidate, target)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean sameErasedMethod(MethodInfo a, MethodInfo b) {
+        if (!a.name().equals(b.name()) || a.parametersCount() != b.parametersCount()) {
+            return false;
+        }
+        List<Type> paramsA = a.parameterTypes();
+        List<Type> paramsB = b.parameterTypes();
+        for (int i = 0; i < paramsA.size(); i++) {
+            Type ta = paramsA.get(i);
+            Type tb = paramsB.get(i);
+            if (ta.kind() == Type.Kind.TYPE_VARIABLE || tb.kind() == Type.Kind.TYPE_VARIABLE) {
+                continue;
+            }
+            if (!ta.name().equals(tb.name())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

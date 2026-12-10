@@ -249,9 +249,7 @@ class RuntimeInsightsSeedsTest {
                         service + "countThenSave",
                         service + "saveThenCountEachTime",
                         service + "exportLabels");
-        assertThat(unlisted("readonly-candidate-transaction"))
-                .as("not listed by default, but reachable by its kind")
-                .contains(service + "summary");
+        assertThat(listed("readonly-candidate-transaction")).contains(service + "summary", service + "exportEveryTag");
         assertThat(checkReason("readonly-candidate-transaction"))
                 .contains("3 executions of read-write transactions could not be judged");
     }
@@ -263,9 +261,7 @@ class RuntimeInsightsSeedsTest {
     @Test
     void anUnsortedPageIsFoundButNotTheSortedPageNorTheSortedSummaries() {
         assertThat(subjects("paged-without-order", "OBSERVED")).containsExactly("GET /api/insights/tags/unsorted-page");
-        assertThat(unlisted("paged-without-order"))
-                .as("not listed by default, but reachable by its kind")
-                .containsExactly("GET /api/insights/tags/unsorted-page");
+        assertThat(listed("paged-without-order")).containsExactly("GET /api/insights/tags/unsorted-page");
     }
 
     /**
@@ -313,9 +309,7 @@ class RuntimeInsightsSeedsTest {
                             .contains("up to 12 times in one");
                     assertThat(observation.path("limitations").toString()).contains("within one transaction");
                 });
-        assertThat(unlisted("unbatched-write-loop"))
-                .as("not listed by default, but reachable by its kind")
-                .containsExactly("POST /api/insights/audit/one-by-one");
+        assertThat(listed("unbatched-write-loop")).containsExactly("POST /api/insights/audit/one-by-one");
         assertThat(subjects("unbatched-write-loop", null)).doesNotContain("POST /api/insights/audit/in-one-batch");
     }
 
@@ -386,7 +380,7 @@ class RuntimeInsightsSeedsTest {
         justified.put("POST /api/insights/tags/read-then-write", anonymousWrite);
         justified.put("POST /api/insights/tags/summary-then-relabel", anonymousWrite);
         justified.put("POST /api/insights/tags/summary-then-jdbc-write", anonymousWrite);
-        justified.put("GET /api/insights/tags/export-labels", Set.of());
+        justified.put("GET /api/insights/tags/export-labels", Set.of("large-result-set"));
         justified.put("GET /api/insights/tags/sorted-page", Set.of());
         justified.put("GET /api/insights/tags/reacquire-one-transaction", Set.of());
         justified.put("GET /api/insights/orders/{id}/receipt", Set.of("route-time-breakdown"));
@@ -464,27 +458,19 @@ class RuntimeInsightsSeedsTest {
         assertThat(listed("orm-auto-flush")).contains("POST /api/insights/tags/auto-flush");
         assertThat(listed("anonymous-success-on-restricted-route")).contains("GET /api/insights/reports/{name}");
         assertThat(listed("large-persistence-context")).contains("GET /api/insights/tags/export");
-        for (String kind : List.of(
-                "route-time-breakdown",
-                "exception-hotspots",
-                "connections-per-request",
-                "repeated-selects",
-                "lazy-sql-after-handler",
-                "split-transaction-writes",
-                "unbatched-write-loop",
-                "framework-warnings-by-route",
-                "anonymous-data-reach")) {
-            assertThat(listed(kind))
-                    .as(kind + " is not listed by default since M4-20")
-                    .isEmpty();
-        }
-        assertThat(unlisted("repeated-selects")).contains("GET /api/insights/orders");
+        assertThat(listed("repeated-selects")).contains("GET /api/insights/orders");
         assertThat(subjects("repeated-selects", null))
                 .as("SQL after the handler returned reports the report's statement from the same call site")
                 .doesNotContain("GET /api/insights/orders/report");
-        assertThat(unlisted("lazy-sql-after-handler")).contains("GET /api/insights/orders/report");
-        assertThat(listed("connection-reacquisition")).isEmpty();
-        assertThat(unlisted("connection-reacquisition")).contains("GET /api/insights/tags/reacquire");
+        assertThat(listed("lazy-sql-after-handler")).contains("GET /api/insights/orders/report");
+        assertThat(listed("connections-per-request")).contains("POST /api/insights/orders/{id}/confirm");
+        assertThat(listed("split-transaction-writes")).contains("POST /api/insights/orders/{id}/confirm");
+        assertThat(listed("unbatched-write-loop")).contains("POST /api/insights/audit/one-by-one");
+        assertThat(listed("anonymous-data-reach")).contains("POST /api/insights/debug/reset-totals");
+        assertThat(listed("connection-reacquisition")).contains("GET /api/insights/tags/reacquire");
+        assertThat(listed("large-result-set"))
+                .contains("GET /api/insights/tags/export", "GET /api/insights/tags/export-labels");
+        assertThat(listed("route-time-breakdown")).isEmpty();
         assertThat(unlisted("exception-hotspots")).contains("POST /api/insights/orders", "Behind 4xx responses");
         assertThat(observations)
                 .filteredOn(observation -> !observation.path("listed").asBoolean())

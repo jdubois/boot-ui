@@ -7,13 +7,20 @@ import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService.ChangedClass;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService.ChangedCode;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
+import io.github.jdubois.bootui.engine.model.BeanInvocations;
+import io.github.jdubois.bootui.engine.model.StructureSnapshot;
 import io.github.jdubois.bootui.engine.sqltrace.RouteLabel;
 import io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -45,8 +52,11 @@ public final class ChangedCodeNotExecuted implements Observation {
     /** The most mapped routes its check names. */
     static final int MAX_ROUTES = 3;
 
+    private static final int MAX_DEPENDENCY_HOPS = 5;
+
     private volatile Supplier<ChangedCode> changes = () -> null;
     private volatile Supplier<List<MappingDto>> mappings = () -> null;
+    private volatile Supplier<StructureSnapshot> structure = () -> null;
 
     @Override
     public String kind() {
@@ -83,10 +93,23 @@ public final class ChangedCodeNotExecuted implements Observation {
         this.mappings = mappings == null ? () -> null : mappings;
     }
 
+    /** Installs the application's bean/route structure, used to suggest candidate routes reaching service/repo beans. */
+    void setStructure(Supplier<StructureSnapshot> structure) {
+        this.structure = structure == null ? () -> null : structure;
+    }
+
     /** The declared routes, or {@code null} when they cannot be read. */
     private List<MappingDto> declared() {
         try {
             return mappings.get();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private StructureSnapshot currentStructure() {
+        try {
+            return structure.get();
         } catch (RuntimeException ex) {
             return null;
         }
@@ -133,6 +156,8 @@ public final class ChangedCodeNotExecuted implements Observation {
         }
         List<Finding> findings = new ArrayList<>();
         List<MappingDto> declared = declared();
+        StructureSnapshot structureSnap = null;
+        boolean structureLoaded = false;
         long tracked = 0;
         long untracked = 0;
         for (ChangedClass changed : code.classes()) {
@@ -158,11 +183,19 @@ public final class ChangedCodeNotExecuted implements Observation {
             }
             tracked += classTracked;
             if (!rows.isEmpty()) {
+                if (mapped.isEmpty() && !structureLoaded) {
+                    structureSnap = currentStructure();
+                    structureLoaded = true;
+                }
+                List<String> structuralCandidates = mapped.isEmpty()
+                        ? dependentRoutesForClass(structureSnap, changed.className(), changed.routes())
+                        : List.of();
                 findings.add(finding(
                         changed,
                         classTracked,
                         rows,
                         List.copyOf(mapped),
+                        structuralCandidates,
                         declared != null && !maybeInherited,
                         code.note()));
             }
@@ -181,6 +214,7 @@ public final class ChangedCodeNotExecuted implements Observation {
             long eligible,
             List<List<String>> rows,
             List<String> mapped,
+            List<String> structuralCandidates,
             boolean noneMapped,
             String note) {
         String simple = InsightText.simpleName(changed.className());
@@ -198,6 +232,12 @@ public final class ChangedCodeNotExecuted implements Observation {
                     + (rows.size() == 1 ? "it" : "them")
                     + ": run the test, or send the request, whose code path should call "
                     + (rows.size() == 1 ? "it" : "them") + ", then read Code Inventory again.");
+            if (!structuralCandidates.isEmpty()) {
+                List<String> named = structuralCandidates.subList(0, Math.min(MAX_ROUTES, structuralCandidates.size()));
+                whatToCheck.add("Declared routes whose handlers depend on `" + simple + "` through the bean graph"
+                        + " (not proof they call this method): `" + String.join("`, `", named) + "`"
+                        + (structuralCandidates.size() > named.size() ? ", and others." : "."));
+            }
         }
         whatToCheck.add("If it still does not run, check that the code path that should call it is wired: the right"
                 + " bean, route, or condition.");
@@ -268,6 +308,90 @@ public final class ChangedCodeNotExecuted implements Observation {
             }
         }
         return false;
+    }
+
+    /**
+     * Routes whose handler classes transitively depend on a bean of {@code className} in {@code structure} (within
+     * {@value #MAX_DEPENDENCY_HOPS} hops), excluding routes that belong to {@code className} itself (which
+     * {@link #routesMappedTo} handles per method so another verb on the same controller is never suggested). Routes not
+     * yet seen in {@code alreadyExecutedOnClass} come first.
+     */
+    static List<String> dependentRoutesForClass(
+            StructureSnapshot structure, String className, List<String> alreadyExecutedOnClass) {
+        if (structure == null
+                || className == null
+                || structure.beans().isEmpty()
+                || structure.routes().isEmpty()) {
+            return List.of();
+        }
+        String normalized = normalizeUserType(className);
+        if (normalized == null) {
+            return List.of();
+        }
+        Map<String, StructureSnapshot.Bean> byName = new HashMap<>();
+        Map<String, List<String>> dependentsByBean = new HashMap<>();
+        Deque<String> queue = new ArrayDeque<>();
+        Map<String, Integer> depth = new HashMap<>();
+        for (StructureSnapshot.Bean bean : structure.beans()) {
+            byName.put(bean.name(), bean);
+            for (String dep : bean.dependencies()) {
+                dependentsByBean
+                        .computeIfAbsent(dep, ignored -> new ArrayList<>())
+                        .add(bean.name());
+            }
+            if (normalized.equals(normalizeUserType(bean.type()))) {
+                queue.add(bean.name());
+                depth.put(bean.name(), 0);
+            }
+        }
+        if (queue.isEmpty()) {
+            return List.of();
+        }
+        Set<String> reachingTypes = new HashSet<>();
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            int currentDepth = depth.get(current);
+            if (currentDepth >= MAX_DEPENDENCY_HOPS) {
+                continue;
+            }
+            for (String dependent : dependentsByBean.getOrDefault(current, List.of())) {
+                if (depth.putIfAbsent(dependent, currentDepth + 1) == null) {
+                    queue.add(dependent);
+                    StructureSnapshot.Bean bean = byName.get(dependent);
+                    String type = bean == null ? null : normalizeUserType(bean.type());
+                    if (type != null && !type.equals(normalized)) {
+                        reachingTypes.add(type);
+                    }
+                }
+            }
+        }
+        if (reachingTypes.isEmpty()) {
+            return List.of();
+        }
+        Set<String> seenOnClass = new HashSet<>(alreadyExecutedOnClass == null ? List.of() : alreadyExecutedOnClass);
+        Set<String> unexercisedFirst = new LinkedHashSet<>();
+        Set<String> exercisedAfter = new LinkedHashSet<>();
+        for (StructureSnapshot.RouteHandler route : structure.routes()) {
+            if (route.handlerClass() == null || route.route() == null) {
+                continue;
+            }
+            String handlerType = normalizeUserType(route.handlerClass());
+            if (handlerType != null && reachingTypes.contains(handlerType)) {
+                if (seenOnClass.contains(route.route())) {
+                    exercisedAfter.add(route.route());
+                } else {
+                    unexercisedFirst.add(route.route());
+                }
+            }
+        }
+        List<String> result = new ArrayList<>(unexercisedFirst);
+        result.addAll(exercisedAfter);
+        return List.copyOf(result);
+    }
+
+    private static String normalizeUserType(String type) {
+        String user = BeanInvocations.userClass(type);
+        return user == null ? null : user.replace('$', '.');
     }
 
     /**

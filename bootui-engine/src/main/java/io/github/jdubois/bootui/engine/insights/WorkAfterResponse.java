@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.engine.journal.MessagingPayload;
 import io.github.jdubois.bootui.engine.journal.RestClientPayload;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
+import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -27,6 +28,8 @@ public final class WorkAfterResponse implements Observation {
     public static final String KIND = "work-after-response";
 
     static final int MIN_REQUESTS = 1;
+    static final long PROMINENT_AFTER_RESPONSE_MICROS = 50_000L;
+    static final int PROMINENT_SQL_COUNT = 3;
 
     static final String REQUIRES_AGENT = "This observation requires the BootUI agent's executors sensor, which"
             + " propagates the work a request hands to an executor as its own: start the application with"
@@ -105,6 +108,7 @@ public final class WorkAfterResponse implements Observation {
             List<List<String>> rows = new ArrayList<>();
             List<String> exemplars = new ArrayList<>();
             int failed = 0;
+            boolean prominent = false;
             for (ProjectedRequest request : requests) {
                 boolean affected = false;
                 for (RuntimeEvent event : request.children(JournalSource.AGENT_EXECUTORS)) {
@@ -127,8 +131,15 @@ public final class WorkAfterResponse implements Observation {
                         continue;
                     }
                     affected = true;
+                    long afterMicros = afterResponseMicros(request, event, handoff, lastWorkEnd);
                     if (failedAfterResponse) {
                         failed++;
+                    }
+                    if (failedAfterResponse
+                            || handoff.capped()
+                            || work.significant()
+                            || afterMicros >= PROMINENT_AFTER_RESPONSE_MICROS) {
+                        prominent = true;
                     }
                     rows.add(List.of(
                             request.requestId(),
@@ -138,14 +149,15 @@ public final class WorkAfterResponse implements Observation {
                                     ? (failedAfterResponse ? "failed: " : "failed before response: ")
                                             + InsightText.simpleName(handoff.exceptionClass())
                                     : handoff.capped() ? "still running at the handoff deadline" : "completed",
-                            millis(afterResponseMicros(request, event, handoff, lastWorkEnd)) + " ms"));
+                            millis(afterMicros) + " ms"));
                 }
                 if (affected) {
                     exemplars.add(request.requestId());
                 }
             }
             if (!rows.isEmpty()) {
-                findings.add(finding(route.getKey(), requests.size(), exemplars, rows, failed));
+                Finding finding = finding(route.getKey(), requests.size(), exemplars, rows, failed);
+                findings.add(prominent ? finding : finding.unlisted(ExternalValidation.ON_REQUEST));
             }
         }
         return new Evaluation(eligible, findings);
@@ -246,6 +258,7 @@ public final class WorkAfterResponse implements Observation {
      */
     private Work work(ProjectedRequest request, RuntimeEvent event, AsyncHandoffPayload handoff) {
         int sql = 0;
+        int sqlWrites = 0;
         int rest = 0;
         int messages = 0;
         for (RuntimeEvent child : request.children()) {
@@ -261,23 +274,30 @@ public final class WorkAfterResponse implements Observation {
             }
             if (child.payload() instanceof SqlPayload statement && statement.executed()) {
                 sql++;
+                if (!SqlShapes.writes(statement.sql()).isEmpty()) {
+                    sqlWrites++;
+                }
             } else if (child.payload() instanceof RestClientPayload) {
                 rest++;
             } else if (child.payload() instanceof MessagingPayload) {
                 messages++;
             }
         }
-        return new Work(sql, rest, messages);
+        return new Work(sql, sqlWrites, rest, messages);
     }
 
     private static long millis(long micros) {
         return micros / 1_000L;
     }
 
-    private record Work(int sql, int rest, int messages) {
+    private record Work(int sql, int sqlWrites, int rest, int messages) {
 
         boolean empty() {
             return sql == 0 && rest == 0 && messages == 0;
+        }
+
+        boolean significant() {
+            return sqlWrites > 0 || rest > 0 || messages > 0 || sql >= PROMINENT_SQL_COUNT;
         }
 
         String describe() {

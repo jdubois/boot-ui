@@ -20,7 +20,7 @@ const usable = computed(() => insightsUsable(panels.value))
 <template>
   <p v-if="usable" class="small text-muted folded-insights">
     <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>{{ what }}, from the runtime journal, are in
-    <RouterLink :to="{path: '/runtime-insights', query: {theme, all: '1'}}">Runtime Insights</RouterLink>, which does
-    not list them by default.
+    <RouterLink :to="{path: '/runtime-insights', query: {theme, all: '1'}}">Runtime Insights</RouterLink>, with all
+    observations shown.
   </p>
 </template>

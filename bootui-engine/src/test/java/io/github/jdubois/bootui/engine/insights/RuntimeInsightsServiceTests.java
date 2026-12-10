@@ -136,9 +136,13 @@ class RuntimeInsightsServiceTests {
                 "GET",
                 "/api/orders/{id}",
                 sqls("select * from orders where id = 2", 2, "select * from lines where order_id = ?"));
-        // Counterexample: a loop with no parent statement before it.
+        // Standalone loop from a recorded call site with no parent statement before it.
         for (int i = 0; i < 3; i++) {
             request("GET", "/api/batch", sqls(null, 6, "select * from items where id = ?"));
+        }
+        // Counterexample: fast 4-statement lookup under both the 5-repeat and 50 ms thresholds.
+        for (int i = 0; i < 3; i++) {
+            request("GET", "/api/few", sqls(null, 4, "select * from items where id = ?"));
         }
         // Insufficient: one request repeats on another route.
         request(
@@ -149,14 +153,22 @@ class RuntimeInsightsServiceTests {
         RuntimeInsightsReportDto report = service().report();
 
         Map<String, RuntimeObservationDto> byRoute = observations(report, RepeatedSelects.KIND);
-        assertThat(byRoute).containsOnlyKeys("GET /api/orders/{id}", "GET /api/customers/{id}");
+        assertThat(byRoute).containsOnlyKeys("GET /api/orders/{id}", "GET /api/batch", "GET /api/customers/{id}");
         RuntimeObservationDto orders = byRoute.get("GET /api/orders/{id}");
         assertThat(orders.status()).isEqualTo("OBSERVED");
         assertThat(orders.eligible()).isEqualTo(4);
         assertThat(orders.affected()).isEqualTo(3);
         assertThat(orders.sentence())
                 .contains("`GET /api/orders/{id}` ran `select * from lines where order_id = ?` 5 or more times")
+                .contains("after another statement")
                 .contains("3 of 4 requests, up to 6 times in one.");
+        RuntimeObservationDto batch = byRoute.get("GET /api/batch");
+        assertThat(batch.status()).isEqualTo("OBSERVED");
+        assertThat(batch.sentence())
+                .contains("`GET /api/batch` ran `select * from items where id = ?` 5 or more times")
+                .contains("without a preceding SQL query")
+                .contains("3 of 3 requests, up to 6 times in one.");
+        assertThat(batch.whatToCheck().get(0)).contains("WHERE ... IN (...)");
         assertThat(orders.minimumTier()).isEqualTo("REQUEST_ID");
         assertThat(orders.exemplarRequestIds()).hasSize(3);
         assertThat(orders.id()).matches("repeated-selects:[0-9a-f]{10}");
@@ -165,6 +177,33 @@ class RuntimeInsightsServiceTests {
         assertThat(report.observations().get(0).status())
                 .as("sufficient findings first")
                 .isEqualTo("OBSERVED");
+    }
+
+    @Test
+    void threeCostlyRepeatedSelectsOverFiftyMillisAreObservedWhileFastOnesAreNot() {
+        for (int i = 0; i < 3; i++) {
+            request(
+                    "GET",
+                    "/api/reports/heavy",
+                    new Child(
+                            JournalSource.SQL,
+                            20_000_000L,
+                            new SqlPayload("select * from heavy_view where region = ?", "Report.run:12", "db", false)),
+                    new Child(
+                            JournalSource.SQL,
+                            20_000_000L,
+                            new SqlPayload("select * from heavy_view where region = ?", "Report.run:12", "db", false)),
+                    new Child(
+                            JournalSource.SQL,
+                            20_000_000L,
+                            new SqlPayload("select * from heavy_view where region = ?", "Report.run:12", "db", false)));
+            request("GET", "/api/reports/fast", sqls("select 1", 3, "select * from fast_view where region = ?"));
+        }
+
+        Map<String, RuntimeObservationDto> byRoute = observations(service().report(), RepeatedSelects.KIND);
+        assertThat(byRoute).containsOnlyKeys("GET /api/reports/heavy");
+        assertThat(byRoute.get("GET /api/reports/heavy").status()).isEqualTo("OBSERVED");
+        assertThat(byRoute.get("GET /api/reports/heavy").sentence()).contains("3 or more times");
     }
 
     @Test

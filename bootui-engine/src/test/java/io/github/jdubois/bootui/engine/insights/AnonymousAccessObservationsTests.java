@@ -288,6 +288,24 @@ class AnonymousAccessObservationsTests {
     }
 
     @Test
+    void unsecuredApplicationsReportAuthorizationChecksUnavailableRatherThanInsufficient() {
+        request("POST", "/owners/new", 302, null, sql("insert into owners values (?)"));
+        RuntimeInsightsService service =
+                new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null);
+        service.setAuthorizationCapture(() -> AuthorizationCapture.notRecorded(AuthorizationCapture.NOT_ACTIVE));
+
+        RuntimeInsightsReportDto report = service.report();
+        assertThat(report.checks())
+                .filteredOn(check -> check.kind().equals(AnonymousDataReach.KIND)
+                        || check.kind().equals(AnonymousSuccessOnRestrictedRoute.KIND))
+                .hasSize(2)
+                .allSatisfy(check -> {
+                    assertThat(check.status()).isEqualTo("UNAVAILABLE");
+                    assertThat(check.reason()).isEqualTo(AuthorizationCapture.NOT_ACTIVE);
+                });
+    }
+
+    @Test
     void intendedSignupWritesAreFactsWithAnExplicitVerificationNotAnExclusion() {
         request("POST", "/signup", 201, decision("ANONYMOUS", true, null), sql("insert into users values (?)"));
 

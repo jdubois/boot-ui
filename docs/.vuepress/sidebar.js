@@ -45,6 +45,7 @@ const sidebarLabels = {
   'ci/reference.md': 'CI reference',
   'V2-EARLY-ADOPTERS.md': '2.0 early-adopter record',
   'V2-VALIDATION-REPORT.md': 'v2 validation report',
+  'RUNTIME-INSIGHTS-VALIDATION.md': 'Runtime Insights validation',
   'V2-RELEASE.md': 'Releasing 2.0',
   'KNOWN-LIMITATIONS.md': 'Known limitations'
 }
@@ -147,6 +148,7 @@ const groups = [
       'PLAN-v2.md',
       'V2-EARLY-ADOPTERS.md',
       'V2-VALIDATION-REPORT.md',
+      'RUNTIME-INSIGHTS-VALIDATION.md',
       'V2-RELEASE.md',
       'QUARKUS-SUPPORT.md',
       'WEBFLUX-SUPPORT.md'

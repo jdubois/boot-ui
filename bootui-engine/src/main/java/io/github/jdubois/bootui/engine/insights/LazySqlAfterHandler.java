@@ -74,7 +74,8 @@ public final class LazySqlAfterHandler implements Observation {
     @Override
     public String notApplicable(InsightsSnapshot snapshot) {
         if (snapshot.stack() == InsightsStack.SPRING_WEBFLUX) {
-            return "Spring WebFlux has no open session in view, so no statement runs while the response is written.";
+            return "Spring WebFlux has no JPA open-session-in-view filter; reactive publishers that run database"
+                    + " queries while streaming a response are not assessed here.";
         }
         if (snapshot.stack() == InsightsStack.QUARKUS) {
             return "Quarkus closes the session with the transaction, so a lazy load after the handler fails with"

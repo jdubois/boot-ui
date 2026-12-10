@@ -88,6 +88,7 @@ test.describe('Runtime Insights demo', () => {
         .filter({hasText: 'Captured write groups whose atomicity needs verification.'})
     ).toBeVisible()
 
+    await page.locator('.insight-toggle-all').click()
     await openInsightObservation(page, expect, 'Route time breakdown', 'GET /api/secure/products')
     const detail = page.locator('.insight-detail')
     await expect(detail.locator('#insight-sentence')).toContainText('warm median')

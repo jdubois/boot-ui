@@ -59,6 +59,8 @@ export async function verifyInsightGroups(page, expect, openView) {
       subject: 'GET /api/orders',
       sentence: 'Repeated SELECTs in retained orders requests.',
       status: 'PARTIAL',
+      listed: true,
+      unlistedReason: null,
       limitations: ['Some SQL events were dropped.']
     },
     {
@@ -118,6 +120,14 @@ export async function verifyInsightGroups(page, expect, openView) {
   const main = page.locator('main')
   const search = main.getByRole('searchbox', {name: 'Search observations', exact: true})
   const topic = main.getByRole('combobox', {name: 'Topic', exact: true})
+  await expect(main.locator('.insight-group-title')).toHaveText(['Repeated SELECTs'])
+  await expect(main.locator('#insight-result-count')).toHaveText(
+    'Showing 1 review candidate of 4 observations, in 1 group.'
+  )
+  const toggleAll = main.getByRole('button', {name: /^Show all observations/})
+  await expect(toggleAll).toHaveAttribute('aria-pressed', 'false')
+  await toggleAll.click()
+  await expect(toggleAll).toHaveAttribute('aria-pressed', 'true')
   await expect(main.locator('.insight-group-title')).toHaveText([
     'Repeated SELECTs',
     'Heap growth after GC',

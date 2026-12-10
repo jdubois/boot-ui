@@ -18,30 +18,31 @@ class DefaultListingTests {
     private static final Map<String, ExternalValidation.Outcome> REPORTED = Map.ofEntries(
             Map.entry(RouteTimeBreakdown.KIND, ExternalValidation.Outcome.FAILED),
             Map.entry(RouteLatencyOutliers.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
-            Map.entry(RepeatedSelects.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
-            Map.entry(LazySqlAfterHandler.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
-            Map.entry(ExceptionHotspots.KIND, ExternalValidation.Outcome.FAILED),
+            Map.entry(RepeatedSelects.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(LazySqlAfterHandler.KIND, ExternalValidation.Outcome.PASSED),
+            Map.entry(ExceptionHotspots.KIND, ExternalValidation.Outcome.PASSED),
             Map.entry(ErrorsBehind2xx.KIND, ExternalValidation.Outcome.PASSED),
-            Map.entry(ConnectionsPerRequest.KIND, ExternalValidation.Outcome.FAILED),
+            Map.entry(ConnectionsPerRequest.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(SafeMethodDml.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(TransactionAcrossRemoteCall.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
-            Map.entry(SplitTransactionWrites.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
+            Map.entry(SplitTransactionWrites.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(AfterCommitWrites.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(TransactionalListenerSkipped.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(ProxyBypass.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
-            Map.entry(FrameworkWarningsByRoute.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
+            Map.entry(FrameworkWarningsByRoute.KIND, ExternalValidation.Outcome.PASSED),
             Map.entry(EventLoopBlocking.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
-            Map.entry(AiUsageByRoute.KIND, ExternalValidation.Outcome.FAILED),
-            Map.entry(AnonymousDataReach.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
+            Map.entry(AiUsageByRoute.KIND, ExternalValidation.Outcome.PASSED),
+            Map.entry(AnonymousDataReach.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(AnonymousSuccessOnRestrictedRoute.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(OrmAutoFlush.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(LargePersistenceContext.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
-            Map.entry(SlowFlush.KIND, ExternalValidation.Outcome.NOT_JUDGED),
-            Map.entry(ConnectionReacquisition.KIND, ExternalValidation.Outcome.NOT_JUDGED),
-            Map.entry(PoolDemand.KIND, ExternalValidation.Outcome.NOT_JUDGED),
-            Map.entry(ReadOnlyCandidateTransaction.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
-            Map.entry(PagedWithoutOrder.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
-            Map.entry(UnbatchedWriteLoop.KIND, ExternalValidation.Outcome.UNDER_SAMPLED),
+            Map.entry(SlowFlush.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(ConnectionReacquisition.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(PoolDemand.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(ReadOnlyCandidateTransaction.KIND, ExternalValidation.Outcome.PASSED),
+            Map.entry(PagedWithoutOrder.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(LargeResultSet.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
+            Map.entry(UnbatchedWriteLoop.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
             Map.entry(GcInflatedLatency.KIND, ExternalValidation.Outcome.NOT_LISTED),
             Map.entry(HeapGrowthAfterGc.KIND, ExternalValidation.Outcome.NOT_LISTED),
             Map.entry(WorkAfterResponse.KIND, ExternalValidation.Outcome.NOT_VALIDATED),
@@ -103,17 +104,18 @@ class DefaultListingTests {
     }
 
     @Test
-    void aKindThatFailedItsGateReplacesTheRowsOwnReasonAndNamesThePanelItIsFoldedInto() {
+    void aKindThatFailedItsGateReplacesTheRowsOwnReasonAndListedKindsPreserveRowProminence() {
         Finding notProminent = finding(true).unlisted(RouteTimeBreakdown.NOT_PROMINENT);
 
         assertThat(DefaultListing.apply(RouteTimeBreakdown.KIND, notProminent).unlisted())
                 .contains("Why this route is slow");
-        assertThat(DefaultListing.apply(ExceptionHotspots.KIND, finding(true)).unlisted())
-                .contains("Exceptions panel");
-        assertThat(DefaultListing.apply(ConnectionsPerRequest.KIND, finding(true))
+        assertThat(DefaultListing.apply(ExceptionHotspots.KIND, finding(true)).listed())
+                .isTrue();
+        assertThat(DefaultListing.apply(ExceptionHotspots.KIND, finding(true).unlisted(ExceptionHotspots.ONLY_4XX))
                         .unlisted())
-                .contains("Database connection pools panel");
-        assertThat(DefaultListing.apply(AiUsageByRoute.KIND, finding(true)).unlisted())
+                .isEqualTo(ExceptionHotspots.ONLY_4XX);
+        assertThat(DefaultListing.apply(AiUsageByRoute.KIND, finding(true).unlisted(AiUsageByRoute.AI_PANEL))
+                        .unlisted())
                 .contains("AI panel");
         assertThat(DefaultListing.apply(SafeMethodDml.KIND, notProminent).unlisted())
                 .as("a listed kind keeps its own rule")

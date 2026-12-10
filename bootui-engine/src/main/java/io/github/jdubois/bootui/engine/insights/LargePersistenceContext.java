@@ -18,6 +18,7 @@ public final class LargePersistenceContext implements Observation {
     public static final String KIND = "large-persistence-context";
     static final int MIN_ENTITIES = 500;
     static final int MIN_REQUESTS = 3;
+    static final long PROMINENT_INSUFFICIENT_FLUSH_NANOS = 5_000_000L;
 
     @Override
     public String kind() {
@@ -65,7 +66,12 @@ public final class LargePersistenceContext implements Observation {
                     .reversed());
             String unit = InsightText.unit(route.getKey());
             boolean sufficient = large.size() >= MIN_REQUESTS;
-            findings.add(new Finding(
+            long maxFlushNanos = large.stream()
+                    .mapToLong(t -> t.flushNanos + t.autoFlushNanos)
+                    .max()
+                    .orElse(0L);
+            boolean prominent = sufficient || maxFlushNanos >= PROMINENT_INSUFFICIENT_FLUSH_NANOS;
+            Finding finding = new Finding(
                     route.getKey(),
                     route.getKey(),
                     sufficient,
@@ -83,11 +89,15 @@ public final class LargePersistenceContext implements Observation {
                             "For batch work, flush and clear the persistence context between chunks"
                                     + " (`EntityManager.clear()`)."),
                     large.stream().limit(3).map(t -> t.requestId).toList(),
-                    List.of("Request", "Entities at a flush"),
+                    List.of("Request", "Entities at a flush", "Flush time (ms)"),
                     large.stream()
-                            .map(t -> List.of(t.requestId, String.valueOf(t.entities)))
+                            .map(t -> List.of(
+                                    t.requestId,
+                                    String.valueOf(t.entities),
+                                    InsightText.millis(t.flushNanos + t.autoFlushNanos)))
                             .toList(),
-                    List.of("Counts entities at a flush; a read-only session that never flushes is not measured.")));
+                    List.of("Counts entities at a flush; a read-only session that never flushes is not measured."));
+            findings.add(prominent ? finding : finding.unlisted(ExternalValidation.ON_REQUEST));
         }
         return new Evaluation(eligible, findings);
     }

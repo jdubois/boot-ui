@@ -149,14 +149,41 @@ class OrmObservationsTests {
         List<RuntimeObservationDto> flushes = observations(OrmAutoFlush.KIND);
 
         assertThat(flushes)
-                .extracting(RuntimeObservationDto::subject, RuntimeObservationDto::status)
+                .extracting(
+                        RuntimeObservationDto::subject, RuntimeObservationDto::status, RuntimeObservationDto::listed)
                 .containsExactlyInAnyOrder(
-                        org.assertj.core.groups.Tuple.tuple("POST /api/tags/once", "OBSERVED"),
-                        org.assertj.core.groups.Tuple.tuple("POST /api/tags/slow-flush", "OBSERVED"));
+                        org.assertj.core.groups.Tuple.tuple("POST /api/tags/once", "OBSERVED", true),
+                        org.assertj.core.groups.Tuple.tuple("POST /api/tags/slow-flush", "OBSERVED", true));
         assertThat(flushes)
                 .extracting(RuntimeObservationDto::sentence)
                 .contains("`POST /api/tags/once` made Hibernate write pending changes before a query up to 3 times in"
                         + " one request, in 1 of 1 request.");
+    }
+
+    @Test
+    void subMillisecondSingleAutoFlushAndInsufficientLowCostPersistenceContextAreUnlistedByDefault() {
+        // 1 auto-flush taking 0.3 ms out of 1.0 ms ORM time (>= 20% share, < 3 auto-flushes, < 2 ms): observed,
+        // unlisted.
+        request("/api/tags/tiny-flush", new OrmPayload(null, 1, 700_000L, 1, MS, 0, 0, 1, 300_000L, 0, 10, 0, 0, 0));
+        // 2 requests (< 3) with 600 entities and 1 ms flush (< 5 ms insufficient threshold): insufficient, unlisted.
+        for (int i = 0; i < 2; i++) {
+            request("/api/report/brief", orm(1, 0, 3, 0, 0, MS, 600));
+        }
+
+        assertThat(observations(OrmAutoFlush.KIND))
+                .filteredOn(o -> o.subject().equals("POST /api/tags/tiny-flush"))
+                .singleElement()
+                .satisfies(o -> {
+                    assertThat(o.status()).isEqualTo("OBSERVED");
+                    assertThat(o.listed()).isFalse();
+                });
+        assertThat(observations(LargePersistenceContext.KIND))
+                .filteredOn(o -> o.subject().equals("POST /api/report/brief"))
+                .singleElement()
+                .satisfies(o -> {
+                    assertThat(o.status()).isEqualTo("INSUFFICIENT");
+                    assertThat(o.listed()).isFalse();
+                });
     }
 
     @Test

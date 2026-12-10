@@ -129,6 +129,7 @@ public final class RuntimeInsightsService {
     private long cachedCodePathsBoundary;
     private boolean cachedCodePathsVisible;
     private boolean cachedCodeInventoryVisible;
+    private boolean cachedStructureVisible;
     private boolean cachedOpenOverflow;
     private long cachedCollectedUnclosed;
     private String cachedPropagationReason;
@@ -140,6 +141,7 @@ public final class RuntimeInsightsService {
     private volatile Supplier<JournalAggregates.RouteLabels> runRoutes;
     private volatile Supplier<SqlCapture> sqlCapture;
     private volatile Supplier<AppEventCapture> appEventCapture;
+    private volatile Supplier<AuthorizationCapture> authorizationCapture;
     private volatile Supplier<CacheCapture> cacheCapture;
     private volatile Supplier<LogCoverage> logCoverage;
     private volatile List<String> unrecordedWork = List.of();
@@ -461,6 +463,17 @@ public final class RuntimeInsightsService {
     }
 
     /**
+     * Installs whether this application's request and method authorization decisions can be recorded at all
+     * ({@link AuthorizationCapture}): without an active security integration, {@code anonymous-data-reach} and
+     * {@code anonymous-success-on-restricted-route} report {@code UNAVAILABLE} with the reason rather than running over
+     * nothing. Without a supplier, authorization decisions are assumed recordable.
+     */
+    public synchronized void setAuthorizationCapture(Supplier<AuthorizationCapture> authorizationCapture) {
+        this.authorizationCapture = authorizationCapture;
+        this.cached = null;
+    }
+
+    /**
      * Installs the live cache-absence proof, separately from retained evidence, journal selection and panel visibility.
      * Missing or discontinuous capture never establishes a proxy bypass.
      */
@@ -570,6 +583,30 @@ public final class RuntimeInsightsService {
         this.cached = null;
     }
 
+    /**
+     * Installs the application's bean/route structure snapshot so {@code changed-code-not-executed} can suggest
+     * declared routes whose controllers depend on a changed service or repository bean, gated on both the Beans and
+     * Mappings panels being enabled.
+     */
+    public synchronized void setStructure(Supplier<io.github.jdubois.bootui.engine.model.StructureSnapshot> structure) {
+        Supplier<io.github.jdubois.bootui.engine.model.StructureSnapshot> gated =
+                structure == null ? null : () -> structureVisible() ? structure.get() : null;
+        for (Observation observation : observations) {
+            if (observation instanceof ChangedCodeNotExecuted changed) {
+                changed.setStructure(gated);
+            }
+        }
+        this.cached = null;
+    }
+
+    private boolean structureVisible() {
+        try {
+            return panelEnabled.test(BootUiPanels.BEANS) && panelEnabled.test(BootUiPanels.MAPPINGS);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
     /** The observations of 2.0, in report order. */
     public static List<Observation> defaultObservations() {
         return defaultObservations(AiUsageByRoute.DEFAULT_TOKEN_THRESHOLD);
@@ -599,6 +636,7 @@ public final class RuntimeInsightsService {
                 new ConnectionReacquisition(),
                 new ReadOnlyCandidateTransaction(),
                 new PagedWithoutOrder(),
+                new LargeResultSet(),
                 new TransactionAcrossRemoteCall(),
                 new LazySqlAfterHandler(),
                 new EventLoopBlocking(),
@@ -648,6 +686,7 @@ public final class RuntimeInsightsService {
             SqlCaptureScopes.Snapshot sqlScope =
                     new SqlCaptureScopes.Snapshot(Set.of(), Set.of(), !evidence.sqlExecutionQualified());
             AppEventCapture appEvents = appEventCapture();
+            AuthorizationCapture authCapture = authorizationCapture();
             JournalTextExposure text = JournalTextExposure.of(exposure);
             return project(
                     evidence,
@@ -658,6 +697,7 @@ public final class RuntimeInsightsService {
                     sqlScope,
                     logGaps(evidence.entries(), visibility),
                     appEvents,
+                    authCapture,
                     CacheCapture.read(cacheCapture),
                     text,
                     null);
@@ -834,6 +874,7 @@ public final class RuntimeInsightsService {
         boolean readLogs = journal.records(JournalSource.LOG) && visibility.visible(JournalSource.LOG);
         CacheCapture caches = CacheCapture.read(cacheCapture);
         AppEventCapture appEvents = appEventCapture();
+        AuthorizationCapture authCapture = authorizationCapture();
         // So is a live change of the exposure policy, which changes what recorded text may be quoted (§8).
         JournalTextExposure text = JournalTextExposure.of(exposure);
         io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot liveOpen = safeOpenConnections();
@@ -847,6 +888,7 @@ public final class RuntimeInsightsService {
         boolean pathsVisible = (codePathsFingerprint != null || codePathsRead != null) && codePathsVisible();
         boolean inventoryVisible =
                 (codeInventoryFingerprint != null || codeInventoryRead != null) && codeInventoryVisible();
+        boolean structVisible = structureVisible();
         boolean openOverflow = liveOpen != null && liveOpen.overflowed();
         long collectedUnclosed = liveOpen == null ? 0 : liveOpen.collectedUnclosed();
         String propagationReason = propagationReason();
@@ -856,6 +898,7 @@ public final class RuntimeInsightsService {
                 && cached.sqlCapture().equals(capture)
                 && cached.sqlScope().equals(sqlScope)
                 && cached.appEventCapture().equals(appEvents)
+                && cached.authorizationCapture().equals(authCapture)
                 && cached.cacheCapture().equals(caches)
                 && cached.unsampledRequests() == status.unsampledRequests()
                 && (cached.report().window() != null
@@ -868,6 +911,7 @@ public final class RuntimeInsightsService {
                 && cachedCodePathsBoundary == pathsBoundary
                 && cachedCodePathsVisible == pathsVisible
                 && cachedCodeInventoryVisible == inventoryVisible
+                && cachedStructureVisible == structVisible
                 && cachedOpenOverflow == openOverflow
                 && cachedCollectedUnclosed == collectedUnclosed
                 && Objects.equals(cachedPropagationReason, propagationReason)) {
@@ -919,6 +963,7 @@ public final class RuntimeInsightsService {
                         sqlScope,
                         logGaps,
                         appEvents,
+                        authCapture,
                         stableCaches,
                         text,
                         liveOpen)
@@ -944,6 +989,7 @@ public final class RuntimeInsightsService {
         cachedCodePathsBoundary = pathsBoundary;
         cachedCodePathsVisible = pathsVisible;
         cachedCodeInventoryVisible = inventoryVisible;
+        cachedStructureVisible = structVisible;
         cachedOpenOverflow = openOverflow;
         cachedCollectedUnclosed = collectedUnclosed;
         cachedPropagationReason = propagationReason;
@@ -973,6 +1019,7 @@ public final class RuntimeInsightsService {
                 new SqlCaptureScopes.Snapshot(Set.of(), Set.of(), true),
                 Map.of(),
                 AppEventCapture.capturing(),
+                AuthorizationCapture.capturing(),
                 CacheCapture.capturing(),
                 null,
                 new RuntimeInsightsReportDto(
@@ -1052,6 +1099,10 @@ public final class RuntimeInsightsService {
 
     private AppEventCapture appEventCapture() {
         return AppEventCapture.read(appEventCapture);
+    }
+
+    private AuthorizationCapture authorizationCapture() {
+        return AuthorizationCapture.read(authorizationCapture);
     }
 
     private boolean sameLogCoverage(boolean readLogs) {
@@ -1375,6 +1426,7 @@ public final class RuntimeInsightsService {
             SqlCaptureScopes.Snapshot sqlScope,
             Map<Long, Optional<String>> logGaps,
             AppEventCapture appEvents,
+            AuthorizationCapture authCapture,
             CacheCapture caches,
             JournalTextExposure text,
             io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot preReadOpen) {
@@ -1447,6 +1499,14 @@ public final class RuntimeInsightsService {
             }
             if (!appEvents.recorded() && observation.reads().contains(JournalSource.APP_EVENT)) {
                 checks.add(check(observation, "UNAVAILABLE", 0, 0, appEvents.reason()));
+                continue;
+            }
+            if (!authCapture.recorded()
+                    && observation.reads().contains(JournalSource.AUTHORIZATION)
+                    && snapshot.requests().stream()
+                            .allMatch(request -> request.children(JournalSource.AUTHORIZATION)
+                                    .isEmpty())) {
+                checks.add(check(observation, "UNAVAILABLE", 0, 0, authCapture.reason()));
                 continue;
             }
             String partial = partialReason(observation, snapshot);
@@ -1628,6 +1688,7 @@ public final class RuntimeInsightsService {
                 sqlScope,
                 logGaps,
                 appEvents,
+                authCapture,
                 caches,
                 text,
                 report,
@@ -1647,7 +1708,9 @@ public final class RuntimeInsightsService {
     private List<String> upFront(SqlCapture capture) {
         List<String> lines = new ArrayList<>();
         String reason = capture.reason();
-        if (SqlCapture.R2DBC_ONLY.equals(reason) || SqlCapture.R2DBC_NOT_RECORDED.equals(reason)) {
+        if (SqlCapture.R2DBC_ONLY.equals(reason)
+                || SqlCapture.R2DBC_NOT_RECORDED.equals(reason)
+                || SqlCapture.R2DBC_WITH_PARENT_CONTEXT.equals(reason)) {
             lines.add(reason);
         }
         lines.addAll(unrecordedWork);
@@ -2168,6 +2231,7 @@ public final class RuntimeInsightsService {
             SqlCaptureScopes.Snapshot sqlScope,
             Map<Long, Optional<String>> logGaps,
             AppEventCapture appEventCapture,
+            AuthorizationCapture authorizationCapture,
             CacheCapture cacheCapture,
             JournalTextExposure exposure,
             RuntimeInsightsReportDto report,
@@ -2188,6 +2252,7 @@ public final class RuntimeInsightsService {
                     sqlScope,
                     logGaps,
                     appEventCapture,
+                    authorizationCapture,
                     cacheCapture,
                     exposure,
                     report,

@@ -21,6 +21,7 @@ public final class OrmAutoFlush implements Observation {
     public static final String KIND = "orm-auto-flush";
     static final int MIN_AUTO_FLUSHES = 3;
     static final double MIN_SHARE = 0.2;
+    static final long PROMINENT_AUTO_FLUSH_NANOS = 2_000_000L;
 
     @Override
     public String kind() {
@@ -68,8 +69,11 @@ public final class OrmAutoFlush implements Observation {
             }
             flagged.sort(Comparator.comparingInt((Totals t) -> t.autoFlushes).reversed());
             int most = flagged.get(0).autoFlushes;
+            long maxAutoFlushNanos =
+                    flagged.stream().mapToLong(t -> t.autoFlushNanos).max().orElse(0L);
+            boolean prominent = most >= MIN_AUTO_FLUSHES || maxAutoFlushNanos >= PROMINENT_AUTO_FLUSH_NANOS;
             String unit = InsightText.unit(route.getKey());
-            findings.add(new Finding(
+            Finding finding = new Finding(
                     route.getKey(),
                     route.getKey(),
                     true,
@@ -94,7 +98,8 @@ public final class OrmAutoFlush implements Observation {
                     List.of(
                             "Counts auto-flushes that executed a statement; checks that found nothing to write add"
                                     + " time only.",
-                            "ORM time is Hibernate's flush time plus the statements it executed.")));
+                            "ORM time is Hibernate's flush time plus the statements it executed."));
+            findings.add(prominent ? finding : finding.unlisted(ExternalValidation.ON_REQUEST));
         }
         return new Evaluation(eligible, findings);
     }

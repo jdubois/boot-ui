@@ -6,7 +6,9 @@ before 2.0.0.
 
 > The validation harness (`validation/`), the rerun's raw evidence (`docs/validation/`), and the adjudication file were
 > removed from the repository after the rerun; they remain in Git history and in the maintainer's archive. Paths to them
-> below are historical.
+> below are historical. For the updated post-2.0 baseline study on `main` (covering all 30 Runtime Insights kinds and
+> both the browser and `listed: true` agent surfaces), see
+> [Runtime Insights external validation study](RUNTIME-INSIGHTS-VALIDATION.md).
 
 **Draft, first run (2026-10-03), for the maintainer's review.** Built from `v2` at `fb4cc07e5` (version `1.19.0`).
 Every application ran with its own Maven repository seeded with that build, and each run proved it used it: the

@@ -52,6 +52,12 @@ public final class RouteLatencyOutliers implements Observation {
     /** The most distinguishing SQL shapes listed in the evidence table. */
     static final int MAX_DISTINGUISHING_SQL_SHAPES = 5;
 
+    /** The most candidate slow requests inspected per route, slowest first. */
+    static final int MAX_OUTLIER_CANDIDATES = 3;
+
+    /** Minimum unattributed duration gap (50 ms) before calling out unrecorded handler/CPU work. */
+    static final long MIN_UNATTRIBUTED_GAP_NANOS = 50_000_000L;
+
     @Override
     public String kind() {
         return KIND;
@@ -102,54 +108,37 @@ public final class RouteLatencyOutliers implements Observation {
             List<ProjectedRequest> warm = requests.subList(1, requests.size());
             eligible += warm.size();
 
-            long[] warm2xxNanos = new long[warm.size()];
-            int warm2xxCount = 0;
-            ProjectedRequest slowest = null;
-            for (ProjectedRequest req : warm) {
-                if (req.status() >= 200 && req.status() < 300) {
-                    warm2xxNanos[warm2xxCount++] = req.durationNanos();
-                }
-                if (slowest == null || req.durationNanos() >= slowest.durationNanos()) {
-                    slowest = req;
-                }
-            }
-            if (warm2xxCount < MIN_PRELIMINARY_WARM_REQUESTS || slowest == null) {
+            List<ProjectedRequest> topSlow = slowestAcrossCohorts(warm, MAX_OUTLIER_CANDIDATES);
+            if (topSlow.isEmpty()) {
                 continue;
             }
-            Arrays.sort(warm2xxNanos, 0, warm2xxCount);
-            long warmP50Nanos = warm2xxNanos[Percentiles.nearestRankIndex(warm2xxCount, 50)];
-            long thresholdNanos =
-                    Math.max(warmP50Nanos * MIN_OUTLIER_MULTIPLIER, warmP50Nanos + MIN_OUTLIER_DELTA_NANOS);
-            if (slowest.durationNanos() < thresholdNanos) {
+            long overallMaxWarmNanos = warm.stream()
+                    .filter(r -> r.status() >= 200 && r.status() < 400)
+                    .mapToLong(ProjectedRequest::durationNanos)
+                    .max()
+                    .orElse(0L);
+
+            SelectedOutlier selected = null;
+            for (ProjectedRequest candidate : topSlow) {
+                SelectedOutlier attempt = evaluateCandidate(candidate, warm, snapshot);
+                if (attempt != null) {
+                    selected = attempt;
+                    break;
+                }
+            }
+            if (selected == null) {
                 continue;
             }
 
-            ProjectedRequest baseline = null;
-            long bestDistance = Long.MAX_VALUE;
-            int outlierCount = 0;
-            for (ProjectedRequest req : warm) {
-                if (req.durationNanos() >= thresholdNanos) {
-                    outlierCount++;
-                }
-                if (req == slowest || req.status() < 200 || req.status() >= 300) {
-                    continue;
-                }
-                long distance = Math.abs(req.durationNanos() - warmP50Nanos);
-                if (distance <= bestDistance) {
-                    bestDistance = distance;
-                    baseline = req;
-                }
-            }
-            if (baseline == null) {
-                continue;
-            }
-
-            OutlierMetrics targetMetrics = OutlierMetrics.of(slowest);
-            OutlierMetrics baselineMetrics = OutlierMetrics.of(baseline);
-            DiffSummary diff = compare(slowest, baseline, warmP50Nanos, targetMetrics, baselineMetrics, snapshot);
-            if (!diff.hasChildDiff()) {
-                continue;
-            }
+            ProjectedRequest slowest = selected.outlier();
+            ProjectedRequest baseline = selected.baseline();
+            OutlierMetrics targetMetrics = selected.targetMetrics();
+            OutlierMetrics baselineMetrics = selected.baselineMetrics();
+            DiffSummary diff = selected.diff();
+            int cohortCount = selected.cohortCount();
+            long warmP50Nanos = selected.warmP50Nanos();
+            String cohortLabel = selected.statusClass() == 3 ? "warm 3xx request" : "warm 2xx request";
+            String requestNoun = slowest.durationNanos() >= overallMaxWarmNanos ? "slowest request" : "slow request";
 
             List<String> limitations = new ArrayList<>();
             if (!snapshot.firstRequestIsCold()) {
@@ -161,20 +150,30 @@ public final class RouteLatencyOutliers implements Observation {
             }
 
             String route = entry.getKey();
-            boolean sufficient = warm2xxCount >= MIN_WARM_REQUESTS;
+            boolean sufficient = cohortCount >= MIN_WARM_REQUESTS;
             String sentence = sufficient
-                    ? "On `" + route + "`, slowest request `" + slowest.requestId() + "` took "
+                    ? "On `" + route + "`, " + requestNoun + " `" + slowest.requestId() + "` took "
                             + InsightText.millis(slowest.durationNanos()) + " ms against "
                             + InsightText.millis(baseline.durationNanos()) + " ms in warm baseline `"
                             + baseline.requestId() + "` (warm median " + InsightText.millis(warmP50Nanos)
-                            + " ms across " + InsightText.counted(warm2xxCount, "warm 2xx request") + "): "
+                            + " ms across " + InsightText.counted(cohortCount, cohortLabel) + "): "
                             + String.join(", ", diff.highlights()) + "."
                     : "On `" + route + "`, request `" + slowest.requestId() + "` took "
                             + InsightText.millis(slowest.durationNanos()) + " ms against "
                             + InsightText.millis(baseline.durationNanos()) + " ms in `" + baseline.requestId()
                             + "` (" + String.join(", ", diff.highlights()) + "), over "
-                            + InsightText.counted(warm2xxCount, "warm 2xx request")
+                            + InsightText.counted(cohortCount, cohortLabel)
                             + "; comparing against a warm baseline needs " + MIN_WARM_REQUESTS + ".";
+
+            List<String> checks = new ArrayList<>();
+            checks.add("Open the outlier request in Live Activity to inspect its timeline and the Compared with"
+                    + " baseline request card.");
+            checks.add("Compare the distinguishing SQL shapes, cache misses, and outbound calls between the"
+                    + " outlier and the baseline request.");
+            if (diff.unattributedNanos() >= MIN_UNATTRIBUTED_GAP_NANOS) {
+                checks.add("Most of the latency gap is outside recorded SQL, connection wait, and HTTP client calls:"
+                        + " check handler CPU work (such as password hashing or serialization) or unrecorded I/O.");
+            }
 
             findings.add(new Finding(
                     route,
@@ -182,12 +181,8 @@ public final class RouteLatencyOutliers implements Observation {
                     sufficient,
                     sentence,
                     warm.size(),
-                    outlierCount,
-                    List.of(
-                            "Open the outlier request in Live Activity to inspect its timeline and the Compared with"
-                                    + " baseline request card.",
-                            "Compare the distinguishing SQL shapes, cache misses, and outbound calls between the"
-                                    + " outlier and the baseline request."),
+                    selected.outlierCount(),
+                    List.copyOf(checks),
                     List.of(slowest.requestId(), baseline.requestId()),
                     List.of("Dimension", "Outlier", "Baseline", "Delta"),
                     diff.rows(),
@@ -195,6 +190,145 @@ public final class RouteLatencyOutliers implements Observation {
         }
         return new Evaluation(eligible, findings);
     }
+
+    private static List<ProjectedRequest> slowestAcrossCohorts(List<ProjectedRequest> warm, int maxPerCohort) {
+        Map<Integer, List<ProjectedRequest>> byCohort = new LinkedHashMap<>();
+        for (ProjectedRequest req : warm) {
+            if (req.status() < 200 || req.status() >= 400) {
+                continue;
+            }
+            int key = (req.status() / 100) * 10 + (!req.safeMethod() && hasExecutedOrPreparedSqlWrite(req) ? 1 : 0);
+            byCohort.computeIfAbsent(key, k -> new ArrayList<>()).add(req);
+        }
+        List<ProjectedRequest> candidates = new ArrayList<>();
+        for (List<ProjectedRequest> cohort : byCohort.values()) {
+            candidates.addAll(slowestSuccessful(cohort, maxPerCohort));
+        }
+        candidates.sort(java.util.Comparator.comparingLong(ProjectedRequest::durationNanos)
+                .reversed());
+        return candidates;
+    }
+
+    private static List<ProjectedRequest> slowestSuccessful(List<ProjectedRequest> warm, int max) {
+        List<ProjectedRequest> top = new ArrayList<>(max);
+        for (ProjectedRequest req : warm) {
+            if (req.status() < 200 || req.status() >= 400) {
+                continue;
+            }
+            int insertAt = top.size();
+            while (insertAt > 0 && req.durationNanos() >= top.get(insertAt - 1).durationNanos()) {
+                insertAt--;
+            }
+            if (insertAt < max) {
+                top.add(insertAt, req);
+                if (top.size() > max) {
+                    top.remove(max);
+                }
+            }
+        }
+        return top;
+    }
+
+    private static SelectedOutlier evaluateCandidate(
+            ProjectedRequest candidate, List<ProjectedRequest> warm, InsightsSnapshot snapshot) {
+        int statusClass = candidate.status() / 100;
+        List<ProjectedRequest> statusCohort = new ArrayList<>();
+        for (ProjectedRequest req : warm) {
+            if (req.status() / 100 == statusClass) {
+                statusCohort.add(req);
+            }
+        }
+        if (statusCohort.size() < MIN_PRELIMINARY_WARM_REQUESTS) {
+            return null;
+        }
+        OutlierMetrics targetMetrics = OutlierMetrics.of(candidate);
+        List<ProjectedRequest> cohort = statusCohort;
+        // On non-safe methods (POST/PUT/PATCH/DELETE), separate write-bearing requests from non-write validation/read
+        // requests when comparable warm cohorts exist.
+        if (!candidate.safeMethod()) {
+            List<ProjectedRequest> matchingWriteCohort = new ArrayList<>();
+            for (ProjectedRequest req : statusCohort) {
+                if (req == candidate || hasExecutedOrPreparedSqlWrite(req) == targetMetrics.hasSqlWrites) {
+                    matchingWriteCohort.add(req);
+                }
+            }
+            if (matchingWriteCohort.size() >= MIN_PRELIMINARY_WARM_REQUESTS) {
+                cohort = matchingWriteCohort;
+            } else if (targetMetrics.hasSqlWrites) {
+                return null;
+            }
+        }
+
+        long[] cohortNanos = new long[cohort.size()];
+        for (int i = 0; i < cohort.size(); i++) {
+            cohortNanos[i] = cohort.get(i).durationNanos();
+        }
+        Arrays.sort(cohortNanos);
+        long warmP50Nanos = cohortNanos[Percentiles.nearestRankIndex(cohort.size(), 50)];
+        long thresholdNanos = Math.max(warmP50Nanos * MIN_OUTLIER_MULTIPLIER, warmP50Nanos + MIN_OUTLIER_DELTA_NANOS);
+        if (candidate.durationNanos() < thresholdNanos) {
+            return null;
+        }
+
+        ProjectedRequest baseline = null;
+        long bestDistance = Long.MAX_VALUE;
+        int outlierCount = 0;
+        for (ProjectedRequest req : cohort) {
+            if (req.durationNanos() >= thresholdNanos) {
+                outlierCount++;
+            }
+            if (req == candidate) {
+                continue;
+            }
+            long distance = Math.abs(req.durationNanos() - warmP50Nanos);
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                baseline = req;
+            }
+        }
+        if (baseline == null) {
+            return null;
+        }
+
+        OutlierMetrics baselineMetrics = OutlierMetrics.of(baseline);
+        DiffSummary diff = compare(candidate, baseline, warmP50Nanos, targetMetrics, baselineMetrics, snapshot);
+        if (!diff.hasChildDiff()) {
+            return null;
+        }
+        return new SelectedOutlier(
+                candidate,
+                baseline,
+                targetMetrics,
+                baselineMetrics,
+                diff,
+                cohort.size(),
+                outlierCount,
+                warmP50Nanos,
+                statusClass);
+    }
+
+    private static boolean hasExecutedOrPreparedSqlWrite(ProjectedRequest request) {
+        for (RuntimeEvent event : request.children(JournalSource.SQL)) {
+            if (event.payload() instanceof SqlPayload sql
+                    && sql.provenance() != SqlPayload.Provenance.UNKNOWN
+                    && !sql.failed()
+                    && !SqlShapes.writes(sql.sql()).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record SelectedOutlier(
+            ProjectedRequest outlier,
+            ProjectedRequest baseline,
+            OutlierMetrics targetMetrics,
+            OutlierMetrics baselineMetrics,
+            DiffSummary diff,
+            int cohortCount,
+            int outlierCount,
+            long warmP50Nanos,
+            int statusClass) {}
 
     private static DiffSummary compare(
             ProjectedRequest slowest,
@@ -329,7 +463,42 @@ public final class RouteLatencyOutliers implements Observation {
             }
         }
 
-        return new DiffSummary(!highlights.isEmpty(), highlights, rows);
+        long explainedDeltaNanos = 0L;
+        if (sqlVerified) {
+            explainedDeltaNanos += Math.max(0L, target.sqlDurationNanos - base.sqlDurationNanos);
+        } else if (snapshot.available(JournalSource.ORM) && (target.hasOrm || base.hasOrm)) {
+            explainedDeltaNanos += Math.max(0L, target.ormStatementNanos - base.ormStatementNanos);
+        }
+        if (snapshot.available(JournalSource.CONNECTION) && (target.hasConnection || base.hasConnection)) {
+            explainedDeltaNanos += Math.max(0L, target.connectionWaitNanos - base.connectionWaitNanos);
+        }
+        if (snapshot.available(JournalSource.REST_CLIENT) && (target.restClientCalls > 0 || base.restClientCalls > 0)) {
+            explainedDeltaNanos += Math.max(0L, target.restClientDurationNanos - base.restClientDurationNanos);
+        }
+        if (snapshot.available(JournalSource.AI) && (target.aiDurationNanos > 0 || base.aiDurationNanos > 0)) {
+            explainedDeltaNanos += Math.max(0L, target.aiDurationNanos - base.aiDurationNanos);
+        }
+        if (snapshot.available(JournalSource.MESSAGING)
+                && (target.messagingDurationNanos > 0 || base.messagingDurationNanos > 0)) {
+            explainedDeltaNanos += Math.max(0L, target.messagingDurationNanos - base.messagingDurationNanos);
+        }
+        if (snapshot.available(JournalSource.ORM) && (target.hasOrm || base.hasOrm)) {
+            explainedDeltaNanos += Math.max(0L, target.ormFlushNanos - base.ormFlushNanos);
+        }
+        long totalDeltaNanos = Math.max(0L, slowest.durationNanos() - baseline.durationNanos());
+        long unattributedNanos = Math.max(0L, totalDeltaNanos - explainedDeltaNanos);
+        boolean unmeasuredSqlPresent = target.hasUnverifiedSql && !target.hasOrm;
+        boolean mostlyUnattributed = !highlights.isEmpty()
+                && !unmeasuredSqlPresent
+                && totalDeltaNanos > 0
+                && unattributedNanos >= MIN_UNATTRIBUTED_GAP_NANOS
+                && explainedDeltaNanos * 2 < totalDeltaNanos;
+        if (mostlyUnattributed) {
+            highlights.add("+" + InsightText.millis(unattributedNanos) + " ms outside recorded child calls");
+            rows.add(List.of("Unattributed gap (ms)", "—", "—", "+" + InsightText.millis(unattributedNanos)));
+        }
+
+        return new DiffSummary(!highlights.isEmpty(), highlights, rows, mostlyUnattributed ? unattributedNanos : 0L);
     }
 
     private static List<ShapeDiff> distinguishingShapes(OutlierMetrics target, OutlierMetrics base) {
@@ -392,11 +561,13 @@ public final class RouteLatencyOutliers implements Observation {
 
     private record ShapeDiff(String displayShape, int baselineCount, int countDelta) {}
 
-    private record DiffSummary(boolean hasChildDiff, List<String> highlights, List<List<String>> rows) {}
+    private record DiffSummary(
+            boolean hasChildDiff, List<String> highlights, List<List<String>> rows, long unattributedNanos) {}
 
     private static final class OutlierMetrics {
         int sqlExecutions;
         long sqlDurationNanos;
+        boolean hasSqlWrites;
         boolean hasUnverifiedSql;
         final Map<String, int[]> sqlFingerprints = new LinkedHashMap<>();
         final Map<String, Long> sqlFingerprintNanos = new HashMap<>();
@@ -408,9 +579,13 @@ public final class RouteLatencyOutliers implements Observation {
         int cacheMisses;
         int restClientCalls;
         long restClientDurationNanos;
+        long aiDurationNanos;
+        long messagingDurationNanos;
         boolean hasOrm;
         int ormFlushes;
         int ormAutoFlushes;
+        long ormFlushNanos;
+        long ormStatementNanos;
         boolean ormEntitiesMeasured;
         boolean ormEntitiesUnmeasured;
         int ormMaxEntities;
@@ -420,6 +595,11 @@ public final class RouteLatencyOutliers implements Observation {
             for (RuntimeEvent event : request.children()) {
                 RuntimeEventPayload payload = event.payload();
                 if (payload instanceof SqlPayload sql) {
+                    if (!sql.failed()
+                            && sql.provenance() != SqlPayload.Provenance.UNKNOWN
+                            && !SqlShapes.writes(sql.sql()).isEmpty()) {
+                        metrics.hasSqlWrites = true;
+                    }
                     if (sql.executed()) {
                         metrics.sqlExecutions++;
                         long nanos = Math.max(0, event.durationNanos());
@@ -449,10 +629,16 @@ public final class RouteLatencyOutliers implements Observation {
                 } else if (payload instanceof RestClientPayload) {
                     metrics.restClientCalls++;
                     metrics.restClientDurationNanos += Math.max(0, event.durationNanos());
+                } else if (event.source() == JournalSource.AI) {
+                    metrics.aiDurationNanos += Math.max(0, event.durationNanos());
+                } else if (event.source() == JournalSource.MESSAGING) {
+                    metrics.messagingDurationNanos += Math.max(0, event.durationNanos());
                 } else if (payload instanceof OrmPayload orm) {
                     metrics.hasOrm = true;
                     metrics.ormFlushes += orm.flushes();
                     metrics.ormAutoFlushes += orm.partialFlushes();
+                    metrics.ormFlushNanos += Math.max(0L, orm.flushNanos()) + Math.max(0L, orm.partialFlushNanos());
+                    metrics.ormStatementNanos += Math.max(0L, orm.statementNanos());
                     if (orm.entitiesInContext() >= 0) {
                         metrics.ormEntitiesMeasured = true;
                         metrics.ormMaxEntities = Math.max(metrics.ormMaxEntities, orm.entitiesInContext());

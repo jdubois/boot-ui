@@ -135,6 +135,7 @@ public class RuntimeInsightsResource {
         if (journalAggregates != null) {
             this.insights.setDeclaredRoutes(DeclaredRouteTemplates.declared(mappings), journalAggregates::routeLabels);
         }
+        this.insights.setStructure(models::loadStructure);
         this.insights.setSqlCapture(() -> sqlCapture(sqlTraceRecorder));
         this.insights.setOpenConnections(() -> {
             SqlTraceRecorder recorder =

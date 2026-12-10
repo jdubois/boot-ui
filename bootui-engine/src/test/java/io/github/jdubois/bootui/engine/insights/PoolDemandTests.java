@@ -81,7 +81,7 @@ class PoolDemandTests {
 
         assertThat(found.status()).isEqualTo("OBSERVED");
         assertThat(found.subject()).isEqualTo("default");
-        assertThat(found.listed()).isFalse();
+        assertThat(found.listed()).isTrue();
         assertThat(found.sentence()).contains("1 of 3 checkouts timed out").contains("needed at least 3 connections");
         assertThat(found.limitations())
                 .anyMatch(l -> l.contains("loopback"))

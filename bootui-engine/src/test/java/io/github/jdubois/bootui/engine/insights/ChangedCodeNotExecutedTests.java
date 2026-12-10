@@ -298,6 +298,57 @@ class ChangedCodeNotExecutedTests {
     }
 
     @Test
+    void serviceBeanSuggestsDependentControllerRoutesFromStructureGraph() {
+        code.set(changes(method("pay", CodeChanges.CHANGED, CodeInventoryService.NEVER_EXECUTED)));
+        java.util.concurrent.atomic.AtomicBoolean beansPanel = new java.util.concurrent.atomic.AtomicBoolean(true);
+        RuntimeInsightsService service = new RuntimeInsightsService(
+                journal,
+                null,
+                panel -> (!panel.equals("beans") || beansPanel.get())
+                        && (panelEnabled || !panel.equals("code-inventory")),
+                null,
+                List::of);
+        service.setCodeInventory(code::get);
+        io.github.jdubois.bootui.engine.model.RuntimeModelService models =
+                new io.github.jdubois.bootui.engine.model.RuntimeModelService(
+                        journal,
+                        null,
+                        runId -> new io.github.jdubois.bootui.engine.model.StructureSnapshot(
+                                runId,
+                                List.of(
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                                "GET /orders", "shop.OrderController$$SpringCGLIB$$0", "list"),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                                "POST /orders/{id}/pay", "shop.OrderController$$SpringCGLIB$$0", "pay"),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.RouteHandler(
+                                                "GET /unrelated", "shop.CatalogController", "catalog")),
+                                List.of(
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                                "orderService", "shop.OrderService$$SpringCGLIB$$0", false, List.of()),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                                "orderController",
+                                                "shop.OrderController$$SpringCGLIB$$0",
+                                                false,
+                                                List.of("orderService")),
+                                        new io.github.jdubois.bootui.engine.model.StructureSnapshot.Bean(
+                                                "catalogController", "shop.CatalogController", false, List.of()))));
+        service.setStructure(models::loadStructure);
+
+        assertThat(observations(service.report())).singleElement().satisfies(observation -> {
+            assertThat(observation.whatToCheck()).hasSize(3);
+            assertThat(observation.whatToCheck().get(1))
+                    .contains("`POST /orders/{id}/pay`")
+                    .contains("`GET /orders`")
+                    .doesNotContain("/unrelated");
+        });
+
+        beansPanel.set(false);
+        assertThat(observations(service.report()))
+                .singleElement()
+                .satisfies(observation -> assertThat(observation.whatToCheck()).hasSize(2));
+    }
+
+    @Test
     void aMethodThatRunsLaterClearsTheFindingWithoutAJournalEvent() {
         code.set(changes(method("pay", CodeChanges.CHANGED, CodeInventoryService.NEVER_EXECUTED)));
         RuntimeInsightsService service = service();

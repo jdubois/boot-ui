@@ -272,12 +272,15 @@ public final class ErrorsBehind2xx implements Observation {
         return Boolean.TRUE.equals(handoff.afterResponse());
     }
 
+    private record Attempt(int index, int floor) {}
+
     private static Set<Integer> recoveredExceptions(ProjectedRequest request, Set<JournalSource> readable) {
         Set<Integer> recovered = new java.util.HashSet<>();
         if (!readable.contains(JournalSource.FAULT_TOLERANCE) || !readable.contains(JournalSource.EXCEPTION)) {
             return recovered;
         }
-        Map<Policy, List<Integer>> retries = new LinkedHashMap<>();
+        Map<Policy, List<Attempt>> retries = new LinkedHashMap<>();
+        Map<Policy, Integer> floorByPolicy = new java.util.HashMap<>();
         for (int i = 0; i < request.children().size(); i++) {
             RuntimeEvent event = request.children().get(i);
             if (event.source() != JournalSource.FAULT_TOLERANCE
@@ -286,34 +289,48 @@ public final class ErrorsBehind2xx implements Observation {
                 continue;
             }
             Policy key = new Policy(policy.policy(), policy.policyType(), policy.target());
+            int floor = floorByPolicy.getOrDefault(key, 0);
             if (FaultToleranceVocabulary.OUTCOME_RETRY.equals(policy.outcome())) {
-                retries.computeIfAbsent(key, k -> new ArrayList<>()).add(i);
+                retries.computeIfAbsent(key, k -> new ArrayList<>()).add(new Attempt(i, floor));
             } else if (FaultToleranceVocabulary.OUTCOME_SUCCESS.equals(policy.outcome()) && !policy.failure()) {
-                List<Integer> attempts = retries.remove(key);
+                List<Attempt> attempts = retries.remove(key);
                 if (attempts != null) {
-                    for (int attempt : attempts) {
-                        recoverException(request, attempt, recovered);
+                    for (Attempt attempt : attempts) {
+                        recoverException(request, attempt.index(), attempt.floor(), recovered);
                     }
                 }
+                floorByPolicy.put(key, i + 1);
             } else if (FaultToleranceVocabulary.OUTCOME_FALLBACK.equals(policy.outcome()) && !policy.failure()) {
-                recoverException(request, i, recovered);
+                recoverException(request, i, floor, recovered);
                 retries.remove(key);
+                floorByPolicy.put(key, i + 1);
             } else {
                 retries.remove(key);
+                floorByPolicy.put(key, i + 1);
             }
         }
         return recovered;
     }
 
-    private static void recoverException(ProjectedRequest request, int attempt, Set<Integer> recovered) {
+    private static void recoverException(ProjectedRequest request, int attempt, int floor, Set<Integer> recovered) {
         RuntimeEvent event = request.children().get(attempt);
         FaultTolerancePayload policy = (FaultTolerancePayload) event.payload();
         if (policy.failureCategory() == null) {
             return;
         }
-        // A failed attempt can account for at most one earlier exception, never every error in the request.
-        for (int i = attempt - 1; i >= 0; i--) {
+        // For OUTCOME_FALLBACK, FaultToleranceEventRecorder already stores startMillis in epochMillis.
+        long fallbackStartMillis =
+                FaultToleranceVocabulary.OUTCOME_FALLBACK.equals(policy.outcome()) && event.epochMillis() > 0
+                        ? event.epochMillis()
+                        : Long.MIN_VALUE;
+        // A failed attempt can account for at most one earlier exception since the policy's prior terminal outcome.
+        for (int i = attempt - 1; i >= Math.max(0, floor); i--) {
             RuntimeEvent candidate = request.children().get(i);
+            if (fallbackStartMillis != Long.MIN_VALUE
+                    && candidate.epochMillis() > 0
+                    && candidate.epochMillis() + 50L < fallbackStartMillis) {
+                continue;
+            }
             if (!recovered.contains(i)
                     && candidate.source() == JournalSource.EXCEPTION
                     && java.util.Objects.equals(candidate.thread(), event.thread())

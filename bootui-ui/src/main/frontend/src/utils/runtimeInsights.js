@@ -26,6 +26,7 @@ export const THEMES = [
       'orm-auto-flush',
       'large-persistence-context',
       'paged-without-order',
+      'large-result-set',
       'slow-flush'
     ]
   },
@@ -66,10 +67,11 @@ const GROUP_SUMMARIES = {
   'safe-method-dml': 'GET or HEAD requests with recorded database write activity.',
   'proxy-bypass': 'Recorded calls that bypassed proxy advice.',
   'paged-without-order': 'Paged database reads without an explicit ORDER BY.',
+  'large-result-set': 'Database queries that traversed a large or unpaginated result set.',
   'event-loop-blocking': 'JDBC executions or synchronous HTTP calls issued on an event-loop thread.',
   'transaction-across-remote-call': 'Transactions and their connections span outbound calls.',
   'split-transaction-writes': 'Captured write groups whose atomicity needs verification.',
-  'repeated-selects': 'The same SELECT repeated after another statement.',
+  'repeated-selects': 'The same SELECT repeated across loop iterations.',
   'unbatched-write-loop': 'Repeated database writes without JDBC batching.',
   'lazy-sql-after-handler': 'SQL executed after the request handler returned.',
   'connections-per-request': 'A request held more than one database connection together.',
@@ -102,19 +104,42 @@ export function availableThemes(report) {
   return THEMES.filter((theme) => theme.kinds.some((kind) => kinds.has(kind)))
 }
 
+/** Whether an observation is shown in the default review-candidate view. */
+export function isDefaultObservation(observation) {
+  if (observation?.listed === false) return false
+  if (
+    observation?.kind === 'repeated-selects' &&
+    Array.isArray(observation?.limitations) &&
+    observation.limitations.some(
+      (line) => typeof line === 'string' && line.includes('under 50 ms of summed measured time')
+    )
+  ) {
+    return false
+  }
+  return true
+}
+
+/** Count of retained observations left out of the default review-candidate view. */
+export function unlistedObservationCount(report) {
+  return (report?.observations ?? []).filter((observation) => !isDefaultObservation(observation)).length
+}
+
 /**
  * The observations matching the search text and theme, grouped by check in suggested review order. The search
  * matches the check's title and kind, the route or subject, the sentence, and the evidence a sentence names, such as a
- * table or a logger. Every retained observation is shown unless the developer filters it out.
+ * table or a logger. By default only review candidates (`listed !== false`) and any currently open observation
+ * (`keepId`) are shown; setting `all: true` or entering a search `query` includes every retained observation.
  */
-export function groupObservations(report, {query = '', theme = ''} = {}) {
+export function groupObservations(report, {query = '', theme = '', all = false, keepId = null} = {}) {
   const needle = query.trim().toLowerCase()
+  const includeUnlisted = all || needle !== ''
   const titles = new Map((report?.checks ?? []).map((check) => [check.kind, check.title]))
   const groups = new Map()
   for (const check of report?.checks ?? []) {
     groups.set(check.kind, {kind: check.kind, title: check.title, observations: []})
   }
   for (const observation of report?.observations ?? []) {
+    if (!includeUnlisted && !isDefaultObservation(observation) && observation.id !== keepId) continue
     if (theme && themeOf(observation.kind) !== theme) continue
     const searched = `${titles.get(observation.kind) ?? ''} ${observation.kind} ${observation.subject} ${observation.sentence} ${(observation.limitations ?? []).join(' ')}`
     if (needle && !searched.toLowerCase().includes(needle)) continue
@@ -153,8 +178,8 @@ export function groupObservations(report, {query = '', theme = ''} = {}) {
  * run-wide subject. Subjects that carry specific review candidates appear before subjects that only carry broad timing
  * or usage summaries; inside each subject, observations follow the same suggested review order (GROUP_ORDER).
  */
-export function groupObservationsBySubject(report, {query = '', theme = ''} = {}) {
-  const checkGroups = groupObservations(report, {query, theme})
+export function groupObservationsBySubject(report, {query = '', theme = '', all = false, keepId = null} = {}) {
+  const checkGroups = groupObservations(report, {query, theme, all, keepId})
   const titles = new Map((report?.checks ?? []).map((check) => [check.kind, check.title]))
   const bySubject = new Map()
 
@@ -227,16 +252,24 @@ export function exemplarSummary(detail, requestId) {
 /**
  * Topics represented by retained observations, keeping the selected topic available even when it has no rows.
  */
-export function themeFilters(report, {theme = ''} = {}) {
-  const observations = report?.observations ?? []
+export function themeFilters(report, {theme = '', all = false, keepId = null} = {}) {
+  const allObservations = report?.observations ?? []
+  const visible = all
+    ? allObservations
+    : allObservations.filter((observation) => isDefaultObservation(observation) || observation.id === keepId)
   return [
-    {id: '', label: 'Any topic', icon: 'bi-grid', count: observations.length},
-    ...THEMES.map((entry) => ({
-      id: entry.id,
-      label: entry.label,
-      icon: entry.icon ?? 'bi-circle',
-      count: observations.filter((observation) => themeOf(observation.kind) === entry.id).length
-    })).filter((entry) => entry.count > 0 || entry.id === theme)
+    {id: '', label: 'Any topic', icon: 'bi-grid', count: visible.length},
+    ...THEMES.map((entry) => {
+      const totalCount = allObservations.filter((observation) => themeOf(observation.kind) === entry.id).length
+      const visibleCount = visible.filter((observation) => themeOf(observation.kind) === entry.id).length
+      return {
+        id: entry.id,
+        label: entry.label,
+        icon: entry.icon ?? 'bi-circle',
+        count: visibleCount,
+        totalCount
+      }
+    }).filter((entry) => entry.totalCount > 0 || entry.id === theme)
   ]
 }
 

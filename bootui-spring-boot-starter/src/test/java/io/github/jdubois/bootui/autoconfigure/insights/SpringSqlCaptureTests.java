@@ -177,15 +177,20 @@ class SpringSqlCaptureTests {
     }
 
     @Test
-    void aParentApplicationContextKeepsSqlCaptureIncomplete() {
+    void aParentApplicationContextKeepsSqlCaptureIncompleteAndNamesR2dbcWhenPresent() {
         try (GenericApplicationContext parent = new GenericApplicationContext();
-                GenericApplicationContext child = new GenericApplicationContext(parent)) {
-            child.refresh();
+                GenericApplicationContext plainChild = new GenericApplicationContext(parent);
+                GenericApplicationContext r2dbcChild = new GenericApplicationContext(parent)) {
+            plainChild.refresh();
+            r2dbcChild.registerBean(ConnectionFactory.class, () -> new ConnectionFactory() {});
+            r2dbcChild.refresh();
 
-            assertThat(new SpringSqlCapture(child, ConnectionFactory.class.getName())
+            assertThat(new SpringSqlCapture(plainChild, ConnectionFactory.class.getName())
                             .get()
                             .recorded())
                     .isFalse();
+            assertThat(new SpringSqlCapture(r2dbcChild, ConnectionFactory.class.getName()).get())
+                    .isEqualTo(SqlCapture.notRecorded(SqlCapture.R2DBC_WITH_PARENT_CONTEXT));
         }
     }
 

@@ -338,7 +338,7 @@ public final class CiBaseline {
                     "readonly-candidate-transaction",
                     "transaction-across-remote-call",
                     "ai-usage-by-route" -> 3L;
-            case "unbatched-write-loop", "paged-without-order" -> 2L;
+            case "unbatched-write-loop", "paged-without-order", "large-result-set" -> 2L;
             default -> 1L;
         };
     }

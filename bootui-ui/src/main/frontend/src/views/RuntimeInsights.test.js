@@ -757,7 +757,7 @@ describe('Runtime Insights panel', () => {
     expect(wrapper.text()).toContain('No observations match your filters.')
   })
 
-  it('shows short routes alongside other observations without a widening control or hidden-row labels', async () => {
+  it('leads with review candidates by default and reveals unlisted observations via Show all observations', async () => {
     const fast = {
       ...report.observations[0],
       id: 'route-time-breakdown:fast',
@@ -772,22 +772,31 @@ describe('Runtime Insights panel', () => {
       checks: [...report.checks, {...report.checks[0], kind: 'route-time-breakdown', title: 'Route time breakdown'}],
       observations: [{...report.observations[0], listed: true, unlistedReason: null}, fast]
     }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url) =>
-        Promise.resolve(jsonResponse(String(url).includes('/insights/') ? {...detail, observation: fast} : withFast))
-      )
+    const fetchMock = vi.fn((url) =>
+      Promise.resolve(jsonResponse(String(url).includes('/insights/') ? {...detail, observation: fast} : withFast))
     )
+    vi.stubGlobal('fetch', fetchMock)
     wrapper = mountPanel()
     await flushPromises()
 
-    expect(wrapper.findAll('.insight-group-toggle')).toHaveLength(2)
+    expect(wrapper.findAll('.insight-group-toggle')).toHaveLength(1)
     expect(wrapper.findAll('.insight-row.open')).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Show all routes')
     expect(wrapper.text()).not.toContain('Not listed by default')
+    expect(wrapper.get('#insight-result-count').text()).toBe(
+      'Showing 1 review candidate of 2 observations, in 1 group.'
+    )
+    const toggleAll = wrapper.get('.insight-toggle-all')
+    expect(toggleAll.attributes('aria-pressed')).toBe('false')
+    expect(toggleAll.text()).toBe('Show all observations (2)')
+
+    await toggleAll.trigger('click')
+    expect(toggleAll.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('.insight-group-toggle')).toHaveLength(2)
     expect(wrapper.get('#insight-result-count').text()).toBe('All 2 observations, in 2 groups. Nothing excluded.')
     await openRow(wrapper, 'GET /api/fast')
     expect(wrapper.get('.insight-detail').text()).not.toContain('Not listed by default')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('api/runtime-insights'))).toHaveLength(1)
   })
 
   it('keeps the open observation when a refresh leaves it out of the default list', async () => {
@@ -1307,10 +1316,14 @@ describe('Runtime Insights panel', () => {
     await flushPromises()
 
     expect(wrapper.get('#insight-verdict-title').text()).toBe('3 observations recorded across 9 requests')
-    expect(wrapper.get('#insight-result-count').text()).toBe('All 3 observations, in 2 groups. Nothing excluded.')
+    expect(wrapper.get('#insight-result-count').text()).toBe(
+      'Showing 2 review candidates of 3 observations, in 2 groups.'
+    )
     expect(wrapper.findAll('.insight-row.open')).toHaveLength(1)
-    expect(wrapper.get('.insight-observation-select').findAll('option')).toHaveLength(2)
     expect(wrapper.get('.insight-row.open').text()).toContain('GET /api/fast')
+    await wrapper.get('.insight-toggle-all').trigger('click')
+    expect(wrapper.get('#insight-result-count').text()).toBe('All 3 observations, in 2 groups. Nothing excluded.')
+    expect(wrapper.get('.insight-observation-select').findAll('option')).toHaveLength(2)
   })
 
   it('keeps search and topic independent and restores every row with an accessible clear action', async () => {
@@ -1365,6 +1378,7 @@ describe('Runtime Insights panel', () => {
     )
     wrapper = mountPanel()
     await flushPromises()
+    await wrapper.get('.insight-toggle-all').trigger('click')
 
     await openRow(wrapper)
     const select = wrapper.get('.insight-observation-select')
@@ -1705,5 +1719,56 @@ describe('Runtime Insights panel', () => {
     await pills[1].trigger('click')
     await flushPromises()
     expect(wrapper.get('.insight-observation-select').element.value).toBe(breakdown.id)
+  })
+
+  it('shows no-matches instead of unlisted-measurements prompt when search matches neither listed nor unlisted rows', async () => {
+    const unlistedBreakdown = {
+      ...report.observations[0],
+      id: 'route-time-breakdown:fast',
+      kind: 'route-time-breakdown',
+      subject: 'GET /api/fast',
+      listed: false,
+      unlistedReason: 'A request Why this route is slow shows its breakdown.'
+    }
+    const mixedReport = {
+      ...report,
+      checks: [
+        ...report.checks,
+        {kind: 'route-time-breakdown', title: 'Route time breakdown', status: 'EVALUATED'},
+        {kind: 'heap-growth-after-gc', title: 'Heap growth after GC', status: 'EVALUATED'}
+      ],
+      observations: [
+        report.observations[0],
+        unlistedBreakdown,
+        {
+          ...report.observations[0],
+          id: 'heap:1',
+          kind: 'heap-growth-after-gc',
+          subject: 'Heap',
+          listed: false,
+          unlistedReason: 'Reached from Memory.'
+        }
+      ]
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(jsonResponse(mixedReport)))
+    )
+    wrapper = mountPanel()
+    await flushPromises()
+
+    // Topic = Memory has 1 unlisted match and 0 listed matches -> shows insight-only-measurements.
+    await wrapper.get('.insight-topic').setValue('memory')
+    await flushPromises()
+    expect(wrapper.find('.insight-only-measurements').exists()).toBe(true)
+    expect(wrapper.find('.insight-no-matches').exists()).toBe(false)
+
+    // Search = 'no-such-route-xyz' matches 0 listed AND 0 unlisted -> shows insight-no-matches.
+    await wrapper.get('.insight-topic').setValue('')
+    await wrapper.get('.insight-search').setValue('no-such-route-xyz')
+    await flushPromises()
+    expect(wrapper.find('.insight-no-matches').exists()).toBe(true)
+    expect(wrapper.get('.insight-no-matches').text()).toContain('No observations match your filters.')
+    expect(wrapper.find('.insight-only-measurements').exists()).toBe(false)
   })
 })

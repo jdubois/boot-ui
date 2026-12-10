@@ -412,11 +412,12 @@ behind 2xx answers, anonymous writes — each as one sentence with an exemplar r
    exchanges only. `0` means not exercised only when the limitations say so; an observation that names a request or
    execution, a limitation naming retained scheduled runs or consumed messages, or evicted events mean work ran that
    `requests` does not count. A run-level observation with no exemplar does not. Then read `checksNotRun` and
-   `limitations`, then each observation's sentence, `verify` line, and exemplar request. The empty query is the default
-   list the panel shows, which leaves several kinds out, for example time breakdowns, exception hotspots, repeated
-   SELECTs, and garbage collection and heap rows. A limitation names each kind the default list left out with its count;
-   verify any row against the code before acting on it. `--query all` lists every row, each with `listed`, and `--query repeated-selects` returns the
-   repeats. Past the limit, listed rows come first and every kind appears once before any kind twice; list one
+   `limitations`, then each observation's sentence, `verify` line, and exemplar request. (**Unreleased change:**
+   Compared with the latest release, the empty query shares the browser's review-candidate default, including SQL, ORM,
+   pool, 5xx/100%-4xx exception, framework `ERROR`, and AI loop/growth candidates while leaving routine time breakdowns,
+   4xx summaries, and garbage collection and heap rows out.) A limitation names each kind the default list left out with
+   its count; verify any row against the code before acting on it. `--query all` lists every row, each with `listed`,
+   and `--query repeated-selects` narrows to repeats. Past the limit, listed rows come first and every kind appears once before any kind twice; list one
    kind with `--query <kind>` such as `--query proxy-bypass`. `notExercised` lists routes no request reached.
 3. Follow `next`: every insights answer names at most three follow-up calls, each with the
    `command` to run and the MCP `tool` and `arguments`, restricted to tools this application advertises.
@@ -440,8 +441,8 @@ behind 2xx answers, anonymous writes — each as one sentence with an exemplar r
    (`get_runtime_run_comparison`, optional `id`), and stop. With the BootUI agent, its `codeChanges` come first: read
    any changed method still `NEVER_EXECUTED` before anything else, then any `sideEffects` change marked `ADDED`
    (a new host, file, process, or variable name), trusting only sensors whose status is `COMPARED`, and follow
-   [Verify that a change ran, then probe](references/java-agent-and-recipes.md#verify-that-a-change-ran-then-probe). The default list leaves repeated
-   SELECTs out, so that query is how to see whether a repeat is gone; a statement repeated after the handler returned
+   [Verify that a change ran, then probe](references/java-agent-and-recipes.md#verify-that-a-change-ran-then-probe). Narrowing to `repeated-selects`
+   isolates query repeats from other findings; a statement repeated after the handler returned
    is reported by `--query lazy-sql-after-handler` instead, with its cause. Omitted `id` or `previous` selects the
    newest kept run, including listener-only and idle runs; `runs` lists the kept run ids. A new statement fingerprint
    or a higher statement count per request is a behavior change you caused: explain it or fix it. `INSUFFICIENT` and

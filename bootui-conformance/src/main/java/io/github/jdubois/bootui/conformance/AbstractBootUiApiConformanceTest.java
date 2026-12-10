@@ -2679,7 +2679,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         JsonNode report = probe.get(api("/runtime-insights")).json();
         assertThat(report.path("checks").size())
                 .as("every observation reports whether it ran")
-                .isEqualTo(30);
+                .isEqualTo(31);
         // Each kind's external validation (docs/PLAN-v2.md M4-20) decides its default listing on every stack, but
         // stays internal: no check carries it, and no row's reason mentions it.
         for (JsonNode check : report.path("checks")) {
@@ -2687,24 +2687,7 @@ public abstract class AbstractBootUiApiConformanceTest {
                     .as("check %s does not expose its external validation", check.path("kind"))
                     .isFalse();
         }
-        Set<String> notListedByDefault = Set.of(
-                "route-time-breakdown",
-                "exception-hotspots",
-                "connections-per-request",
-                "connection-reacquisition",
-                "pool-demand",
-                "slow-flush",
-                "ai-usage-by-route",
-                "repeated-selects",
-                "lazy-sql-after-handler",
-                "split-transaction-writes",
-                "readonly-candidate-transaction",
-                "paged-without-order",
-                "unbatched-write-loop",
-                "framework-warnings-by-route",
-                "anonymous-data-reach",
-                "gc-inflated-latency",
-                "heap-growth-after-gc");
+        Set<String> notListedByDefault = Set.of("route-time-breakdown", "gc-inflated-latency", "heap-growth-after-gc");
         for (JsonNode observation : report.path("observations")) {
             // The default list (docs/PLAN-v2.md M4-19): every row says whether it is listed, and why when it is not.
             assertThat(observation.path("listed").isBoolean())

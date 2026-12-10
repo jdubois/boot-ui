@@ -176,6 +176,96 @@ class RouteLatencyOutliersTests {
                 });
     }
 
+    @Test
+    void doesNotCompareARedirectWriteAgainstValidationError200RerendersAndCallsOutUnattributedHandlerGap() {
+        offerPostHttp("reg-cold", 1_000, 140_000_000, 302);
+        // Five fast 200 form validation-error re-renders with zero SQL.
+        for (int i = 0; i < 5; i++) {
+            offerPostHttp("reg-invalid-" + i, 2_000 + i * 50L, 6_000_000, 200);
+        }
+        // One valid 302 registration with BCrypt (~122 ms CPU) + 2 SQL statements (5.9 ms): no warm 3xx baseline cohort
+        // exists yet, so the 200 validation re-renders must NOT be used as its baseline.
+        offerChild(
+                "reg-valid-only",
+                JournalSource.SQL,
+                3_001,
+                3_000_000,
+                new SqlPayload("select nextval('users_seq')", null, "db", false));
+        offerChild(
+                "reg-valid-only",
+                JournalSource.SQL,
+                3_005,
+                2_900_000,
+                new SqlPayload("insert into users (id, email, password) values (?, ?, ?)", null, "db", false));
+        offerPostHttp("reg-valid-only", 3_000, 128_000_000, 302);
+        SynchronousJournals.dispatch(journal);
+
+        RuntimeInsightsService service =
+                new RuntimeInsightsService(journal, null, panel -> true, InsightsStack.SPRING_MVC, List::of);
+        assertThat(service.report().observations())
+                .filteredOn(row -> RouteLatencyOutliers.KIND.equals(row.kind()))
+                .isEmpty();
+
+        // Now add five fast warm 200 catalog reads, a slowest outlier with NO child diff (#1), and a second-slowest
+        // outlier (#2) whose +6 ms SQL explains less than half of its +205 ms latency gap.
+        offerHttp("cat-cold", 4_000, 300_000_000, 200);
+        for (int i = 0; i < 5; i++) {
+            long start = 4_100 + i * 50L;
+            offerChild(
+                    "cat-warm-" + i,
+                    JournalSource.SQL,
+                    start + 1,
+                    2_000_000,
+                    new SqlPayload("select * from catalog where id = " + i, null, "db", false));
+            offerHttp("cat-warm-" + i, start, 15_000_000, 200);
+        }
+        offerChild(
+                "cat-gc-pause",
+                JournalSource.SQL,
+                5_001,
+                2_000_000,
+                new SqlPayload("select * from catalog where id = 99", null, "db", false));
+        offerHttp("cat-gc-pause", 5_000, 300_000_000, 200);
+        offerChild(
+                "cat-bcrypt",
+                JournalSource.SQL,
+                5_101,
+                2_000_000,
+                new SqlPayload("select * from catalog where id = 100", null, "db", false));
+        offerChild(
+                "cat-bcrypt",
+                JournalSource.SQL,
+                5_104,
+                6_000_000,
+                new SqlPayload("select * from catalog_audit where id = 100", null, "db", false));
+        offerHttp("cat-bcrypt", 5_100, 220_000_000, 200);
+        SynchronousJournals.dispatch(journal);
+
+        RuntimeObservationDto outlier = service.report().observations().stream()
+                .filter(row -> RouteLatencyOutliers.KIND.equals(row.kind()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(outlier.subject()).isEqualTo("GET /api/catalog/{id}");
+        assertThat(outlier.exemplarRequestIds()).first().isEqualTo("cat-bcrypt");
+        assertThat(outlier.sentence()).contains("outside recorded child calls");
+        assertThat(outlier.whatToCheck()).hasSize(3).last().asString().contains("handler CPU work");
+        assertThat(service.insight(outlier.id()).rows())
+                .extracting(RuntimeObservationRowDto::cells)
+                .anySatisfy(cells -> assertThat(cells).first().isEqualTo("Unattributed gap (ms)"));
+    }
+
+    private void offerPostHttp(String requestId, long start, long durationNanos, int status) {
+        journal.offer(RuntimeEvent.of(
+                JournalSource.HTTP,
+                start,
+                durationNanos,
+                CorrelationContext.forRequest(requestId),
+                "worker-1",
+                ThreadKind.WORKER,
+                status >= 500,
+                new HttpPayload("POST", "/registration", "/registration", null, status, null)));
+    }
+
     private void offerHttp(String requestId, long start, long durationNanos, int status) {
         journal.offer(RuntimeEvent.of(
                 JournalSource.HTTP,

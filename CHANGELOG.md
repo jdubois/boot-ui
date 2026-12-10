@@ -9,10 +9,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`large-result-set` Runtime Insights check** flags executed `SELECT` queries traversing 500+ exact JDBC rows or
+  unbounded companion table scans beside bounded paged queries, with row-growth context across requests
+  ([Runtime Insights](docs/features/runtime-insights.md); [#1841](https://github.com/jdubois/boot-ui/issues/1841)).
 - **Opt-in traffic-learned resource URLs and control-backed coverage in Pentesting Authorization Matrix** records live
   `2xx` `GET` paths across the UI, REST, MCP, and CLI, supports recorded-only or full-surface matrix runs, and requires
   an accessible authenticated control before reporting enforcement ([#1874](https://github.com/jdubois/boot-ui/issues/1874)).
-
 - **Rate-adaptive whole-request sampling under high traffic load** paces routine per-request capture above
   `bootui.runtime-journal.sampling.threshold-per-second` while preserving full route totals, error/slow rescue, and per-route fairness ([#1876](https://github.com/jdubois/boot-ui/issues/1876)).
 - **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
@@ -93,6 +95,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Unified Runtime Insights review-candidate selection and precision/recall upgrades** aligns browser and MCP/CLI
+  default selection (adding **Show all observations**), hardens outlier/ORM/remote-tx/retry/after-response checks, and
+  adds standalone SELECT loops, detached read-then-save split detection, and JAX-RS interface/bean-graph route hints
+  ([Runtime Insights](docs/features/runtime-insights.md); [#1841](https://github.com/jdubois/boot-ui/issues/1841)).
 - **Context-aware integrations on Home** show optional database, migration, ORM, messaging, service, and
   framework-specific panels across relevant Home guides only when available and hide platform-inapplicable panels
   ([Home](docs/features/README.md#home); [#1888](https://github.com/jdubois/boot-ui/pull/1888)).

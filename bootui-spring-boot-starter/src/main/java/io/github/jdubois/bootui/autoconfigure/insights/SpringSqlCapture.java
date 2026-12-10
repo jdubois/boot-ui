@@ -46,10 +46,7 @@ final class SpringSqlCapture implements Supplier<SqlCapture> {
         if (!(context instanceof ConfigurableApplicationContext configurable)) {
             return SqlCapture.notRecorded("Existing SQL capture metadata cannot be read passively.");
         }
-        if (context.getParent() != null) {
-            return SqlCapture.notRecorded(
-                    "Existing SQL capture metadata cannot be completed across an application-context hierarchy.");
-        }
+        boolean hasParent = context.getParent() != null;
         var beans = configurable.getBeanFactory();
         String[] singletonNames = beans.getSingletonNames();
         String[] definitionNames = beans.getBeanDefinitionNames();
@@ -125,6 +122,13 @@ final class SpringSqlCapture implements Supplier<SqlCapture> {
                     }
                 }
             }
+        }
+        if (hasParent) {
+            return SqlCapture.notRecorded(
+                    reactive
+                            ? SqlCapture.R2DBC_WITH_PARENT_CONTEXT
+                            : "Existing SQL capture metadata cannot be completed across an application-context"
+                                    + " hierarchy.");
         }
         SqlCapture capture = SqlCapture.of(recorder, true, reactive);
         return capture.recorded() && !reactive && unknownProducts
