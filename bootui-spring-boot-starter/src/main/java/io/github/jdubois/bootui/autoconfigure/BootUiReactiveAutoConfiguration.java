@@ -895,20 +895,26 @@ public class BootUiReactiveAutoConfiguration {
      * dependency. Spring Boot's standard transaction-manager customization registers this listener
      * against every configurable transaction manager, blocking or reactive.
      */
-    @Bean
-    @ConditionalOnProperty(prefix = "bootui.transactions", name = "enabled", matchIfMissing = true)
-    @ConditionalOnProperty(prefix = "bootui.panels.transactions", name = "enabled", matchIfMissing = true)
-    public BootUiTransactionExecutionListener bootUiTransactionExecutionListener(TransactionRecorder recorder) {
-        return new BootUiTransactionExecutionListener(recorder);
-    }
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.transaction.ConfigurableTransactionManager")
+    static class TransactionCaptureConfiguration {
 
-    @Bean
-    @ConditionalOnProperty(prefix = "bootui.transactions", name = "enabled", matchIfMissing = true)
-    @ConditionalOnProperty(prefix = "bootui.panels.transactions", name = "enabled", matchIfMissing = true)
-    public BootUiTransactionManagerListenerRegistrar bootUiTransactionManagerListenerRegistrar(
-            ObjectProvider<org.springframework.transaction.ConfigurableTransactionManager> transactionManagers,
-            BootUiTransactionExecutionListener bootUiTransactionExecutionListener) {
-        return new BootUiTransactionManagerListenerRegistrar(transactionManagers, bootUiTransactionExecutionListener);
+        @Bean
+        @ConditionalOnProperty(prefix = "bootui.transactions", name = "enabled", matchIfMissing = true)
+        @ConditionalOnProperty(prefix = "bootui.panels.transactions", name = "enabled", matchIfMissing = true)
+        public BootUiTransactionExecutionListener bootUiTransactionExecutionListener(TransactionRecorder recorder) {
+            return new BootUiTransactionExecutionListener(recorder);
+        }
+
+        @Bean
+        @ConditionalOnProperty(prefix = "bootui.transactions", name = "enabled", matchIfMissing = true)
+        @ConditionalOnProperty(prefix = "bootui.panels.transactions", name = "enabled", matchIfMissing = true)
+        public BootUiTransactionManagerListenerRegistrar bootUiTransactionManagerListenerRegistrar(
+                ObjectProvider<org.springframework.transaction.ConfigurableTransactionManager> transactionManagers,
+                BootUiTransactionExecutionListener bootUiTransactionExecutionListener) {
+            return new BootUiTransactionManagerListenerRegistrar(
+                    transactionManagers, bootUiTransactionExecutionListener);
+        }
     }
 
     /**

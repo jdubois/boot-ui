@@ -141,8 +141,46 @@
                 <artifactId>flatten-maven-plugin</artifactId>
             </plugin>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>generate-shared-quarkus-deployment-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <java sourcefile="${project.basedir}/../bootui-quarkus-4-parent/src/build/java/GenerateSharedQuarkus4Sources.java"
+                                      fork="true" failonerror="true">
+                                    <arg value="${project.basedir}/shared-quarkus-sources.txt"/>
+                                    <arg value="${project.basedir}/../bootui-quarkus-deployment/src/main/java/io/github/jdubois/bootui/quarkus/deployment"/>
+                                    <arg value="${project.basedir}/src/main/java/io/github/jdubois/bootui/quarkus4/deployment"/>
+                                    <arg value="${project.build.directory}/generated-sources/shared-quarkus/io/github/jdubois/bootui/quarkus4/deployment"/>
+                                </java>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-shared-quarkus-deployment-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.build.directory}/generated-sources/shared-quarkus</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -83,7 +83,9 @@
              bootui-spring-boot-starter (a Surefire execution of its own), never a dependency of BootUI. -->
         <spring-modulith.version>2.2.0</spring-modulith.version>
         <!-- testcontainers version is managed by the Spring Boot BOM (2.0.x) -->
-        <!-- opentelemetry-proto remains on -alpha as the upstream project does not publish stable releases yet -->
+        <!-- Test-only oracle for OtlpSpanDecoderTests / OtlpReceiverControllerTests; production OTLP trace decoding
+             uses bootui-engine's zero-dependency OtlpProtobufDecoder so neither opentelemetry-proto nor protobuf-java
+             is pulled onto consumer classpaths. -->
         <opentelemetry-proto.version>1.10.0-alpha</opentelemetry-proto.version>
         <!-- H2 for the migration-backed sample and integration modules. Flyway 12.x verifies H2 only through
              2.3.232 and logs an advisory warning on newer releases, but 2.5.252 is validated here: the Spring MVC,
@@ -94,7 +96,7 @@
         <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
         <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
         <native-build-tools-plugin.version>1.1.20</native-build-tools-plugin.version>
-        <picocli.version>4.7.7</picocli.version>
+        <asm.version>9.11.1</asm.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Test-scope only: compiles the engine's Kotlin advisor fixtures. No BootUI module ships Kotlin.
              Keep within the Kotlin version currently supported by CodeQL. -->

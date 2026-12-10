@@ -8,9 +8,9 @@ import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
-import net.bytebuddy.jar.asm.ClassWriter;
-import net.bytebuddy.jar.asm.MethodVisitor;
-import net.bytebuddy.jar.asm.Opcodes;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Jars built from the test classes for the forked-JVM tests, so their classes come from a code source that is not a
@@ -110,10 +110,10 @@ final class TestJars {
     static final String TIGHT = "bootuicodepathsapp/Tight";
 
     /**
-     * Bytes left under the JVM's 64 KB code limit in {@code Tight.tight()}: the inventory's advice takes about 24 of
-     * them, both sensors' advice about 64.
+     * Bytes left under the JVM's 64 KB code limit in {@code Tight.tight()}: the inventory's visit takes 5–7 bytes,
+     * while inventory plus code-paths takes ~24 bytes.
      */
-    static final int TIGHT_MARGIN = 40;
+    static final int TIGHT_MARGIN = 15;
 
     /** A jar holding {@link #TIGHT}: a public constructor and {@code public int tight()} answering 1. */
     static Path tightJar() throws IOException {

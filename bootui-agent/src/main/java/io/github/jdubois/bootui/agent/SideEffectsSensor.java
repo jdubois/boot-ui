@@ -9,8 +9,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.lang.instrument.Instrumentation;
 import java.net.DatagramPacket;
@@ -24,12 +22,9 @@ import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.FileChannel;
 import java.nio.channels.SocketChannel;
-import java.nio.file.CopyOption;
 import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.FileAttribute;
 import java.security.PrivilegedAction;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,11 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.matcher.ElementMatchers;
+import org.objectweb.asm.Type;
 
 /**
  * The side-effect sensors (PLAN-v2 §5.16, M5-5): one transformer for every JDK side-effect hook but thread-activity's
@@ -236,8 +227,7 @@ final class SideEffectsSensor {
     };
 
     /** Each group's installed transformer, by group index, {@code null} when not installed. */
-    private final ResettableClassFileTransformer[] transformers =
-            new ResettableClassFileTransformer[GROUP_MASKS.length];
+    private final AgentTransformer[] transformers = new AgentTransformer[GROUP_MASKS.length];
     /** The sensors the installed transformers carry the hooks of. */
     private volatile int installedMask;
     /** The sensors the current claim asks for. */
@@ -418,7 +408,7 @@ final class SideEffectsSensor {
         return settled;
     }
 
-    private ResettableClassFileTransformer transformer(int group) {
+    private AgentTransformer transformer(int group) {
         synchronized (transformers) {
             return transformers[group];
         }
@@ -549,7 +539,7 @@ final class SideEffectsSensor {
             for (int i = 0; i < GROUP_MASKS.length; i++) {
                 int sensors = mask & GROUP_MASKS[i];
                 if (sensors != 0 && transformer(i) == null) {
-                    ResettableClassFileTransformer installed = installed(new InstallAction(sensors, left));
+                    AgentTransformer installed = installed(new InstallAction(sensors, left));
                     synchronized (transformers) {
                         transformers[i] = installed;
                     }
@@ -606,13 +596,13 @@ final class SideEffectsSensor {
         return left;
     }
 
-    private ResettableClassFileTransformer installed(InstallAction action) {
-        return privileged ? (ResettableClassFileTransformer) AgentThreads.privileged(action) : action.run();
+    private AgentTransformer installed(InstallAction action) {
+        return privileged ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
     }
 
     /** Removes the transformers of the groups in {@code groups}, restoring the classes they transformed. */
     void reset(int groups) {
-        ResettableClassFileTransformer[] removed = new ResettableClassFileTransformer[GROUP_MASKS.length];
+        AgentTransformer[] removed = new AgentTransformer[GROUP_MASKS.length];
         boolean any = false;
         synchronized (this) {
             synchronized (transformers) {
@@ -634,7 +624,7 @@ final class SideEffectsSensor {
         long started = System.nanoTime();
         boolean restored = true;
         try {
-            for (ResettableClassFileTransformer transformer : removed) {
+            for (AgentTransformer transformer : removed) {
                 restored &= restore(transformer);
             }
         } finally {
@@ -653,11 +643,11 @@ final class SideEffectsSensor {
         state(groups, "released");
     }
 
-    private boolean restore(ResettableClassFileTransformer installed) {
+    private boolean restore(AgentTransformer installed) {
         return installed == null || Retransformations.restore(installed, instrumentation, stats.redefinitionFailures());
     }
 
-    final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
+    final class InstallAction implements PrivilegedAction<AgentTransformer> {
 
         private final int mask;
         private final Set<String> left;
@@ -668,397 +658,987 @@ final class SideEffectsSensor {
         }
 
         @Override
-        public ResettableClassFileTransformer run() {
+        public AgentTransformer run() {
             return Retransformations.install(builder(mask, left), instrumentation);
         }
     }
 
-    private AgentBuilder builder(int mask, Set<String> left) {
-        List<String> types = new ArrayList<String>();
-        List<ExecutorSensor.Visit> visits = new ArrayList<ExecutorSensor.Visit>();
+    private AgentTransformer.Builder builder(int mask, Set<String> left) {
+        String sideEffects = "io/github/jdubois/bootui/agent/bridge/SideEffects";
+        String blocking = "io/github/jdubois/bootui/agent/bridge/Blocking";
+        Map<String, ExecutorSensor.Visit> visits = new LinkedHashMap<String, ExecutorSensor.Visit>();
+
         if ((mask & SideEffects.MASK_PROCESSES) != 0) {
-            types.add(PROCESS_BUILDER);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "ProcessBuilder.start",
-                            Advice.to(SideEffectsAdvice.ProcessStart.class)
-                                    .on(ElementMatchers.named("start")
-                                            .and(ElementMatchers.isPrivate())
-                                            .and(ElementMatchers.takesArguments(1))
-                                            .and(ElementMatchers.takesArgument(0, ProcessBuilder.Redirect[].class)))));
+            visits.put(
+                    PROCESS_BUILDER,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "ProcessBuilder.start",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPrivate()
+                                                    && "start".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith("([Ljava/lang/ProcessBuilder$Redirect;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(sideEffects, "processStarting", "()J"),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "processStarted",
+                                                            "(JLjava/util/List;Ljava/lang/Process;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.field("command"),
+                                                            AgentWeaving.Arg.RETURN_VALUE,
+                                                            AgentWeaving.Arg.THROWN)))));
         }
         if ((mask & SideEffects.MASK_NETWORK) != 0) {
-            types.add(SOCKET);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "Socket.connect",
-                            Advice.to(SideEffectsAdvice.SocketConnect.class)
-                                    .on(ElementMatchers.named("connect")
-                                            .and(ElementMatchers.takesArguments(2))
-                                            .and(ElementMatchers.takesArgument(0, SocketAddress.class))
-                                            .and(ElementMatchers.takesArgument(1, int.class)))));
-            types.add(SOCKET_CHANNEL);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "SocketChannel.connect",
-                            Advice.to(SideEffectsAdvice.ChannelConnect.class)
-                                    .on(ElementMatchers.named("connect")
-                                            .and(ElementMatchers.takesArguments(1))
-                                            .and(ElementMatchers.takesArgument(0, SocketAddress.class))
-                                            .and(ElementMatchers.returns(boolean.class))))
-                    .and(
-                            "SocketChannel.blockingConnect",
-                            Advice.to(SideEffectsAdvice.ChannelBlockingConnect.class)
-                                    .on(ElementMatchers.named("blockingConnect")
-                                            .and(ElementMatchers.takesArguments(2))
-                                            .and(ElementMatchers.takesArgument(0, SocketAddress.class))
-                                            .and(ElementMatchers.takesArgument(1, long.class))))
-                    .and(
-                            "SocketChannel.finishConnect",
-                            Advice.to(SideEffectsAdvice.ChannelFinishConnect.class)
-                                    .on(ElementMatchers.named("finishConnect")
-                                            .and(ElementMatchers.takesArguments(0))
-                                            .and(ElementMatchers.returns(boolean.class)))));
-            types.add(DATAGRAM_CHANNEL);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "DatagramChannel.send",
-                            Advice.to(SideEffectsAdvice.DatagramChannelSend.class)
-                                    .on(ElementMatchers.named("send")
-                                            .and(ElementMatchers.isPublic())
-                                            .and(ElementMatchers.takesArguments(2))
-                                            .and(ElementMatchers.takesArgument(0, ByteBuffer.class))
-                                            .and(ElementMatchers.takesArgument(1, SocketAddress.class)))));
-            types.add(DATAGRAM_SOCKET);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "DatagramSocket.send",
-                            Advice.to(SideEffectsAdvice.DatagramSocketSend.class)
-                                    .on(ElementMatchers.named("send")
-                                            .and(ElementMatchers.takesArguments(1))
-                                            .and(ElementMatchers.takesArgument(0, DatagramPacket.class)))));
-            types.add(INET_ADDRESS);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "InetAddress.lookup",
-                            Advice.to(SideEffectsAdvice.Lookup.class)
-                                    .on(ElementMatchers.named("getAddressesFromNameService")
-                                            .and(ElementMatchers.isStatic())
-                                            .and(ElementMatchers.takesArgument(0, String.class)))));
+            visits.put(
+                    SOCKET,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "Socket.connect",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "connect".equals(m.name())
+                                                    && "(Ljava/net/SocketAddress;I)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_SOCKET_CONNECT)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "connected",
+                                                            "(JILjava/lang/Object;Ljava/lang/Object;ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_SOCKET_CONNECT),
+                                                            AgentWeaving.Arg.NULL,
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.boolConst(true),
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    SOCKET_CHANNEL,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "SocketChannel.connect",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "connect".equals(m.name())
+                                                    && "(Ljava/net/SocketAddress;)Z".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_CHANNEL_CONNECT)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "connected",
+                                                            "(JILjava/lang/Object;Ljava/lang/Object;ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_CHANNEL_CONNECT),
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.RETURN_VALUE,
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "SocketChannel.blockingConnect",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "blockingConnect".equals(m.name())
+                                                    && "(Ljava/net/SocketAddress;J)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_CHANNEL_BLOCKING_CONNECT)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "connected",
+                                                            "(JILjava/lang/Object;Ljava/lang/Object;ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_CHANNEL_BLOCKING_CONNECT),
+                                                            AgentWeaving.Arg.NULL,
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.boolConst(true),
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "SocketChannel.finishConnect",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "finishConnect".equals(m.name())
+                                                    && "()Z".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_CHANNEL_FINISH_CONNECT)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "connectFinished",
+                                                            "(JLjava/lang/Object;ZLjava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.RETURN_VALUE,
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    DATAGRAM_CHANNEL,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "DatagramChannel.send",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPublic()
+                                                    && "send".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith(
+                                                                    "(Ljava/nio/ByteBuffer;Ljava/net/SocketAddress;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_DATAGRAM_CHANNEL_SEND)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "datagramSent",
+                                                            "(JILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_DATAGRAM_CHANNEL_SEND),
+                                                            AgentWeaving.Arg.arg(1),
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    DATAGRAM_SOCKET,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "DatagramSocket.send",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "send".equals(m.name())
+                                                    && "(Ljava/net/DatagramPacket;)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_DATAGRAM_SOCKET_SEND)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "datagramSent",
+                                                            "(JILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_DATAGRAM_SOCKET_SEND),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    INET_ADDRESS,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "InetAddress.lookup",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isStatic()
+                                                    && "getAddressesFromNameService".equals(m.name())
+                                                    && m.descriptor().startsWith("(Ljava/lang/String;"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "networkStarting",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_LOOKUP)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "lookedUp",
+                                                            "(JLjava/lang/String;Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.RETURN_VALUE,
+                                                            AgentWeaving.Arg.THROWN)))));
         }
         if ((mask & SideEffects.MASK_FILES) != 0) {
-            types.add(FILE_INPUT_STREAM);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "FileInputStream.open",
-                            Advice.to(SideEffectsAdvice.FileInputStreamOpen.class)
-                                    .on(ElementMatchers.named("open")
-                                            .and(ElementMatchers.isPrivate())
-                                            .and(ElementMatchers.takesArguments(String.class)))));
-            types.add(FILE_OUTPUT_STREAM);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "FileOutputStream.open",
-                            Advice.to(SideEffectsAdvice.FileOutputStreamOpen.class)
-                                    .on(ElementMatchers.named("open")
-                                            .and(ElementMatchers.isPrivate())
-                                            .and(ElementMatchers.takesArguments(String.class, boolean.class)))));
-            types.add(RANDOM_ACCESS_FILE);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "RandomAccessFile.open",
-                            Advice.to(SideEffectsAdvice.RandomAccessFileOpen.class)
-                                    .on(ElementMatchers.named("open")
-                                            .and(ElementMatchers.isPrivate())
-                                            .and(ElementMatchers.takesArguments(String.class, int.class)))));
-            types.add(FILES);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "Files.newByteChannel",
-                            Advice.to(SideEffectsAdvice.NewByteChannel.class)
-                                    .on(ElementMatchers.named("newByteChannel")
-                                            .and(ElementMatchers.takesArguments(
-                                                    Path.class, Set.class, FileAttribute[].class))))
-                    .and(
-                            "Files.newInputStream",
-                            Advice.to(SideEffectsAdvice.NewInputStream.class)
-                                    .on(ElementMatchers.named("newInputStream")
-                                            .and(ElementMatchers.takesArguments(Path.class, OpenOption[].class))))
-                    .and(
-                            "Files.newOutputStream",
-                            Advice.to(SideEffectsAdvice.NewOutputStream.class)
-                                    .on(ElementMatchers.named("newOutputStream")
-                                            .and(ElementMatchers.takesArguments(Path.class, OpenOption[].class))))
-                    .and(
-                            "Files.delete",
-                            Advice.to(SideEffectsAdvice.Delete.class)
-                                    .on(ElementMatchers.named("delete")
-                                            .and(ElementMatchers.takesArguments(Path.class))))
-                    .and(
-                            "Files.deleteIfExists",
-                            Advice.to(SideEffectsAdvice.DeleteIfExists.class)
-                                    .on(ElementMatchers.named("deleteIfExists")
-                                            .and(ElementMatchers.takesArguments(Path.class))))
-                    .and(
-                            "Files.move",
-                            Advice.to(SideEffectsAdvice.Move.class)
-                                    .on(ElementMatchers.named("move")
-                                            .and(ElementMatchers.takesArguments(
-                                                    Path.class, Path.class, CopyOption[].class))))
-                    .and(
-                            "Files.copy",
-                            Advice.to(SideEffectsAdvice.Copy.class)
-                                    .on(ElementMatchers.named("copy")
-                                            .and(ElementMatchers.isPublic())
-                                            .and(ElementMatchers.takesArguments(
-                                                            Path.class, Path.class, CopyOption[].class)
-                                                    .or(ElementMatchers.takesArguments(
-                                                            InputStream.class, Path.class, CopyOption[].class))
-                                                    .or(ElementMatchers.takesArguments(
-                                                            Path.class, OutputStream.class))))));
-            types.add(FILE_CHANNEL);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "FileChannel.open",
-                            Advice.to(SideEffectsAdvice.FileChannelOpen.class)
-                                    .on(ElementMatchers.named("open")
-                                            .and(ElementMatchers.takesArguments(
-                                                    Path.class, Set.class, FileAttribute[].class)))));
+            visits.put(
+                    FILE_INPUT_STREAM,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "FileInputStream.open",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPrivate()
+                                                    && "open".equals(m.name())
+                                                    && "(Ljava/lang/String;)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_FILE_INPUT_STREAM)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpened",
+                                                            "(JIILjava/lang/String;Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_FILE_INPUT_STREAM),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_READ),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    FILE_OUTPUT_STREAM,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "FileOutputStream.open",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPrivate()
+                                                    && "open".equals(m.name())
+                                                    && "(Ljava/lang/String;Z)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_FILE_OUTPUT_STREAM)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpened",
+                                                            "(JIILjava/lang/String;Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_FILE_OUTPUT_STREAM),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_WRITE),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    RANDOM_ACCESS_FILE,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "RandomAccessFile.open",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPrivate()
+                                                    && "open".equals(m.name())
+                                                    && "(Ljava/lang/String;I)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_RANDOM_ACCESS_FILE)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "randomAccessOpened",
+                                                            "(JLjava/lang/String;ILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.arg(1),
+                                                            AgentWeaving.Arg.THIS,
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    FILES,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "Files.newByteChannel",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "newByteChannel".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith(
+                                                                    "(Ljava/nio/file/Path;Ljava/util/Set;[Ljava/nio/file/attribute/FileAttribute;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_NEW_BYTE_CHANNEL)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "channelOpened",
+                                                            "(JILjava/lang/Object;Ljava/util/Set;Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_NEW_BYTE_CHANNEL),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.arg(1),
+                                                            AgentWeaving.Arg.RETURN_VALUE,
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "Files.newInputStream",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "newInputStream".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith(
+                                                                    "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_NEW_INPUT_STREAM)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "pathUsed",
+                                                            "(JIILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_NEW_INPUT_STREAM),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_READ),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "Files.newOutputStream",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "newOutputStream".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith(
+                                                                    "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_NEW_OUTPUT_STREAM)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "pathUsed",
+                                                            "(JIILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_NEW_OUTPUT_STREAM),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_WRITE),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "Files.delete",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "delete".equals(m.name())
+                                                    && "(Ljava/nio/file/Path;)V".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_DELETE)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "pathUsed",
+                                                            "(JIILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_DELETE),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_DELETE),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "Files.deleteIfExists",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "deleteIfExists".equals(m.name())
+                                                    && "(Ljava/nio/file/Path;)Z".equals(m.descriptor()),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_DELETE_IF_EXISTS)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "pathUsed",
+                                                            "(JIILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(
+                                                                    SideEffects.HOOK_DELETE_IF_EXISTS),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_DELETE),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "Files.move",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "move".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith(
+                                                                    "(Ljava/nio/file/Path;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_MOVE)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "pathsUsed",
+                                                            "(JIILjava/lang/Object;ILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_MOVE),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_MOVE_FROM),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_MOVE_TO),
+                                                            AgentWeaving.Arg.arg(1),
+                                                            AgentWeaving.Arg.THROWN))))
+                            .and(
+                                    "Files.copy",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPublic()
+                                                    && "copy".equals(m.name())
+                                                    && (m.descriptor()
+                                                                    .startsWith(
+                                                                            "(Ljava/nio/file/Path;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)")
+                                                            || m.descriptor()
+                                                                    .startsWith(
+                                                                            "(Ljava/io/InputStream;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)")
+                                                            || m.descriptor()
+                                                                    .startsWith(
+                                                                            "(Ljava/nio/file/Path;Ljava/io/OutputStream;)")),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_COPY)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "pathsUsed",
+                                                            "(JIILjava/lang/Object;ILjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_COPY),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_COPY_FROM),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.intConst(SideEffects.KIND_FILE_COPY_TO),
+                                                            AgentWeaving.Arg.arg(1),
+                                                            AgentWeaving.Arg.THROWN)))));
+            visits.put(
+                    FILE_CHANNEL,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "FileChannel.open",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "open".equals(m.name())
+                                                    && m.descriptor()
+                                                            .startsWith(
+                                                                    "(Ljava/nio/file/Path;Ljava/util/Set;[Ljava/nio/file/attribute/FileAttribute;)"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "fileOpening",
+                                                            "(I)J",
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_FILE_CHANNEL)),
+                                                    new AgentWeaving.BridgeCall(
+                                                            sideEffects,
+                                                            "channelOpened",
+                                                            "(JILjava/lang/Object;Ljava/util/Set;Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.intConst(SideEffects.HOOK_FILE_CHANNEL),
+                                                            AgentWeaving.Arg.arg(0),
+                                                            AgentWeaving.Arg.arg(1),
+                                                            AgentWeaving.Arg.RETURN_VALUE,
+                                                            AgentWeaving.Arg.THROWN)))));
         }
         if ((mask & SideEffects.MASK_ENVIRONMENT) != 0) {
-            types.add(SYSTEM);
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "System.getenv",
-                            Advice.to(SideEffectsAdvice.GetenvName.class)
-                                    .on(ElementMatchers.named("getenv")
-                                            .and(ElementMatchers.takesArguments(String.class))))
-                    .and(
-                            "System.getenvAll",
-                            Advice.to(SideEffectsAdvice.GetenvAll.class)
-                                    .on(ElementMatchers.named("getenv").and(ElementMatchers.takesArguments(0))))
-                    .and(
-                            "System.getProperty",
-                            Advice.to(SideEffectsAdvice.GetProperty.class)
-                                    .on(ElementMatchers.named("getProperty")
-                                            .and(ElementMatchers.takesArguments(String.class)
-                                                    .or(ElementMatchers.takesArguments(String.class, String.class))))));
+            visits.put(
+                    SYSTEM,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "System.getenv",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "getenv".equals(m.name())
+                                                    && "(Ljava/lang/String;)Ljava/lang/String;".equals(m.descriptor()),
+                                            AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                    sideEffects,
+                                                    "environmentNamedRead",
+                                                    "(IILjava/lang/String;)V",
+                                                    AgentWeaving.Arg.intConst(SideEffects.HOOK_GETENV),
+                                                    AgentWeaving.Arg.intConst(SideEffects.KIND_ENVIRONMENT_VARIABLE),
+                                                    AgentWeaving.Arg.arg(0)))))
+                            .and(
+                                    "System.getenvAll",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "getenv".equals(m.name())
+                                                    && Type.getArgumentTypes(m.descriptor()).length == 0,
+                                            AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                    sideEffects, "environmentAllRead", "()V"))))
+                            .and(
+                                    "System.getProperty",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && "getProperty".equals(m.name())
+                                                    && ("(Ljava/lang/String;)Ljava/lang/String;".equals(m.descriptor())
+                                                            || "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+                                                                    .equals(m.descriptor())),
+                                            AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                    sideEffects,
+                                                    "environmentNamedRead",
+                                                    "(IILjava/lang/String;)V",
+                                                    AgentWeaving.Arg.intConst(SideEffects.HOOK_GET_PROPERTY),
+                                                    AgentWeaving.Arg.intConst(SideEffects.KIND_SYSTEM_PROPERTY),
+                                                    AgentWeaving.Arg.arg(0))))));
         }
         if ((mask & SideEffects.MASK_BLOCKING) != 0) {
-            types.add(LOCK_SUPPORT);
-            // Every public park method: park, parkNanos, and parkUntil, with and without a blocker.
-            visits.add(new ExecutorSensor.Visit(left)
-                    .and(
-                            "LockSupport.park",
-                            Advice.to(SideEffectsAdvice.Park.class)
-                                    .on(ElementMatchers.nameStartsWith("park")
-                                            .and(ElementMatchers.isPublic())
-                                            .and(ElementMatchers.isStatic()))));
+            visits.put(
+                    LOCK_SUPPORT,
+                    new ExecutorSensor.Visit(left)
+                            .and(
+                                    "LockSupport.park",
+                                    AgentWeaving.onMethods(
+                                            m -> m.isMethod()
+                                                    && m.isPublic()
+                                                    && m.isStatic()
+                                                    && m.name().startsWith("park"),
+                                            AgentWeaving.around(
+                                                    new AgentWeaving.BridgeCall(blocking, "parking", "()J"),
+                                                    new AgentWeaving.BridgeCall(
+                                                            blocking,
+                                                            "parked",
+                                                            "(JLjava/lang/Throwable;)V",
+                                                            AgentWeaving.Arg.ENTER_TOKEN,
+                                                            AgentWeaving.Arg.THROWN)))));
         }
         if ((mask & SideEffects.MASK_THREADS) != 0) {
-            threadActivity(types, visits, left);
+            threadActivity(visits, left);
         }
         if ((mask & SideEffects.MASK_SECURITY_SINKS) != 0) {
-            securitySinksVisits(types, visits, left);
+            securitySinksVisits(visits, left);
         }
-        AgentBuilder builder = stats.configure(new AgentBuilder.Default())
+        return stats.newBuilder()
                 .assureReadEdgeTo(instrumentation, SideEffects.class)
-                .ignore(ElementMatchers.not(ElementMatchers.<TypeDescription>namedOneOf(types.toArray(new String[0]))));
-        for (int i = 0; i < types.size(); i++) {
-            builder = builder.type(ElementMatchers.named(types.get(i))).transform(visits.get(i));
-        }
-        return builder;
+                .ensurePlatformTypesLoaded(visits.keySet())
+                .ignoreByName(name -> !visits.containsKey(name))
+                .type((meta, loader, module, redefined, domain) -> visits.containsKey(meta.binaryName))
+                .transform((meta, loader, module, domain, writer) ->
+                        visits.get(meta.binaryName).apply(meta, writer));
     }
 
     /**
      * The thread-activity sensor's visits (M5-5e): {@code Thread.start()} and {@code start(ThreadContainer)}, {@code
      * VirtualThread.start(ThreadContainer)}, the pool marks, the executors' canonical constructors, and their shutdowns.
      */
-    private static void threadActivity(List<String> types, List<ExecutorSensor.Visit> visits, Set<String> left) {
-        types.add(THREAD);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "Thread.start",
-                        Advice.to(ThreadActivityAdvice.Start.class)
-                                .on(ElementMatchers.named("start")
-                                        .and(ElementMatchers.takesArguments(0)
-                                                .or(ElementMatchers.takesArguments(1))))));
-        types.add(VIRTUAL_THREAD);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "VirtualThread.start",
-                        Advice.to(ThreadActivityAdvice.VirtualStart.class)
-                                .on(ElementMatchers.named("start").and(ElementMatchers.takesArguments(1)))));
-        types.add(THREAD_POOL);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "ThreadPoolExecutor.addWorker",
-                        Advice.to(ThreadActivityAdvice.AddWorker.class)
-                                .on(ElementMatchers.named("addWorker").and(ElementMatchers.takesArguments(2))))
-                .and(
-                        "ThreadPoolExecutor.<init>",
-                        Advice.to(ThreadActivityAdvice.ThreadPoolCreated.class)
-                                .on(ElementMatchers.isConstructor().and(ElementMatchers.takesArguments(7))))
-                .and(
-                        "ThreadPoolExecutor.shutdown",
-                        Advice.to(ThreadActivityAdvice.ThreadPoolShutdown.class)
-                                .on(ElementMatchers.named("shutdown").and(ElementMatchers.takesArguments(0))))
-                .and(
-                        "ThreadPoolExecutor.shutdownNow",
-                        Advice.to(ThreadActivityAdvice.ThreadPoolShutdownNow.class)
-                                .on(ElementMatchers.named("shutdownNow").and(ElementMatchers.takesArguments(0)))));
-        types.add(FORK_JOIN_POOL);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "ForkJoinPool.<init>",
-                        Advice.to(ThreadActivityAdvice.ForkJoinCreated.class)
-                                .on(ElementMatchers.isConstructor()
-                                        .and(ElementMatchers.isPublic())
-                                        .and(ElementMatchers.takesArguments(10))))
-                .and(
-                        "ForkJoinPool.shutdown",
-                        Advice.to(ThreadActivityAdvice.ForkJoinShutdown.class)
-                                .on(ElementMatchers.namedOneOf("shutdown", "shutdownNow", "close")
-                                        .and(ElementMatchers.takesArguments(0)))));
-        types.add(PER_TASK);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "ThreadPerTaskExecutor.start",
-                        Advice.to(ThreadActivityAdvice.PerTaskStart.class)
-                                .on(ElementMatchers.named("start")
-                                        .and(ElementMatchers.takesArguments(1))
-                                        .and(ElementMatchers.takesArgument(0, Thread.class))))
-                .and(
-                        "ThreadPerTaskExecutor.<init>",
-                        Advice.to(ThreadActivityAdvice.PerTaskCreated.class).on(ElementMatchers.isConstructor()))
-                .and(
-                        "ThreadPerTaskExecutor.shutdown",
-                        Advice.to(ThreadActivityAdvice.PerTaskShutdown.class)
-                                .on(ElementMatchers.namedOneOf("shutdown", "shutdownNow", "close")
-                                        .and(ElementMatchers.takesArguments(0)))));
+    private static void threadActivity(Map<String, ExecutorSensor.Visit> visits, Set<String> left) {
+        String threadActivity = "io/github/jdubois/bootui/agent/bridge/ThreadActivity";
+        visits.put(
+                THREAD,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "Thread.start",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "start".equals(m.name())
+                                                && (Type.getArgumentTypes(m.descriptor()).length == 0
+                                                        || Type.getArgumentTypes(m.descriptor()).length == 1),
+                                        AgentWeaving.around(
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "threadStarting",
+                                                        "(Ljava/lang/Object;I)J",
+                                                        AgentWeaving.Arg.THIS,
+                                                        AgentWeaving.Arg.intConst(SideEffects.HOOK_THREAD_START)),
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "threadStarted",
+                                                        "(JLjava/lang/Object;ILjava/lang/Throwable;)V",
+                                                        AgentWeaving.Arg.ENTER_TOKEN,
+                                                        AgentWeaving.Arg.THIS,
+                                                        AgentWeaving.Arg.intConst(SideEffects.HOOK_THREAD_START),
+                                                        AgentWeaving.Arg.THROWN)))));
+        visits.put(
+                VIRTUAL_THREAD,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "VirtualThread.start",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "start".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 1,
+                                        AgentWeaving.around(
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "threadStarting",
+                                                        "(Ljava/lang/Object;I)J",
+                                                        AgentWeaving.Arg.THIS,
+                                                        AgentWeaving.Arg.intConst(
+                                                                SideEffects.HOOK_VIRTUAL_THREAD_START)),
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "threadStarted",
+                                                        "(JLjava/lang/Object;ILjava/lang/Throwable;)V",
+                                                        AgentWeaving.Arg.ENTER_TOKEN,
+                                                        AgentWeaving.Arg.THIS,
+                                                        AgentWeaving.Arg.intConst(
+                                                                SideEffects.HOOK_VIRTUAL_THREAD_START),
+                                                        AgentWeaving.Arg.THROWN)))));
+        visits.put(
+                THREAD_POOL,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "ThreadPoolExecutor.addWorker",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "addWorker".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 2,
+                                        AgentWeaving.around(
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "poolStarting",
+                                                        "(I)Z",
+                                                        AgentWeaving.Arg.intConst(SideEffects.HOOK_ADD_WORKER)),
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "poolStarted",
+                                                        "(Z)V",
+                                                        AgentWeaving.Arg.ENTER_TOKEN))))
+                        .and(
+                                "ThreadPoolExecutor.<init>",
+                                AgentWeaving.onMethods(
+                                        m -> m.isConstructor() && Type.getArgumentTypes(m.descriptor()).length == 7,
+                                        AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorCreated",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_TPE_CREATED)))))
+                        .and(
+                                "ThreadPoolExecutor.shutdown",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "shutdown".equals(m.name())
+                                                && "()V".equals(m.descriptor()),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorShuttingDown",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_TPE_SHUTDOWN)))))
+                        .and(
+                                "ThreadPoolExecutor.shutdownNow",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "shutdownNow".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0,
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorShuttingDown",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_TPE_SHUTDOWN_NOW))))));
+        visits.put(
+                FORK_JOIN_POOL,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "ForkJoinPool.<init>",
+                                AgentWeaving.onMethods(
+                                        m -> m.isConstructor()
+                                                && m.isPublic()
+                                                && Type.getArgumentTypes(m.descriptor()).length == 10,
+                                        AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorCreated",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_FJP_CREATED)))))
+                        .and(
+                                "ForkJoinPool.shutdown",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0
+                                                && ("shutdown".equals(m.name())
+                                                        || "shutdownNow".equals(m.name())
+                                                        || "close".equals(m.name())),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorShuttingDown",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_FJP_SHUTDOWN))))));
+        visits.put(
+                PER_TASK,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "ThreadPerTaskExecutor.start",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "start".equals(m.name())
+                                                && m.descriptor().startsWith("(Ljava/lang/Thread;)"),
+                                        AgentWeaving.around(
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "poolStarting",
+                                                        "(I)Z",
+                                                        AgentWeaving.Arg.intConst(SideEffects.HOOK_PER_TASK_START)),
+                                                new AgentWeaving.BridgeCall(
+                                                        threadActivity,
+                                                        "poolStarted",
+                                                        "(Z)V",
+                                                        AgentWeaving.Arg.ENTER_TOKEN))))
+                        .and(
+                                "ThreadPerTaskExecutor.<init>",
+                                AgentWeaving.onMethods(
+                                        AgentTransformer.MethodHeader::isConstructor,
+                                        AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorCreated",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_PER_TASK_CREATED)))))
+                        .and(
+                                "ThreadPerTaskExecutor.shutdown",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0
+                                                && ("shutdown".equals(m.name())
+                                                        || "shutdownNow".equals(m.name())
+                                                        || "close".equals(m.name())),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                threadActivity,
+                                                "executorShuttingDown",
+                                                "(Ljava/lang/Object;I)V",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(SideEffects.HOOK_PER_TASK_SHUTDOWN))))));
     }
 
     /**
-     * The security-sinks sensor's JDK checks (M5-6b2): {@code MessageDigest.getInstance}, every overload; {@code
-     * Cipher.getInstance(String)} and {@code (String, Provider)}, not {@code (String, String)}, which calls the latter
-     * on JDK 17 to 26, so a request is seen once; {@code ObjectInputStream.readObject()} and {@code readUnshared()}, one
-     * hook, and {@code resolveClass};
-     * {@code SSLContext.init}; and the two static defaults of {@code HttpsURLConnection}.
+     * The security-sinks sensor's JDK checks (M5-6b2).
      */
-    private static void securitySinksVisits(List<String> types, List<ExecutorSensor.Visit> visits, Set<String> left) {
-        types.add(MESSAGE_DIGEST);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "MessageDigest.getInstance",
-                        Advice.to(SideEffectsAdvice.DigestGetInstance.class)
-                                .on(ElementMatchers.named("getInstance")
-                                        .and(ElementMatchers.isStatic())
-                                        .and(ElementMatchers.takesArgument(0, String.class))
-                                        .and(ElementMatchers.takesArguments(1)
-                                                .or(ElementMatchers.takesArguments(String.class, String.class))
-                                                .or(ElementMatchers.takesArguments(
-                                                        String.class, java.security.Provider.class))))));
-        types.add(CIPHER);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "Cipher.getInstance",
-                        Advice.to(SideEffectsAdvice.CipherGetInstance.class)
-                                .on(ElementMatchers.named("getInstance")
-                                        .and(ElementMatchers.isStatic())
-                                        .and(ElementMatchers.takesArguments(String.class)
-                                                .or(ElementMatchers.takesArguments(
-                                                        String.class, java.security.Provider.class))))));
-        types.add(OBJECT_INPUT_STREAM);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "ObjectInputStream.readObject",
-                        Advice.to(SideEffectsAdvice.ReadObject.class)
-                                .on(ElementMatchers.namedOneOf("readObject", "readUnshared")
-                                        .and(ElementMatchers.isPublic())
-                                        .and(ElementMatchers.takesArguments(0))))
-                .and(
-                        "ObjectInputStream.resolveClass",
-                        Advice.to(SideEffectsAdvice.ResolveClass.class)
-                                .on(ElementMatchers.named("resolveClass")
-                                        .and(ElementMatchers.takesArguments(java.io.ObjectStreamClass.class)))));
-        types.add(SSL_CONTEXT);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "SSLContext.init",
-                        Advice.to(SideEffectsAdvice.SslContextInit.class)
-                                .on(ElementMatchers.named("init")
-                                        .and(ElementMatchers.takesArguments(
-                                                javax.net.ssl.KeyManager[].class,
-                                                javax.net.ssl.TrustManager[].class,
-                                                java.security.SecureRandom.class)))));
-        types.add(HTTPS_URL_CONNECTION);
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        "HttpsURLConnection.setDefaultHostnameVerifier",
-                        Advice.to(SideEffectsAdvice.DefaultHostnameVerifier.class)
-                                .on(ElementMatchers.named("setDefaultHostnameVerifier")
-                                        .and(ElementMatchers.isStatic())
-                                        .and(ElementMatchers.takesArguments(1))))
-                .and(
-                        "HttpsURLConnection.setDefaultSSLSocketFactory",
-                        Advice.to(SideEffectsAdvice.DefaultSocketFactory.class)
-                                .on(ElementMatchers.named("setDefaultSSLSocketFactory")
-                                        .and(ElementMatchers.isStatic())
-                                        .and(ElementMatchers.takesArguments(1)))));
-        types.add("java.net.URL");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.UrlOpenConnection.class)
-                                .on(ElementMatchers.named("openConnection").and(ElementMatchers.takesArguments(0)))));
-        types.add("javax.naming.InitialContext");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.JndiLookup.class)
-                                .on(ElementMatchers.named("lookup")
-                                        .and(ElementMatchers.takesArguments(String.class)))));
-        types.add("com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.XmlParserCreate.class)
-                                .on(ElementMatchers.named("newDocumentBuilder")
-                                        .and(ElementMatchers.takesArguments(0)))));
-        types.add("com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.XmlParserCreate.class)
-                                .on(ElementMatchers.named("newSAXParser").and(ElementMatchers.takesArguments(0)))));
-        types.add("com.sun.xml.internal.stream.XMLInputFactoryImpl");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.XmlParserCreate.class)
-                                .on(ElementMatchers.namedOneOf("createXMLStreamReader", "createXMLEventReader")
-                                        .and(ElementMatchers.isPublic()))));
-        types.add("org.springframework.expression.spel.standard.SpelExpressionParser");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.ExpressionParse.class)
-                                .on(ElementMatchers.namedOneOf("parseExpression", "doParseExpression")
-                                        .and(ElementMatchers.takesArgument(0, String.class)))));
-        types.add("io.quarkus.qute.EngineImpl");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.TemplateParseArg0.class)
-                                .on(ElementMatchers.named("parse").and(ElementMatchers.takesArguments(String.class)))));
-        types.add("freemarker.template.Template");
-        visits.add(new ExecutorSensor.Visit(left)
-                .and(
-                        null,
-                        Advice.to(SideEffectsAdvice.FreeMarkerTemplateInit.class)
-                                .on(ElementMatchers.isConstructor()
-                                        .and(ElementMatchers.takesArgument(0, String.class))
-                                        .and(ElementMatchers.takesArgument(1, String.class)))));
+    static void securitySinksVisits(Map<String, ExecutorSensor.Visit> visits, Set<String> left) {
+        String sinks = "io/github/jdubois/bootui/agent/bridge/SecuritySinks";
+        String requestValues = "io/github/jdubois/bootui/agent/bridge/RequestValues";
+        AgentWeaving.BridgeCall xmlFactoryCall =
+                new AgentWeaving.BridgeCall(sinks, "xmlFactory", "(Ljava/lang/Object;)V", AgentWeaving.Arg.THIS);
+        visits.put(
+                MESSAGE_DIGEST,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "MessageDigest.getInstance",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && m.isStatic()
+                                                && "getInstance".equals(m.name())
+                                                && (m.descriptor().startsWith("(Ljava/lang/String;)")
+                                                        || m.descriptor()
+                                                                .startsWith("(Ljava/lang/String;Ljava/lang/String;)")
+                                                        || m.descriptor()
+                                                                .startsWith(
+                                                                        "(Ljava/lang/String;Ljava/security/Provider;)")),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                sinks, "digest", "(Ljava/lang/String;)V", AgentWeaving.Arg.arg(0))))));
+        visits.put(
+                CIPHER,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "Cipher.getInstance",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && m.isStatic()
+                                                && "getInstance".equals(m.name())
+                                                && (m.descriptor().startsWith("(Ljava/lang/String;)")
+                                                        || m.descriptor()
+                                                                .startsWith(
+                                                                        "(Ljava/lang/String;Ljava/security/Provider;)")),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                sinks, "cipher", "(Ljava/lang/String;)V", AgentWeaving.Arg.arg(0))))));
+        visits.put(
+                OBJECT_INPUT_STREAM,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "ObjectInputStream.readObject",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && m.isPublic()
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0
+                                                && ("readObject".equals(m.name()) || "readUnshared".equals(m.name())),
+                                        AgentWeaving.around(
+                                                new AgentWeaving.BridgeCall(
+                                                        sinks,
+                                                        "reading",
+                                                        "(Ljava/io/ObjectInputStream;J)J",
+                                                        AgentWeaving.Arg.THIS,
+                                                        AgentWeaving.Arg.field("depth")),
+                                                new AgentWeaving.BridgeCall(
+                                                        sinks,
+                                                        "read",
+                                                        "(JLjava/lang/Throwable;)V",
+                                                        AgentWeaving.Arg.ENTER_TOKEN,
+                                                        AgentWeaving.Arg.THROWN))))
+                        .and(
+                                "ObjectInputStream.resolveClass",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "resolveClass".equals(m.name())
+                                                && m.descriptor().startsWith("(Ljava/io/ObjectStreamClass;)"),
+                                        AgentWeaving.normalExitOnly(new AgentWeaving.BridgeCall(
+                                                sinks,
+                                                "resolved",
+                                                "(Ljava/lang/Class;)V",
+                                                AgentWeaving.Arg.RETURN_VALUE)))));
+        visits.put(
+                SSL_CONTEXT,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "SSLContext.init",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "init".equals(m.name())
+                                                && "([Ljavax/net/ssl/KeyManager;[Ljavax/net/ssl/TrustManager;Ljava/security/SecureRandom;)V"
+                                                        .equals(m.descriptor()),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                sinks,
+                                                "sslInit",
+                                                "([Ljava/lang/Object;)V",
+                                                AgentWeaving.Arg.arg(1))))));
+        visits.put(
+                HTTPS_URL_CONNECTION,
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                "HttpsURLConnection.setDefaultHostnameVerifier",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && m.isStatic()
+                                                && "setDefaultHostnameVerifier".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 1,
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                sinks,
+                                                "defaultVerifier",
+                                                "(Ljava/lang/Object;)V",
+                                                AgentWeaving.Arg.arg(0)))))
+                        .and(
+                                "HttpsURLConnection.setDefaultSSLSocketFactory",
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && m.isStatic()
+                                                && "setDefaultSSLSocketFactory".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 1,
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                sinks,
+                                                "defaultFactory",
+                                                "(Ljava/lang/Object;)V",
+                                                AgentWeaving.Arg.arg(0))))));
+        visits.put(
+                "java.net.URL",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "openConnection".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0,
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                requestValues,
+                                                "urlOpened",
+                                                "(Ljava/net/URL;)V",
+                                                AgentWeaving.Arg.THIS)))));
+        visits.put(
+                "javax.naming.InitialContext",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "lookup".equals(m.name())
+                                                && m.descriptor().startsWith("(Ljava/lang/String;)"),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                requestValues,
+                                                "jndiLookup",
+                                                "(Ljava/lang/String;)V",
+                                                AgentWeaving.Arg.arg(0))))));
+        visits.put(
+                "com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "newDocumentBuilder".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0,
+                                        AgentWeaving.entryOnly(xmlFactoryCall))));
+        visits.put(
+                "com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "newSAXParser".equals(m.name())
+                                                && Type.getArgumentTypes(m.descriptor()).length == 0,
+                                        AgentWeaving.entryOnly(xmlFactoryCall))));
+        visits.put(
+                "com.sun.xml.internal.stream.XMLInputFactoryImpl",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && m.isPublic()
+                                                && ("createXMLStreamReader".equals(m.name())
+                                                        || "createXMLEventReader".equals(m.name())),
+                                        AgentWeaving.entryOnly(xmlFactoryCall))));
+        visits.put(
+                "org.springframework.expression.spel.standard.SpelExpressionParser",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && ("parseExpression".equals(m.name())
+                                                        || "doParseExpression".equals(m.name()))
+                                                && m.descriptor().startsWith("(Ljava/lang/String;"),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                requestValues,
+                                                "expressionEvaluated",
+                                                "(Ljava/lang/String;)V",
+                                                AgentWeaving.Arg.arg(0))))));
+        visits.put(
+                "io.quarkus.qute.EngineImpl",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isMethod()
+                                                && "parse".equals(m.name())
+                                                && m.descriptor().startsWith("(Ljava/lang/String;"),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                requestValues,
+                                                "templateEvaluated",
+                                                "(Ljava/lang/String;)V",
+                                                AgentWeaving.Arg.arg(0))))));
+        visits.put(
+                "freemarker.template.Template",
+                new ExecutorSensor.Visit(left)
+                        .and(
+                                null,
+                                AgentWeaving.onMethods(
+                                        m -> m.isConstructor()
+                                                && m.descriptor().startsWith("(Ljava/lang/String;Ljava/lang/String;"),
+                                        AgentWeaving.entryOnly(new AgentWeaving.BridgeCall(
+                                                requestValues,
+                                                "templateEvaluated",
+                                                "(Ljava/lang/String;)V",
+                                                AgentWeaving.Arg.arg(1))))));
     }
 
     // ---- self-test -----------------------------------------------------------------------------------------------

@@ -53,6 +53,6 @@ class AgentClaimIT {
         assertThat(output.exitCode()).as(output.toString()).isZero();
         assertThat(output.value("CLAIM")).contains("status=armed");
         assertThat(output.value("INSTALLER")).isEqualTo("{state=none}");
-        assertThat(output.text()).doesNotContain("shaded.bytebuddy");
+        assertThat(output.text()).doesNotContain("shaded.bytebuddy", "shaded.asm");
     }
 }

@@ -6,16 +6,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import io.github.jdubois.bootui.cli.BootUiCli;
 import io.github.jdubois.bootui.cli.ci.CiAssessmentRunner;
 import io.github.jdubois.bootui.cli.ci.CiBundleEvaluator;
 import io.github.jdubois.bootui.cli.ci.CiCollection;
 import org.junit.jupiter.api.Test;
 
 /**
- * The client ships inside {@code bootui-cli} beside the picocli command line, but it is embedded in other
- * people's builds, which depend on {@code bootui-cli} for it and get picocli only as an optional dependency.
- * It must therefore reach nothing outside the JDK: no picocli, no {@code io.github.jdubois.bootui.cli}, no
- * {@code io.github.jdubois.bootui.core} DTOs, no Jackson.
+ * Both the programmatic client ({@code io.github.jdubois.bootui.client}) and the runnable command line
+ * ({@code io.github.jdubois.bootui.cli}) stay completely dependency-free on the JDK: no external CLI parser,
+ * no {@code io.github.jdubois.bootui.core} DTOs, and no Jackson.
  */
 class ClientDependencyTests {
 
@@ -25,6 +25,9 @@ class ClientDependencyTests {
     private static final JavaClasses CI = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("io.github.jdubois.bootui.cli.ci");
+    private static final JavaClasses CLI = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("io.github.jdubois.bootui.cli");
 
     @Test
     void clientDependsOnTheJdkAndItselfOnly() {
@@ -50,10 +53,22 @@ class ClientDependencyTests {
                 .onlyDependOnClassesThat()
                 .resideInAnyPackage(
                         "java..", "javax..", "io.github.jdubois.bootui.client", "io.github.jdubois.bootui.cli.ci..")
-                .because("in-process CI collectors must work without the optional picocli dependency")
+                .because("in-process CI collectors must work from the thin bootui-cli jar")
                 .check(CI);
         assertThat(CI.contain(CiAssessmentRunner.class)).isTrue();
         assertThat(CI.contain(CiBundleEvaluator.class)).isTrue();
         assertThat(CI.contain(CiCollection.class)).isTrue();
+    }
+
+    @Test
+    void cliDependsOnTheJdkAndItsOwnModuleOnly() {
+        classes()
+                .should()
+                .onlyDependOnClassesThat()
+                .resideInAnyPackage(
+                        "java..", "javax..", "io.github.jdubois.bootui.client", "io.github.jdubois.bootui.cli..")
+                .because("the runnable CLI jar must ship zero third-party dependencies")
+                .check(CLI);
+        assertThat(CLI.contain(BootUiCli.class)).isTrue();
     }
 }

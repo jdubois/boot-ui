@@ -322,6 +322,7 @@
             <groupId>io.opentelemetry.proto</groupId>
             <artifactId>opentelemetry-proto</artifactId>
             <version>${opentelemetry-proto.version}</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.opentelemetry</groupId>
@@ -337,6 +338,7 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-tx</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>

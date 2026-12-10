@@ -2010,6 +2010,18 @@ public final class SideEffects {
      * which the advice never sees, the first time the thread reads it for its current owner, and only for a direct
      * call, not the JDK's own reads. Never throws.
      */
+    public static void environmentNamedRead(int hook, int kind, String name) {
+        if ((gate() & MASK_ENVIRONMENT) != 0) {
+            environmentRead(hook, kind, name == null ? "" : name);
+        }
+    }
+
+    public static void environmentAllRead() {
+        if ((gate() & MASK_ENVIRONMENT) != 0) {
+            environmentRead(HOOK_GETENV_ALL, KIND_ENVIRONMENT_VARIABLE, null);
+        }
+    }
+
     public static void environmentRead(int hook, int kind, String name) {
         CodePaths.Frame frame = null;
         try {

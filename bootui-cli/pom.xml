@@ -23,18 +23,11 @@
         against one BootUI version has to keep working against another, so it must not bind server payloads to DTO
         types from bootui-engine. ClientDependencyTests fails the build if the package reaches outside the JDK.
 
-        The io.github.jdubois.bootui.cli package is the command line on top of it, which needs picocli. picocli is
-        optional, so tooling that depends on this artifact for the client gets no dependency at all; the runnable
-        artifact is the shaded "all" classifier below, which contains picocli.
+        The io.github.jdubois.bootui.cli package is the command line on top of it, also dependency-free on the JDK.
+        It is packaged only into the runnable "all" classifier below, keeping the thin client JAR focused on the
+        programmatic client and CI collectors.
     -->
     <dependencies>
-        <dependency>
-            <groupId>info.picocli</groupId>
-            <artifactId>picocli</artifactId>
-            <version>${picocli.version}</version>
-            <optional>true</optional>
-        </dependency>
-
         <!-- Test-only: generate the manifest and verify parity with the engine's MCP tool catalog. -->
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
@@ -162,12 +155,9 @@
                 </executions>
             </plugin>
             <!--
-                The artifact people actually run is the shaded one: `java -jar` and JBang both need every
-                dependency in a single file. The CLI needs only picocli plus the dependency-free client;
-                shading removes the classpath step. The shade plugin includes optional dependencies, so picocli is in it.
-
-                It is attached under a classifier rather than replacing the main jar, so a build plugin can
-                depend on the client without inheriting a shaded, unrelocatable picocli, or any picocli at all.
+                The artifact people actually run is the "all" classifier: `java -jar` and JBang both need the
+                client, CLI classes, bundled tool manifest, and offline docs in a single runnable JAR, while the
+                default artifact remains the thin programmatic client library.
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -193,12 +183,6 @@
                                 </transformer>
                             </transformers>
                             <filters>
-                                <filter>
-                                    <artifact>info.picocli:picocli</artifact>
-                                    <excludes>
-                                        <exclude>picocli/AutoComplete*</exclude>
-                                    </excludes>
-                                </filter>
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>

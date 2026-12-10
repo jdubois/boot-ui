@@ -1,9 +1,5 @@
 package io.github.jdubois.bootui.agent;
 
-import static net.bytebuddy.matcher.ElementMatchers.isAbstract;
-import static net.bytebuddy.matcher.ElementMatchers.isMethod;
-import static net.bytebuddy.matcher.ElementMatchers.isNative;
-import static net.bytebuddy.matcher.ElementMatchers.not;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -22,18 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.ClassFileLocator;
-import net.bytebuddy.jar.asm.ClassReader;
-import net.bytebuddy.jar.asm.ClassVisitor;
-import net.bytebuddy.jar.asm.ClassWriter;
-import net.bytebuddy.jar.asm.Label;
-import net.bytebuddy.jar.asm.MethodVisitor;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.pool.TypePool;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * The caught-exceptions visit (PLAN-v2 M5-6a) on javac's own output and on hand-made bytecode: the JVM defines and
@@ -361,7 +352,7 @@ class CaughtExceptionsVisitTests {
     @Test
     void anExceptionTableEntryAfterTheCodeFailsTheTransformation() {
         ClassWriter writer = new ClassWriter(0);
-        ClassVisitor visit = new CaughtExceptionsVisit().wrap(null, writer, null, null, null, null, 0, 0);
+        ClassVisitor visit = CaughtExceptionsVisit.wrap(writer);
         visit.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "late/Table", null, "java/lang/Object", null);
         MethodVisitor method = visit.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "m", "()V", null, null);
         method.visitCode();
@@ -439,40 +430,38 @@ class CaughtExceptionsVisitTests {
     static byte[] visitAlone(byte[] original) {
         ClassReader reader = new ClassReader(original);
         ClassWriter writer = new ClassWriter(0);
-        CaughtExceptionsVisit visit = new CaughtExceptionsVisit();
-        reader.accept(visit.wrap(null, writer, null, null, null, null, 0, 0), visit.mergeReader(0));
+        reader.accept(CaughtExceptionsVisit.wrap(writer), CaughtExceptionsVisit.readerFlags());
         return writer.toByteArray();
     }
 
-    /** Beneath an advice that checks frames, applied first, so the visit is the outermost, as in the agent. */
+    /** Beneath an around-advice, applied inner-first so the visit is the outermost, as in the agent. */
     static byte[] withAdvice(String name, byte[] original) {
-        ClassFileLocator locator = new ClassFileLocator.Compound(
-                ClassFileLocator.Simple.of(name, original),
-                ClassFileLocator.ForClassLoader.of(CaughtExceptionsVisitTests.class.getClassLoader()));
-        TypeDescription type = TypePool.Default.of(locator).describe(name).resolve();
-        return new ByteBuddy()
-                .decorate(type, locator)
-                .visit(Advice.to(ExitAdvice.class)
-                        .on(isMethod().and(not(isAbstract())).and(not(isNative()))))
-                .visit(new CaughtExceptionsVisit())
-                .make()
-                .getBytes();
+        AgentTransformer.ClassMetadata meta = AgentTransformer.ClassMetadata.read(original);
+        ClassWriter writer = new ClassWriter(0);
+        AgentWeaving.ClassStep exitStep = AgentWeaving.onMethods(
+                m -> m.isMethod() && !m.isAbstract() && !m.isNative(),
+                AgentWeaving.around(
+                        new AgentWeaving.BridgeCall("bootuicaughtapp/ExitAdvice", "enter", "()J"),
+                        new AgentWeaving.BridgeCall(
+                                "bootuicaughtapp/ExitAdvice", "exit", "(J)V", AgentWeaving.Arg.ENTER_TOKEN)));
+        ClassVisitor chain = CaughtExceptionsVisit.wrap(exitStep.apply(meta, writer));
+        new ClassReader(original).accept(chain, ClassReader.EXPAND_FRAMES);
+        return writer.toByteArray();
     }
 
-    /** The blocking call-site rewrite first, then the advice, then the visit, the outermost, as in the agent. */
+    /** The blocking call-site rewrite, the around-advice, and the visit outermost, as in the agent. */
     static byte[] withBlockingAndAdvice(String name, byte[] original) {
-        ClassFileLocator locator = new ClassFileLocator.Compound(
-                ClassFileLocator.Simple.of(name, original),
-                ClassFileLocator.ForClassLoader.of(CaughtExceptionsVisitTests.class.getClassLoader()));
-        TypeDescription type = TypePool.Default.of(locator).describe(name).resolve();
-        return new ByteBuddy()
-                .decorate(type, locator)
-                .visit(BlockingCallSites.visitor())
-                .visit(Advice.to(ExitAdvice.class)
-                        .on(isMethod().and(not(isAbstract())).and(not(isNative()))))
-                .visit(new CaughtExceptionsVisit())
-                .make()
-                .getBytes();
+        AgentTransformer.ClassMetadata meta = AgentTransformer.ClassMetadata.read(original);
+        ClassWriter writer = new ClassWriter(0);
+        AgentWeaving.ClassStep exitStep = AgentWeaving.onMethods(
+                m -> m.isMethod() && !m.isAbstract() && !m.isNative(),
+                AgentWeaving.around(
+                        new AgentWeaving.BridgeCall("bootuicaughtapp/ExitAdvice", "enter", "()J"),
+                        new AgentWeaving.BridgeCall(
+                                "bootuicaughtapp/ExitAdvice", "exit", "(J)V", AgentWeaving.Arg.ENTER_TOKEN)));
+        ClassVisitor chain = CaughtExceptionsVisit.wrap(BlockingCallSites.wrap(exitStep.apply(meta, writer)));
+        new ClassReader(original).accept(chain, ClassReader.EXPAND_FRAMES);
+        return writer.toByteArray();
     }
 
     /** The methods {@code method} calls, as {@code owner.name}, in order. */

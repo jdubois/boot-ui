@@ -1,7 +1,5 @@
 package io.github.jdubois.bootui.agent;
 
-import io.github.jdubois.bootui.agent.bridge.SideEffects;
-import java.lang.instrument.ClassFileTransformer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -10,22 +8,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.ClassFileLocator;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.implementation.StubMethod;
-import net.bytebuddy.matcher.ElementMatchers;
-import net.bytebuddy.pool.TypePool;
-import net.bytebuddy.utility.JavaModule;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
- * One transformer's Byte Buddy configuration and counters (PLAN-v2 D32): retransformation in batches of 64 split down to
- * one class on failure, {@code DECORATE}, a listener naming every class still failing (Byte Buddy swallows them by
- * default), and a type pool falling back to bootstrap-loaded types only, for interfaces other agents append at runtime.
+ * One transformer's ASM configuration and counters (PLAN-v2 D32): retransformation in batches of 64 split down to one
+ * class on failure, and listeners naming every class still failing.
  */
 final class TransformStats {
 
@@ -41,32 +30,22 @@ final class TransformStats {
     private final List<String> fallbackTypes = Collections.synchronizedList(new ArrayList<String>());
     private final Set<String> transformedTypes = ConcurrentHashMap.newKeySet();
 
-    /** {@code builder} with the retransformation rules, the failure listeners, and the fallback type pool. */
-    AgentBuilder configure(AgentBuilder builder) {
-        return configure(builder, null);
+    AgentTransformer.Builder newBuilder() {
+        return newBuilder(null);
     }
 
-    /** {@link #configure(AgentBuilder)}, also telling {@code redefinitions} of every retransformation batch's outcome. */
-    AgentBuilder configure(AgentBuilder builder, AgentBuilder.RedefinitionStrategy.Listener redefinitions) {
+    AgentTransformer.Builder newBuilder(AgentTransformer.RedefinitionListener redefinitions) {
         warmTransformation();
-        return configureOnly(builder, redefinitions);
+        return configureOnly(redefinitions);
     }
 
-    private AgentBuilder configureOnly(AgentBuilder builder, AgentBuilder.RedefinitionStrategy.Listener redefinitions) {
-        AgentBuilder.RedefinitionListenable listenable = builder.disableClassFormatChanges()
-                .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
-                .with(AgentBuilder.RedefinitionStrategy.BatchAllocator.ForFixedSize.ofSize(64))
-                .with(AgentBuilder.RedefinitionStrategy.DiscoveryStrategy.Reiterating.INSTANCE)
-                .with(AgentBuilder.RedefinitionStrategy.Listener.BatchReallocator.splitting())
-                .with(new RedefinitionFailures());
+    private AgentTransformer.Builder configureOnly(AgentTransformer.RedefinitionListener redefinitions) {
+        AgentTransformer.Builder builder =
+                new AgentTransformer.Builder(this).redefinitionListener(redefinitionFailures());
         if (redefinitions != null) {
-            listenable = listenable.with(redefinitions);
+            builder.redefinitionListener(redefinitions);
         }
-        return listenable
-                .with(AgentBuilder.TypeStrategy.Default.DECORATE)
-                .with(new BootstrapFallbackPoolStrategy())
-                .with(new Transformations())
-                .with(new AgentWork());
+        return builder;
     }
 
     private static boolean transformationWarmed;
@@ -79,41 +58,49 @@ final class TransformStats {
     }
 
     /**
-     * Defines, once, the Byte Buddy classes a transformation loads on first use, before any BootUI transformer is
-     * registered. They are defined by the agent's class loader, which calls every registered transformer for each class
-     * it defines; first used from inside a transformer, as for a JDK class another agent's transformer was the first to
-     * load, a thread holding such a class's loading lock can wait for a JDK class that a second thread, running this
-     * transformer on that very class, is loading and waits on the same lock: a deadlock beside the OpenTelemetry agent.
-     * Every available Byte Buddy class is defined, and a throwaway transformer applies advice to a generated class, so
-     * none of that is left for the first real class. Invalid packed dependency bytes fail before installing a transformer;
-     * the best-effort advice dry run never fails an install.
+     * Defines, once, the relocated ASM and weaving classes a transformation loads on first use, before any BootUI
+     * transformer is registered, preventing classloader lock inversion beside the OpenTelemetry agent.
      */
     static synchronized void warmTransformation() {
         if (transformationWarmed) {
             return;
         }
-        if (TransformStats.class.getClassLoader() instanceof AgentClassLoader) {
-            // Every Byte Buddy class, not only the ones the dry run below reaches: advice binding, the type pool's
-            // lazy types, and a visitor's own helpers differ by what a sensor transforms.
-            ((AgentClassLoader) TransformStats.class.getClassLoader())
-                    .define("io.github.jdubois.bootui.agent.shaded.bytebuddy.");
+        if (TransformStats.class.getClassLoader() instanceof AgentClassLoader loader) {
+            loader.define("io.github.jdubois.bootui.agent.shaded.asm.");
+            loader.define("io.github.jdubois.bootui.agent.AgentTransformer");
+            loader.define("io.github.jdubois.bootui.agent.AgentWeaving");
         }
         transformationWarmed = true;
         try {
-            byte[] bytes = new ByteBuddy()
-                    .subclass(Object.class)
-                    .name("bootui.warm.Up")
-                    .defineMethod("up", void.class, Visibility.PUBLIC)
-                    .intercept(StubMethod.INSTANCE)
-                    .make()
-                    .getBytes();
-            ClassFileTransformer warm = new TransformStats()
-                    .configureOnly(new AgentBuilder.Default(), null)
-                    .ignore(ElementMatchers.none())
-                    .type(ElementMatchers.named("bootui.warm.Up"))
-                    .transform((builder, type, classLoader, module, domain) ->
-                            builder.visit(Advice.to(WarmAdvice.class).on(ElementMatchers.named("up"))))
-                    .makeRaw();
+            ClassWriter cw = new ClassWriter(0);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "bootui/warm/Up", null, "java/lang/Object", null);
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "up", "(I)I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ILOAD, 1);
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(1, 2);
+            mv.visitEnd();
+            cw.visitEnd();
+            byte[] bytes = cw.toByteArray();
+
+            AgentWeaving.ClassStep step = AgentWeaving.onMethods(
+                    m -> "up".equals(m.name()),
+                    AgentWeaving.around(
+                            new AgentWeaving.BridgeCall(
+                                    "io/github/jdubois/bootui/agent/bridge/CodePaths",
+                                    "enter",
+                                    "(I)I",
+                                    AgentWeaving.Arg.intConst(0)),
+                            new AgentWeaving.BridgeCall(
+                                    "io/github/jdubois/bootui/agent/bridge/CodePaths",
+                                    "exit",
+                                    "(I)V",
+                                    AgentWeaving.Arg.ENTER_TOKEN)));
+            AgentTransformer warm = new TransformStats()
+                    .configureOnly(null)
+                    .type((meta, loader, module, redefined, domain) -> "bootui.warm.Up".equals(meta.binaryName))
+                    .transform((meta, loader, module, domain, writer) -> step.apply(meta, writer))
+                    .make();
             transformationWarmedUp =
                     warm.transform(TransformStats.class.getClassLoader(), "bootui/warm/Up", null, null, bytes) != null;
         } catch (Throwable ignored) {
@@ -121,8 +108,21 @@ final class TransformStats {
         }
     }
 
-    AgentBuilder.RedefinitionStrategy.Listener redefinitionFailures() {
-        return new RedefinitionFailures();
+    AgentTransformer.RedefinitionListener redefinitionFailures() {
+        return (type, error) -> skipped(type.getName(), error);
+    }
+
+    void recordTransformed(String binaryName, boolean loaded) {
+        transformed.incrementAndGet();
+        transformedTypes.add(binaryName);
+        if (loaded) {
+            retransformed.incrementAndGet();
+        }
+    }
+
+    void recordError(String binaryName, Throwable error) {
+        failed.incrementAndGet();
+        failure(binaryName + ": " + error);
     }
 
     void skipped(String type, Throwable error) {
@@ -168,107 +168,6 @@ final class TransformStats {
         }
         synchronized (fallbackTypes) {
             map.put("fallbackTypes", new ArrayList<String>(fallbackTypes));
-        }
-    }
-
-    final class Transformations extends AgentBuilder.Listener.Adapter {
-
-        @Override
-        public void onTransformation(
-                TypeDescription type,
-                ClassLoader classLoader,
-                JavaModule module,
-                boolean loaded,
-                DynamicType dynamicType) {
-            transformed.incrementAndGet();
-            transformedTypes.add(type.getName());
-            if (loaded) {
-                retransformed.incrementAndGet();
-            }
-        }
-
-        @Override
-        public void onError(
-                String typeName, ClassLoader classLoader, JavaModule module, boolean loaded, Throwable error) {
-            failed.incrementAndGet();
-            failure(typeName + ": " + error);
-        }
-    }
-
-    /**
-     * Marks the thread's work as the agent's own while the transformer handles a class, from its discovery to its
-     * completion, which Byte Buddy reports in a {@code finally}: what Byte Buddy does meanwhile, such as reading class
-     * files, is never recorded by the side-effect sensors (PLAN-v2 M5-5 design B3).
-     */
-    static final class AgentWork extends AgentBuilder.Listener.Adapter {
-
-        @Override
-        public void onDiscovery(String typeName, ClassLoader classLoader, JavaModule module, boolean loaded) {
-            SideEffects.agentWork(true);
-        }
-
-        @Override
-        public void onComplete(String typeName, ClassLoader classLoader, JavaModule module, boolean loaded) {
-            SideEffects.agentWork(false);
-        }
-    }
-
-    final class RedefinitionFailures extends AgentBuilder.RedefinitionStrategy.Listener.Adapter {
-
-        @Override
-        public Iterable<? extends List<Class<?>>> onError(
-                int index, List<Class<?>> batch, Throwable throwable, List<Class<?>> types) {
-            if (batch.size() == 1) {
-                skipped(batch.get(0).getName(), throwable);
-            }
-            return Collections.emptyList();
-        }
-    }
-
-    /** The advice of {@link #warmTransformation()}'s generated class: does nothing. */
-    static final class WarmAdvice {
-
-        private WarmAdvice() {}
-
-        @Advice.OnMethodEnter(suppress = Throwable.class)
-        static void enter() {}
-    }
-
-    /** Match ignored classes by name before parsing bytes, which can load classes another agent is also loading. */
-    final class BootstrapFallbackPoolStrategy implements AgentBuilder.PoolStrategy {
-
-        @Override
-        public TypePool typePool(ClassFileLocator locator, ClassLoader classLoader) {
-            return new TypePool.LazyFacade(new BootstrapFallbackPool(locator));
-        }
-
-        @Override
-        public TypePool typePool(ClassFileLocator locator, ClassLoader classLoader, String name) {
-            return typePool(locator, classLoader);
-        }
-    }
-
-    final class BootstrapFallbackPool extends TypePool.Default {
-
-        BootstrapFallbackPool(ClassFileLocator locator) {
-            super(new TypePool.CacheProvider.Simple(), locator, TypePool.Default.ReaderMode.FAST);
-        }
-
-        @Override
-        protected Resolution doDescribe(String name) {
-            Resolution resolution = super.doDescribe(name);
-            if (resolution.isResolved()) {
-                return resolution;
-            }
-            try {
-                Class<?> type = Class.forName(name, false, null);
-                if (fallbacks.incrementAndGet() <= FAILURES) {
-                    fallbackTypes.add(name);
-                }
-                return new Resolution.Simple(TypeDescription.ForLoadedType.of(type));
-            } catch (Throwable ex) {
-                return resolution;
-            }
         }
     }
 }

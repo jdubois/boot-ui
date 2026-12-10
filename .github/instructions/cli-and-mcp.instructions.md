@@ -14,12 +14,11 @@ applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-
   Regenerate with `-Dbootui.manifest.write=true` instead of editing the manifest by hand; `ToolManifestGeneratorTests`
   fails when the catalog, the command paths, and the checked-in manifest disagree.
 - Command paths must be unique, and no path may be a prefix of another. `bootui traces` cannot be both a command and the
-  parent of `bootui traces clear`, because picocli would make one of the two tools uninvokable.
-- The client, the `io.github.jdubois.bootui.client` package of `bootui-cli`, stays dependency-free. It reaches nothing
-  outside the JDK, not even the `io.github.jdubois.bootui.core` DTOs or the CLI's own picocli code, so tooling can
-  depend on `bootui-cli` for it; keep its JSON handling self-contained rather than reaching for a JSON library or a
-  shared DTO. `ClientDependencyTests` enforces this. picocli stays `<optional>` in `bootui-cli`'s POM; the runnable CLI
-  is the shaded `all` classifier, never the thin jar.
+  parent of `bootui traces clear`, because the command tree would make one of the two tools uninvokable.
+- Both the client (`io.github.jdubois.bootui.client`) and the command line (`io.github.jdubois.bootui.cli`) stay
+  dependency-free on the JDK, reaching neither `io.github.jdubois.bootui.core` DTOs nor external libraries; keep JSON
+  and CLI parsing self-contained. `ClientDependencyTests` enforces this, and the runnable CLI is the `all` classifier,
+  never the thin jar.
 - Adding an MCP tool is a lockstep change: `McpToolCatalog` and `McpToolDescriptions` (plus their tests), the Spring MVC
   `BootUiMcpTools`, the WebFlux `ReactiveBootUiMcpTools`, the Quarkus `QuarkusMcpTools` where the capability exists,
   their adapter bean/producer methods, the CLI command path and manifest, and `docs/AI-AGENTS.md`, `docs/CLI.md`, and

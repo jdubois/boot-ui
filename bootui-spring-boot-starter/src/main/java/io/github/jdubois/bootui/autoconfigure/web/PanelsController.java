@@ -37,7 +37,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertySource;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
-import org.springframework.transaction.ConfigurableTransactionManager;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -242,7 +241,7 @@ public class PanelsController {
                                 : "No MySQL JDBC datasource is configured. MariaDB requires a separate integration.");
             case BootUiPanels.TRANSACTIONS ->
                 availability(
-                        beanPresent(ConfigurableTransactionManager.class),
+                        beanPresent("org.springframework.transaction.ConfigurableTransactionManager"),
                         "No configurable transaction manager bean is available");
             case BootUiPanels.REST_CLIENT_TRACE ->
                 availability(restClientTraceAvailable(), restClientTraceUnavailableReason());

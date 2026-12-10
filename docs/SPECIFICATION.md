@@ -3309,16 +3309,17 @@ Shared modules:
 - `bootui-conformance`: the shared HTTP contract suite and golden panel manifests run against every adapter.
 - `bootui-ui`: the Vue 3 / Composition API / Vite / Bootstrap 5.3 SPA, built once into
   `META-INF/resources/bootui/` and served unchanged by every adapter.
-- `bootui-cli`: the `bootui` command-line interface, a picocli tree generated from the engine's tool catalog and
-  published as a runnable uber-jar (the `all` classifier), together with the dependency-free client for the
-  command-line endpoint, the `io.github.jdubois.bootui.client` package — URL and token handling, tool invocation,
-  outcome mapping, and an opaque JSON tree. The client reaches nothing outside the JDK, not even BootUI's DTOs or
-  picocli, so it stays version-compatible with applications it was not built against; picocli is an optional
-  dependency of `bootui-cli`, so tooling that depends on it for the client gets no dependency at all.
+- `bootui-cli`: the `bootui` command-line interface, generated from the engine's tool catalog and published as a
+  runnable JAR (the `all` classifier), together with the dependency-free client for the command-line endpoint, the
+  `io.github.jdubois.bootui.client` package — URL and token handling, tool invocation, outcome mapping, and an opaque
+  JSON tree. **Unreleased change:** compared with the latest release, both the client and the command-line package
+  reach nothing outside the JDK (`picocli` is no longer shaded or declared in `bootui-cli`'s POM), so neither artifact
+  carries any external dependency.
 - `bootui-agent-bridge`: the JDK-only bootstrap contract, shaded into `bootui-agent` and never published separately.
   The engine locates it through bootstrap-loader method handles, never a production dependency.
-- `bootui-agent`: the optional development-time `-javaagent` jar; it shades its bridge and Byte Buddy, and remains
-  dormant until an active BootUI application claims it.
+- `bootui-agent`: the optional development-time `-javaagent` jar; **Unreleased change:** compared with the latest
+  release, it shades its bridge and relocated ASM (`asm` and `asm-commons`, stored flat under `inst/**.classdata`)
+  instead of Byte Buddy, and remains dormant until an active BootUI application claims it.
 - `bootui-coverage`: the non-published coverage aggregate, built only with the `coverage` profile.
 
 Spring Boot modules:
@@ -3341,9 +3342,8 @@ Quarkus modules:
 Dependency direction is one-way, by package inside `bootui-engine` and by module beyond it:
 `io.github.jdubois.bootui.core` depends only on the JDK, the engine and SPI packages depend on it, and each framework
 adapter depends on `bootui-engine`. `CoreBoundaryArchitectureTests` keeps the core package off the engine, the SPI, the
-adapters, and every external library. `bootui-cli` sits outside that chain entirely: its client package depends on
-nothing, its command line on picocli (optional), and it uses `bootui-engine` only in test scope, to generate its command
-manifest. Maven Central receives seven coordinates, each with a flattened, parentless POM: `bootui-engine`, `bootui-ui`,
+adapters, and every external library. `bootui-cli` sits outside that chain entirely: both its client package and its command line depend only on the JDK, and
+it uses `bootui-engine` only in test scope, to generate its command manifest. Maven Central receives seven coordinates, each with a flattened, parentless POM: `bootui-engine`, `bootui-ui`,
 `bootui-spring-boot-starter`, `bootui-quarkus`, `bootui-quarkus-deployment`, `bootui-cli`, and `bootui-agent`. The
 shared `engine` (with its `core` package), `conformance`, and UI modules never depend on Spring or Quarkus. JSON parsing
 and serialization stay in the adapters because Spring Boot and Quarkus use incompatible Jackson major versions.
@@ -4091,19 +4091,20 @@ Design rules:
 `bootui-cli` is the terminal front-end over that endpoint: one subcommand per tool, `--json` for the exact payload,
 and an exit code a script can branch on. The transport underneath it is the dependency-free
 `io.github.jdubois.bootui.client` package of the same artifact, so a future Maven plugin or third-party tooling has the
-same foundation without inheriting a CLI's argument parsing: picocli is an optional dependency of `bootui-cli`, and the
-runnable CLI is the shaded `bootui-cli-<version>-all.jar`, never the thin jar.
+same foundation without inheriting CLI argument parsing: `bootui-cli` has zero runtime dependencies, and the runnable
+CLI is `bootui-cli-<version>-all.jar`, never the thin jar.
 
 Design rules:
 
 - **The command tree is generated, not written.** `bootui-tools.json` is produced at build time from the engine's tool
-  catalog plus a `tool name -> command path` table, checked in, and the picocli tree is built by iterating it. A test
+  catalog plus a `tool name -> command path` table, checked in, and the command tree is built by iterating it. A test
   regenerates the file and fails when the checked-in copy is stale, and asserts the path table is total and injective
   over the catalog. Adding an MCP tool without giving it a command therefore fails the build, and a hand-written
   command for a tool that no longer exists cannot survive either. A second test runs every command against a stub and
   asserts it reaches the tool it claims to, so a tree that builds but shadows a leaf is caught as well.
-- **No compile-time coupling to BootUI's types.** The client package depends on nothing — not BootUI's DTOs, not
-  Jackson, not picocli, not an HTTP library beyond the JDK's, enforced by `ClientDependencyTests` — and treats payloads as opaque JSON re-emitted verbatim. A CLI from one
+- **No compile-time coupling to BootUI's types.** Both the client package and the CLI depend on nothing outside the
+  JDK — not BootUI's DTOs, not Jackson, not an external CLI parser, not an HTTP library beyond the JDK's, enforced by
+  `ClientDependencyTests` — and treat payloads as opaque JSON re-emitted verbatim. A CLI from one
   release has to keep working against an application running another, which rules out sharing DTO records with it.
   The engine is a *test-scoped* dependency of `bootui-cli`, used only to generate the manifest.
 - **Runtime discovery is authoritative.** The bundled manifest exists so `--help` works with nothing running. What a
@@ -4122,7 +4123,7 @@ Design rules:
   opaque, so it is explicitly best-effort; `--json` is the stable form. Rendered output replaces control characters,
   because payloads carry application-controlled text and a terminal would otherwise act on an escape sequence found in
   a log line, an exception message, or a header value.
-- **Reflection-free.** The command tree is built programmatically and the CLI's only runtime dependency is picocli, so
+- **Reflection-free.** The command tree is built programmatically on the JDK with zero external runtime dependencies, so
   a future native-image build stays a build-file change rather than a rewrite.
 - **CI orchestration is a client-side exception.** `bootui ci attach` and `assess` contact only an explicitly selected
   literal-loopback Spring Boot target or external Quarkus `quarkus:dev` process and run the strict live assessment.

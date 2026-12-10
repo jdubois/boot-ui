@@ -4,38 +4,25 @@ import io.github.jdubois.bootui.agent.bridge.AgentBridge;
 import io.github.jdubois.bootui.agent.bridge.Exclusions;
 import java.lang.instrument.Instrumentation;
 import java.security.PrivilegedAction;
-import java.security.ProtectionDomain;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.matcher.ElementMatcher;
-import net.bytebuddy.matcher.ElementMatchers;
-import net.bytebuddy.utility.JavaModule;
 
 /**
- * Builds and installs the agent's one {@code AgentBuilder} with PLAN-v2 D32's rules: {@code DECORATE}, batches of 64
- * split down to one class on failure, a listener naming every class still failing, a type pool falling back to
- * bootstrap-loaded types only, the ignore list of §5.13, and an install from a privileged agent thread. Install,
- * retransformation of packages added later, and release are jobs run one at a time, off the caller's thread, by a single
- * agent thread that ends when no job is left. A release stops adding advice at once, then restores every transformed
- * class: the matcher keeps the installed packages until then, since Byte Buddy's reset finds the classes to restore
- * through it. M5-1 has no production sensor: only the diagnostic probe, enabled by {@link AgentTestHook}, uses it.
+ * Builds and installs the agent's diagnostic probe transformer with PLAN-v2 D32's rules: batches of 64 split down to
+ * one class on failure, a listener naming every class still failing, the ignore list of §5.13, and an install from a
+ * privileged agent thread. M5-1 has no production sensor: only the diagnostic probe, enabled by {@link AgentTestHook},
+ * uses it.
  */
 final class AgentInstaller {
 
-    private static final int FAILURES = 20;
-
     private final Instrumentation instrumentation;
     private final AgentTestHook hook;
-    private final Class<?> advice;
+    private final boolean throwing;
+    private final String adviceName;
     private final TransformStats stats = new TransformStats();
     private final ArrayDeque<Runnable> jobs = new ArrayDeque<Runnable>();
     /** The packages wanted by the claims since the last release. */
@@ -43,7 +30,7 @@ final class AgentInstaller {
     /** The packages the installed transformer matches, until its reset completes. */
     private volatile List<String> installedPackages = Collections.emptyList();
 
-    private volatile ResettableClassFileTransformer transformer;
+    private volatile AgentTransformer transformer;
     private volatile boolean releasing;
     private volatile String state = "idle";
     private volatile long durationMillis = -1;
@@ -52,7 +39,8 @@ final class AgentInstaller {
     AgentInstaller(Instrumentation instrumentation, AgentTestHook hook) {
         this.instrumentation = instrumentation;
         this.hook = hook;
-        this.advice = hook.throwingProbe() ? ThrowingProbeAdvice.class : ProbeAdvice.class;
+        this.throwing = hook.throwingProbe();
+        this.adviceName = this.throwing ? "ThrowingProbeAdvice" : "ProbeAdvice";
     }
 
     /** Installs the probe for these packages, or adds them to the installed probe and retransforms what is loaded. */
@@ -78,7 +66,7 @@ final class AgentInstaller {
     Map<String, Object> status() {
         Map<String, Object> map = new LinkedHashMap<String, Object>();
         map.put("state", state);
-        map.put("advice", advice.getSimpleName());
+        map.put("advice", adviceName);
         map.put("probePackages", new ArrayList<String>(probePackages));
         stats.putInto(map);
         map.put("durationMillis", Long.valueOf(durationMillis));
@@ -117,29 +105,20 @@ final class AgentInstaller {
         return added;
     }
 
-    private AgentBuilder builder() {
-        return stats.configure(new AgentBuilder.Default())
-                .ignore(ignored())
-                .type(new ProbeMatcher())
-                .transform(new ProbeTransformer(advice));
+    private AgentTransformer.Builder builder() {
+        AgentWeaving.ClassStep step = AgentWeaving.onMethods(
+                m -> m.isMethod() && !m.isAbstract() && !m.isNative() && !m.isSynthetic(),
+                AgentWeaving.diagnosticProbe(throwing));
+        return stats.newBuilder()
+                .assureReadEdgeTo(instrumentation, AgentBridge.class)
+                .ignoreByName(Exclusions::excluded)
+                .type((meta, loader, module, redefined, domain) ->
+                        !meta.isInterface() && inPackages(meta.binaryName, installedPackages))
+                .transform((meta, loader, module, domain, writer) -> releasing ? null : step.apply(meta, writer));
     }
 
-    /**
-     * §5.13: BootUI itself, the agent, Byte Buddy, generated proxies, and the JDK are never instrumented, by name, as the
-     * bridge's {@link Exclusions} lists them: one list the engine's Code Inventory reads too.
-     */
-    static ElementMatcher.Junction<TypeDescription> ignored() {
-        ElementMatcher.Junction<TypeDescription> matcher = ElementMatchers.none();
-        for (String prefix : Exclusions.prefixes()) {
-            matcher = matcher.or(ElementMatchers.<TypeDescription>nameStartsWith(prefix));
-        }
-        for (String part : Exclusions.contains()) {
-            matcher = matcher.or(ElementMatchers.<TypeDescription>nameContains(part));
-        }
-        for (String suffix : Exclusions.suffixes()) {
-            matcher = matcher.or(ElementMatchers.<TypeDescription>nameEndsWith(suffix));
-        }
-        return matcher;
+    static boolean ignored(String binaryName) {
+        return Exclusions.excluded(binaryName);
     }
 
     private void failure(String text) {
@@ -186,18 +165,16 @@ final class AgentInstaller {
             long started = System.nanoTime();
             state = "installing";
             InstallAction action = new InstallAction();
-            transformer = hook.privilegedInstall()
-                    ? (ResettableClassFileTransformer) AgentThreads.privileged(action)
-                    : action.run();
+            transformer = hook.privilegedInstall() ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
             durationMillis = (System.nanoTime() - started) / 1_000_000L;
             state = "installed";
         }
     }
 
-    final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
+    final class InstallAction implements PrivilegedAction<AgentTransformer> {
 
         @Override
-        public ResettableClassFileTransformer run() {
+        public AgentTransformer run() {
             return Retransformations.install(builder(), instrumentation);
         }
     }
@@ -207,7 +184,7 @@ final class AgentInstaller {
 
         @Override
         public void run() {
-            ResettableClassFileTransformer installed = transformer;
+            AgentTransformer installed = transformer;
             transformer = null;
             if (installed == null) {
                 return;
@@ -237,41 +214,5 @@ final class AgentInstaller {
             }
         }
         return false;
-    }
-
-    /** Matches the probe's current packages, so packages added later apply to classes loaded later. */
-    final class ProbeMatcher extends ElementMatcher.Junction.AbstractBase<TypeDescription> {
-
-        @Override
-        public boolean matches(TypeDescription target) {
-            return !target.isInterface() && inPackages(target.getName(), installedPackages);
-        }
-    }
-
-    /** Adds no advice once a release is requested, so a class loaded while it waits is left alone. */
-    final class ProbeTransformer implements AgentBuilder.Transformer {
-
-        private final Class<?> advice;
-
-        ProbeTransformer(Class<?> advice) {
-            this.advice = advice;
-        }
-
-        @Override
-        public DynamicType.Builder<?> transform(
-                DynamicType.Builder<?> builder,
-                TypeDescription type,
-                ClassLoader classLoader,
-                JavaModule module,
-                ProtectionDomain protectionDomain) {
-            if (releasing) {
-                return builder;
-            }
-            return builder.visit(Advice.to(advice)
-                    .on(ElementMatchers.isMethod()
-                            .and(ElementMatchers.not(ElementMatchers.isAbstract()))
-                            .and(ElementMatchers.not(ElementMatchers.isNative()))
-                            .and(ElementMatchers.not(ElementMatchers.isSynthetic()))));
-        }
     }
 }

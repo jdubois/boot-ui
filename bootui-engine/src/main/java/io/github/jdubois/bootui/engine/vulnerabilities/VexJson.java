@@ -25,14 +25,27 @@ final class VexJson {
     }
 
     private final String text;
+    private final boolean allowDuplicateKeys;
     private int position;
 
-    private VexJson(String text) {
+    private VexJson(String text, boolean allowDuplicateKeys) {
         this.text = text;
+        this.allowDuplicateKeys = allowDuplicateKeys;
     }
 
     static Object parse(String text) throws SyntaxException {
-        VexJson parser = new VexJson(text);
+        return parse(text, false);
+    }
+
+    static Object parseLenient(String text) throws SyntaxException {
+        return parse(text, true);
+    }
+
+    private static Object parse(String text, boolean allowDuplicateKeys) throws SyntaxException {
+        if (text == null) {
+            throw new SyntaxException("unexpected end of document at offset 0");
+        }
+        VexJson parser = new VexJson(text, allowDuplicateKeys);
         parser.skipWhitespace();
         Object value = parser.value(0);
         parser.skipWhitespace();
@@ -46,6 +59,12 @@ final class VexJson {
         StringBuilder out = new StringBuilder();
         write(out, value, 0);
         return out.append('\n').toString();
+    }
+
+    static String writeCompact(Object value) {
+        StringBuilder out = new StringBuilder();
+        writeCompact(out, value);
+        return out.toString();
     }
 
     private Object value(int depth) throws SyntaxException {
@@ -88,7 +107,7 @@ final class VexJson {
             skipWhitespace();
             expect(':');
             skipWhitespace();
-            if (object.containsKey(key)) {
+            if (!allowDuplicateKeys && object.containsKey(key)) {
                 throw error("duplicate object key");
             }
             object.put(key, value(depth + 1));
@@ -270,6 +289,45 @@ final class VexJson {
             }
             out.append('\n');
             indent(out, indent);
+            out.append(']');
+        } else {
+            throw new IllegalArgumentException("Unsupported JSON value: " + value.getClass());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void writeCompact(StringBuilder out, Object value) {
+        if (value == null) {
+            out.append("null");
+        } else if (value instanceof String string) {
+            writeString(out, string);
+        } else if (value instanceof JsonNumber number) {
+            out.append(number.text());
+        } else if (value instanceof Boolean bool) {
+            out.append(bool);
+        } else if (value instanceof Map<?, ?> map) {
+            out.append('{');
+            boolean first = true;
+            for (Map.Entry<String, Object> entry : ((Map<String, Object>) map).entrySet()) {
+                if (!first) {
+                    out.append(',');
+                }
+                first = false;
+                writeString(out, entry.getKey());
+                out.append(':');
+                writeCompact(out, entry.getValue());
+            }
+            out.append('}');
+        } else if (value instanceof List<?> list) {
+            out.append('[');
+            boolean first = true;
+            for (Object item : list) {
+                if (!first) {
+                    out.append(',');
+                }
+                first = false;
+                writeCompact(out, item);
+            }
             out.append(']');
         } else {
             throw new IllegalArgumentException("Unsupported JSON value: " + value.getClass());

@@ -496,6 +496,16 @@ public final class CodeInventory {
         hit(id, 0);
     }
 
+    /** Fast-path method-entry gate called from instrumented methods; never throws. */
+    public static void enter(int id, int definition) {
+        try {
+            if (HITS[id] != epoch && eligibleDefinition(definition)) {
+                hit(id, definition);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Advice carries its defining-loader token, not the invoking thread's current ownership. */
     public static void hit(int id, int definition) {
         try {

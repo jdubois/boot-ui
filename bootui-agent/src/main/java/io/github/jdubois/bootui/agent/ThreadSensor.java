@@ -11,14 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.asm.MemberSubstitution;
-import net.bytebuddy.description.method.MethodDescription;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.matcher.ElementMatcher;
-import net.bytebuddy.matcher.ElementMatchers;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Type;
 
 /**
  * The {@code threads} sensor (PLAN-v2 M5-2c): BootUI's context carried into threads started from owned work, and into
@@ -51,7 +45,7 @@ final class ThreadSensor {
     private final TransformStats stats = new TransformStats();
     private volatile List<String> packages = Collections.emptyList();
     private SubclassMatcher installedSubclasses;
-    private volatile ResettableClassFileTransformer transformer;
+    private volatile AgentTransformer transformer;
     private volatile String state = "off";
     private volatile long installMillis = -1;
     private volatile long selfTestMillis = -1;
@@ -203,7 +197,7 @@ final class ThreadSensor {
         InstallAction action = new InstallAction(subclasses);
         selfTestMillis = -1;
         try {
-            transformer = privileged ? (ResettableClassFileTransformer) AgentThreads.privileged(action) : action.run();
+            transformer = privileged ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
         } catch (Throwable ex) {
             synchronized (this) {
                 if (installedSubclasses == subclasses) {
@@ -245,7 +239,7 @@ final class ThreadSensor {
     }
 
     void reset(long claimGeneration) {
-        ResettableClassFileTransformer installed;
+        AgentTransformer installed;
         synchronized (this) {
             installed = transformer;
             transformer = null;
@@ -273,7 +267,7 @@ final class ThreadSensor {
         state = restored ? "released" : "release-failed";
     }
 
-    final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
+    final class InstallAction implements PrivilegedAction<AgentTransformer> {
 
         private final SubclassMatcher subclasses;
 
@@ -282,7 +276,7 @@ final class ThreadSensor {
         }
 
         @Override
-        public ResettableClassFileTransformer run() {
+        public AgentTransformer run() {
             return Retransformations.install(builder(subclasses), instrumentation);
         }
     }
@@ -292,55 +286,128 @@ final class ThreadSensor {
         return installedSubclasses;
     }
 
-    private AgentBuilder builder(SubclassMatcher subclasses) {
-        MethodDescription runThreadTask = method(ThreadPropagation.class, "runThreadTask", Runnable.class);
-        MethodDescription run = method(Runnable.class, "run");
-        return stats.configure(new AgentBuilder.Default())
+    private AgentTransformer.Builder builder(SubclassMatcher subclasses) {
+        String bridge = "io/github/jdubois/bootui/agent/bridge/ThreadPropagation";
+        ExecutorSensor.Visit threadVisit = new ExecutorSensor.Visit(omitted)
+                .and(
+                        "Thread.start",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "start".equals(m.name())
+                                        && (Type.getArgumentTypes(m.descriptor()).length == 0
+                                                || Type.getArgumentTypes(m.descriptor()).length == 1),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "starting",
+                                                "(Ljava/lang/Object;I)Z",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(ThreadPropagation.KEY_THREAD_START)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "started",
+                                                "(ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.THROWN))))
+                .and(
+                        "Thread.run",
+                        "VirtualThread.run",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && (("run".equals(m.name()) && "()V".equals(m.descriptor()))
+                                                || "runWith".equals(m.name())),
+                                AgentWeaving.callSiteReplace(
+                                        "java/lang/Runnable",
+                                        "run",
+                                        "()V",
+                                        bridge,
+                                        "runThreadTask",
+                                        "(Ljava/lang/Runnable;)V")));
+
+        ExecutorSensor.Visit virtualVisit = new ExecutorSensor.Visit(omitted)
+                .and(
+                        "VirtualThread.start",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "start".equals(m.name())
+                                        && Type.getArgumentTypes(m.descriptor()).length == 1,
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "starting",
+                                                "(Ljava/lang/Object;I)Z",
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.intConst(ThreadPropagation.KEY_VIRTUAL_START)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "started",
+                                                "(ZLjava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.THIS,
+                                                AgentWeaving.Arg.THROWN))));
+
+        ExecutorSensor.Visit tpeVisit = new ExecutorSensor.Visit(omitted)
+                .and(
+                        null,
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && "addWorker".equals(m.name())
+                                        && Type.getArgumentTypes(m.descriptor()).length == 2,
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge, "addingWorker", "(Z)V", AgentWeaving.Arg.boolConst(true)),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge, "addingWorker", "(Z)V", AgentWeaving.Arg.boolConst(false)))));
+
+        ExecutorSensor.Visit subclassVisit = new ExecutorSensor.Visit(omitted)
+                .and(
+                        "Thread subclass run",
+                        AgentWeaving.onMethods(
+                                m -> m.isMethod()
+                                        && !m.isAbstract()
+                                        && "run".equals(m.name())
+                                        && "()V".equals(m.descriptor()),
+                                AgentWeaving.around(
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "enterSubclass",
+                                                "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                                AgentWeaving.Arg.THIS),
+                                        new AgentWeaving.BridgeCall(
+                                                bridge,
+                                                "exit",
+                                                "(Ljava/lang/Object;Ljava/lang/Throwable;)V",
+                                                AgentWeaving.Arg.ENTER_TOKEN,
+                                                AgentWeaving.Arg.THROWN))));
+
+        return stats.newBuilder()
                 .assureReadEdgeTo(instrumentation, ThreadPropagation.class)
-                .ignore(ElementMatchers.not(ElementMatchers.<TypeDescription>namedOneOf(THREAD, VIRTUAL_THREAD, TPE)
-                        .or(subclasses)))
-                .type(ElementMatchers.named(THREAD))
-                .transform(new ExecutorSensor.Visit(omitted)
-                        .and(
-                                "Thread.start",
-                                Advice.to(ThreadAdvice.Start.class)
-                                        .on(ElementMatchers.named("start")
-                                                .and(ElementMatchers.takesArguments(0)
-                                                        .or(ElementMatchers.takesArguments(1)))))
-                        // One run point on JDK 21+ (runWith) for platform and virtual threads: counted per kind.
-                        .and(
-                                "Thread.run",
-                                "VirtualThread.run",
-                                MemberSubstitution.relaxed()
-                                        .method(ElementMatchers.is(run))
-                                        .replaceWith(runThreadTask)
-                                        .on(ElementMatchers.named("run")
-                                                .and(ElementMatchers.takesArguments(0))
-                                                .or(ElementMatchers.named("runWith")))))
-                .type(ElementMatchers.named(VIRTUAL_THREAD))
-                .transform(new ExecutorSensor.Visit(omitted)
-                        .and(
-                                "VirtualThread.start",
-                                Advice.to(ThreadAdvice.VirtualStart.class)
-                                        .on(ElementMatchers.named("start").and(ElementMatchers.takesArguments(1)))))
-                .type(ElementMatchers.named(TPE))
-                .transform(new ExecutorSensor.Visit(omitted)
-                        .and(
-                                null,
-                                Advice.to(ThreadAdvice.AddingWorker.class)
-                                        .on(ElementMatchers.named("addWorker").and(ElementMatchers.takesArguments(2)))))
-                .type(subclasses)
-                .transform(new ExecutorSensor.Visit(omitted)
-                        .and(
-                                "Thread subclass run",
-                                Advice.to(ThreadAdvice.SubclassRun.class)
-                                        .on(ElementMatchers.named("run")
-                                                .and(ElementMatchers.takesArguments(0))
-                                                .and(ElementMatchers.not(ElementMatchers.isAbstract())))));
+                .ensurePlatformTypesLoaded(List.of(THREAD, VIRTUAL_THREAD, TPE))
+                .ignoreByName(name -> !THREAD.equals(name)
+                        && !VIRTUAL_THREAD.equals(name)
+                        && !TPE.equals(name)
+                        && !subclasses.inCurrentPackages(name))
+                .type((meta, loader, module, redefined, domain) -> THREAD.equals(meta.binaryName)
+                        || VIRTUAL_THREAD.equals(meta.binaryName)
+                        || TPE.equals(meta.binaryName)
+                        || subclasses.matches(meta, loader, redefined))
+                .transform((meta, loader, module, domain, writer) -> {
+                    if (THREAD.equals(meta.binaryName)) {
+                        return threadVisit.apply(meta, writer);
+                    }
+                    if (VIRTUAL_THREAD.equals(meta.binaryName)) {
+                        return virtualVisit.apply(meta, writer);
+                    }
+                    if (TPE.equals(meta.binaryName)) {
+                        return tpeVisit.apply(meta, writer);
+                    }
+                    return subclassVisit.apply(meta, writer);
+                });
     }
 
     /** {@code Thread} subclasses in the claimed packages: their own {@code run()} bypasses {@code Thread.run}. */
-    static final class SubclassMatcher extends ElementMatcher.Junction.AbstractBase<TypeDescription> {
+    static final class SubclassMatcher {
 
         private volatile List<String> current;
         private List<String> history;
@@ -365,32 +432,51 @@ final class ThreadSensor {
             current = history;
         }
 
-        @Override
-        public boolean matches(TypeDescription target) {
-            if (!AgentInstaller.inPackages(target.getName(), current) || target.isInterface()) {
+        boolean inCurrentPackages(String binaryName) {
+            return AgentInstaller.inPackages(binaryName, current) && !AgentInstaller.ignored(binaryName);
+        }
+
+        boolean matches(Class<?> loadedType) {
+            return loadedType != null
+                    && loadedType != Thread.class
+                    && !loadedType.isInterface()
+                    && inCurrentPackages(loadedType.getName())
+                    && Thread.class.isAssignableFrom(loadedType);
+        }
+
+        boolean matches(String binaryName, ClassLoader loader) {
+            if (!inCurrentPackages(binaryName)) {
                 return false;
             }
+            byte[] bytes = AgentTransformer.readClassBytes(loader, binaryName);
+            return bytes != null && matches(AgentTransformer.ClassMetadata.read(bytes), loader, null);
+        }
+
+        boolean matches(AgentTransformer.ClassMetadata target, ClassLoader loader, Class<?> redefined) {
+            if (!inCurrentPackages(target.binaryName) || target.isInterface()) {
+                return false;
+            }
+            if (redefined != null) {
+                return redefined != Thread.class && Thread.class.isAssignableFrom(redefined);
+            }
             try {
-                TypeDescription.Generic superClass = target.getSuperClass();
-                while (superClass != null) {
-                    TypeDescription erasure = superClass.asErasure();
-                    if (erasure.getName().equals(THREAD)) {
+                String superInternal = target.superInternalName;
+                for (int depth = 0;
+                        depth < 16 && superInternal != null && !"java/lang/Object".equals(superInternal);
+                        depth++) {
+                    if ("java/lang/Thread".equals(superInternal)) {
                         return true;
                     }
-                    superClass = erasure.getSuperClass();
+                    byte[] bytes = AgentTransformer.readClassBytes(loader, superInternal);
+                    if (bytes == null) {
+                        return false;
+                    }
+                    superInternal = new ClassReader(bytes).getSuperName();
                 }
             } catch (Throwable unresolvable) {
                 // A missing superclass: not a thread we can tell.
             }
             return false;
-        }
-    }
-
-    private static MethodDescription method(Class<?> type, String name, Class<?>... parameters) {
-        try {
-            return new MethodDescription.ForLoadedMethod(type.getMethod(name, parameters));
-        } catch (NoSuchMethodException ex) {
-            throw new IllegalStateException(ex);
         }
     }
 

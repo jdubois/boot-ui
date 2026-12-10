@@ -93,4 +93,25 @@ describe('SpringSecurity platform copy', () => {
     expect(text).toContain('Per-endpoint authorization rule resolved by matching each Spring MVC mapping')
     expect(text).not.toContain('WebFilter chains')
   })
+
+  it('toggles filter chain accordion panels via Vue state with ARIA attributes', async () => {
+    const wrapper = await mountWithPlatform('spring-boot')
+    const button = wrapper.get('#chains-accordion .accordion-button')
+    const panel = wrapper.get('#chain-1')
+
+    expect(button.classes()).toContain('collapsed')
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(button.attributes('aria-controls')).toBe('chain-1')
+    expect(panel.classes()).not.toContain('show')
+
+    await button.trigger('click')
+    expect(button.classes()).not.toContain('collapsed')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    expect(panel.classes()).toContain('show')
+
+    await button.trigger('click')
+    expect(button.classes()).toContain('collapsed')
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(panel.classes()).not.toContain('show')
+  })
 })

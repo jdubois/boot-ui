@@ -4,11 +4,13 @@ import io.github.jdubois.bootui.autoconfigure.stream.BootUiChangeStream;
 import io.github.jdubois.bootui.core.dto.TransactionRecordingRequest;
 import io.github.jdubois.bootui.core.dto.TransactionReport;
 import io.github.jdubois.bootui.engine.transactions.TransactionRecorder;
+import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
-import org.springframework.transaction.ConfigurableTransactionManager;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,7 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /**
  * Read-mostly endpoint backing the Transactions panel.
  *
- * <p>Returns the transaction boundaries captured by BootUI's {@link BootUiTransactionExecutionListener}
+ * <p>Returns the transaction boundaries captured by BootUI's {@code BootUiTransactionExecutionListener}
  * wiring (no third-party transaction-observability library) and exposes state-changing {@code clear}
  * and {@code recording} (pause/resume) actions (gated by the panel access filter when the panel is
  * read-only).</p>
@@ -35,15 +37,20 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class TransactionsController {
 
     private final ObjectProvider<TransactionRecorder> recorderProvider;
-    private final ObjectProvider<ConfigurableTransactionManager> transactionManagerProvider;
+    private final BooleanSupplier transactionManagerPresent;
     private final BootUiChangeStream changeStream;
     private Runnable recorderUnsubscribe;
 
+    @Autowired
     public TransactionsController(
-            ObjectProvider<TransactionRecorder> recorderProvider,
-            ObjectProvider<ConfigurableTransactionManager> transactionManagerProvider) {
+            ObjectProvider<TransactionRecorder> recorderProvider, ApplicationContext applicationContext) {
+        this(recorderProvider, () -> TransactionsControllerSupport.hasTransactionManager(applicationContext));
+    }
+
+    TransactionsController(
+            ObjectProvider<TransactionRecorder> recorderProvider, BooleanSupplier transactionManagerPresent) {
         this.recorderProvider = recorderProvider;
-        this.transactionManagerProvider = transactionManagerProvider;
+        this.transactionManagerPresent = transactionManagerPresent;
         this.changeStream = new BootUiChangeStream("transactions");
         TransactionRecorder recorder = recorderProvider.getIfAvailable();
         if (recorder != null) {
@@ -67,17 +74,17 @@ public class TransactionsController {
 
     @GetMapping
     public TransactionReport trace() {
-        return TransactionsControllerSupport.trace(recorderProvider, transactionManagerProvider);
+        return TransactionsControllerSupport.trace(recorderProvider, transactionManagerPresent);
     }
 
     @PostMapping("/clear")
     public TransactionReport clear() {
-        return TransactionsControllerSupport.clear(recorderProvider, transactionManagerProvider);
+        return TransactionsControllerSupport.clear(recorderProvider, transactionManagerPresent);
     }
 
     @PostMapping("/recording")
     public TransactionReport recording(@RequestBody(required = false) TransactionRecordingRequest request) {
-        return TransactionsControllerSupport.recording(recorderProvider, transactionManagerProvider, request);
+        return TransactionsControllerSupport.recording(recorderProvider, transactionManagerPresent, request);
     }
 
     /**

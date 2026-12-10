@@ -1,13 +1,12 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
-import com.google.protobuf.InvalidProtocolBufferException;
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.monitoring.BootUiSelfDataFilter;
 import io.github.jdubois.bootui.autoconfigure.otlp.OtlpSpanDecoder;
+import io.github.jdubois.bootui.engine.telemetry.InvalidOtlpPayloadException;
 import io.github.jdubois.bootui.engine.telemetry.NormalizedSpan;
 import io.github.jdubois.bootui.engine.telemetry.SelfTelemetryClassifier;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
-import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,8 +49,7 @@ public class OtlpReceiverController {
 
     private static final Logger log = LoggerFactory.getLogger(OtlpReceiverController.class);
 
-    private static final byte[] EMPTY_RESPONSE =
-            ExportTraceServiceResponse.getDefaultInstance().toByteArray();
+    private static final byte[] EMPTY_RESPONSE = new byte[0];
 
     private final TelemetryStore store;
 
@@ -185,7 +183,7 @@ public class OtlpReceiverController {
                 log.trace("OTLP receiver stored {} spans (of {} received)", kept, spans.size());
             }
             return okResponse();
-        } catch (InvalidProtocolBufferException ex) {
+        } catch (InvalidOtlpPayloadException ex) {
             log.warn("Rejecting invalid OTLP protobuf payload: {}", ex.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         } catch (RuntimeException ex) {

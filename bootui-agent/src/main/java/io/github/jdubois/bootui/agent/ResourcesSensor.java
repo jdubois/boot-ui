@@ -24,11 +24,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.bytebuddy.agent.builder.AgentBuilder;
-import net.bytebuddy.agent.builder.ResettableClassFileTransformer;
-import net.bytebuddy.asm.Advice;
-import net.bytebuddy.description.type.TypeDescription;
-import net.bytebuddy.matcher.ElementMatchers;
 
 /**
  * The {@value SideEffects#RESOURCES} sensor's agent side (PLAN-v2 §5.16, M5-5g, D46): its own transformer of close
@@ -74,7 +69,7 @@ final class ResourcesSensor {
     private final Set<String> omitted;
     private final TransformStats stats = new TransformStats();
 
-    private volatile ResettableClassFileTransformer transformer;
+    private volatile AgentTransformer transformer;
     private volatile String state = "off";
     private volatile long installMillis = -1;
     private volatile long selfTestMillis = -1;
@@ -189,7 +184,7 @@ final class ResourcesSensor {
         Resources.warm();
         try {
             InstallAction action = new InstallAction();
-            transformer = privileged ? (ResettableClassFileTransformer) AgentThreads.privileged(action) : action.run();
+            transformer = privileged ? (AgentTransformer) AgentThreads.privileged(action) : action.run();
         } finally {
             long elapsed = System.nanoTime() - started;
             stats.retransformedFor(elapsed);
@@ -198,54 +193,73 @@ final class ResourcesSensor {
         state = "testing";
     }
 
-    final class InstallAction implements PrivilegedAction<ResettableClassFileTransformer> {
+    final class InstallAction implements PrivilegedAction<AgentTransformer> {
 
         @Override
-        public ResettableClassFileTransformer run() {
+        public AgentTransformer run() {
             return Retransformations.install(builder(), instrumentation);
         }
     }
 
-    private AgentBuilder builder() {
+    private AgentTransformer.Builder builder() {
+        String resourcesBridge = "io/github/jdubois/bootui/agent/bridge/Resources";
         Map<String, ExecutorSensor.Visit> visits = new LinkedHashMap<String, ExecutorSensor.Visit>();
-        visit(visits, FILE_INPUT_STREAM, 0, Advice.to(ResourcesAdvice.FileInputStreamClose.class), "close");
-        visit(visits, FILE_OUTPUT_STREAM, 1, Advice.to(ResourcesAdvice.FileOutputStreamClose.class), "close");
-        visit(visits, RANDOM_ACCESS_FILE, 2, Advice.to(ResourcesAdvice.RandomAccessFileClose.class), "close");
-        visit(visits, FILE_CHANNEL, 3, Advice.to(ResourcesAdvice.FileChannelClose.class), "implCloseChannel");
-        visit(visits, SOCKET, 4, Advice.to(ResourcesAdvice.SocketClose.class), "close");
-        visit(
+        visitClose(visits, FILE_INPUT_STREAM, 0, resourcesBridge, "close");
+        visitClose(visits, FILE_OUTPUT_STREAM, 1, resourcesBridge, "close");
+        visitClose(visits, RANDOM_ACCESS_FILE, 2, resourcesBridge, "close");
+        visitClose(visits, FILE_CHANNEL, 3, resourcesBridge, "implCloseChannel");
+        visitClose(visits, SOCKET, 4, resourcesBridge, "close");
+        visitClose(visits, SELECTABLE_CHANNEL, 5, resourcesBridge, "implCloseChannel");
+        visitEntry(
                 visits,
-                SELECTABLE_CHANNEL,
-                5,
-                Advice.to(ResourcesAdvice.SelectableChannelClose.class),
-                "implCloseChannel");
-        visit(visits, FILE_CHANNEL, 6, Advice.to(ResourcesAdvice.Uninterruptible.class), "setUninterruptible");
-        List<String> types = new ArrayList<String>(visits.keySet());
-        AgentBuilder builder = stats.configure(new AgentBuilder.Default())
+                FILE_CHANNEL,
+                6,
+                new AgentWeaving.BridgeCall(
+                        resourcesBridge, "uninterruptible", "(Ljava/lang/Object;)V", AgentWeaving.Arg.THIS),
+                "setUninterruptible");
+        return stats.newBuilder()
                 .assureReadEdgeTo(instrumentation, Resources.class)
-                .ignore(ElementMatchers.not(ElementMatchers.<TypeDescription>namedOneOf(types.toArray(new String[0]))));
-        for (String type : types) {
-            builder = builder.type(ElementMatchers.named(type)).transform(visits.get(type));
-        }
-        return builder;
+                .ensurePlatformTypesLoaded(visits.keySet())
+                .ignoreByName(name -> !visits.containsKey(name))
+                .type((meta, loader, module, redefined, domain) -> visits.containsKey(meta.binaryName))
+                .transform((meta, loader, module, domain, writer) ->
+                        visits.get(meta.binaryName).apply(meta, writer));
     }
 
-    private void visit(Map<String, ExecutorSensor.Visit> visits, String type, int hook, Advice advice, String method) {
-        ExecutorSensor.Visit visit = visits.get(type);
-        if (visit == null) {
-            visit = new ExecutorSensor.Visit(omitted);
-            visits.put(type, visit);
-        }
+    private void visitClose(
+            Map<String, ExecutorSensor.Visit> visits, String type, int hook, String bridge, String method) {
+        ExecutorSensor.Visit visit = visits.computeIfAbsent(type, k -> new ExecutorSensor.Visit(omitted));
         visit.and(
                 Resources.HOOKS[hook],
-                advice.on(ElementMatchers.named(method)
-                        .and(ElementMatchers.takesArguments(0))
-                        .and(ElementMatchers.not(ElementMatchers.isAbstract()))));
+                AgentWeaving.onMethods(
+                        m -> m.isMethod() && !m.isAbstract() && m.name().equals(method) && "()V".equals(m.descriptor()),
+                        AgentWeaving.around(
+                                null,
+                                new AgentWeaving.BridgeCall(
+                                        bridge,
+                                        "closed",
+                                        "(Ljava/lang/Object;I)V",
+                                        AgentWeaving.Arg.THIS,
+                                        AgentWeaving.Arg.intConst(hook)))));
+    }
+
+    private void visitEntry(
+            Map<String, ExecutorSensor.Visit> visits,
+            String type,
+            int hook,
+            AgentWeaving.BridgeCall enter,
+            String method) {
+        ExecutorSensor.Visit visit = visits.computeIfAbsent(type, k -> new ExecutorSensor.Visit(omitted));
+        visit.and(
+                Resources.HOOKS[hook],
+                AgentWeaving.onMethods(
+                        m -> m.isMethod() && !m.isAbstract() && m.name().equals(method) && "()V".equals(m.descriptor()),
+                        AgentWeaving.entryOnly(enter)));
     }
 
     /** Removes the transformer, restoring the classes it transformed. */
     void reset() {
-        ResettableClassFileTransformer installed;
+        AgentTransformer installed;
         synchronized (this) {
             installed = transformer;
             transformer = null;

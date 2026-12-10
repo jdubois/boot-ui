@@ -14,9 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.jar.JarFile;
-import picocli.CommandLine;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Model.OptionSpec;
 
 /** Explicit update operations never execute a downloaded script or mutate a package manager's cache. */
 final class UpdateCommand implements Callable<Integer> {
@@ -43,24 +40,22 @@ final class UpdateCommand implements Callable<Integer> {
         this.windows = windows;
     }
 
-    static void add(CliContext context, CommandSpec root) {
+    static void add(CliContext context, CliEngine.Spec root) {
         UpdateCommand command = new UpdateCommand(context, BootUiCli.version(), null);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("update");
+        CliEngine.Spec spec = CliEngine.Spec.command("update", command);
         CommandTree.configure(context, spec);
-        spec.usageMessage()
-                .description(
+        spec.description(
                         "Check for or install a newer CLI. No running application is needed.",
                         "Only recognized installer-owned jars are replaced, after mandatory checksum verification.",
                         "JBang and Windows installs receive manual update guidance; unknown installs are not modified.")
                 .footer(
                         "--check exits: 0 current, 3 update available, 1 error.",
                         "Updating replaces an executable: agents must obtain the user's approval first.");
-        spec.addOption(OptionSpec.builder("--check")
-                .type(boolean.class)
-                .description("Check Maven metadata only; do not download a jar or change local files.")
-                .setter(CommandTree.setter((Boolean value) -> command.check = Boolean.TRUE.equals(value)))
-                .build());
-        root.addSubcommand("update", new CommandLine(spec));
+        spec.addOption(CliEngine.Option.flag(
+                "--check",
+                "Check Maven metadata only; do not download a jar or change local files.",
+                value -> command.check = Boolean.TRUE.equals(value)));
+        root.addSubcommand(spec);
     }
 
     @Override

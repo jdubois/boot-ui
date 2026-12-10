@@ -9,10 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import picocli.CommandLine;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Model.OptionSpec;
-import picocli.CommandLine.Model.PositionalParamSpec;
 
 /** Documentation is read directly from the release's resources, never from the working directory or network. */
 final class DocsCommand implements Callable<Integer> {
@@ -45,29 +41,21 @@ final class DocsCommand implements Callable<Integer> {
         this.context = context;
     }
 
-    static void add(CliContext context, CommandSpec root) {
+    static void add(CliContext context, CliEngine.Spec root) {
         DocsCommand command = new DocsCommand(context);
-        CommandSpec spec = CommandSpec.wrapWithoutInspection(command).name("docs");
+        CliEngine.Spec spec = CliEngine.Spec.command("docs", command);
         CommandTree.configure(context, spec);
-        spec.usageMessage()
-                .description(
+        spec.description(
                         "List, read, or search this CLI version's bundled documentation. No application or network is needed.",
                         "Pages are raw Markdown, even when piped; --json explicitly selects structured output.")
                 .footer("Examples: bootui docs cli", "          bootui docs --search \"blocking sensor\" --json");
-        spec.addPositional(PositionalParamSpec.builder()
-                .index("0")
-                .arity("0..1")
-                .type(String.class)
-                .paramLabel("<topic>")
-                .setter(CommandTree.setter((String value) -> command.topic = value))
-                .build());
-        spec.addOption(OptionSpec.builder("--search")
-                .type(String.class)
-                .paramLabel("<text>")
-                .description("Case-insensitive literal search; prints file and one-based source line.")
-                .setter(CommandTree.setter((String value) -> command.search = value))
-                .build());
-        root.addSubcommand("docs", new CommandLine(spec));
+        spec.positional(new CliEngine.Positional("<topic>", false, "", value -> command.topic = value));
+        spec.addOption(CliEngine.Option.string(
+                "--search",
+                "<text>",
+                "Case-insensitive literal search; prints file and one-based source line.",
+                value -> command.search = value));
+        root.addSubcommand(spec);
     }
 
     @Override

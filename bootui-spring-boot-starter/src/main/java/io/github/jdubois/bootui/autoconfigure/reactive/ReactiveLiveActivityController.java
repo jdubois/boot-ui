@@ -10,9 +10,6 @@ import io.github.jdubois.bootui.autoconfigure.web.HealthController;
 import io.github.jdubois.bootui.autoconfigure.web.HttpExchangesController;
 import io.github.jdubois.bootui.autoconfigure.web.TracesController;
 import io.github.jdubois.bootui.core.ValueExposure;
-import io.github.jdubois.bootui.core.dto.ActivityEntryOriginDto;
-import io.github.jdubois.bootui.core.dto.ActivityPageInfo;
-import io.github.jdubois.bootui.core.dto.ActivityPersistenceOptionDto;
 import io.github.jdubois.bootui.core.dto.ActivitySwitchRequest;
 import io.github.jdubois.bootui.core.dto.ActivitySwitchResult;
 import io.github.jdubois.bootui.core.dto.EmailMessageDto;
@@ -37,13 +34,10 @@ import io.github.jdubois.bootui.core.dto.SecurityLogsReport;
 import io.github.jdubois.bootui.core.dto.SqlTraceEntryDto;
 import io.github.jdubois.bootui.core.dto.TraceDetailDto;
 import io.github.jdubois.bootui.engine.activity.ActivityCapture;
-import io.github.jdubois.bootui.engine.activity.ActivityPage;
 import io.github.jdubois.bootui.engine.activity.ActivityPersistenceSettings;
-import io.github.jdubois.bootui.engine.activity.ActivityQuery;
 import io.github.jdubois.bootui.engine.activity.ActivityStore;
 import io.github.jdubois.bootui.engine.activity.ActivitySwitchResponse;
 import io.github.jdubois.bootui.engine.activity.ActivitySwitchService;
-import io.github.jdubois.bootui.engine.activity.ReadableActivityPages;
 import io.github.jdubois.bootui.engine.activity.SwitchableActivityStore;
 import io.github.jdubois.bootui.engine.cache.CacheActivityEvent;
 import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
@@ -57,34 +51,16 @@ import io.github.jdubois.bootui.engine.jms.JmsActivityRecorder;
 import io.github.jdubois.bootui.engine.journal.ActivityFeedSource;
 import io.github.jdubois.bootui.engine.journal.AgentEvidence;
 import io.github.jdubois.bootui.engine.journal.DurableJournalCapture;
-import io.github.jdubois.bootui.engine.journal.DurableJournalCaptureSettings;
-import io.github.jdubois.bootui.engine.journal.DurableJournalDetailProvider;
-import io.github.jdubois.bootui.engine.journal.DurableJournalEvidence;
-import io.github.jdubois.bootui.engine.journal.DurableJournalFeedItem;
-import io.github.jdubois.bootui.engine.journal.DurableJournalFeedPage;
-import io.github.jdubois.bootui.engine.journal.DurableJournalFeedQuery;
-import io.github.jdubois.bootui.engine.journal.DurableJournalGlobalCursor;
-import io.github.jdubois.bootui.engine.journal.DurableJournalRunMetadata;
 import io.github.jdubois.bootui.engine.journal.DurableJournalRuntime;
-import io.github.jdubois.bootui.engine.journal.DurableJournalScope;
 import io.github.jdubois.bootui.engine.journal.DurableJournalSettings;
 import io.github.jdubois.bootui.engine.journal.DurableJournalStore;
-import io.github.jdubois.bootui.engine.journal.DurableJournalStoreException;
-import io.github.jdubois.bootui.engine.journal.DurableJournalUnavailableException;
-import io.github.jdubois.bootui.engine.journal.ExceptionStoreDurableJournalDetailProvider;
-import io.github.jdubois.bootui.engine.journal.HttpPayloadDurableJournalDetailProvider;
-import io.github.jdubois.bootui.engine.journal.JdbcDurableJournalStore;
-import io.github.jdubois.bootui.engine.journal.JournalActivityCapture;
 import io.github.jdubois.bootui.engine.journal.JournalActivityFeed;
 import io.github.jdubois.bootui.engine.journal.JournalActivityReports;
 import io.github.jdubois.bootui.engine.journal.JournalAggregates;
-import io.github.jdubois.bootui.engine.journal.JournalEvidenceSnapshot;
 import io.github.jdubois.bootui.engine.journal.JournalRowDetails;
-import io.github.jdubois.bootui.engine.journal.JournalSourcePanels;
-import io.github.jdubois.bootui.engine.journal.JournalTextExposure;
+import io.github.jdubois.bootui.engine.journal.LiveActivityJournalFacade;
 import io.github.jdubois.bootui.engine.journal.RequestJournalProfiles;
 import io.github.jdubois.bootui.engine.journal.RequestProfileSelection;
-import io.github.jdubois.bootui.engine.journal.RunHistory;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournalService;
 import io.github.jdubois.bootui.engine.kafka.KafkaActivityRecorder;
@@ -438,38 +414,16 @@ public class ReactiveLiveActivityController implements InitializingBean {
     private ObjectProvider<io.github.jdubois.bootui.spi.ConnectionPoolProvider> connectionPools;
 
     private DurableJournalCapture startDurablePersistence(RuntimeJournal journal, DurableJournalStore store) {
-        store.verifySchema();
-        List<DurableJournalDetailProvider> providers = new ArrayList<>();
-        providers.add(new HttpPayloadDurableJournalDetailProvider());
-        if (durableExceptionStore != null) {
-            providers.add(new ExceptionStoreDurableJournalDetailProvider(durableExceptionStore));
-        }
-        return DurableJournalCapture.start(
+        return LiveActivityJournalFacade.startDurablePersistence(
                 journal,
                 durableJournalSettings,
                 store,
-                new JournalActivityFeed(
-                        properties.getActivity().getRequestSlowThresholdMs(),
-                        properties.getActivity().getNPlusOneThreshold(),
-                        captureRoutes),
-                DurableJournalCaptureSettings.of(durableJournalSettings),
-                List.copyOf(providers),
-                phase -> DurableJournalRunMetadata.snapshot(
-                        phase,
-                        journal,
-                        durableJournalSettings.identity(),
-                        InsightsStack.SPRING_WEBFLUX,
-                        io.github.jdubois.bootui.engine.insights.PoolFacts.sizesMap(
-                                connectionPools == null ? null : connectionPools.getIfAvailable()),
-                        null,
-                        phase == DurableJournalRunMetadata.Phase.END
-                                ? RunHistory.shared().summaries().stream()
-                                        .filter(summary -> summary.header()
-                                                .runId()
-                                                .equals(journal.run().id()))
-                                        .findFirst()
-                                        .orElse(null)
-                                : null));
+                durableExceptionStore,
+                properties.getActivity().getRequestSlowThresholdMs(),
+                properties.getActivity().getNPlusOneThreshold(),
+                captureRoutes,
+                InsightsStack.SPRING_WEBFLUX,
+                () -> connectionPools == null ? null : connectionPools.getIfAvailable());
     }
 
     private boolean activateDurablePersistence(DurableJournalStore store, DurableJournalCapture capture) {
@@ -482,15 +436,14 @@ public class ReactiveLiveActivityController implements InitializingBean {
 
     private ActivityCapture startCapture(
             ActivityStore target, ActivityPersistenceSettings settings, RuntimeJournal journal) {
-        return JournalActivityCapture.start(
+        return LiveActivityJournalFacade.startCapture(
                 target,
                 settings,
                 reservedEntries,
                 journal,
-                new JournalActivityFeed(
-                        properties.getActivity().getRequestSlowThresholdMs(),
-                        properties.getActivity().getNPlusOneThreshold(),
-                        captureRoutes),
+                properties.getActivity().getRequestSlowThresholdMs(),
+                properties.getActivity().getNPlusOneThreshold(),
+                captureRoutes,
                 properties::isPanelEnabled);
     }
 
@@ -641,178 +594,48 @@ public class ReactiveLiveActivityController implements InitializingBean {
             boolean filterFallbackText) {
         LiveActivityReport live = live(
                 source, new JournalActivityFeed.Filter(type, severity, since, route, run, requestId, noRequest), limit);
-        ActivityFeedSource resolvedSource = parseFeedSource(source);
-        ActivityPersistenceOptionDto persistenceOption = new ActivityPersistenceOptionDto(
-                durablePersistenceActive() || activityStore.persistent(),
-                BootUiEngineConfiguration.resolveActivityDataSource(dataSourceProvider) != null,
-                durableJournalSettings == null
-                        ? persistenceSettings.tableName()
-                        : durableJournalSettings.tablePrefix());
-        if (durablePersistenceActive() && resolvedSource == ActivityFeedSource.JOURNAL) {
-            return durableActivity(
+        try {
+            ActivityFeedSource resolvedSource = LiveActivityJournalFacade.parseFeedSource(source, feedSource);
+            return LiveActivityJournalFacade.readActivity(
                     live,
-                    persistenceOption,
+                    resolvedSource,
+                    durablePersistenceActive(),
+                    durableJournalSettings,
+                    durableJournalRuntime,
+                    activityStore,
+                    persistenceSettings,
+                    BootUiEngineConfiguration.resolveActivityDataSource(dataSourceProvider) != null,
+                    exposure,
+                    properties::isPanelEnabled,
+                    log::warn,
+                    type,
+                    severity,
+                    since,
+                    until,
+                    q,
+                    cursor,
+                    pageSize,
+                    route,
                     namespace,
                     application,
                     instance,
                     run,
-                    type,
-                    severity,
-                    q,
-                    since,
-                    until,
-                    cursor,
-                    pageSize,
-                    route,
                     requestId,
                     noRequest,
                     filterFallbackText);
-        }
-        if (!activityStore.persistent() || durableJournalSettings != null) {
-            return new LiveActivityReport(
-                    live.available(),
-                    live.entries(),
-                    live.typeCounts(),
-                    live.kpis(),
-                    live.sources(),
-                    live.warnings(),
-                    null,
-                    persistenceOption);
-        }
-
-        // Persistence active: the store (which itself merges its in-memory hot cache with the durable
-        // backend) serves entries and pagination — see LiveActivityController#activity for the full
-        // rationale, unchanged here.
-        ActivityQuery query = new ActivityQuery(
-                persistenceSettings.instanceId(), type, severity, q, since > 0 ? since : null, until, cursor, pageSize);
-        JournalTextExposure storedRule = JournalTextExposure.of(exposure);
-        ActivityPage page = ReadableActivityPages.query(
-                activityStore,
-                query,
-                row -> JournalSourcePanels.isReadable(row, properties::isPanelEnabled),
-                storedRule::reapply);
-        return new LiveActivityReport(
-                live.available(),
-                // Stored rows were written under MASKED (or raw, by an older build) while their panel was enabled;
-                // the live panel gate and exposure policy apply on read, and a search matches only what they show.
-                page.entryDtos(),
-                live.typeCounts(),
-                live.kpis(),
-                live.sources(),
-                live.warnings(),
-                new ActivityPageInfo(true, page.nextCursor(), page.hasMore()),
-                persistenceOption);
-    }
-
-    private LiveActivityReport durableActivity(
-            LiveActivityReport live,
-            ActivityPersistenceOptionDto persistenceOption,
-            String namespace,
-            String application,
-            String instance,
-            String run,
-            String type,
-            String severity,
-            String q,
-            long since,
-            Long until,
-            String cursor,
-            int pageSize,
-            String route,
-            String requestId,
-            boolean noRequest,
-            boolean filterFallbackText) {
-        String selectedNamespace =
-                blankToNull(namespace) == null ? durableJournalSettings.namespaceId() : namespace.strip();
-        String selectedApplication =
-                blankToNull(application) == null ? durableJournalSettings.applicationId() : application.strip();
-        if (!selectedNamespace.equals(durableJournalSettings.namespaceId())
-                && !durableJournalSettings.readerArchiveCrossNamespace()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Durable journal namespace selection is disabled by configuration");
-        }
-        DurableJournalFeedQuery query;
-        try {
-            query = new DurableJournalFeedQuery(
-                    selectedNamespace,
-                    selectedApplication,
-                    run,
-                    instance,
-                    null,
-                    type,
-                    severity,
-                    q,
-                    route,
-                    requestId,
-                    since > 0 ? since : null,
-                    until,
-                    noRequest,
-                    DurableJournalGlobalCursor.decodeStrict(cursor),
-                    pageSize);
-        } catch (IllegalArgumentException ex) {
+        } catch (LiveActivityJournalFacade.BadRequestException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
-        }
-        try {
-            DurableJournalFeedPage page = durableJournalRuntime.store().queryFeed(query);
-            JournalTextExposure storedRule = JournalTextExposure.of(exposure);
-            List<io.github.jdubois.bootui.core.dto.ActivityEntryDto> entries = new ArrayList<>();
-            List<ActivityEntryOriginDto> origins = new ArrayList<>();
-            for (DurableJournalFeedItem item : page.entries()) {
-                if (item.projectionAvailable()
-                        && JournalSourcePanels.isReadable(item.activity(), properties::isPanelEnabled)) {
-                    var entry = storedRule.reapply(item.activity());
-                    entries.add(entry);
-                    origins.add(new ActivityEntryOriginDto(
-                            entry.id(),
-                            item.origin().scope().namespace(),
-                            item.origin().scope().application(),
-                            item.origin().scope().run(),
-                            item.origin().instanceId(),
-                            item.source(),
-                            item.journalSequence(),
-                            item.globalSequence()));
-                }
-            }
-            return new LiveActivityReport(
-                    live.available(),
-                    entries,
-                    live.typeCounts(),
-                    live.kpis(),
-                    live.sources(),
-                    live.warnings(),
-                    new ActivityPageInfo(true, page.nextCursorToken(), page.hasMore()),
-                    persistenceOption,
-                    origins);
-        } catch (DurableJournalStoreException ex) {
-            if (cursor == null || cursor.isBlank()) {
-                String selectedRun = blankToNull(run);
-                String selectedInstance = blankToNull(instance);
-                if (!selectedNamespace.equals(durableJournalSettings.namespaceId())
-                        || !selectedApplication.equals(durableJournalSettings.applicationId())
-                        || selectedInstance != null && !selectedInstance.equals(durableJournalSettings.instanceId())
-                        || selectedRun != null && !selectedRun.equals(durableJournalSettings.runId())) {
-                    throw new ResponseStatusException(
-                            HttpStatus.SERVICE_UNAVAILABLE, "Durable Live Activity history is unavailable", ex);
-                }
-                log.warn("Durable Live Activity read failed; serving the current run from the runtime journal", ex);
-                return ReadableActivityPages.durableFallback(
-                        live, persistenceOption, filterFallbackText ? query.text() : null, query.until());
-            }
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Durable Live Activity history is unavailable", ex);
+        } catch (LiveActivityJournalFacade.HistoryUnavailableException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
         }
     }
 
     private ActivityFeedSource parseFeedSource(String source) {
         try {
-            return ActivityFeedSource.parse(source, feedSource);
-        } catch (IllegalArgumentException ex) {
+            return LiveActivityJournalFacade.parseFeedSource(source, feedSource);
+        } catch (LiveActivityJournalFacade.BadRequestException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 
     private volatile RuntimeJournalService runtimeJournal = new RuntimeJournalService(null, null);
@@ -987,73 +810,16 @@ public class ReactiveLiveActivityController implements InitializingBean {
 
     private ResponseEntity<ActivitySwitchResult> useExistingDatasourceDurable(
             DataSource dataSource, ActivitySwitchRequest request, RuntimeJournal journal) {
-        if (durablePersistenceActive()) {
-            return ResponseEntity.ok(new ActivitySwitchResult(
-                    "already-active",
-                    "Live Activity is already using durable persistence.",
-                    durableJournalSettings.tablePrefix()));
-        }
-        if (dataSource == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(new ActivitySwitchResult(
-                            "unavailable",
-                            "No DataSource is available to reuse; configure one, or set"
-                                    + " bootui.activity.persistence.enabled=true with a dedicated JDBC URL instead.",
-                            durableJournalSettings.tablePrefix()));
-        }
-        if (request == null || !Boolean.TRUE.equals(request.confirm())) {
-            return ResponseEntity.badRequest()
-                    .body(new ActivitySwitchResult(
-                            "blocked",
-                            "Action requires confirm=true because it creates a database table and starts writing"
-                                    + " to it.",
-                            durableJournalSettings.tablePrefix()));
-        }
-        if (journal == null || !journal.settings().enabled() || !journal.isOpen()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(new ActivitySwitchResult(
-                            "unavailable",
-                            "Live Activity cannot start durable history because the runtime journal is unavailable,"
-                                    + " disabled, or closed. In-memory storage remains active.",
-                            durableJournalSettings.tablePrefix()));
-        }
-        JdbcDurableJournalStore candidate =
-                new JdbcDurableJournalStore(dataSource, durableJournalSettings.tablePrefix());
-        DurableJournalCapture capture = null;
-        try {
-            capture = startDurablePersistence(journal, candidate);
-            DurableJournalCapture started = capture;
-            boolean published = journal.commitWhileOpen(() -> activateDurablePersistence(candidate, started));
-            if (!published) {
-                capture.close();
-                return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body(new ActivitySwitchResult(
-                                "unavailable",
-                                "The runtime journal closed before durable capture could be published."
-                                        + " In-memory storage remains active.",
-                                durableJournalSettings.tablePrefix()));
-            }
-            return ResponseEntity.ok(new ActivitySwitchResult(
-                    "success",
-                    "Live Activity is now saving durable journal history to \""
-                            + durableJournalSettings.tablePrefix()
-                            + "\" tables. This switch applies to this running instance only; configure"
-                            + " bootui.activity.persistence.enabled=true to persist it across restarts.",
-                    durableJournalSettings.tablePrefix()));
-        } catch (RuntimeException ex) {
-            if (capture != null) {
-                capture.close();
-            }
-            log.warn(
-                    "Failed to switch to durable Live Activity history; the live in-memory endpoint remains active",
-                    ex);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ActivitySwitchResult(
-                            "failed",
-                            "Failed to switch to durable Live Activity history: " + ex.getMessage()
-                                    + ". In-memory storage remains active.",
-                            durableJournalSettings.tablePrefix()));
-        }
+        LiveActivityJournalFacade.SwitchOutcome outcome = LiveActivityJournalFacade.useExistingDatasourceDurable(
+                durablePersistenceActive(),
+                dataSource,
+                request,
+                journal,
+                durableJournalSettings,
+                candidate -> startDurablePersistence(journal, candidate),
+                this::activateDurablePersistence,
+                log::warn);
+        return ResponseEntity.status(HttpStatus.valueOf(outcome.status())).body(outcome.body());
     }
 
     /**
@@ -1074,98 +840,35 @@ public class ReactiveLiveActivityController implements InitializingBean {
             @RequestParam(value = "application", required = false) String application,
             @RequestParam(value = "run", required = false) String run,
             @RequestParam(value = "instance", required = false) String instance) {
-        RequestJournalProfiles profiles = requestJournalProfiles;
-        if (profiles == null) {
-            profiles = new RequestJournalProfiles(
-                    null,
-                    null,
-                    properties.getActivity().getRequestSlowThresholdMs(),
-                    properties.getActivity().getNPlusOneThreshold(),
-                    properties::isPanelEnabled,
-                    exposure);
-        }
         try {
-            DurableProfileRead evidence = durableProfileEvidence(namespace, application, run, instance);
-            if (evidence == null) {
-                return profiles.profile(id, compareWith);
-            }
-            RequestJournalProfiles selected = evidence.historical()
-                    ? new RequestJournalProfiles(
+            return LiveActivityJournalFacade.requestJournal(
+                    id,
+                    compareWith,
+                    namespace,
+                    application,
+                    run,
+                    instance,
+                    statusJournal,
+                    durableJournalSettings,
+                    durableJournalRuntime,
+                    requestJournalProfiles,
+                    () -> new RequestJournalProfiles(
                             null,
                             null,
                             properties.getActivity().getRequestSlowThresholdMs(),
                             properties.getActivity().getNPlusOneThreshold(),
                             properties::isPanelEnabled,
-                            exposure)
-                    : profiles;
-            return selected.profileFrom(evidence.snapshot(), id, compareWith);
-        } catch (DurableJournalUnavailableException ex) {
-            return RequestJournalProfileDto.unavailable(id, ex.getMessage());
-        } catch (DurableJournalStoreException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Durable request profile evidence is unavailable", ex);
+                            exposure));
+        } catch (LiveActivityJournalFacade.BadRequestException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        } catch (LiveActivityJournalFacade.HistoryUnavailableException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
         }
     }
 
     public RequestJournalProfileDto requestJournal(String id, String compareWith) {
         return requestJournal(id, compareWith, null, null, null, null);
     }
-
-    private DurableProfileRead durableProfileEvidence(
-            String namespace, String application, String run, String instance) {
-        boolean requested = hasText(namespace) || hasText(application) || hasText(run) || hasText(instance);
-        if (durableJournalSettings == null) {
-            if (requested) {
-                throw new DurableJournalUnavailableException("Durable journal archive settings are unavailable");
-            }
-            return null;
-        }
-        DurableJournalScope selected = selectedProfileScope(namespace, application, run);
-        boolean historical = !selected.equals(durableJournalSettings.scope())
-                || hasText(instance) && !instance.strip().equals(durableJournalSettings.instanceId());
-        if (historical && (durableJournalRuntime == null || !durableJournalRuntime.active())) {
-            throw new DurableJournalUnavailableException("Durable journal evidence is unavailable for " + selected);
-        }
-        JournalEvidenceSnapshot evidence = historical
-                ? new DurableJournalEvidence(durableJournalRuntime.store()).read(selected)
-                : durableJournalRuntime == null
-                        ? null
-                        : durableJournalRuntime.readCurrentEvidence(statusJournal, selected);
-        if (evidence == null) {
-            return null;
-        }
-        if (hasText(instance) && !instance.strip().equals(evidence.status().instanceId())) {
-            throw new DurableJournalUnavailableException(
-                    "Durable journal run " + selected + " is not from instance " + instance.strip());
-        }
-        return new DurableProfileRead(evidence, historical);
-    }
-
-    private DurableJournalScope selectedProfileScope(String namespace, String application, String run) {
-        String selectedNamespace = profileValueOr(namespace, durableJournalSettings.namespaceId());
-        String selectedApplication = profileValueOr(application, durableJournalSettings.applicationId());
-        String selectedRun = profileValueOr(run, durableJournalSettings.runId());
-        if (!selectedNamespace.equals(durableJournalSettings.namespaceId())
-                && !durableJournalSettings.readerArchiveCrossNamespace()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Durable journal namespace selection is disabled by configuration");
-        }
-        try {
-            return new DurableJournalScope(selectedNamespace, selectedApplication, selectedRun);
-        } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid durable journal scope", ex);
-        }
-    }
-
-    private static String profileValueOr(String value, String fallback) {
-        return hasText(value) ? value.strip() : fallback;
-    }
-
-    private static boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private record DurableProfileRead(JournalEvidenceSnapshot snapshot, boolean historical) {}
 
     public RequestJournalProfileDto requestJournal(String id) {
         return requestJournal(id, null);

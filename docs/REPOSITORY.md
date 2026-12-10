@@ -12,8 +12,8 @@
   runners use JDK `HttpClient`, Jackson 2, JUnit and AssertJ without any host-framework dependency.
 - `bootui-coverage`: aggregated coverage report (built by the `coverage` profile only).
 - `bootui-cli`: the `bootui` command-line interface, generated from the engine's MCP tool catalog, and the
-  dependency-free client it is built on (package `io.github.jdubois.bootui.client`, nothing outside the JDK; picocli is
-  optional, and the runnable artifact is the shaded `all` classifier).
+  dependency-free client it is built on (both on the JDK with zero runtime dependencies; the runnable artifact is the
+  `all` classifier).
 - `bootui-agent-bridge`: the JDK-only contract between the engine and the Java agent, loaded by the bootstrap class
   loader. Built and shaded into `bootui-agent`, never published on its own.
 - `bootui-agent`: the optional, development-time `-javaagent` jar, published to Maven Central with no dependency for its
