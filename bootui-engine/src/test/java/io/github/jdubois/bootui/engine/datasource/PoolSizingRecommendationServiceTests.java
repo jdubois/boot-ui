@@ -664,6 +664,57 @@ class PoolSizingRecommendationServiceTests {
         }
     }
 
+    @Test
+    void durableCompactionDuringPoolSizingReadStaysActiveWhileConcurrentClearFailsClosed() throws Exception {
+        recordTimeoutBurst("orders", 2, 4);
+        assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+        ConnectionPoolInfo orders =
+                pool("orders", "HikariPool-Orders", ConnectionPoolInfo.HIKARI, "jdbc:postgresql://db.internal/app", 2);
+        ConnectionPoolProvider provider = providerOf(List.of(orders), Map.of());
+
+        java.util.concurrent.atomic.AtomicBoolean compacted = new java.util.concurrent.atomic.AtomicBoolean();
+        PoolSizingReportDto duringCompaction = new PoolSizingRecommendationService(
+                        provider,
+                        PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT,
+                        InsightsStack.SPRING_MVC,
+                        journal,
+                        null,
+                        () -> {
+                            if (compacted.compareAndSet(false, true)) {
+                                journal.offloadDurableThrough(journal.status().lastSequence(), 2);
+                            }
+                            return io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver.empty();
+                        },
+                        panel -> true)
+                .report();
+
+        assertThat(duringCompaction.pools()).singleElement().satisfies(pool -> {
+            assertThat(pool.observed().captureActive()).isTrue();
+            assertThat(pool.status()).isEqualTo(PoolSizingRecommendationService.STATUS_CANDIDATE_EXPERIMENT);
+        });
+
+        java.util.concurrent.atomic.AtomicBoolean cleared = new java.util.concurrent.atomic.AtomicBoolean();
+        PoolSizingReportDto duringClear = new PoolSizingRecommendationService(
+                        provider,
+                        PoolSizingRecommendationService.FRAMEWORK_SPRING_BOOT,
+                        InsightsStack.SPRING_MVC,
+                        journal,
+                        null,
+                        () -> {
+                            if (cleared.compareAndSet(false, true)) {
+                                journal.clear();
+                            }
+                            return io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver.empty();
+                        },
+                        panel -> true)
+                .report();
+
+        assertThat(duringClear.pools()).singleElement().satisfies(pool -> {
+            assertThat(pool.observed().captureActive()).isFalse();
+            assertThat(pool.explanation()).contains("The runtime journal changed during this read");
+        });
+    }
+
     private void recordTimeoutBurst(String dsName, int maxPool, int concurrentCallers) {
         long baseNanos = Math.abs(dsName.hashCode() % 1_000L) * 1_000 * MS + 10 * MS;
         for (int i = 0; i < concurrentCallers; i++) {

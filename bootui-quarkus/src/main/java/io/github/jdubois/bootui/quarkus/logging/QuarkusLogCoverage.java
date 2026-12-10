@@ -58,6 +58,31 @@ public final class QuarkusLogCoverage implements LogCoverage {
 
     @Override
     public synchronized String gap(long fromMillis, long toMillis) {
+        String metadataGap = handlerGap();
+        if (metadataGap != null) {
+            return metadataGap;
+        }
+        long changed = handlerChangedAt;
+        if (changed != 0L && changed >= fromMillis) {
+            return REPLACED_HANDLER;
+        }
+        return inventoryGap();
+    }
+
+    @Override
+    public synchronized PassiveWindow passiveWindow() {
+        String metadataGap = handlerGap();
+        if (metadataGap != null) {
+            return new PassiveWindow(Long.MIN_VALUE, null, metadataGap);
+        }
+        long changed = handlerChangedAt;
+        return new PassiveWindow(changed, changed == 0L ? null : REPLACED_HANDLER, inventoryGap());
+    }
+
+    private static final String REPLACED_HANDLER =
+            "BootUI's log handler was replaced during its request, as at a live reload";
+
+    private String handlerGap() {
         Logger root = captureRoot;
         if (root == null) {
             return "BootUI's log handler is not attached to the root logger";
@@ -89,10 +114,10 @@ public final class QuarkusLogCoverage implements LogCoverage {
             handlerChanged();
         }
         lastSeen = attached;
-        long changed = handlerChangedAt;
-        if (changed != 0L && changed >= fromMillis) {
-            return "BootUI's log handler was replaced during its request, as at a live reload";
-        }
+        return null;
+    }
+
+    private String inventoryGap() {
         List<String> bypassing = bypassingLoggers();
         if (!bypassing.isEmpty()) {
             for (String reason : bypassing) {

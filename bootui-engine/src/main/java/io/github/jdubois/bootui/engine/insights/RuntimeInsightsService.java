@@ -45,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -109,6 +110,9 @@ public final class RuntimeInsightsService {
      */
     public static final String NON_HTTP_PREFIX = "Retained non-HTTP executions, which requests does not count:";
 
+    private static final long CHURN_WINDOW_NANOS = 1_000_000_000L;
+    private static final long CHURN_MIN_EVENTS = 128;
+    private final LongSupplier nanoTime;
     private final RuntimeJournal journal;
     private final Supplier<RouteTemplateResolver> routes;
     private final Predicate<String> panelEnabled;
@@ -116,6 +120,18 @@ public final class RuntimeInsightsService {
     private final InsightsStack stack;
     private final Supplier<List<RunSummary>> runs;
     private Cached cached;
+    private long cachedAt;
+    private RuntimeJournal.PollingBoundary cachedBoundary;
+    private LogCoverage.PassiveWindow cachedLogWindow;
+    private AgentEvidence.Read cachedPathsRead;
+    private AgentEvidence.Read cachedInventoryRead;
+    private long cachedCodeInventory;
+    private long cachedCodePathsBoundary;
+    private boolean cachedCodePathsVisible;
+    private boolean cachedCodeInventoryVisible;
+    private boolean cachedOpenOverflow;
+    private long cachedCollectedUnclosed;
+    private String cachedPropagationReason;
     private volatile Function<String, Integer> poolSizes;
     private volatile Function<String, PoolFacts> poolFacts;
     private volatile Supplier<io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot> openConnections;
@@ -130,6 +146,7 @@ public final class RuntimeInsightsService {
     private volatile Function<String, String> panelUnavailable;
     private volatile LongSupplier codeInventoryFingerprint;
     private volatile LongSupplier codePathsFingerprint;
+    private volatile LongSupplier codePathsBoundary;
     private volatile Supplier<AgentEvidence.Read> codePathsReads;
     private volatile Supplier<AgentEvidence.Read> codeInventoryReads;
     // The reads of the projection in progress, set and cleared by current() under this service's lock.
@@ -178,12 +195,24 @@ public final class RuntimeInsightsService {
             InsightsStack stack,
             Supplier<List<RunSummary>> runs,
             List<Observation> observations) {
+        this(journal, routes, panelEnabled, stack, runs, observations, System::nanoTime);
+    }
+
+    RuntimeInsightsService(
+            RuntimeJournal journal,
+            Supplier<RouteTemplateResolver> routes,
+            Predicate<String> panelEnabled,
+            InsightsStack stack,
+            Supplier<List<RunSummary>> runs,
+            List<Observation> observations,
+            LongSupplier nanoTime) {
         this.journal = journal;
         this.routes = routes == null ? RouteTemplateResolver::empty : routes;
         this.panelEnabled = panelEnabled == null ? panel -> true : panelEnabled;
         this.stack = stack;
         this.runs = runs;
         this.observations = List.copyOf(observations);
+        this.nanoTime = nanoTime;
     }
 
     /**
@@ -304,6 +333,7 @@ public final class RuntimeInsightsService {
         this.codePathsFingerprint = handlers == null || fingerprint == null
                 ? null
                 : () -> codePathsVisible() ? fingerprint.getAsLong() * 31 + 1 : 0L;
+        this.codePathsBoundary = null;
         for (Observation observation : observations) {
             if (observation instanceof RouteTimeBreakdown breakdown) {
                 breakdown.setCodePaths(
@@ -485,7 +515,7 @@ public final class RuntimeInsightsService {
             io.github.jdubois.bootui.engine.journal.OpenConnectionLease.Snapshot openConnections) {
         RuntimeInsightsService projector = new RuntimeInsightsService(journal, routes, panelEnabled, stack, null);
         PanelVisibility visibility = projector.panelVisibility();
-        JournalEvidenceSnapshot evidence = JournalEvidenceSnapshot.hot(journal);
+        JournalEvidenceSnapshot evidence = JournalEvidenceSnapshot.hotForPolling(journal, true);
         VisibleEntries filtered = projector.visibleEntries(
                 evidence,
                 evidence.entries(),
@@ -740,6 +770,13 @@ public final class RuntimeInsightsService {
                     CodePathsService service = codePaths.get();
                     return service == null ? null : service.issuingMethod(codePathsRead(service), route, id);
                 });
+        this.codePathsBoundary = () -> {
+            if (!codePathsVisible()) {
+                return 0L;
+            }
+            CodePathsService service = codePaths.get();
+            return service == null ? 0L : service.boundaryFingerprint(codePathsRead(service)) * 31 + 1;
+        };
     }
 
     /**
@@ -780,25 +817,13 @@ public final class RuntimeInsightsService {
 
     private Cached currentUnderReads() {
         if (journal == null || !journal.settings().enabled()) {
-            return new Cached(
-                    -1,
-                    -1,
-                    0,
-                    new PanelVisibility(Map.of(), Map.of()),
-                    SqlCapture.capturing(),
-                    new SqlCaptureScopes.Snapshot(Set.of(), Set.of(), true),
-                    Map.of(),
-                    AppEventCapture.capturing(),
-                    CacheCapture.capturing(),
-                    null,
-                    new RuntimeInsightsReportDto(
-                            false, DISABLED, null, List.of(), List.of(), List.of(), List.of(), List.of(), 0),
-                    null,
-                    Map.of(),
-                    0,
-                    Map.of(),
-                    0);
+            return disabled();
         }
+        RuntimeJournal.PollingBoundary boundary = journal.pollingBoundary();
+        if (boundary.clears() < 0) {
+            return disabled("The runtime journal is clearing its recording.");
+        }
+        long now = nanoTime.getAsLong();
         JournalStatus status = journal.status();
         long watermark = status.lastSequence();
         long evicted = status.evictedByCount() + status.evictedByBytes();
@@ -808,8 +833,6 @@ public final class RuntimeInsightsService {
         SqlCaptureScopes.Snapshot sqlScope = journal.sqlCaptureScope();
         boolean readLogs = journal.records(JournalSource.LOG) && visibility.visible(JournalSource.LOG);
         CacheCapture caches = CacheCapture.read(cacheCapture);
-        List<JournalEntry> retained = journal.entries();
-        Map<Long, Optional<String>> logGaps = readLogs ? logGaps(retained, visibility) : Map.of();
         AppEventCapture appEvents = appEventCapture();
         // So is a live change of the exposure policy, which changes what recorded text may be quoted (§8).
         JournalTextExposure text = JournalTextExposure.of(exposure);
@@ -817,31 +840,59 @@ public final class RuntimeInsightsService {
         // And so is what Code Inventory reports, which the agent's hit flags change without any journal event.
         // And so are the Code Paths route trees, which settle a little after their requests' journal events, plus any
         // in-flight borrowed JDBC connections not yet published to the journal.
-        long inventory = (codeInventoryFingerprint() * 1_000_003L + codePathsFingerprint()) * 1_000_003L
-                + openConnectionsFingerprint(liveOpen);
+        long codeInventory = codeInventoryFingerprint();
+        long codePaths = codePathsFingerprint();
+        long pathsBoundary = codePathsBoundary != null ? codePathsBoundary.getAsLong() : codePaths;
+        long inventory = (codeInventory * 1_000_003L + codePaths) * 1_000_003L + openConnectionsFingerprint(liveOpen);
+        boolean pathsVisible = (codePathsFingerprint != null || codePathsRead != null) && codePathsVisible();
+        boolean inventoryVisible =
+                (codeInventoryFingerprint != null || codeInventoryRead != null) && codeInventoryVisible();
+        boolean openOverflow = liveOpen != null && liveOpen.overflowed();
+        long collectedUnclosed = liveOpen == null ? 0 : liveOpen.collectedUnclosed();
+        String propagationReason = propagationReason();
         if (cached != null
-                && cached.watermark() == watermark
-                && cached.evicted() == evicted
-                && cached.offloaded() == status.offloadedEvents()
+                && boundary.equals(cachedBoundary)
                 && cached.visibility().equals(visibility)
                 && cached.sqlCapture().equals(capture)
                 && cached.sqlScope().equals(sqlScope)
-                && cached.logGaps().equals(logGaps)
                 && cached.appEventCapture().equals(appEvents)
                 && cached.cacheCapture().equals(caches)
-                && cached.clears() == status.clears()
                 && (cached.report().window() != null
                         && cached.report().window().captureInterrupted() == captureInterrupted())
                 && cached.dropped().equals(status.dropped())
                 && text.equals(cached.exposure())
-                && cached.inventory() == inventory) {
-            return cached;
+                && Objects.equals(cachedPathsRead, codePathsRead)
+                && Objects.equals(cachedInventoryRead, codeInventoryRead)
+                && cachedCodeInventory == codeInventory
+                && cachedCodePathsBoundary == pathsBoundary
+                && cachedCodePathsVisible == pathsVisible
+                && cachedCodeInventoryVisible == inventoryVisible
+                && cachedOpenOverflow == openOverflow
+                && cachedCollectedUnclosed == collectedUnclosed
+                && Objects.equals(cachedPropagationReason, propagationReason)) {
+            long advanced = watermark - cached.watermark();
+            boolean exact = advanced == 0 && cached.evicted() == evicted && cached.inventory() == inventory;
+            boolean coalesced = advanced >= CHURN_MIN_EVENTS && now - cachedAt < CHURN_WINDOW_NANOS;
+            if ((exact || coalesced)
+                    && sameLogCoverage(readLogs)
+                    && boundary.equals(journal.pollingBoundary())
+                    && text.equals(JournalTextExposure.of(exposure))) {
+                return cached;
+            }
         }
+        JournalEvidenceSnapshot evidence = JournalEvidenceSnapshot.hotForPolling(journal, false);
+        List<JournalEntry> retained = evidence.entries();
+        Set<Long> starts = readLogs ? logStarts(retained, visibility) : Set.of();
+        LogRead logRead = starts.isEmpty() ? null : readLogCoverage();
+        Map<Long, Optional<String>> logGaps = logGaps(starts, logRead);
         if (!sqlScope.equals(journal.sqlCaptureScope())) {
             sqlScope = new SqlCaptureScopes.Snapshot(Set.of(), Set.of(), true);
         }
-        if (readLogs) {
-            Map<Long, Optional<String>> after = logGaps(retained, visibility);
+        LogCoverage.PassiveWindow logWindow = logRead == null ? null : logRead.window();
+        if (logRead != null) {
+            LogRead afterRead = readLogCoverage();
+            Map<Long, Optional<String>> after =
+                    logWindow != null && logWindow.equals(afterRead.window()) ? logGaps : logGaps(starts, afterRead);
             if (!logGaps.equals(after)) {
                 Map<Long, Optional<String>> stable = new LinkedHashMap<>();
                 logGaps.forEach((start, gap) -> stable.put(
@@ -850,16 +901,18 @@ public final class RuntimeInsightsService {
                                 ? gap
                                 : Optional.of("Log capture coverage changed while retained events were read.")));
                 logGaps = Map.copyOf(stable);
+                logWindow = null;
             }
         }
         // Entries can be newer than status; their absence proof must remain stable while they are copied.
         CacheCapture afterEntries = CacheCapture.read(cacheCapture);
         CacheCapture stableCaches =
                 caches.equals(afterEntries) ? caches : caches.withReason(CacheCapture.CHANGED_DURING_READ);
-        cached = project(
-                        JournalEvidenceSnapshot.hot(journal),
-                        watermark,
-                        evicted,
+        JournalStatus projectedStatus = evidence.status();
+        Cached projected = project(
+                        evidence,
+                        projectedStatus.lastSequence(),
+                        projectedStatus.evictedByCount() + projectedStatus.evictedByBytes(),
                         visibility,
                         capture,
                         sqlScope,
@@ -869,10 +922,47 @@ public final class RuntimeInsightsService {
                         text,
                         liveOpen)
                 .withInventory(inventory);
+        RuntimeJournal.PollingBoundary afterBoundary = journal.pollingBoundary();
+        if (!boundary.sameRecording(afterBoundary)
+                || !text.equals(JournalTextExposure.of(exposure))
+                || !Objects.equals(propagationReason, propagationReason())) {
+            cached = null;
+            return disabled("Runtime Insights evidence changed during this read. Refresh to try again.");
+        }
+        if (!boundary.equals(afterBoundary)) {
+            cached = null;
+            return projected;
+        }
+        cached = projected;
+        cachedAt = now;
+        cachedBoundary = boundary;
+        cachedLogWindow = logWindow;
+        cachedPathsRead = codePathsRead;
+        cachedInventoryRead = codeInventoryRead;
+        cachedCodeInventory = codeInventory;
+        cachedCodePathsBoundary = pathsBoundary;
+        cachedCodePathsVisible = pathsVisible;
+        cachedCodeInventoryVisible = inventoryVisible;
+        cachedOpenOverflow = openOverflow;
+        cachedCollectedUnclosed = collectedUnclosed;
+        cachedPropagationReason = propagationReason;
         return cached;
     }
 
+    private String propagationReason() {
+        for (Observation observation : observations) {
+            if (observation instanceof WorkAfterResponse work) {
+                return work.propagationReason();
+            }
+        }
+        return null;
+    }
+
     private static Cached disabled() {
+        return disabled(DISABLED);
+    }
+
+    private static Cached disabled(String reason) {
         return new Cached(
                 -1,
                 -1,
@@ -885,7 +975,7 @@ public final class RuntimeInsightsService {
                 CacheCapture.capturing(),
                 null,
                 new RuntimeInsightsReportDto(
-                        false, DISABLED, null, List.of(), List.of(), List.of(), List.of(), List.of(), 0),
+                        false, reason, null, List.of(), List.of(), List.of(), List.of(), List.of(), 0),
                 null,
                 Map.of(),
                 0,
@@ -962,7 +1052,23 @@ public final class RuntimeInsightsService {
         return AppEventCapture.read(appEventCapture);
     }
 
+    private boolean sameLogCoverage(boolean readLogs) {
+        if (!readLogs || cached.logGaps().isEmpty()) {
+            return cached.logGaps().isEmpty();
+        }
+        LogRead read = readLogCoverage();
+        if (cachedLogWindow != null) {
+            return cachedLogWindow.equals(read.window());
+        }
+        return cached.logGaps().equals(logGaps(cached.logGaps().keySet(), read));
+    }
+
     private Map<Long, Optional<String>> logGaps(List<JournalEntry> retained, PanelVisibility visibility) {
+        Set<Long> starts = logStarts(retained, visibility);
+        return starts.isEmpty() ? Map.of() : logGaps(starts, readLogCoverage());
+    }
+
+    private static Set<Long> logStarts(List<JournalEntry> retained, PanelVisibility visibility) {
         Set<Long> starts = new LinkedHashSet<>();
         for (JournalEntry entry : retained) {
             RuntimeEvent event = entry.event();
@@ -975,25 +1081,34 @@ public final class RuntimeInsightsService {
                 starts.add(event.epochMillis());
             }
         }
+        return starts;
+    }
+
+    private LogRead readLogCoverage() {
+        try {
+            LogCoverage coverage = logCoverage == null ? null : logCoverage.get();
+            LogCoverage nativeCoverage = coverage == null ? LogCoverage.UNREADABLE : coverage;
+            return new LogRead(nativeCoverage, nativeCoverage.passiveWindow());
+        } catch (RuntimeException | LinkageError ex) {
+            String unavailable =
+                    "Log capture coverage could not be read (" + ex.getClass().getSimpleName() + ").";
+            return new LogRead(null, new LogCoverage.PassiveWindow(Long.MIN_VALUE, null, unavailable));
+        }
+    }
+
+    private static Map<Long, Optional<String>> logGaps(Set<Long> starts, LogRead read) {
         if (starts.isEmpty()) {
             return Map.of();
         }
-        LogCoverage coverage = null;
-        String unavailable = null;
-        try {
-            coverage = logCoverage == null ? null : logCoverage.get();
-        } catch (RuntimeException | LinkageError ex) {
-            unavailable =
-                    "Log capture coverage could not be read (" + ex.getClass().getSimpleName() + ").";
-        }
-        LogCoverage nativeCoverage = coverage == null ? LogCoverage.UNREADABLE : coverage;
         long now = System.currentTimeMillis();
         Map<Long, Optional<String>> gaps = new LinkedHashMap<>();
         for (long start : starts) {
-            String gap = unavailable;
-            if (gap == null) {
+            String gap;
+            if (read.window() != null) {
+                gap = read.window().gap(start);
+            } else {
                 try {
-                    gap = nativeCoverage.passiveGap(start, now);
+                    gap = read.coverage().passiveGap(start, now);
                 } catch (RuntimeException | LinkageError ex) {
                     gap = "Log capture coverage could not be read ("
                             + ex.getClass().getSimpleName() + ").";
@@ -1003,6 +1118,8 @@ public final class RuntimeInsightsService {
         }
         return Map.copyOf(gaps);
     }
+
+    private record LogRead(LogCoverage coverage, LogCoverage.PassiveWindow window) {}
 
     /**
      * Reads every owning panel's state once, so one projection derives its cache key, the events it keeps, and the

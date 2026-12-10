@@ -72,11 +72,23 @@ public final class LogbackLogCoverage implements LogCoverage, LoggerContextListe
 
     @Override
     public String passiveGap(long fromMillis, long toMillis) {
-        String gap = captureGap(fromMillis);
-        return gap == null ? INVENTORY_UNASSESSED : gap;
+        return passiveWindow().gap(fromMillis);
     }
 
-    private String captureGap(long fromMillis) {
+    @Override
+    public PassiveWindow passiveWindow() {
+        String metadataGap = appenderGap();
+        if (metadataGap != null) {
+            return new PassiveWindow(Long.MIN_VALUE, null, metadataGap);
+        }
+        long reset = resetAt;
+        return new PassiveWindow(
+                reset,
+                reset == 0L ? null : "the logging configuration was reset during its request",
+                julBridged(jul) ? INVENTORY_UNASSESSED : "java.util.logging is not bridged to Logback");
+    }
+
+    private String appenderGap() {
         RuntimeJournalLogAppender appender = null;
         var appenders = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).iteratorForAppenders();
         while (appenders.hasNext()) {
@@ -97,14 +109,19 @@ public final class LogbackLogCoverage implements LogCoverage, LoggerContextListe
         if (!appender.getCopyOfAttachedFiltersList().isEmpty()) {
             return "custom logging filters prevent a passive proof of complete log capture";
         }
+        return null;
+    }
+
+    private String captureGap(long fromMillis) {
+        String gap = appenderGap();
+        if (gap != null) {
+            return gap;
+        }
         long reset = resetAt;
         if (reset != 0L && reset >= fromMillis) {
             return "the logging configuration was reset during its request";
         }
-        if (!julBridged(jul)) {
-            return "java.util.logging is not bridged to Logback";
-        }
-        return null;
+        return julBridged(jul) ? null : "java.util.logging is not bridged to Logback";
     }
 
     /** Whether the JDK's root logger hands its records to SLF4J, by the bridge's class name, without depending on it. */
