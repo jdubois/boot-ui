@@ -9,7 +9,7 @@
 | `localhost redirected you too many times` | BootUI serves the console at both `/bootui` and `/bootui/` with no redirect, so a trailing-slash-stripping filter or proxy cannot loop on it. On an older BootUI, upgrade or open `/bootui/` directly. |
 | A command-line app now stays up | Expected: BootUI starts a servlet server so the console stays reachable. Set `bootui.force-web=false` to keep the application non-web. |
 | A panel is empty or unavailable | Read its availability and collection status. Check the required integration in [Framework support](../FRAMEWORK-SUPPORT.md); Spring Actuator settings do not apply to Quarkus. Missing data is not a clean assessment. |
-| Home shows guides, not findings | This is intentional. Follow **Review the code** to Scorecard or an advisor. Home does not run or aggregate assessments. |
+| Home shows guides, not findings | This is intentional. Follow **Review its code** to Scorecard or an advisor. Home does not run or aggregate assessments. |
 | An advisor has no completed scan | No cached assessment is available. Run its scan explicitly if permitted; an unscanned state is not a clean result. |
 | An assessment is partial or truncated | Read its coverage and [retained-detail warnings](../features/advisors.md#reading-every-retained-violation). Counts can exceed visible samples or retained details; loading a page does not rescan or recover details omitted by retention. |
 | Search cannot find a violation | Advisor search covers rule metadata and cached samples, not unloaded pages. Open the rule and choose **View violations** to read retained details; retention limits may omit counted occurrences. |

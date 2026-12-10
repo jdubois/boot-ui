@@ -87,8 +87,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Home performance and security guides** add **Tune performance** and **Test its security** to Home, moving
-  Pentesting out of **Review the code** ([Home](docs/features/README.md#home)).
+- **Home performance and security guides** add **Tune its performance** and **Test its security** to Home and rename
+  **Review the code** to **Review its code**, moving Pentesting out of it ([Home](docs/features/README.md#home)).
 - **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
   next steps, and simplifies status badges and summaries ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 - **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing

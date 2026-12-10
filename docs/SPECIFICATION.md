@@ -300,10 +300,10 @@ and stops only the duplicate caller's spinner.
 ### Home guide
 
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
-**Understand this application**, **Follow its behavior**, **Tune performance**, **Test its security**, **Review the
-code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
-release: **Tune performance** and **Test its security** were added, and Pentesting moved from **Review the code** to
-**Test its security**). The five diagnostic guides progressively reveal topics, then destinations, covering every
+**Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
+its code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
+release: **Tune its performance** and **Test its security** were added, **Review the code** was renamed **Review its
+code**, and Pentesting moved to **Test its security**). The five diagnostic guides progressively reveal topics, then destinations, covering every
 panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to

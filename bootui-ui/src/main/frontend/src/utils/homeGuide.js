@@ -108,7 +108,7 @@ export const homeGuide = [
   },
   {
     id: 'tune',
-    title: 'Tune performance',
+    title: 'Tune its performance',
     description: 'Speed up start-up and requests, right-size memory and compare runs.',
     icon: 'bi-graph-up-arrow',
     topics: [
@@ -138,7 +138,7 @@ export const homeGuide = [
       },
       {
         id: 'compare',
-        title: 'Compare before and after a change',
+        title: 'Before and after a change',
         description: 'Compare a baseline with a later run to confirm a gain or find a regression.',
         panels: ['code-paths', 'jvm-tuning', 'runtime-insights']
       }
@@ -172,7 +172,7 @@ export const homeGuide = [
   },
   {
     id: 'review',
-    title: 'Review the code',
+    title: 'Review its code',
     description: 'Choose an assessment to find improvements in your code and configuration.',
     icon: 'bi-diagram-2',
     topics: [
