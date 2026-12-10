@@ -29,6 +29,7 @@ class OverviewControllerTests {
         environment.setProperty("spring.application.name", "sample-app");
         environment.setProperty("server.port", "8080");
         environment.setProperty("server.servlet.context-path", "/app");
+        environment.setProperty("springdoc.swagger-ui.path", "/custom-docs");
         environment.setActiveProfiles("dev");
         environment.setDefaultProfiles("default");
 
@@ -44,6 +45,8 @@ class OverviewControllerTests {
                 .andExpect(jsonPath("$.applicationName").value("sample-app"))
                 .andExpect(jsonPath("$.serverPort").value(8080))
                 .andExpect(jsonPath("$.contextPath").value("/app"))
+                .andExpect(jsonPath("$.webApplicationType").value("SERVLET"))
+                .andExpect(jsonPath("$.openApiUrl").doesNotExist())
                 .andExpect(jsonPath("$.activeProfiles", hasItem("dev")))
                 .andExpect(jsonPath("$.defaultProfiles", hasItem("default")))
                 .andExpect(jsonPath("$.activation.enabled").value(true))

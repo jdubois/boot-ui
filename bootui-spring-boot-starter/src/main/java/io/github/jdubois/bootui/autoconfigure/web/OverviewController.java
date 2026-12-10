@@ -11,6 +11,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootVersion;
 import org.springframework.core.env.Environment;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,6 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("${bootui.api-path:${bootui.path:/bootui}/api}/overview")
 public class OverviewController {
+
+    private static final String WEB_TYPE = classPresent("org.springframework.web.reactive.DispatcherHandler")
+                    && !classPresent("org.springframework.web.servlet.DispatcherServlet")
+            ? "REACTIVE"
+            : "SERVLET";
+    private static final boolean SPRINGDOC_PRESENT = classPresent("org.springdoc.core.utils.SpringDocUtils")
+            || classPresent("org.springdoc.webmvc.ui.SwaggerWelcomeWebMvc");
 
     private final Environment environment;
 
@@ -43,7 +51,6 @@ public class OverviewController {
     @GetMapping
     public OverviewDto overview() {
         String name = environment.getProperty("spring.application.name", "application");
-        String webType = detectWebType();
         Integer port =
                 parseInt(environment.getProperty("local.server.port", environment.getProperty("server.port", "8080")));
         Integer managementPort = parseInt(environment.getProperty("management.server.port"));
@@ -58,7 +65,7 @@ public class OverviewController {
                 System.getProperty("java.vendor"),
                 Arrays.asList(environment.getActiveProfiles()),
                 Arrays.asList(environment.getDefaultProfiles()),
-                webType,
+                WEB_TYPE,
                 port,
                 managementPort,
                 environment.getProperty("server.servlet.context-path", ""),
@@ -68,36 +75,14 @@ public class OverviewController {
                         !properties.isAllowNonLocalhost(),
                         activation.reason(),
                         activation.warnings() == null ? List.of() : activation.warnings()),
-                detectOpenApiUrl(),
+                SPRINGDOC_PRESENT
+                        ? environment.getProperty("springdoc.swagger-ui.path", "/swagger-ui/index.html")
+                        : null,
                 run == null ? null : run.toDto());
     }
 
-    private String detectOpenApiUrl() {
-        try {
-            Class.forName("org.springdoc.core.utils.SpringDocUtils");
-            return environment.getProperty("springdoc.swagger-ui.path", "/swagger-ui/index.html");
-        } catch (ClassNotFoundException e) {
-            try {
-                Class.forName("org.springdoc.webmvc.ui.SwaggerWelcomeWebMvc");
-                return environment.getProperty("springdoc.swagger-ui.path", "/swagger-ui/index.html");
-            } catch (ClassNotFoundException ex) {
-                return null;
-            }
-        }
-    }
-
-    private String detectWebType() {
-        try {
-            Class.forName("org.springframework.web.reactive.DispatcherHandler");
-            try {
-                Class.forName("org.springframework.web.servlet.DispatcherServlet");
-                return "SERVLET";
-            } catch (ClassNotFoundException e) {
-                return "REACTIVE";
-            }
-        } catch (ClassNotFoundException e) {
-            return "SERVLET";
-        }
+    private static boolean classPresent(String name) {
+        return ClassUtils.isPresent(name, OverviewController.class.getClassLoader());
     }
 
     private Integer parseInt(String value) {

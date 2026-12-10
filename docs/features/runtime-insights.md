@@ -7,8 +7,10 @@
 what was counted on a route, never a cause, a severity, or a score.
 
 Opening the panel starts no capture, scan, database read, or network call. It re-reads what the journal already
-recorded and caches the result until the journal records more, a source's capture capability or panel visibility
-changes, or the live exposure policy changes. Sentences and evidence that quote recorded text, such as a framework
+recorded. **Unreleased change:** Under sustained traffic, Runtime Insights can reuse a projection for up to one second.
+In the latest release, each new event invalidates the cached projection. Clearing or offloading evidence, changing
+capture capability or panel visibility, and changing the live exposure policy invalidate that reuse.
+Sentences and evidence that quote recorded text, such as a framework
 warning's message or a request path, follow the same rule as
 [Live Activity](live-activity.md#safety-and-limits).
 

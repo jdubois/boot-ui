@@ -16,6 +16,7 @@ import io.github.jdubois.bootui.spi.ThreadKindClassifier;
 import java.lang.System.Logger.Level;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import java.lang.ref.SoftReference;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
 
 /**
  * The runtime journal of one application run ({@code docs/PLAN-v2.md} §5.2): every runtime event recorded once, in a
@@ -152,11 +154,17 @@ public final class RuntimeJournal
     }
 
     // Counted when a clear is wholly done, listeners included, and read first by status().
+    private static final long POLLING_REUSE_WINDOW_NANOS = 250_000_000L;
+
     private volatile long clearsCompleted;
     private volatile ClearBoundary clearBoundary = new ClearBoundary(0, 0, Map.of());
     private volatile long offloadedEvents;
     private volatile long durableOffloadedThrough;
     private final Object offloadState = new Object();
+    private volatile PollingEvidence pollingEvidence;
+    private volatile long pollingFootprintGeneration;
+    private volatile LongSupplier pollingClock = System::nanoTime;
+    private volatile Runnable afterRingSnapshot;
 
     record ClearBoundary(long clears, long epochMillis, Map<JournalSource, Long> dropped) {
         ClearBoundary {
@@ -172,6 +180,39 @@ public final class RuntimeJournal
     long stableClearGeneration() {
         long completed = clearsCompleted;
         return clearBoundary.clears() == completed ? completed : -1;
+    }
+
+    /** Retained evidence must never be reused across one of these boundaries. */
+    public PollingBoundary pollingBoundary() {
+        return new PollingBoundary(stableClearGeneration(), offloadedEvents, paused, pollingFootprintGeneration);
+    }
+
+    public record PollingBoundary(long clears, long offloaded, boolean paused, long footprintGeneration) {
+
+        /**
+         * Whether both boundaries belong to the same recording state, ignoring routine durable hot-ring compaction
+         * ({@link #offloadDurableThrough(long, int)}) which preserves recording continuity and records no loss.
+         */
+        public boolean sameRecording(PollingBoundary other) {
+            return other != null
+                    && clears >= 0
+                    && clears == other.clears
+                    && paused == other.paused
+                    && footprintGeneration == other.footprintGeneration;
+        }
+    }
+
+    void setPollingClock(LongSupplier pollingClock) {
+        this.pollingClock = Objects.requireNonNull(pollingClock, "pollingClock must not be null");
+    }
+
+    void setAfterRingSnapshot(Runnable afterRingSnapshot) {
+        this.afterRingSnapshot = afterRingSnapshot;
+    }
+
+    boolean hasPollingEvidence() {
+        PollingEvidence current = pollingEvidence;
+        return current != null && current.evidence().get() != null;
     }
 
     Map<JournalSource, Long> droppedCounts() {
@@ -568,6 +609,12 @@ public final class RuntimeJournal
                 processedSources[event.source().ordinal()]++;
                 entries.add(entry);
             }
+            PollingEvidence cachedPolling = pollingEvidence;
+            if (cachedPolling != null
+                    && lastSequence.get() > cachedPolling.lastSequence()
+                    && pollingClock.getAsLong() - cachedPolling.readAt() >= POLLING_REUSE_WINDOW_NANOS) {
+                pollingEvidence = null;
+            }
             List<JournalEntry> view = Collections.unmodifiableList(entries);
             for (JournalListener listener : listeners) {
                 try {
@@ -902,6 +949,7 @@ public final class RuntimeJournal
             if (!paused) {
                 paused = true;
                 deferredGeneration++;
+                pollingFootprintGeneration++;
             }
         }
     }
@@ -922,6 +970,7 @@ public final class RuntimeJournal
             }
             paused = false;
             deferredGeneration++;
+            pollingFootprintGeneration++;
         }
     }
 
@@ -1060,6 +1109,9 @@ public final class RuntimeJournal
             long acknowledged = Math.min(sequence, lastSequence.get());
             synchronized (offloadState) {
                 int removed = ring.offloadDurableThrough(acknowledged, keepNewest);
+                if (removed > 0) {
+                    pollingEvidence = null;
+                }
                 offloadedEvents += removed;
                 durableOffloadedThrough = Math.max(durableOffloadedThrough, acknowledged);
                 return removed;
@@ -1100,50 +1152,54 @@ public final class RuntimeJournal
                     clearsCompleted + 1,
                     Math.max(System.currentTimeMillis(), clearBoundary.epochMillis()),
                     perSource(dropped));
-            if (!memoryOffload) {
-                unsequencedLoss = false;
-            }
-            Object recording = memoryOffload ? ring.recording() : ring.beginRecording(lastSequence.get());
-            JournalQueue detached = admission;
-            int queued = 0;
-            int discarded = 0;
-            // A closed journal's queue stays: compare-and-set, since a close with a stuck dispatcher installs it
-            // without holding processing.
-            if (!detached.refusing() && ADMISSION.compareAndSet(this, detached, newQueue(recording))) {
-                // Offers already admitted to the old queue are cleared with it; any later offer finds it detached
-                // and goes to the replacement. Detaching also wakes a dispatcher waiting on it.
-                JournalQueue.Detached cleared = detached.detach();
-                queued = cleared.count();
-                discarded = cleared.discardedCount();
-                // Outside the queue's lock: their requests and executions lost them to the clear.
-                cleared.forEach(memoryOffload ? ring::lostBeforeOffload : ring::lostBeforeClear);
-            }
-            if (beforeQueueDrain != null) {
-                beforeQueueDrain.accept(queued);
-            }
-            finishDiscarded(discarded, memoryOffload);
-            long dropped = ring.counts().retained() + queued;
-            ring.clear(memoryOffload);
-            dictionary.clear();
-            SqlShapes.clear();
-            Arrays.fill(processedSources, 0);
-            for (JournalListener listener : listeners) {
-                try {
-                    if (memoryOffload) {
-                        listener.onMemoryOffload();
-                    } else {
-                        listener.onClear();
-                    }
-                } catch (RuntimeException ex) {
-                    listenerFailures.increment();
-                    if (listener instanceof JournalAggregates aggregates) {
-                        aggregates.unbind(this);
-                    }
-                    log.log(Level.WARNING, "A listener of BootUI's runtime journal failed to clear its state", ex);
+            pollingEvidence = null;
+            try {
+                if (!memoryOffload) {
+                    unsequencedLoss = false;
                 }
+                Object recording = memoryOffload ? ring.recording() : ring.beginRecording(lastSequence.get());
+                JournalQueue detached = admission;
+                int queued = 0;
+                int discarded = 0;
+                // A closed journal's queue stays: compare-and-set, since a close with a stuck dispatcher installs it
+                // without holding processing.
+                if (!detached.refusing() && ADMISSION.compareAndSet(this, detached, newQueue(recording))) {
+                    // Offers already admitted to the old queue are cleared with it; any later offer finds it detached
+                    // and goes to the replacement. Detaching also wakes a dispatcher waiting on it.
+                    JournalQueue.Detached cleared = detached.detach();
+                    queued = cleared.count();
+                    discarded = cleared.discardedCount();
+                    // Outside the queue's lock: their requests and executions lost them to the clear.
+                    cleared.forEach(memoryOffload ? ring::lostBeforeOffload : ring::lostBeforeClear);
+                }
+                if (beforeQueueDrain != null) {
+                    beforeQueueDrain.accept(queued);
+                }
+                finishDiscarded(discarded, memoryOffload);
+                long dropped = ring.counts().retained() + queued;
+                ring.clear(memoryOffload);
+                dictionary.clear();
+                SqlShapes.clear();
+                Arrays.fill(processedSources, 0);
+                for (JournalListener listener : listeners) {
+                    try {
+                        if (memoryOffload) {
+                            listener.onMemoryOffload();
+                        } else {
+                            listener.onClear();
+                        }
+                    } catch (RuntimeException ex) {
+                        listenerFailures.increment();
+                        if (listener instanceof JournalAggregates aggregates) {
+                            aggregates.unbind(this);
+                        }
+                        log.log(Level.WARNING, "A listener of BootUI's runtime journal failed to clear its state", ex);
+                    }
+                }
+                return dropped;
+            } finally {
+                clearsCompleted++;
             }
-            clearsCompleted++;
-            return dropped;
         }
     }
 
@@ -1183,13 +1239,56 @@ public final class RuntimeJournal
 
     HotEvidence hotEvidence() {
         synchronized (offloadState) {
+            long sequenceBefore = lastSequence.get();
             EvidenceRing.Snapshot retained = ring.snapshot();
+            Runnable hook = afterRingSnapshot;
+            if (hook != null) {
+                hook.run();
+            }
             long newest = retained.entries().isEmpty()
-                    ? lastSequence.get()
-                    : Math.max(lastSequence.get(), retained.entries().get(0).sequence());
+                    ? sequenceBefore
+                    : Math.max(sequenceBefore, retained.entries().get(0).sequence());
             return new HotEvidence(status(newest, retained.counts()), retained.entries());
         }
     }
+
+    HotEvidence hotEvidenceForPolling(boolean allowRecent) {
+        synchronized (offloadState) {
+            long now = pollingClock.getAsLong();
+            PollingBoundary boundary = pollingBoundary();
+            JournalStatus status = status();
+            PollingEvidence previous = pollingEvidence;
+            HotEvidence priorEvidence =
+                    previous == null ? null : previous.evidence().get();
+            if (previous != null && priorEvidence == null) {
+                pollingEvidence = null;
+            } else if (priorEvidence != null && boundary.clears() >= 0 && boundary.equals(previous.boundary())) {
+                JournalStatus prior = priorEvidence.status();
+                long advanced = status.lastSequence() - prior.lastSequence();
+                boolean exact = advanced == 0
+                        && status.retainedEvents() == prior.retainedEvents()
+                        && status.evictedByCount() == prior.evictedByCount()
+                        && status.evictedByBytes() == prior.evictedByBytes();
+                boolean recent = allowRecent && advanced >= 128 && now - previous.readAt() < POLLING_REUSE_WINDOW_NANOS;
+                if ((exact || recent) && status.dropped().equals(prior.dropped())) {
+                    return priorEvidence;
+                }
+                if (advanced > 0 && now - previous.readAt() >= POLLING_REUSE_WINDOW_NANOS) {
+                    pollingEvidence = null;
+                }
+            }
+            HotEvidence evidence = hotEvidence();
+            PollingBoundary currentBoundary = pollingBoundary();
+            if (currentBoundary.clears() >= 0 && boundary.sameRecording(currentBoundary)) {
+                pollingEvidence = new PollingEvidence(
+                        currentBoundary, evidence.status().lastSequence(), new SoftReference<>(evidence), now);
+            }
+            return evidence;
+        }
+    }
+
+    private record PollingEvidence(
+            PollingBoundary boundary, long lastSequence, SoftReference<HotEvidence> evidence, long readAt) {}
 
     record HotEvidence(JournalStatus status, List<JournalEntry> entries) {}
 

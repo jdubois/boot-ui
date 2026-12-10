@@ -2,7 +2,6 @@ package io.github.jdubois.bootui.engine.journal;
 
 import io.github.jdubois.bootui.core.dto.ActivityEntryDto;
 import io.github.jdubois.bootui.core.dto.ActivityKpiDto;
-import io.github.jdubois.bootui.core.dto.HttpExchangeDto;
 import io.github.jdubois.bootui.engine.correlation.ExecutionIds;
 import io.github.jdubois.bootui.engine.sqltrace.RouteLabel;
 import io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver;
@@ -17,7 +16,6 @@ import java.lang.management.MemoryUsage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -28,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
@@ -198,6 +197,39 @@ public final class JournalActivityFeed {
             Predicate<String> evictedRequestTraces,
             List<RunningHandoffs.Running> running,
             JournalTextExposure text) {
+        return render(entries, eventId, runId, filter, limit, details, evictedRequestTraces, running, text, null);
+    }
+
+    FeedWithKpis renderWithKpis(
+            List<JournalEntry> entries,
+            Function<JournalEntry, String> eventId,
+            String runId,
+            Filter filter,
+            int limit,
+            JournalRowDetails details,
+            Predicate<String> evictedRequestTraces,
+            List<RunningHandoffs.Running> running,
+            String healthStatus) {
+        JournalTextExposure text = exposure();
+        Kpis kpis = new Kpis(entries.size());
+        Feed rendered =
+                render(entries, eventId, runId, filter, limit, details, evictedRequestTraces, running, text, kpis);
+        return new FeedWithKpis(rendered, kpis.finish(healthStatus, text, resolver()));
+    }
+
+    record FeedWithKpis(Feed feed, ActivityKpiDto kpis) {}
+
+    private Feed render(
+            List<JournalEntry> entries,
+            Function<JournalEntry, String> eventId,
+            String runId,
+            Filter filter,
+            int limit,
+            JournalRowDetails details,
+            Predicate<String> evictedRequestTraces,
+            List<RunningHandoffs.Running> running,
+            JournalTextExposure text,
+            Kpis kpis) {
         JournalTextExposure rule = text == null ? JournalTextExposure.masked() : text;
         RouteTemplateResolver routes = resolver();
         JournalRowDetails rowDetails = details == null ? JournalRowDetails.NONE : details;
@@ -215,31 +247,33 @@ public final class JournalActivityFeed {
                 executions.putIfAbsent(event.executionId(), event.executionId());
             }
             recordWorkEnd(lastWorkEnds, event);
-            if (event.payload() instanceof SqlPayload sql
-                    && sql.executed()
-                    && event.requestId() != null
-                    && isSelect(sql.sql())) {
-                countSelect(selectsByRequest.computeIfAbsent(event.requestId(), id -> new HashMap<>()), sql.sql());
-            }
         }
 
-        List<Row> rows = new ArrayList<>(entries.size());
+        Filter applied = filter == null ? Filter.NONE : filter;
+        boolean matchesRun = applied.runId() == null || applied.runId().equals(runId);
+        Set<String> routeRequests =
+                !matchesRun || applied.route() == null ? null : requestsOnRoute(requests, applied.route(), routes);
+        int cap = limit <= 0 ? Integer.MAX_VALUE : limit;
+        PriorityQueue<Candidate> selected = new PriorityQueue<>(Candidate.ORDER);
+        Map<String, Integer> typeCounts = new LinkedHashMap<>();
+        long position = 0;
         for (JournalEntry entry : entries) {
-            ActivityEntryDto rendered = render(
-                    entry,
-                    eventId,
-                    requests,
-                    executions,
-                    aiCallOwners,
-                    selectsByRequest,
-                    lastWorkEnds,
-                    routes,
-                    false,
-                    rule);
-            if (rendered != null) {
-                rows.add(
-                        new Row(entry, rowDetails.apply(rendered, entry.event()), aiCallOwners.ownerOf(entry.event())));
+            RuntimeEvent event = entry.event();
+            if (kpis != null) {
+                kpis.add(event);
             }
+            String type = rowType(event.payload());
+            if (type != null) {
+                typeCounts.merge(type, 1, Integer::sum);
+                if (matchesRun
+                        && applied.acceptsMetadata(event.epochMillis(), type)
+                        && (applied.severity() == null || applied.severity().equalsIgnoreCase(rowSeverity(event)))
+                        && (!applied.filtersOwner(routeRequests)
+                                || applied.acceptsOwner(aiCallOwners.ownerOf(event), routeRequests))) {
+                    select(selected, cap, entry, null, null, event.epochMillis(), entry.sequence(), position);
+                }
+            }
+            position++;
         }
         long syntheticSequence = Long.MAX_VALUE;
         for (RunningHandoffs.Running handoff : running == null ? List.<RunningHandoffs.Running>of() : running) {
@@ -252,69 +286,109 @@ public final class JournalActivityFeed {
                 // Its request has not completed yet, or belongs to another application: nothing to nest it under.
                 continue;
             }
-            RuntimeEvent event = new RuntimeEvent(
-                    JournalSource.AGENT_EXECUTORS,
-                    handoff.startEpochMillis(),
-                    -1,
-                    handoff.requestId(),
-                    handoff.executionId(),
-                    handoff.traceId(),
-                    handoff.thread(),
-                    null,
-                    false,
-                    null);
-            List<String> badges = new ArrayList<>(2);
-            badges.add(ActivityEntryDto.BADGE_RUNNING);
-            JournalEntry request = handoff.requestId() == null ? null : requests.get(handoff.requestId());
-            if (request != null) {
-                badges.add(ActivityEntryDto.BADGE_AFTER_RESPONSE);
+            typeCounts.merge(TYPE_ASYNC, 1, Integer::sum);
+            if (matchesRun
+                    && applied.acceptsMetadata(handoff.startEpochMillis(), TYPE_ASYNC)
+                    && (applied.severity() == null || applied.severity().equalsIgnoreCase(SEVERITY_WARN))
+                    && applied.acceptsOwner(handoff.requestId(), routeRequests)) {
+                select(selected, cap, null, handoff, parentId, handoff.startEpochMillis(), syntheticSequence, position);
             }
-            ActivityEntryDto entry = new ActivityEntryDto(
-                    // The handoffs of a scheduled run or consumed message share its execution id; the registry's key
-                    // tells them apart.
-                    "running:" + (handoff.id() == RunningHandoffs.NONE ? handoff.executionId() : handoff.id()),
-                    TYPE_ASYNC,
-                    handoff.startEpochMillis(),
-                    SEVERITY_WARN,
-                    asyncSummary(handoff.taskClass()),
-                    "still running · " + (handoff.hook() == null ? "executor" : handoff.hook()),
-                    null,
-                    handoff.traceId(),
-                    null,
-                    null,
-                    null,
-                    handoff.thread(),
-                    false,
-                    parentId,
-                    null,
-                    false,
-                    badges);
-            rows.add(new Row(new JournalEntry(syntheticSequence--, event, 0), entry, handoff.requestId()));
+            syntheticSequence--;
+            position++;
         }
-        rows.sort(Comparator.comparingLong((Row row) -> row.entry().timestamp())
-                .thenComparingLong(row -> row.journal().sequence())
-                .reversed());
 
-        Map<String, Integer> typeCounts = new LinkedHashMap<>();
-        for (Row row : rows) {
-            typeCounts.merge(row.entry().type(), 1, Integer::sum);
-        }
-        Filter applied = filter == null ? Filter.NONE : filter;
-        if (applied.runId() != null && !applied.runId().equals(runId)) {
-            return new Feed(List.of(), typeCounts);
-        }
-        Set<String> routeRequests = applied.route() == null ? null : requestsOnRoute(requests, applied.route(), routes);
-        int cap = limit <= 0 ? Integer.MAX_VALUE : limit;
-        List<ActivityEntryDto> visible = new ArrayList<>();
-        for (Row row : rows) {
-            if (visible.size() >= cap) {
-                break;
+        Set<String> selectedRequests = new HashSet<>();
+        for (Candidate candidate : selected) {
+            if (candidate.journal() != null
+                    && candidate.journal().event().payload() instanceof HttpPayload
+                    && candidate.journal().event().requestId() != null) {
+                selectedRequests.add(candidate.journal().event().requestId());
             }
-            if (applied.accepts(row, routeRequests)) {
-                visible.add(row.entry());
+        }
+        if (!selectedRequests.isEmpty()) {
+            for (JournalEntry entry : entries) {
+                RuntimeEvent event = entry.event();
+                if (event.payload() instanceof SqlPayload sql
+                        && sql.executed()
+                        && selectedRequests.contains(event.requestId())
+                        && isSelect(sql.sql())) {
+                    countSelect(selectsByRequest.computeIfAbsent(event.requestId(), id -> new HashMap<>()), sql.sql());
+                }
+            }
+        }
+
+        List<Candidate> page = new ArrayList<>(selected);
+        page.sort(Candidate.ORDER.reversed());
+        List<ActivityEntryDto> visible = new ArrayList<>(page.size());
+        for (Candidate candidate : page) {
+            JournalEntry entry = candidate.journal();
+            if (entry == null) {
+                visible.add(renderRunning(candidate.handoff(), candidate.parentId(), requests));
+            } else {
+                ActivityEntryDto rendered = render(
+                        entry,
+                        eventId,
+                        requests,
+                        executions,
+                        aiCallOwners,
+                        selectsByRequest,
+                        lastWorkEnds,
+                        routes,
+                        false,
+                        rule);
+                visible.add(rowDetails.apply(rendered, entry.event()));
             }
         }
         return new Feed(visible, typeCounts);
+    }
+
+    private static void select(
+            PriorityQueue<Candidate> selected,
+            int cap,
+            JournalEntry entry,
+            RunningHandoffs.Running handoff,
+            String parentId,
+            long timestamp,
+            long sequence,
+            long position) {
+        if (selected.size() == cap) {
+            Candidate worst = selected.element();
+            if (Candidate.compare(timestamp, sequence, position, worst) <= 0) {
+                return;
+            }
+            selected.remove();
+        }
+        selected.add(new Candidate(entry, handoff, parentId, timestamp, sequence, position));
+    }
+
+    private static ActivityEntryDto renderRunning(
+            RunningHandoffs.Running handoff, String parentId, Map<String, JournalEntry> requests) {
+        List<String> badges = new ArrayList<>(2);
+        badges.add(ActivityEntryDto.BADGE_RUNNING);
+        JournalEntry request = handoff.requestId() == null ? null : requests.get(handoff.requestId());
+        if (request != null) {
+            badges.add(ActivityEntryDto.BADGE_AFTER_RESPONSE);
+        }
+        return new ActivityEntryDto(
+                // The handoffs of a scheduled run or consumed message share its execution id; the registry's key
+                // tells them apart.
+                "running:" + (handoff.id() == RunningHandoffs.NONE ? handoff.executionId() : handoff.id()),
+                TYPE_ASYNC,
+                handoff.startEpochMillis(),
+                SEVERITY_WARN,
+                asyncSummary(handoff.taskClass()),
+                "still running · " + (handoff.hook() == null ? "executor" : handoff.hook()),
+                null,
+                handoff.traceId(),
+                null,
+                null,
+                null,
+                handoff.thread(),
+                false,
+                parentId,
+                null,
+                false,
+                badges);
     }
 
     /**
@@ -329,51 +403,49 @@ public final class JournalActivityFeed {
     /** The KPI strip as {@link #kpis(List, String)} computes it, its slowest path shown under {@code text}. */
     public ActivityKpiDto kpis(List<JournalEntry> entries, String healthStatus, JournalTextExposure text) {
         JournalTextExposure rule = text == null ? JournalTextExposure.masked() : text;
-        RouteTemplateResolver routes = resolver();
-        List<HttpExchangeDto> exchanges = new ArrayList<>();
-        List<Long> requestTimes = new ArrayList<>();
-        long requestErrors = 0;
-        List<Long> sqlTimes = new ArrayList<>();
-        Long slowestQueryMs = null;
-        List<Long> restDurations = new ArrayList<>();
-        long restErrors = 0;
-        Set<String> exceptionGroups = new HashSet<>();
-        long cacheHits = 0;
-        long cacheMisses = 0;
-        int scheduledFailures = 0;
+        Kpis kpis = new Kpis(entries.size());
         for (JournalEntry entry : entries) {
-            RuntimeEvent event = entry.event();
+            kpis.add(entry.event());
+        }
+        return kpis.finish(healthStatus, rule, resolver());
+    }
+
+    private static final class Kpis {
+        private final long[] requestDurations;
+        private int timedRequests;
+        private RuntimeEvent slowest;
+        private final TrafficRate requests = new TrafficRate();
+        private long requestErrors;
+        private final TrafficRate statements = new TrafficRate();
+        private long slowestQueryMs;
+        private final List<Long> restDurations = new ArrayList<>();
+        private long restErrors;
+        private final Set<String> exceptionGroups = new HashSet<>();
+        private long cacheHits;
+        private long cacheMisses;
+        private int scheduledFailures;
+
+        Kpis(int capacity) {
+            requestDurations = new long[capacity];
+        }
+
+        void add(RuntimeEvent event) {
             RuntimeEventPayload payload = event.payload();
             if (payload instanceof HttpPayload http) {
-                requestTimes.add(event.epochMillis());
+                requests.add(event.epochMillis());
                 if (http.status() >= 400) {
                     requestErrors++;
                 }
-                RouteLabel label = routeOf(http, routes);
-                exchanges.add(new HttpExchangeDto(
-                        event.requestId(),
-                        Instant.ofEpochMilli(event.epochMillis()),
-                        http.method(),
-                        rule.path(http.path()),
-                        null,
-                        null,
-                        http.status(),
-                        null,
-                        millis(event),
-                        null,
-                        null,
-                        null,
-                        null,
-                        event.traceId(),
-                        List.of(),
-                        List.of(),
-                        label.route(),
-                        label.source().name(),
-                        event.requestId()));
+                if (event.durationNanos() >= 0) {
+                    long duration = event.durationNanos() / 1_000_000L;
+                    requestDurations[timedRequests++] = duration;
+                    if (slowest == null || slower(event, duration, slowest)) {
+                        slowest = event;
+                    }
+                }
             } else if (payload instanceof SqlPayload sql && sql.executed()) {
-                sqlTimes.add(event.epochMillis());
-                long ms = millis(event);
-                slowestQueryMs = slowestQueryMs == null ? ms : Math.max(slowestQueryMs, ms);
+                statements.add(event.epochMillis());
+                slowestQueryMs = Math.max(slowestQueryMs, millis(event));
             } else if (payload instanceof RestClientPayload rest) {
                 restDurations.add(millis(event));
                 if (rest.failed() || (rest.status() != null && rest.status() >= 400)) {
@@ -391,38 +463,122 @@ public final class JournalActivityFeed {
                 scheduledFailures++;
             }
         }
-        RequestLatencyKpis latency = RequestLatencyKpis.of(exchanges);
-        Long heapUsed = null;
-        Long heapMax = null;
-        try {
-            MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
-            heapUsed = heap.getUsed();
-            heapMax = heap.getMax() < 0 ? null : heap.getMax();
-        } catch (RuntimeException ignored) {
-            // Heap metrics are best-effort.
+
+        ActivityKpiDto finish(String healthStatus, JournalTextExposure rule, RouteTemplateResolver routes) {
+            RequestLatencyKpis latency = RequestLatencyKpis.empty();
+            if (slowest != null && slowest.payload() instanceof HttpPayload http) {
+                latency = RequestLatencyKpis.ofDurations(
+                        requestDurations,
+                        timedRequests,
+                        rule.path(http.path()),
+                        millis(slowest),
+                        http.method(),
+                        routeOf(http, routes));
+            }
+            Long heapUsed = null;
+            Long heapMax = null;
+            try {
+                MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+                heapUsed = heap.getUsed();
+                heapMax = heap.getMax() < 0 ? null : heap.getMax();
+            } catch (RuntimeException ignored) {
+                // Heap metrics are best-effort.
+            }
+            long cacheReads = cacheHits + cacheMisses;
+            return new ActivityKpiDto(
+                    round(requests.perMinute()),
+                    requests.count == 0 ? 0 : round(100.0 * requestErrors / requests.count),
+                    latency.p50Ms(),
+                    latency.p95Ms(),
+                    latency.slowestPath(),
+                    latency.slowestMs(),
+                    exceptionGroups.size(),
+                    round(statements.perMinute()),
+                    statements.count == 0 ? null : slowestQueryMs,
+                    healthStatus,
+                    heapUsed,
+                    heapMax,
+                    cacheReads == 0 ? null : round(100.0 * cacheHits / cacheReads),
+                    scheduledFailures,
+                    restDurations.isEmpty() ? null : round(100.0 * restErrors / restDurations.size()),
+                    restDurations.isEmpty() ? null : Percentiles.of(restDurations, 95),
+                    latency.sampleCount(),
+                    latency.slowestRoute(),
+                    latency.slowestRouteId(),
+                    latency.slowestRouteSource());
         }
-        long cacheReads = cacheHits + cacheMisses;
-        return new ActivityKpiDto(
-                round(perMinute(requestTimes)),
-                exchanges.isEmpty() ? 0 : round(100.0 * requestErrors / exchanges.size()),
-                latency.p50Ms(),
-                latency.p95Ms(),
-                latency.slowestPath(),
-                latency.slowestMs(),
-                exceptionGroups.size(),
-                round(perMinute(sqlTimes)),
-                slowestQueryMs,
-                healthStatus,
-                heapUsed,
-                heapMax,
-                cacheReads == 0 ? null : round(100.0 * cacheHits / cacheReads),
-                scheduledFailures,
-                restDurations.isEmpty() ? null : round(100.0 * restErrors / restDurations.size()),
-                restDurations.isEmpty() ? null : Percentiles.of(restDurations, 95),
-                latency.sampleCount(),
-                latency.slowestRoute(),
-                latency.slowestRouteId(),
-                latency.slowestRouteSource());
+    }
+
+    private static String rowType(RuntimeEventPayload payload) {
+        if (payload instanceof HttpPayload) return TYPE_REQUEST;
+        if (payload instanceof SqlPayload) return TYPE_SQL;
+        if (payload instanceof RestClientPayload) return TYPE_REST_CLIENT;
+        if (payload instanceof ExceptionPayload) return TYPE_EXCEPTION;
+        if (payload instanceof SecurityPayload
+                || payload instanceof AuthorizationPayload decision && !decision.granted()) return TYPE_SECURITY;
+        if (payload instanceof CachePayload) return TYPE_CACHE;
+        if (payload instanceof ScheduledPayload) return TYPE_SCHEDULED;
+        if (payload instanceof AsyncHandoffPayload) return TYPE_ASYNC;
+        if (payload instanceof MessagingPayload) return TYPE_MESSAGING;
+        if (payload instanceof TransactionPayload) return TYPE_TRANSACTION;
+        if (payload instanceof MailPayload) return TYPE_MAIL;
+        if (payload instanceof FaultTolerancePayload) return TYPE_FAULT_TOLERANCE;
+        if (payload instanceof AiPayload) return TYPE_AI;
+        if (payload instanceof OrmPayload) return TYPE_ORM;
+        if (payload instanceof WebSocketPayload) return TYPE_WEBSOCKET;
+        if (payload instanceof AppEventPayload) return TYPE_APP_EVENT;
+        if (payload instanceof LifecyclePayload lifecycle && lifecycle.marker()) return TYPE_MARKER;
+        if (payload instanceof LogPayload) return TYPE_LOG;
+        return null;
+    }
+
+    private String rowSeverity(RuntimeEvent event) {
+        RuntimeEventPayload payload = event.payload();
+        if (payload instanceof HttpPayload http) return requestSeverity(http.status(), millis(event));
+        if (payload instanceof SqlPayload sql)
+            return sql.failed() ? SEVERITY_ERROR : event.failedOrSlow() ? SEVERITY_SLOW : SEVERITY_OK;
+        if (payload instanceof RestClientPayload rest) {
+            Integer status = rest.status();
+            return rest.failed() || status != null && status >= 500
+                    ? SEVERITY_ERROR
+                    : status != null && status >= 400
+                            ? SEVERITY_WARN
+                            : event.failedOrSlow() ? SEVERITY_SLOW : SEVERITY_OK;
+        }
+        if (payload instanceof ExceptionPayload) return SEVERITY_ERROR;
+        if (payload instanceof SecurityPayload security)
+            return SecurityPayload.isFailure(Objects.requireNonNullElse(security.type(), ""))
+                    ? SEVERITY_WARN
+                    : SEVERITY_OK;
+        if (payload instanceof AuthorizationPayload) return SEVERITY_WARN;
+        if (payload instanceof CachePayload cache)
+            return "MISS".equalsIgnoreCase(cache.operation()) ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof ScheduledPayload scheduled)
+            return scheduled.exceptionClass() != null ? SEVERITY_ERROR : slowSeverity(event);
+        if (payload instanceof AsyncHandoffPayload handoff)
+            return handoff.failed() ? SEVERITY_ERROR : handoff.capped() ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof MessagingPayload message) return message.failed() ? SEVERITY_ERROR : SEVERITY_OK;
+        if (payload instanceof TransactionPayload transaction)
+            return !transaction.begun() ? SEVERITY_ERROR : transaction.rolledBack() ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof MailPayload mail) return mail.sent() ? SEVERITY_OK : SEVERITY_WARN;
+        if (payload instanceof FaultTolerancePayload ft)
+            return ft.failure() ? SEVERITY_ERROR : ft.protective() ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof AiPayload ai)
+            return ai.failed() ? SEVERITY_ERROR : ai.lengthLimited() ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof OrmPayload orm) return orm.partialFlushes() >= 3 ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof WebSocketPayload webSocket)
+            return webSocket.failed() ? SEVERITY_ERROR : slowSeverity(event);
+        if (payload instanceof AppEventPayload appEvent)
+            return AppEventPayload.FAILED.equals(appEvent.outcome())
+                    ? SEVERITY_ERROR
+                    : AppEventPayload.SKIPPED_NO_TRANSACTION.equals(appEvent.outcome()) ? SEVERITY_WARN : SEVERITY_OK;
+        if (payload instanceof LogPayload log)
+            return "ERROR".equalsIgnoreCase(log.level()) ? SEVERITY_ERROR : SEVERITY_WARN;
+        return SEVERITY_OK;
+    }
+
+    private String slowSeverity(RuntimeEvent event) {
+        return RequestSlowThreshold.isSlow(millis(event), requestSlowThresholdMs) ? SEVERITY_SLOW : SEVERITY_OK;
     }
 
     private ActivityEntryDto render(
@@ -438,6 +594,11 @@ public final class JournalActivityFeed {
             JournalTextExposure text) {
         RuntimeEvent event = journal.event();
         RuntimeEventPayload payload = event.payload();
+        String type = rowType(payload);
+        if (type == null) {
+            return null;
+        }
+        String severity = rowSeverity(event);
         // A scheduled run or consumed message is identified by its execution id, as a request is by its request id,
         // so its children can name it before it is recorded.
         String id = opensExecution(event) ? event.executionId() : eventId.apply(journal);
@@ -452,9 +613,9 @@ public final class JournalActivityFeed {
             String summary = (http.method() == null ? "" : http.method() + " ") + path + " → " + http.status();
             return entry(
                     event.requestId() == null ? id : event.requestId(),
-                    TYPE_REQUEST,
+                    type,
                     event,
-                    requestSeverity(http.status(), durationMs),
+                    severity,
                     summary.trim(),
                     routeDetail(http, routes),
                     durationMs,
@@ -466,10 +627,9 @@ public final class JournalActivityFeed {
                     nPlusOne);
         }
         if (payload instanceof SqlPayload sql) {
-            String severity = sql.failed() ? SEVERITY_ERROR : event.failedOrSlow() ? SEVERITY_SLOW : SEVERITY_OK;
             return entry(
                     id,
-                    TYPE_SQL,
+                    type,
                     event,
                     severity,
                     truncate(text.sql(sql.sql())),
@@ -487,16 +647,6 @@ public final class JournalActivityFeed {
                     false);
         }
         if (payload instanceof RestClientPayload rest) {
-            String severity;
-            if (rest.failed() || (rest.status() != null && rest.status() >= 500)) {
-                severity = SEVERITY_ERROR;
-            } else if (rest.status() != null && rest.status() >= 400) {
-                severity = SEVERITY_WARN;
-            } else if (event.failedOrSlow()) {
-                severity = SEVERITY_SLOW;
-            } else {
-                severity = SEVERITY_OK;
-            }
             String outcome = rest.failed() || rest.status() == null ? "failed" : String.valueOf(rest.status());
             String restPath = text.path(rest.path());
             String summary = (rest.method() == null ? "" : rest.method() + " ")
@@ -505,7 +655,7 @@ public final class JournalActivityFeed {
                     + " → " + outcome;
             return entry(
                     id,
-                    TYPE_REST_CLIENT,
+                    type,
                     event,
                     severity,
                     summary.trim(),
@@ -525,9 +675,9 @@ public final class JournalActivityFeed {
                     owner == null ? null : (HttpPayload) owner.event().payload();
             return entry(
                             id,
-                            TYPE_EXCEPTION,
+                            type,
                             event,
-                            SEVERITY_ERROR,
+                            severity,
                             exception.exceptionClass() == null ? "Exception" : exception.exceptionClass(),
                             null,
                             null,
@@ -540,31 +690,15 @@ public final class JournalActivityFeed {
                     .withExceptionGroupId(exception.groupId());
         }
         if (payload instanceof SecurityPayload security) {
-            String type = security.type() == null ? "" : security.type();
-            return entry(
-                    id,
-                    TYPE_SECURITY,
-                    event,
-                    SecurityPayload.isFailure(type) ? SEVERITY_WARN : SEVERITY_OK,
-                    type,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    false,
-                    parentId,
-                    false);
+            String securityType = security.type() == null ? "" : security.type();
+            return entry(id, type, event, severity, securityType, null, null, null, null, null, false, parentId, false);
         }
         if (payload instanceof AuthorizationPayload decision) {
-            if (decision.granted()) {
-                return null;
-            }
             return entry(
                     id,
-                    TYPE_SECURITY,
+                    type,
                     event,
-                    SEVERITY_WARN,
+                    severity,
                     authorizationSummary(decision),
                     authorizationDetail(decision, text),
                     event.durationNanos() <= 0 ? null : durationMs,
@@ -579,9 +713,9 @@ public final class JournalActivityFeed {
             String operation = cache.operation() == null ? "" : cache.operation();
             return entry(
                     id,
-                    TYPE_CACHE,
+                    type,
                     event,
-                    "MISS".equalsIgnoreCase(operation) ? SEVERITY_WARN : SEVERITY_OK,
+                    severity,
                     (operation + " " + (cache.cacheName() == null ? "" : cache.cacheName())).trim(),
                     null,
                     null,
@@ -593,12 +727,9 @@ public final class JournalActivityFeed {
                     false);
         }
         if (payload instanceof ScheduledPayload scheduled) {
-            String severity = scheduled.exceptionClass() != null
-                    ? SEVERITY_ERROR
-                    : RequestSlowThreshold.isSlow(durationMs, requestSlowThresholdMs) ? SEVERITY_SLOW : SEVERITY_OK;
             return entry(
                     id,
-                    TYPE_SCHEDULED,
+                    type,
                     event,
                     severity,
                     scheduled.task() == null ? "Scheduled task" : scheduled.task(),
@@ -636,9 +767,9 @@ public final class JournalActivityFeed {
             }
             return new ActivityEntryDto(
                     id,
-                    TYPE_ASYNC,
+                    type,
                     event.epochMillis(),
-                    handoff.failed() ? SEVERITY_ERROR : handoff.capped() ? SEVERITY_WARN : SEVERITY_OK,
+                    severity,
                     asyncSummary(handoff.taskClass()),
                     detail.toString(),
                     durationMs,
@@ -658,9 +789,9 @@ public final class JournalActivityFeed {
                     (message.sent() ? "→ " : "← ") + (message.destination() == null ? "" : message.destination());
             return entry(
                     id,
-                    TYPE_MESSAGING,
+                    type,
                     event,
-                    message.failed() ? SEVERITY_ERROR : SEVERITY_OK,
+                    severity,
                     summary.trim(),
                     message.broker(),
                     message.sent() ? null : durationMs,
@@ -674,9 +805,9 @@ public final class JournalActivityFeed {
         if (payload instanceof TransactionPayload transaction) {
             return entry(
                     id,
-                    TYPE_TRANSACTION,
+                    type,
                     event,
-                    !transaction.begun() ? SEVERITY_ERROR : transaction.rolledBack() ? SEVERITY_WARN : SEVERITY_OK,
+                    severity,
                     transaction.method() == null ? "Transaction" : transaction.method(),
                     transactionDetail(transaction),
                     durationMs,
@@ -696,20 +827,7 @@ public final class JournalActivityFeed {
             if (!mail.sent()) {
                 detail = (detail == null ? "" : detail + " · ") + "dev-trap: not sent";
             }
-            return entry(
-                    id,
-                    TYPE_MAIL,
-                    event,
-                    mail.sent() ? SEVERITY_OK : SEVERITY_WARN,
-                    summary,
-                    detail,
-                    null,
-                    null,
-                    null,
-                    null,
-                    false,
-                    parentId,
-                    false);
+            return entry(id, type, event, severity, summary, detail, null, null, null, null, false, parentId, false);
         }
         if (payload instanceof FaultTolerancePayload ft) {
             StringBuilder summary = new StringBuilder(ft.outcome() == null ? "EVENT" : ft.outcome())
@@ -735,9 +853,9 @@ public final class JournalActivityFeed {
             }
             return entry(
                     id,
-                    TYPE_FAULT_TOLERANCE,
+                    type,
                     event,
-                    ft.failure() ? SEVERITY_ERROR : ft.protective() ? SEVERITY_WARN : SEVERITY_OK,
+                    severity,
                     summary.toString(),
                     details.isEmpty() ? null : String.join(" · ", details),
                     durationMs,
@@ -751,9 +869,9 @@ public final class JournalActivityFeed {
         if (payload instanceof AiPayload ai) {
             return entry(
                     id,
-                    TYPE_AI,
+                    type,
                     event,
-                    ai.failed() ? SEVERITY_ERROR : ai.lengthLimited() ? SEVERITY_WARN : SEVERITY_OK,
+                    severity,
                     aiSummary(ai),
                     aiDetail(ai),
                     durationMs,
@@ -767,9 +885,9 @@ public final class JournalActivityFeed {
         if (payload instanceof OrmPayload orm) {
             return entry(
                     id,
-                    TYPE_ORM,
+                    type,
                     event,
-                    orm.partialFlushes() >= 3 ? SEVERITY_WARN : SEVERITY_OK,
+                    severity,
                     "Hibernate session" + (orm.persistenceUnit() == null ? "" : " " + orm.persistenceUnit()),
                     ormDetail(orm),
                     durationMs,
@@ -785,13 +903,9 @@ public final class JournalActivityFeed {
                     + (webSocket.destination() == null ? webSocket.kind() : webSocket.destination());
             return entry(
                     id,
-                    TYPE_WEBSOCKET,
+                    type,
                     event,
-                    webSocket.failed()
-                            ? SEVERITY_ERROR
-                            : RequestSlowThreshold.isSlow(durationMs, requestSlowThresholdMs)
-                                    ? SEVERITY_SLOW
-                                    : SEVERITY_OK,
+                    severity,
                     summary,
                     webSocket.endpoint() == null ? "websocket" : "websocket " + webSocket.endpoint(),
                     durationMs,
@@ -806,13 +920,9 @@ public final class JournalActivityFeed {
             boolean published = AppEventPayload.PUBLISHED.equals(appEvent.kind());
             return entry(
                     id,
-                    TYPE_APP_EVENT,
+                    type,
                     event,
-                    AppEventPayload.FAILED.equals(appEvent.outcome())
-                            ? SEVERITY_ERROR
-                            : AppEventPayload.SKIPPED_NO_TRANSACTION.equals(appEvent.outcome())
-                                    ? SEVERITY_WARN
-                                    : SEVERITY_OK,
+                    severity,
                     published
                             ? simpleName(appEvent.eventType()) + " published"
                             : (appEvent.listener() == null ? "listener" : appEvent.listener()),
@@ -828,9 +938,9 @@ public final class JournalActivityFeed {
         if (payload instanceof LifecyclePayload lifecycle && lifecycle.marker()) {
             return entry(
                     id,
-                    TYPE_MARKER,
+                    type,
                     event,
-                    SEVERITY_OK,
+                    severity,
                     markerSummary(lifecycle),
                     lifecycle.target(),
                     null,
@@ -842,16 +952,15 @@ public final class JournalActivityFeed {
                     false);
         }
         if (payload instanceof LogPayload log) {
-            String level = log.level() == null ? "" : log.level().toUpperCase(Locale.ROOT);
             String detail = log.logger();
             if (log.exceptionClass() != null) {
                 detail = (detail == null ? "" : detail + " · ") + log.exceptionClass();
             }
             return entry(
                     id,
-                    TYPE_LOG,
+                    type,
                     event,
-                    "ERROR".equals(level) ? SEVERITY_ERROR : SEVERITY_WARN,
+                    severity,
                     truncate(Objects.requireNonNullElse(text.message(log.template()), "")),
                     detail,
                     null,
@@ -1279,29 +1388,59 @@ public final class JournalActivityFeed {
         return value.length() <= MAX_SUMMARY ? value : value.substring(0, MAX_SUMMARY) + "…";
     }
 
-    private static double perMinute(List<Long> timestamps) {
-        if (timestamps.size() < 2) {
-            return timestamps.size();
+    private static boolean slower(RuntimeEvent event, long duration, RuntimeEvent other) {
+        int byDuration = Long.compare(duration, other.durationNanos() / 1_000_000L);
+        if (byDuration != 0) {
+            return byDuration > 0;
         }
-        long min = Long.MAX_VALUE;
-        long max = Long.MIN_VALUE;
-        for (long timestamp : timestamps) {
+        if (event.epochMillis() != other.epochMillis()) {
+            return event.epochMillis() > other.epochMillis();
+        }
+        return event.requestId() != null
+                && (other.requestId() == null || event.requestId().compareTo(other.requestId()) < 0);
+    }
+
+    private static final class TrafficRate {
+        private int count;
+        private long min = Long.MAX_VALUE;
+        private long max = Long.MIN_VALUE;
+
+        void add(long timestamp) {
+            count++;
             min = Math.min(min, timestamp);
             max = Math.max(max, timestamp);
         }
-        long spanMs = max - min;
-        if (spanMs <= 0) {
-            return timestamps.size();
+
+        double perMinute() {
+            long spanMs = max - min;
+            return count < 2 || spanMs <= 0 ? count : count / Math.max(spanMs / 60_000.0, 1.0 / 60);
         }
-        return timestamps.size() / Math.max(spanMs / 60_000.0, 1.0 / 60);
     }
 
     private static double round(double value) {
         return Math.round(value * 100.0) / 100.0;
     }
 
-    /** A rendered entry with the request it belongs to, by its own request id or, for an AI call, its time and trace. */
-    private record Row(JournalEntry journal, ActivityEntryDto entry, String requestId) {}
+    private record Candidate(
+            JournalEntry journal,
+            RunningHandoffs.Running handoff,
+            String parentId,
+            long timestamp,
+            long sequence,
+            long position) {
+
+        static final Comparator<Candidate> ORDER =
+                (left, right) -> compare(left.timestamp, left.sequence, left.position, right);
+
+        static int compare(long timestamp, long sequence, long position, Candidate other) {
+            int time = Long.compare(timestamp, other.timestamp);
+            if (time != 0) {
+                return time;
+            }
+            int seq = Long.compare(sequence, other.sequence);
+            return seq != 0 ? seq : Long.compare(other.position, position);
+        }
+    }
 
     /** The rendered feed and its per-type counts over every rendered entry, before filtering. */
     public record Feed(List<ActivityEntryDto> entries, Map<String, Integer> typeCounts) {
@@ -1336,18 +1475,15 @@ public final class JournalActivityFeed {
             requestId = BlankStrings.blankToNullTrimmed(requestId);
         }
 
-        boolean accepts(Row row, Set<String> routeRequests) {
-            ActivityEntryDto entry = row.entry();
-            String request = row.requestId();
-            if (entry.timestamp() <= since) {
-                return false;
-            }
-            if (type != null && !entry.type().equalsIgnoreCase(type)) {
-                return false;
-            }
-            if (severity != null && !entry.severity().equalsIgnoreCase(severity)) {
-                return false;
-            }
+        boolean acceptsMetadata(long timestamp, String rowType) {
+            return timestamp > since && (type == null || rowType.equalsIgnoreCase(type));
+        }
+
+        boolean filtersOwner(Set<String> routeRequests) {
+            return requestId != null || routeRequests != null || noRequest;
+        }
+
+        boolean acceptsOwner(String request, Set<String> routeRequests) {
             if (requestId != null && !requestId.equals(request)) {
                 return false;
             }

@@ -87,6 +87,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Lower active-console overhead** reduces Live Activity and Runtime Insights refresh work under sustained traffic
+  ([#1875](https://github.com/jdubois/boot-ui/issues/1875)).
 - **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
   next steps, and simplifies status badges and summaries ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 - **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing

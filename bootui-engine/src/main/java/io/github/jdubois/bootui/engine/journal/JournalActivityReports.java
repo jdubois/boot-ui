@@ -1,12 +1,13 @@
 package io.github.jdubois.bootui.engine.journal;
 
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
-import io.github.jdubois.bootui.engine.journal.JournalActivityFeed.Feed;
+import io.github.jdubois.bootui.engine.journal.JournalActivityFeed.FeedWithKpis;
 import io.github.jdubois.bootui.engine.journal.JournalActivityFeed.Filter;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -92,14 +93,15 @@ public final class JournalActivityReports {
                     false, List.of(), Map.of(), feed.kpis(List.of(), healthStatus), List.of(), List.of(DISABLED));
         }
         List<JournalEntry> visible = new ArrayList<>();
+        Map<String, Boolean> panels = new HashMap<>();
         for (JournalEntry entry : journal.entries()) {
-            if (panelEnabled(panelOf(entry.event()))) {
+            String panel = panelOf(entry.event());
+            if (panel == null || panels.computeIfAbsent(panel, this::panelEnabled)) {
                 visible.add(entry);
             }
         }
         int cap = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
-        JournalTextExposure text = feed.exposure();
-        Feed rendered = feed.render(
+        FeedWithKpis rendered = feed.renderWithKpis(
                 visible,
                 journal::eventId,
                 journal.run().id(),
@@ -107,15 +109,16 @@ public final class JournalActivityReports {
                 cap,
                 details,
                 journal::evictedARequestOf,
-                journal.settings().records(JournalSource.AGENT_EXECUTORS) && panelEnabled(BootUiPanels.JAVA_AGENT)
+                journal.settings().records(JournalSource.AGENT_EXECUTORS)
+                                && panels.computeIfAbsent(BootUiPanels.JAVA_AGENT, this::panelEnabled)
                         ? RunningHandoffs.shared().snapshot()
                         : List.of(),
-                text);
+                healthStatus);
         return new LiveActivityReport(
                 true,
-                rendered.entries(),
-                rendered.typeCounts(),
-                feed.kpis(visible, healthStatus, text),
+                rendered.feed().entries(),
+                rendered.feed().typeCounts(),
+                rendered.kpis(),
                 List.of(SOURCE),
                 List.of());
     }
