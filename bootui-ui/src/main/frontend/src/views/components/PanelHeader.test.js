@@ -127,7 +127,7 @@ describe('PanelHeader', () => {
   it('hides refresh controls when refresh is not available', () => {
     const wrapper = mount(PanelHeader, {
       props: {
-        title: 'Database Connection Pools',
+        title: 'Connection Pools',
         refreshable: false,
         onRefresh: vi.fn()
       }

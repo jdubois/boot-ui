@@ -27,7 +27,7 @@ const allPanelLinks = [
   {id: 'beans', title: 'Beans', heading: /^Beans/},
   {id: 'conditions', title: 'Conditions', heading: /Auto-configuration conditions/},
   {id: 'mappings', title: 'Mappings', heading: /HTTP mappings/},
-  {id: 'database-connection-pools', title: 'Database Connection Pools', heading: /Database Connection Pools/},
+  {id: 'database-connection-pools', title: 'Connection Pools', heading: /^Connection Pools/},
   {id: 'postgresql', title: 'PostgreSQL', heading: /^PostgreSQL/},
   {id: 'mysql', title: 'MySQL', heading: /^MySQL/},
   {id: 'sql-trace', title: 'SQL Trace', heading: /SQL Trace/},
@@ -477,8 +477,9 @@ test.describe('BootUI app shell', () => {
     ])
 
     await page.getByRole('button', {name: /Database\s+9/}).click()
-    await expect(page.getByRole('group', {name: 'Database panels'}).locator('.bootui-nav-link__label')).toHaveText([
-      'Database Connection Pools',
+    const databaseGroup = page.getByRole('group', {name: 'Database panels'})
+    await expect(databaseGroup.locator('.bootui-nav-link__label')).toHaveText([
+      'Connection Pools',
       'PostgreSQL',
       'MySQL',
       'SQL Trace',
@@ -488,6 +489,14 @@ test.describe('BootUI app shell', () => {
       'Flyway',
       'Liquibase'
     ])
+    const connectionPoolsLabel = databaseGroup.locator('.bootui-nav-link__label', {hasText: 'Connection Pools'})
+    expect(
+      await connectionPoolsLabel.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getClientRects().length
+      })
+    ).toBe(1)
 
     await page.getByRole('button', {name: /Security\s+3/}).click()
     await expect(page.getByRole('group', {name: 'Security panels'}).locator('.bootui-nav-link__label')).toHaveText([

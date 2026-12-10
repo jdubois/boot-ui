@@ -3,21 +3,23 @@
 These panels read the database your application is already connected to. The rule-based scans live in the
 [Database and Hibernate advisors](advisors.md).
 
-## Database Connection Pools
+## Connection Pools
 
-![BootUI Database Connection Pools panel](../images/bootui-database-connection-pools.webp)
+![BootUI Connection Pools panel](../images/bootui-database-connection-pools.webp)
 
-The Database Connection Pools panel inspects supported JDBC pool beans. It is read-only: it never executes SQL,
+The Connection Pools panel inspects supported JDBC pool beans. It is read-only: it never executes SQL,
 borrows a connection, or resizes a pool, and it fails closed when no supported pool is present.
 
 For each pool it shows the identity and library, current active, idle, total, and pending connection counts, and a live
 chart over the last 60 samples (polled every ten seconds while auto-refresh is on). Closed and uninitialized pools
 carry an unavailable reason.
 
-**Unreleased change:** Compared with the latest release (which used a side-by-side pool list and stacked settings
-table), the panel uses a full-width workspace: a horizontal pill strip switches between pools only when an application
-configures more than one datasource (and stays hidden for a single pool), and tabs below the live chart switch between
-**Pool sizing** and **Configuration**.
+**Unreleased change:** Compared with the latest release (which titled the panel **Database Connection Pools** over a
+side-by-side pool list and stacked settings table), the panel is titled **Connection Pools** (keeping the
+`database-connection-pools` ID, `#/database-connection-pools` route, and
+`bootui.panels.database-connection-pools.enabled` property) and uses a full-width workspace: a horizontal pill strip
+switches between pools only when an application configures more than one datasource (and stays hidden for a single
+pool), and tabs below the live chart switch between **Pool sizing** and **Configuration**.
 
 The **Configuration** tab remains neutral: it lists the masked JDBC URL and username, driver, minimum and maximum
 sizing, and timeout, lifetime, and flag settings without scoring them, while whether the pool's lifetime, keepalive,

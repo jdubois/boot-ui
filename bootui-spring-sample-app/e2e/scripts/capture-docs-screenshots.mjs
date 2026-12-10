@@ -4049,7 +4049,7 @@ const runtimeInsightsReport = {
       id: 'connections-per-request:2d8f61a9c3',
       kind: 'connections-per-request',
       listed: false,
-      unlistedReason: 'Shown in Database Connection Pools.',
+      unlistedReason: 'Shown in Connection Pools.',
       subject: 'POST /api/orders',
       status: 'OBSERVED',
       sentence: '`POST /api/orders` held 2 connections of `dataSource` at the same time in 12 of 40 requests.',
@@ -4673,7 +4673,7 @@ const activityServiceMap = {
       distinctOperations: 5,
       sourcePanelId: 'database-connection-pools',
       sourceRoute: '/database-connection-pools',
-      sourceLabel: 'Database Connection Pools'
+      sourceLabel: 'Connection Pools'
     }),
     serviceMapNode({
       id: 'http:https://inventory.internal',
@@ -4761,7 +4761,7 @@ const activityServiceMap = {
     dependenciesOmitted: 0,
     interactionLimit: 6
   },
-  sources: ['HTTP Exchanges', 'Database Connection Pools', 'REST Client', 'Cache', 'Kafka'],
+  sources: ['HTTP Exchanges', 'Connection Pools', 'REST Client', 'Cache', 'Kafka'],
   warnings: []
 }
 
@@ -6177,7 +6177,7 @@ const screenshots = [
   ['mappings', 'Mappings', 'bootui-mappings.webp', waitForText('/api/sample/products')],
   [
     'database-connection-pools',
-    'Database Connection Pools',
+    'Connection Pools',
     'bootui-database-connection-pools.webp',
     async (page) => {
       await page.getByText('HikariPool-1').first().waitFor()

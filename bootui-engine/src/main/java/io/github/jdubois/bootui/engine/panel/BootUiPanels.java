@@ -110,7 +110,7 @@ public final class BootUiPanels {
             new Panel(SECURITY_LOGS, "Security Logs", false, "/security-logs"),
             new Panel(PENTESTING, "Pentesting", true, "/pentesting"),
             new Panel(SCHEDULED, "Scheduled Tasks", false, "/scheduled"),
-            new Panel(DATABASE_CONNECTION_POOLS, "Database Connection Pools", false, "/database-connection-pools"),
+            new Panel(DATABASE_CONNECTION_POOLS, "Connection Pools", false, "/database-connection-pools"),
             new Panel(POSTGRESQL, "PostgreSQL", true, "/postgresql"),
             new Panel(MYSQL, "MySQL", true, "/mysql"),
             new Panel(TRANSACTIONS, "Transactions", true, "/transactions"),

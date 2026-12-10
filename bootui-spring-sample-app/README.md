@@ -11,7 +11,7 @@ the Playwright suite under `e2e/` exercises.
 - A relational Spring Data repository so the Spring Data panel has data to show
   (in-memory H2 by default, PostgreSQL with `docker` or `docker-postgresql`, MySQL with `docker-mysql`).
 - Optional PostgreSQL, Redis, Kafka, and Ollama Docker Compose services (`compose.yaml`, enabled by the `docker`
-  profile) so the Spring Data, Database Connection Pools, Cache, Kafka, AI Framework, and Dev Services panels have
+  profile) so the Spring Data, Connection Pools, Cache, Kafka, AI Framework, and Dev Services panels have
   realistic infrastructure to show.
 - Flyway migrations (the `catalog_*` tables) and Liquibase change sets (the separate
   `inventory_*` tables) with two pending updates each so the Flyway and Liquibase actions can be exercised manually.
@@ -346,7 +346,7 @@ and AI Framework steps note where the `docker` profile adds Postgres/Redis/Ollam
    readiness checks, and use Heap Dump to analyze a value-free class histogram.
 8. **Spring Data and Hibernate** — open `ProductRepository` to inspect its query methods and domain type,
    then run the Hibernate panel to review the sample JPA mappings.
-9. **Database Connection Pools** — inspect datasource pool metadata and live
+9. **Connection Pools** — inspect datasource pool metadata and live
    active / idle / total connection chart without borrowing a connection.
 10. **Flyway** — inspect the applied and pending `catalog_*` migrations (versions,
     descriptions, state) tracked in `flyway_schema_history`, then run the two pending

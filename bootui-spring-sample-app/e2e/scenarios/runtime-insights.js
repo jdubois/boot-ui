@@ -327,7 +327,7 @@ export async function verifyPoolSizingInsightsLink(page, expect, openView) {
       /^(spring\.datasource\.hikari\.maximum-pool-size|quarkus\.datasource(\.[^.]+)?\.jdbc\.max-size)$/
     )
 
-    await openView('database-connection-pools', 'Database Connection Pools')
+    await openView('database-connection-pools', 'Connection Pools')
     const sizingCard = page.locator('.pool-sizing-card')
     await expect(sizingCard).toBeVisible()
     await expect(sizingCard.getByRole('heading', {name: 'Pool sizing', exact: true})).toBeVisible()

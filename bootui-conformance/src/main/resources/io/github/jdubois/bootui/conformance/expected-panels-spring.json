@@ -24,7 +24,7 @@
     { "id": "security-logs", "title": "Security Logs", "actionCapable": false },
     { "id": "pentesting", "title": "Pentesting", "actionCapable": true },
     { "id": "scheduled", "title": "Scheduled Tasks", "actionCapable": false },
-    { "id": "database-connection-pools", "title": "Database Connection Pools", "actionCapable": false },
+    { "id": "database-connection-pools", "title": "Connection Pools", "actionCapable": false },
     { "id": "postgresql", "title": "PostgreSQL", "actionCapable": true },
     { "id": "mysql", "title": "MySQL", "actionCapable": true },
     { "id": "transactions", "title": "Transactions", "actionCapable": true },

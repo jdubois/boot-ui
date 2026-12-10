@@ -549,9 +549,9 @@ export const routes = [
     meta: {
       group: groups.database,
       icon: 'bi-hdd-network',
-      title: 'Database Connection Pools',
-      shortcut: 'dc',
-      keywords: ['hikari', 'hikaricp', 'datasource', 'connection pool', 'jdbc', 'connections']
+      title: 'Connection Pools',
+      shortcut: 'cp',
+      keywords: ['hikari', 'hikaricp', 'datasource', 'connection pool', 'database', 'jdbc', 'connections', 'dc']
     }
   },
   {

@@ -262,7 +262,7 @@ watch(
   <div>
     <PanelHeader
       icon="bi-hdd-network"
-      title="Database Connection Pools"
+      title="Connection Pools"
       :subtitle="headerSubtitle"
       :loading="endpointAvailable && loading"
       :error="endpointAvailable ? error : null"

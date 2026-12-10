@@ -13,7 +13,7 @@ Each ingredient maps to a BootUI panel, mirroring the Spring sample's demo inten
 | ---------------------------------------------- | ------------------------------------------ |
 | `quarkus-rest` (+ Jackson)                     | REST API advisor, Mappings, demo endpoints |
 | `quarkus-hibernate-orm-panache`                | Hibernate advisor, Database, SQL Trace     |
-| `quarkus-jdbc-postgresql` + Dev Services       | Database Connection Pools, Dev Services    |
+| `quarkus-jdbc-postgresql` + Dev Services       | Connection Pools, Dev Services             |
 | `quarkus-flyway` / `quarkus-liquibase`         | Flyway, Liquibase                          |
 | `quarkus-cache`                                | Cache                                      |
 | `quarkus-scheduler`                            | Scheduled Tasks                            |

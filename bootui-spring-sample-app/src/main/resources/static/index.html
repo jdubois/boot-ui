@@ -108,7 +108,7 @@
         <article class="test-action">
           <button class="button" id="pool-stress-button" type="button">Exercise the connection pool</button>
           <p>Calls <code>GET /api/sample/pool-stress</code> to run several concurrent read-only queries.</p>
-          <small>Inspect: Database Connection Pools, Spring Data, SQL Trace</small>
+          <small>Inspect: Connection Pools, Spring Data, SQL Trace</small>
         </article>
       </div>
     </section>
@@ -116,7 +116,7 @@
       <h2 id="pool-sizing-lab-heading">Connection pool sizing lab</h2>
       <p>
         Run any scenario below (each resets the retained window first), then inspect
-        <a href="/bootui/#/database-connection-pools" target="_blank" rel="noopener">Database Connection Pools</a>
+        <a href="/bootui/#/database-connection-pools" target="_blank" rel="noopener">Connection Pools</a>
         (<strong>Pool sizing</strong> tab) to see how BootUI separates healthy traffic, SQL-bound pool saturation, and
         transactions held open across remote calls.
       </p>
@@ -953,7 +953,7 @@
       }
       showSampleResult(
         `Ran ${body.queries} concurrent queries in ${body.elapsedMillis} ms`,
-        'Open BootUI Database Connection Pools to inspect active connections and usage.'
+        'Open BootUI Connection Pools to inspect active connections and usage.'
       )
     })
   )
@@ -967,7 +967,7 @@
       }
       // Allow the async runtime journal dispatcher a brief beat before reading Pool sizing.
       await new Promise(resolve => window.setTimeout(resolve, 120))
-      let sizingSummary = 'Open BootUI Database Connection Pools → Pool sizing to inspect the updated guidance.'
+      let sizingSummary = 'Open BootUI Connection Pools → Pool sizing to inspect the updated guidance.'
       try {
         const sizingResponse = await fetch('/bootui/api/database-connection-pools/sizing', {
           headers: {Accept: 'application/json'}

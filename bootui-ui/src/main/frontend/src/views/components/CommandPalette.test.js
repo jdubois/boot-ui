@@ -80,7 +80,9 @@ describe('CommandPalette', () => {
     // Word-prefix matching: "gc" must not match the "gc" inside "langchain4j".
     expect(await titlesFor('gc')).not.toContain('AI Framework')
     expect(await titlesFor('env')).toContain('Configuration')
-    expect(await titlesFor('hikari')).toContain('Database Connection Pools')
+    expect(await titlesFor('hikari')).toContain('Connection Pools')
+    expect((await titlesFor('cp'))[0]).toBe('Connection Pools')
+    expect(await titlesFor('dc')).toContain('Connection Pools')
     expect(await titlesFor('cron')).toContain('Scheduled Tasks')
     expect(await titlesFor('n+1')).toEqual(expect.arrayContaining(['SQL Trace', 'Hibernate']))
   })

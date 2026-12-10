@@ -268,7 +268,7 @@ poolStressButton.addEventListener('click', () =>
     }
     showSampleResult(
       `Ran ${body.queries} concurrent queries in ${body.elapsedMillis} ms`,
-      'Open BootUI Database Connection Pools to inspect active connections and usage.'
+      'Open BootUI Connection Pools to inspect active connections and usage.'
     )
   })
 )

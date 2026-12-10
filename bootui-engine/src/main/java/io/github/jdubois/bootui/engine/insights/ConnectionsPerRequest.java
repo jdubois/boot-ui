@@ -87,7 +87,7 @@ public final class ConnectionsPerRequest implements Observation {
                                                 : "Compare the pool's current maximum of "
                                                         + InsightText.counted(pool, "connection"))
                                         + " against the work that uses it. If checkouts are nested, could a request"
-                                        + " need another connection while holding one (Database Connection Pools)?"),
+                                        + " need another connection while holding one (Connection Pools)?"),
                         rows.stream().limit(3).map(row -> row[0]).toList(),
                         List.of("Request", "Connections held together"),
                         rows.stream().map(List::of).toList(),

@@ -55,7 +55,7 @@ notesButton.addEventListener('click', () =>
     const titles = notes.map((note) => `- ${note.title}`).join('\n') || '(no rows)'
     showSampleResult(
       `Loaded ${notes.length} note(s)`,
-      `${titles}\n\nOpen BootUI SQL Trace, Database Connection Pools, or HTTP Exchanges to inspect this request.`
+      `${titles}\n\nOpen BootUI SQL Trace, Connection Pools, or HTTP Exchanges to inspect this request.`
     )
   })
 )
@@ -159,7 +159,7 @@ poolStressButton.addEventListener('click', () =>
     }
     showSampleResult(
       `Ran ${body.queries} concurrent queries in ${body.elapsedMillis} ms`,
-      'Open BootUI Database Connection Pools to inspect active connections and usage.'
+      'Open BootUI Connection Pools to inspect active connections and usage.'
     )
   })
 )

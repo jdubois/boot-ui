@@ -321,7 +321,7 @@ describe('routes', () => {
       'Beans',
       'Conditions',
       'Mappings',
-      'Database Connection Pools',
+      'Connection Pools',
       'PostgreSQL',
       'MySQL',
       'SQL Trace',

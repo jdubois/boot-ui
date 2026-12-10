@@ -10,7 +10,7 @@ test('opens group evidence in one click with accessible selection and fetch-free
   await verifyInsightGroups(page, expect, openView)
 })
 
-test('links pool sizing passively from Database Connection Pools to Runtime Insights', async ({page, openView}) => {
+test('links pool sizing passively from Connection Pools to Runtime Insights', async ({page, openView}) => {
   await verifyPoolSizingInsightsLink(page, expect, openView)
 })
 
