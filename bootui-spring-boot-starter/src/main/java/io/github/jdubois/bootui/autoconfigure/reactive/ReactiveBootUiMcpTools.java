@@ -18,6 +18,7 @@ import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpBeanLookup;
 import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpToolFailures;
 import io.github.jdubois.bootui.autoconfigure.memory.MemoryController;
 import io.github.jdubois.bootui.autoconfigure.mysql.MySqlController;
+import io.github.jdubois.bootui.autoconfigure.oracle.OracleController;
 import io.github.jdubois.bootui.autoconfigure.pentesting.PentestingController;
 import io.github.jdubois.bootui.autoconfigure.postgres.PostgresqlController;
 import io.github.jdubois.bootui.autoconfigure.rabbit.RabbitController;
@@ -123,6 +124,7 @@ public class ReactiveBootUiMcpTools {
             ObjectProvider<DatabaseAdvisorController> databaseAdvisor,
             ObjectProvider<PostgresqlController> postgresql,
             ObjectProvider<MySqlController> mysql,
+            ObjectProvider<OracleController> oracle,
             ObjectProvider<VulnerabilitiesController> vulnerabilities,
             ObjectProvider<LoggersController> loggers,
             ObjectProvider<ConditionsController> conditions,
@@ -163,6 +165,7 @@ public class ReactiveBootUiMcpTools {
                 databaseAdvisor,
                 postgresql,
                 mysql,
+                oracle,
                 vulnerabilities,
                 loggers,
                 conditions,
@@ -205,6 +208,7 @@ public class ReactiveBootUiMcpTools {
             ObjectProvider<DatabaseAdvisorController> databaseAdvisor,
             ObjectProvider<PostgresqlController> postgresql,
             ObjectProvider<MySqlController> mysql,
+            ObjectProvider<OracleController> oracle,
             ObjectProvider<VulnerabilitiesController> vulnerabilities,
             ObjectProvider<LoggersController> loggers,
             ObjectProvider<ConditionsController> conditions,
@@ -242,6 +246,7 @@ public class ReactiveBootUiMcpTools {
         var databaseAdvisorBean = lookup.lazy(databaseAdvisor, DatabaseAdvisorController.class);
         var postgresqlBean = lookup.lazy(postgresql, PostgresqlController.class);
         var mysqlBean = lookup.lazy(mysql, MySqlController.class);
+        var oracleBean = lookup.lazy(oracle, OracleController.class);
         var vulnerabilitiesBean = lookup.lazy(vulnerabilities, VulnerabilitiesController.class);
         var loggersBean = lookup.lazy(loggers, LoggersController.class);
         var conditionsBean = lookup.lazy(conditions, ConditionsController.class);
@@ -451,6 +456,16 @@ public class ReactiveBootUiMcpTools {
                     "get_mysql_report",
                     McpToolDescriptions.spring("get_mysql_report"),
                     args -> mysqlBean.get().report()));
+        }
+        if (oracleBean != null) {
+            registry.add(tool(
+                    "oracle_read",
+                    McpToolDescriptions.spring("oracle_read"),
+                    args -> McpScanSummaries.oracle(oracleBean.get().read())));
+            registry.add(tool(
+                    "get_oracle_report",
+                    McpToolDescriptions.spring("get_oracle_report"),
+                    args -> oracleBean.get().report()));
         }
         if (vulnerabilitiesBean != null) {
             registry.add(tool(

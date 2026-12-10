@@ -331,7 +331,8 @@ Recorder resumes and new method probes are refused while held; memory diagnostic
 Older CLIs keep existing commands and accept additive JSON fields, but need an updated manifest for the new commands.
 
 Read [references/java-agent-and-recipes.md](references/java-agent-and-recipes.md) before attaching the optional Java
-agent, using method probes, route handler timing, MySQL evidence, or retained advisor violations, or checking what a
+agent, using method probes, route handler timing, MySQL or (**Unreleased** — not in the latest release) Oracle
+evidence, or retained advisor violations, or checking what a
 fix changed with `violationDetails.changes` after a Hibernate or Database rescan.
 
 ### Blocked threads, contention, and deadlocks

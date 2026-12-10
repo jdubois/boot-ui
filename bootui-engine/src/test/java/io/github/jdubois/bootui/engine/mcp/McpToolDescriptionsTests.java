@@ -73,6 +73,17 @@ class McpToolDescriptionsTests {
     }
 
     @Test
+    void oracleGuidanceDistinguishesPackFreeReadsScopeAndMissingPrivileges() {
+        for (Function<String, String> descriptions :
+                List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
+            assertThat(descriptions.apply("oracle_read"))
+                    .contains("bounded", "read-only", "pack-free", "AWR/ASH", "scope", "exact decimal strings");
+            assertThat(descriptions.apply("get_oracle_report"))
+                    .contains("without contacting", "NOT_READ", "exposure-policy", "readAt", "approved");
+        }
+    }
+
+    @Test
     void securityScanExplainsItsLocalStaticAnalysisCheckWithoutImplyingExecution() {
         for (Function<String, String> descriptions :
                 List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
@@ -303,7 +314,8 @@ class McpToolDescriptionsTests {
         }
         assertThat(McpToolDescriptions.spring("get_sql_traces")).contains("since startup", "clear_sql_traces");
         assertThat(McpToolDescriptions.spring("get_exceptions")).contains("clear_exceptions resets it");
-        for (String tool : List.of("pentest_scan", "vulnerabilities_scan", "postgresql_read", "mysql_read")) {
+        for (String tool :
+                List.of("pentest_scan", "vulnerabilities_scan", "postgresql_read", "mysql_read", "oracle_read")) {
             assertThat(McpToolDescriptions.quarkus(tool)).as(tool).contains("summary, not the");
         }
         assertThat(McpToolDescriptions.spring("graalvm_scan")).contains("get_graalvm_report");

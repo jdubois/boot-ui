@@ -337,6 +337,88 @@ absence.
 
 :::
 
+## Oracle
+
+![BootUI Oracle panel](../images/bootui-oracle.webp)
+
+**Unreleased:** Added after the latest release, the Oracle panel is the operational sibling of the PostgreSQL and MySQL
+panels for Oracle Database 19c and later. It reports pack-free dynamic performance (`V$`) and dictionary (`ALL_*`,
+`USER_*`, `DBA_*`) evidence from the database your application is already connected to, without grades, severities, or
+drop-index recommendations.
+
+Each datasource is one card: vital signs and DB time composition stay in view while the remaining sections are tabs.
+Reads are explicit (`Run Oracle read`); opening the panel reads only the sanitized in-memory cache. On Home (`#/home`),
+Oracle appears in the database guides when an Oracle JDBC datasource is available.
+
+| Section | What it shows |
+| --- | --- |
+| Vital signs | Sessions and processes against limits, logical/physical reads, total and hard parses, cursor cache hits, commits/rollbacks, redo, SGA/PGA memory, invalid schema objects, unusable indexes, and `V$CON_SYS_TIME_MODEL` DB time composition. |
+| Sessions, blocking and cursors | Live `V$SESSION` and `V$TRANSACTION` ages/undo blocks, per-session open cursors (`V$SESSTAT`) next to `open_cursors`, local vs RAC blockers, and contending `TX`/`TM` enqueue locks (`V$LOCK`). |
+| Statement ranking | Shared-pool cursors from `V$SQLSTATS` scoped to `CURRENT_SCHEMA`, with mandatory literal redaction, `ROWS_PROCESSED`/`FETCHES` fetch-size ratios, `PARSE_CALLS`/`EXECUTIONS`, and `FORCE_MATCHING_SIGNATURE` literal-variant counts. |
+| Wait events | Foreground non-idle waits from `V$CON_SYSTEM_EVENT` / `V$SYSTEM_EVENT`, with interval deltas between compatible reads. |
+| Tables and stats freshness | `ALL_TABLES` optimizer estimates, `ALL_TAB_MODIFICATIONS` DML counts since `LAST_ANALYZED`, table and `ALL_LOBS` segment bytes, and optional `V$SEGMENT_STATISTICS`. |
+| Indexes | `ALL_INDEXES` structure, partition usability, foreign-key backing, and optional sampled `DBA_INDEX_USAGE` counters. |
+| Tablespaces, undo and temp | Container tablespace utilization from `DBA_TABLESPACE_USAGE_METRICS` (or schema quotas when unprivileged) plus recent 10-minute `V$UNDOSTAT` `ORA-01555` intervals. |
+| Settings and NLS | Safe allow-listed `V$PARAMETER` settings alongside `NLS_SESSION_PARAMETERS` vs `NLS_DATABASE_PARAMETERS` comparisons. |
+
+::: tip License-audit safe by construction
+On Oracle Enterprise Edition, `CONTROL_MANAGEMENT_PACK_ACCESS` defaults to `DIAGNOSTIC+TUNING` even when extra-cost
+management packs are not licensed. BootUI strictly excludes Automatic Workload Repository (`DBA_HIST_*`), Active Session
+History (`V$ACTIVE_SESSION_HISTORY` / `X$ASH`), Real-Time SQL Monitor (`V$SQL_MONITOR`), `DBMS_WORKLOAD_REPOSITORY`,
+`DBMS_SQLTUNE`, and `DBMS_XPLAN`, so running an Oracle read never triggers Diagnostics or Tuning Pack audit usage on
+Enterprise Edition, Standard Edition 2, or Oracle Database Free. Live suites run against **Oracle Database Free** in
+Docker without a production `ojdbc` dependency in BootUI.
+:::
+
+::: details Read and report contract
+
+| Surface | Cached evidence, no connection or SQL | Explicit collection |
+| --- | --- | --- |
+| REST | `GET /bootui/api/oracle` | `POST /bootui/api/oracle/read` |
+| MCP | `get_oracle_report` | `oracle_read` |
+| CLI | `bootui db oracle report` | `bootui db oracle read` |
+
+Global `bootui.read-only` or `bootui.panels.oracle.read-only` blocks `POST /bootui/api/oracle/read` while keeping
+cached `GET /bootui/api/oracle` available. Disabling `bootui.panels.oracle.enabled` blocks both.
+
+:::
+
+::: details Safety, bounds, and privilege tiers
+
+Collection borrows an auto-commit connection from the application's existing JDBC pool, sets a 7-second network timeout,
+enters manual-commit mode with `SET TRANSACTION READ ONLY` (never calling `Connection.setReadOnly(true)`, which can
+reroute Oracle 23ai/26ai True Cache connections), runs bounded static `SYS.`-qualified `SELECT`s with
+`setPoolable(false)` and a 5-second per-query timeout inside a 15-second cooperative read budget, and rolls back and
+restores session state on exit (aborting or quarantining on cleanup failure). Cross-instance `GV$`, `V$OPEN_CURSOR`,
+and `DBA_FREE_SPACE` are never queried.
+
+Because Oracle retains raw literals in `SQL_TEXT` under `CURSOR_SHARING=EXACT`, BootUI normalizes and redacts literals
+(including `q'[...]'` alternative quoting and truncated strings) in every exposure mode and omits SQL text under
+`METADATA_ONLY`.
+
+The eight startup row caps, identical across Spring MVC, Spring WebFlux, and Quarkus, are:
+
+```properties
+bootui.oracle.max-sessions=100
+bootui.oracle.max-statements=100
+bootui.oracle.max-waits=50
+bootui.oracle.max-indexes=500
+bootui.oracle.max-tables=200
+bootui.oracle.max-tablespaces=50
+bootui.oracle.max-locks=100
+bootui.oracle.max-settings=40
+```
+
+See the [property reference](../PROPERTIES.md#oracle).
+
+Standard application accounts with zero `V$` or `DBA_*` grants still receive schema tables, DML freshness, indexes,
+partition status, invalid-object counts, NLS comparisons, and (when `SESSION_USER` matches `CURRENT_SCHEMA`) schema
+segment sizes and tablespace quotas. Optional `GRANT READ ON SYS.V_$...` / `SYS.DBA_...` grants (or Amazon RDS
+`rdsadmin.rdsadmin_util.grant_sys_object`) unlock container and instance sections independently; unreadable views mark
+only their own tab `SKIPPED` or `PARTIAL` with copyable least-privilege guidance.
+
+:::
+
 ## SQL Trace
 
 ![BootUI SQL Trace panel](../images/bootui-sql-trace.webp)

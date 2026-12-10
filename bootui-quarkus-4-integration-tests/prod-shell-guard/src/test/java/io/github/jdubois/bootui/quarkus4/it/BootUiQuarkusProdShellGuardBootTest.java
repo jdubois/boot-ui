@@ -6,6 +6,8 @@ import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
 import io.github.jdubois.bootui.engine.safety.BootUiSecurityHeaders;
 import io.quarkus.test.QuarkusProdModeTest;
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.util.Map;
 import org.jboss.shrinkwrap.api.asset.StringAsset;
 import org.junit.jupiter.api.Test;
@@ -37,15 +39,27 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * exists solely to give it an isolated Surefire fork.
  *
  * <p>The production process also uses a non-default Quarkus root, UI path, and independently configured API path,
- * proving that all public and private surfaces stay dark after composition. It runs on a dedicated port
- * ({@value #PORT}) rather than the default {@code 8081} to avoid any ambiguity with
+ * proving that all public and private surfaces stay dark after composition. It runs on a dedicated free port
+ * rather than the default {@code 8081} to avoid any ambiguity with
  * the port other modules' {@code @QuarkusTest}s bind to. A minimal {@code application.properties} is supplied
  * explicitly via {@link StringAsset} (naming the app) so the build is self-contained and not dependent on any
  * incidental classpath resource.
  */
 class BootUiQuarkusProdShellGuardBootTest {
 
-    private static final int PORT = 8083;
+    private static final int PORT = selectPort();
+
+    private static int selectPort() {
+        try (ServerSocket preferred = new ServerSocket(8083)) {
+            return preferred.getLocalPort();
+        } catch (IOException busy) {
+            try (ServerSocket ephemeral = new ServerSocket(0)) {
+                return ephemeral.getLocalPort();
+            } catch (IOException ex) {
+                throw new IllegalStateException("Unable to reserve a local port for QuarkusProdModeTest", ex);
+            }
+        }
+    }
 
     @RegisterExtension
     static final QuarkusProdModeTest config = new QuarkusProdModeTest()
@@ -117,6 +131,17 @@ class BootUiQuarkusProdShellGuardBootTest {
         for (String api : java.util.List.of("/host/internal/bootui-api", "/host/bootui/api", "/bootui/api")) {
             assertThat(probe().get(api + "/mysql").status()).as(api).isEqualTo(404);
             assertThat(probe().post(api + "/mysql/read", Map.of("Content-Type", "application/json"))
+                            .status())
+                    .as(api)
+                    .isEqualTo(404);
+        }
+    }
+
+    @Test
+    void oracleCachedAndActionEndpointsStayDarkAtBothConfiguredAndDefaultMounts() {
+        for (String api : java.util.List.of("/host/internal/bootui-api", "/host/bootui/api", "/bootui/api")) {
+            assertThat(probe().get(api + "/oracle").status()).as(api).isEqualTo(404);
+            assertThat(probe().post(api + "/oracle/read", Map.of("Content-Type", "application/json"))
                             .status())
                     .as(api)
                     .isEqualTo(404);

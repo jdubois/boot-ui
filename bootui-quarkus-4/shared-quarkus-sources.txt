@@ -114,6 +114,7 @@ web/McpServerResource.java
 web/MemoryResource.java
 web/MetricsResource.java
 web/MySqlResource.java
+web/OracleResource.java
 web/OverviewResource.java
 web/PanelsResource.java
 web/PentestingResource.java

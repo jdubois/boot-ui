@@ -5,6 +5,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import sharp from 'sharp'
 import {mysqlReport} from '../scenarios/mysql-fixture.js'
+import {oracleReport} from '../scenarios/oracle-fixture.js'
 import {createWorkshopFixtures, selectScreenshotServer} from './workshop-screenshots.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -6265,6 +6266,16 @@ const screenshots = [
         .waitFor()
     }
   ],
+  [
+    'oracle',
+    'Oracle',
+    'bootui-oracle.webp',
+    async (page) => {
+      await page.getByRole('tab', {name: /^Statements/}).click()
+      await page.getByRole('heading', {name: 'Vital signs', exact: true}).waitFor()
+      await page.getByRole('cell', {name: '7f3q9k1n5b2vx', exact: true}).waitFor()
+    }
+  ],
   ['flyway', 'Flyway', 'bootui-flyway.webp', waitForText('V3__add_catalog_tags.sql')],
   ['liquibase', 'Liquibase', 'bootui-liquibase.webp', waitForText('003-add-location')],
   ['spring-security', 'Spring Security', 'bootui-spring-security.webp', waitForText('/api/sample/hello')],
@@ -6760,10 +6771,10 @@ try {
         throw new Error(`Workshop screenshot ${fileName} contains an unresolved fixture value: ${unresolved[0]}`)
       }
     }
-    if (route === 'mysql') {
+    if (route === 'mysql' || route === 'oracle') {
       const firstRow = await page.getByRole('tabpanel').locator('tbody tr').first().boundingBox()
       if (!firstRow || firstRow.y + firstRow.height > viewport.height) {
-        throw new Error('The MySQL screenshot must show retained statement evidence, not only its toolbar.')
+        throw new Error(`The ${route} screenshot must show retained statement evidence, not only its toolbar.`)
       }
     }
     const pngBuffer = await page.screenshot({
@@ -7033,6 +7044,7 @@ async function handleApiRoute(route) {
     return fulfillJson(route, databaseAdvisor)
   if (endpoint === 'postgresql' || endpoint === 'postgresql/read') return fulfillJson(route, postgresql)
   if (endpoint === 'mysql' || endpoint === 'mysql/read') return fulfillJson(route, mysqlReport())
+  if (endpoint === 'oracle' || endpoint === 'oracle/read') return fulfillJson(route, oracleReport())
   if (endpoint === 'hibernate') return fulfillJson(route, hibernate)
   if (endpoint === 'hibernate/scan') return fulfillJson(route, hibernate)
   if (endpoint === 'hibernate-statistics' || endpoint === 'hibernate-statistics/enable')

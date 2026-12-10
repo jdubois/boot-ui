@@ -586,7 +586,7 @@
                     <execution>
                         <id>default-test</id>
                         <configuration>
-                            <excludedGroups>spring-modulith</excludedGroups>
+                            <excludedGroups>spring-modulith,oracle-live</excludedGroups>
                             <!-- So -Dtest naming only the other execution's class does not fail this one. -->
                             <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
                         </configuration>
@@ -677,6 +677,32 @@
                     <scope>test</scope>
                 </dependency>
             </dependencies>
+        </profile>
+        <profile>
+            <!-- Runs the live Oracle Database Free panel suites (OracleCollectorsLiveTests, OracleHttpLiveTests)
+                 in the daily scheduled build and on explicit developer invocation rather than on every PR. -->
+            <id>oracle-live</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-test</id>
+                                <configuration>
+                                    <groups>oracle-live</groups>
+                                    <excludedGroups combine.self="override"/>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>spring-modulith</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

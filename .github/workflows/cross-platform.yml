@@ -218,6 +218,89 @@ jobs:
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
 
+  # Runs the live Oracle Database Free panel contracts (Spring MVC/WebFlux, Quarkus 3, and Quarkus 4) once a day and
+  # on manual dispatch rather than booting an Oracle container on every pull request.
+  oracle-live:
+    name: Oracle panel live contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
+
+      - name: Install Oracle contract prerequisites
+        run: >
+          ./mvnw -T 1C -B -ntp
+          -pl bootui-spring-boot-starter,bootui-spring-sample-app,bootui-quarkus-deployment,bootui-quarkus-4-deployment,bootui-conformance
+          -am -DskipTests install
+
+      - name: Run Spring Oracle collector and HTTP live contracts
+        run: >
+          ./mvnw -B -ntp -pl bootui-spring-boot-starter
+          -Poracle-live test
+
+      - name: Require executed Spring Oracle live contracts
+        run: >
+          python3 .github/scripts/check-mysql-live-tests.py
+          bootui-spring-boot-starter/target/surefire-reports
+          OracleCollectorsLiveTests OracleHttpLiveTests
+
+      - name: Run Spring sample docker-oracle live contract
+        run: >
+          ./mvnw -B -ntp -pl bootui-spring-sample-app
+          -Poracle-live test -Dtest=DockerOracleProfileLiveTests
+
+      - name: Require executed Spring sample docker-oracle live contract
+        run: >
+          python3 .github/scripts/check-mysql-live-tests.py
+          bootui-spring-sample-app/target/surefire-reports
+          DockerOracleProfileLiveTests
+
+      - name: Run Quarkus 3 Oracle HTTP live contract
+        run: >
+          ./mvnw -B -ntp -pl bootui-quarkus-integration-tests/datasource
+          -Poracle-live test -Dtest=BootUiQuarkusOraclePanelLiveTest
+
+      - name: Require executed Quarkus 3 Oracle live contract
+        run: >
+          python3 .github/scripts/check-mysql-live-tests.py
+          bootui-quarkus-integration-tests/datasource/target/surefire-reports
+          BootUiQuarkusOraclePanelLiveTest
+
+      - name: Run Quarkus 4 Oracle HTTP live contract
+        run: >
+          ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/datasource
+          -Poracle-live test -Dtest=BootUiQuarkusOraclePanelLiveTest
+
+      - name: Require executed Quarkus 4 Oracle live contract
+        run: >
+          python3 .github/scripts/check-mysql-live-tests.py
+          bootui-quarkus-4-integration-tests/datasource/target/surefire-reports
+          BootUiQuarkusOraclePanelLiveTest
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-oracle-live
+          path: |
+            bootui-spring-boot-starter/target/surefire-reports/TEST-*.xml
+            bootui-quarkus-integration-tests/datasource/target/surefire-reports/TEST-*.xml
+            bootui-quarkus-4-integration-tests/datasource/target/surefire-reports/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The only job with `actions: write`: it runs no build code, only deletes superseded Maven cache entries once the
   # Windows and macOS writers have saved their new ones.
   maven-cache-prune:

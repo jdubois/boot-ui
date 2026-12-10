@@ -46,6 +46,7 @@ import io.github.jdubois.bootui.quarkus.web.MappingsResource;
 import io.github.jdubois.bootui.quarkus.web.MemoryResource;
 import io.github.jdubois.bootui.quarkus.web.MetricsResource;
 import io.github.jdubois.bootui.quarkus.web.MySqlResource;
+import io.github.jdubois.bootui.quarkus.web.OracleResource;
 import io.github.jdubois.bootui.quarkus.web.OverviewResource;
 import io.github.jdubois.bootui.quarkus.web.PentestingResource;
 import io.github.jdubois.bootui.quarkus.web.PostgresqlResource;
@@ -125,6 +126,7 @@ public class QuarkusMcpTools {
             DatabaseAdvisorResource databaseAdvisor,
             PostgresqlResource postgresql,
             MySqlResource mysql,
+            OracleResource oracle,
             VulnerabilitiesResource vulnerabilities,
             LoggersResource loggers,
             ScheduledResource scheduled,
@@ -284,6 +286,17 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool("get_mysql_report", McpToolDescriptions.quarkus("get_mysql_report"), args -> mysql.mysql()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "oracle_read",
+                        McpToolDescriptions.quarkus("oracle_read"),
+                        args -> McpScanSummaries.oracle(oracle.read())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool("get_oracle_report", McpToolDescriptions.quarkus("get_oracle_report"), args -> oracle.oracle()));
         addIfAvailable(
                 registry,
                 availability,

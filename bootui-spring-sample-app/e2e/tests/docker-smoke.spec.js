@@ -8,11 +8,18 @@ import {expect, test} from './fixtures.js'
 // compatible mode.
 const profiles = (process.env.BOOTUI_SAMPLE_PROFILES || '').split(',').map((profile) => profile.trim())
 const mysql = profiles.includes('docker-mysql')
+const oracle = profiles.includes('docker-oracle')
 const lightweightPostgresql = profiles.includes('docker-postgresql')
-const lightweight = mysql || lightweightPostgresql
-const dockerProfile = mysql ? 'docker-mysql' : lightweightPostgresql ? 'docker-postgresql' : 'docker'
-const database = mysql ? 'MySQL' : 'PostgreSQL'
-const panelId = mysql ? 'mysql' : 'postgresql'
+const lightweight = mysql || oracle || lightweightPostgresql
+const dockerProfile = mysql
+  ? 'docker-mysql'
+  : oracle
+    ? 'docker-oracle'
+    : lightweightPostgresql
+      ? 'docker-postgresql'
+      : 'docker'
+const database = mysql ? 'MySQL' : oracle ? 'Oracle' : 'PostgreSQL'
+const panelId = mysql ? 'mysql' : oracle ? 'oracle' : 'postgresql'
 
 test.describe('Docker profile smoke checks', () => {
   test.skip(!profiles.includes(dockerProfile), 'Only runs with a Docker sample profile')
@@ -43,7 +50,7 @@ test.describe('Docker profile smoke checks', () => {
     const response = await readResponse
     expect(response.ok()).toBeTruthy()
     const report = await response.json()
-    const sources = mysql ? report.dataSources : report.databases
+    const sources = mysql || oracle ? report.dataSources : report.databases
     expect(sources.length).toBeGreaterThan(0)
     for (const source of sources) {
       const statements = source.sections.find((section) => section.id === 'statements')

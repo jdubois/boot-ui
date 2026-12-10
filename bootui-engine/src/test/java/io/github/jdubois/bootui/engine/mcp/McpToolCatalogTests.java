@@ -15,10 +15,10 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(135);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(135);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(134);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(120);
+        assertThat(McpToolCatalog.entries()).hasSize(137);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(137);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(136);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(122);
     }
 
     @Test
@@ -261,6 +261,20 @@ class McpToolCatalogTests {
             var read = McpToolCatalog.require("get_mysql_report", stack);
             var action = McpToolCatalog.require("mysql_read", stack);
             assertThat(read.panelId()).isEqualTo(BootUiPanels.MYSQL);
+            assertThat(action.panelId()).isEqualTo(read.panelId());
+            assertThat(read.action()).isFalse();
+            assertThat(action.action()).isTrue();
+            assertThat(read.schema()).isEqualTo(McpToolSchema.NONE);
+            assertThat(action.schema()).isEqualTo(McpToolSchema.NONE);
+        }
+    }
+
+    @Test
+    void oracleCachedReadAndActionShareThePanelOnEveryStack() {
+        for (Stack stack : Stack.values()) {
+            var read = McpToolCatalog.require("get_oracle_report", stack);
+            var action = McpToolCatalog.require("oracle_read", stack);
+            assertThat(read.panelId()).isEqualTo(BootUiPanels.ORACLE);
             assertThat(action.panelId()).isEqualTo(read.panelId());
             assertThat(read.action()).isFalse();
             assertThat(action.action()).isTrue();

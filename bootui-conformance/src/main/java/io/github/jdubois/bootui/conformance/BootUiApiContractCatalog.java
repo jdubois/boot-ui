@@ -154,6 +154,18 @@ public final class BootUiApiContractCatalog {
                             "diagnostics", JsonType.ARRAY,
                             "limitations", JsonType.ARRAY)),
             read(
+                    "oracle",
+                    "/oracle",
+                    fields(
+                            "localOnly", JsonType.BOOLEAN,
+                            "disclaimer", JsonType.STRING,
+                            "status", JsonType.STRING,
+                            "dataSourcesRead", JsonType.INTEGER,
+                            "truncated", JsonType.BOOLEAN,
+                            "dataSources", JsonType.ARRAY,
+                            "diagnostics", JsonType.ARRAY,
+                            "limitations", JsonType.ARRAY)),
+            read(
                     "hibernate-statistics",
                     "/hibernate-statistics",
                     fields(
@@ -982,6 +994,7 @@ public final class BootUiApiContractCatalog {
         all(actions, "database-advisor.scan", "database-advisor", "POST", "/database-advisor/scan");
         all(actions, "postgresql.read", "postgresql", "POST", "/postgresql/read");
         all(actions, "mysql.read", "mysql", "POST", "/mysql/read");
+        all(actions, "oracle.read", "oracle", "POST", "/oracle/read");
         all(actions, "cache.clear", "cache", "POST", "/cache/clear");
         all(actions, "traces.clear", "traces", "DELETE", "/traces");
         all(actions, "exceptions.clear", "exceptions", "DELETE", "/exceptions");
