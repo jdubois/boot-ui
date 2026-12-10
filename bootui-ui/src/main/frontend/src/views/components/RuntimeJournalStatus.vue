@@ -237,6 +237,16 @@ onMounted(load)
             </ul>
           </template>
         </dd>
+        <template v-if="(status.unsampledRequests ?? 0) > 0 || status.adaptiveSamplingActive">
+          <dt class="col-sm-3">Adaptive sampling</dt>
+          <dd class="col-sm-9">
+            Kept {{ formatNumber(status.sampledRequests ?? 0) }} of
+            {{ formatNumber((status.sampledRequests ?? 0) + (status.unsampledRequests ?? 0)) }} routine
+            requests<template v-if="(status.samplingThresholdPerSecond ?? 0) > 0">
+              above {{ formatNumber(status.samplingThresholdPerSecond) }} requests/s</template
+            >; route counts, latency percentiles, errors, and slow requests cover all traffic.
+          </dd>
+        </template>
         <dt class="col-sm-3">Previous runs</dt>
         <dd class="col-sm-9">
           <span v-if="status.previousRunsUnavailable" class="text-muted">{{ status.previousRunsUnavailable }}</span>

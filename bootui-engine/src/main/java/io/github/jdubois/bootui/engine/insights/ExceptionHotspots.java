@@ -105,7 +105,7 @@ public final class ExceptionHotspots implements Observation {
         List<Finding> findings = new ArrayList<>();
         long eligible = 0;
         for (Map.Entry<String, List<ProjectedRequest>> route :
-                snapshot.byRoute().entrySet()) {
+                snapshot.byRouteIncludingTailRescued().entrySet()) {
             List<ProjectedRequest> requests = route.getValue();
             eligible += requests.size();
             Map<String, Group> groups = new LinkedHashMap<>();

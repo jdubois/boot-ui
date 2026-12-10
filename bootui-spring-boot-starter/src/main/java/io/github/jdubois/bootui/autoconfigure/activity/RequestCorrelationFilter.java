@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.autoconfigure.web.BootUiMounts;
 import io.github.jdubois.bootui.autoconfigure.web.HttpExchangeTraceRegistry;
 import io.github.jdubois.bootui.autoconfigure.web.HttpExchangeTraceRegistry.HttpExchangeTrace;
 import io.github.jdubois.bootui.engine.correlation.BootUiCorrelation;
+import io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling;
 import io.github.jdubois.bootui.engine.correlation.RequestIds;
 import io.github.jdubois.bootui.engine.correlation.RequestPhase;
 import io.github.jdubois.bootui.engine.correlation.RequestPhases;
@@ -174,6 +175,7 @@ public final class RequestCorrelationFilter extends OncePerRequestFilter {
             return;
         }
         if (isBootUiRequest(request)) {
+            EarlyRequestSampling.clear();
             // BootUI's own request: never recorded, and the work it does, such as a panel's SQL, stays out of the
             // runtime journal (docs/PLAN-v2.md §5.2).
             request.setAttribute(CORRELATION_ATTRIBUTE, CorrelationContext.BOOTUI);
@@ -182,17 +184,23 @@ public final class RequestCorrelationFilter extends OncePerRequestFilter {
             }
             return;
         }
-        CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next());
+        String appPath = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        boolean sampled = EarlyRequestSampling.consumeOrSample(journal, request.getMethod(), appPath);
+        CorrelationContext correlation = CorrelationContext.forRequest(RequestIds.next(), sampled);
         request.setAttribute(CORRELATION_ATTRIBUTE, correlation);
         HttpServletResponse effectiveResponse =
                 wrapForRequestIdHeaderIfAllowed(request, response, correlation.requestId());
-        if (phases != null) {
+        if (sampled && phases != null) {
             phases.begin(correlation.requestId());
         }
-        if (journal.records(JournalSource.RESOURCES)) {
+        if (sampled && journal.records(JournalSource.RESOURCES)) {
             SegmentMeter.shared().begin(correlation.requestId());
         }
         try (BootUiCorrelation.Scope ignored = BootUiCorrelation.open(correlation)) {
+            if (!sampled) {
+                recordAround(request, effectiveResponse, chain, correlation);
+                return;
+            }
             // The BootUI agent's code-paths fragment of this request on this thread (docs/PLAN-v2.md M5-4a): opened
             // inside the scope, so it captures the request, and flushed before the scope closes.
             AgentCodePaths.begin();
@@ -500,50 +508,69 @@ public final class RequestCorrelationFilter extends OncePerRequestFilter {
             threw = false;
         } finally {
             long end = System.currentTimeMillis();
-            String traceId = currentTraceId();
+            boolean sampled = correlation.sampled();
+            String traceId = sampled ? currentTraceId() : null;
             String routeTemplate = routeTemplate(request);
-            registry.record(new RequestCorrelation(start, end, thread, method, path, routeTemplate, traceId));
             // Classified exactly as Actuator's servlet HttpExchangesFilter records the exchange: 500 whenever the
             // chain throws, so the trace record and the exchange agree on whether it is reserved. Actuator records an
             // async request's exchange here too, on its first dispatch, so its trace record is kept now.
             int status = threw ? 500 : response.getStatus();
             boolean failedOrSlow = RequestSlowThreshold.isFailedOrSlow(status, end - start, requestSlowThresholdMs);
+            if (!sampled && failedOrSlow) {
+                traceId = currentTraceId();
+            }
+            if (sampled || failedOrSlow) {
+                registry.record(new RequestCorrelation(start, end, thread, method, path, routeTemplate, traceId));
+            }
             String decodedPath = decodedPath(path);
             // Ends the request's measurement (docs/PLAN-v2.md §5.11): an async request's later dispatches run on other
             // threads and are not measured.
-            ResourceUsage resources = SegmentMeter.shared().take(requestId);
-            traceRegistry.record(
-                    new HttpExchangeTrace(start, end, method, decodedPath, traceId, routeTemplate, requestId),
-                    failedOrSlow);
+            ResourceUsage resources = sampled ? SegmentMeter.shared().take(requestId) : null;
+            if (sampled || failedOrSlow) {
+                traceRegistry.record(
+                        new HttpExchangeTrace(start, end, method, decodedPath, traceId, routeTemplate, requestId),
+                        failedOrSlow);
+            }
             // An async request answers on a later dispatch, so its handler is still running: its timeline ends, and its
             // HTTP event is published with the status it answered and its whole duration, only once its async context
             // completes. Work it handed over and that ends before then did not run after the response.
             boolean async = !threw && asyncStarted(request);
+            String finalTraceId = traceId;
             whenComplete(request, async, () -> {
-                if (phases != null) {
+                if (sampled && phases != null) {
                     phases.end(requestId);
                 }
                 long durationNanos = System.nanoTime() - startNanos;
                 int completedStatus = async ? completedStatus(request, response) : status;
+                boolean completedFailedOrSlow = async
+                        ? RequestSlowThreshold.isFailedOrSlow(
+                                completedStatus, durationNanos / 1_000_000L, requestSlowThresholdMs)
+                        : failedOrSlow;
+                if (!sampled && !completedFailedOrSlow) {
+                    journal.recordUnsampledRequest(
+                            method, decodedPath, routeTemplate, null, completedStatus, start, durationNanos, requestId);
+                    return;
+                }
                 publish(
                         correlation,
                         start,
                         durationNanos,
-                        traceId,
+                        finalTraceId,
                         thread,
-                        async
-                                ? RequestSlowThreshold.isFailedOrSlow(
-                                        completedStatus, durationNanos / 1_000_000L, requestSlowThresholdMs)
-                                : failedOrSlow,
+                        completedFailedOrSlow,
                         new HttpPayload(
                                 method,
                                 decodedPath,
                                 routeTemplate,
-                                phases == null ? null : phases.operationOf(requestId),
+                                sampled && phases != null ? phases.operationOf(requestId) : null,
                                 completedStatus,
                                 resources,
-                                RequestTiming.of(startNanos, phases == null ? null : phases.markers(requestId)),
-                                async));
+                                sampled
+                                        ? RequestTiming.of(
+                                                startNanos, phases == null ? null : phases.markers(requestId))
+                                        : null,
+                                async,
+                                sampled));
             });
         }
     }

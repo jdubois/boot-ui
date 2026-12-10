@@ -1,15 +1,23 @@
 package io.github.jdubois.bootui.quarkus;
 
+import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.telemetry.BootUiIdentitySpanProcessor;
+import io.github.jdubois.bootui.engine.telemetry.BootUiOtelAdaptiveSampler;
 import io.github.jdubois.bootui.engine.telemetry.BootUiSpanExporter;
 import io.github.jdubois.bootui.engine.telemetry.OtelSpanEnricher;
 import io.github.jdubois.bootui.engine.telemetry.SelfTelemetryClassifier;
 import io.github.jdubois.bootui.engine.telemetry.SpanEnricher;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
+import io.github.jdubois.bootui.quarkus.correlation.QuarkusRequestCorrelation;
 import io.opentelemetry.sdk.trace.SpanProcessor;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
+import io.quarkus.arc.DefaultBean;
+import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
+import java.util.Locale;
+import java.util.Optional;
 import org.eclipse.microprofile.config.Config;
 
 /**
@@ -73,5 +81,64 @@ public class BootUiOtelProducer {
     @Singleton
     public SpanEnricher bootUiSpanEnricher(QuarkusTelemetrySettings settings) {
         return new OtelSpanEnricher(settings);
+    }
+
+    /**
+     * Produces a {@link DefaultBean} OpenTelemetry {@link Sampler} that aligns root {@code SERVER} span sampling with
+     * BootUI's rate-adaptive whole-request sampler when Quarkus is using its default sampler configuration and no
+     * application {@link Sampler} bean is defined.
+     */
+    @Produces
+    @Singleton
+    @DefaultBean
+    public Sampler bootUiOtelSampler(
+            Config config, Instance<RuntimeJournal> journal, QuarkusTelemetrySettings settings) {
+        String configured = config.getOptionalValue("quarkus.otel.traces.sampler", String.class)
+                .or(() -> config.getOptionalValue("otel.traces.sampler", String.class))
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .orElse("parentbased_always_on");
+        Optional<Double> arg = config.getOptionalValue("quarkus.otel.traces.sampler.arg", Double.class)
+                .or(() -> config.getOptionalValue("otel.traces.sampler.arg", Double.class));
+        return switch (configured) {
+            case "off", "always_off" -> Sampler.alwaysOff();
+            case "parentbased_always_off" -> Sampler.parentBased(Sampler.alwaysOff());
+            case "on", "always_on" -> adaptiveSampler(config, journal, settings, false);
+            case "parentbased_always_on" -> adaptiveSampler(config, journal, settings, true);
+            case "ratio", "traceidratio" -> {
+                double ratio = arg.orElse(1.0d);
+                yield ratio < 1.0d
+                        ? Sampler.traceIdRatioBased(ratio)
+                        : adaptiveSampler(config, journal, settings, false);
+            }
+            default -> {
+                double ratio = arg.orElse(1.0d);
+                yield ratio < 1.0d
+                        ? Sampler.parentBased(Sampler.traceIdRatioBased(ratio))
+                        : adaptiveSampler(config, journal, settings, true);
+            }
+        };
+    }
+
+    private static Sampler adaptiveSampler(
+            Config config, Instance<RuntimeJournal> journal, QuarkusTelemetrySettings settings, boolean parentBased) {
+        boolean adaptiveEnabled = config.getOptionalValue("bootui.runtime-journal.enabled", Boolean.class)
+                        .orElse(true)
+                && config.getOptionalValue("bootui.runtime-journal.sampling.enabled", Boolean.class)
+                        .orElse(true);
+        if (!adaptiveEnabled) {
+            return parentBased ? Sampler.parentBased(Sampler.alwaysOn()) : Sampler.alwaysOn();
+        }
+        java.util.function.Supplier<io.github.jdubois.bootui.engine.journal.RuntimeEventSink> sinkSupplier =
+                () -> settings.enabled() && journal.isResolvable() ? journal.get() : null;
+        return parentBased
+                ? BootUiOtelAdaptiveSampler.parentBased(
+                        sinkSupplier,
+                        QuarkusRequestCorrelation::current,
+                        path -> QuarkusBootUiPaths.isBootUiRequest(config, path))
+                : BootUiOtelAdaptiveSampler.wrapping(
+                        Sampler.alwaysOn(),
+                        sinkSupplier,
+                        QuarkusRequestCorrelation::current,
+                        path -> QuarkusBootUiPaths.isBootUiRequest(config, path));
     }
 }

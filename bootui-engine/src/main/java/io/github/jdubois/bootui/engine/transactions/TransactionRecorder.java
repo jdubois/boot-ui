@@ -265,6 +265,7 @@ public final class TransactionRecorder implements IdleReclaimable, RuntimeEventP
             stack.removeIf(previous -> !active.containsKey(previous));
         }
         Long parentId = stack == null ? null : stack.peekLast();
+        CorrelationContext current = correlation.current();
         ActiveTransaction transaction = new ActiveTransaction(
                 id,
                 methodName == null ? "unknown" : methodName,
@@ -280,9 +281,11 @@ public final class TransactionRecorder implements IdleReclaimable, RuntimeEventP
                 savepoint,
                 begun,
                 boundaryKnown,
-                correlation.current(),
+                current,
                 panel,
-                threadBound && ormEvidence && journal.records(JournalSource.ORM) ? OrmThreadActivity.mark() : null);
+                current.sampled() && threadBound && ormEvidence && journal.records(JournalSource.ORM)
+                        ? OrmThreadActivity.mark()
+                        : null);
         active.put(id, transaction);
         if (stack != null) {
             stack.addLast(id);
@@ -334,6 +337,10 @@ public final class TransactionRecorder implements IdleReclaimable, RuntimeEventP
             String failureClass) {
         long end = System.currentTimeMillis();
         long duration = Math.max(0, end - transaction.startTimestamp);
+        boolean failedOrSlow = status != Status.COMMITTED || isSlow(duration) || failureClass != null;
+        if (!transaction.context().sampled() && !failedOrSlow) {
+            return;
+        }
         if (transaction.panel()) {
             Correlation correlation = transaction.begun() ? correlate(transaction, end) : Correlation.EMPTY;
             TransactionEntryDto entry = new TransactionEntryDto(

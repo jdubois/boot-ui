@@ -1085,9 +1085,10 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, replaying learned GET URLs and confirming leaks via an independent second replay.",
-      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, replaying learned GET URLs and confirming leaks via an independent second replay. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
-      "example": "bootui pentest bola --limit 25"
+      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, replaying learned GET URLs (pass query=\"recorded\" to test recorded URLs only) and confirming leaks via an independent second replay.",
+      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, replaying learned GET URLs (pass query=\"recorded\" to test recorded URLs only) and confirming leaks via an independent second replay. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui pentest bola --limit 25",
+      "queryHelp": "empty (all mapped GET routes), recorded (only routes with traffic-learned GET URLs), recorded:<filter>, =<pattern> (exact route replay), or a route/handler filter"
     },
     {
       "name": "get_pentest_findings",

@@ -1084,6 +1084,62 @@ public class BootUiAutoConfiguration {
         return registration;
     }
 
+    /**
+     * Evaluates whole-request adaptive sampling at {@link org.springframework.core.Ordered#HIGHEST_PRECEDENCE}, ahead
+     * of Spring Boot's {@code ServerHttpObservationFilter} ({@code HIGHEST_PRECEDENCE + 1}), where Micrometer Tracing
+     * starts the root OpenTelemetry server span before attaching HTTP method/URI attributes. Recording the decision
+     * here ensures the OpenTelemetry {@code Sampler} and {@link RequestCorrelationFilter} share one exact per-route
+     * sampling decision and never count BootUI's own requests.
+     */
+    @Bean
+    public FilterRegistrationBean<org.springframework.web.filter.OncePerRequestFilter>
+            bootUiEarlyRequestSamplingFilterRegistration(BootUiProperties properties, RuntimeJournal journal) {
+        String bootUiPath = properties.getPath();
+        String bootUiApiPath = properties.getApiPath();
+        org.springframework.web.filter.OncePerRequestFilter earlyFilter =
+                new org.springframework.web.filter.OncePerRequestFilter() {
+                    @Override
+                    protected void doFilterInternal(
+                            jakarta.servlet.http.HttpServletRequest request,
+                            jakarta.servlet.http.HttpServletResponse response,
+                            jakarta.servlet.FilterChain filterChain)
+                            throws jakarta.servlet.ServletException, java.io.IOException {
+                        try {
+                            String path =
+                                    org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(
+                                            request);
+                            if (BootUiMounts.contains(path, bootUiPath, bootUiApiPath)
+                                    || io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure.isSelfProbe(
+                                            RequestCorrelationFilter.rawRemoteAddr(request),
+                                            request.getMethod(),
+                                            request.getRequestURI(),
+                                            request.getHeader(
+                                                    io.github.jdubois.bootui.engine.pentesting.AiAssistantFileExposure
+                                                            .SELF_PROBE_HEADER))) {
+                                io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.recordBootUi();
+                            } else {
+                                boolean sampled = journal.sampleRequest(request.getMethod(), path);
+                                io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.record(
+                                        request.getMethod(), path, sampled);
+                            }
+                        } catch (RuntimeException ignored) {
+                            io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.clear();
+                        }
+                        try {
+                            filterChain.doFilter(request, response);
+                        } finally {
+                            io.github.jdubois.bootui.engine.correlation.EarlyRequestSampling.clear();
+                        }
+                    }
+                };
+        FilterRegistrationBean<org.springframework.web.filter.OncePerRequestFilter> registration =
+                new FilterRegistrationBean<>(earlyFilter);
+        registration.addUrlPatterns("/*");
+        registration.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE);
+        registration.setName("bootUiEarlyRequestSamplingFilter");
+        return registration;
+    }
+
     @Bean
     public ApplicationListener<ApplicationReadyEvent> bootUiStartupBanner(
             BootUiProperties properties,

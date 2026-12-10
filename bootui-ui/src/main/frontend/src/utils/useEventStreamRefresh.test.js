@@ -74,6 +74,7 @@ describe('useEventStreamRefresh', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -108,6 +109,7 @@ describe('useEventStreamRefresh', () => {
   })
 
   it('coalesces a burst during an in-flight load into one pending follow-up', async () => {
+    vi.useFakeTimers()
     const initial = deferred()
     const followUp = deferred()
     const callback = vi.fn().mockReturnValueOnce(initial.promise).mockReturnValueOnce(followUp.promise)
@@ -121,12 +123,50 @@ describe('useEventStreamRefresh', () => {
 
     initial.resolve()
     await flushPromises()
+    await vi.advanceTimersByTimeAsync(499)
+    latestSource().emit('update')
+    expect(callback).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(callback).toHaveBeenCalledTimes(2)
 
     followUp.resolve()
     await flushPromises()
     expect(callback).toHaveBeenCalledTimes(2)
 
+    wrapper.unmount()
+  })
+
+  it('runs a queued manual refresh with its arguments as soon as the current load finishes', async () => {
+    vi.useFakeTimers()
+    const initial = deferred()
+    const callback = vi.fn().mockReturnValueOnce(initial.promise).mockResolvedValue()
+    const {api, wrapper} = harness('api/activity/stream', callback)
+
+    latestSource().emit('update')
+    await api.refresh({reset: true})
+    initial.resolve()
+    await flushPromises()
+
+    expect(callback).toHaveBeenNthCalledWith(2, {reset: true})
+    await vi.advanceTimersByTimeAsync(500)
+    expect(callback).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('cancels a queued automatic refresh when the tab is hidden', async () => {
+    vi.useFakeTimers()
+    const initial = deferred()
+    const callback = vi.fn().mockReturnValueOnce(initial.promise).mockResolvedValue()
+    const {wrapper} = harness('api/activity/stream', callback)
+
+    latestSource().emit('update')
+    initial.resolve()
+    await flushPromises()
+    setVisibilityState('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(callback).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
@@ -545,6 +585,7 @@ describe('useEventStreamRefresh – connectionState', () => {
   })
 
   it('coalesces rapid update events without concurrent loads', async () => {
+    vi.useFakeTimers()
     const callback = vi.fn().mockResolvedValue()
     const {wrapper} = harness('api/exceptions/stream', callback)
 
@@ -560,7 +601,57 @@ describe('useEventStreamRefresh – connectionState', () => {
     source.emit('update')
     source.emit('update')
     await flushPromises()
+    expect(callback).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(500)
 
+    expect(callback).toHaveBeenCalledTimes(3)
+
+    wrapper.unmount()
+  })
+
+  it('preserves a queued automatic follow-up across an SSE reconnect', async () => {
+    let resolveSlow
+    const callback = vi
+      .fn()
+      .mockResolvedValueOnce()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSlow = resolve
+          })
+      )
+      .mockResolvedValue()
+    const {wrapper} = harness('api/activity/stream', callback)
+    await flushPromises()
+    expect(callback).toHaveBeenCalledTimes(1)
+
+    const first = latestSource()
+    first.emit('open')
+    await nextTick()
+
+    // Start slow refresh #2, queue an update during it, and fail the stream.
+    first.emit('update')
+    await nextTick()
+    expect(callback).toHaveBeenCalledTimes(2)
+    first.emit('update')
+    first.emit('error')
+    await nextTick()
+
+    // Complete slow refresh #2 at 900 ms (arming the 500 ms follow-up due at 1,400 ms);
+    // reconnect fires at 1,000 ms and must not cancel the pending follow-up.
+    await vi.advanceTimersByTimeAsync(900)
+    resolveSlow()
+    await flushPromises()
+    expect(callback).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(100)
+    expect(instances).toHaveLength(2)
+    latestSource().emit('open')
+    await nextTick()
+    expect(callback).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
     expect(callback).toHaveBeenCalledTimes(3)
 
     wrapper.unmount()

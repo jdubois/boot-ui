@@ -33,6 +33,56 @@ class RuntimeJournalTests {
     }
 
     @Test
+    void pollingReadersShareTheRetainedViewExpireAfterChurnAndNeverCrossRecordingBoundaries() {
+        AtomicLong clock = new AtomicLong(1_000L);
+        RuntimeJournal journal = journal(settings(100, 1_000_000, 100, 10, JournalSource.all()), false);
+        journal.setPollingClock(clock::get);
+        journal.offer(statement(1, "select 1"));
+        journal.dispatchPending();
+
+        JournalEvidenceSnapshot insights = JournalEvidenceSnapshot.hotForPolling(journal, false);
+        JournalEvidenceSnapshot poolSizing = JournalEvidenceSnapshot.hotForPolling(journal, true);
+        assertThat(poolSizing.entries()).isSameAs(insights.entries());
+        assertThat(insights.entries()).hasSize(1);
+        assertThat(journal.hasPollingEvidence()).isTrue();
+
+        clock.addAndGet(250_000_000L);
+        journal.offer(statement(2, "select 2"));
+        journal.dispatchPending();
+        assertThat(journal.hasPollingEvidence()).isFalse();
+
+        JournalEvidenceSnapshot refreshed = JournalEvidenceSnapshot.hotForPolling(journal, false);
+        assertThat(refreshed.entries()).hasSize(2);
+        assertThat(refreshed.status().lastSequence()).isEqualTo(2L);
+
+        journal.suspendForLowFootprint();
+        journal.resumeFromLowFootprint();
+        assertThat(JournalEvidenceSnapshot.hotForPolling(journal, false).entries())
+                .isNotSameAs(refreshed.entries());
+
+        journal.clear();
+        assertThat(JournalEvidenceSnapshot.hotForPolling(journal, true).entries())
+                .isEmpty();
+
+        journal.offer(statement(3, "select 3"));
+        journal.dispatchPending();
+        AtomicInteger raced = new AtomicInteger();
+        journal.setAfterRingSnapshot(() -> {
+            if (raced.getAndIncrement() == 0) {
+                journal.offer(statement(4, "select 4"));
+                journal.dispatchPending();
+            }
+        });
+        JournalEvidenceSnapshot snapshotBeforeFinal = JournalEvidenceSnapshot.hotForPolling(journal, false);
+        assertThat(snapshotBeforeFinal.entries()).hasSize(1);
+        assertThat(snapshotBeforeFinal.status().lastSequence())
+                .as("snapshot sequence must not overshoot entries when the final event dispatches right after copy")
+                .isEqualTo(snapshotBeforeFinal.entries().get(0).sequence());
+        JournalEvidenceSnapshot afterFinal = JournalEvidenceSnapshot.hotForPolling(journal, false);
+        assertThat(afterFinal.entries()).hasSize(2);
+    }
+
+    @Test
     void durableOffloadOnlyCompactsAcknowledgedMemoryAndRetainsARecentTail() {
         RuntimeJournal journal = journal(settings(100, 1_000_000, 100, 10, JournalSource.all()), false);
         AtomicInteger clears = new AtomicInteger();

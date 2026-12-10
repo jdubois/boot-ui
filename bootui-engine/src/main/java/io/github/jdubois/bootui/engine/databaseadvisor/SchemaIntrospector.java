@@ -452,7 +452,12 @@ final class SchemaIntrospector {
                         return new RelationTypes(types.toArray(String[]::new), false);
                     }
                     String type = rows.getString("TABLE_TYPE");
-                    table |= "TABLE".equalsIgnoreCase(type);
+                    if ("TABLE".equalsIgnoreCase(type) || "BASE TABLE".equalsIgnoreCase(type)) {
+                        table = true;
+                        if ("BASE TABLE".equalsIgnoreCase(type)) {
+                            types.add(type);
+                        }
+                    }
                     if ("VIEW".equalsIgnoreCase(type) || "MATERIALIZED VIEW".equalsIgnoreCase(type)) {
                         types.add(type);
                         view |= "VIEW".equalsIgnoreCase(type);

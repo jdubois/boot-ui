@@ -54,16 +54,17 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await page.goto(`${uiPath}/`)
     const manifest = await (await manifestResponse).json()
     await expect(page).toHaveURL(new RegExp(`${uiPath}/#/home$`))
-    await expect(page.locator('.home-guide-choice')).toHaveCount(4)
+    await expect(page.locator('.home-guide-choice')).toHaveCount(6)
     await expect(page.locator('[data-home-panel]')).toHaveCount(0)
     const ids = new Set()
     let topics = 0
-    for (const section of ['understand', 'behavior', 'review']) {
+    const topicCounts = {understand: 7, behavior: 7, tune: 5, security: 3, review: 7}
+    for (const [section, count] of Object.entries(topicCounts)) {
       await choose(page, section)
       const choices = await page
         .locator('[data-home-choice]')
         .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-home-choice')))
-      expect(choices).toHaveLength(7)
+      expect(choices).toHaveLength(count)
       for (const id of choices) {
         await choose(page, id)
         const panels = await page
@@ -75,9 +76,9 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       }
       await page.locator('.panel-header__title-action .bi-house').click()
       await settle(page)
-      await expect(page.locator('[data-home-choice]')).toHaveCount(4)
+      await expect(page.locator('[data-home-choice]')).toHaveCount(6)
     }
-    expect(topics).toBe(21)
+    expect(topics).toBe(29)
     expect(ids.size).toBe(62)
     for (const panel of manifest.panels) expect(ids.has(panel.id)).toBe(true)
     expect([...ids]).toEqual(expect.arrayContaining(['startup', 'heap-dump', 'threads']))
@@ -130,7 +131,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await choose(page, 'memory')
     await page.getByRole('button', {name: 'Home', exact: true}).press('Enter')
     await settle(page)
-    await expect(page.locator('[data-home-choice]')).toHaveCount(4)
+    await expect(page.locator('[data-home-choice]')).toHaveCount(6)
     await expect(first).toBeFocused()
     const motion = await readMotion(page)
     expect(motion.some((item) => item.classes.includes('home-forward-enter-active') && item.inert)).toBe(true)

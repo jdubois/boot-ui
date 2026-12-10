@@ -9,10 +9,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Opt-in traffic-learned resource URLs and control-backed coverage in Pentesting Authorization Matrix** learns live
-  `2xx` `GET` paths via Start/Stop/Clear controls across the UI, REST, MCP, and CLI and requires an accessible
-  authenticated control before reporting enforcement ([#1874](https://github.com/jdubois/boot-ui/issues/1874)).
+- **Opt-in traffic-learned resource URLs and control-backed coverage in Pentesting Authorization Matrix** records live
+  `2xx` `GET` paths across the UI, REST, MCP, and CLI, supports recorded-only or full-surface matrix runs, and requires
+  an accessible authenticated control before reporting enforcement ([#1874](https://github.com/jdubois/boot-ui/issues/1874)).
 
+- **Rate-adaptive whole-request sampling under high traffic load** paces routine per-request capture above
+  `bootui.runtime-journal.sampling.threshold-per-second` while preserving full route totals, error/slow rescue, and per-route fairness ([#1876](https://github.com/jdubois/boot-ui/issues/1876)).
 - **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
   CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
   ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
@@ -91,6 +93,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Home performance and security guides** add **Tune its performance** and **Test its security** to Home and rename
+  **Review the code** to **Review its code**, moving Pentesting out of it
+  ([Home](docs/features/README.md#home); [#1887](https://github.com/jdubois/boot-ui/pull/1887)).
+- **Lower active-console overhead** reduces Live Activity and Runtime Insights refresh work under sustained traffic
+  ([#1875](https://github.com/jdubois/boot-ui/issues/1875)).
+- **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
+  next steps, and simplifies status badges and summaries ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
+- **Slow sample pricing route.** Slow quote requests now leave a clearer timing gap from regular quotes for reliable
+  Code Paths comparisons across hosts.
 - **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing
   the `bootui-agent` JAR by ~2 MB while preserving all sensors and agent coexistence.
 - **Zero-dependency `bootui-cli`** replaces `picocli` with a JDK command-line parser and help renderer, shrinking the
@@ -114,6 +125,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `trigger_devtools_livereload` MCP tool, and `bootui devtools livereload`), deprecated for removal in Spring Boot 4.1+,
   are removed in favor of Spring Boot 4 restart, watcher, and development property-default diagnostics
   ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+
+### Fixed
+
+- **Spring Initializr WAR, Spring Security 7.1, and H2 2.x advisor compatibility** imports classes cleanly on
+  executable WAR classloaders (`war:` URLs), recognizes Spring Framework 7.1's default `PreFlightRequestFilter` in
+  Security and REST API advisors, and marks H2 `BASE TABLE` inventories complete for `DB-HIB-002`.
 
 ## [2.7.0] - 2026-12-08
 

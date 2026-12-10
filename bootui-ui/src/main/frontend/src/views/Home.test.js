@@ -50,9 +50,9 @@ afterEach(() => {
 })
 
 describe('Home decision guides', () => {
-  it('initially shows only three diagnostic choices and an agent guide, each with a short explanation', async () => {
+  it('initially shows only five diagnostic choices and an agent guide, each with a short explanation', async () => {
     const {wrapper} = await mountHome()
-    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(4)
+    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(6)
     expect(wrapper.findAll('.home-guide-choice-title').map((item) => item.text())).toEqual([
       ...homeGuide.map((section) => section.title),
       homeAgentGuide.title
@@ -122,13 +122,13 @@ describe('Home decision guides', () => {
     const {wrapper} = await mountHome()
     await openTopic(wrapper, 'behavior', 'errors')
     await wrapper.get('.panel-header__title-action .bi-house').trigger('click')
-    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(4)
+    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(6)
     expect(wrapper.find('.home-guide-path').exists()).toBe(false)
     expect(wrapper.find('[data-home-panel]').exists()).toBe(false)
 
     await wrapper.get('[data-home-choice="agents"]').trigger('click')
     await wrapper.get('.panel-header__title-action').trigger('click')
-    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(4)
+    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(6)
     expect(fetch).not.toHaveBeenCalled()
   })
 

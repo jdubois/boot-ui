@@ -43,6 +43,28 @@ public final class HttpExchangeRecording {
         }
     }
 
+    public void finishRescued(
+            java.time.Instant startedAt,
+            long durationNanos,
+            org.springframework.boot.actuate.web.exchanges.RecordableHttpRequest request,
+            RecordableHttpResponse response,
+            Supplier<java.security.Principal> principal,
+            Supplier<String> sessionId) {
+        try {
+            HttpExchange.Started started =
+                    HttpExchange.start(java.time.Clock.fixed(startedAt, java.time.ZoneOffset.UTC), request);
+            java.time.Instant finishedAt = startedAt.plusNanos(Math.max(0L, durationNanos));
+            repository.add(started.finish(
+                    java.time.Clock.fixed(finishedAt, java.time.ZoneOffset.UTC),
+                    response,
+                    principal,
+                    sessionId,
+                    includes));
+        } catch (RuntimeException failure) {
+            logFailure(failure);
+        }
+    }
+
     public static Map<String, List<String>> headers(
             Iterable<String> names, Function<String, ? extends Collection<String>> values) {
         Map<String, List<String>> headers = new LinkedHashMap<>();

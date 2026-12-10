@@ -20,7 +20,28 @@ public interface LogCoverage {
         public List<String> bypassingLoggers() {
             return List.of();
         }
+
+        @Override
+        public PassiveWindow passiveWindow() {
+            return new PassiveWindow(Long.MIN_VALUE, null, gap(0, 0));
+        }
     };
+
+    /** A stable, comparable passive read when coverage depends only on one change boundary. */
+    record PassiveWindow(long changedAt, String beforeChange, String afterChange) {
+
+        public String gap(long fromMillis) {
+            return beforeChange != null && fromMillis <= changedAt ? beforeChange : afterChange;
+        }
+    }
+
+    /**
+     * Reads the current passive coverage for reuse across a projection. Null means each interval must be checked
+     * individually with {@link #passiveGap(long, long)}.
+     */
+    default PassiveWindow passiveWindow() {
+        return null;
+    }
 
     /**
      * Why BootUI may not have seen every {@code WARN}+ log written between {@code fromMillis} and {@code toMillis}, by

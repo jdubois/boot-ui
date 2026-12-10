@@ -150,6 +150,31 @@ describe('RuntimeJournalStatus', () => {
     expect(text).toContain('oldest events leave as the memory bound is reached')
   })
 
+  it('states when adaptive sampling kept a subset of routine requests above threshold', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        respond(
+          status({
+            adaptiveSamplingActive: true,
+            samplingThresholdPerSecond: 100,
+            sampledRequests: 150,
+            unsampledRequests: 2850
+          })
+        )
+      )
+    )
+    const wrapper = mount(RuntimeJournalStatus)
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('Adaptive sampling')
+    expect(text).toContain(
+      `Kept ${(150).toLocaleString()} of ${(3000).toLocaleString()} routine requests above 100 requests/s`
+    )
+    expect(text).toContain('route counts, latency percentiles, errors, and slow requests cover all traffic.')
+  })
+
   it('says when the journal is disabled and offers nothing to clear', async () => {
     vi.stubGlobal(
       'fetch',

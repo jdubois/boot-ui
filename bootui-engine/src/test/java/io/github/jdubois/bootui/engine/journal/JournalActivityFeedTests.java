@@ -32,6 +32,34 @@ class JournalActivityFeedTests {
             () -> RouteTemplateResolver.of(List.of(new MappingDto("GET", "/api/customers/{id}", "h", null, null))));
 
     @Test
+    void rendersOnlyTheSelectedRowsAndStillCountsEarlierSqlAndFilteredTypes() {
+        add(http("other", "GET", "/other", null, 200, 30), 2_500);
+        for (int i = 0; i < 3; i++) {
+            add(sql("selected", "select * from orders where id = " + i, 1, "worker", false), 1_000 + i);
+        }
+        add(http("lower-sequence", "GET", "/a", null, 500, 35), 2_000);
+        add(http("selected", "GET", "/b", null, 500, 40), 2_000);
+        var renderedIds = new ArrayList<Long>();
+
+        Feed result = feed.render(
+                entries,
+                entry -> {
+                    renderedIds.add(entry.sequence());
+                    return EVENT_ID.apply(entry);
+                },
+                "run",
+                new Filter("request", "error", 0, null, null, null, false),
+                1);
+
+        assertThat(result.entries()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo("selected");
+            assertThat(row.sqlNPlusOneSuspected()).isTrue();
+        });
+        assertThat(result.typeCounts()).containsExactlyInAnyOrderEntriesOf(Map.of("REQUEST", 3, "SQL", 3));
+        assertThat(renderedIds).containsExactly(entries.get(entries.size() - 1).sequence());
+    }
+
+    @Test
     void childrenNestUnderTheirRequestByRequestIdWhateverThreadTheyRanOn() {
         add(sql("r1", "select * from orders where id = ?", 2, "worker-1", false), 1_000);
         add(event("r1", null, JournalSource.CACHE, 0, "other-thread", new CachePayload("orders", "MISS")), 1_001);

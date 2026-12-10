@@ -300,7 +300,10 @@ advisor (`GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bo
 - **Target-JDK and vendor candidate gating (`JvmGcAdvisor`):**
   - Unprovided target fields (`targetJavaVersion`, `targetJvmVendor`, `cpuCores`, `memoryBudgetMb`, `objective`,
     `latencySloMs`) remain `null`. When the current collector is healthy or steady-state evidence is weak, the running
-    collector stays `BASELINE` and alternatives are capped at `VIABLE` hypotheses.
+    collector stays `BASELINE` and alternatives are capped at `VIABLE` hypotheses. Candidate `confidence` reaches
+    `Medium` only when `targetJavaVersion` is explicit, vendor/platform support is verified, and at least 20
+    post-warmup steady-state HTTP requests are observed; otherwise it remains `Low` (local observations never claim
+    `High`).
   - **ZGC:** Java 17–20 emits `-XX:+UseZGC` (single-generation); Java 21–22 emits `-XX:+UseZGC -XX:+ZGenerational`
     (JEP 439); Java 23 emits `-XX:+UseZGC` (generational default, JEP 474); Java 24+ emits `-XX:+UseZGC` (JEP 490) and
     flags active `-XX:±ZGenerational` arguments as obsolete/ignored warnings.

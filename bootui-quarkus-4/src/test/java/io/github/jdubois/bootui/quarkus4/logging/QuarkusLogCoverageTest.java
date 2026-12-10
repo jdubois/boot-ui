@@ -187,14 +187,19 @@ class QuarkusLogCoverageTest {
         long requestStarted = System.currentTimeMillis();
         Thread.sleep(5);
 
-        String gap = coverage.gap(requestStarted, System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        String gap = coverage.gap(requestStarted, now);
+        var window = coverage.passiveWindow();
 
         if (known) {
             assertThat(gap)
                     .as("a read after a known reload must not move its timestamp past the new request")
                     .isNull();
+            assertThat(window.gap(requestStarted)).isNull();
+            assertThat(window.gap(0L)).contains("replaced");
         } else {
             assertThat(gap).contains("replaced");
+            assertThat(window.gap(requestStarted)).isEqualTo(gap);
         }
     }
 

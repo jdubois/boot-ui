@@ -135,7 +135,11 @@ public final class RuntimeJournalService {
                 durableCapture == null ? 0 : durableCapture.pendingBytes(),
                 durableCapture == null ? 0 : durableCapture.dropped(),
                 durableCapture == null ? 0 : durableCapture.quarantined(),
-                durableCapture == null ? 0 : durableCapture.durableWatermark());
+                durableCapture == null ? 0 : durableCapture.durableWatermark(),
+                status.adaptiveSamplingActive(),
+                status.samplingThresholdPerSecond(),
+                status.sampledRequests(),
+                status.unsampledRequests());
     }
 
     private RuntimeAgentEvidenceDto evidenceStatus() {

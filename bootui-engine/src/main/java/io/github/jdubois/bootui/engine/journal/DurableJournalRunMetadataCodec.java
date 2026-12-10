@@ -28,9 +28,11 @@ public final class DurableJournalRunMetadataCodec {
     public static final int VERSION = 3;
     private static final int MAX_BASE_BYTES = 320 * 1024;
     private static final int V3_WITH_DEFERRED_SQL_LOSS = -3;
+    private static final int V3_WITH_SAMPLING = -4;
     public static final int MAX_ENCODED_BYTES = MAX_BASE_BYTES
-            + 2 * Integer.BYTES
-            + Long.BYTES
+            + 7 * Integer.BYTES
+            + 3 * Long.BYTES
+            + 2
             + DurableJournalRunMetadata.OffloadTraceLoss.MAX_FINGERPRINTS
                     * DurableJournalRunMetadata.OffloadTraceLoss.FINGERPRINT_BYTES;
     public static final int MAX_SUMMARY_BYTES = RunHistory.MAX_SUMMARY_BYTES;
@@ -114,7 +116,8 @@ public final class DurableJournalRunMetadataCodec {
             out.writeInt(MAGIC);
             var traceLoss = metadata.offloadTraceLoss();
             Long sqlLoss = metadata.deferredSqlLossHorizonMillis();
-            out.writeInt(traceLoss.isEmpty() && sqlLoss == null ? 2 : VERSION);
+            boolean customSampling = hasCustomSampling(metadata.journalSettings(), metadata.journalStatus());
+            out.writeInt(traceLoss.isEmpty() && sqlLoss == null && !customSampling ? 2 : VERSION);
             out.writeByte(metadata.phase().ordinal());
             out.writeLong(metadata.capturedAtEpochMillis());
             writeString(out, metadata.instanceId());
@@ -162,11 +165,24 @@ public final class DurableJournalRunMetadataCodec {
                 throw new IllegalArgumentException(
                         "Durable journal run metadata exceeds " + MAX_BASE_BYTES + " base bytes");
             }
+            if (customSampling) {
+                RequestSamplingSettings sampling = metadata.journalSettings().sampling();
+                JournalStatus status = metadata.journalStatus();
+                out.writeInt(V3_WITH_SAMPLING);
+                out.writeBoolean(sampling.enabled());
+                out.writeInt(sampling.thresholdPerSecond());
+                out.writeInt(sampling.targetPerSecond());
+                out.writeInt(sampling.perRouteFloorPerSecond());
+                out.writeBoolean(status.adaptiveSamplingActive());
+                out.writeInt(status.samplingThresholdPerSecond());
+                out.writeLong(status.sampledRequests());
+                out.writeLong(status.unsampledRequests());
+            }
             if (sqlLoss != null) {
                 out.writeInt(V3_WITH_DEFERRED_SQL_LOSS);
                 out.writeLong(sqlLoss);
             }
-            if (!traceLoss.isEmpty() || sqlLoss != null) {
+            if (!traceLoss.isEmpty() || sqlLoss != null || customSampling) {
                 int count = traceLoss.fingerprints().size();
                 out.writeInt(traceLoss.overflowed() ? -1 : traceLoss.onlyUntraced() ? -2 : count);
                 for (String fingerprint :
@@ -242,11 +258,57 @@ public final class DurableJournalRunMetadataCodec {
             var traceLoss = DurableJournalRunMetadata.OffloadTraceLoss.NONE;
             if (version >= 3) {
                 int traceCount = in.data.readInt();
+                boolean hadExtension = false;
+                if (traceCount == V3_WITH_SAMPLING) {
+                    hadExtension = true;
+                    RequestSamplingSettings decodedSampling = new RequestSamplingSettings(
+                            in.data.readBoolean(), in.data.readInt(), in.data.readInt(), in.data.readInt());
+                    settings = settings.withSampling(decodedSampling);
+                    boolean samplingActive = in.data.readBoolean();
+                    int samplingThreshold = in.data.readInt();
+                    long sampledReqs = in.data.readLong();
+                    long unsampledReqs = in.data.readLong();
+                    if (samplingThreshold < 0 || sampledReqs < 0 || unsampledReqs < 0) {
+                        throw new IllegalArgumentException(
+                                "Negative adaptive sampling counters in durable journal run metadata");
+                    }
+                    status = new JournalStatus(
+                            status.enabled(),
+                            status.instanceId(),
+                            status.runId(),
+                            status.lastSequence(),
+                            status.retainedEvents(),
+                            status.retainedBytes(),
+                            status.dictionaryEntries(),
+                            status.dictionaryBytes(),
+                            status.maxEvents(),
+                            status.maxBytes(),
+                            status.reserved(),
+                            status.reservedCapacity(),
+                            status.evictedByCount(),
+                            status.evictedByBytes(),
+                            status.bindingBound(),
+                            status.oldestRetainedEpochMillis(),
+                            status.queueDepth(),
+                            status.queueCapacity(),
+                            status.accepted(),
+                            status.dropped(),
+                            status.listenerFailures(),
+                            status.clears(),
+                            status.offloadedEvents(),
+                            status.durableOffloadedThrough(),
+                            samplingActive,
+                            samplingThreshold,
+                            sampledReqs,
+                            unsampledReqs);
+                    traceCount = in.data.readInt();
+                }
                 if (traceCount == V3_WITH_DEFERRED_SQL_LOSS) {
+                    hadExtension = true;
                     deferredSqlLoss = in.data.readLong();
                     traceCount = in.data.readInt();
                 }
-                if (traceCount != 0 || deferredSqlLoss == null) {
+                if (traceCount != 0 || !hadExtension) {
                     traceLoss = in.offloadTraceLoss(traceCount);
                 }
             }
@@ -277,6 +339,17 @@ public final class DurableJournalRunMetadataCodec {
         } catch (IOException ex) {
             throw new IllegalArgumentException("Malformed durable journal run metadata", ex);
         }
+    }
+
+    private static boolean hasCustomSampling(RuntimeJournalSettings settings, JournalStatus status) {
+        RequestSamplingSettings expected =
+                settings.enabled() ? RequestSamplingSettings.defaults() : RequestSamplingSettings.disabled();
+        int expectedThreshold = settings.enabled() ? expected.thresholdPerSecond() : 0;
+        return !settings.sampling().equals(expected)
+                || status.adaptiveSamplingActive()
+                || status.samplingThresholdPerSecond() != expectedThreshold
+                || status.sampledRequests() != 0
+                || status.unsampledRequests() != 0;
     }
 
     private static void writeSettings(DataOutputStream out, RuntimeJournalSettings settings) throws IOException {
