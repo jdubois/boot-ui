@@ -1116,6 +1116,32 @@ class SchemaIntrospectorTests {
                 .getTables(any(), any(), any(), argThat(types -> List.of(types).contains(type)));
     }
 
+    @Test
+    void baseTableTypeAdvertisedByH2MarksRelationInventoryComplete() throws Exception {
+        Connection connection = connection();
+        DatabaseMetaData metadata = connection.getMetaData();
+        when(metadata.storesUpperCaseIdentifiers()).thenReturn(true);
+        when(metadata.getTableTypes())
+                .thenReturn(rows(Map.of("TABLE_TYPE", "BASE TABLE"), Map.of("TABLE_TYPE", "VIEW")));
+        when(metadata.getTables(any(), any(), any(), any()))
+                .thenReturn(rows(Map.of(
+                        "TABLE_CAT", "app",
+                        "TABLE_SCHEM", "PUBLIC",
+                        "TABLE_NAME", "CUSTOMER",
+                        "TABLE_TYPE", "BASE TABLE")));
+        when(metadata.getColumns(any(), any(), any(), any()))
+                .thenReturn(rows(columnRow("app", "PUBLIC", "CUSTOMER", "ID")));
+
+        SchemaSnapshot snapshot = SchemaIntrospector.introspect("ds", () -> connection, budget(), limits());
+
+        assertThat(snapshot.relationInventoryComplete()).isTrue();
+        assertThat(DatabaseAdvisorContext.physicalTables(snapshot))
+                .extracting(TableModel::name)
+                .containsExactly("CUSTOMER");
+        verify(metadata)
+                .getTables(any(), any(), any(), argThat(types -> List.of(types).contains("BASE TABLE")));
+    }
+
     private static DatabaseAdvisorLimits smallLimits() {
         return new DatabaseAdvisorLimits(10, 1, 1, 1, Duration.ofSeconds(30), Duration.ofSeconds(5));
     }

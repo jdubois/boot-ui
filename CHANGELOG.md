@@ -118,6 +118,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are removed in favor of Spring Boot 4 restart, watcher, and development property-default diagnostics
   ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
 
+### Fixed
+
+- **Spring Initializr WAR, Spring Security 7.1, and H2 2.x advisor compatibility** imports classes cleanly on
+  executable WAR classloaders (`war:` URLs), recognizes Spring Framework 7.1's default `PreFlightRequestFilter` in
+  Security and REST API advisors, and marks H2 `BASE TABLE` inventories complete for `DB-HIB-002`.
+
 ## [2.7.0] - 2026-12-08
 
 This release adds Quarkus 4 support alongside Quarkus 3, renames Vulnerabilities to Dependencies with CycloneDX VEX

@@ -61,9 +61,7 @@ public final class ArchUnitBytecodeImports {
     }
 
     public static Result importPackages(List<String> packages) {
-        Set<Location> locations = new LinkedHashSet<>();
-        packages.forEach(name -> locations.addAll(Locations.ofPackage(name)));
-        return importLocations(locations, Hook::new, LIMITS);
+        return importLocations(ArchUnitClassImports.packageLocations(packages), Hook::new, LIMITS);
     }
 
     public static Result importClasses(Class<?>... classes) {
