@@ -386,12 +386,18 @@ public class BootUiAutoConfiguration {
                 HttpExchangeRepository repository,
                 HttpExchangesProperties properties,
                 BootUiProperties bootUiProperties,
-                ObjectProvider<BootUiSelfDataFilter> selfDataFilter) {
+                ObjectProvider<BootUiSelfDataFilter> selfDataFilter,
+                org.springframework.beans.factory.config.ConfigurableListableBeanFactory beanFactory) {
             HttpExchangesFilter filter = new BootUiHttpExchangesFilter(
                     repository,
                     properties.getRecording().getInclude(),
                     bootUiProperties,
-                    selfDataFilter.getIfAvailable(() -> new BootUiSelfDataFilter(bootUiProperties)));
+                    selfDataFilter.getIfAvailable(() -> new BootUiSelfDataFilter(bootUiProperties)),
+                    () -> beanFactory.containsSingleton("bootUiPentestTargetCatalog")
+                            ? beanFactory.getBean(
+                                    "bootUiPentestTargetCatalog",
+                                    io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog.class)
+                            : null);
             filter.setOrder(HTTP_EXCHANGES_FILTER_ORDER);
             return filter;
         }

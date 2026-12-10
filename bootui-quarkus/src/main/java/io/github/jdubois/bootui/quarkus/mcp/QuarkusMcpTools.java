@@ -352,6 +352,34 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool(
+                        "get_pentest_targets",
+                        McpToolDescriptions.quarkus("get_pentest_targets"),
+                        args -> pentesting.targets()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "start_pentest_targets",
+                        McpToolDescriptions.quarkus("start_pentest_targets"),
+                        args -> pentesting.startTargets()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "stop_pentest_targets",
+                        McpToolDescriptions.quarkus("stop_pentest_targets"),
+                        args -> pentesting.stopTargets()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "clear_pentest_targets",
+                        McpToolDescriptions.quarkus("clear_pentest_targets"),
+                        args -> pentesting.clearTargets()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
                         "pentest_bola_scan",
                         McpToolDescriptions.quarkus("pentest_bola_scan"),
                         args -> pentesting.runBola(args.query(), args.limit())));

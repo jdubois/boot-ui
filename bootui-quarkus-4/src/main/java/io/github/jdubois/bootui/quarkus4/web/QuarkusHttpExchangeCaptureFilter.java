@@ -13,6 +13,7 @@ import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.RuntimeEventSink;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog;
 import io.github.jdubois.bootui.engine.resources.ResourceUsage;
 import io.github.jdubois.bootui.engine.resources.SegmentMeter;
 import io.github.jdubois.bootui.engine.web.CapturedHttpExchange;
@@ -20,6 +21,7 @@ import io.github.jdubois.bootui.engine.web.HttpExchangeBuffer;
 import io.github.jdubois.bootui.engine.web.RequestSlowThreshold;
 import io.github.jdubois.bootui.quarkus4.BootUiQuarkusSafetyFilter;
 import io.github.jdubois.bootui.quarkus4.QuarkusBootUiPaths;
+import io.github.jdubois.bootui.quarkus4.QuarkusMemoryOffloadCandidates;
 import io.github.jdubois.bootui.quarkus4.QuarkusPanelAccessConfig;
 import io.github.jdubois.bootui.quarkus4.correlation.QuarkusRequestCorrelation;
 import io.github.jdubois.bootui.quarkus4.correlation.QuarkusThreadKinds;
@@ -106,6 +108,7 @@ public class QuarkusHttpExchangeCaptureFilter {
     private final java.util.function.Supplier<RuntimeEventSink> journal;
     private final QuarkusPanelAccessConfig panelAccessConfig;
     private final java.util.function.Supplier<BootUiQuarkusSafetyFilter> safetyFilter;
+    private final java.util.function.Supplier<PentestTargetCatalog> targetCatalog;
     private final java.util.concurrent.atomic.AtomicBoolean loggedInvalidExposeHeaderConfig =
             new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -149,6 +152,7 @@ public class QuarkusHttpExchangeCaptureFilter {
         this.journal = journal::get;
         this.panelAccessConfig = new QuarkusPanelAccessConfig(config);
         this.safetyFilter = safetyFilter::get;
+        this.targetCatalog = () -> QuarkusMemoryOffloadCandidates.findCreated(PentestTargetCatalog.class);
     }
 
     public QuarkusHttpExchangeCaptureFilter(
@@ -158,6 +162,17 @@ public class QuarkusHttpExchangeCaptureFilter {
             RequestPhases phases,
             RuntimeJournal journal,
             BootUiQuarkusSafetyFilter safetyFilter) {
+        this(buffer, traceIdProvider, config, phases, journal, safetyFilter, () -> null);
+    }
+
+    public QuarkusHttpExchangeCaptureFilter(
+            HttpExchangeBuffer buffer,
+            Instance<TraceIdSource> traceIdProvider,
+            Config config,
+            RequestPhases phases,
+            RuntimeJournal journal,
+            BootUiQuarkusSafetyFilter safetyFilter,
+            java.util.function.Supplier<PentestTargetCatalog> targetCatalog) {
         this.buffer = () -> buffer;
         this.traceIdProvider = () -> traceIdProvider.isResolvable() ? traceIdProvider.get() : null;
         this.config = config;
@@ -175,6 +190,7 @@ public class QuarkusHttpExchangeCaptureFilter {
                 return resolved;
             }
         };
+        this.targetCatalog = targetCatalog == null ? () -> null : targetCatalog;
     }
 
     public void register(@Observes Filters filters) {
@@ -276,6 +292,8 @@ public class QuarkusHttpExchangeCaptureFilter {
         RuntimeEventSink journal = this.journal.get();
         String path = rc.normalizedPath();
         String requestId = correlation.requestId();
+        PentestTargetCatalog catalog = nativeRuntime ? null : this.targetCatalog.get();
+        long targetGen = catalog == null ? 0L : catalog.beginRequestObservation();
         long startNanos = System.nanoTime();
         Instant started = Instant.now();
         if (phases != null) {
@@ -345,7 +363,7 @@ public class QuarkusHttpExchangeCaptureFilter {
                 } catch (RuntimeException ex) {
                     // Publishing never disturbs the request it observes.
                 }
-                buffer.record(new CapturedHttpExchange(
+                CapturedHttpExchange captured = new CapturedHttpExchange(
                         started,
                         request.method().name(),
                         toUri(request),
@@ -358,7 +376,11 @@ public class QuarkusHttpExchangeCaptureFilter {
                         responseHeaders(response, committedResponseHeaders.get()),
                         traceId,
                         null,
-                        requestId));
+                        requestId);
+                buffer.record(captured);
+                if (targetGen > 0L && catalog != null) {
+                    catalog.observeExchange(targetGen, captured);
+                }
             } catch (RuntimeException failure) {
                 logCaptureFailure(failure);
             }

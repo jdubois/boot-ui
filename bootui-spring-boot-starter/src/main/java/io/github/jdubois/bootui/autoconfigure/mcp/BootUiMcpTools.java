@@ -374,6 +374,22 @@ public class BootUiMcpTools {
                     McpToolDescriptions.spring("get_pentest_personas"),
                     args -> pentestingBean.get().personas()));
             registry.add(tool(
+                    "get_pentest_targets",
+                    McpToolDescriptions.spring("get_pentest_targets"),
+                    args -> pentestingBean.get().targets()));
+            registry.add(tool(
+                    "start_pentest_targets",
+                    McpToolDescriptions.spring("start_pentest_targets"),
+                    args -> pentestingBean.get().startTargets()));
+            registry.add(tool(
+                    "stop_pentest_targets",
+                    McpToolDescriptions.spring("stop_pentest_targets"),
+                    args -> pentestingBean.get().stopTargets()));
+            registry.add(tool(
+                    "clear_pentest_targets",
+                    McpToolDescriptions.spring("clear_pentest_targets"),
+                    args -> pentestingBean.get().clearTargets()));
+            registry.add(tool(
                     "pentest_bola_scan",
                     McpToolDescriptions.spring("pentest_bola_scan"),
                     args -> pentestingBean.get().runBola(args.query(), args.limit())));

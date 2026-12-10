@@ -25,11 +25,14 @@ public final class McpLowFootprint {
             "resume_transaction_recording",
             "resume_rest_client_recording",
             "start_method_probe",
-            "start_resource_profile");
+            "start_resource_profile",
+            "start_pentest_targets");
 
     private static final Map<String, Set<String>> TOOL_COMPONENTS = Map.of(
             "get_database_connection_pool_sizing", Set.of("runtime-journal", "sql-trace"),
-            "get_jvm_tuning_advisor", Set.of("runtime-journal", "resource-sampler", "gc-events"));
+            "get_jvm_tuning_advisor", Set.of("runtime-journal", "resource-sampler", "gc-events"),
+            "get_pentest_targets", Set.of("pentest-target-catalog", "http-exchanges"),
+            "pentest_bola_scan", Set.of("pentest-target-catalog", "http-exchanges"));
 
     private static final Map<String, Set<String>> PANEL_COMPONENTS = Map.ofEntries(
             Map.entry(BootUiPanels.ACTIVITY, Set.of("runtime-journal", "live-activity")),
@@ -66,7 +69,8 @@ public final class McpLowFootprint {
         if (tool.equals("get_threads")
                 || tool.equals("get_method_probe")
                 || tool.equals("start_method_probe")
-                || tool.equals("start_resource_profile")) {
+                || tool.equals("start_resource_profile")
+                || tool.equals("start_pentest_targets")) {
             return false;
         }
         if (TOOL_COMPONENTS.containsKey(tool)) {

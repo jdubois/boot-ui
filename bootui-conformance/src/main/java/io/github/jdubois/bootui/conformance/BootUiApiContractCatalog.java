@@ -974,6 +974,9 @@ public final class BootUiApiContractCatalog {
         all(actions, "loggers.level", "loggers", "POST", "/loggers/io.github.jdubois.bootui.conformance");
         all(actions, "security.scan", "security", "POST", "/security/scan");
         all(actions, "pentesting.scan", "pentesting", "POST", "/pentesting/scan");
+        all(actions, "pentesting.targets.start", "pentesting", "POST", "/pentesting/targets/start");
+        all(actions, "pentesting.targets.stop", "pentesting", "POST", "/pentesting/targets/stop");
+        all(actions, "pentesting.targets.clear", "pentesting", "POST", "/pentesting/targets/clear");
         all(actions, "hibernate.scan", "hibernate", "POST", "/hibernate/scan");
         all(actions, "hibernate-statistics.enable", "hibernate-statistics", "POST", "/hibernate-statistics/enable");
         all(actions, "database-advisor.scan", "database-advisor", "POST", "/database-advisor/scan");

@@ -397,10 +397,27 @@ public final class McpToolDescriptions {
                     "List configured (.bootui/personas.properties) and simulated local test users (roles, tenant "
                             + "tags, and credential-presence flags without exposing raw tokens or cookies)."),
             Map.entry(
+                    "get_pentest_targets",
+                    "Return the opt-in authorization target-learning status (learning state, capture availability, "
+                            + "learned URL and route counts, bounds, and active limitations) without executing probes."),
+            Map.entry(
+                    "start_pentest_targets",
+                    "Start learning live eligible 2xx GET application resource URLs into the bounded in-memory "
+                            + "target catalog (subsequent traffic only, no backfill) for authorization matrix scans."),
+            Map.entry(
+                    "stop_pentest_targets",
+                    "Pause live authorization target learning while retaining already-learned resource URLs for "
+                            + "subsequent authorization matrix scans."),
+            Map.entry(
+                    "clear_pentest_targets",
+                    "Clear all retained traffic-learned authorization target URLs and per-route exclusion notes from "
+                            + "memory."),
+            Map.entry(
                     "pentest_bola_scan",
                     "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function "
                             + "Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when "
-                            + "bootui.pentesting.active=ON, confirming leaks via an independent second replay."),
+                            + "bootui.pentesting.active=ON, replaying learned GET URLs and confirming leaks via an "
+                            + "independent second replay."),
             Map.entry(
                     "get_pentest_findings",
                     "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink "

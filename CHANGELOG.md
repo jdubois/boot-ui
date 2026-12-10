@@ -9,6 +9,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Opt-in traffic-learned resource URLs and control-backed coverage in Pentesting Authorization Matrix** learns live
+  `2xx` `GET` paths via Start/Stop/Clear controls across the UI, REST, MCP, and CLI and requires an accessible
+  authenticated control before reporting enforcement ([#1874](https://github.com/jdubois/boot-ui/issues/1874)).
+
 - **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
   CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
   ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);

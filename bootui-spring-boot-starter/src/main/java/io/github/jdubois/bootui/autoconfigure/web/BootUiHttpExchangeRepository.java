@@ -2,6 +2,8 @@ package io.github.jdubois.bootui.autoconfigure.web;
 
 import io.github.jdubois.bootui.core.dto.CaptureRetentionDto;
 import io.github.jdubois.bootui.engine.correlation.RequestIdStamps;
+import io.github.jdubois.bootui.engine.journal.JournalEntry;
+import io.github.jdubois.bootui.engine.journal.JournalListener;
 import io.github.jdubois.bootui.engine.retention.TieredCaptureBuffer;
 import io.github.jdubois.bootui.engine.web.RequestSlowThreshold;
 import io.github.jdubois.bootui.spi.MemoryOffloadable;
@@ -32,7 +34,7 @@ import org.springframework.boot.actuate.web.exchanges.HttpExchangeRepository;
  * at that moment for each exchange ({@code docs/PLAN-v2.md} §5.1). {@code HttpExchange} is final and compared by
  * identity, so the ids are kept in a weak identity map that forgets an exchange once the buffer evicts it.</p>
  */
-public final class BootUiHttpExchangeRepository implements HttpExchangeRepository, MemoryOffloadable {
+public final class BootUiHttpExchangeRepository implements HttpExchangeRepository, MemoryOffloadable, JournalListener {
 
     private final TieredCaptureBuffer<HttpExchange> buffer;
     private final RequestIdStamps<HttpExchange> requestIds = new RequestIdStamps<>();
@@ -121,6 +123,17 @@ public final class BootUiHttpExchangeRepository implements HttpExchangeRepositor
         long retained = buffer.size();
         buffer.clear();
         return retained;
+    }
+
+    @Override
+    public void onEntries(List<JournalEntry> entries) {}
+
+    /** Clears BootUI-owned retained exchanges on confirmation-gated <b>Clear recording</b>. */
+    @Override
+    public void onClear() {
+        if (ownsRetention()) {
+            buffer.clear();
+        }
     }
 
     /** The BootUI request id current when {@code exchange} was added, or {@code null}. */

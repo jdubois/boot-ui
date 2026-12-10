@@ -1183,12 +1183,45 @@ public class BootUiEngineConfiguration {
     @Bean
     @Lazy
     @ConditionalOnMissingBean
+    io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog bootUiPentestTargetCatalog(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            BootUiProperties properties,
+            BootUiExposure exposure,
+            Environment environment,
+            ConfigurableListableBeanFactory beanFactory,
+            ObjectProvider<MappingProvider> mappingProvider) {
+        boolean hasBootUiCaptureFilter = beanFactory.containsBeanDefinition("bootUiHttpExchangesFilter")
+                || beanFactory.containsBeanDefinition("bootUiHttpExchangesWebFilter");
+        return new io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog(
+                mappingProvider::getIfAvailable,
+                () -> exposure,
+                supervisor::policy,
+                () -> hasBootUiCaptureFilter
+                        && properties.isPanelEnabled(BootUiPanels.HTTP_EXCHANGES)
+                        && properties.isPanelEnabled(BootUiPanels.PENTESTING)
+                        && Boolean.parseBoolean(
+                                environment.getProperty("management.httpexchanges.recording.enabled", "true")),
+                () -> !hasBootUiCaptureFilter
+                        ? "BootUI HTTP exchange capture filter is not active (HTTP Exchanges panel or recording was disabled at startup, or a custom recording filter replaced BootUI's filter)."
+                        : !properties.isPanelEnabled(BootUiPanels.HTTP_EXCHANGES)
+                                ? "HTTP Exchanges panel is disabled (bootui.panels.http-exchanges.enabled=false)."
+                                : "HTTP exchange recording is disabled (management.httpexchanges.recording.enabled=false).",
+                Clock.systemUTC());
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
     io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bootUiBolaIdorProver(
             io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
             io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager,
-            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService) {
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
+            io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog targetCatalog,
+            ObjectProvider<RuntimeJournal> journal,
+            ObjectProvider<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects) {
         return new io.github.jdubois.bootui.engine.pentesting.BolaIdorProver(
-                supervisor, personaManager, surfaceService, Clock.systemUTC());
+                        supervisor, personaManager, surfaceService, targetCatalog, Clock.systemUTC())
+                .setWriteEvidenceSuppliers(journal::getIfAvailable, sideEffects::getIfAvailable);
     }
 
     @Bean

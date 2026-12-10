@@ -2,6 +2,9 @@ package io.github.jdubois.bootui.autoconfigure.web;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.monitoring.BootUiSelfDataFilter;
+import io.github.jdubois.bootui.engine.correlation.BootUiCorrelation;
+import io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog;
+import io.github.jdubois.bootui.engine.web.CapturedHttpExchange;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,10 +14,12 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.springframework.boot.actuate.web.exchanges.HttpExchange;
 import org.springframework.boot.actuate.web.exchanges.HttpExchangeRepository;
 import org.springframework.boot.actuate.web.exchanges.Include;
@@ -22,6 +27,7 @@ import org.springframework.boot.actuate.web.exchanges.RecordableHttpRequest;
 import org.springframework.boot.actuate.web.exchanges.RecordableHttpResponse;
 import org.springframework.boot.servlet.actuate.web.exchanges.HttpExchangesFilter;
 import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.util.UriUtils;
 import org.springframework.web.util.UrlPathHelper;
 
@@ -45,12 +51,22 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
     private final String path;
     private final String apiPath;
     private final HttpExchangeRecording recording;
+    private final Supplier<PentestTargetCatalog> targetCatalog;
 
     public BootUiHttpExchangesFilter(
             HttpExchangeRepository repository,
             Set<Include> includes,
             BootUiProperties properties,
             BootUiSelfDataFilter selfDataFilter) {
+        this(repository, includes, properties, selfDataFilter, () -> null);
+    }
+
+    public BootUiHttpExchangesFilter(
+            HttpExchangeRepository repository,
+            Set<Include> includes,
+            BootUiProperties properties,
+            BootUiSelfDataFilter selfDataFilter,
+            Supplier<PentestTargetCatalog> targetCatalog) {
         super(repository, includes);
         this.recording = new HttpExchangeRecording(repository, includes);
         this.skipBootUiRequests = repository instanceof BootUiHttpExchangeRepository bootUiRepository
@@ -58,6 +74,7 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
                 && !selfDataFilter.shouldInclude(true);
         this.path = properties.getPath();
         this.apiPath = properties.getApiPath();
+        this.targetCatalog = targetCatalog == null ? () -> null : targetCatalog;
     }
 
     @Override
@@ -77,6 +94,8 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         HttpExchange.Started started = start(request);
+        PentestTargetCatalog catalog = targetCatalog.get();
+        long targetGen = catalog == null ? 0L : catalog.beginRequestObservation();
         boolean completed = false;
         try {
             chain.doFilter(request, response);
@@ -89,6 +108,41 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
                         request::getUserPrincipal,
                         () -> sessionId(request));
             }
+            if (targetGen > 0L && completed && catalog != null) {
+                observeForTargetCatalog(catalog, targetGen, request, response);
+            }
+        }
+    }
+
+    private void observeForTargetCatalog(
+            PentestTargetCatalog catalog, long targetGen, HttpServletRequest request, HttpServletResponse response) {
+        try {
+            if (isBootUiPath(UrlPathHelper.defaultInstance.getPathWithinApplication(request))) {
+                return;
+            }
+            ServletRequest recReq = new ServletRequest(request);
+            ServletResponse recResp = new ServletResponse(response, true);
+            Object patternAttr = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+            String routeTemplate = patternAttr == null ? null : patternAttr.toString();
+            String requestId = BootUiCorrelation.current().requestId();
+            catalog.observeExchange(
+                    targetGen,
+                    new CapturedHttpExchange(
+                            Instant.now(),
+                            recReq.getMethod(),
+                            recReq.getUri(),
+                            recResp.getStatus(),
+                            null,
+                            recReq.getRemoteAddress(),
+                            null,
+                            null,
+                            recReq.getHeaders(),
+                            recResp.getHeaders(),
+                            null,
+                            routeTemplate,
+                            requestId));
+        } catch (RuntimeException failure) {
+            HttpExchangeRecording.logFailure(failure);
         }
     }
 

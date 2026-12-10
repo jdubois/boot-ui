@@ -3645,6 +3645,10 @@ Initial endpoints:
 | `/bootui/api/pentesting/abort`                  | POST   | Trip the supervisor abort latch for the current active pentesting run                  |
 | `/bootui/api/pentesting/surface`                | GET    | Passive route-to-sink attack surface inventory (`limit`, `query`)                      |
 | `/bootui/api/pentesting/personas`               | GET    | Configured and simulated local test user roster (no secrets exposed)                   |
+| `/bootui/api/pentesting/targets`                | GET    | Opt-in authorization target-learning status and retained URL counts (**Unreleased**, not in the latest release) |
+| `/bootui/api/pentesting/targets/start`          | POST   | Start learning live eligible `2xx` `GET` resource URLs (**Unreleased**, not in the latest release) |
+| `/bootui/api/pentesting/targets/stop`           | POST   | Pause live resource URL learning while retaining learned targets (**Unreleased**, not in the latest release) |
+| `/bootui/api/pentesting/targets/clear`          | POST   | Clear retained traffic-learned resource URLs (**Unreleased**, not in the latest release) |
 | `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix                   |
 | `/bootui/api/pentesting/findings`               | GET    | Replay-verified active Glass-Box findings (`PVF-*`)                                    |
 | `/bootui/api/pentesting/probe`                  | POST   | Run bounded canary sink probes and second-replay verification (`127.0.0.1`)             |
@@ -3927,9 +3931,13 @@ Design rules:
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
     `get_security_rule_violations`, and `get_rest_api_rule_violations` (see Advisor violation pages above).
   - **Unreleased** (added after the latest release) Pentesting surface and active verification:
-    `get_pentest_surface`, `get_pentest_status`, `get_pentest_personas`, and `get_pentest_findings` (reads), plus
-    `pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and `pentest_abort` (bounded actions requiring
-    `bootui.pentesting.active=ON`).
+    `get_pentest_surface`, `get_pentest_status`, `get_pentest_personas`, `get_pentest_targets`, and
+    `get_pentest_findings` (reads), plus `start_pentest_targets`, `stop_pentest_targets`, `clear_pentest_targets`
+    (opt-in bounded in-memory learning of live `2xx` `GET` resource URLs), and `pentest_bola_scan`, `pentest_probe`,
+    `pentest_retest`, and `pentest_abort` (bounded actions requiring `bootui.pentesting.active=ON`). `pentest_bola_scan`
+    replays learned `GET` paths when present, excludes `GET` routes with observed write effects in `READ_ONLY` tier,
+    requires an accessible authenticated `2xx` control before reporting `ENFORCED` or `meaningfulCoverage`, and reports
+    `targetSource`, `targetsEvaluated`, and `skipReason` without exposing sensitive values.
   - Bounded thread investigations: `capture_thread_snapshot`, `start_thread_observation`,
      `cancel_thread_observation`, and `clear_thread_snapshots`, governed by the Threads policy on all stacks.
      Capture-scoped thread IDs and finite session IDs are distinct; retained reads never recapture.
