@@ -29,12 +29,12 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 
 ## Home
 
-![BootUI Home offers three diagnostic guides and help from a coding agent](../images/bootui-home.webp)
+![BootUI Home offers five diagnostic guides and help from a coding agent](../images/bootui-home.webp)
 
-Home (`#/home`) starts with **Understand this application**, **Follow its behavior**, **Review the code**, and **Let your agent
-help**. Choose a guide, then a topic, then a panel. Only one level appears at a time; sliding transitions follow your
+Home (`#/home`) starts with **Understand this application**, **Follow its behavior**, **Tune performance**, **Test its
+security**, **Review the code**, and **Let your agent help**. Choose a guide, then a topic, then a panel. Only one level appears at a time; sliding transitions follow your
 direction, and breadcrumbs take you back. Reduced-motion preferences are respected.
-The Home icon and title return to the initial four choices.
+The Home icon and title return to the initial six choices.
 
 Panel destinations have a plain title and a right-hand arrow. Unavailable destinations show their status instead;
 agent skill and playbook choices first open a local explanation. Its documentation link has a link icon and a
@@ -42,9 +42,14 @@ new-tab indicator; only that link leaves BootUI. Each installation command block
 if clipboard access is blocked, select its text to copy manually. Opening the explanation or copying commands
 never executes them.
 
-Every panel has a place in the three diagnostic guides; useful destinations can appear more than once. Under
+Every panel has a place in the five diagnostic guides; useful destinations can appear more than once. Under
 **Follow its behavior**, find Threads and Heap Dump in **Memory, CPU or concurrency**, and Startup Timeline in
 **Startup or executed code**. Short explanations distinguish live memory usage from the Memory advisor.
+
+**Unreleased change:** compared with the latest release, **Tune performance** groups start-up, memory and garbage
+collection, slow requests, database throughput, and before-and-after comparisons. **Test its security** groups
+security configuration, Pentesting and HTTP Probe, and dependency risks; Pentesting is no longer under **Review the
+code**.
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to
 the MCP Server and Command Line panels. Give an agent a goal and agree on what it may run or change; opening this

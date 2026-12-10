@@ -300,16 +300,18 @@ and stops only the duplicate caller's spinner.
 ### Home guide
 
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
-**Understand this application**, **Follow its behavior**, **Review the code**, and **Let your agent help**, each with a short
-explanation. The three diagnostic guides progressively reveal topics, then destinations, covering every panel with
-intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
+**Understand this application**, **Follow its behavior**, **Tune performance**, **Test its security**, **Review the
+code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
+release: **Tune performance** and **Test its security** were added, and Pentesting moved from **Review the code** to
+**Test its security**). The five diagnostic guides progressively reveal topics, then destinations, covering every
+panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
 MCP Server and Command Line without starting an agent or installing or enabling tools.
 
 Only the selected level is shown. Forward and back navigation slide in opposite directions, with reduced-motion
 support, inert transitioning views, unique semantic ids and focus transfer/restoration. Breadcrumbs lead back;
-the Home icon and title return to the initial four choices.
+the Home icon and title return to the initial six choices.
 Menu choices reveal navigation without mounting destination panels or collecting their diagnostics. Disabled,
 unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable. Read-only
 destinations remain navigable. Labels and policy come from the existing route catalogue and panel manifest.
