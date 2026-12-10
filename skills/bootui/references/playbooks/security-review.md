@@ -28,6 +28,7 @@ delegated.
 | `get_pentest_status` | `bootui pentest status --json` | Pentesting mode (`DORMANT`/`ARMED`/`DISABLED`), safety tier (`READ_ONLY`/`DISPOSABLE_ENV`), and budget |
 | `get_pentest_surface` | `bootui pentest surface --limit 50 --json` | Read-only route map with auth posture, AI/MCP tools, tables touched, and unexercised routes |
 | `get_pentest_personas` | `bootui pentest personas --json` | Resolved anonymous, simulated local test users, and configured multi-tenant users (without exposing tokens) |
+| `get_pentest_targets` | `bootui pentest targets status --json` | (**Unreleased**, not in the latest release) Opt-in live `GET` target-learning status, learned URL/route counts, masked `samplePaths → routeTemplate` preview, and capture limitations |
 | `get_pentest_report` | `bootui pentest report --json` | Cached results of BootUI's bounded loopback wire probes, including dismissed findings |
 | `get_pentest_findings` | `bootui pentest findings --json` | Cached replay-verified Glass-Box pentesting findings and 5-step proof chains |
 | `get_vulnerabilities_report` | `bootui vulnerabilities report --json` | Cached dependency advisories, runtime reach, coverage, and skipped packages |
@@ -47,7 +48,8 @@ reports how many observations it `omitted`.
 | --- | --- | --- |
 | `security_scan` / `bootui security scan` | Re-runs the Security advisor rules and bounded OWASP hygiene checks locally | Local only; replaces the cached report |
 | `pentest_scan` / `bootui pentest scan` | Sends bounded GET/OPTIONS probes to the application's own loopback endpoints (including exposed AI/MCP dotfiles) | Traffic against the running application; AI/MCP dotfile probes are excluded from the request journal, while the synthetic missing-resource probes are recorded and may create log entries |
-| `pentest_bola_scan` / `bootui pentest bola` | Replays parameterized GET routes across anonymous, configured, and simulated test users to prove BOLA/IDOR or BFLA | Multi-user loopback traffic; check `get_pentest_status` (`ARMED` + `READ_ONLY`) and `get_runtime_insights --query safe-method-dml` first |
+| `start_pentest_targets` / `stop_pentest_targets` / `clear_pentest_targets` (`bootui pentest targets start\|stop\|clear`) | (**Unreleased**, not in the latest release) Starts, pauses, or clears opt-in bounded in-memory learning of subsequent `2xx` `GET` resource URLs for authorization matrix scans | In-memory capture toggle only (no probes sent); check `get_pentest_targets` |
+| `pentest_bola_scan` / `bootui pentest bola` | Replays combined recorded + Attack Surface GET routes by default (or `query: "surface"` / `query: "recorded"`) across anonymous, configured, and simulated test users to prove BOLA/IDOR or BFLA after establishing an authenticated control | Multi-user loopback traffic; check `get_pentest_status` (`ARMED` + `READ_ONLY`) and `get_runtime_insights --query safe-method-dml` first |
 | `pentest_probe` / `bootui pentest probe` | Runs bounded canary, redirect, CORS, path-desync, JWT-verification, and loopback-callback probes with two-replay confirmation | Loopback probe traffic bounded by `maxRps`/`maxRequests`; mutating `DISPOSABLE_ENV` tier always needs explicit approval |
 | `pentest_retest` / `bootui pentest retest` | Replays previously verified findings after a fix to confirm `RESOLVED` vs `STILL_VULNERABLE` | Bounded loopback replay against the affected route |
 | `pentest_abort` / `bootui pentest abort` | Immediately stops an active pentesting run | Safe emergency stop |

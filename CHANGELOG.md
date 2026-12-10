@@ -9,6 +9,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Opt-in traffic-learned resource URLs and control-backed coverage in Pentesting Authorization Matrix** records live
+  `2xx` `GET` paths across the UI, REST, MCP, and CLI, supports recorded-only or full-surface matrix runs, and requires
+  an accessible authenticated control before reporting enforcement ([#1874](https://github.com/jdubois/boot-ui/issues/1874)).
+
 - **Rate-adaptive whole-request sampling under high traffic load** paces routine per-request capture above
   `bootui.runtime-journal.sampling.threshold-per-second` while preserving full route totals, error/slow rescue, and per-route fairness ([#1876](https://github.com/jdubois/boot-ui/issues/1876)).
 - **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,

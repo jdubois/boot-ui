@@ -818,9 +818,13 @@ public class BootUiEngineProducer {
         journal.close();
     }
 
+    public HttpExchangeBuffer httpExchangeBuffer(Config config) {
+        return httpExchangeBuffer(config, null);
+    }
+
     @Produces
     @Singleton
-    public HttpExchangeBuffer httpExchangeBuffer(Config config) {
+    public HttpExchangeBuffer httpExchangeBuffer(Config config, Instance<RuntimeJournal> journal) {
         int maxExchanges = config.getOptionalValue("bootui.http-exchanges.max-exchanges", Integer.class)
                 .orElse(200);
         int reservedSharePercent = config.getOptionalValue(
@@ -828,7 +832,14 @@ public class BootUiEngineProducer {
                 .orElse(TieredCaptureBuffer.DEFAULT_RESERVED_SHARE_PERCENT);
         long requestSlowThresholdMs = config.getOptionalValue("bootui.activity.request-slow-threshold-ms", Long.class)
                 .orElse(RequestSlowThreshold.DEFAULT_MILLIS);
-        return new HttpExchangeBuffer(maxExchanges, reservedSharePercent, requestSlowThresholdMs);
+        HttpExchangeBuffer buffer = new HttpExchangeBuffer(maxExchanges, reservedSharePercent, requestSlowThresholdMs);
+        if (!BootUiNativeActivation.isNativeInactive() && journal != null && journal.isResolvable()) {
+            RuntimeJournal activeJournal = journal.get();
+            if (activeJournal != null && activeJournal.isOpen()) {
+                activeJournal.addListener(buffer);
+            }
+        }
+        return buffer;
     }
 
     /**
@@ -1439,12 +1450,46 @@ public class BootUiEngineProducer {
 
     @Produces
     @Singleton
+    public io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog pentestTargetCatalog(
+            io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
+            Config config,
+            QuarkusExposurePolicy exposurePolicy,
+            Instance<io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider> mappings,
+            Instance<RuntimeJournal> journal) {
+        QuarkusPanelAccessConfig panelAccess = new QuarkusPanelAccessConfig(config);
+        var catalog = new io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog(
+                () -> mappings != null && mappings.isResolvable() ? mappings.get() : null,
+                () -> exposurePolicy,
+                supervisor::policy,
+                () -> panelAccess.isPanelEnabled(io.github.jdubois.bootui.engine.panel.BootUiPanels.HTTP_EXCHANGES)
+                        && panelAccess.isPanelEnabled(io.github.jdubois.bootui.engine.panel.BootUiPanels.PENTESTING),
+                () -> !panelAccess.isPanelEnabled(io.github.jdubois.bootui.engine.panel.BootUiPanels.HTTP_EXCHANGES)
+                        ? "HTTP Exchanges panel is disabled (bootui.panels.http-exchanges.enabled=false)."
+                        : "Pentesting panel is disabled (bootui.panels.pentesting.enabled=false).",
+                Clock.systemUTC());
+        if (!BootUiNativeActivation.isNativeInactive() && journal != null && journal.isResolvable()) {
+            RuntimeJournal activeJournal = journal.get();
+            if (activeJournal != null && activeJournal.isOpen()) {
+                activeJournal.addListener(catalog);
+            }
+        }
+        return catalog;
+    }
+
+    @Produces
+    @Singleton
     public io.github.jdubois.bootui.engine.pentesting.BolaIdorProver bolaIdorProver(
             io.github.jdubois.bootui.engine.pentesting.PentestSupervisor supervisor,
             io.github.jdubois.bootui.engine.pentesting.PersonaManager personaManager,
-            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService) {
+            io.github.jdubois.bootui.engine.pentesting.PentestSurfaceService surfaceService,
+            io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog targetCatalog,
+            Instance<RuntimeJournal> journal,
+            Instance<io.github.jdubois.bootui.engine.sideeffects.SideEffectsService> sideEffects) {
         return new io.github.jdubois.bootui.engine.pentesting.BolaIdorProver(
-                supervisor, personaManager, surfaceService, Clock.systemUTC());
+                        supervisor, personaManager, surfaceService, targetCatalog, Clock.systemUTC())
+                .setWriteEvidenceSuppliers(
+                        () -> journal != null && journal.isResolvable() ? journal.get() : null,
+                        () -> sideEffects != null && sideEffects.isResolvable() ? sideEffects.get() : null);
     }
 
     @Produces

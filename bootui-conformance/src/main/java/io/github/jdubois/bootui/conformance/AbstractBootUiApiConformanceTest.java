@@ -1708,6 +1708,85 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
+    void pentestingTargetLearningIsOffByDefaultAndSupportsStartStopAndClearContract() {
+        assumeTrue(isPanelUsableInLiveManifest("pentesting"));
+        BootUiHttpProbe probe = probe();
+
+        Response initialTargets = probe.get(api("/pentesting/targets"));
+        assertThat(initialTargets.status()).isEqualTo(200);
+        JsonNode initialJson = initialTargets.json();
+        assertThat(initialJson.path("localOnly").asBoolean()).isTrue();
+        assertThat(initialJson.path("learning").asBoolean()).isFalse();
+        assertThat(initialJson.path("learnedTargets").asInt(-1)).isGreaterThanOrEqualTo(0);
+        assertThat(initialJson.path("maxTargetsPerRoute").asInt()).isEqualTo(3);
+        assertThat(initialJson.path("maxTotalTargets").asInt()).isEqualTo(256);
+        assertThat(initialJson.path("limitations").isArray()).isTrue();
+
+        Response bola = probe.get(api("/pentesting/bola"));
+        assertThat(bola.status()).isEqualTo(200);
+        assertThat(bola.json().has("meaningfulCoverageRoutes")).isTrue();
+        assertThat(bola.json().has("observedTargetRoutes")).isTrue();
+        assertThat(bola.json().has("fallbackTargetRoutes")).isTrue();
+        assertThat(bola.json().has("skippedOrInconclusiveRoutes")).isTrue();
+
+        JsonNode pentestPanel = panelFromLiveManifest("pentesting");
+        if (pentestPanel != null && pentestPanel.path("readOnly").asBoolean(false)) {
+            return;
+        }
+        try {
+            Response clearedFirst = probe.post(api("/pentesting/targets/clear"), stateChangingHeaders(probe));
+            assertThat(clearedFirst.status()).isEqualTo(200);
+            assertThat(clearedFirst.json().path("learnedTargets").asInt()).isZero();
+
+            Response started = probe.post(api("/pentesting/targets/start"), stateChangingHeaders(probe));
+            assertThat(started.status()).isEqualTo(200);
+            if (!started.json().path("captureAvailable").asBoolean()) {
+                assertThat(started.json().path("learning").asBoolean()).isFalse();
+                assertThat(started.json().path("limitations")).isNotEmpty();
+                return;
+            }
+            assertThat(started.json().path("learning").asBoolean()).isTrue();
+            assertThat(started.json().path("learnedTargets").asInt()).isZero();
+
+            Response surface = probe.get(api("/pentesting/surface?limit=30"));
+            assertThat(surface.status()).isEqualTo(200);
+            boolean hit2xx = false;
+            for (JsonNode route : surface.json().path("routes")) {
+                if (!"GET".equalsIgnoreCase(route.path("method").asText())) {
+                    continue;
+                }
+                String pattern = route.path("pattern").asText("");
+                if (pattern.isEmpty() || pattern.contains("*")) {
+                    continue;
+                }
+                String concrete = pattern.replaceAll("\\{[^/}]+}", "1");
+                Response appResp = probe.get(concrete, Map.of("Accept", "application/json"));
+                String ct = appResp.header("content-type");
+                if (appResp.status() >= 200
+                        && appResp.status() < 300
+                        && (ct == null || !ct.toLowerCase(Locale.ROOT).contains("text/html"))) {
+                    hit2xx = true;
+                    break;
+                }
+            }
+
+            Response stopped = probe.post(api("/pentesting/targets/stop"), stateChangingHeaders(probe));
+            assertThat(stopped.status()).isEqualTo(200);
+            assertThat(stopped.json().path("learning").asBoolean()).isFalse();
+            if (hit2xx) {
+                assertThat(stopped.json().path("learnedTargets").asInt()).isGreaterThanOrEqualTo(1);
+            }
+
+            Response cleared = probe.post(api("/pentesting/targets/clear"), stateChangingHeaders(probe));
+            assertThat(cleared.status()).isEqualTo(200);
+            assertThat(cleared.json().path("learnedTargets").asInt()).isZero();
+        } finally {
+            probe.post(api("/pentesting/targets/stop"), stateChangingHeaders(probe));
+            probe.post(api("/pentesting/targets/clear"), stateChangingHeaders(probe));
+        }
+    }
+
+    @Test
     void scoredAdvisorReportsExposeConservativeEvidenceWithoutTriggeringScans() {
         for (String panel : List.of(
                 "architecture",

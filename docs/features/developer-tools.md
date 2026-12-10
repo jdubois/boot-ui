@@ -107,9 +107,11 @@ stall.
 `get_startup_check`, `get_startup_timeline`, and `get_vulnerabilities_report`.
 
 **Pentesting (**Unreleased**, added after the latest release)** — `get_pentest_surface` reads the passive attack-surface
-map without sending traffic; `get_pentest_status`, `get_pentest_personas`, and `get_pentest_findings` read active
-probing state, test users, and cached verified proofs; `pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and
-`pentest_abort` run or stop bounded loopback checks when `bootui.pentesting.active=ON`.
+map without sending traffic; `get_pentest_status`, `get_pentest_personas`, `get_pentest_targets`, and
+`get_pentest_findings` read active probing state, test users, opt-in target-learning status, and cached verified proofs;
+`start_pentest_targets`, `stop_pentest_targets`, and `clear_pentest_targets` control live `GET` URL learning; and
+`pentest_bola_scan`, `pentest_probe`, `pentest_retest`, and `pentest_abort` run or stop bounded loopback checks when
+`bootui.pentesting.active=ON`.
 
 **Recording controls** — `clear_exceptions`, `clear_rest_client_traces`, `clear_sql_traces`, `clear_traces`,
 `clear_transactions`, `pause_rest_client_recording`, `pause_sql_trace_recording`, `pause_transaction_recording`,

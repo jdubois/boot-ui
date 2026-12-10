@@ -26,7 +26,14 @@ console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules
   (`.bootui/personas.properties`) or simulated local test users (`test-user`, `test-peer`, `test-admin`), floating
   confirmed cross-tenant or missing-role outliers to the top with plain-English tooltips, inline per-row **Proof**
   drawers, and passive route focus from Runtime Insights (`?tab=matrix&route=<route>`) with single-route replay that
-  merges cleanly into retained matrix results.
+  merges cleanly into retained matrix results. (**Unreleased**, not in the latest release) Two checkable input sources
+  (**Attack Surface routes** using synthetic `/1` placeholders and **Recorded live URLs** using **Record live URLs** /
+  **Pause recording** / **Resume recording** / **Clear URLs**, auto-refreshed with an inline masked `samplePath →
+  routeTemplate` preview and cleared by **Clear recording**) let **Run authorization matrix** test Attack Surface only,
+  Recorded URLs only, or both (`mode=surface|recorded|combined` / `--query surface|recorded|both`). Capturing up to 3
+  live `2xx` `GET` paths per route (256 total) replays real UUIDs, slugs, and nested path variables intact, excludes
+  `GET` routes with observed write effects in `READ_ONLY` tier, requires an accessible authenticated `2xx` control
+  before reporting **Enforced**, and labels fallback or skipped routes with explicit reasons.
 - **Verified Proofs** — canary sink probes and two-replay verification (`PVF-*`) covering open redirects, credentialed
   CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks correlated with
   `SqlTraceRecorder` and `ExceptionStore`, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router

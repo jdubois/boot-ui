@@ -201,7 +201,12 @@ public final class McpToolGuide {
                     "get_side_effects",
                     "a sensor id such as processes, network, files, environment, blocking, thread-activity,"
                             + " thread-locals, or resources, which also lists its hooks, not captured (outbound calls no panel"
-                            + " captured), or part of a route, target, client, or call site"));
+                            + " captured), or part of a route, target, client, or call site"),
+            Map.entry(
+                    "pentest_bola_scan",
+                    "empty or both (recorded GET URLs where captured + Attack Surface fallback), surface (Attack"
+                            + " Surface GET routes with synthetic /1 parameters only), recorded (recorded GET URLs"
+                            + " only), surface:<filter>, recorded:<filter>, =<pattern>, or a route/handler filter"));
 
     private McpToolGuide() {}
 

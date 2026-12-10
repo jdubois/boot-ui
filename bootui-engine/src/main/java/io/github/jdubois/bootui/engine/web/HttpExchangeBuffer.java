@@ -1,6 +1,8 @@
 package io.github.jdubois.bootui.engine.web;
 
 import io.github.jdubois.bootui.core.dto.CaptureRetentionDto;
+import io.github.jdubois.bootui.engine.journal.JournalEntry;
+import io.github.jdubois.bootui.engine.journal.JournalListener;
 import io.github.jdubois.bootui.engine.retention.TieredCaptureBuffer;
 import io.github.jdubois.bootui.spi.IdleReclaimable;
 import io.github.jdubois.bootui.spi.MemoryOffloadable;
@@ -22,7 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@link #suspendForIdle()} to drop retained data and stop recording while the console is unused, then
  * {@link #resumeFromIdle()} to refill from live traffic.</p>
  */
-public final class HttpExchangeBuffer implements IdleReclaimable, MemoryOffloadable {
+public final class HttpExchangeBuffer implements IdleReclaimable, MemoryOffloadable, JournalListener {
 
     private final TieredCaptureBuffer<CapturedHttpExchange> entries;
     private final long slowThresholdMillis;
@@ -96,6 +98,15 @@ public final class HttpExchangeBuffer implements IdleReclaimable, MemoryOffloada
         long retained = entries.size();
         entries.clear();
         return retained;
+    }
+
+    @Override
+    public void onEntries(List<JournalEntry> entries) {}
+
+    /** Clears retained exchanges on confirmation-gated <b>Clear recording</b>. */
+    @Override
+    public void onClear() {
+        entries.clear();
     }
 
     @Override

@@ -1,5 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
+import io.github.jdubois.bootui.engine.journal.JournalEntry;
+import io.github.jdubois.bootui.engine.journal.JournalListener;
 import io.github.jdubois.bootui.engine.retention.TieredCaptureBuffer;
 import java.util.HashMap;
 import java.util.List;
@@ -29,7 +31,7 @@ import java.util.Map;
  * if more failures than the repository's routine share complete between those two filters; it then reads with no
  * trace id, never a wrong one.</p>
  */
-public final class HttpExchangeTraceRegistry {
+public final class HttpExchangeTraceRegistry implements JournalListener {
 
     /**
      * One completed request: its wall-clock window, method + path, the trace id captured at completion,
@@ -85,6 +87,14 @@ public final class HttpExchangeTraceRegistry {
      */
     public HttpExchangeTraceRegistry(int maxEntries, int reservedSharePercent) {
         this.buffer = new TieredCaptureBuffer<>(maxEntries, reservedSharePercent);
+    }
+
+    @Override
+    public void onEntries(List<JournalEntry> entries) {}
+
+    @Override
+    public void onClear() {
+        buffer.clear();
     }
 
     /**

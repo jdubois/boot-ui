@@ -1009,6 +1009,10 @@ exposes a tool is still what `bootui tools` says.
 | `bootui pentest scan` | `pentest_scan` | — | action | all |
 | `bootui pentest status` | `get_pentest_status` | — | read | all |
 | `bootui pentest surface` | `get_pentest_surface` | `--query`, `--limit` | read | all |
+| `bootui pentest targets clear` | `clear_pentest_targets` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui pentest targets start` | `start_pentest_targets` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui pentest targets status` | `get_pentest_targets` | — (**Unreleased**, not in the latest release) | read | all |
+| `bootui pentest targets stop` | `stop_pentest_targets` | — (**Unreleased**, not in the latest release) | action | all |
 | `bootui probe show` | `get_method_probe` | `<id>` | read | all |
 | `bootui probe start` | `start_method_probe` | `<id>` (the method, `binary.Class#name`); ask the user for separate approval first | action | all |
 | `bootui profile diff` | `get_profile_diff` | — | read | all |

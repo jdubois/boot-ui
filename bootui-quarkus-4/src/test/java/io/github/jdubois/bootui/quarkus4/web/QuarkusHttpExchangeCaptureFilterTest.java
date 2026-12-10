@@ -606,6 +606,62 @@ class QuarkusHttpExchangeCaptureFilterTest {
         bodyEndHandler(rc).handle(null);
     }
 
+    @Test
+    void feedsPentestTargetCatalogOnlyWhileStartedAndClearsBothBufferAndCatalogOnJournalClear() {
+        HttpExchangeBuffer buffer = new HttpExchangeBuffer(10);
+        try (RuntimeJournal journal = new RuntimeJournal(
+                new io.github.jdubois.bootui.engine.journal.RuntimeJournalSettings(
+                        true, 100, 1024 * 1024, 64, 25, 25, java.util.Set.of(JournalSource.HTTP)),
+                io.github.jdubois.bootui.engine.correlation.RunIdentity.start())) {
+            io.github.jdubois.bootui.spi.MappingProvider mappings = new io.github.jdubois.bootui.spi.MappingProvider() {
+                @Override
+                public boolean available() {
+                    return true;
+                }
+
+                @Override
+                public java.util.List<io.github.jdubois.bootui.core.dto.MappingDto> mappings() {
+                    return java.util.List.of(new io.github.jdubois.bootui.core.dto.MappingDto(
+                            "GET", "/projects/{projectId}/invoices/{id}", "InvoiceResource#get", "", ""));
+                }
+            };
+            io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog catalog =
+                    new io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog(
+                            () -> mappings,
+                            null,
+                            io.github.jdubois.bootui.engine.pentesting.PentestModePolicy::dormantDefault,
+                            () -> true);
+            journal.addListener(buffer);
+            journal.addListener(catalog);
+
+            @SuppressWarnings("unchecked")
+            Instance<TraceIdSource> traceIdProvider = mock(Instance.class);
+            when(traceIdProvider.isResolvable()).thenReturn(false);
+            Config config = new SmallRyeConfigBuilder()
+                    .withSources(new PropertiesConfigSource(Map.of(), "test", 1000))
+                    .build();
+            QuarkusHttpExchangeCaptureFilter filter = new QuarkusHttpExchangeCaptureFilter(
+                    buffer, traceIdProvider, config, new RequestPhases(), journal, null, () -> catalog);
+
+            completeRequest(filter, mockRequest("/projects/acme/invoices/11111111-1111-1111-1111-111111111111"));
+            assertThat(buffer.snapshot()).hasSize(1);
+            assertThat(catalog.status().learnedTargets()).isZero();
+
+            catalog.start();
+            completeRequest(filter, mockRequest("/projects/acme/invoices/550e8400-e29b-41d4-a716-446655440000"));
+            assertThat(buffer.snapshot()).hasSize(2);
+            assertThat(catalog.snapshotForRoute("/projects/{projectId}/invoices/{id}")
+                            .targets())
+                    .singleElement()
+                    .satisfies(t -> assertThat(t.concretePath())
+                            .isEqualTo("/projects/acme/invoices/550e8400-e29b-41d4-a716-446655440000"));
+
+            journal.clear();
+            assertThat(buffer.snapshot()).isEmpty();
+            assertThat(catalog.status().learnedTargets()).isZero();
+        }
+    }
+
     private static QuarkusHttpExchangeCaptureFilter filter(HttpExchangeBuffer buffer, Map<String, String> properties) {
         @SuppressWarnings("unchecked")
         Instance<TraceIdSource> traceIdProvider = mock(Instance.class);
