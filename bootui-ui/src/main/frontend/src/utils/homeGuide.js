@@ -1,3 +1,5 @@
+const NOT_APPLICABLE_REASON = /\bnot applicable\b/i
+
 export const availableOnlyPanels = new Set([
   'postgresql',
   'mysql',
@@ -22,6 +24,16 @@ export const availableOnlyPanels = new Set([
   'devtools',
   'dev-services'
 ])
+
+export function isPanelNotApplicable(panel) {
+  return panel?.available === false && NOT_APPLICABLE_REASON.test(panel.unavailableReason ?? '')
+}
+
+export function isVisibleHomePanel(name, panelLookup) {
+  const panel = panelLookup.get(name)
+  if (isPanelNotApplicable(panel)) return false
+  return !availableOnlyPanels.has(name) || panel?.available === true
+}
 
 export const homeGuide = [
   {

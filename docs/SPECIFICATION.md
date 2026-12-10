@@ -303,9 +303,10 @@ The default `#/home` route is a frontend-only guide, not another backend panel i
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
 its code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
 release: **Tune its performance** and **Test its security** were added, **Review the code** was renamed **Review its
-code**, Pentesting moved to **Test its security**, and optional database, migration, ORM, messaging, service, and
-framework-specific integration panels appear across relevant topics only when available). The five diagnostic guides
-progressively reveal topics, then destinations, covering every panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
+code**, Pentesting moved to **Test its security**, optional database, migration, ORM, messaging, service, and
+framework-specific integration panels appear across relevant topics only when available, and panels not applicable to
+the running platform or runtime are omitted along with any resulting empty topic). The five diagnostic guides
+progressively reveal topics, then destinations, covering every applicable panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
 MCP Server and Command Line without starting an agent or installing or enabling tools.
@@ -314,12 +315,14 @@ Only the selected level is shown. Forward and back navigation slide in opposite 
 support, inert transitioning views, unique semantic ids and focus transfer/restoration. Breadcrumbs lead back;
 the Home icon and title return to the initial six choices.
 Menu choices reveal navigation without mounting destination panels or collecting their diagnostics. Disabled,
-unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable, except optional
-integration panels (vendor-specific databases, migration tools, ORM/repository/transaction integrations, messaging
-brokers, mail, WebSockets, outbound HTTP clients, cache, scheduling, fault tolerance, AI, servlet HTTP sessions,
-Spring Security, Spring DevTools, and Dev Services), which are omitted unless the running application reports them
-available (and still explain a disabled or read-only policy when available). Core diagnostic and Java-agent panels
-remain visible with their availability explanation, and every topic keeps at least one core destination. Read-only
+unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable, except panels not
+applicable to the running platform/runtime (for example Spring-only `Conditions`, `Startup Timeline`, `GraalVM`, and
+`CRaC` on Quarkus, omitting `Native images or checkpoint readiness` there) and optional integration panels
+(vendor-specific databases, migration tools, ORM/repository/transaction integrations, messaging brokers, mail,
+WebSockets, outbound HTTP clients, cache, scheduling, fault tolerance, AI, servlet HTTP sessions, Spring Security,
+Spring DevTools, and Dev Services), which are omitted unless available (and still explain a disabled or read-only
+policy when available). Applicable core diagnostic and Java-agent panels remain visible with their availability
+explanation, and any topic with no visible destinations is omitted. Read-only
 destinations remain navigable. Labels and policy come from the existing route catalogue and panel manifest.
 
 Home consumes the shell's existing panel manifest and owns no fetch, polling or refresh control. The chosen level

@@ -1,5 +1,10 @@
 // @ts-check
-import {availableOnlyPanels} from '../../../bootui-ui/src/main/frontend/src/utils/homeGuide.js'
+import {
+  homeGuide,
+  isPanelNotApplicable,
+  isVisibleHomePanel
+} from '../../../bootui-ui/src/main/frontend/src/utils/homeGuide.js'
+import {createPanelLookup} from '../../../bootui-ui/src/main/frontend/src/utils/panelNavigation.js'
 
 export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPath = '/bootui/api'} = {}) {
   const settle = async (page) => {
@@ -58,21 +63,30 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await expect(page).toHaveURL(new RegExp(`${uiPath}/#/home$`))
     await expect(page.locator('.home-guide-choice')).toHaveCount(6)
     await expect(page.locator('[data-home-panel]')).toHaveCount(0)
+    const panelLookup = createPanelLookup(manifest)
     const ids = new Set()
     const topicPanels = new Map()
     let topics = 0
-    const topicCounts = {understand: 7, behavior: 7, tune: 5, security: 3, review: 7}
-    for (const [section, count] of Object.entries(topicCounts)) {
+    const expectedTopicsBySection = Object.fromEntries(
+      homeGuide.map((section) => [
+        section.id,
+        section.topics
+          .filter((candidate) => candidate.panels.some((name) => isVisibleHomePanel(name, panelLookup)))
+          .map((candidate) => candidate.id)
+      ])
+    )
+    for (const [section, expectedTopicIds] of Object.entries(expectedTopicsBySection)) {
       await choose(page, section)
       const choices = await page
         .locator('[data-home-choice]')
         .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-home-choice')))
-      expect(choices).toHaveLength(count)
+      expect(choices).toEqual(expectedTopicIds)
       for (const id of choices) {
         await choose(page, id)
         const panels = await page
           .locator('[data-home-panel]')
           .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-home-panel')))
+        expect(panels.length).toBeGreaterThan(0)
         topicPanels.set(`${section}/${id}`, panels)
         panels.forEach((panel) => ids.add(panel))
         topics++
@@ -82,11 +96,14 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       await settle(page)
       await expect(page.locator('[data-home-choice]')).toHaveCount(6)
     }
-    expect(topics).toBe(29)
+    expect(topics).toBe(Object.values(expectedTopicsBySection).reduce((sum, list) => sum + list.length, 0))
     const expectedIds = manifest.panels
-      .filter((panel) => !availableOnlyPanels.has(panel.id) || panel.available === true)
+      .filter((panel) => isVisibleHomePanel(panel.id, panelLookup))
       .map((panel) => panel.id)
     expect([...ids].sort()).toEqual(expectedIds.sort())
+    for (const panel of manifest.panels) {
+      if (isPanelNotApplicable(panel)) expect(ids.has(panel.id)).toBe(false)
+    }
     for (const vendorId of ['postgresql', 'mysql']) {
       const vendorAvailable = manifest.panels.find((panel) => panel.id === vendorId)?.available === true
       for (const topicKey of ['understand/data', 'behavior/database', 'tune/database']) {
@@ -99,7 +116,14 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
         expect(topicPanels.get(topicKey)?.includes(messagingId)).toBe(messagingAvailable)
       }
     }
-    expect([...ids]).toEqual(expect.arrayContaining(['startup', 'heap-dump', 'threads']))
+    if (manifest.platform === 'quarkus') {
+      expect(topicPanels.has('review/deployment')).toBe(false)
+      for (const springOnlyId of ['conditions', 'startup', 'graalvm', 'crac']) {
+        expect(ids.has(springOnlyId)).toBe(false)
+      }
+    } else {
+      expect([...ids]).toEqual(expect.arrayContaining(['startup', 'heap-dump', 'threads']))
+    }
     expect(requests).toHaveLength(2)
     expect(
       requests.every(

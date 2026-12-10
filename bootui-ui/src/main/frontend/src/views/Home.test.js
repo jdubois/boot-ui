@@ -269,6 +269,62 @@ describe('Home decision guides', () => {
     expect(document.activeElement).toBe(wrapper.get('.home-guide-step-heading').element)
   })
 
+  it('hides not-applicable panels and omits empty topics when platform capabilities arrive', async () => {
+    const panels = ref(null)
+    const {wrapper} = await mountHome({panels})
+    await openTopic(wrapper, 'review', 'deployment')
+    expect(wrapper.get('.home-guide-step-heading').text()).toBe('Native images or checkpoint readiness')
+    expect(wrapper.get('[data-home-panel="graalvm"]').text()).toContain('Checking availability')
+
+    const quarkusManifest = completeManifest('quarkus')
+    for (const id of ['graalvm', 'crac', 'conditions', 'startup']) {
+      Object.assign(
+        quarkusManifest.panels.find((panel) => panel.id === id),
+        {
+          available: false,
+          unavailableReason: `Not applicable on Quarkus: ${id} targets Spring Boot.`
+        }
+      )
+    }
+    panels.value = quarkusManifest
+    await flushPromises()
+
+    // Selecting 'deployment' before manifest load steps back cleanly to 'Review its code' once 'deployment' becomes empty.
+    expect(wrapper.get('.home-guide-step-heading').text()).toBe('Review its code')
+    expect(wrapper.find('[data-home-choice="deployment"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(6)
+
+    await openTopic(wrapper, 'understand', 'wiring')
+    expect(wrapper.find('[data-home-panel="conditions"]').exists()).toBe(false)
+    expect(wrapper.get('[data-home-panel="beans"] a').exists()).toBe(true)
+
+    await openTopic(wrapper, 'tune', 'startup')
+    expect(wrapper.get('[data-home-panel="jvm-tuning"] a').exists()).toBe(true)
+    expect(wrapper.find('[data-home-panel="startup"]').exists()).toBe(false)
+    expect(wrapper.find('[data-home-panel="crac"]').exists()).toBe(false)
+    expect(wrapper.find('[data-home-panel="graalvm"]').exists()).toBe(false)
+
+    // Rescues focus to the section heading if a focused topic choice becomes empty and disappears.
+    const springManifest = completeManifest('spring-boot')
+    panels.value = springManifest
+    await flushPromises()
+    await wrapper.get('[data-home-back="root"]').trigger('click')
+    await wrapper.get('[data-home-choice="review"]').trigger('click')
+    const deploymentChoice = wrapper.get('[data-home-choice="deployment"]')
+    deploymentChoice.element.focus()
+    expect(document.activeElement).toBe(deploymentChoice.element)
+
+    for (const id of ['graalvm', 'crac']) {
+      Object.assign(
+        panels.value.panels.find((panel) => panel.id === id),
+        {available: false, unavailableReason: `Not applicable on Quarkus: ${id}.`}
+      )
+    }
+    await flushPromises()
+    expect(wrapper.find('[data-home-choice="deployment"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('.home-guide-step-heading').element)
+  })
+
   it('preserves the chosen level and focus through capability updates and cached return navigation', async () => {
     const {wrapper, show, panels} = await mountHome({keptAlive: true})
     await openTopic(wrapper, 'understand', 'memory')
