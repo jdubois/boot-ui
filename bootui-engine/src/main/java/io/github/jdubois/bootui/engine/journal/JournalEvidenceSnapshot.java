@@ -90,7 +90,21 @@ public final class JournalEvidenceSnapshot {
             long omittedEvents,
             long durableCaptureLoss,
             Completeness completeness) {
-        this.entries = List.copyOf(Objects.requireNonNull(entries, "entries must not be null"));
+        this(
+                List.copyOf(Objects.requireNonNull(entries, "entries must not be null")),
+                status,
+                completeness,
+                omittedEvents,
+                durableCaptureLoss);
+    }
+
+    private JournalEvidenceSnapshot(
+            List<JournalEntry> immutableEntries,
+            JournalStatus status,
+            Completeness completeness,
+            long omittedEvents,
+            long durableCaptureLoss) {
+        this.entries = immutableEntries;
         this.status = Objects.requireNonNull(status, "status must not be null");
         if (omittedEvents < 0) {
             throw new IllegalArgumentException("omittedEvents must not be negative");
@@ -106,44 +120,58 @@ public final class JournalEvidenceSnapshot {
     /** A point-in-time hot snapshot preserving the existing in-memory consumer contract. */
     public static JournalEvidenceSnapshot hot(RuntimeJournal journal) {
         Objects.requireNonNull(journal, "journal must not be null");
-        RuntimeJournal.HotEvidence hot = journal.hotEvidence();
-        return new JournalEvidenceSnapshot(hot.entries(), hot.status(), 0, new Completeness() {
-            @Override
-            public boolean records(JournalSource source) {
-                return journal.records(source);
-            }
+        return hot(journal, journal.hotEvidence());
+    }
 
-            @Override
-            public Long lossHorizonMillis() {
-                return journal.lossHorizonMillis();
-            }
+    /** Shares the retained read snapshot between passive journal projections, never across recording boundaries. */
+    public static JournalEvidenceSnapshot hotForPolling(RuntimeJournal journal, boolean allowRecent) {
+        Objects.requireNonNull(journal, "journal must not be null");
+        return hot(journal, journal.hotEvidenceForPolling(allowRecent));
+    }
 
-            @Override
-            public Long lostRequestEndMillis() {
-                return journal.lostRequestEndMillis();
-            }
+    private static JournalEvidenceSnapshot hot(RuntimeJournal journal, RuntimeJournal.HotEvidence hot) {
+        return new JournalEvidenceSnapshot(
+                hot.entries(),
+                hot.status(),
+                new Completeness() {
+                    @Override
+                    public boolean records(JournalSource source) {
+                        return journal.records(source);
+                    }
 
-            @Override
-            public boolean lostARequestOn(String thread) {
-                return journal.lostARequestOn(thread);
-            }
+                    @Override
+                    public Long lossHorizonMillis() {
+                        return journal.lossHorizonMillis();
+                    }
 
-            @Override
-            public boolean evictedARequestOf(String traceId) {
-                return journal.evictedARequestOf(traceId) || journal.lostArchiveTrace(traceId);
-            }
+                    @Override
+                    public Long lostRequestEndMillis() {
+                        return journal.lostRequestEndMillis();
+                    }
 
-            @Override
-            public Long lostMillis(JournalSource source) {
-                return journal.lostMillis(source);
-            }
+                    @Override
+                    public boolean lostARequestOn(String thread) {
+                        return journal.lostARequestOn(thread);
+                    }
 
-            @Override
-            public boolean sqlExecutionQualified() {
-                SqlCaptureScopes.Snapshot sql = journal.sqlCaptureScope();
-                return !sql.executions().isEmpty() && sql.preparations().isEmpty() && !sql.incomplete();
-            }
-        });
+                    @Override
+                    public boolean evictedARequestOf(String traceId) {
+                        return journal.evictedARequestOf(traceId) || journal.lostArchiveTrace(traceId);
+                    }
+
+                    @Override
+                    public Long lostMillis(JournalSource source) {
+                        return journal.lostMillis(source);
+                    }
+
+                    @Override
+                    public boolean sqlExecutionQualified() {
+                        SqlCaptureScopes.Snapshot sql = journal.sqlCaptureScope();
+                        return !sql.executions().isEmpty() && sql.preparations().isEmpty() && !sql.incomplete();
+                    }
+                },
+                0,
+                0);
     }
 
     /** Entries newest first. */

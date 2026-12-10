@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.engine.sqltrace.RouteLabel;
 import io.github.jdubois.bootui.engine.support.Percentiles;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -46,6 +47,25 @@ public record RequestLatencyKpis(
     /** No timed request: every figure is {@code null}. */
     public static RequestLatencyKpis empty() {
         return new RequestLatencyKpis(0, null, null, null, null, null, null, null);
+    }
+
+    /** Computes exact ranks from the populated prefix of a caller-owned duration array, sorted in place. */
+    public static RequestLatencyKpis ofDurations(
+            long[] durations, int count, String path, long slowestMs, String method, RouteLabel label) {
+        if (count == 0) {
+            return empty();
+        }
+        Arrays.sort(durations, 0, count);
+        String route = label.route();
+        return new RequestLatencyKpis(
+                count,
+                durations[Percentiles.nearestRankIndex(count, 50)],
+                durations[Percentiles.nearestRankIndex(count, 95)],
+                path,
+                slowestMs,
+                route,
+                route == null ? null : RouteLabel.idOf(method, route),
+                route == null ? null : label.source().name());
     }
 
     /** Computes the KPIs over {@code exchanges}, the retained, visible, already-masked exchanges. */

@@ -129,7 +129,11 @@ public final class PoolSizingRecommendationService {
                             + " not observed.");
         }
 
-        boolean pausedByLowFootprint = journal.paused();
+        RuntimeJournal.PollingBoundary boundary = journal.pollingBoundary();
+        if (boundary.clears() < 0) {
+            return CaptureContext.inactive("The runtime journal is clearing its recording.");
+        }
+        boolean pausedByLowFootprint = boundary.paused();
         OpenConnectionLease.Snapshot openSnap =
                 sqlTraceRecorder == null ? OpenConnectionLease.Snapshot.EMPTY : safeOpenSnapshot();
         Map<String, PoolFacts> factsByCanonical = indexPoolFacts(pools);
@@ -138,6 +142,9 @@ public final class PoolSizingRecommendationService {
         JournalStatus status = snapshot.status();
 
         Map<String, PoolDemand.Measurement> measurements = PoolDemand.measure(snapshot);
+        if (!boundary.sameRecording(journal.pollingBoundary())) {
+            return CaptureContext.inactive("The runtime journal changed during this read. Refresh to try again.");
+        }
         long evicted = status.evictedByCount() + status.evictedByBytes();
         boolean staleOrIncomplete =
                 pausedByLowFootprint || evicted > 0L || status.droppedTotal() > 0L || openSnap.overflowed();

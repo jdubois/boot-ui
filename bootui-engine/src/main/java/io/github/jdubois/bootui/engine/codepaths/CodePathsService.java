@@ -1765,6 +1765,20 @@ public final class CodePathsService implements AutoCloseable {
         }
     }
 
+    /**
+     * A cheap boundary fingerprint excluding per-request tree merges, so high-churn callers still invalidate
+     * immediately when sensor state, claim generation, clears, or panel visibility changes.
+     */
+    public long boundaryFingerprint(AgentEvidence.Read read) {
+        String reason = shownReason(read);
+        if (reason != null) {
+            return reason.hashCode();
+        }
+        synchronized (lock) {
+            return run == null ? read.key() : (run.generation * 1_000_003L + run.clears) * 31 + read.key();
+        }
+    }
+
     /** The current run, after draining what is waiting and settling the quiet trees; {@code null} when none. */
     private Run settledRun() {
         Run current = current();
