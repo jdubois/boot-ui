@@ -1085,9 +1085,10 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
-      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, confirming leaks via an independent second replay.",
-      "example": "bootui pentest bola --limit 25"
+      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, testing combined Attack Surface + recorded GET URLs by default (or query=\"surface\" / query=\"recorded\") and confirming leaks via an independent second replay.",
+      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, testing combined Attack Surface + recorded GET URLs by default (or query=\"surface\" / query=\"recorded\") and confirming leaks via an independent second replay. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui pentest bola --limit 25",
+      "queryHelp": "empty or both (recorded GET URLs where captured + Attack Surface fallback), surface (Attack Surface GET routes with synthetic /1 parameters only), recorded (recorded GET URLs only), surface:<filter>, recorded:<filter>, =<pattern>, or a route/handler filter"
     },
     {
       "name": "get_pentest_findings",
@@ -1209,6 +1210,66 @@
       "summary": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit.",
       "description": "Return the read-only unified pentesting attack-surface map (mapped HTTP routes, authentication posture, AI/MCP endpoints, @Tool methods, runtime-model table and outbound-host reach, and unexercised routes) with optional query filtering and bounded limit. Performs no network calls or mutations.",
       "example": "bootui pentest surface --query /api --limit 20"
+    },
+    {
+      "name": "clear_pentest_targets",
+      "command": "pentest targets clear",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Clear all retained traffic-learned authorization target URLs and per-route exclusion notes from memory.",
+      "description": "Clear all retained traffic-learned authorization target URLs and per-route exclusion notes from memory.",
+      "example": "bootui pentest targets clear"
+    },
+    {
+      "name": "start_pentest_targets",
+      "command": "pentest targets start",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Start learning live eligible 2xx GET application resource URLs into the bounded in-memory target catalog (subsequent traffic only, no backfill) for authorization matrix scans.",
+      "description": "Start learning live eligible 2xx GET application resource URLs into the bounded in-memory target catalog (subsequent traffic only, no backfill) for authorization matrix scans.",
+      "example": "bootui pentest targets start"
+    },
+    {
+      "name": "get_pentest_targets",
+      "command": "pentest targets status",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the opt-in authorization target-learning status (learning state, capture availability, learned URL and route counts, bounds, and active limitations) without executing probes.",
+      "description": "Return the opt-in authorization target-learning status (learning state, capture availability, learned URL and route counts, bounds, and active limitations) without executing probes. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "example": "bootui pentest targets status"
+    },
+    {
+      "name": "stop_pentest_targets",
+      "command": "pentest targets stop",
+      "schema": "NONE",
+      "panel": "pentesting",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Pause live authorization target learning while retaining already-learned resource URLs for subsequent authorization matrix scans.",
+      "description": "Pause live authorization target learning while retaining already-learned resource URLs for subsequent authorization matrix scans.",
+      "example": "bootui pentest targets stop"
     },
     {
       "name": "get_method_probe",

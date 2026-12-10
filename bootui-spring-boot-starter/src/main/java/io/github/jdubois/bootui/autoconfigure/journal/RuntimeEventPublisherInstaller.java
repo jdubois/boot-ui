@@ -1,9 +1,15 @@
 package io.github.jdubois.bootui.autoconfigure.journal;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
+import io.github.jdubois.bootui.autoconfigure.web.BootUiHttpExchangeRepository;
+import io.github.jdubois.bootui.autoconfigure.web.HttpExchangeTraceRegistry;
 import io.github.jdubois.bootui.engine.journal.JournalAggregates;
+import io.github.jdubois.bootui.engine.journal.JournalListener;
 import io.github.jdubois.bootui.engine.journal.RuntimeEventPublisher;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
+import io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 
@@ -18,6 +24,7 @@ public final class RuntimeEventPublisherInstaller implements BeanPostProcessor {
     private final ObjectProvider<RuntimeJournal> journal;
     private final ObjectProvider<JournalAggregates> aggregates;
     private final ObjectProvider<BootUiProperties> properties;
+    private final Set<JournalListener> auxiliaryListeners = new CopyOnWriteArraySet<>();
 
     public RuntimeEventPublisherInstaller(
             ObjectProvider<RuntimeJournal> journal,
@@ -34,12 +41,27 @@ public final class RuntimeEventPublisherInstaller implements BeanPostProcessor {
             try {
                 JournalAggregates listener = aggregates.getObject();
                 created.addListener(listener);
+                for (JournalListener aux : auxiliaryListeners) {
+                    if (created.isOpen()) {
+                        created.addListener(aux);
+                    }
+                }
                 created.startGcSource();
                 created.startResourceSampler(
                         properties.getObject().getResources().toSettings(), listener.resourceTrack());
             } catch (RuntimeException | Error failure) {
                 created.close();
                 throw failure;
+            }
+        }
+        if ((bean instanceof BootUiHttpExchangeRepository
+                        || bean instanceof HttpExchangeTraceRegistry
+                        || bean instanceof PentestTargetCatalog)
+                && bean instanceof JournalListener listener
+                && auxiliaryListeners.add(listener)) {
+            RuntimeJournal available = journal.getIfAvailable();
+            if (available != null && available.isOpen()) {
+                available.addListener(listener);
             }
         }
         if (bean instanceof RuntimeEventPublisher publisher) {

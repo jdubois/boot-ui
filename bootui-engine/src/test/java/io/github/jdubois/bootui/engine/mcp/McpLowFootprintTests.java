@@ -150,7 +150,8 @@ class McpLowFootprintTests {
                 "resume_transaction_recording",
                 "resume_rest_client_recording",
                 "start_method_probe",
-                "start_resource_profile")) {
+                "start_resource_profile",
+                "start_pentest_targets")) {
             AtomicInteger calls = new AtomicInteger();
             var original = tool(name, null);
             var counting = new McpTool(

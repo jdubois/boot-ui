@@ -466,10 +466,12 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `security_scan` also evaluates passive OWASP agentic/MCP checks (`SEC-AI-001..004`) when AI/MCP surfaces are present
   and passive OWASP Top 10:2025 configuration and wire checks (`PT-*`).
   Use `get_pentest_surface` (`bootui pentest surface`) for a read-only attack-surface map correlating routes, auth
-  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic.   When active local probing is armed (`get_pentest_status`), `get_pentest_personas`, `pentest_bola_scan`,
-  `pentest_probe`, `get_pentest_findings`, `pentest_retest`, and `pentest_abort` verify multi-user authorization
-  boundaries and canary/differential sink reachability on `127.0.0.1` (guided end-to-end by the `security-review`
-  playbook in `skills/bootui/references/playbooks/`).
+  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic. (**Unreleased**, added after
+  the latest release) When active local probing is armed (`get_pentest_status`), `get_pentest_personas`,
+  `get_pentest_targets`, `start_pentest_targets`, `stop_pentest_targets`, `clear_pentest_targets`, `pentest_bola_scan`,
+  `pentest_probe`, `get_pentest_findings`, `pentest_retest`, and `pentest_abort` learn live `GET` resource URLs on
+  request and verify multi-user authorization boundaries and canary/differential sink reachability on `127.0.0.1`
+  (guided end-to-end by the `security-review` playbook in `skills/bootui/references/playbooks/`).
 - **Cached advisor reports:** `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
   `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last

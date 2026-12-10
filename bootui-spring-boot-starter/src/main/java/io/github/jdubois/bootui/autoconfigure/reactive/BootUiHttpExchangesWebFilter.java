@@ -5,11 +5,15 @@ import io.github.jdubois.bootui.autoconfigure.monitoring.BootUiSelfDataFilter;
 import io.github.jdubois.bootui.autoconfigure.web.BootUiHttpExchangeRepository;
 import io.github.jdubois.bootui.autoconfigure.web.BootUiMounts;
 import io.github.jdubois.bootui.autoconfigure.web.HttpExchangeRecording;
+import io.github.jdubois.bootui.engine.pentesting.PentestTargetCatalog;
+import io.github.jdubois.bootui.engine.web.CapturedHttpExchange;
 import java.net.URI;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.springframework.boot.actuate.web.exchanges.HttpExchange;
 import org.springframework.boot.actuate.web.exchanges.HttpExchangeRepository;
 import org.springframework.boot.actuate.web.exchanges.Include;
@@ -45,12 +49,22 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
     private final String path;
     private final String apiPath;
     private final HttpExchangeRecording recording;
+    private final Supplier<PentestTargetCatalog> targetCatalog;
 
     public BootUiHttpExchangesWebFilter(
             HttpExchangeRepository repository,
             Set<Include> includes,
             BootUiProperties properties,
             BootUiSelfDataFilter selfDataFilter) {
+        this(repository, includes, properties, selfDataFilter, () -> null);
+    }
+
+    public BootUiHttpExchangesWebFilter(
+            HttpExchangeRepository repository,
+            Set<Include> includes,
+            BootUiProperties properties,
+            BootUiSelfDataFilter selfDataFilter,
+            Supplier<PentestTargetCatalog> targetCatalog) {
         super(repository, includes);
         this.recording = new HttpExchangeRecording(repository, includes);
         this.ownsRetention =
@@ -59,6 +73,7 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
         this.slowThresholdMillis = Math.max(0L, properties.getActivity().getRequestSlowThresholdMs());
         this.path = properties.getPath();
         this.apiPath = properties.getApiPath();
+        this.targetCatalog = targetCatalog == null ? () -> null : targetCatalog;
     }
 
     @Override
@@ -79,11 +94,16 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
         }
         if (ownsRetention
                 && !ReactiveRequestCorrelationFilter.correlation(exchange).sampled()) {
+            PentestTargetCatalog catalog = targetCatalog.get();
+            long targetGen = catalog == null ? 0L : catalog.beginRequestObservation();
             java.time.Instant startedAt = java.time.Instant.now();
             long startNanos = System.nanoTime();
             ServerHttpResponse response = exchange.getResponse();
             response.beforeCommit(() -> {
                 ReactiveResponse reactiveResponse = new ReactiveResponse(response);
+                if (targetGen > 0L && catalog != null) {
+                    observeForTargetCatalog(catalog, targetGen, exchange, reactiveResponse);
+                }
                 long durationNanos = Math.max(0L, System.nanoTime() - startNanos);
                 if (!io.github.jdubois.bootui.engine.web.RequestSlowThreshold.isFailedOrSlow(
                         reactiveResponse.getStatus(), durationNanos / 1_000_000L, slowThresholdMillis)) {
@@ -130,12 +150,49 @@ public class BootUiHttpExchangesWebFilter extends HttpExchangesWebFilter {
     private void observeCommit(ServerWebExchange exchange, Observation observation) {
         try {
             HttpExchange.Started started = HttpExchange.start(new ReactiveRequest(exchange.getRequest()));
+            PentestTargetCatalog catalog = targetCatalog.get();
+            long targetGen = catalog == null ? 0L : catalog.beginRequestObservation();
             ServerHttpResponse response = exchange.getResponse();
             response.beforeCommit(() -> {
-                recording.finish(
-                        started, new ReactiveResponse(response), observation::principal, observation::sessionId);
+                ReactiveResponse recResp = new ReactiveResponse(response);
+                recording.finish(started, recResp, observation::principal, observation::sessionId);
+                if (targetGen > 0L && catalog != null) {
+                    observeForTargetCatalog(catalog, targetGen, exchange, recResp);
+                }
                 return Mono.empty();
             });
+        } catch (RuntimeException failure) {
+            HttpExchangeRecording.logFailure(failure);
+        }
+    }
+
+    private void observeForTargetCatalog(
+            PentestTargetCatalog catalog, long targetGen, ServerWebExchange exchange, ReactiveResponse recResp) {
+        try {
+            ServerHttpRequest req = exchange.getRequest();
+            if (isBootUiPath(BootUiReactivePaths.pathWithinApplication(req))) {
+                return;
+            }
+            ReactiveRequest recReq = new ReactiveRequest(req);
+            String routeTemplate = ReactiveHttpExchangeTraceFilter.routeTemplate(exchange);
+            String requestId =
+                    ReactiveRequestCorrelationFilter.correlation(exchange).requestId();
+            catalog.observeExchange(
+                    targetGen,
+                    new CapturedHttpExchange(
+                            Instant.now(),
+                            recReq.getMethod(),
+                            recReq.getUri(),
+                            recResp.getStatus(),
+                            null,
+                            recReq.getRemoteAddress(),
+                            null,
+                            null,
+                            recReq.getHeaders(),
+                            recResp.getHeaders(),
+                            null,
+                            routeTemplate,
+                            requestId));
         } catch (RuntimeException failure) {
             HttpExchangeRecording.logFailure(failure);
         }
