@@ -3651,7 +3651,7 @@ Initial endpoints:
 | `/bootui/api/pentesting/targets/start`          | POST   | Start learning live eligible `2xx` `GET` resource URLs (**Unreleased**, not in the latest release) |
 | `/bootui/api/pentesting/targets/stop`           | POST   | Pause live resource URL learning while retaining learned targets (**Unreleased**, not in the latest release) |
 | `/bootui/api/pentesting/targets/clear`          | POST   | Clear retained traffic-learned resource URLs (**Unreleased**, not in the latest release) |
-| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix (`POST` accepts optional `query`, `limit`, and (**Unreleased**, not in the latest release) `recordedOnly=true` / `query=recorded`) |
+| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix (`POST` accepts optional `query`, `limit`, and (**Unreleased**, not in the latest release) `mode=surface\|recorded\|combined`) |
 | `/bootui/api/pentesting/findings`               | GET    | Replay-verified active Glass-Box findings (`PVF-*`)                                    |
 | `/bootui/api/pentesting/probe`                  | POST   | Run bounded canary sink probes and second-replay verification (`127.0.0.1`)             |
 | `/bootui/api/pentesting/retest`                 | POST   | Re-verify one (`id`) or all active findings after a code change                        |

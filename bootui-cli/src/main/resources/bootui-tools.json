@@ -1085,10 +1085,10 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, replaying learned GET URLs (pass query=\"recorded\" to test recorded URLs only) and confirming leaks via an independent second replay.",
-      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, replaying learned GET URLs (pass query=\"recorded\" to test recorded URLs only) and confirming leaks via an independent second replay. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
+      "summary": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, testing combined Attack Surface + recorded GET URLs by default (or query=\"surface\" / query=\"recorded\") and confirming leaks via an independent second replay.",
+      "description": "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when bootui.pentesting.active=ON, testing combined Attack Surface + recorded GET URLs by default (or query=\"surface\" / query=\"recorded\") and confirming leaks via an independent second replay. While relevant capture is held, lowFootprint identifies paused or partially paused evidence, not a quiet application; native statistics and Java-agent instrumentation may still run.",
       "example": "bootui pentest bola --limit 25",
-      "queryHelp": "empty (all mapped GET routes), recorded (only routes with traffic-learned GET URLs), recorded:<filter>, =<pattern> (exact route replay), or a route/handler filter"
+      "queryHelp": "empty or both (recorded GET URLs where captured + Attack Surface fallback), surface (Attack Surface GET routes with synthetic /1 parameters only), recorded (recorded GET URLs only), surface:<filter>, recorded:<filter>, =<pattern>, or a route/handler filter"
     },
     {
       "name": "get_pentest_findings",

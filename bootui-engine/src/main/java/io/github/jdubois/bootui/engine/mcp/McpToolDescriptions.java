@@ -416,8 +416,9 @@ public final class McpToolDescriptions {
                     "pentest_bola_scan",
                     "Run supervised multi-user Broken Object Level Authorization (BOLA/IDOR) and Broken Function "
                             + "Level Authorization (BFLA) verification on literal 127.0.0.1 loopback when "
-                            + "bootui.pentesting.active=ON, replaying learned GET URLs (pass query=\"recorded\" to "
-                            + "test recorded URLs only) and confirming leaks via an independent second replay."),
+                            + "bootui.pentesting.active=ON, testing combined Attack Surface + recorded GET URLs by "
+                            + "default (or query=\"surface\" / query=\"recorded\") and confirming leaks via an "
+                            + "independent second replay."),
             Map.entry(
                     "get_pentest_findings",
                     "Return the cached active Glass-Box pentesting report (replay-verified findings, source-to-sink "

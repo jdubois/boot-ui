@@ -204,8 +204,9 @@ public final class McpToolGuide {
                             + " captured), or part of a route, target, client, or call site"),
             Map.entry(
                     "pentest_bola_scan",
-                    "empty (all mapped GET routes), recorded (only routes with traffic-learned GET URLs),"
-                            + " recorded:<filter>, =<pattern> (exact route replay), or a route/handler filter"));
+                    "empty or both (recorded GET URLs where captured + Attack Surface fallback), surface (Attack"
+                            + " Surface GET routes with synthetic /1 parameters only), recorded (recorded GET URLs"
+                            + " only), surface:<filter>, recorded:<filter>, =<pattern>, or a route/handler filter"));
 
     private McpToolGuide() {}
 
