@@ -934,12 +934,16 @@ class NativeAcceptanceTests(unittest.TestCase):
         repository = self.workspace / "m2"
         installed = repository / f"com/julien-dubois/bootui/bootui-cli/{version}/bootui-cli-{version}-all.jar"
         installed.parent.mkdir(parents=True)
+        cache_dir = self.workspace / "cli-cache"
+        cached = cache_dir / installed.name
         output = self.workspace / "out"
         output.mkdir()
         journal = HARNESS.Journal(output, "linux-x86_64", repository)
         commands = Mock(journal=journal)
 
-        with patch.object(HARNESS, "published_cli_pin", return_value=(version, checksum)):
+        with patch.object(HARNESS, "published_cli_pin", return_value=(version, checksum)), patch.dict(
+            os.environ, {"BOOTUI_PUBLISHED_CLI_CACHE": str(cache_dir)}
+        ):
             installed.write_bytes(b"unpinned-source-build")
 
             def write_download(_name, argv, **_kwargs):
@@ -950,25 +954,36 @@ class NativeAcceptanceTests(unittest.TestCase):
             resolved = HARNESS.obtain_cli(commands, repository)
             self.assertEqual(output / installed.name, resolved)
             self.assertEqual(payload, resolved.read_bytes())
+            self.assertEqual(payload, cached.read_bytes())
             self.assertEqual({"version": version, "sha256": checksum, "path": str(resolved)},
                              journal.data["publishedCli"])
             commands.run.assert_called_once()
             name, argv = commands.run.call_args.args
             self.assertEqual("download-published-cli", name)
-            for flag, value in (("--connect-timeout", "30"), ("--max-time", "300"), ("--retry", "5"),
-                                ("--retry-delay", "10"), ("--retry-max-time", "300"),
+            self.assertNotIn("--retry-delay", argv)
+            for flag, value in (("--connect-timeout", "30"), ("--max-time", "300"), ("--retry", "8"),
+                                ("--retry-max-time", "420"),
                                 ("--proto", "=https"), ("--proto-redir", "=https")):
                 index = argv.index(flag)
                 self.assertEqual(value, argv[index + 1])
-            self.assertGreaterEqual(commands.run.call_args.kwargs["timeout"], 630)
+            self.assertGreaterEqual(commands.run.call_args.kwargs["timeout"], 750)
 
+            # Reuses the SHA-256-verified witness cache when .m2 has no matching jar.
             commands.run.reset_mock()
+            resolved.unlink()
+            self.assertEqual(resolved, HARNESS.obtain_cli(commands, repository))
+            commands.run.assert_not_called()
+
+            # Reuses .m2 when present and matching the SHA-256 pin.
+            cached.write_bytes(b"stale-cache")
             installed.write_bytes(payload)
             resolved.unlink()
             self.assertEqual(resolved, HARNESS.obtain_cli(commands, repository))
             commands.run.assert_not_called()
 
+            # Rejects both tampered cache and tampered Central download.
             installed.unlink()
+            resolved.unlink()
             commands.run.side_effect = lambda _n, a, **_k: Path(a[a.index("--output") + 1]).write_bytes(b"tampered")
             with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "published SHA-256 pin"):
                 HARNESS.obtain_cli(commands, repository)
