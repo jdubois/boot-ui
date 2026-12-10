@@ -26,11 +26,12 @@ console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules
   (`.bootui/personas.properties`) or simulated local test users (`test-user`, `test-peer`, `test-admin`), floating
   confirmed cross-tenant or missing-role outliers to the top with plain-English tooltips, inline per-row **Proof**
   drawers, and passive route focus from Runtime Insights (`?tab=matrix&route=<route>`) with single-route replay that
-  merges cleanly into retained matrix results. (**Unreleased**, not in the latest release) Optional **Start learning
-  URLs** / **Stop learning** / **Clear learned URLs** controls (off by default, cleared by **Clear recording**) capture
-  up to 3 live `2xx` `GET` resource paths per route (256 total) so UUIDs, slugs, and nested path variables are replayed
-  intact; scans exclude `GET` routes with observed write effects in `READ_ONLY` tier, require an accessible
-  authenticated `2xx` control before reporting **Enforced**, and label fallback or skipped routes with explicit reasons.
+  merges cleanly into retained matrix results. (**Unreleased**, not in the latest release) Optional **Record live
+  URLs** / **Pause recording** / **Resume recording** / **Clear URLs** controls above the matrix (off by default,
+  auto-refreshed, and cleared by **Clear recording**) capture up to 3 live `2xx` `GET` resource paths per route (256
+  total) so UUIDs, slugs, and nested path variables are replayed intact; scans exclude `GET` routes with observed write
+  effects in `READ_ONLY` tier, require an accessible authenticated `2xx` control before reporting **Enforced**, and
+  label fallback or skipped routes with explicit reasons.
 - **Verified Proofs** — canary sink probes and two-replay verification (`PVF-*`) covering open redirects, credentialed
   CORS reflection, stack-trace leaks, paired differential SQL/expression/path-traversal checks correlated with
   `SqlTraceRecorder` and `ExceptionStore`, ephemeral `127.0.0.1` loopback SSRF callbacks, filter-vs-router
