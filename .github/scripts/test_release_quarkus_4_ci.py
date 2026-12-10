@@ -35,32 +35,36 @@ class Quarkus4CiTests(unittest.TestCase):
         from test_release_integrity import ReleaseIntegrityTests
 
         guard = ReleaseIntegrityTests("test_release_workflow_passes")
-        source = (ROOT / ".github/workflows/build.yml").read_text()
-        native = re.search(r"(?ms)^  quarkus-4-native:\n.*?(?=^  [a-z0-9-]+:\n|\Z)", source)[0]
         baseline = guard.check(root_files={})
         self.assertEqual(baseline.returncode, 0, baseline.stdout + baseline.stderr)
-        for old, new in (
-            ("        target: [ linux-x86_64, linux-arm64, macos-arm64 ]\n", ""),
-            ("        fixture: [ jdbc, hibernate ]", "        fixture: [ jdbc ]"),
-            ("    runs-on: ${{ matrix.runner }}", "    runs-on: ubuntu-24.04"),
-            ('--fixture "$NATIVE_FIXTURE" ', ""),
-            ('--fixture "$NATIVE_FIXTURE"', "--fixture jdbc"),
-            ("name: quarkus-4-native-${{ matrix.target }}-${{ matrix.fixture }}",
-             "name: quarkus-4-native-${{ matrix.target }}"),
-            ("$NATIVE_TARGET/$NATIVE_FIXTURE", "$NATIVE_TARGET"),
-            ("        fixture: [ jdbc, hibernate ]",
-             "        fixture: [ jdbc, hibernate ]\n        exclude:\n"
-             "          - target: linux-arm64\n            fixture: hibernate"),
-            ("      - name: Compile and execute the actual native console\n",
-             "      - name: Compile and execute the actual native console\n"
-             "        if: matrix.fixture == 'jdbc'\n"),
+        for relative, targets, excluded in (
+            (".github/workflows/build.yml", "linux-x86_64", "linux-x86_64"),
+            (".github/workflows/cross-platform.yml", "linux-arm64, macos-arm64", "linux-arm64"),
         ):
-            with self.subTest(mutation=old):
-                self.assertEqual(native.count(old), 1, f"fixture drifted: {old!r}")
-                mutated = source.replace(native, native.replace(old, new), 1)
-                result = guard.check(root_files={".github/workflows/build.yml": mutated})
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("native acceptance", result.stderr)
+            source = (ROOT / relative).read_text()
+            native = re.search(r"(?ms)^  quarkus-4-native:\n.*?(?=^  [a-z0-9-]+:\n|\Z)", source)[0]
+            for old, new in (
+                (f"        target: [ {targets} ]\n", ""),
+                ("        fixture: [ jdbc, hibernate ]", "        fixture: [ jdbc ]"),
+                ("    runs-on: ${{ matrix.runner }}", "    runs-on: ubuntu-24.04"),
+                ('--fixture "$NATIVE_FIXTURE" ', ""),
+                ('--fixture "$NATIVE_FIXTURE"', "--fixture jdbc"),
+                ("name: quarkus-4-native-${{ matrix.target }}-${{ matrix.fixture }}",
+                 "name: quarkus-4-native-${{ matrix.target }}"),
+                ("$NATIVE_TARGET/$NATIVE_FIXTURE", "$NATIVE_TARGET"),
+                ("        fixture: [ jdbc, hibernate ]",
+                 "        fixture: [ jdbc, hibernate ]\n        exclude:\n"
+                 f"          - target: {excluded}\n            fixture: hibernate"),
+                ("      - name: Compile and execute the actual native console\n",
+                 "      - name: Compile and execute the actual native console\n"
+                 "        if: matrix.fixture == 'jdbc'\n"),
+            ):
+                with self.subTest(workflow=relative, mutation=old):
+                    self.assertEqual(native.count(old), 1, f"fixture drifted: {old!r}")
+                    mutated = source.replace(native, native.replace(old, new), 1)
+                    result = guard.check(root_files={relative: mutated})
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("native acceptance", result.stderr)
 
     def test_all_q4_non_distribution_modules_are_excluded(self):
         root = ET.parse(ROOT / "pom.xml").getroot()
