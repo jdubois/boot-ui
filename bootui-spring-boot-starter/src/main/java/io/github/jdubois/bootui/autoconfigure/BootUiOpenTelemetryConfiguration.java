@@ -1,19 +1,29 @@
 package io.github.jdubois.bootui.autoconfigure;
 
+import io.github.jdubois.bootui.autoconfigure.config.BootUiActuatorContributions;
+import io.github.jdubois.bootui.autoconfigure.config.BootUiActuatorDefaultsEnvironmentPostProcessor;
 import io.github.jdubois.bootui.autoconfigure.monitoring.BootUiSelfDataFilter;
 import io.github.jdubois.bootui.autoconfigure.otlp.SpringTelemetrySettings;
+import io.github.jdubois.bootui.autoconfigure.web.BootUiMounts;
+import io.github.jdubois.bootui.engine.correlation.BootUiCorrelation;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
+import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.telemetry.BootUiIdentitySpanProcessor;
+import io.github.jdubois.bootui.engine.telemetry.BootUiOtelAdaptiveSampler;
 import io.github.jdubois.bootui.engine.telemetry.BootUiSpanExporter;
 import io.github.jdubois.bootui.engine.telemetry.OtelSpanEnricher;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
 import io.opentelemetry.sdk.trace.SpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
+import java.util.Arrays;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.SdkTracerProviderBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -92,5 +102,57 @@ class BootUiOpenTelemetryConfiguration {
             recorders.ifAvailable(recorder -> recorder.setSpanEnricher(enricher));
             stores.ifAvailable(store -> store.setSpanEnricher(enricher));
         };
+    }
+
+    /**
+     * Aligns OpenTelemetry root server-span sampling with BootUI's rate-adaptive whole-request sampler when BootUI's
+     * contributed {@code management.tracing.sampling.probability=1.0} default owns sampling and the host application
+     * registered no custom {@link Sampler} bean or OpenTelemetry sampler property.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(
+            name = {
+                "io.opentelemetry.sdk.trace.samplers.Sampler",
+                "org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.SdkTracerProviderBuilderCustomizer"
+            })
+    static class BootUiAdaptiveSamplerConfiguration {
+
+        @Bean
+        @ConditionalOnProperty(
+                prefix = "bootui.telemetry",
+                name = "enabled",
+                havingValue = "true",
+                matchIfMissing = true)
+        @ConditionalOnProperty(
+                prefix = "bootui.panels.traces",
+                name = "enabled",
+                havingValue = "true",
+                matchIfMissing = true)
+        SdkTracerProviderBuilderCustomizer bootUiAdaptiveOtelSamplerCustomizer(
+                Environment environment,
+                ListableBeanFactory beanFactory,
+                BootUiProperties properties,
+                ObjectProvider<RuntimeJournal> journals) {
+            return builder -> {
+                if (!properties.getRuntimeJournal().isEnabled()
+                        || !properties.getRuntimeJournal().getSampling().isEnabled()
+                        || !BootUiActuatorContributions.owns(
+                                environment,
+                                BootUiActuatorDefaultsEnvironmentPostProcessor.TRACING_SAMPLING_PROBABILITY_PROPERTY)
+                        || environment.containsProperty("management.opentelemetry.tracing.sampler")) {
+                    return;
+                }
+                String[] samplerBeans = beanFactory.getBeanNamesForType(Sampler.class, false, false);
+                boolean customSamplerPresent =
+                        Arrays.stream(samplerBeans).anyMatch(name -> !"otelSampler".equals(name));
+                if (customSamplerPresent) {
+                    return;
+                }
+                builder.setSampler(BootUiOtelAdaptiveSampler.parentBased(
+                        journals::getIfAvailable,
+                        BootUiCorrelation::current,
+                        path -> BootUiMounts.contains(path, properties.getPath(), properties.getApiPath())));
+            };
+        }
     }
 }

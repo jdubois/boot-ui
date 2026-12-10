@@ -35,6 +35,12 @@ import java.util.Map;
  * @param durableCaptureDropped entries shed by the bounded durable buffer
  * @param durableCaptureQuarantined entries rejected as unsafe to retry
  * @param durableCaptureWatermark greatest original sequence acknowledged or explicitly consumed
+ * @param adaptiveSamplingActive whether rate-adaptive whole-request sampling shed routine capture in this run or is
+ *     currently active
+ * @param samplingThresholdPerSecond inbound requests/s threshold above which adaptive sampling activates, or {@code 0}
+ *     when disabled
+ * @param sampledRequests total inbound requests whose routine child capture was sampled
+ * @param unsampledRequests total inbound routine requests whose child capture was skipped above threshold
  */
 public record RuntimeJournalStatusDto(
         boolean enabled,
@@ -64,11 +70,80 @@ public record RuntimeJournalStatusDto(
         long durableCapturePendingBytes,
         long durableCaptureDropped,
         long durableCaptureQuarantined,
-        long durableCaptureWatermark) {
+        long durableCaptureWatermark,
+        boolean adaptiveSamplingActive,
+        int samplingThresholdPerSecond,
+        long sampledRequests,
+        long unsampledRequests) {
 
     public RuntimeJournalStatusDto {
         recorded = DtoCollections.immutableCopy(recorded);
         dropped = DtoCollections.immutableCopy(dropped);
         previousRuns = DtoCollections.immutableCopy(previousRuns);
+    }
+
+    /** Compatibility constructor without adaptive sampling counters. */
+    public RuntimeJournalStatusDto(
+            boolean enabled,
+            String runId,
+            int retainedEvents,
+            long retainedBytes,
+            int maxEvents,
+            long maxBytes,
+            int reservedEvents,
+            int reservedCapacity,
+            long evictedEvents,
+            String bindingBound,
+            Long oldestRetainedAt,
+            int queueDepth,
+            int queueCapacity,
+            Map<String, Long> recorded,
+            Map<String, Long> dropped,
+            long droppedEvents,
+            List<RuntimeRunSummaryDto> previousRuns,
+            String previousRunsUnavailable,
+            RuntimeAgentEvidenceDto agentEvidence,
+            long offloadedEvents,
+            long durableOffloadedThrough,
+            boolean durableCaptureActive,
+            long durableCaptureAccepted,
+            int durableCapturePending,
+            long durableCapturePendingBytes,
+            long durableCaptureDropped,
+            long durableCaptureQuarantined,
+            long durableCaptureWatermark) {
+        this(
+                enabled,
+                runId,
+                retainedEvents,
+                retainedBytes,
+                maxEvents,
+                maxBytes,
+                reservedEvents,
+                reservedCapacity,
+                evictedEvents,
+                bindingBound,
+                oldestRetainedAt,
+                queueDepth,
+                queueCapacity,
+                recorded,
+                dropped,
+                droppedEvents,
+                previousRuns,
+                previousRunsUnavailable,
+                agentEvidence,
+                offloadedEvents,
+                durableOffloadedThrough,
+                durableCaptureActive,
+                durableCaptureAccepted,
+                durableCapturePending,
+                durableCapturePendingBytes,
+                durableCaptureDropped,
+                durableCaptureQuarantined,
+                durableCaptureWatermark,
+                false,
+                0,
+                0,
+                0);
     }
 }

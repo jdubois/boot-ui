@@ -162,6 +162,33 @@ final class RunSummaryCodec {
             overflowed = new LinkedHashMap<>(overflowed);
             overflowed.put(JournalAggregates.LEGACY_TABLE_EDGES, 1L);
         }
+        if (in.version >= 14) {
+            List<RouteStats> adjusted = new ArrayList<>(routes.size());
+            for (RouteStats route : routes) {
+                long unsampledOnRoute =
+                        overflowed.getOrDefault(JournalCompleteness.UNSAMPLED_ROUTE + route.route(), 0L);
+                adjusted.add(
+                        unsampledOnRoute > 0
+                                ? new RouteStats(
+                                        route.route(),
+                                        route.requests(),
+                                        route.statusClasses(),
+                                        route.latency(),
+                                        route.childCounts(),
+                                        route.childNanos(),
+                                        route.statements(),
+                                        route.connectionWaitNanos(),
+                                        route.resources(),
+                                        route.warmLatency(),
+                                        route.cacheMisses(),
+                                        route.aiTokens(),
+                                        route.authorization(),
+                                        route.orm(),
+                                        Math.max(0L, route.requests() - unsampledOnRoute))
+                                : route);
+            }
+            routes = adjusted;
+        }
         boolean executionsRecorded = in.version >= 9 && in.number() != 0;
         List<ExecutionStats> executions = in.version >= 9
                 ? in.list(() -> new ExecutionStats(In.SOURCES.get(in.string()), in.route()))
@@ -499,7 +526,8 @@ final class RunSummaryCodec {
                         route.cacheMisses(),
                         route.aiTokens(),
                         route.authorization(),
-                        route.orm()));
+                        route.orm(),
+                        route.sampledRequests()));
         List<StatementStats> statements = top(
                 aggregates.statements(),
                 StatementStats::executions,

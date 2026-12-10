@@ -334,7 +334,7 @@ class JournalEntryCodecTests {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {-1, 0, 2, Integer.MAX_VALUE})
+    @ValueSource(ints = {-1, 0, 3, Integer.MAX_VALUE})
     void rejectsUnknownVersions(int version) {
         byte[] encoded = JournalEntryCodec.encode(entry(JournalSource.SQL, null));
         ByteBuffer.wrap(encoded).putInt(4, version);

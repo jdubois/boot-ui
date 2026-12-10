@@ -800,10 +800,17 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         if (!enabled || BootUiJdbcCaptureGuard.isSuppressed()) {
             return null;
         }
+        CorrelationContext context = correlation.current();
+        long nanos = Math.max(0, durationNanos);
+        long micros = nanos / 1_000;
+        boolean failedOrSlow = isFailedOrSlow(success, isSlow(micros));
+        if (!context.sampled() && !failedOrSlow) {
+            return null;
+        }
         // Whether request input reached this statement's text, on the thread that issued it (docs/PLAN-v2.md §5.16,
         // M5-6b): only while request-value matching is on; never a value or the text kept.
-        if (AgentRequestValues.enabled()) {
-            RequestInputSinks.sql(sql, correlation.current());
+        if (AgentRequestValues.enabled() && context.sampled()) {
+            RequestInputSinks.sql(sql, context);
         }
         // A paused or idle-suspended panel skips its own buffer, listeners, and span enrichment, but the runtime
         // journal keeps recording whenever it records SQL (docs/PLAN-v2.md §5.2).
@@ -813,7 +820,6 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         if (!panel && !toJournal) {
             return null;
         }
-        CorrelationContext context = correlation.current();
         ThreadKind threadKind = threadKinds.current();
         long completedNanos = System.nanoTime();
         long timestamp = System.currentTimeMillis();
@@ -824,10 +830,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         // The issuing thread's innermost instrumented method, when the BootUI agent records code paths (§5.14).
         long codePathStamp = toJournal ? AgentCodePaths.stamp() : 0L;
         String truncatedSql = truncate(sql, maxSqlLength);
-        long nanos = Math.max(0, durationNanos);
-        long micros = nanos / 1_000;
         String traceId = resolveTraceId();
-        boolean failedOrSlow = isFailedOrSlow(success, isSlow(micros));
         if (panel) {
             // The panel's call site is the one frame formatted on this thread; the journal formats its frames on its
             // dispatcher (M4-18d).
@@ -1001,7 +1004,11 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     /** Whether an active runtime journal can retain JDBC row-count observations now. */
     public boolean recordsSqlRowCounts() {
         RuntimeEventSink sink = journal;
-        return enabled && !BootUiJdbcCaptureGuard.isSuppressed() && !sink.paused() && sink.records(JournalSource.SQL);
+        return enabled
+                && !BootUiJdbcCaptureGuard.isSuppressed()
+                && !sink.paused()
+                && sink.records(JournalSource.SQL)
+                && correlation.current().sampled();
     }
 
     /**
@@ -1016,12 +1023,17 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         if (!enabled || BootUiJdbcCaptureGuard.isSuppressed() || !journal.records(JournalSource.CONNECTION)) {
             return null;
         }
+        CorrelationContext context = correlation.current();
+        long boundedWait = Math.max(0, waitNanos);
+        if (!context.sampled() && !isSlow(boundedWait / 1_000)) {
+            return null;
+        }
         return new ConnectionCheckout(
                 dataSource,
                 System.currentTimeMillis(),
                 System.nanoTime(),
-                Math.max(0, waitNanos),
-                correlation.current(),
+                boundedWait,
+                context,
                 Thread.currentThread().getName(),
                 threadKinds.current(),
                 new AtomicInteger(),

@@ -98,11 +98,14 @@ class EngineBoundaryArchitectureTests {
             .haveNameNotMatching(".*BootUiIdentitySpanProcessor")
             .and()
             .haveNameNotMatching(".*OtelSpanEnricher")
+            .and()
+            .haveNameNotMatching(".*BootUiOtelAdaptiveSampler")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("io.opentelemetry.sdk..", "io.opentelemetry.api..", "io.opentelemetry.context..")
             .because("the OpenTelemetry SDK is an optional dependency concentrated in BootUiSpanExporter, "
-                    + "BootUiIdentitySpanProcessor and OtelSpanEnricher (R2 optional-dependency port); the rest "
+                    + "BootUiIdentitySpanProcessor, OtelSpanEnricher and BootUiOtelAdaptiveSampler "
+                    + "(R2 optional-dependency port); the rest "
                     + "of the telemetry engine works over neutral NormalizedSpan records so the OTLP-decoding "
                     + "adapter never forces OTel on a consumer");
 

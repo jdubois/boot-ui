@@ -42,12 +42,15 @@ import java.util.function.Predicate;
 public final class InsightsSnapshot {
 
     private final List<ProjectedRequest> requests;
+    private final List<ProjectedRequest> allRequests;
     private final List<RuntimeEvent> collections;
     private final List<RuntimeEvent> markers;
     private final List<RuntimeEvent> unownedErrorLogs;
     private final List<RuntimeEvent> connectionEvents;
     private final Map<String, List<ProjectedRequest>> byRoute;
+    private final Map<String, List<ProjectedRequest>> allByRoute;
     private final List<ProjectedRequest> httpRequests;
+    private final List<ProjectedRequest> allHttpRequests;
     private final Map<String, List<ProjectedRequest>> httpByRoute;
     private final Map<JournalSource, long[]> coverage;
     private final JournalStatus status;
@@ -77,27 +80,41 @@ public final class InsightsSnapshot {
             InsightsStack stack,
             RunSummary previousRun,
             Function<String, Integer> poolSizes) {
-        this.requests = Collections.unmodifiableList(requests);
+        this.allRequests = Collections.unmodifiableList(requests);
+        List<ProjectedRequest> sampledRequests = new ArrayList<>(requests.size());
+        Map<String, List<ProjectedRequest>> routes = new LinkedHashMap<>();
+        Map<String, List<ProjectedRequest>> allRoutes = new LinkedHashMap<>();
+        List<ProjectedRequest> http = new ArrayList<>();
+        List<ProjectedRequest> allHttp = new ArrayList<>();
+        Map<String, List<ProjectedRequest>> httpRoutes = new LinkedHashMap<>();
+        for (ProjectedRequest request : requests) {
+            allRoutes
+                    .computeIfAbsent(request.route(), route -> new ArrayList<>())
+                    .add(request);
+            if (request.http()) {
+                allHttp.add(request);
+            }
+            if (request.childrenSampled()) {
+                sampledRequests.add(request);
+                routes.computeIfAbsent(request.route(), route -> new ArrayList<>())
+                        .add(request);
+                if (request.http()) {
+                    http.add(request);
+                    httpRoutes
+                            .computeIfAbsent(request.route(), route -> new ArrayList<>())
+                            .add(request);
+                }
+            }
+        }
+        this.requests = Collections.unmodifiableList(sampledRequests);
         this.collections = Collections.unmodifiableList(collections);
         this.markers = Collections.unmodifiableList(markers);
         this.unownedErrorLogs = Collections.unmodifiableList(unownedErrorLogs);
         this.connectionEvents = Collections.unmodifiableList(connectionEvents);
-        Map<String, List<ProjectedRequest>> routes = new LinkedHashMap<>();
-        for (ProjectedRequest request : requests) {
-            routes.computeIfAbsent(request.route(), route -> new ArrayList<>()).add(request);
-        }
         this.byRoute = Collections.unmodifiableMap(routes);
-        List<ProjectedRequest> http = new ArrayList<>();
-        Map<String, List<ProjectedRequest>> httpRoutes = new LinkedHashMap<>();
-        for (ProjectedRequest request : requests) {
-            if (request.http()) {
-                http.add(request);
-                httpRoutes
-                        .computeIfAbsent(request.route(), route -> new ArrayList<>())
-                        .add(request);
-            }
-        }
+        this.allByRoute = Collections.unmodifiableMap(allRoutes);
         this.httpRequests = Collections.unmodifiableList(http);
+        this.allHttpRequests = Collections.unmodifiableList(allHttp);
         this.httpByRoute = Collections.unmodifiableMap(httpRoutes);
         this.coverage = coverage;
         this.status = status;
@@ -266,7 +283,8 @@ public final class InsightsSnapshot {
                     event.traceId(),
                     event.thread(),
                     ProjectedRequest.Kind.HTTP,
-                    payload.status() >= 500));
+                    payload.status() >= 500,
+                    payload.childrenSampled()));
         }
         for (Map.Entry<String, RuntimeEvent> execution : executions.entrySet()) {
             RuntimeEvent event = execution.getValue();
@@ -372,9 +390,28 @@ public final class InsightsSnapshot {
         return byRoute;
     }
 
-    /** Every completed HTTP request retained, oldest first. */
+    /** Every completed HTTP request retained whose child events were sampled, oldest first. */
     public List<ProjectedRequest> httpRequests() {
         return httpRequests;
+    }
+
+    /** Every completed HTTP request retained, including tail-rescued unsampled requests, oldest first. */
+    public List<ProjectedRequest> allHttpRequests() {
+        return allHttpRequests;
+    }
+
+    /** Every completed unit retained, including tail-rescued unsampled requests, grouped by route or execution name. */
+    public Map<String, List<ProjectedRequest>> byRouteIncludingTailRescued() {
+        return allByRoute;
+    }
+
+    /** Every completed HTTP request retained, including tail-rescued unsampled requests, grouped by route. */
+    public Map<String, List<ProjectedRequest>> allHttpByRoute() {
+        Map<String, List<ProjectedRequest>> map = new LinkedHashMap<>();
+        for (ProjectedRequest req : allHttpRequests) {
+            map.computeIfAbsent(req.route(), ignored -> new ArrayList<>()).add(req);
+        }
+        return Collections.unmodifiableMap(map);
     }
 
     /**

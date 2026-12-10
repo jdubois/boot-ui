@@ -42,6 +42,8 @@ import org.springframework.web.util.UrlPathHelper;
 public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
 
     private final boolean skipBootUiRequests;
+    private final boolean ownsRetention;
+    private final long slowThresholdMillis;
     private final String path;
     private final String apiPath;
     private final HttpExchangeRecording recording;
@@ -53,9 +55,10 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
             BootUiSelfDataFilter selfDataFilter) {
         super(repository, includes);
         this.recording = new HttpExchangeRecording(repository, includes);
-        this.skipBootUiRequests = repository instanceof BootUiHttpExchangeRepository bootUiRepository
-                && bootUiRepository.ownsRetention()
-                && !selfDataFilter.shouldInclude(true);
+        this.ownsRetention =
+                repository instanceof BootUiHttpExchangeRepository bootUiRepository && bootUiRepository.ownsRetention();
+        this.skipBootUiRequests = this.ownsRetention && !selfDataFilter.shouldInclude(true);
+        this.slowThresholdMillis = Math.max(0L, properties.getActivity().getRequestSlowThresholdMs());
         this.path = properties.getPath();
         this.apiPath = properties.getApiPath();
     }
@@ -76,6 +79,33 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        if (ownsRetention
+                && !io.github.jdubois.bootui.engine.correlation.BootUiCorrelation.current()
+                        .sampled()) {
+            java.time.Instant startedAt = java.time.Instant.now();
+            long startNanos = System.nanoTime();
+            boolean completed = false;
+            try {
+                chain.doFilter(request, response);
+                completed = true;
+            } finally {
+                int status = completed ? response.getStatus() : 500;
+                long durationNanos = Math.max(0L, System.nanoTime() - startNanos);
+                if (io.github.jdubois.bootui.engine.web.RequestSlowThreshold.isFailedOrSlow(
+                        status, durationNanos / 1_000_000L, slowThresholdMillis)) {
+                    if (canRecordUri(request)) {
+                        recording.finishRescued(
+                                startedAt,
+                                durationNanos,
+                                new ServletRequest(request),
+                                new ServletResponse(response, completed),
+                                request::getUserPrincipal,
+                                () -> sessionId(request));
+                    }
+                }
+            }
+            return;
+        }
         HttpExchange.Started started = start(request);
         boolean completed = false;
         try {
@@ -89,6 +119,18 @@ public class BootUiHttpExchangesFilter extends HttpExchangesFilter {
                         request::getUserPrincipal,
                         () -> sessionId(request));
             }
+        }
+    }
+
+    private static boolean canRecordUri(HttpServletRequest request) {
+        try {
+            new URI(request.getRequestURL().toString());
+            return true;
+        } catch (URISyntaxException unrecordable) {
+            return false;
+        } catch (RuntimeException failure) {
+            HttpExchangeRecording.logFailure(failure);
+            return false;
         }
     }
 

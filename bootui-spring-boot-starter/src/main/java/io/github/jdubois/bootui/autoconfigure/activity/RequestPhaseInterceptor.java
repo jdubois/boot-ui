@@ -62,7 +62,7 @@ public final class RequestPhaseInterceptor implements HandlerInterceptor {
                 return;
             }
             CorrelationContext correlation = BootUiCorrelation.current();
-            if (correlation.bootUi() || correlation.requestId() == null) {
+            if (correlation.bootUi() || !correlation.sampled() || correlation.requestId() == null) {
                 return;
             }
             AgentRequestValues.Values values = new AgentRequestValues.Values()
@@ -126,10 +126,14 @@ public final class RequestPhaseInterceptor implements HandlerInterceptor {
     }
 
     private void mark(RequestPhase phase) {
+        CorrelationContext current = BootUiCorrelation.current();
+        if (!current.sampled()) {
+            return;
+        }
         // Where the BootUI agent's code-paths nodes record the phase they entered in (docs/PLAN-v2.md M5-4a).
         AgentCodePaths.phase(phase);
         try {
-            phases.mark(BootUiCorrelation.current().requestId(), phase);
+            phases.mark(current.requestId(), phase);
         } catch (RuntimeException ex) {
             // Phase markers are diagnostics only; the request continues untouched.
         }

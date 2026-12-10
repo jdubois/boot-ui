@@ -13,6 +13,8 @@ package io.github.jdubois.bootui.core.dto;
  * @param droppedEvents the events the journal dropped, which nothing can read
  * @param recordingClears recording clears during this journal's lifetime, or {@code -1} when unknown
  * @param captureInterrupted whether recording is paused or any source has a loss watermark, including a resumed pause
+ * @param unsampledRequests routine inbound requests whose per-request child capture was skipped above the adaptive
+ *     sampling threshold
  */
 public record RuntimeInsightsWindowDto(
         String runId,
@@ -23,7 +25,31 @@ public record RuntimeInsightsWindowDto(
         long evictedEvents,
         long droppedEvents,
         long recordingClears,
-        boolean captureInterrupted) {
+        boolean captureInterrupted,
+        long unsampledRequests) {
+
+    public RuntimeInsightsWindowDto(
+            String runId,
+            Long firstEventAt,
+            Long lastEventAt,
+            int retainedEvents,
+            int requests,
+            long evictedEvents,
+            long droppedEvents,
+            long recordingClears,
+            boolean captureInterrupted) {
+        this(
+                runId,
+                firstEventAt,
+                lastEventAt,
+                retainedEvents,
+                requests,
+                evictedEvents,
+                droppedEvents,
+                recordingClears,
+                captureInterrupted,
+                0);
+    }
 
     public RuntimeInsightsWindowDto(
             String runId,
@@ -43,7 +69,8 @@ public record RuntimeInsightsWindowDto(
                 evictedEvents,
                 droppedEvents,
                 recordingClears,
-                false);
+                false,
+                0);
     }
 
     public RuntimeInsightsWindowDto(
@@ -54,6 +81,6 @@ public record RuntimeInsightsWindowDto(
             int requests,
             long evictedEvents,
             long droppedEvents) {
-        this(runId, firstEventAt, lastEventAt, retainedEvents, requests, evictedEvents, droppedEvents, -1, true);
+        this(runId, firstEventAt, lastEventAt, retainedEvents, requests, evictedEvents, droppedEvents, -1, true, 0);
     }
 }

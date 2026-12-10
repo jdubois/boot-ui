@@ -857,6 +857,7 @@ public final class RuntimeInsightsService {
                 && cached.sqlScope().equals(sqlScope)
                 && cached.appEventCapture().equals(appEvents)
                 && cached.cacheCapture().equals(caches)
+                && cached.unsampledRequests() == status.unsampledRequests()
                 && (cached.report().window() != null
                         && cached.report().window().captureInterrupted() == captureInterrupted())
                 && cached.dropped().equals(status.dropped())
@@ -980,6 +981,7 @@ public final class RuntimeInsightsService {
                 Map.of(),
                 0,
                 Map.of(),
+                0,
                 0);
     }
 
@@ -1574,6 +1576,15 @@ public final class RuntimeInsightsService {
             limitations.add("The journal evicted " + evicted + " older events, so requests before "
                     + "the oldest retained event are not projected.");
         }
+        if (status.unsampledRequests() > 0) {
+            long totalConsidered = status.sampledRequests() + status.unsampledRequests();
+            String threshold = status.samplingThresholdPerSecond() > 0
+                    ? " above " + status.samplingThresholdPerSecond() + " requests/s"
+                    : "";
+            limitations.add("Adaptive sampling kept " + status.sampledRequests() + " of " + totalConsidered
+                    + " routine requests" + threshold
+                    + "; route counts, latency percentiles, errors, and slow requests cover all traffic.");
+        }
         String leftOut =
                 leftOutBeforeLoss(projected.incomplete(), projected.aiCallsLeftOut(), projected.errorLogsLeftOut());
         if (leftOut != null) {
@@ -1595,11 +1606,12 @@ public final class RuntimeInsightsService {
                         status.oldestRetainedEpochMillis(),
                         entries.isEmpty() ? null : newest(entries),
                         status.retainedEvents(),
-                        snapshot.httpRequests().size(),
+                        snapshot.allHttpRequests().size(),
                         evicted,
                         status.droppedTotal(),
                         status.clears(),
-                        captureInterrupted(evidence)),
+                        captureInterrupted(evidence),
+                        status.unsampledRequests()),
                 coverage,
                 checks,
                 rows,
@@ -1623,7 +1635,8 @@ public final class RuntimeInsightsService {
                 details,
                 status.clears(),
                 status.dropped(),
-                0L);
+                0L,
+                status.unsampledRequests());
     }
 
     /**
@@ -1695,7 +1708,7 @@ public final class RuntimeInsightsService {
             return List.of();
         }
         try {
-            Set<String> exercised = new HashSet<>(snapshot.httpByRoute().keySet());
+            Set<String> exercised = new HashSet<>(snapshot.allHttpByRoute().keySet());
             Supplier<JournalAggregates.RouteLabels> run = runRoutes;
             JournalAggregates.RouteLabels labels = run == null ? null : run.get();
             if (labels != null) {
@@ -1732,7 +1745,7 @@ public final class RuntimeInsightsService {
     private static Map<String, Long> exercisedOwnerCounts(InsightsSnapshot snapshot, PanelVisibility visibility) {
         Map<String, Long> counts = new java.util.TreeMap<>();
         for (Map.Entry<String, List<ProjectedRequest>> entry :
-                snapshot.byRoute().entrySet()) {
+                snapshot.byRouteIncludingTailRescued().entrySet()) {
             String owner = entry.getKey();
             if (owner == null || owner.isBlank() || entry.getValue().isEmpty()) {
                 continue;
@@ -2162,7 +2175,8 @@ public final class RuntimeInsightsService {
             Map<String, Detail> details,
             long clears,
             Map<JournalSource, Long> dropped,
-            long inventory) {
+            long inventory,
+            long unsampledRequests) {
 
         Cached withInventory(long fingerprint) {
             return new Cached(
@@ -2181,7 +2195,8 @@ public final class RuntimeInsightsService {
                     details,
                     clears,
                     dropped,
-                    fingerprint);
+                    fingerprint,
+                    unsampledRequests);
         }
     }
 }

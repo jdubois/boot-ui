@@ -734,7 +734,23 @@ public class BootUiEngineProducer {
                 config.getOptionalValue("bootui.runtime-journal.queue-capacity", Integer.class)
                         .orElse(RuntimeJournalSettings.DEFAULT_QUEUE_CAPACITY),
                 config.getOptionalValue("bootui.runtime-journal.sources", String.class)
-                        .orElse(null));
+                        .orElse(null),
+                new io.github.jdubois.bootui.engine.journal.RequestSamplingSettings(
+                        config.getOptionalValue("bootui.runtime-journal.sampling.enabled", Boolean.class)
+                                .orElse(true),
+                        config.getOptionalValue("bootui.runtime-journal.sampling.threshold-per-second", Integer.class)
+                                .orElse(
+                                        io.github.jdubois.bootui.engine.journal.RequestSamplingSettings
+                                                .DEFAULT_THRESHOLD_PER_SECOND),
+                        config.getOptionalValue("bootui.runtime-journal.sampling.target-per-second", Integer.class)
+                                .orElse(
+                                        io.github.jdubois.bootui.engine.journal.RequestSamplingSettings
+                                                .DEFAULT_TARGET_PER_SECOND),
+                        config.getOptionalValue(
+                                        "bootui.runtime-journal.sampling.per-route-floor-per-second", Integer.class)
+                                .orElse(
+                                        io.github.jdubois.bootui.engine.journal.RequestSamplingSettings
+                                                .DEFAULT_PER_ROUTE_FLOOR_PER_SECOND)));
         if (ImageMode.current() == ImageMode.NATIVE_RUN) {
             settings = nativeRuntimeJournalSettings(settings);
         }

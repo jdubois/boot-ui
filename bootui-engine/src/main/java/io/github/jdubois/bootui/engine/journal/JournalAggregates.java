@@ -183,6 +183,8 @@ public final class JournalAggregates implements JournalListener {
     private long windowSqlUnknown;
     private long sqlUnscopedExecutions;
     private long windowSqlUnscopedExecutions;
+    private long unsampledRequests;
+    private long windowUnsampledRequests;
     private Map<JournalSource, Long> missedBeforeBinding = Map.of();
     private Map<JournalSource, Long> windowMissed = Map.of();
     private final long[] failedAggregations = new long[SOURCES];
@@ -504,6 +506,10 @@ public final class JournalAggregates implements JournalListener {
             threadFamilies.get(ThreadFamilies.of(event.thread())).add(event);
         }
         if (event.source() == JournalSource.HTTP && payload instanceof HttpPayload http) {
+            if (!http.childrenSampled()) {
+                unsampledRequests++;
+                windowUnsampledRequests++;
+            }
             if (event.epochMillis() >= 0) {
                 httpFirstEpochMillis = Math.min(httpFirstEpochMillis, event.epochMillis());
                 httpLastEpochMillis = Math.max(httpLastEpochMillis, event.epochMillis());
@@ -512,7 +518,7 @@ public final class JournalAggregates implements JournalListener {
                 failedRequests++;
             }
             Route route = routes.get(label);
-            route.add(event, http.status());
+            route.add(event, http.status(), http.childrenSampled());
             if (http.resources() != null) {
                 route.resources(http.resources());
                 joinPauses(http.resources(), label, route);
@@ -550,7 +556,7 @@ public final class JournalAggregates implements JournalListener {
             boolean failed = payload instanceof ScheduledPayload job && job.exceptionClass() != null
                     || payload instanceof MessagingPayload message && message.failed()
                     || payload instanceof WebSocketPayload socket && socket.failed();
-            stats.add(event, failed ? 500 : 200);
+            stats.add(event, failed ? 500 : 200, true);
             PendingRequest held = pendingExecutions.remove(event.executionId());
             if (held != null) {
                 stats.fold(held, subject, failed ? 500 : 200, this);
@@ -940,16 +946,86 @@ public final class JournalAggregates implements JournalListener {
         };
     }
 
+    /**
+     * Records a completed routine HTTP request whose child events were skipped by rate-adaptive sampling, updating
+     * whole-run route counts, status shares, and latency histograms without allocating a {@link RuntimeEvent}, while
+     * draining any anomaly-rescued child events captured under {@code requestId}.
+     */
+    public void recordUnsampledHttp(
+            String method,
+            String path,
+            String routeTemplate,
+            String operation,
+            int status,
+            long epochMillis,
+            long durationNanos,
+            String requestId) {
+        String label = routeOf(method, path, routeTemplate, operation);
+        synchronized (this) {
+            if (clearBoundary.clears() > 0 && (epochMillis <= clearBoundary.epochMillis() || durationNanos < 0)) {
+                long[] positive = crossingRoutes.get(label);
+                positive[0]++;
+                if (status >= 500) {
+                    positive[1]++;
+                    failedRequests++;
+                }
+                if (requestId != null) {
+                    String owner = "request:" + requestId;
+                    crossingOwners.put(owner, Boolean.TRUE);
+                    pendingEdges.remove(owner);
+                    executions.remove(owner);
+                    pending.remove(requestId);
+                }
+                return;
+            }
+            unsampledRequests++;
+            windowUnsampledRequests++;
+            firstEpochMillis = Math.min(firstEpochMillis, epochMillis);
+            lastEpochMillis = Math.max(lastEpochMillis, epochMillis);
+            if (epochMillis >= 0) {
+                httpFirstEpochMillis = Math.min(httpFirstEpochMillis, epochMillis);
+                httpLastEpochMillis = Math.max(httpLastEpochMillis, epochMillis);
+            }
+            int httpOrdinal = JournalSource.HTTP.ordinal();
+            runCounts[httpOrdinal]++;
+            runNanos[httpOrdinal] += Math.max(0, durationNanos);
+            if (status >= 500) {
+                failedRequests++;
+            }
+            Route route = routes.get(label);
+            route.addUnsampled(requestId, Math.max(0, durationNanos), status);
+            if (requestId != null) {
+                if (!pending.isEmpty()) {
+                    PendingRequest rescued = pending.remove(requestId);
+                    if (rescued != null) {
+                        route.fold(rescued, label, status, this);
+                    }
+                }
+                if (!pendingEdges.isEmpty()) {
+                    PendingEdges heldEdges = pendingEdges.remove("request:" + requestId);
+                    if (heldEdges != null) {
+                        ObservedEdges.Execution exec = new ObservedEdges.Execution(
+                                io.github.jdubois.bootui.engine.model.NodeType.ROUTE, label);
+                        heldEdges.targets.forEach((target, count) -> count(exec.to(target), count));
+                    }
+                }
+            }
+        }
+    }
+
     /** The route label of a request, such as {@code GET /api/orders/{id}}, as HTTP route rankings name it. */
     private String routeOf(HttpPayload http) {
+        return routeOf(http.method(), http.path(), http.routeTemplate(), http.operation());
+    }
+
+    private String routeOf(String method, String path, String routeTemplate, String operation) {
         RouteTemplateResolver declared;
         try {
             declared = declaredRoutes.get();
         } catch (RuntimeException ex) {
             declared = RouteTemplateResolver.empty();
         }
-        return RouteLabel.of(http.method(), http.path(), http.routeTemplate(), http.operation(), declared)
-                .id();
+        return RouteLabel.of(method, path, routeTemplate, operation, declared).id();
     }
 
     private PendingRequest pendingFor(String requestId) {
@@ -1137,6 +1213,7 @@ public final class JournalAggregates implements JournalListener {
         windowSqlPreparations = 0;
         windowSqlUnknown = 0;
         windowSqlUnscopedExecutions = 0;
+        windowUnsampledRequests = 0;
         Arrays.fill(runNanos, 0);
         firstEpochMillis = Long.MAX_VALUE;
         lastEpochMillis = Long.MIN_VALUE;
@@ -1265,7 +1342,14 @@ public final class JournalAggregates implements JournalListener {
             }
         }
         List<RouteStats> routeStats = new ArrayList<>();
-        routes.entries().forEach((key, route) -> routeStats.add(route.stats(key, projectedAi.get(route))));
+        routes.entries().forEach((key, route) -> {
+            RouteStats stats = route.stats(key, projectedAi.get(route));
+            routeStats.add(stats);
+            long unsampledOnRoute = stats.requests() - stats.sampledRequests();
+            if (unsampledOnRoute > 0) {
+                overflowed.put(JournalCompleteness.UNSAMPLED_ROUTE + key, unsampledOnRoute);
+            }
+        });
         overflowed.put(TRACE_AI_ATTRIBUTIONS, projectedTraceExpiry);
         overflowed.put(TRACE_AI_UNOWNED, projectedUnowned);
         overflowed.put(EDGES, projectedEdgeOverflow);
@@ -1303,6 +1387,12 @@ public final class JournalAggregates implements JournalListener {
             overflowed.put(JournalCompleteness.VERIFIED, 1L);
             overflowed.put(JournalCompleteness.CLEARS, clearBoundary.clears());
             overflowed.put(JournalCompleteness.CLEAR_AT, clearBoundary.epochMillis());
+            if (unsampledRequests > 0) {
+                overflowed.put(JournalCompleteness.UNSAMPLED_REQUESTS, unsampledRequests);
+            }
+            if (windowUnsampledRequests > 0) {
+                overflowed.put(JournalCompleteness.WINDOW_UNSAMPLED_REQUESTS, windowUnsampledRequests);
+            }
             Map<JournalSource, Long> drops = journal.droppedCounts();
             for (JournalSource source : JournalSource.values()) {
                 if (journal.records(source)) {
@@ -1557,6 +1647,7 @@ public final class JournalAggregates implements JournalListener {
     private static final class Route {
 
         private long samples;
+        private long sampledSamples;
         private String firstRequestId;
         private final LatencyHistogram latency = new LatencyHistogram();
         private final LatencyHistogram warmLatency = new LatencyHistogram();
@@ -1603,14 +1694,29 @@ public final class JournalAggregates implements JournalListener {
             }
         }
 
-        void add(RuntimeEvent event, int status) {
+        void add(RuntimeEvent event, int status, boolean childrenSampled) {
             // A route's first request is its cold one, which loads classes and fills caches.
             if (samples++ == 0) {
                 firstRequestId = event.requestId();
             } else {
                 warmLatency.recordNanos(event.durationNanos());
             }
+            if (childrenSampled) {
+                sampledSamples++;
+            }
             latency.recordNanos(event.durationNanos());
+            if (status >= 100 && status < 600) {
+                statusClasses[status / 100 - 1]++;
+            }
+        }
+
+        void addUnsampled(String requestId, long durationNanos, int status) {
+            if (samples++ == 0) {
+                firstRequestId = requestId;
+            } else {
+                warmLatency.recordNanos(durationNanos);
+            }
+            latency.recordNanos(durationNanos);
             if (status >= 100 && status < 600) {
                 statusClasses[status / 100 - 1]++;
             }
@@ -1748,7 +1854,8 @@ public final class JournalAggregates implements JournalListener {
                             anonymousSuccesses,
                             deniedRequests),
                     new RouteOrm(
-                            ormRequests, ormFlushes, ormAutoFlushes, ormEntityRequests, ormEntities, ormTime.copy()));
+                            ormRequests, ormFlushes, ormAutoFlushes, ormEntityRequests, ormEntities, ormTime.copy()),
+                    sampledSamples);
         }
     }
 
@@ -1910,13 +2017,49 @@ public final class JournalAggregates implements JournalListener {
             long cacheMisses,
             long aiTokens,
             RouteAuthorization authorization,
-            RouteOrm orm) {
+            RouteOrm orm,
+            long sampledRequests) {
 
         public RouteStats {
             resources = resources == null ? RouteResources.NONE : resources;
             warmLatency = warmLatency == null ? new LatencyHistogram() : warmLatency;
             authorization = authorization == null ? RouteAuthorization.NONE : authorization;
             orm = orm == null ? RouteOrm.none() : orm;
+            sampledRequests = Math.max(0L, Math.min(requests, sampledRequests));
+        }
+
+        /** Compatibility constructor assuming 100 % of {@code requests} had sampled child capture. */
+        public RouteStats(
+                String route,
+                long requests,
+                List<Long> statusClasses,
+                LatencyHistogram latency,
+                Map<JournalSource, Long> childCounts,
+                Map<JournalSource, Long> childNanos,
+                Map<String, Long> statements,
+                long connectionWaitNanos,
+                RouteResources resources,
+                LatencyHistogram warmLatency,
+                long cacheMisses,
+                long aiTokens,
+                RouteAuthorization authorization,
+                RouteOrm orm) {
+            this(
+                    route,
+                    requests,
+                    statusClasses,
+                    latency,
+                    childCounts,
+                    childNanos,
+                    statements,
+                    connectionWaitNanos,
+                    resources,
+                    warmLatency,
+                    cacheMisses,
+                    aiTokens,
+                    authorization,
+                    orm,
+                    requests);
         }
 
         /** A route without Hibernate sessions. */

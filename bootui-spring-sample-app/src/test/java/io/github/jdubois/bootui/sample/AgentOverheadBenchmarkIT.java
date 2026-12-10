@@ -111,6 +111,7 @@ class AgentOverheadBenchmarkIT {
     private static final List<String> ARGUMENTS = List.of(
             "--spring.jmx.enabled=false",
             "--management.tracing.sampling.probability=1.0",
+            "--bootui.runtime-journal.sampling.enabled=false",
             "--logging.level.root=WARN",
             "--logging.level.io.github.jdubois.bootui=WARN",
             "--logging.level.org.hibernate.SQL=WARN");

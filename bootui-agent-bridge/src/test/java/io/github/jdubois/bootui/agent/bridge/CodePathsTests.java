@@ -763,6 +763,29 @@ class CodePathsTests {
     }
 
     @Test
+    void unsampledCapturesSkipTreeAllocationAndUnownedCountBothInAndOutsideAdapterBegin() {
+        long token = claim();
+        context.set(new Object[] {REQUEST, null, "t1", "s1", "/owners/{id}", "Owner#get", null, 1L, 2L, Boolean.FALSE});
+        int a = id("UnsampledController");
+        int b = id("UnsampledService");
+
+        // Case 1: Adapter skipped begin(), first bean method enters directly.
+        call(a, () -> call(b, null));
+        // Case 2: Adapter called begin()..end() around multiple top-level bean calls.
+        CodePaths.begin();
+        try {
+            call(a, () -> call(b, null));
+            call(b, null);
+        } finally {
+            CodePaths.end();
+        }
+
+        assertThat(drain(token)).isEmpty();
+        assertThat(CodePaths.status()).containsEntry("unowned", 0L).containsEntry("poolCreated", 0);
+        assertThat(CodePaths.depth()).isZero();
+    }
+
+    @Test
     void eachFragmentTakesTheNextSequence() {
         long token = claim();
         context.set(owner(REQUEST, null));

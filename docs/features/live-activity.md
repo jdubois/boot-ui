@@ -452,13 +452,17 @@ database connections, and application `WARN` and `ERROR` log events, each with t
 Aggregates per route, statement, exception group, and thread family count every event even after the journal evicts it.
 
 The journal is enabled by default and sized by the `bootui.runtime-journal.*` [properties](../PROPERTIES.md#runtime-journal).
+**Unreleased change** compared with the latest release: above `bootui.runtime-journal.sampling.threshold-per-second`
+(100 requests/s by default), rate-adaptive whole-request sampling paces routine per-request capture while keeping full
+child trees on sampled requests, exact route counts and latency percentiles across all traffic, and automatic rescue of
+exceptions, `5xx` responses, and slow requests or statements.
 A request does not wait for the journal's dispatcher: when it cannot keep up, it drops events, counts them per source,
 and drops routine events before failed or slow ones. BootUI's own requests, and the SQL its panels run while serving
 them, are never recorded.
 
 **Recording** in the panel header opens the journal's status, read only when you open it: the events and memory it
-retains against its bounds, when its oldest event happened, how many events each source recorded in this run, and how
-many were evicted or dropped. **Clear recording** drops the events and aggregates of this run, after a confirmation, and
+retains against its bounds, when its oldest event happened, how many events each source recorded in this run, how
+many were evicted or dropped, and any adaptive request sampling count. **Clear recording** drops the events and aggregates of this run, after a confirmation, and
 keeps the counts so drops and evictions stay visible. With durable persistence active, this also schedules deletion of
 the current run's acknowledged history; previous runs remain.
 
