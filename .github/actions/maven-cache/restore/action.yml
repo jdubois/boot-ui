@@ -42,7 +42,7 @@ runs:
       env:
         FLAVOR: ${{ inputs.flavor }}
         WRITER: ${{ inputs.writer }}
-        BUILD_HASH: ${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        BUILD_HASH: ${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/actions/maven-cache/**') }}
         EVENT_NAME: ${{ github.event_name }}
         GIT_REF: ${{ github.ref }}
         OS_NAME: ${{ runner.os }}
@@ -87,9 +87,25 @@ runs:
         key: ${{ steps.keys.outputs.key }}
         restore-keys: ${{ steps.keys.outputs.restore-keys }}
 
+    - name: Normalize _remote.repositories keys for Resolver 1.x and 2.x
+      shell: bash
+      env:
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        script="$ACTION_DIR/../normalize_tracking.py"
+        if command -v cygpath >/dev/null 2>&1; then
+          script="$(cygpath -w "$script")"
+        fi
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B "$script"
+        else
+          python -B "$script"
+        fi
+
     # Parallel CI matrix legs share GitHub-hosted runner egress IPs and start together; on a pom.xml bump (exact cache
     # miss), staggering reader jobs and jittering each runner's resolver retry interval keeps them from hitting Maven
-    # Central in one burst or retrying 429 answers in lockstep.
+    # Central in one burst or retrying 429 answers in lockstep. `-Daether.system.trackingRepositoryKeyFunction=simple`
+    # keeps newly downloaded artifacts readable by Quarkus's embedded Resolver 1.9 without re-verifying against Central.
     - name: Desynchronize Maven Central retries across parallel jobs
       shell: bash
       env:
@@ -97,7 +113,7 @@ runs:
         WRITER_SAVE: ${{ steps.keys.outputs.save }}
       run: |
         interval=$((10000 + RANDOM % 8000))
-        echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }-Daether.transport.http.retryHandler.interval=$interval" >> "$GITHUB_ENV"
+        echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }-Daether.system.trackingRepositoryKeyFunction=simple -Daether.transport.http.retryHandler.interval=$interval" >> "$GITHUB_ENV"
         if [[ "$CACHE_HIT" != true && "$WRITER_SAVE" != true ]]; then
           sleep $((1 + RANDOM % 30))
         fi

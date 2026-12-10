@@ -36,9 +36,10 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   sign-off, is one of those legs, report-only: it never fails the build, and its report keeps the `journal-overhead`
   artifact. `agent-overhead` (the job name `Agent overhead (Java 17)`) gathers the legs' reports, runs every check on
   them, and fails when any leg failed, so a new measurement is a new matrix leg and a new check a step there.
-  Each e2e job caches `~/.cache/ms-playwright` and `~/.cache/playwright-apt` per runner image (`ImageOS`) and
-  Playwright version and installs through `.github/scripts/install-playwright-chromium.sh`, which installs only the
-  system packages Playwright's dry run finds missing, from the cached .deb files when it can. `build.yml` and
+  Each e2e job (including `docs-browser.yml`) caches `~/.cache/ms-playwright` and `~/.cache/playwright-apt` per runner
+  image (`ImageOS`) and Playwright version and installs through `.github/scripts/install-playwright-chromium.sh`, which
+  installs cached `.deb` files offline via `dpkg -i` first and falls back to a GPG-verified Ubuntu `main universe`
+  archive source when a cold runner image omits Ubuntu's `universe` APT index. `build.yml` and
   `jdk-compatibility.yml` set `MAVEN_OPTS` at workflow level to the resolver's retry and timeout properties
   (`aether.transport.http.*`, read as system properties, since `mvnw` ignores `MAVEN_ARGS`): only 429 and 5xx answers
   are retried, never a 404 or a timeout, and a stalled transfer fails after 120 s instead of hanging. A step that sets
@@ -69,8 +70,9 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   `requiresQuarkusCore` in `bootui-quarkus/pom.xml`, and the release `docs/setup/quarkus.md` names change together; a
   step checks them.
 - `build.yml`'s `published-cli` job runs `.github/scripts/published-cli-smoke.sh`: the newest published `bootui-cli`
-  `all` jar, pinned by SHA-256, against the `bootui-spring-sample-app` artifact uploaded by `build`. After a release,
-  bump its version and checksum together.
+  `all` jar, pinned by SHA-256 and cached under `~/.cache/bootui-published-cli` (shared with `quarkus-4-native`),
+  against the `bootui-spring-sample-app` artifact uploaded by `build`. After a release, bump its version and checksum
+  together.
 - `build.yml`'s `action-smoke` job invokes the checkout's root Action with `uses: ./` and the explicit trusted
   `cli-jar` source-build input. It consumes the same run's `bootui-action-cli` and `bootui-spring-sample-app` artifacts
   from `build`; preserve their names and paths together, and keep artifact names unique if the build matrix expands.
@@ -89,8 +91,11 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   manual runs on `main`, or scheduled runs: `build.yml`'s `build`, Java 25 `quarkus-4` (which first resolves the JDK
   compatibility lanes' and release candidate's modules), `quarkus-lts`, plus `cross-platform.yml`'s Windows and
   macOS `build` legs and its macOS hibernate `quarkus-4-native` leg. The native lanes seed their isolated repository
-  from the restored one. The writer calls `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial
-  repository; it drops `com/julien-dubois` artifacts and saves at least monthly, starting from its newest entry. A
+  from the restored one. Both `restore` and `save` normalize `_remote.repositories` entries (`.github/actions/maven-cache/normalize_tracking.py`)
+  and set `-Daether.system.trackingRepositoryKeyFunction=simple` so Quarkus's embedded Maven Resolver 1.9 and Maven
+  3.10's Resolver 2.0 both accept cached artifacts without re-verifying them against Maven Central. The writer calls
+  `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial repository; it drops
+  `com/julien-dubois` artifacts and saves at least monthly, starting from its newest entry. A
   separate `maven-cache-prune` job, the only one with `actions: write` and running no build code, then deletes every
   entry but the newest per OS and flavor (`.github/scripts/prune-maven-caches.sh`). Bump the `maven-v2` key prefix in
   both places to discard accumulated artifacts. Pushes to `main` and `v2` no longer cancel a running build, so writers

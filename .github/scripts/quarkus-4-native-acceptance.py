@@ -518,21 +518,35 @@ def published_cli_pin() -> tuple[str, str]:
     return version.group(1), checksum.group(1)
 
 
+def published_cli_cache_dir() -> Path:
+    configured = os.environ.get("BOOTUI_PUBLISHED_CLI_CACHE", "").strip()
+    return Path(configured) if configured else Path.home() / ".cache" / "bootui-published-cli"
+
+
 def obtain_cli(commands: Commands, repository: Path) -> Path:
     version, checksum = published_cli_pin()
     directory = repository / f"com/julien-dubois/bootui/bootui-cli/{version}"
     installed = directory / f"bootui-cli-{version}-all.jar"
+    cached = published_cli_cache_dir() / installed.name
     target = commands.journal.output / installed.name
     if installed.is_file() and sha256(installed) == checksum:
         shutil.copy2(installed, target)
+    elif cached.is_file() and sha256(cached) == checksum:
+        shutil.copy2(cached, target)
     else:
         # This is an explicit acceptance download, not application/page-load work. Source-build jars
         # with the same version are deliberately not accepted as the published-client witness.
+        # Omit --retry-delay so curl uses exponential backoff and honors Retry-After across Central 429 windows.
         url = f"https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-cli/{version}/{installed.name}"
         commands.run("download-published-cli",
                      ["curl", "--fail", "--location", "--connect-timeout", "30", "--max-time", "300",
-                      "--retry", "5", "--retry-delay", "10", "--retry-max-time", "300",
-                      "--proto", "=https", "--proto-redir", "=https", "--output", str(target), url], timeout=630)
+                      "--retry", "8", "--retry-max-time", "420",
+                      "--proto", "=https", "--proto-redir", "=https", "--output", str(target), url], timeout=750)
+        if sha256(target) == checksum:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            staged = cached.with_name(f"{cached.name}.part.{os.getpid()}")
+            shutil.copy2(target, staged)
+            os.replace(staged, cached)
     require(sha256(target) == checksum, "The CLI does not match the published SHA-256 pin")
     commands.journal.data["publishedCli"] = {"version": version, "sha256": checksum, "path": str(target)}
     commands.journal.write()

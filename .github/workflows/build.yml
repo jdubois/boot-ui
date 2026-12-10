@@ -141,6 +141,11 @@ jobs:
       - name: Test collection of agent overhead reports
         run: python3 -B -m unittest discover -s .github/scripts -p 'test_agent_overhead_reports.py'
 
+      - name: Test Playwright Chromium setup and Maven cache tracking helpers
+        run: |
+          python3 -B -m unittest discover -s .github/scripts -p 'test_install_playwright_chromium.py'
+          python3 -B -m unittest discover -s .github/scripts -p 'test_maven_cache_tracking.py'
+
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
@@ -320,12 +325,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Resolve maven-help-plugin and depgraph-maven-plugin for the Maven cache
+      - name: Resolve maven-help-plugin, depgraph-maven-plugin, and Quarkus dev dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
           ./mvnw -B -ntp -q -N com.github.ferstl:depgraph-maven-plugin:4.0.3:help >/dev/null
+          ./mvnw -B -ntp -pl bootui-quarkus-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
 
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
@@ -446,20 +452,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # The jdk21plus readers also build the Spring samples (with AOT in release-candidate) and Quarkus 3 on this JDK:
-      # resolve them before a save.
+      # The jdk21plus readers also build the Spring samples (with AOT in release-candidate), Quarkus 3, and the
+      # Quarkus 4 sample app on this JDK: resolve them before a save.
       - name: Resolve the JDK compatibility lanes' dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: >
           ./mvnw -T 1C -B -ntp
-          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-agent
+          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-quarkus-4-sample-app,bootui-agent
           -am -DskipTests install
 
-      - name: Resolve the release candidate's Spring AOT and help-plugin dependencies for the Maven cache
+      - name: Resolve the release candidate's Spring AOT, Modulith, Quarkus dev, and help-plugin dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
+          ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
+          ./mvnw -B -ntp -pl bootui-quarkus-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
+          ./mvnw -B -ntp -pl bootui-quarkus-4-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
           ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
 
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
@@ -527,6 +536,12 @@ jobs:
         env:
           NATIVE_TARGET: ${{ matrix.target }}
         run: bash .github/scripts/setup-quarkus-4-graalvm.sh "$NATIVE_TARGET" target/ci/graalvm-quarkus-4
+
+      - name: Cache the published CLI witness
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/bootui-published-cli
+          key: published-cli-${{ hashFiles('.github/scripts/published-cli-smoke.sh') }}
 
       - name: Compile and execute the actual native console
         env:
@@ -1148,6 +1163,12 @@ jobs:
         with:
           name: bootui-spring-sample-app
           path: bootui-spring-sample-app/target
+
+      - name: Cache the published CLI witness
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/bootui-published-cli
+          key: published-cli-${{ hashFiles('.github/scripts/published-cli-smoke.sh') }}
 
       - name: Run the published CLI against the Spring sample app
         run: |
