@@ -46,6 +46,7 @@ public final class BootUiPanels {
 
     public static final String POSTGRESQL = "postgresql";
     public static final String MYSQL = "mysql";
+    public static final String ORACLE = "oracle";
     public static final String CACHE = "cache";
     public static final String SPRING_SECURITY = "spring-security";
     public static final String SECURITY = "security";
@@ -113,6 +114,7 @@ public final class BootUiPanels {
             new Panel(DATABASE_CONNECTION_POOLS, "Connection Pools", false, "/database-connection-pools"),
             new Panel(POSTGRESQL, "PostgreSQL", true, "/postgresql"),
             new Panel(MYSQL, "MySQL", true, "/mysql"),
+            new Panel(ORACLE, "Oracle", true, "/oracle"),
             new Panel(TRANSACTIONS, "Transactions", true, "/transactions"),
             new Panel(DATA, "Spring Data", false, "/data"),
             new Panel(HIBERNATE, "Hibernate", true, "/hibernate"),

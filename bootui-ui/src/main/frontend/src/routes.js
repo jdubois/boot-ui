@@ -12,6 +12,7 @@ const DatabaseConnectionPools = () => import('./views/DatabaseConnectionPools.vu
 const DatabaseAdvisor = () => import('./views/DatabaseAdvisor.vue')
 const PostgreSql = () => import('./views/PostgreSql.vue')
 const MySql = () => import('./views/MySql.vue')
+const Oracle = () => import('./views/Oracle.vue')
 const SqlTrace = () => import('./views/SqlTrace.vue')
 const Transactions = () => import('./views/Transactions.vue')
 const RestClientTrace = () => import('./views/RestClientTrace.vue')
@@ -233,6 +234,7 @@ export const routes = [
         'primary key',
         'postgres',
         'mysql',
+        'oracle',
         'discrepancy',
         'jdbc metadata'
       ]
@@ -590,6 +592,31 @@ export const routes = [
       title: 'MySQL',
       shortcut: 'my',
       keywords: ['mysql', 'innodb', 'performance schema', 'sessions', 'locks', 'replication', 'jdbc']
+    }
+  },
+  {
+    path: '/oracle',
+    name: 'oracle',
+    component: Oracle,
+    meta: {
+      group: groups.database,
+      icon: 'bi-database-fill',
+      title: 'Oracle',
+      shortcut: 'or',
+      keywords: [
+        'oracle',
+        'ojdbc',
+        'pdb',
+        'tablespace',
+        'undo',
+        'open cursors',
+        'v$session',
+        'v$sqlstats',
+        'sessions',
+        'locks',
+        'waits',
+        'jdbc'
+      ]
     }
   },
   {

@@ -1,6 +1,10 @@
 package io.github.jdubois.bootui.sample.insights;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.sql.DataSource;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,9 +12,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Creates and fills the small order tables the Runtime Insights seeds read and write ({@code docs/PLAN-v2.md} M3-6),
- * with portable SQL on H2, PostgreSQL, and MySQL, fills the tags the export seeds load, and hands out the order tables'
- * row ids. Runs once at startup, outside every
- * request, so none of its statements reaches an observation.
+ * with portable SQL on H2, PostgreSQL, MySQL, and Oracle, fills the tags the export seeds load, and hands out the
+ * order tables' row ids. Runs once at startup, outside every request, so none of its statements reaches an observation.
  */
 @Component
 public class InsightSeedTables implements ApplicationRunner {
@@ -34,13 +37,15 @@ public class InsightSeedTables implements ApplicationRunner {
     }
 
     private void createOrderTables() {
+        String idType = isOracle() ? "number(19)" : "bigint";
         jdbc.execute("create table if not exists insight_orders"
-                + " (id bigint primary key, customer varchar(80) not null, total_cents bigint not null)");
-        jdbc.execute(
-                "create table if not exists insight_order_lines"
-                        + " (id bigint primary key, order_id bigint not null, sku varchar(40) not null, quantity int not null)");
-        jdbc.execute("create table if not exists insight_audit"
-                + " (id bigint primary key, order_id bigint not null, action varchar(40) not null)");
+                + " (id " + idType + " primary key, customer varchar(80) not null, total_cents " + idType
+                + " not null)");
+        jdbc.execute("create table if not exists insight_order_lines"
+                + " (id " + idType + " primary key, order_id " + idType
+                + " not null, sku varchar(40) not null, quantity int not null)");
+        jdbc.execute("create table if not exists insight_audit" + " (id " + idType + " primary key, order_id " + idType
+                + " not null, action varchar(40) not null)");
         Long highest = jdbc.queryForObject(
                 "select max(id) from (select max(id) as id from insight_orders union all"
                         + " select max(id) from insight_order_lines union all select max(id) from insight_audit) ids",
@@ -70,5 +75,18 @@ public class InsightSeedTables implements ApplicationRunner {
     /** A fresh row id for any of the seed tables. */
     long nextId() {
         return ids.incrementAndGet();
+    }
+
+    private boolean isOracle() {
+        DataSource dataSource = jdbc.getDataSource();
+        if (dataSource == null) {
+            return false;
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            String product = connection.getMetaData().getDatabaseProductName();
+            return product != null && product.toLowerCase(Locale.ROOT).contains("oracle");
+        } catch (SQLException ex) {
+            return false;
+        }
     }
 }

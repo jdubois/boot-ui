@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.engine.journal.ActivityFeedSource;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournalSettings;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.mysql.MySqlRowLimits;
+import io.github.jdubois.bootui.engine.oracle.OracleRowLimits;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
 import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
@@ -158,6 +159,8 @@ public class BootUiProperties {
     private Postgresql postgresql = new Postgresql();
     /** Per-datasource row limits for on-demand MySQL diagnostics. */
     private Mysql mysql = new Mysql();
+    /** Per-datasource row limits for on-demand Oracle diagnostics. */
+    private Oracle oracle = new Oracle();
     /**
      * Transactions panel settings.
      */
@@ -505,6 +508,14 @@ public class BootUiProperties {
 
     public void setMysql(Mysql mysql) {
         this.mysql = mysql == null ? new Mysql() : mysql;
+    }
+
+    public Oracle getOracle() {
+        return oracle;
+    }
+
+    public void setOracle(Oracle oracle) {
+        this.oracle = oracle == null ? new Oracle() : oracle;
     }
 
     public Transactions getTransactions() {
@@ -1270,6 +1281,90 @@ public class BootUiProperties {
 
         public void setMaxSettings(int value) {
             maxSettings = MySqlRowLimits.requireValid("bootui.mysql.max-settings", value);
+        }
+    }
+
+    public static class Oracle {
+
+        /** Maximum session rows per datasource; positive and below 2147483647. Requires restart. */
+        private int maxSessions = 100;
+        /** Maximum statements ranked by total elapsed time per datasource. Requires restart. */
+        private int maxStatements = 100;
+        /** Maximum foreground non-idle wait events per datasource. Requires restart. */
+        private int maxWaits = 50;
+        /** Maximum index rows per datasource. Requires restart. */
+        private int maxIndexes = 500;
+        /** Maximum table rows per datasource. Requires restart. */
+        private int maxTables = 200;
+        /** Maximum tablespace rows per datasource. Requires restart. */
+        private int maxTablespaces = 50;
+        /** Maximum contending enqueue lock rows per datasource. Requires restart. */
+        private int maxLocks = 100;
+        /** Maximum displayed settings and NLS entries per datasource. Requires restart. */
+        private int maxSettings = 40;
+
+        public int getMaxSessions() {
+            return maxSessions;
+        }
+
+        public void setMaxSessions(int value) {
+            maxSessions = OracleRowLimits.requireValid("bootui.oracle.max-sessions", value);
+        }
+
+        public int getMaxStatements() {
+            return maxStatements;
+        }
+
+        public void setMaxStatements(int value) {
+            maxStatements = OracleRowLimits.requireValid("bootui.oracle.max-statements", value);
+        }
+
+        public int getMaxWaits() {
+            return maxWaits;
+        }
+
+        public void setMaxWaits(int value) {
+            maxWaits = OracleRowLimits.requireValid("bootui.oracle.max-waits", value);
+        }
+
+        public int getMaxIndexes() {
+            return maxIndexes;
+        }
+
+        public void setMaxIndexes(int value) {
+            maxIndexes = OracleRowLimits.requireValid("bootui.oracle.max-indexes", value);
+        }
+
+        public int getMaxTables() {
+            return maxTables;
+        }
+
+        public void setMaxTables(int value) {
+            maxTables = OracleRowLimits.requireValid("bootui.oracle.max-tables", value);
+        }
+
+        public int getMaxTablespaces() {
+            return maxTablespaces;
+        }
+
+        public void setMaxTablespaces(int value) {
+            maxTablespaces = OracleRowLimits.requireValid("bootui.oracle.max-tablespaces", value);
+        }
+
+        public int getMaxLocks() {
+            return maxLocks;
+        }
+
+        public void setMaxLocks(int value) {
+            maxLocks = OracleRowLimits.requireValid("bootui.oracle.max-locks", value);
+        }
+
+        public int getMaxSettings() {
+            return maxSettings;
+        }
+
+        public void setMaxSettings(int value) {
+            maxSettings = OracleRowLimits.requireValid("bootui.oracle.max-settings", value);
         }
     }
 

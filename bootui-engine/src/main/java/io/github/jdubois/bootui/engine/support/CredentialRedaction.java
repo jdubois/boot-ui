@@ -21,6 +21,8 @@ public final class CredentialRedaction {
 
     private static final Pattern URL_CREDENTIALS =
             Pattern.compile("([a-z][a-z0-9+.-]*://)([^:/@\\s]+):([^@\\s]+)@", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ORACLE_JDBC_CREDENTIALS = Pattern.compile(
+            "(jdbc:(?:[a-z0-9-]+:)*oracle:[a-z0-9]+:)((?:\"[^\"]*\"|[^@\\s])+)(@)", Pattern.CASE_INSENSITIVE);
     private static final Pattern URL_CREDENTIAL_PARAMS =
             Pattern.compile("([?&;](?:user|username|password|passwd|pwd)=)([^&;\\s]*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern URL_USER_INFO = Pattern.compile("(//)[^/?#\\s]*@");
@@ -40,6 +42,7 @@ public final class CredentialRedaction {
             return value;
         }
         String redacted = URL_CREDENTIALS.matcher(value).replaceAll("$1" + SecretMasker.MASKED_VALUE + "@");
+        redacted = ORACLE_JDBC_CREDENTIALS.matcher(redacted).replaceAll("$1" + SecretMasker.MASKED_VALUE + "$3");
         return URL_CREDENTIAL_PARAMS.matcher(redacted).replaceAll("$1" + SecretMasker.MASKED_VALUE);
     }
 

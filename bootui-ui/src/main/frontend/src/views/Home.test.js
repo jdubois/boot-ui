@@ -214,6 +214,7 @@ describe('Home decision guides', () => {
       expect(wrapper.get('[data-home-panel="database-connection-pools"]').text()).toContain('Checking availability')
       expect(wrapper.find('[data-home-panel="postgresql"]').exists()).toBe(false)
       expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
+      expect(wrapper.find('[data-home-panel="oracle"]').exists()).toBe(false)
     }
     for (const [section, topic, corePanel] of [
       ['understand', 'services', 'health'],
@@ -227,7 +228,7 @@ describe('Home decision guides', () => {
     }
 
     const manifest = completeManifest()
-    for (const unavailableId of ['mysql', 'jms', 'rabbitmq']) {
+    for (const unavailableId of ['mysql', 'oracle', 'jms', 'rabbitmq']) {
       Object.assign(
         manifest.panels.find((panel) => panel.id === unavailableId),
         {available: false, unavailableReason: `${unavailableId} is not configured.`}
@@ -250,6 +251,7 @@ describe('Home decision guides', () => {
       await openTopic(wrapper, section, topic)
       expect(wrapper.get('[data-home-panel="postgresql"] a').attributes('href')).toBe('/console/postgresql')
       expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
+      expect(wrapper.find('[data-home-panel="oracle"]').exists()).toBe(false)
     }
 
     panels.value.panels.find((panel) => panel.id === 'postgresql').enabled = false
@@ -323,6 +325,41 @@ describe('Home decision guides', () => {
     await flushPromises()
     expect(wrapper.find('[data-home-choice="deployment"]').exists()).toBe(false)
     expect(document.activeElement).toBe(wrapper.get('.home-guide-step-heading').element)
+  })
+
+  it('shows Oracle on the Welcome guide only when available in the running application', async () => {
+    const panels = ref(null)
+    const {wrapper} = await mountHome({panels})
+    await openTopic(wrapper, 'behavior', 'database')
+    expect(wrapper.find('[data-home-panel="oracle"]').exists()).toBe(false)
+
+    const manifest = completeManifest()
+    Object.assign(
+      manifest.panels.find((panel) => panel.id === 'oracle'),
+      {available: false, unavailableReason: 'No Oracle JDBC datasource is configured.'}
+    )
+    panels.value = manifest
+    await flushPromises()
+    for (const [section, topic] of [
+      ['understand', 'data'],
+      ['behavior', 'database'],
+      ['tune', 'database']
+    ]) {
+      await openTopic(wrapper, section, topic)
+      expect(wrapper.find('[data-home-panel="oracle"]').exists()).toBe(false)
+    }
+
+    panels.value.panels.find((panel) => panel.id === 'oracle').available = true
+    await flushPromises()
+    for (const [section, topic] of [
+      ['understand', 'data'],
+      ['behavior', 'database'],
+      ['tune', 'database']
+    ]) {
+      await openTopic(wrapper, section, topic)
+      expect(wrapper.get('[data-home-panel="oracle"] a').attributes('href')).toBe('/console/oracle')
+    }
+    expect(availableOnlyPanels.has('oracle')).toBe(true)
   })
 
   it('preserves the chosen level and focus through capability updates and cached return navigation', async () => {

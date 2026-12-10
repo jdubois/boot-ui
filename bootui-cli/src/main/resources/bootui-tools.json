@@ -351,6 +351,36 @@
       "example": "bootui db mysql report"
     },
     {
+      "name": "oracle_read",
+      "command": "db oracle read",
+      "schema": "NONE",
+      "panel": "oracle",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Actively read the application's Oracle Database 19c+ JDBC datasources using bounded, read-only, pack-free queries (never AWR/ASH, SQL Monitor, GV$, V$OPEN_CURSOR, or DBA_FREE_SPACE).",
+      "description": "Actively read the application's Oracle Database 19c+ JDBC datasources using bounded, read-only, pack-free queries (never AWR/ASH, SQL Monitor, GV$, V$OPEN_CURSOR, or DBA_FREE_SPACE). Returns vital signs and DB time composition, sessions/blocking/open cursors, literal-redacted statement rankings with fetch/parse signals, non-idle wait events, schema tables/stats freshness, indexes, tablespaces/undo, and curated settings/NLS. This is an operational observation, not an advisor or health score. Inspect each section's scope, reason and hint: instance and container counters include other clients, and ungranted SYS.V_$* or SYS.DBA_* views degrade only their section. Unknown values are null; large counters and signatures are exact decimal strings. It answers with a summary, not the rows: status, message, readAt, truncated, and each datasource's status, message and sections (id, status, reason, rowCount, truncated). Read the rows, scopes and hints with get_oracle_report, which returns this read without querying again.",
+      "example": "bootui db oracle read"
+    },
+    {
+      "name": "get_oracle_report",
+      "command": "db oracle report",
+      "schema": "NONE",
+      "panel": "oracle",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Return the last completed Oracle operational report without contacting the database.",
+      "description": "Return the last completed Oracle operational report without contacting the database. NOT_READ means no current evidence, not a healthy database; exposure-policy changes invalidate the cached report. Check readAt, per-section scope, reason, and limitations before using it. Use oracle_read only when an explicitly approved fresh observation is needed.",
+      "example": "bootui db oracle report"
+    },
+    {
       "name": "get_database_connection_pool_sizing",
       "command": "db pool-sizing",
       "schema": "NONE",

@@ -365,6 +365,23 @@ public final class McpToolDescriptions {
                             + "the cached report. Check readAt, per-section scope and limitations before using it. "
                             + "Use mysql_read only when an explicitly approved fresh observation is needed."),
             Map.entry(
+                    "oracle_read",
+                    "Actively read the application's Oracle Database 19c+ JDBC datasources using bounded, read-only, "
+                            + "pack-free queries (never AWR/ASH, SQL Monitor, GV$, V$OPEN_CURSOR, or DBA_FREE_SPACE). "
+                            + "Returns vital signs and DB time composition, sessions/blocking/open cursors, "
+                            + "literal-redacted statement rankings with fetch/parse signals, non-idle wait events, "
+                            + "schema tables/stats freshness, indexes, tablespaces/undo, and curated settings/NLS. "
+                            + "This is an operational observation, not an advisor or health score. Inspect each "
+                            + "section's scope, reason and hint: instance and container counters include other "
+                            + "clients, and ungranted SYS.V_$* or SYS.DBA_* views degrade only their section. Unknown "
+                            + "values are null; large counters and signatures are exact decimal strings."),
+            Map.entry(
+                    "get_oracle_report",
+                    "Return the last completed Oracle operational report without contacting the database. NOT_READ "
+                            + "means no current evidence, not a healthy database; exposure-policy changes invalidate "
+                            + "the cached report. Check readAt, per-section scope, reason, and limitations before "
+                            + "using it. Use oracle_read only when an explicitly approved fresh observation is needed."),
+            Map.entry(
                     "get_memory_report",
                     "Return the last completed Memory advisor report without triggering a class histogram or full GC. "
                             + "Use this cached evidence before deciding whether an active memory_scan is necessary."),
@@ -1050,6 +1067,11 @@ public final class McpToolDescriptions {
                 " It answers with a summary, not the rows: status, message, readAt, truncated, and each "
                         + "datasource's status, message and sections (id, status, reason, rowCount, truncated). Read "
                         + "the rows, scopes and hints with get_mysql_report, which returns this read without querying "
+                        + "again.";
+            case "oracle_read" ->
+                " It answers with a summary, not the rows: status, message, readAt, truncated, and each "
+                        + "datasource's status, message and sections (id, status, reason, rowCount, truncated). Read "
+                        + "the rows, scopes and hints with get_oracle_report, which returns this read without querying "
                         + "again.";
             default -> "";
         };

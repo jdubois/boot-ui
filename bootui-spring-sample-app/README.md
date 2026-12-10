@@ -9,7 +9,7 @@ the Playwright suite under `e2e/` exercises.
 - The `bootui-spring-boot-starter` dependency on a real Spring Boot app.
 - BootUI auto-activating in local development (the `dev`/`docker` profiles, or via `spring-boot-devtools`).
 - A relational Spring Data repository so the Spring Data panel has data to show
-  (in-memory H2 by default, PostgreSQL with `docker` or `docker-postgresql`, MySQL with `docker-mysql`).
+  (in-memory H2 by default, PostgreSQL with `docker` or `docker-postgresql`, MySQL with `docker-mysql`, Oracle with `docker-oracle`).
 - Optional PostgreSQL, Redis, Kafka, and Ollama Docker Compose services (`compose.yaml`, enabled by the `docker`
   profile) so the Spring Data, Connection Pools, Cache, Kafka, AI Framework, and Dev Services panels have
   realistic infrastructure to show.
@@ -307,6 +307,49 @@ The WebFlux sample supports the same optional Spring profile and environment var
 Neither sample requires MySQL in its normal `dev` profile. The `docker-mysql` primary-database variant above
 belongs to this MVC sample.
 Stop the sample to close its auxiliary pool; this profile creates no containers or volumes to clean up.
+
+## Run it with Docker and Oracle
+
+Use Oracle Database Free (`gvenzl/oracle-free:23-slim-faststart`, licensed under the Oracle Free Use Terms and
+Conditions) **as the application's primary database**, with Redis for caching and no Kafka or Ollama.
+The dedicated launcher builds the sample and runs the lightweight stack (passing `-Poracle-sample` so default published
+sample images stay free of `ojdbc11`):
+
+```bash
+./bootui-spring-sample-app/run-local-oracle.sh
+```
+
+Spring Boot starts [`compose-oracle.yaml`](compose-oracle.yaml), discovers Oracle's dynamically mapped localhost port
+and credentials, and uses it for JPA, Flyway (`classpath:db/migration-oracle`), and Liquibase.
+[`docker/oracle/01-bootui-diagnostics.sql`](docker/oracle/01-bootui-diagnostics.sql) grants the sample's `bootui`
+account least-privilege `READ` access on pack-free `V$` and `DBA_*` views inside `FREEPDB1` (never AWR/ASH or SQL
+Monitor).
+
+Open <http://localhost:8080/bootui/#/oracle>, exercise <http://localhost:8080/api/sample/products>, then click
+**Run Oracle read**. The report shows `BOOTUI`, the sample tables, and literal-redacted application statements.
+For parallel worktrees set a unique `COMPOSE_PROJECT_NAME` and select a different application port:
+
+```bash
+COMPOSE_PROJECT_NAME=my-oracle-sample ./bootui-spring-sample-app/run-local-oracle.sh \
+  -Dspring-boot.run.arguments=--server.port=8085
+```
+
+To stop this variant explicitly, from the repository root:
+
+```bash
+docker compose -f bootui-spring-sample-app/compose-oracle.yaml down
+```
+
+## Optional Oracle diagnostics
+
+Keep the default H2 application and migrations while inspecting an existing local Oracle 19c+ database through a
+separate named pool. Set `BOOTUI_SAMPLE_ORACLE_URL`, `BOOTUI_SAMPLE_ORACLE_USERNAME`, and
+`BOOTUI_SAMPLE_ORACLE_PASSWORD` in your local environment, then enable the Spring profile:
+
+```bash
+./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app -Poracle-sample \
+  spring-boot:run -Dspring-boot.run.profiles=dev,oracle-diagnostics
+```
 
 ## Visit BootUI
 

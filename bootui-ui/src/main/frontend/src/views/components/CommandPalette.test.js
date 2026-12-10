@@ -116,6 +116,7 @@ describe('CommandPalette', () => {
     ['virtual threads', 'Threads'],
     ['postgres indexes', 'PostgreSQL'],
     ['mysql jdbc', 'MySQL'],
+    ['oracle pdb', 'Oracle'],
     ['database sql', 'SQL Trace'],
     ['  VIRTUAL   threads  ', 'Threads'],
     ['sql trace', 'SQL Trace']

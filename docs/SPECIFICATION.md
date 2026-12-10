@@ -3085,6 +3085,26 @@ instrumentation enable/reset, persistent monitoring, precise end-to-end replicat
 Live restricted-account and MySQL-available REST/MCP/CLI contracts cover all three adapters, including custom mounts
 and pooled connection cleanup. See [MySQL](features/database.md#mysql) and the [roadmap](PLAN.md).
 
+### 5.17.9 Oracle Panel
+
+**Unreleased** (not in the latest release): Oracle is the pack-free operational sibling to PostgreSQL and MySQL for
+Oracle Database 19c and later (tested live on Oracle Database Free via JDBC on Spring MVC, Spring WebFlux, and
+Quarkus).
+
+- Expose `GET /bootui/api/oracle` (`get_oracle_report`, `bootui db oracle report`) over the sanitized in-memory cache
+  and `POST /bootui/api/oracle/read` (`oracle_read`, `bootui db oracle read`) under `ActionOperations.ORACLE_READ` and
+  global/panel read-only policy. On Home (`#/home`), surface `oracle` in the database setup, behavior, and throughput
+  topics only when available.
+- Strictly exclude paid Oracle Diagnostics Pack (`DBA_HIST_*`, `V$ACTIVE_SESSION_HISTORY`, `X$ASH`), Tuning Pack
+  (`V$SQL_MONITOR`), `DBMS_WORKLOAD_REPOSITORY`, `DBMS_SQLTUNE`, `DBMS_XPLAN`, cross-instance `GV$`, `V$OPEN_CURSOR`,
+  and `DBA_FREE_SPACE` queries, enforced by `OracleSqlSafetyTests`.
+- Enter manual-commit mode with `SET TRANSACTION READ ONLY` before any `SELECT` (never calling
+  `Connection.setReadOnly(true)`), apply `setPoolable(false)`, `setQueryTimeout(<= 5s)`, and a 7-second network guard
+  inside a 15-second cooperative budget, and roll back/restore or abort/quarantine on exit.
+- Always normalize and redact SQL literals (including `q'[...]'` alternative quoting and truncated strings) in every
+  non-`METADATA_ONLY` mode, withhold SQL text in `METADATA_ONLY`, and read `USER_*` views only when `SESSION_USER`
+  matches `CURRENT_SCHEMA`. Apply the eight `bootui.oracle.*` row caps documented in [Properties](PROPERTIES.md#oracle).
+
 ### 5.18 Cache Panel
 
 Purpose: answer "Which cache managers and caches exist, how are they used, and can I clear them during local
@@ -3594,6 +3614,8 @@ Initial endpoints:
 | `/bootui/api/postgresql/read`        | POST   | Run an explicit bounded, read-only PostgreSQL statistics read                          |
 | `/bootui/api/mysql`                  | GET    | Latest cached MySQL report; never opens a connection or runs SQL                        |
 | `/bootui/api/mysql/read`             | POST   | Explicit bounded MySQL operational read through application JDBC datasources            |
+| `/bootui/api/oracle`                 | GET    | (**Unreleased**) Latest cached Oracle report; never opens a connection or runs SQL      |
+| `/bootui/api/oracle/read`            | POST   | (**Unreleased**) Explicit bounded pack-free Oracle operational read via JDBC            |
 | `/bootui/api/sql-trace`                       | GET    | Retained SQL execution report and aggregate statistics                                |
 | `/bootui/api/sql-trace/insights`              | GET    | Ranked normalized statements and request-route attribution over the retained window   |
 | `/bootui/api/sql-trace/clear`                 | POST   | Clear the retained SQL execution buffer                                                |
@@ -3948,7 +3970,7 @@ Design rules:
   - Bounded actions: `clear_exceptions`, `clear_sql_traces`, `pause_sql_trace_recording`,
     `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`,
     `resume_transaction_recording`, `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`,
-    `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, `analyze_heap_dump`,
+    `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, (**Unreleased**) `oracle_read`, `analyze_heap_dump`,
     `start_method_probe` (which retransforms one application method for at most 20 invocations or 60 seconds and
     needs the user's separate approval; refused by read-only policy, metadata only in every exposure mode), and
     (**Unreleased**, not in the latest release) `pin_code_paths_baseline`, `clear_code_paths_baseline`,
@@ -3961,7 +3983,9 @@ Design rules:
 
   MySQL (§5.17.8) exposes cached read `get_mysql_report` and action `mysql_read`, both
   argument-free, on MVC/WebFlux/Quarkus with a supported JDBC datasource. The generated CLI equivalents are
-  `bootui db mysql report` and `bootui db mysql read`. Agents must request approval before active collection and
+  `bootui db mysql report` and `bootui db mysql read`. (**Unreleased**) Oracle (§5.17.9) exposes the matching
+  `get_oracle_report` / `oracle_read` (`bootui db oracle report` / `bootui db oracle read`) pair. Agents must request
+  approval before active collection and
   interpret partial evidence and server scope rather than applying advisor-score semantics.
 
   Heap capture/download, HTTP probes, database/cache mutations, dev-service restarts, and arbitrary agent
@@ -4215,6 +4239,7 @@ collapsible:
   - Connection Pools.
   - PostgreSQL.
   - MySQL.
+  - Oracle.
   - SQL Trace.
   - Transactions.
   - Hibernate Statistics.

@@ -170,6 +170,8 @@ public final class McpToolCatalog {
             entry("get_postgresql_report", McpToolSchema.NONE, BootUiPanels.POSTGRESQL, false, ALL_STACKS),
             entry("mysql_read", McpToolSchema.NONE, BootUiPanels.MYSQL, true, ALL_STACKS),
             entry("get_mysql_report", McpToolSchema.NONE, BootUiPanels.MYSQL, false, ALL_STACKS),
+            entry("oracle_read", McpToolSchema.NONE, BootUiPanels.ORACLE, true, ALL_STACKS),
+            entry("get_oracle_report", McpToolSchema.NONE, BootUiPanels.ORACLE, false, ALL_STACKS),
             entry("vulnerabilities_scan", McpToolSchema.NONE, BootUiPanels.VULNERABILITIES, true, ALL_STACKS),
             entry(
                     "get_vulnerabilities_report",

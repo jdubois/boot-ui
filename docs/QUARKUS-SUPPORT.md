@@ -220,7 +220,15 @@ profile; default H2/Docker-free coverage remains independent.
 The Docker-required selector is `BootUiQuarkusMySqlLiveTest`, isolated under `src/mysql-live/java`.
 See [MySQL](features/database.md#mysql) for partial evidence, permissions, and execution bounds.
 
-### 5.1 Ported as-is — framework-agnostic or same library (23)
+**Unreleased:** Added after the latest release, **Oracle is implemented** through the shared pack-free
+`OracleInsightService` over default or named **JDBC** datasources (`db-kind=oracle` or a recognized Oracle JDBC URL
+with `quarkus-jdbc-oracle` and Agroal on the JVM; reported not yet supported in the local Quarkus native console).
+`GET <api-path>/oracle` returns the sanitized cache without SQL, `POST <api-path>/oracle/read` runs on the blocking
+worker, and the eight static `bootui.oracle.*` caps follow the same positive-integer validation as Spring. Positive
+HTTP/MCP/CLI coverage runs in `BootUiQuarkusOraclePanelLiveTest` under `-Poracle-live` (`src/oracle-live/java`). See
+[Oracle](features/database.md#oracle).
+
+### 5.1 Ported as-is — framework-agnostic or same library (24)
 
 Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a trivial supplier.
 
@@ -233,6 +241,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Database` advisor                                    | Shared rule engine over application JDBC datasources discovered by `QuarkusDatabaseAdvisorDataSourceProvider`, with reflected Agroal names and positional fallback (see the appendix). See [DATABASE-ADVISOR-CHECKS.md](DATABASE-ADVISOR-CHECKS.md) |
 | `PostgreSQL`                                          | Read-only runtime view of the application's own PostgreSQL database (live `pg_stat_activity` sessions plus the `pg_stat_*`/`pg_catalog` statistics tables) via the shared `PostgresInsightService`; the Quarkus adapter adds only the same `DataSource` discovery supplier the Database advisor uses. Available only when a PostgreSQL datasource is configured (an Agroal datasource plus a `postgresql` `db-kind` or a PostgreSQL JDBC URL, read from configuration without opening a connection); any other database reports SKIPPED/empty if reached. The read is user-triggered (`POST /bootui/api/postgresql/read`), single-flighted, row- and wall-clock-bounded, and never runs on page load |
 | `MySQL`                                              | Shared JDBC operational engine and sanitized cache; default/named MySQL datasource required. Explicit blocking read only, no SQL during discovery or cached GET. See [MySQL](features/database.md#mysql). |
+| `Oracle`                                             | (**Unreleased**) Shared pack-free JDBC operational engine and sanitized cache; default/named Oracle 19c+ datasource required (`quarkus-jdbc-oracle`). Explicit blocking read only, no SQL during discovery or cached GET. See [Oracle](features/database.md#oracle). |
 | `Dependencies`                                        | Build-time dependency model and local JAR/POM licence evidence + explicit OSV lookup (retains `vulnerabilities` API/CLI identifiers) |
 | `HTTP Probe`                                          | Local HTTP probing                                                                |
 | `AI Framework`                                        | —                                                                                 |
@@ -583,10 +592,10 @@ No equivalent, low value, or superseded by Quarkus's own tooling:
 - `JMS` uses Spring JMS (`JmsTemplate` and `@JmsListener`) today. Quarkus users can use the implemented Kafka and RabbitMQ
   panels while a Quarkus-native JMS capture layer remains unimplemented.
 
-**Result:** 52 of the 62 panels ship on Quarkus: 28 are statically available and 24 are capability/detector-gated. The
+**Result:** 53 of the 63 panels ship on Quarkus: 28 are statically available and 25 are capability/detector-gated. The
 remaining 10 panels do not ship: 9 are intentionally not applicable (GraalVM, CRaC, Conditions, Startup Timeline, HTTP
 Sessions, Spring Data, Spring Security, Spring DevTools, Transactions), and 1 (`JMS`) is not yet available. By portability
-strategy, the 52 supported entries comprise 23 ported as-is, 13 source-swapped, 13 capture-rebuilt, and 3 replaced with a
+strategy, the 53 supported entries comprise 24 ported as-is, 13 source-swapped, 13 capture-rebuilt, and 3 replaced with a
 Quarkus-native panel. The Scorecard panel is available (its scoring dashboard renders client-side from the
 advisor endpoints, and the shell-chrome `GET /bootui/api/overview` endpoint is served on both adapters).
 
@@ -807,6 +816,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Database            | as-is       | Port    | Database advisor rule engine     | `QuarkusDatabaseAdvisorDataSourceProvider` (Agroal qualifier names read reflectively, positional fallback; SQL Trace wrapper de-duplicated to its physical pool; the JDK `javax.sql.DataSource` needs no capability gate) |
 | PostgreSQL          | as-is       | Port    | `PostgresInsightService`         | Reuses Database Advisor datasource discovery; requires a PostgreSQL declaration (`db-kind=postgresql` or a PostgreSQL JDBC URL) alongside JDBC capability |
 | MySQL               | as-is       | Port    | `MySqlInsightService`            | Reused JDBC datasource discovery; MySQL declaration plus JDBC capability, not a reactive client alone. Shared cached report and explicit blocking read. |
+| Oracle              | as-is       | Port    | `OracleInsightService`           | (**Unreleased**) Reused JDBC datasource discovery; Oracle declaration (`db-kind=oracle` or recognized Oracle JDBC URL) plus JDBC capability. Shared pack-free cached report and explicit blocking read. |
 | Dependencies        | as-is       | Port    | OSV scanner + dependency catalog | Retains `vulnerabilities` panel/API id |
 | Pentesting          | as-is       | Port    | Pentesting engine                | Synthetic probes only; QS-* owns Quarkus config; Spring inventory unavailable |
 | HTTP Probe          | as-is       | Port    | HTTP probe service               | —                                           |

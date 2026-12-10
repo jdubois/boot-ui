@@ -88,7 +88,7 @@ does not add a missing integration. These include the safety keys (`bootui.allow
 `1000`),
 `bootui.log-tail.max-bytes` (default `0`, meaning unbounded), and the
 `bootui.vulnerabilities.*` (including `osv-base-uri`, default `https://api.osv.dev`),
-`bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, `bootui.runtime-insights.*`,
+`bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, (**Unreleased**) `bootui.oracle.*`, `bootui.runtime-insights.*`,
 `bootui.code-inventory.*`, `bootui.resources.*`, `bootui.telemetry.*` (except `max-request-bytes`), `bootui.heap-dump.*`,
 `bootui.exceptions.*`, `bootui.security-logs.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
 `.activity-max-events`, Spring only — see above), `bootui.mcp.*`, `bootui.cli.*`, and `bootui.ai.*`
@@ -210,6 +210,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Database        | Connection Pools          | `database-connection-pools` | `bootui.panels.database-connection-pools.enabled` | Not applicable; view-only.                |
 | Database        | PostgreSQL                | `postgresql`                | `bootui.panels.postgresql.enabled`                | `bootui.panels.postgresql.read-only`      |
 | Database        | MySQL                    | `mysql`                     | `bootui.panels.mysql.enabled`                     | `bootui.panels.mysql.read-only`           |
+| Database        | Oracle                   | `oracle`                    | `bootui.panels.oracle.enabled`                    | `bootui.panels.oracle.read-only`          |
 | Database        | Transactions              | `transactions`              | `bootui.panels.transactions.enabled`              | `bootui.panels.transactions.read-only`    |
 | Database        | SQL Trace                 | `sql-trace`                 | `bootui.panels.sql-trace.enabled`                 | `bootui.panels.sql-trace.read-only`       |
 | Database        | Hibernate Statistics      | `hibernate-statistics`      | `bootui.panels.hibernate-statistics.enabled`      | `bootui.panels.hibernate-statistics.read-only` |
@@ -453,6 +454,25 @@ or hard end-to-end deadlines. Pool acquisition can exceed the cooperative budget
 configuration remains separate. Increasing row caps changes neither these bounds nor the settings/InnoDB allow-lists.
 Row omissions set `truncated`; timeouts, denied sources, and disabled instrumentation remain distinct limitations.
 See [MySQL](features/database.md#mysql) for permissions, evidence scopes, and safety.
+
+### Oracle
+
+**Unreleased:** Added after the latest release, these startup row caps govern the [Oracle](features/database.md#oracle)
+panel across Spring MVC, Spring WebFlux, and Quarkus. Every value must be an integer from `1` to `2147483646`,
+inclusive; restart after changing any cap.
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `bootui.panels.oracle.enabled` | `true` | Show the Oracle panel when a supported JDBC datasource is configured; disabling it blocks cached reads and collection. |
+| `bootui.panels.oracle.read-only` | `false` | Block explicit collection while keeping cached evidence readable. Global `bootui.read-only=true` also blocks collection. |
+| `bootui.oracle.max-sessions` | `100` | Maximum retained `V$SESSION` rows per datasource (excluding bounded local blocker backfill). |
+| `bootui.oracle.max-statements` | `100` | Maximum retained literal-redacted statement rows per datasource, ranked by total elapsed time. |
+| `bootui.oracle.max-waits` | `50` | Maximum displayed foreground non-idle wait events per datasource. |
+| `bootui.oracle.max-indexes` | `500` | Maximum retained schema index rows per datasource. |
+| `bootui.oracle.max-tables` | `200` | Maximum retained schema table rows per datasource. |
+| `bootui.oracle.max-tablespaces` | `50` | Maximum retained tablespace or schema-quota rows per datasource. |
+| `bootui.oracle.max-locks` | `100` | Maximum retained contending `V$LOCK` rows per datasource. |
+| `bootui.oracle.max-settings` | `40` | Maximum retained entries from the fixed `V$PARAMETER` allow-list and NLS session/database comparison. |
 
 ### Memory
 
