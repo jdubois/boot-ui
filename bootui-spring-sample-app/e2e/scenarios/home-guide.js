@@ -1,4 +1,6 @@
 // @ts-check
+import {availableOnlyPanels} from '../../../bootui-ui/src/main/frontend/src/utils/homeGuide.js'
+
 export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPath = '/bootui/api'} = {}) {
   const settle = async (page) => {
     await expect(page.locator('.home-guide-stage')).toHaveAttribute('aria-busy', 'false')
@@ -57,6 +59,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await expect(page.locator('.home-guide-choice')).toHaveCount(6)
     await expect(page.locator('[data-home-panel]')).toHaveCount(0)
     const ids = new Set()
+    const topicPanels = new Map()
     let topics = 0
     const topicCounts = {understand: 7, behavior: 7, tune: 5, security: 3, review: 7}
     for (const [section, count] of Object.entries(topicCounts)) {
@@ -70,6 +73,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
         const panels = await page
           .locator('[data-home-panel]')
           .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-home-panel')))
+        topicPanels.set(`${section}/${id}`, panels)
         panels.forEach((panel) => ids.add(panel))
         topics++
         await back(page, 'topics')
@@ -79,8 +83,16 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       await expect(page.locator('[data-home-choice]')).toHaveCount(6)
     }
     expect(topics).toBe(29)
-    expect(ids.size).toBe(62)
-    for (const panel of manifest.panels) expect(ids.has(panel.id)).toBe(true)
+    const expectedIds = manifest.panels
+      .filter((panel) => !availableOnlyPanels.has(panel.id) || panel.available === true)
+      .map((panel) => panel.id)
+    expect([...ids].sort()).toEqual(expectedIds.sort())
+    for (const vendorId of availableOnlyPanels) {
+      const vendorAvailable = manifest.panels.find((panel) => panel.id === vendorId)?.available === true
+      for (const topicKey of ['understand/data', 'behavior/database', 'tune/database']) {
+        expect(topicPanels.get(topicKey)?.includes(vendorId)).toBe(vendorAvailable)
+      }
+    }
     expect([...ids]).toEqual(expect.arrayContaining(['startup', 'heap-dump', 'threads']))
     expect(requests).toHaveLength(2)
     expect(
@@ -149,9 +161,12 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await page.route(`**${apiPath}/panels`, async (route) => {
       const response = await route.fetch()
       const manifest = await response.json()
-      manifest.panels = manifest.panels.filter((panel) => panel.id !== 'mysql')
+      manifest.panels = manifest.panels.filter((panel) => panel.id !== 'transactions')
       for (const panel of manifest.panels) {
         if (panel.id === 'config') panel.enabled = false
+        if (panel.id === 'postgresql')
+          Object.assign(panel, {available: false, unavailableReason: 'No PostgreSQL datasource is configured.'})
+        if (panel.id === 'mysql') Object.assign(panel, {available: true, enabled: true, readOnly: false})
         if (panel.id === 'code-paths')
           Object.assign(panel, {available: false, unavailableReason: 'Attach the Java agent.'})
         if (panel.id === 'memory')
@@ -176,8 +191,14 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await expect(config.locator('.home-guide-arrow')).toHaveCount(0)
     await back(page, 'root')
     await topic(page, 'behavior', 'database')
-    await expect(page.locator('[data-home-panel="mysql"]')).toContainText('not reported')
-    await expect(page.locator('[data-home-panel="mysql"] [aria-disabled="true"]')).toBeVisible()
+    await expect(page.locator('[data-home-panel="transactions"]')).toContainText('not reported')
+    await expect(page.locator('[data-home-panel="transactions"] [aria-disabled="true"]')).toBeVisible()
+    await expect(page.locator('[data-home-panel="mysql"] a')).toBeVisible()
+    await expect(page.locator('[data-home-panel="postgresql"]')).toHaveCount(0)
+    await back(page, 'root')
+    await topic(page, 'tune', 'database')
+    await expect(page.locator('[data-home-panel="mysql"] a')).toBeVisible()
+    await expect(page.locator('[data-home-panel="postgresql"]')).toHaveCount(0)
     await back(page, 'root')
     await topic(page, 'behavior', 'code')
     await expect(page.locator('[data-home-panel="code-paths"]')).toContainText('Attach the Java agent.')

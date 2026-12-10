@@ -1,7 +1,7 @@
 <script setup>
 import {computed, inject, onActivated, onDeactivated, ref, useId, watch} from 'vue'
 import {useRouter} from 'vue-router'
-import {homeAgentGuide, homeGuide, homePanelDescriptions} from '../utils/homeGuide.js'
+import {availableOnlyPanels, homeAgentGuide, homeGuide, homePanelDescriptions} from '../utils/homeGuide.js'
 import {createPanelLookup, resolveRouteTitle, routePanelState} from '../utils/panelNavigation.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import PanelHeader from './components/PanelHeader.vue'
@@ -66,14 +66,26 @@ function destination(name) {
   }
 }
 
+function isVisibleDestination(name) {
+  return !availableOnlyPanels.has(name) || lookup.value.get(name)?.available === true
+}
+
+function visibleDestinations(names) {
+  return names.map(destination).filter((panel) => isVisibleDestination(panel.name))
+}
+
 const sections = computed(() => [
   ...homeGuide.map((section) => ({
     ...section,
-    topics: section.topics.map((topic) => ({...topic, icon: null, destinations: topic.panels.map(destination)})),
+    topics: section.topics.map((topic) => ({
+      ...topic,
+      icon: null,
+      destinations: visibleDestinations(topic.panels)
+    })),
     destinations: [],
     resources: []
   })),
-  {...homeAgentGuide, topics: null, destinations: homeAgentGuide.panels.map(destination)}
+  {...homeAgentGuide, topics: null, destinations: visibleDestinations(homeAgentGuide.panels)}
 ])
 const currentGuide = computed(() => sections.value.find((section) => section.id === selectedGuide.value))
 const currentTopic = computed(() => currentGuide.value?.topics?.find((topic) => topic.id === selectedTopic.value))
@@ -135,8 +147,11 @@ watch(sections, () => {
   const focused = document.activeElement
   if (!active.value || !(focused instanceof HTMLElement) || !guide.value?.contains(focused)) return
   const item = focused.closest('[data-home-panel]')
-  if (item && !destination(item.getAttribute('data-home-panel')).navigable) {
-    step.value.querySelector('h2').focus()
+  if (item) {
+    const name = item.getAttribute('data-home-panel')
+    if (!isVisibleDestination(name) || !destination(name).navigable) {
+      step.value.querySelector('h2').focus()
+    }
   }
 })
 </script>

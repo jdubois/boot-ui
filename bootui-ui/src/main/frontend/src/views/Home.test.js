@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import {defineComponent, h, KeepAlive, ref} from 'vue'
 import {createMemoryHistory, createRouter} from 'vue-router'
 import {routes} from '../routes.js'
-import {homeAgentGuide, homeGuide, homePanelDescriptions} from '../utils/homeGuide.js'
+import {availableOnlyPanels, homeAgentGuide, homeGuide, homePanelDescriptions} from '../utils/homeGuide.js'
 import Home from './Home.vue'
 
 const panelRoutes = routes.filter((route) => route.name && route.meta?.group && !route.meta.uiOnly)
@@ -71,7 +71,18 @@ describe('Home decision guides', () => {
   it('progressively reaches exactly the existing panel catalogue through explained custom-base links', async () => {
     const placements = homeGuide.flatMap((section) => section.topics.flatMap((topic) => topic.panels))
     expect(new Set(placements)).toEqual(new Set(panelRoutes.map((route) => route.name)))
+    expect([...availableOnlyPanels].every((name) => panelRoutes.some((route) => route.name === name))).toBe(true)
     expect(Object.keys(homePanelDescriptions).sort()).toEqual(panelRoutes.map((route) => route.name).sort())
+    for (const [sectionId, topicId] of [
+      ['understand', 'data'],
+      ['behavior', 'database'],
+      ['tune', 'database']
+    ]) {
+      const topic = homeGuide
+        .find((section) => section.id === sectionId)
+        .topics.find((candidate) => candidate.id === topicId)
+      expect(topic.panels).toEqual(expect.arrayContaining(['postgresql', 'mysql']))
+    }
     const {wrapper} = await mountHome()
     const reached = []
     for (const section of homeGuide) {
@@ -79,6 +90,7 @@ describe('Home decision guides', () => {
       expect(wrapper.findAll('.home-guide-choice')).toHaveLength(section.topics.length)
       expect(wrapper.find('[data-home-panel]').exists()).toBe(false)
       for (const topic of section.topics) {
+        expect(topic.panels.some((name) => !availableOnlyPanels.has(name))).toBe(true)
         await wrapper.get(`[data-home-choice="${topic.id}"]`).trigger('click')
         expect(wrapper.find('[data-home-choice]').exists()).toBe(false)
         expect(wrapper.get('.home-guide-step-heading').text()).toBe(topic.title)
@@ -139,7 +151,7 @@ describe('Home decision guides', () => {
     expect(wrapper.find('a.home-guide-panel-link').exists()).toBe(false)
     expect(wrapper.get('[data-home-panel="config"]').text()).toContain('Checking availability')
     panels.value = completeManifest('quarkus')
-    panels.value.panels = panels.value.panels.filter((panel) => panel.id !== 'mysql')
+    panels.value.panels = panels.value.panels.filter((panel) => panel.id !== 'transactions' && panel.id !== 'mysql')
     Object.assign(
       panels.value.panels.find((panel) => panel.id === 'config'),
       {enabled: false}
@@ -168,8 +180,9 @@ describe('Home decision guides', () => {
     await openTopic(wrapper, 'review', 'design')
     expect(wrapper.get('[data-home-panel="spring"] .home-guide-choice-title').text()).toBe('Quarkus')
     await openTopic(wrapper, 'behavior', 'database')
-    expect(wrapper.get('[data-home-panel="mysql"]').text()).toContain('not reported')
-    expect(wrapper.get('[data-home-panel="mysql"]').find('a').exists()).toBe(false)
+    expect(wrapper.get('[data-home-panel="transactions"]').text()).toContain('not reported')
+    expect(wrapper.get('[data-home-panel="transactions"]').find('a').exists()).toBe(false)
+    expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
     await openTopic(wrapper, 'behavior', 'code')
     expect(wrapper.get('[data-home-panel="code-paths"]').text()).toContain('Attach the Java agent')
     expect(wrapper.get('[data-home-panel="code-paths"]').find('a').exists()).toBe(false)
@@ -179,6 +192,52 @@ describe('Home decision guides', () => {
     panels.value.panels.find((panel) => panel.id === 'memory').available = false
     await flushPromises()
     expect(wrapper.get('[data-home-panel="memory"]').find('a').exists()).toBe(false)
+  })
+
+  it('shows vendor-specific database panels only when available while keeping disabled policy and focus honest', async () => {
+    const panels = ref(null)
+    const {wrapper} = await mountHome({panels})
+    const databaseTopics = [
+      ['understand', 'data'],
+      ['behavior', 'database'],
+      ['tune', 'database']
+    ]
+    for (const [section, topic] of databaseTopics) {
+      await openTopic(wrapper, section, topic)
+      expect(wrapper.get('[data-home-panel="database-connection-pools"]').text()).toContain('Checking availability')
+      expect(wrapper.find('[data-home-panel="postgresql"]').exists()).toBe(false)
+      expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
+    }
+
+    const manifest = completeManifest()
+    Object.assign(
+      manifest.panels.find((panel) => panel.id === 'mysql'),
+      {available: false, unavailableReason: 'No MySQL JDBC datasource is configured.'}
+    )
+    panels.value = manifest
+    await flushPromises()
+
+    for (const [section, topic] of databaseTopics) {
+      await openTopic(wrapper, section, topic)
+      expect(wrapper.get('[data-home-panel="postgresql"] a').attributes('href')).toBe('/console/postgresql')
+      expect(wrapper.find('[data-home-panel="mysql"]').exists()).toBe(false)
+    }
+
+    panels.value.panels.find((panel) => panel.id === 'postgresql').enabled = false
+    await flushPromises()
+    expect(wrapper.get('[data-home-panel="postgresql"]').text()).toContain('bootui.panels.postgresql.enabled=false')
+    expect(wrapper.get('[data-home-panel="postgresql"]').find('a').exists()).toBe(false)
+
+    panels.value.panels.find((panel) => panel.id === 'postgresql').enabled = true
+    await flushPromises()
+    const postgresLink = wrapper.get('[data-home-panel="postgresql"] a')
+    postgresLink.element.focus()
+    expect(document.activeElement).toBe(postgresLink.element)
+
+    panels.value.panels.find((panel) => panel.id === 'postgresql').available = false
+    await flushPromises()
+    expect(wrapper.find('[data-home-panel="postgresql"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('.home-guide-step-heading').element)
   })
 
   it('preserves the chosen level and focus through capability updates and cached return navigation', async () => {

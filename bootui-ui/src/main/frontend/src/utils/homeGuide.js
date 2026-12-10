@@ -1,3 +1,5 @@
+export const availableOnlyPanels = new Set(['postgresql', 'mysql'])
+
 export const homeGuide = [
   {
     id: 'understand',
@@ -21,7 +23,7 @@ export const homeGuide = [
         id: 'data',
         title: 'Database setup and persistence',
         description: 'Explore connections, repositories, entity mappings and migrations.',
-        panels: ['database-connection-pools', 'data', 'hibernate', 'flyway', 'liquibase']
+        panels: ['database-connection-pools', 'postgresql', 'mysql', 'data', 'hibernate', 'flyway', 'liquibase']
       },
       {
         id: 'memory',
@@ -134,7 +136,14 @@ export const homeGuide = [
         id: 'database',
         title: 'Database throughput',
         description: 'Size connection pools and find costly queries and transactions.',
-        panels: ['database-connection-pools', 'sql-trace', 'hibernate-statistics', 'transactions']
+        panels: [
+          'database-connection-pools',
+          'sql-trace',
+          'hibernate-statistics',
+          'transactions',
+          'postgresql',
+          'mysql'
+        ]
       },
       {
         id: 'compare',

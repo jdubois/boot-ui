@@ -303,8 +303,9 @@ The default `#/home` route is a frontend-only guide, not another backend panel i
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
 its code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
 release: **Tune its performance** and **Test its security** were added, **Review the code** was renamed **Review its
-code**, and Pentesting moved to **Test its security**). The five diagnostic guides progressively reveal topics, then destinations, covering every
-panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
+code**, Pentesting moved to **Test its security**, and vendor-specific database panels appear in the database setup,
+behavior, and throughput topics only when available). The five diagnostic guides progressively reveal topics, then
+destinations, covering every panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
 MCP Server and Command Line without starting an agent or installing or enabling tools.
@@ -313,7 +314,9 @@ Only the selected level is shown. Forward and back navigation slide in opposite 
 support, inert transitioning views, unique semantic ids and focus transfer/restoration. Breadcrumbs lead back;
 the Home icon and title return to the initial six choices.
 Menu choices reveal navigation without mounting destination panels or collecting their diagnostics. Disabled,
-unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable. Read-only
+unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable, except
+vendor-specific database panels (PostgreSQL and MySQL), which are omitted unless the running application reports them
+available (and still explain a disabled or read-only policy when available). Read-only
 destinations remain navigable. Labels and policy come from the existing route catalogue and panel manifest.
 
 Home consumes the shell's existing panel manifest and owns no fetch, polling or refresh control. The chosen level

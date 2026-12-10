@@ -49,15 +49,17 @@ Every panel has a place in the five diagnostic guides; useful destinations can a
 **Unreleased change:** compared with the latest release, **Tune its performance** groups start-up, memory and garbage
 collection, slow requests, database throughput, and before-and-after comparisons. **Test its security** groups
 penetration testing (Pentesting and HTTP Probe), security configuration, and dependency risks. **Review the code** is
-renamed **Review its code** and no longer lists Pentesting.
+renamed **Review its code** and no longer lists Pentesting. PostgreSQL and MySQL appear in the database setup,
+behavior, and throughput topics only when available in the running application.
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to
 the MCP Server and Command Line panels. Give an agent a goal and agree on what it may run or change; opening this
 guide does not enable tools or start an agent.
 
 Choosing a branch only reveals navigation. It does not open panels, collect diagnostics, run health checks or
-assessments, or contact external services. Unavailable and disabled destinations explain why; read-only destinations
-remain navigable. Framework labels and availability follow the running application's panel manifest.
+assessments, or contact external services. Unavailable and disabled destinations explain why (vendor-specific database
+panels are shown only when available); read-only destinations remain navigable. Framework labels and availability
+follow the running application's panel manifest.
 
 Home has no refresh widget or polling. Your chosen level survives navigating to a panel and returning.
 The [Scorecard](./scorecard.md) stays separate at `#/scorecard`; existing `#/overview` links still redirect there.
