@@ -518,6 +518,12 @@ def published_cli_pin() -> tuple[str, str]:
     return version.group(1), checksum.group(1)
 
 
+PUBLISHED_CLI_BASES = (
+    "https://repo.maven.apache.org/maven2",
+    "https://maven-central.storage-download.googleapis.com/maven2",
+)
+
+
 def published_cli_cache_dir() -> Path:
     configured = os.environ.get("BOOTUI_PUBLISHED_CLI_CACHE", "").strip()
     return Path(configured) if configured else Path.home() / ".cache" / "bootui-published-cli"
@@ -536,12 +542,25 @@ def obtain_cli(commands: Commands, repository: Path) -> Path:
     else:
         # This is an explicit acceptance download, not application/page-load work. Source-build jars
         # with the same version are deliberately not accepted as the published-client witness.
-        # Omit --retry-delay so curl uses exponential backoff and honors Retry-After across Central 429 windows.
-        url = f"https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-cli/{version}/{installed.name}"
-        commands.run("download-published-cli",
-                     ["curl", "--fail", "--location", "--connect-timeout", "30", "--max-time", "300",
-                      "--retry", "8", "--retry-max-time", "420",
-                      "--proto", "=https", "--proto-redir", "=https", "--output", str(target), url], timeout=750)
+        # Try Maven Central first and fall back to Google's Maven Central mirror on persistent 429s;
+        # either source must match the pinned SHA-256 below before acceptance.
+        artifact_path = f"com/julien-dubois/bootui/bootui-cli/{version}/{installed.name}"
+        last_error: AcceptanceFailure | None = None
+        for index, base in enumerate(PUBLISHED_CLI_BASES):
+            step_name = "download-published-cli" if index == 0 else f"download-published-cli-mirror-{index}"
+            url = f"{base}/{artifact_path}"
+            try:
+                commands.run(step_name,
+                             ["curl", "--fail", "--location", "--connect-timeout", "30", "--max-time", "300",
+                              "--retry", "5", "--retry-max-time", "180",
+                              "--proto", "=https", "--proto-redir", "=https", "--output", str(target), url],
+                             timeout=420)
+                last_error = None
+                break
+            except AcceptanceFailure as failure:
+                last_error = failure
+        if last_error is not None:
+            raise last_error
         if sha256(target) == checksum:
             cached.parent.mkdir(parents=True, exist_ok=True)
             staged = cached.with_name(f"{cached.name}.part.{os.getpid()}")
