@@ -2713,7 +2713,7 @@ Features:
   compare the connection pool with the server's limits (six `DB-POOL-*` rules), and flag server
   settings or EOL major versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven
   `DB-SERVER-*` rules). These rules never run on missing evidence: they are `SKIPPED` with a
-  reason, while PostgreSQL and MySQL stay neutral and Database Connection Pools keeps its configuration table neutral
+  reason, while PostgreSQL and MySQL stay neutral and Connection Pools keeps its configuration table neutral
   alongside its unscored, evidence-qualified Pool sizing guidance (**Unreleased change:** added after the latest
   release), since scored rule verdicts belong to the advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
   application advisor), `DB-POOL-007` checks Quarkus transaction requirement, and `DB-SERVER-009` flags EOL server major
@@ -2724,7 +2724,7 @@ Features:
   foreign key matching tolerates the physical constraint's own column order but requires the same child-to-parent
   pairing, and an association explicitly declaring `@ForeignKey(ConstraintMode.NO_CONSTRAINT)` is excluded from the
   missing-constraint check.
-- Discover datasources through the same proxy-aware mechanism as Database Connection Pools and SQL Trace, resolving
+- Discover datasources through the same proxy-aware mechanism as Connection Pools and SQL Trace, resolving
   Spring's delegating and routing `DataSource` wrappers down to the physical pool behind them so the same datasource is
   never scanned twice. A wrapper is skipped only when the pool it forwards to is a bean of its own; when the wrapper
   owns the only reference to that pool — as `spring.datasource.connection-fetch=lazy` does with
@@ -4236,7 +4236,7 @@ collapsible:
   - Conditions.
   - Mappings.
 - Database:
-  - Database Connection Pools.
+  - Connection Pools.
   - PostgreSQL.
   - MySQL.
   - Oracle.

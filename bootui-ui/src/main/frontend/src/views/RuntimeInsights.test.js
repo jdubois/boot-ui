@@ -517,7 +517,7 @@ describe('Runtime Insights panel', () => {
     const elsewhere = wrapper.get('.insight-elsewhere')
     expect(elsewhere.text().replace(/\s+/g, ' ')).toBe(
       'Related evidence is also available in other panels: Live Activity (why a route is slow), Exceptions, ' +
-        'Database Connection Pools, AI Framework, and Memory (garbage collection and heap).'
+        'Connection Pools, AI Framework, and Memory (garbage collection and heap).'
     )
     expect(elsewhere.findAll('a')).toHaveLength(5)
   })

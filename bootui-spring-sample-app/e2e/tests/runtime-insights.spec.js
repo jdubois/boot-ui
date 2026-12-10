@@ -87,7 +87,7 @@ test.describe('Runtime Insights view', () => {
     await verifyInsightGroups(page, expect, openView)
   })
 
-  test('links pool sizing passively from Database Connection Pools to Runtime Insights', async ({openView, page}) => {
+  test('links pool sizing passively from Connection Pools to Runtime Insights', async ({openView, page}) => {
     await verifyPoolSizingInsightsLink(page, expect, openView)
   })
 

@@ -43,6 +43,7 @@ describe('Database connection pools panel', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Database connection pool metrics are unavailable')
     expect(wrapper.text()).toContain('No supported JDBC connection pool is available')
+    expect(wrapper.findComponent(PanelHeader).props('title')).toBe('Connection Pools')
     expect(wrapper.findComponent(PanelHeader).props('refreshable')).toBe(false)
   })
 

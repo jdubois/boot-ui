@@ -305,7 +305,7 @@ public class QuarkusPanelAvailability {
 
     private static final String CONNECTION_POOLS_ABSENT =
             "Not available: this application has no JDBC datasource. Add a JDBC datasource extension (e.g."
-                    + " quarkus-jdbc-postgresql) to enable the Database Connection Pools panel.";
+                    + " quarkus-jdbc-postgresql) to enable the Connection Pools panel.";
 
     private static final String DEV_SERVICES_ABSENT =
             "Not available: no Quarkus Dev Services were started. Run in dev/test mode with a Dev Services-backed"

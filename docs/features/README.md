@@ -17,7 +17,7 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 | [Advisors](./advisors.md) | Architecture · REST API · Spring · Quarkus · Database · Hibernate · Memory · Security · Dependencies | What is wrong with my app, and how do I fix it? |
 | [Runtime](./runtime.md) | JVM Tuning · Health · HTTP Sessions · Metrics · Live Memory · Heap Dump · Threads · Startup Timeline · GraalVM · CRaC | How is the JVM behaving right now? |
 | [Configuration](./configuration.md) | Configuration · Profile Diff · Loggers · Beans · Conditions · Mappings | What configuration and wiring is actually effective? |
-| [Database](./database.md) | Database Connection Pools · PostgreSQL · MySQL · Oracle · SQL Trace · Transactions · Hibernate Statistics · Spring Data · Flyway · Liquibase | What is my app doing to the database? |
+| [Database](./database.md) | Connection Pools · PostgreSQL · MySQL · Oracle · SQL Trace · Transactions · Hibernate Statistics · Spring Data · Flyway · Liquibase | What is my app doing to the database? |
 | [Security](./security.md) | Pentesting · Spring Security · Security Logs | How is access actually enforced and verified? |
 | [Services](./services.md) | Scheduled Tasks · REST Client · Fault Tolerance · WebSockets · AI Framework · Cache · Email · Kafka · RabbitMQ · JMS | What is my app talking to? |
 | [Diagnostics](./diagnostics.md) | Traces · Log Tail · Exceptions · HTTP Exchanges · HTTP Probe | Why did that request fail? |

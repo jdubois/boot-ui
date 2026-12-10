@@ -66,7 +66,7 @@ const initialImpact = typeof route?.query?.impact === 'string' ? route.query.imp
 const ELSEWHERE = [
   {path: '/activity', title: 'Live Activity', detail: 'why a route is slow'},
   {path: '/exceptions', title: 'Exceptions'},
-  {path: '/database-connection-pools', title: 'Database Connection Pools'},
+  {path: '/database-connection-pools', title: 'Connection Pools'},
   {path: '/ai', title: 'AI Framework'},
   {path: '/memory', title: 'Memory', detail: 'garbage collection and heap'}
 ]

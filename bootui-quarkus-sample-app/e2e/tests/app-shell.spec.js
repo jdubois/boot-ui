@@ -36,7 +36,7 @@ const PANEL_HEADINGS = {
   beans: /^Beans/,
   conditions: /Auto-configuration conditions/,
   mappings: /HTTP mappings/,
-  'database-connection-pools': /Database Connection Pools/,
+  'database-connection-pools': /^Connection Pools/,
   postgresql: /^PostgreSQL/,
   mysql: /^MySQL/,
   oracle: /^Oracle/,

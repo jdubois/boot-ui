@@ -92,10 +92,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 - **Connection pool demand insights and sizing guidance** report JDBC checkout contention in Runtime Insights and add
   evidence-qualified **Pool sizing** guidance with verified `.properties` snippets across UI, MCP, and CLI
-  ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
+  ([Database](docs/features/database.md#connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 
 ### Changed
 
+- **Connection Pools panel title** shortens **Database Connection Pools** so the sidebar item fits on one line while
+  preserving the `database-connection-pools` ID, URL, property, REST, MCP, and CLI names ([Database](docs/features/database.md#connection-pools)).
 - **Unified Runtime Insights review-candidate selection and precision/recall upgrades** aligns browser and MCP/CLI
   default selection (adding **Show all observations**), hardens outlier/ORM/remote-tx/retry/after-response checks, and
   adds standalone SELECT loops, detached read-then-save split detection, and JAX-RS interface/bean-graph route hints
@@ -119,7 +121,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Zero-dependency OTLP trace receiver and optional `spring-tx`** decode OTLP/HTTP trace payloads without
   `opentelemetry-proto` or `protobuf-java` and mark `spring-tx` optional in `bootui-spring-boot-starter`.
 - **Database Connection Pools layout** uses a full-width live chart above **Pool sizing** and **Configuration** tabs,
-  showing a horizontal pool switcher only when multiple datasources exist ([Database](docs/features/database.md#database-connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
+  showing a horizontal pool switcher only when multiple datasources exist ([Database](docs/features/database.md#connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
 - **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
   classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
   effective/overridden status and exposure-policy masking

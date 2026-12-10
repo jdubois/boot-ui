@@ -194,7 +194,7 @@ were already framework-neutral in practice, not just in the engine underneath th
 | Panels ported unchanged |
 | ----------------------- |
 | Scorecard, Beans, Conditions, Configuration, Mappings[^mappings-reactive], Health, Loggers, Startup Timeline, Spring Data |
-| Database, Hibernate, Hibernate Statistics, PostgreSQL, MySQL, Flyway, Liquibase, Database Connection Pools, Cache, Dev Services |
+| Database, Hibernate, Hibernate Statistics, PostgreSQL, MySQL, Flyway, Liquibase, Connection Pools, Cache, Dev Services |
 | Dependencies, Scheduled Tasks, Fault Tolerance, HTTP Probe, Pentesting, Heap Dump, Architecture, REST API advisor |
 | Profile Diff, Spring advisor[^spring-advisor-reactive], Live Memory, JVM Tuning, Metrics, Spring DevTools, Traces, AI Framework |
 | GraalVM, CRaC, Threads, Memory, Email, Kafka, RabbitMQ, JMS, Runtime Insights[^runtime-insights-reactive], Java Agent |
@@ -752,7 +752,7 @@ for populated, correctly-nested (`parentId`) trace ids — none of which a unit 
 - **`bootui-spring-webflux-sample-app`** is a minimal WebFlux app (Netty, `spring-boot-starter-webflux`, deliberately no
   `spring-boot-starter-web`) with `notes`/`scheduling`/`greeting`/`transactions` packages, seeded with a scheduled task
   and an H2 datasource (Flyway + Liquibase migrations on separate baselined schemas) so the data-source-backed panels (Flyway,
-  Liquibase, Database Connection Pools, SQL Trace, PostgreSQL) have something real to show or a truthful wrong-vendor
+  Liquibase, Connection Pools, SQL Trace, PostgreSQL) have something real to show or a truthful wrong-vendor
   skip.
 - Its welcome page shares the Spring sample's compact action-lab assets and BootUI's default theme. **Runtime**,
   **Threads**, **Data**, **Integrations & AI**, and **Requests** tabs follow the console's menu order, remember their

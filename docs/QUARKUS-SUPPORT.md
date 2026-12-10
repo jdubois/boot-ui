@@ -841,7 +841,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Java Agent          | equiv       | Adapt   | Java agent status service        | Quarkus claims from a `STATIC_INIT` recorder in dev/test; production never claims |
 | Architecture        | equiv       | Adapt   | ArchUnit engine                  | `BasePackageProvider` (rules run unmodified) |
 | REST API            | **done**    | Rebuild | REST conventions engine          | JAX-RS handler-model builder                |
-| Database Connection Pools | **done**    | Rebuild | Pool model                       | `ConnectionPoolProvider` → Agroal           |
+| Connection Pools    | **done**    | Rebuild | Pool model                       | `ConnectionPoolProvider` → Agroal           |
 | SQL Trace           | **done**    | Rebuild | `SqlTraceRecorder`               | Agroal/JDBC wrapper plus Hibernate statement inspector |
 | Live Activity       | **done**    | Rebuild | Journal + activity model         | Vert.x request capture; exact request-id and optional OTel trace-id correlation; journal-first feed, buffer fallback, optional JDBC persistence through `QuarkusActivityCapture`; shared messaging/mail recorders |
 | HTTP Exchanges      | **done**    | Rebuild | `HttpExchangeBuffer`             | Vert.x HTTP capture filter                  |
