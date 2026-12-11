@@ -1246,4 +1246,62 @@ describe('Dependencies', () => {
     expect(wrapper.text()).toContain('Sonatype Nexus IQ returned these IDs, but their details were not assessed.')
     expect(wrapper.text()).not.toContain('OSV')
   })
+
+  it('toggles the scanning provider setup guide, switches provider tabs, and copies snippets', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {writeText},
+      configurable: true
+    })
+    const {wrapper} = await mountWithReports([
+      report([dependency('org.example:sample', '1.0.0', [], 'NONE')], 0, 'NOT_SCANNED')
+    ])
+
+    expect(wrapper.text()).toContain('Providers are mutually exclusive')
+    expect(wrapper.find('#vulnerability-provider-guide').exists()).toBe(false)
+
+    const toggle = wrapper.findAll('button').find((b) => b.text() === 'Configure scanning provider')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+
+    const guide = wrapper.get('#vulnerability-provider-guide')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(guide.text()).toContain('bootui.vulnerabilities.provider=nexus-iq')
+
+    await guide
+      .findAll('[role="tab"]')
+      .find((tab) => tab.text().includes('OWASP Dependency-Track'))
+      .trigger('click')
+    expect(guide.text()).toContain('bootui.vulnerabilities.provider=dependency-track')
+
+    await guide
+      .findAll('button')
+      .find((b) => b.text().includes('Copy snippet'))
+      .trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('bootui.vulnerabilities.provider=dependency-track'))
+
+    await guide.trigger('keydown', {key: 'Escape'})
+    expect(wrapper.find('#vulnerability-provider-guide').exists()).toBe(false)
+  })
+
+  it('auto-opens the matching provider setup tab and surfaces the missing property when misconfigured', async () => {
+    const {wrapper} = await mountWithReports([
+      report([dependency('org.example:sample', '1.0.0', [], 'NONE')], 0, 'NOT_SCANNED', {
+        scanningEnabled: false,
+        scan: {
+          scanner: 'Snyk',
+          status: 'NOT_SCANNED',
+          message:
+            'Snyk scanning requires bootui.vulnerabilities.snyk.token (note: Snyk REST API access requires a Snyk Enterprise plan).'
+        }
+      })
+    ])
+
+    expect(wrapper.text()).toContain('Scanning is disabled by configuration.')
+    expect(wrapper.text()).toContain('Snyk scanning requires bootui.vulnerabilities.snyk.token')
+    const guide = wrapper.get('#vulnerability-provider-guide')
+    expect(guide.get('[role="tab"][aria-selected="true"]').text()).toBe('Snyk')
+    expect(guide.text()).toContain('bootui.vulnerabilities.snyk.org-id=')
+  })
 })

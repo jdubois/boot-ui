@@ -767,10 +767,11 @@ inventory and explicit vulnerability scan results ([OSV.dev](https://osv.dev/) b
 dependencies in the running project. Findings are ordered by severity (dismissed findings sink to the bottom), then
 alphabetically. External providers are contacted only on the user-initiated scan. **Unreleased:** Set
 `bootui.vulnerabilities.provider` (or register a custom vulnerability provider bean on Spring Boot or Quarkus) to scan
-against an internal or enterprise SCA service instead of OSV.dev; `bootui.vulnerabilities.enabled=false` (and
-`bootui.vulnerabilities.osv-enabled=false` for `osv`) disables scanning, and compared with the latest release,
-`bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so matched CVE IDs are not sent to
-FIRST.org unless explicitly enabled.
+against an internal or enterprise SCA service instead of OSV.dev (providers are mutually exclusive, and the panel's
+**Configure scanning provider** disclosure offers copyable `application.properties` and custom-bean templates);
+`bootui.vulnerabilities.enabled=false` (and `bootui.vulnerabilities.osv-enabled=false` for `osv`) disables scanning, and
+compared with the latest release, `bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so
+matched CVE IDs are not sent to FIRST.org unless explicitly enabled.
 
 #### Sonatype Nexus IQ (**Unreleased**)
 
