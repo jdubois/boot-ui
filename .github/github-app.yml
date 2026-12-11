@@ -10,49 +10,38 @@
 # every script agrees on the same ports. Hash collisions remain possible; a
 # server fails to start if its assigned port is already in use.
 #   sample app = BOOTUI_PORT, Vite UI = BOOTUI_PORT + 1.
+# All Maven processes start at the repository root, so MAVEN_OPTS uses .m2;
+# the Python launcher also passes its absolute path as a Maven argument.
 #
 # `server_ready_pattern` is matched against each run script's output; capture
 # group 1 must be the server URL (or a bare port). When a URL is detected and
 # `auto_open_in_browser` is true, the app opens it in the in-app browser panel.
 
 scripts:
-  # Runs once when the session is created: download dependencies, build and
-  # install the BootUI modules (this also bundles the Vue UI), and install the
-  # root npm dependencies used by the VuePress docs. Builds into a per-worktree
-  # Maven repository (.m2/ at the worktree root) so concurrent sessions never
-  # clash in the shared ~/.m2 registry.
+  # Seed third-party downloads, then prepare only this worktree's sample.
+  # Preparation is serialized with Run and reused when inputs are unchanged.
   - name: Setup
     command: >-
       export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
-      && ./mvnw -B -ntp -pl bootui-spring-sample-app -am
-      -DskipTests install
-      && npm install
+      && python3 .github/scripts/spring-sample.py prepare --live
     triggers:
       - session.create
 
-  # Spring Boot sample app: the full, bundled BootUI console at /bootui.
-  # Rebuilds the core/autoconfigure/ui/starter modules first (into the
-  # per-worktree .m2/) so the app always reflects local changes, then launches
-  # on the session's BOOTUI_PORT (see the header). Uses the Docker-free "dev"
-  # profile (H2, in-memory cache, no Compose services), so Docker is not
-  # required. On startup it logs "BootUI is available at
-  # http://localhost:<port>/bootui", which is auto-opened.
-  #
-  # Runs online (no -o) so it is self-healing: if the "Setup" script has not yet
-  # finished populating the per-worktree .m2/ (e.g. launched during or before
-  # Setup, or in a worktree where Setup never ran), Maven downloads whatever is
-  # missing -- such as the spring-boot-dependencies BOM or spring-boot-maven-plugin
-  # -- instead of failing with "Cannot access central in offline mode".
-  # MAVEN_OPTS still keeps every Maven invocation isolated from the shared ~/.m2.
-  - name: Dev server (sample app)
+  # One action starts the Docker-free Spring sample and Vite. Open the Vite
+  # console for UI hot reload; Java edits are compiled on the next launch.
+  # Stop/failure shuts down both owned process groups. Maven stays online.
+  - name: Dev server (Spring + live UI)
     command: >-
-      BOOTUI_PORT=$((20000 + ($(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 5000) * 2))
-      && if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2)); fi
+      export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
+      && exec python3 .github/scripts/spring-sample.py live
+
+  # Production-bundled console, with change-aware preparation and no Vite.
+  - name: Dev server (bundled sample)
+    command: >-
+      BOOTUI_PORTS=$(python3 .github/scripts/spring-sample.py ports)
+      && BOOTUI_PORT=${BOOTUI_PORTS%% *}
       && export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
-      && ./mvnw -B -ntp -pl bootui-spring-sample-app -am
-      -DskipTests install
-      && ./mvnw -B -ntp -pl bootui-spring-sample-app
-      -Dmaven.test.skip=true spring-boot:run -Dspring-boot.run.profiles=dev
+      && exec ./bootui-spring-sample-app/run-local.sh
       -Dspring-boot.run.arguments=--server.port=$BOOTUI_PORT
 
   # Manual escape hatch: stops sample-app or Vite listeners whose working
@@ -61,10 +50,8 @@ scripts:
     command: |-
       WORKSPACE=${COPILOT_WORKSPACE_PATH:-$PWD}
       WORKSPACE_ROOT=$(cd "$WORKSPACE" && pwd -P) || { echo "Cannot resolve workspace path: $WORKSPACE" >&2; exit 1; }
-      BOOTUI_PORT=$((20000 + ($(printf %s "$WORKSPACE" | cksum | cut -d" " -f1) % 5000) * 2))
-      if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then
-        BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2))
-      fi
+      BOOTUI_PORTS=$(python3 .github/scripts/spring-sample.py ports) || exit $?
+      BOOTUI_PORT=${BOOTUI_PORTS%% *}
       if PIDS=$(lsof -ti "tcp:$BOOTUI_PORT,$((BOOTUI_PORT + 1))" -sTCP:LISTEN 2>/dev/null); then
         :
       else
@@ -88,24 +75,12 @@ scripts:
         done
       fi
 
-  # Vite dev server for the Vue UI (hot-module reload) at
-  # http://localhost:<BOOTUI_PORT + 1>/bootui/. It proxies /bootui/api to the
-  # sample app on BOOTUI_PORT, so run "Dev server (sample app)" in the SAME
-  # session for live API data.
-  - name: Vite UI dev server
-    command: >-
-      BOOTUI_PORT=$((20000 + ($(printf %s "${COPILOT_WORKSPACE_PATH:-$PWD}" | cksum | cut -d" " -f1) % 5000) * 2))
-      && if [ "$BOOTUI_PORT" = "${COPILOT_PORT:-}" ] || [ "$((BOOTUI_PORT + 1))" = "${COPILOT_PORT:-}" ]; then BOOTUI_PORT=$((BOOTUI_PORT == 29998 ? 20000 : BOOTUI_PORT + 2)); fi
-      && cd bootui-ui/src/main/frontend
-      && BOOTUI_API_PROXY_TARGET="http://localhost:$BOOTUI_PORT"
-      npm run dev -- --port $((BOOTUI_PORT + 1)) --strictPort
-
   # VuePress documentation site at http://127.0.0.1:8090/ (Vite picks the next
   # free port if another session already uses 8090).
   - name: VuePress docs server
-    command: npm run docs:dev
+    command: (test -d node_modules || npm ci) && npm run docs:dev
 
-# Spring Boot logs "BootUI is available at <url>"; Vite and VuePress both print
-# Vite's "Local:   <url>" banner. Group 1 captures the URL in each case.
-server_ready_pattern: '(?i)(?:BootUI is available at|Local:)\s+(https?://[^\s)]+)'
+# The live supervisor advertises only the ready Vite console. Bundled Spring
+# and VuePress retain their usual banners. Group 1 captures the URL.
+server_ready_pattern: '(?i)(?:BootUI live available at|BootUI is available at|Local:)\s+(https?://[^\s)]+)'
 auto_open_in_browser: true

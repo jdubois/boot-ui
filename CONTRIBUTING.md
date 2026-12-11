@@ -696,7 +696,7 @@ Install that sample and the agent before its agent suite. Neither JVM browser su
 without starting Maven, a browser, or Dev Services.
 The `quarkus-4-native` jobs compile and run the opt-in local native console with JDBC and Hibernate fixtures through
 `.github/scripts/quarkus-4-native-acceptance.py`: on Linux x86-64 in the Build workflow, and on Linux ARM64 and macOS
-ARM64 in the daily Cross-platform workflow, which maintainers also run manually on the release commit. To
+ARM64 (JDBC only) in the daily Cross-platform workflow, which maintainers also run manually on the release commit. To
 reproduce a job, install `bootui-quarkus-4-deployment,bootui-cli,bootui-conformance` with `-am -DskipTests` into an
 isolated repository, set `JAVA_HOME` to the checksum-pinned GraalVM from `.github/scripts/setup-quarkus-4-graalvm.sh`,
 and pass the host's `--target`, a `--fixture`, the same absolute `--maven-repo`, and an `--output` directory. The
@@ -811,6 +811,11 @@ repository, then run it: `run-local.sh`, `run-local-agent.sh` (with the BootUI
 Java agent and its default sensors) and `run-local-all.sh` (with every sensor),
 for example `./bootui-spring-webflux-sample-app/run-local-agent.sh`. The Spring
 MVC sample has more; see its README.
+
+**Unreleased change:** compared with the latest release, the Spring MVC launchers skip unchanged preparation.
+In GitHub Copilot App, **Dev server (Spring + live UI)** starts Spring and Vite together; UI edits hot-reload and
+Java edits compile on the next launch. See the [sample's launcher instructions](bootui-spring-sample-app/README.md#github-copilot-app)
+for cache seeding, bundled mode, and force rebuild.
 
 ## Front-end development
 

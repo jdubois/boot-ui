@@ -9,7 +9,8 @@ name: Cross-platform build
 # covered by .github/workflows/jdk-compatibility.yml.
 #
 # It also compiles and runs the Quarkus 4 local native console on Linux ARM64
-# and macOS ARM64 (build.yml covers Linux x86-64 on every change).
+# (JDBC and Hibernate) and macOS ARM64 (JDBC); build.yml covers Linux x86-64 on
+# every change.
 #
 # A 3-OS matrix is more expensive than the main build, so it runs once a day to
 # catch regressions and can also be started manually from the Actions tab: start
@@ -126,14 +127,18 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      # No macOS Hibernate leg: its native-image analysis exhausts the 7 GB macos-15 runner's memory.
       matrix:
-        target: [ linux-arm64, macos-arm64 ]
-        fixture: [ jdbc, hibernate ]
         include:
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+            fixture: jdbc
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            fixture: hibernate
           - target: macos-arm64
             runner: macos-15
+            fixture: jdbc
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -144,13 +149,13 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      # The macOS hibernate leg writes macOS's jdk21plus entry: no other macOS job resolves Quarkus 4.
+      # The macOS leg writes macOS's jdk21plus entry: no other macOS job resolves Quarkus 4.
       - name: Restore the Maven repository
         id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
-          writer: ${{ matrix.target == 'macos-arm64' && matrix.fixture == 'hibernate' }}
+          writer: ${{ matrix.target == 'macos-arm64' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

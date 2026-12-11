@@ -37,24 +37,32 @@ class Quarkus4CiTests(unittest.TestCase):
         guard = ReleaseIntegrityTests("test_release_workflow_passes")
         baseline = guard.check(root_files={})
         self.assertEqual(baseline.returncode, 0, baseline.stdout + baseline.stderr)
-        for relative, targets, excluded in (
-            (".github/workflows/build.yml", "linux-x86_64", "linux-x86_64"),
-            (".github/workflows/cross-platform.yml", "linux-arm64, macos-arm64", "linux-arm64"),
-        ):
+        legs = "            runner: ubuntu-24.04-arm\n            fixture: hibernate\n"
+        matrices = {
+            ".github/workflows/build.yml": (
+                ("        target: [ linux-x86_64 ]\n", ""),
+                ("        fixture: [ jdbc, hibernate ]", "        fixture: [ jdbc ]"),
+                ("        fixture: [ jdbc, hibernate ]",
+                 "        fixture: [ jdbc, hibernate ]\n        exclude:\n"
+                 "          - target: linux-x86_64\n            fixture: hibernate"),
+            ),
+            ".github/workflows/cross-platform.yml": (
+                (legs, legs.replace("hibernate", "jdbc")),
+                ("            runner: macos-15\n            fixture: jdbc\n", "            runner: macos-15\n"),
+                (legs, legs + "        exclude:\n          - target: linux-arm64\n            fixture: hibernate\n"),
+            ),
+        }
+        for relative, matrix in matrices.items():
             source = (ROOT / relative).read_text()
             native = re.search(r"(?ms)^  quarkus-4-native:\n.*?(?=^  [a-z0-9-]+:\n|\Z)", source)[0]
             for old, new in (
-                (f"        target: [ {targets} ]\n", ""),
-                ("        fixture: [ jdbc, hibernate ]", "        fixture: [ jdbc ]"),
+                *matrix,
                 ("    runs-on: ${{ matrix.runner }}", "    runs-on: ubuntu-24.04"),
                 ('--fixture "$NATIVE_FIXTURE" ', ""),
                 ('--fixture "$NATIVE_FIXTURE"', "--fixture jdbc"),
                 ("name: quarkus-4-native-${{ matrix.target }}-${{ matrix.fixture }}",
                  "name: quarkus-4-native-${{ matrix.target }}"),
                 ("$NATIVE_TARGET/$NATIVE_FIXTURE", "$NATIVE_TARGET"),
-                ("        fixture: [ jdbc, hibernate ]",
-                 "        fixture: [ jdbc, hibernate ]\n        exclude:\n"
-                 f"          - target: {excluded}\n            fixture: hibernate"),
                 ("      - name: Compile and execute the actual native console\n",
                  "      - name: Compile and execute the actual native console\n"
                  "        if: matrix.fixture == 'jdbc'\n"),

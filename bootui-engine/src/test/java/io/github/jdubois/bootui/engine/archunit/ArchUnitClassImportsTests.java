@@ -249,16 +249,20 @@ class ArchUnitClassImportsTests {
             URL warClassesUrl = new URL(null, "war:" + war.toUri() + "*/WEB-INF/classes/", warHandler);
             URL warPackageUrl = new URL(null, "war:" + war.toUri() + "*/" + webInfClasses, warHandler);
 
-            try (URLClassLoader webappLoader =
-                    new URLClassLoader(new URL[] {warClassesUrl}, application.originalClassLoader) {
-                        @Override
-                        public java.util.Enumeration<URL> getResources(String name) throws IOException {
-                            if (name.equals(application.packageName.replace('.', '/'))) {
-                                return java.util.Collections.enumeration(List.of(warPackageUrl));
-                            }
-                            return super.getResources(name);
-                        }
-                    }) {
+            var connection = (JarURLConnection)
+                    URI.create("jar:" + war.toUri() + "!/").toURL().openConnection();
+            // ArchUnit reopens the WAR through the URL cache; own that handle so Windows can delete it.
+            try (JarFile cachedWar = connection.getJarFile();
+                    URLClassLoader webappLoader =
+                            new URLClassLoader(new URL[] {warClassesUrl}, application.originalClassLoader) {
+                                @Override
+                                public java.util.Enumeration<URL> getResources(String name) throws IOException {
+                                    if (name.equals(application.packageName.replace('.', '/'))) {
+                                        return java.util.Collections.enumeration(List.of(warPackageUrl));
+                                    }
+                                    return super.getResources(name);
+                                }
+                            }) {
                 JavaClasses classes = application.inClassLoader(
                         webappLoader, () -> ArchUnitClassImports.importPackages(List.of(application.packageName)));
                 assertThat(classes)
