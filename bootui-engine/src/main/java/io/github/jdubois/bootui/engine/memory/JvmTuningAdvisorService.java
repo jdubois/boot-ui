@@ -117,7 +117,7 @@ public final class JvmTuningAdvisorService {
                         + " not apply unless targetJavaVersion or targetJvmVendor is supplied for a JVM deployment."
                 : null;
 
-        List<String> guidance = buildGuidance(workload, planning, comparison);
+        List<String> guidance = buildGuidance(inputs.objective(), workload, planning, comparison);
 
         return new JvmTuningAdvisorReport(
                 status,
@@ -137,13 +137,14 @@ public final class JvmTuningAdvisorService {
                 workload,
                 candidates,
                 comparison,
-                guidance);
+                guidance,
+                JvmDevelopmentAdvisor.advise(live, inputs, workload));
     }
 
     /**
      * Parses optional whitespace-separated {@code key:value} qualifiers accepted by {@code get_jvm_tuning_advisor} and
      * {@code bootui jvm advisor}: {@code jdk:<n>}, {@code vendor:<name>}, {@code cores:<n>}, {@code memory:<mib>},
-     * {@code objective:<latency|throughput|footprint|balanced>}, and {@code slo:<ms>}.
+     * {@code objective:<latency|throughput|footprint|balanced|development>}, and {@code slo:<ms>}.
      */
     public static JvmGcAdvisor.AdvisorInputs parseQuery(String query) {
         if (query == null || query.isBlank()) {
@@ -169,14 +170,15 @@ public final class JvmTuningAdvisorService {
                 if (upper.equals("LATENCY")
                         || upper.equals("THROUGHPUT")
                         || upper.equals("FOOTPRINT")
-                        || upper.equals("BALANCED")) {
+                        || upper.equals("BALANCED")
+                        || upper.equals("DEVELOPMENT")) {
                     objective = upper;
                     continue;
                 }
                 throw new IllegalArgumentException("Unrecognized advisor query token '"
                         + token
                         + "'. Expected key:value qualifiers: jdk:<version>, vendor:<name>, cores:<count>,"
-                        + " memory:<mib>, objective:<latency|throughput|footprint|balanced>, slo:<ms>.");
+                        + " memory:<mib>, objective:<latency|throughput|footprint|balanced|development>, slo:<ms>.");
             }
             String key = token.substring(0, sep).toLowerCase(Locale.ROOT);
             String value = token.substring(sep + 1);
@@ -237,8 +239,22 @@ public final class JvmTuningAdvisorService {
     }
 
     private static List<String> buildGuidance(
-            JvmWorkloadEvidenceDto workload, JvmMemoryPlanningNotesDto planning, JvmRunComparisonDto comparison) {
+            String objective,
+            JvmWorkloadEvidenceDto workload,
+            JvmMemoryPlanningNotesDto planning,
+            JvmRunComparisonDto comparison) {
         List<String> steps = new ArrayList<>();
+        if (JvmGcAdvisor.OBJECTIVE_DEVELOPMENT.equals(objective)) {
+            steps.add("Development suggestions are for local runs only; keep them out of production and container"
+                    + " launch options.");
+            steps.add("To measure a launch flag, stop the JVM, restart it with the flag changed, and compare time to"
+                    + " ready; DevTools restarts and live reloads cannot be compared with cold JVM starts.");
+            if (comparison != null && "NO_BASELINE".equals(comparison.status())) {
+                steps.add("To compare runs across JVM restarts, set bootui.runtime-journal.baseline-file (for example"
+                        + " target/bootui-baseline.bin).");
+            }
+            return List.copyOf(steps);
+        }
         steps.add("Benchmark collector or heap changes before adopting them in production; startup flags always"
                 + " require a JVM restart.");
         if (planning != null && !planning.budgetFeasible()) {

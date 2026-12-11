@@ -87,6 +87,17 @@ class RunSummaryV16Tests {
                 "-XX:InitialRAMPercentage=50",
                 "-XX:MaxRAMPercentage=75"));
         assertThat(filtered).containsExactly("-XX:InitialRAMPercentage=50", "-XX:MaxRAMPercentage=75");
+        assertThat(RunJvmFacts.extractSafeTuningFlags(List.of(
+                        "-XX:SharedArchiveFile=/Users/me/secret-project/app.jsa",
+                        "-XX:AOTCache=/opt/app/app.aot",
+                        "-XX:TieredStopAtLevel=1",
+                        "-Xshare:auto",
+                        "-Xshare:dump")))
+                .containsExactly(
+                        "-XX:SharedArchiveFile=<path>",
+                        "-XX:AOTCache=<path>",
+                        "-XX:TieredStopAtLevel=1",
+                        "-Xshare:auto");
         RunJvmFacts clamped = new RunJvmFacts(
                 "G1", true, -1, -1, 2, -1, -1, 99_999, "Vendor", "VM", 0, 0, -1, 0, 0, 0, 0, -1, -1, -1);
         assertThat(RunSummaryCodec.decodeStrict(RunSummaryCodec.encode(

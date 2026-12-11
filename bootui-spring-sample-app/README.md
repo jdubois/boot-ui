@@ -87,6 +87,23 @@ To run Maven directly, first install those modules with
 `./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app -am -DskipTests install`, then use the same repository with
 `./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app spring-boot:run`.
 
+### Run it tuned for local development
+
+`run-local-dev.sh` runs the same `dev` profile with the JVM launch options that JVM Tuning's **Local development**
+objective suggests for a fast edit-restart loop:
+
+```bash
+./bootui-spring-sample-app/run-local-dev.sh
+```
+
+It starts the JVM with `-XX:TieredStopAtLevel=1`, `-XX:+UseSerialGC`, and `-Xmx512m`. These options favor start-up
+time and a small footprint over peak performance; never use them in production. It adds no class data sharing archive:
+`spring-boot:run` puts `target/classes` on the class path, and the JVM only archives a class path of JAR files.
+It also keeps the last run's summary in `.bootui/run-baseline.bin` (git-ignored), so after a full JVM restart
+**JVM Tuning > Compare** with the **Local development** objective scores time to ready against the previous cold start.
+To compare with the JVM defaults, run `BOOTUI_DEV_JVM_ARGUMENTS= ./bootui-spring-sample-app/run-local-dev.sh`, or set
+`BOOTUI_DEV_JVM_ARGUMENTS` to other options.
+
 ## Run it with Docker
 
 For the full experience — Postgres, Redis, Kafka, Ollama, and every panel populated — use the dedicated launcher,
@@ -244,8 +261,8 @@ The dedicated launcher builds the sample and runs the lightweight stack:
 ./bootui-spring-sample-app/run-local-mysql.sh
 ```
 
-The original `run-local.sh` continues to run the Docker-free `dev` profile, `run-local-agent.sh` runs it with the Java
-agent, `run-local-ai.sh` runs the full `docker` profile, and `run-local-all.sh` adds the Java agent and run history to
+The original `run-local.sh` continues to run the Docker-free `dev` profile, `run-local-dev.sh` runs it with local
+development JVM options, `run-local-agent.sh` runs it with the Java agent, `run-local-ai.sh` runs the full `docker` profile, and `run-local-all.sh` adds the Java agent and run history to
 it. Every `run-local*.sh` script uses
 the isolated `.m2` repository and forwards additional Maven arguments to the application launch.
 

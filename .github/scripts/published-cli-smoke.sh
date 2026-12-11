@@ -17,8 +17,8 @@
 
 set -euo pipefail
 
-readonly PUBLISHED_CLI_VERSION="2.5.0"
-readonly PUBLISHED_CLI_SHA256="e5f71fc18b05a6eb14e01395f7395d8d926f8554b4c9cc3f194510c226f1bd09"
+readonly PUBLISHED_CLI_VERSION="2.7.0"
+readonly PUBLISHED_CLI_SHA256="3f06f4bbfb10d079ab7a671657579ed352582b8b62a99a8fd283c2fbb1f9baa5"
 readonly PUBLISHED_CLI_ARTIFACT_PATH="com/julien-dubois/bootui/bootui-cli/${PUBLISHED_CLI_VERSION}/bootui-cli-${PUBLISHED_CLI_VERSION}-all.jar"
 readonly PUBLISHED_CLI_URL="https://repo.maven.apache.org/maven2/${PUBLISHED_CLI_ARTIFACT_PATH}"
 readonly PUBLISHED_CLI_MIRROR_URL="https://maven-central.storage-download.googleapis.com/maven2/${PUBLISHED_CLI_ARTIFACT_PATH}"

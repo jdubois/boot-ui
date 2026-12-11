@@ -666,7 +666,7 @@ public final class McpToolDescriptions {
                             + "comparability-gated previous-versus-current run comparisons without requesting GC, "
                             + "class histograms, thread dumps, or JFR recordings. Optional query qualifiers "
                             + "(jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, "
-                            + "objective:<latency|throughput|footprint|balanced>, slo:<ms>) evaluate a target "
+                            + "objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) evaluate a target "
                             + "deployment; omitted qualifiers stay null rather than assumed. Candidate flags are "
                             + "hypotheses that require a JVM restart and controlled before/after run comparison; "
                             + "recommendedWinner is non-null only when comparable runs with at least 30 HTTP requests "

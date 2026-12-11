@@ -114,7 +114,7 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
 - **Dev UI coexistence is bounded JVM evidence.** On Quarkus 4, all four clean 4.0.1 telemetry/BootUI Chromium cells passed without
   CSP bypass or server-policy changes. Upstream Dev UI still fetched its Inter font from Google Fonts; the result does
   not establish zero external browser traffic, Dev MCP bridging, native behavior, or compatibility with every host CSP.
-- **52 of the 62 panels ship.** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
+- **53 of the 63 panels ship (**Unreleased change**: 52 of 62 in the latest release).** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
   Spring DevTools, and Transactions do not apply to Quarkus; JMS is not available yet.
 - **No transaction capture.** SQL statements carry no transaction id, and `transaction-across-remote-call`,
   `split-transaction-writes`, and `readonly-candidate-transaction` are unavailable. `connection-reacquisition` keeps its count without call sites.

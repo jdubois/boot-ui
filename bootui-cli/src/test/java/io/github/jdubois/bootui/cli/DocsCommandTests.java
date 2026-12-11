@@ -17,7 +17,13 @@ class DocsCommandTests {
     void listsEveryTopicAndItsCoverageWithoutAnApplication() {
         Result result = run("docs");
         assertThat(result.code()).isZero();
-        assertThat(result.out()).contains("cli - CLI installation", "properties - Configuration", "java-agent");
+        assertThat(result.out())
+                .contains(
+                        "cli - CLI installation",
+                        "properties - Configuration",
+                        "setup-quarkus - Quarkus 3 and Quarkus 4 setup",
+                        "ci-reference - Strict CI policy schema",
+                        "java-agent");
         assertThat(result.err()).isEmpty();
         assertThat(JsonValue.parse(run("--json", "docs").out()).get("topics").values())
                 .hasSize(DocsCommand.TOPICS.size());
