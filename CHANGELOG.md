@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Bundled setup and CI subpages in `bootui docs`** adds `setup-activation`, `setup-webflux`, `setup-quarkus`, `setup-java-agent`, `setup-environments`, `setup-troubleshooting`, `ci-framework-tests`, and `ci-reference` to offline CLI documentation and search ([CLI](docs/CLI.md#offline-documentation)).
 - **Oracle Database operational panel** inspects pack-free vital signs, DB time, sessions/blocking/cursors, literal-redacted statements, waits, tables, indexes, tablespaces/undo, and settings across Spring Boot and Quarkus ([Oracle](docs/features/database.md#oracle); [#1880](https://github.com/jdubois/boot-ui/issues/1880), [#1890](https://github.com/jdubois/boot-ui/pull/1890)).
 - **`large-result-set` Runtime Insights check** flags executed `SELECT` queries traversing 500+ exact JDBC rows or
   unbounded companion table scans beside bounded paged queries, with row-growth context across requests

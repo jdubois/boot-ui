@@ -3537,8 +3537,8 @@ Initial endpoints:
 | `/bootui/api/mappings/flat`                  | GET    | Stable, paged HTTP mapping summaries                                                   |
 | `/bootui/api/health`                         | GET    | Health tree                                                                            |
 | `/bootui/api/http-sessions`                  | GET    | Bounded local embedded-Tomcat HTTP session report                                      |
-| `/bootui/api/http-sessions/{key}/clear`      | POST   | Clear attributes from a selected HTTP session after explicit confirmation              |
-| `/bootui/api/http-sessions/{key}/invalidate` | POST   | Invalidate a selected HTTP session after explicit confirmation                         |
+| `/bootui/api/http-sessions/{sessionKey}/clear`      | POST   | Clear attributes from a selected HTTP session after explicit confirmation              |
+| `/bootui/api/http-sessions/{sessionKey}/invalidate` | POST   | Invalidate a selected HTTP session after explicit confirmation                         |
 | `/bootui/api/loggers`                        | GET    | Logger levels                                                                          |
 | `/bootui/api/loggers/{name}`                 | POST   | Change logger level                                                                    |
 | `/bootui/api/startup`                        | GET    | Startup timeline                                                                       |
@@ -3666,11 +3666,11 @@ Initial endpoints:
 | `/bootui/api/security/scan`          | POST   | Run explicit runtime security and local static-analyzer declaration checks              |
 | `/bootui/api/pentesting`                        | GET    | Latest local OWASP hygiene report                                                      |
 | `/bootui/api/pentesting/scan`                   | POST   | Run explicit bounded loopback OWASP hygiene checks                                    |
-| `/bootui/api/pentesting/status`                 | GET    | Active Glass-Box pentesting supervisor mode, safety tier, and request budget           |
+| `/bootui/api/pentesting/status`                 | GET    | Active Glass-Box pentesting supervisor mode, safety tier, request budget, and live route telemetry (`running`, `activePhase`, `activeRoute`, `routesCompleted`, `routesTotal`, `completedRoutes`) |
 | `/bootui/api/pentesting/abort`                  | POST   | Trip the supervisor abort latch for the current active pentesting run                  |
 | `/bootui/api/pentesting/surface`                | GET    | Passive route-to-sink attack surface inventory (`limit`, `query`)                      |
 | `/bootui/api/pentesting/personas`               | GET    | Configured and simulated local test user roster (no secrets exposed)                   |
-| `/bootui/api/pentesting/targets`                | GET    | Opt-in authorization target-learning status and retained URL counts (**Unreleased**, not in the latest release) |
+| `/bootui/api/pentesting/targets`                | GET    | Opt-in authorization target-learning status (`localOnly`, `available`, `learning`, `captureAvailable`, `startedAt`), bounds (`maxTargetsPerRoute`, `maxTotalTargets`), `excludedWriteRoutes`, retained `routes`/URL counts, and `limitations` (**Unreleased**, not in the latest release) |
 | `/bootui/api/pentesting/targets/start`          | POST   | Start learning live eligible `2xx` `GET` resource URLs (**Unreleased**, not in the latest release) |
 | `/bootui/api/pentesting/targets/stop`           | POST   | Pause live resource URL learning while retaining learned targets (**Unreleased**, not in the latest release) |
 | `/bootui/api/pentesting/targets/clear`          | POST   | Clear retained traffic-learned resource URLs (**Unreleased**, not in the latest release) |
@@ -3801,6 +3801,15 @@ Initial properties:
 | `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
 | `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory. |
+| `bootui.pentesting.active`                      | `ON`                                    | **Unreleased:** Arm local Glass-Box active pentesting (`ON`/`OFF`); permanently `DISABLED` in production, native, or non-loopback modes. |
+| `bootui.pentesting.safety-tier`                 | `READ_ONLY`                             | **Unreleased:** Active probe safety tier (`READ_ONLY` or `DISPOSABLE_ENV` when `disposable-attested=true`). |
+| `bootui.pentesting.disposable-attested`         | `false`                                 | **Unreleased:** Attest that the target local environment is disposable for `DISPOSABLE_ENV` probes. |
+| `bootui.pentesting.persona-minting`             | `ON`                                    | **Unreleased:** Allow loopback simulated test-user token minting (`ON`/`OFF`) while armed. |
+| `bootui.pentesting.personas-file`               | `.bootui/personas.properties`           | **Unreleased:** Optional local persona credentials file for Authorization Matrix checks. |
+| `bootui.pentesting.max-rps`                     | `100`                                   | **Unreleased:** Maximum loopback requests per second (`1`–`100`) across active probes. |
+| `bootui.pentesting.max-requests`                | `2500`                                  | **Unreleased:** Maximum loopback requests per active pentesting run (`1`–`5000`). |
+| `bootui.pentesting.request-timeout`             | `2s`                                    | **Unreleased:** Per-probe HTTP timeout (`1ms`–`15s`). |
+| `bootui.pentesting.accessible-ports`            | _(empty)_                               | **Unreleased:** Local ports permitted strictly for persona token acquisition. |
 | `bootui.dev-services.restart-enabled`        | `false`                                 | Enables restart controls for bean-backed Testcontainers services.                                 |
 | `bootui.dev-services.log-tail-bytes`         | `65536`                                 | Maximum bytes returned by one Dev Services log request.                                           |
 | `bootui.telemetry.enabled`                   | `true`                                  | Enables local trace capture and the OTLP/HTTP receiver used by the Traces and AI Framework panels. |
