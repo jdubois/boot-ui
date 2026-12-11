@@ -140,6 +140,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Unavailable PostgreSQL read action** is now disabled like Oracle and MySQL, including while its initial report loads.
 - **Spring Initializr WAR, Spring Security 7.1, and H2 2.x advisor compatibility** imports classes cleanly on
   executable WAR classloaders (`war:` URLs), recognizes Spring Framework 7.1's default `PreFlightRequestFilter` in
   Security and REST API advisors, and marks H2 `BASE TABLE` inventories complete for `DB-HIB-002`.
