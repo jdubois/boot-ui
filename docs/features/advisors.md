@@ -780,6 +780,13 @@ without registering an application. Optionally set `bootui.vulnerabilities.nexus
 enrich vulnerable components with policy-aware remediation versions. Unrecognized components (`matchState: "unknown"`)
 remain incomplete rather than clean.
 
+#### OWASP Dependency-Track (**Unreleased**)
+
+Set `bootui.vulnerabilities.provider=dependency-track` with `base-uri`, `api-key`, and either `project-uuid` or
+`project-name` + `project-version` to read project findings without mutating the portfolio (`upload-bom=false` by
+default). Local dependencies missing from the Dependency-Track project BOM are reported as incomplete rather than clean;
+set `upload-bom=true` (and optionally `auto-create=true`) to upload a CycloneDX BOM on scan and await analysis.
+
 The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the
 [evidence-based eligibility](#score-eligibility).

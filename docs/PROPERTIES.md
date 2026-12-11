@@ -888,7 +888,7 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
 | `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand vulnerability scan requests and vulnerability triage changes. |
-| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv` or `nexus-iq`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
+| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv`, `nexus-iq`, or `dependency-track`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
 | `bootui.vulnerabilities.enabled`             | `true`  | **Unreleased:** Provider-neutral action gate for on-demand vulnerability scans. |
 | `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans when `provider=osv`. |
 | `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each vulnerability provider HTTP request.   |
@@ -911,6 +911,21 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | `bootui.vulnerabilities.nexus-iq.token`              | —       | Nexus IQ user-token passcode or password (masked in Configuration). Required when `provider=nexus-iq`.            |
 | `bootui.vulnerabilities.nexus-iq.application-id`     | —       | Optional public application ID used to look up policy-aware remediation versions; when omitted, scans stay stateless. |
 | `bootui.vulnerabilities.nexus-iq.stage-id`           | —       | Optional stage ID (for example `build` or `release`) passed to component remediation lookups when `application-id` is set. |
+
+#### OWASP Dependency-Track (`bootui.vulnerabilities.provider=dependency-track`)
+
+**Unreleased:** Reads findings from an OWASP Dependency-Track project using an `X-Api-Key` header, with optional CycloneDX BOM upload.
+
+| Property                                                        | Default | Description                                                                                                                |
+| --------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.dependency-track.base-uri`              | —       | Base URI of the Dependency-Track API server. Required when `provider=dependency-track`.                                    |
+| `bootui.vulnerabilities.dependency-track.api-key`               | —       | Dependency-Track API key (masked in Configuration; requires `VIEW_PORTFOLIO` and `VIEW_VULNERABILITY`, plus `BOM_UPLOAD` when `upload-bom=true`). |
+| `bootui.vulnerabilities.dependency-track.project-uuid`          | —       | Target project UUID (`36`-character UUID). Required unless both `project-name` and `project-version` are set.              |
+| `bootui.vulnerabilities.dependency-track.project-name`          | —       | Project name used when `project-uuid` is omitted.                                                                          |
+| `bootui.vulnerabilities.dependency-track.project-version`       | —       | Project version used with `project-name` when `project-uuid` is omitted.                                                   |
+| `bootui.vulnerabilities.dependency-track.upload-bom`            | `false` | Upload a CycloneDX 1.5 BOM of discovered dependencies (`PUT /api/v1/bom`) and await processing before reading findings.    |
+| `bootui.vulnerabilities.dependency-track.auto-create`           | `false` | Allow `upload-bom=true` to create the project when using `project-name` and `project-version` (requires project-creation permission). |
+| `bootui.vulnerabilities.dependency-track.include-suppressed`    | `false` | Include findings marked suppressed in Dependency-Track instead of filtering them out.                                      |
 
 ### Heap Dump
 

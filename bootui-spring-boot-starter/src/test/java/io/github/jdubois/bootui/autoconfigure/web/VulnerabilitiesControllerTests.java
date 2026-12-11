@@ -544,4 +544,28 @@ class VulnerabilitiesControllerTests {
                 .andExpect(jsonPath("$.scan.message")
                         .value("Sonatype Nexus IQ scanning requires bootui.vulnerabilities.nexus-iq.base-uri."));
     }
+
+    @Test
+    void selectsDependencyTrackProviderFromConfiguration() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("dependency-track");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.scanner").value("OWASP Dependency-Track"))
+                .andExpect(
+                        jsonPath("$.scan.message")
+                                .value(
+                                        "OWASP Dependency-Track scanning requires bootui.vulnerabilities.dependency-track.base-uri."));
+    }
 }

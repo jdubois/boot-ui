@@ -963,6 +963,8 @@ public class BootUiProperties {
 
         private NexusIq nexusIq = new NexusIq();
 
+        private DependencyTrack dependencyTrack = new DependencyTrack();
+
         public String getProvider() {
             return provider;
         }
@@ -1080,6 +1082,14 @@ public class BootUiProperties {
         public void setNexusIq(NexusIq nexusIq) {
             this.nexusIq = nexusIq == null ? new NexusIq() : nexusIq;
         }
+
+        public DependencyTrack getDependencyTrack() {
+            return dependencyTrack;
+        }
+
+        public void setDependencyTrack(DependencyTrack dependencyTrack) {
+            this.dependencyTrack = dependencyTrack == null ? new DependencyTrack() : dependencyTrack;
+        }
     }
 
     public static class NexusIq {
@@ -1128,6 +1138,82 @@ public class BootUiProperties {
 
         public void setStageId(String stageId) {
             this.stageId = stageId;
+        }
+    }
+
+    public static class DependencyTrack {
+
+        private String baseUri;
+        private String apiKey;
+        private String projectUuid;
+        private String projectName;
+        private String projectVersion;
+        private boolean uploadBom;
+        private boolean autoCreate;
+        private boolean includeSuppressed;
+
+        public String getBaseUri() {
+            return baseUri;
+        }
+
+        public void setBaseUri(String baseUri) {
+            this.baseUri = baseUri;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getProjectUuid() {
+            return projectUuid;
+        }
+
+        public void setProjectUuid(String projectUuid) {
+            this.projectUuid = projectUuid;
+        }
+
+        public String getProjectName() {
+            return projectName;
+        }
+
+        public void setProjectName(String projectName) {
+            this.projectName = projectName;
+        }
+
+        public String getProjectVersion() {
+            return projectVersion;
+        }
+
+        public void setProjectVersion(String projectVersion) {
+            this.projectVersion = projectVersion;
+        }
+
+        public boolean isUploadBom() {
+            return uploadBom;
+        }
+
+        public void setUploadBom(boolean uploadBom) {
+            this.uploadBom = uploadBom;
+        }
+
+        public boolean isAutoCreate() {
+            return autoCreate;
+        }
+
+        public void setAutoCreate(boolean autoCreate) {
+            this.autoCreate = autoCreate;
+        }
+
+        public boolean isIncludeSuppressed() {
+            return includeSuppressed;
+        }
+
+        public void setIncludeSuppressed(boolean includeSuppressed) {
+            this.includeSuppressed = includeSuppressed;
         }
     }
 
