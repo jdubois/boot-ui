@@ -195,7 +195,7 @@ public final class McpToolGuide {
                     "get_jvm_tuning_advisor",
                     "optional whitespace-separated key:value qualifiers: jdk:<version>, vendor:<temurin|redhat|corretto|"
                             + "zulu|liberica|microsoft|oracle|semeru|native-image>, cores:<count>, memory:<mib>,"
-                            + " objective:<latency|throughput|footprint|balanced>, and slo:<ms>; omit query to evaluate"
+                            + " objective:<latency|throughput|footprint|balanced|development>, and slo:<ms>; omit query to evaluate"
                             + " observed defaults without inventing target constraints"),
             Map.entry(
                     "get_side_effects",

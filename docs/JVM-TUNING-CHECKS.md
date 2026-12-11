@@ -313,13 +313,25 @@ advisor (`GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bo
     `-XX:+UnlockExperimentalVMOptions -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` (`CONDITIONAL`, JEP 404)
     on Java 24, and `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` (product, JEP 521) on Java 25+.
   - **Eclipse OpenJ9 / IBM Semeru and GraalVM Native Image:** never emit invalid HotSpot `-XX:+Use*GC` flags.
+  - **`DEVELOPMENT` objective:** keeps every collector at `BASELINE` or `VIABLE` with local-development summaries, and
+    fills `developmentAdvice` (empty for other objectives) with local-only suggestions: `DEV-WARM-RESTART`,
+    `DEV-TIERED-C1` (`-XX:TieredStopAtLevel=1`), `DEV-CDS` (`-XX:+AutoCreateSharedArchive` on Java 19+, otherwise
+    `-XX:SharedArchiveFile`; both need a class path of JAR files only), and `DEV-HEAP-CAP` (`-Xmx` at about 3x the observed live set, at least 256 MiB, only when a
+    live set is known). Each item reports whether the running JVM already uses it. HotSpot-only items are omitted for
+    OpenJ9, and Native Image targets get none. These flags are never merged into candidate flags.
 - **Controlled previous-versus-current run comparison (`JvmRunComparator`, `RunSummary` v16):**
   - `RunSummaryCodec` version 16 persists derived, secret-free `RunJvmFacts` (collector family, generational mode, max
     and initial heap, processor count, cgroup memory/CPU limits, Java version/vendor, organic STW pause count/nanos/max,
     concurrent cycle count/nanos, peak post-reclaiming-GC heap, process CPU nanos, HTTP request window bounds, and a
-    strict whitelist of plain `-Xms`/`-Xmx`/`-Xss`/`-XX:` sizing/GC flags). Legacy v15 baseline files are ignored once
+    strict whitelist of plain `-Xms`/`-Xmx`/`-Xss`/`-XX:` sizing/GC flags, `-XX:TieredStopAtLevel`, `-Xshare`, and
+    class-sharing archive options whose path is stored as `<path>`). Legacy v15 baseline files are ignored once
     with a clear version explanation; missing configured baseline files surface an explicit abrupt-exit / OOM-kill hint.
   - Declares `recommendedWinner` (`"current"` or `"previous"`) only when `WorkloadComparability` and hardware/container
     limits match, at least one JVM tuning setting changed, both runs have at least 30 HTTP requests and 20 warm latency
     samples, and the challenger achieves at least a 15% symmetric improvement on the target objective without material
     (>10%) latency, pause, throughput, SLO, or 5xx regressions.
+  - The `DEVELOPMENT` objective skips the traffic, steady-state, and route-bucket gates and treats route-mix differences
+    as limitations. It requires time to ready on both runs and two cold JVM starts (run ordinal 1), and declares a
+    winner on a 15% improvement in time to ready or peak post-reclaiming-GC heap without a >10% regression in the
+    other, a 5xx increase above one percentage point, or a >25% warm p95 regression when both runs have 20 warm
+    samples. A **Time to ready** metric row is reported for every objective.

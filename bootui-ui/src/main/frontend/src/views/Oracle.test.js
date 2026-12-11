@@ -74,12 +74,14 @@ describe('Oracle operational panel', () => {
     })
     expect(unavailableFetch).not.toHaveBeenCalled()
     expect(unavailable.text()).toContain('No Oracle JDBC datasource is configured.')
+    expect(unavailable.get('button[aria-label="Run Oracle read"]').attributes('disabled')).toBeDefined()
 
     const {wrapper: disabled, fetchMock: disabledFetch} = await mountOracle(null, {
       panel: {id: 'oracle', available: true, enabled: false}
     })
     expect(disabledFetch).not.toHaveBeenCalled()
     expect(disabled.text()).toContain('bootui.panels.oracle.enabled=false')
+    expect(disabled.get('button[aria-label="Run Oracle read"]').attributes('disabled')).toBeDefined()
 
     const {wrapper: readOnlyView} = await mountOracle(oracleReport(), {
       panel: {
@@ -129,6 +131,18 @@ describe('Oracle operational panel', () => {
     expect(wrapper.text()).toContain('USERS')
     expect(wrapper.text()).toContain('Recent 10-minute undo intervals (V$UNDOSTAT)')
     expect(wrapper.text()).toContain('ORA-01555 count')
+  })
+
+  it('disables the read control for a disabled report', async () => {
+    const {wrapper, fetchMock} = await mountOracle(
+      oracleReport({status: 'DISABLED', message: 'No Oracle datasource was detected.', dataSources: []})
+    )
+
+    expect(wrapper.text()).toContain('No Oracle datasource was detected.')
+    const button = wrapper.get('button[aria-label="Run Oracle read"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    await button.trigger('click')
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('api/oracle', {})
   })
 
   it('preserves the previous report when a duplicate read returns HTTP 409 Conflict', async () => {

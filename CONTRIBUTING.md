@@ -1006,8 +1006,10 @@ dependency examples in the working tree, including the workshop's matched sample
 Maven dependency, and Java agent paths in `docs/workshop/` and `workshop/`. It checks those pins again
 from the immutable tagged checkout before publication. Keep the explicit workshop pin: independently
 installing the latest CLI could otherwise mix releases during an event.
-After a release, regenerate workshop illustrations from its tagged frontend, update the overview's immutable
-provenance commit, and visually inspect the results; version synchronization does not rewrite image pixels.
+After a release, run `bootui-sync` (`.github/agents/bootui-sync.agent.md`) to regenerate workshop illustrations from
+its tagged frontend, update the overview's immutable provenance commit, visually inspect the results, and bump
+`.github/scripts/published-cli-smoke.sh` to the newly published CLI version; version synchronization does not rewrite
+image pixels.
 The workflow optionally verifies with the `release` Maven profile. Before any
 Maven Central upload, it commits those exact contents, creates a GPG-signed
 annotated version tag, and atomically pushes the source branch plus tag. If the
@@ -1015,7 +1017,10 @@ source branch advanced during preparation, the workflow aborts; it never rebases
 released contents. The selected branch must allow
 `github-actions[bot]` to push the release commit and tag.
 
-Before dispatching, cut `CHANGELOG.md`'s `[Unreleased]` heading to
+Before cutting the release notes, run the `bootui-sync` custom agent (`.github/agents/bootui-sync.agent.md`) against the
+release branch and merge any documentation, specification, property, advisor-catalog, bundled `bootui docs`,
+skill/plugin, or feature-screenshot fixes first — bundled CLI docs, plugin files, and tag-deployed Pages docs cannot be
+amended once the release tag is signed. Then cut `CHANGELOG.md`'s `[Unreleased]` heading to
 `## [VERSION] - YYYY-MM-DD`, complete the notes, and land them on the source branch
 as their own commit. Keep the notes short: a one- or two-sentence summary, then
 one- or two-line bullets for the main changes, with related small items merged

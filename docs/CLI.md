@@ -30,7 +30,9 @@ bootui docs properties                   # configuration reference
 bootui docs --search "blocking sensor"   # matching source lines
 ```
 
-Topics include setup, agent and CI usage, framework availability, feature guides, and check references.
+Topics include setup (and (**Unreleased**, added after the latest release) its `setup-*` platform, agent, container,
+and troubleshooting guides), agent and CI usage (including (**Unreleased**) `ci-framework-tests` and `ci-reference`),
+framework availability, feature guides, and check references.
 Output is UTF-8, independently of the JVM's default charset.
 `bootui docs` lists their stable IDs. Contributor plans, workshop material, and images are not bundled.
 Search is a case-insensitive **literal substring**, not a regular expression. Matches follow topic-list order and
@@ -996,7 +998,7 @@ exposes a tool is still what `bootui tools` says.
 | `bootui insights list` | `get_runtime_insights` | `--query` (`all` adds the rows the default list leaves out), `--limit` | read | all |
 | `bootui insights show` | `get_runtime_insight` | `<id>` | read | all |
 | `bootui jms` | `get_jms_activity` | — | read | Spring MVC, WebFlux |
-| `bootui jvm advisor` | `get_jvm_tuning_advisor` | `--query` (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`, `objective:<latency\|throughput\|footprint\|balanced>`, `slo:<ms>`) | read | all (**Unreleased**) |
+| `bootui jvm advisor` | `get_jvm_tuning_advisor` | `--query` (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`, `objective:<latency\|throughput\|footprint\|balanced\|development>`, `slo:<ms>`) | read | all (**Unreleased**) |
 | `bootui jvm startup` | `get_startup_check` | — | read | all |
 | `bootui jvm tuning` | `get_jvm_tuning` | — | read | all |
 | `bootui kafka` | `get_kafka_activity` | — | read | all |

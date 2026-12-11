@@ -90,7 +90,7 @@ does not add a missing integration. These include the safety keys (`bootui.allow
 `bootui.vulnerabilities.*` (including `osv-base-uri`, default `https://api.osv.dev`),
 `bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, (**Unreleased**) `bootui.oracle.*`, `bootui.runtime-insights.*`,
 `bootui.code-inventory.*`, `bootui.resources.*`, `bootui.telemetry.*` (except `max-request-bytes`), `bootui.heap-dump.*`,
-`bootui.exceptions.*`, `bootui.security-logs.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
+`bootui.exceptions.*`, `bootui.security-logs.*`, (**Unreleased**) `bootui.pentesting.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
 `.activity-max-events`, Spring only — see above), `bootui.mcp.*`, `bootui.cli.*`, and `bootui.ai.*`
 families. It also includes the per-panel access keys —
 `bootui.panels.<id>.enabled` / `.read-only` and the global `bootui.read-only` — which are enforced on
@@ -340,10 +340,22 @@ remain gated. Retrieval completeness does not affect evidence coverage or scores
 
 ### Pentesting
 
-| Property                             | Default | Description                                                          |
-| ------------------------------------ | ------- | ------------------------------------------------------------------- |
-| `bootui.panels.pentesting.enabled`   | `true`  | Show the host-application OWASP hygiene panel and its latest report. |
-| `bootui.panels.pentesting.read-only` | `false` | Disable the explicit local scan action.                              |
+| Property                                  | Default                       | Description                                                                                                                                                              |
+| ----------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bootui.panels.pentesting.enabled`        | `true`                        | Show the local Glass-Box Pentesting panel and its cached surface, matrix, and proof reports.                                                                             |
+| `bootui.panels.pentesting.read-only`      | `false`                       | Disable active loopback pentesting scans, target learning, BOLA matrix runs, probes, and retests while keeping cached reports readable.                                  |
+| `bootui.pentesting.active`                | `ON`                          | **Unreleased:** Arm the active loopback Glass-Box Pentesting supervisor in local dev/test (`ON` or `OFF`); permanently `DISABLED` in production, native, or non-loopback modes (added after the latest release). |
+| `bootui.pentesting.safety-tier`           | `READ_ONLY`                   | **Unreleased:** Effective probe tier (`READ_ONLY` or `DISPOSABLE_ENV`; unknown values fall back to `READ_ONLY`, and `DISPOSABLE_ENV` also requires `disposable-attested=true`). |
+| `bootui.pentesting.disposable-attested`   | `false`                       | **Unreleased:** Explicit attestation that the target local environment and database are disposable before `DISPOSABLE_ENV` probes can arm.                               |
+| `bootui.pentesting.persona-minting`       | `ON`                          | **Unreleased:** Allow loopback dev/test simulated test-user token minting (`ON` or `OFF`) while active pentesting is armed; permanently disabled in production or native builds. |
+| `bootui.pentesting.personas-file`         | `.bootui/personas.properties` | **Unreleased:** Path to optional local multi-user persona credentials used by Authorization Matrix checks (never exposed in responses).                                  |
+| `bootui.pentesting.max-rps`               | `100`                         | **Unreleased:** Maximum requests per second across active loopback probes (`1`–`100`).                                                                                   |
+| `bootui.pentesting.max-requests`          | `2500`                        | **Unreleased:** Maximum total loopback requests per active pentesting run (`1`–`5000`).                                                                                  |
+| `bootui.pentesting.request-timeout`       | `2s`                          | **Unreleased:** Per-probe HTTP timeout (`1ms`–`15s`).                                                                                                                    |
+| `bootui.pentesting.accessible-ports`      | _(empty)_                     | **Unreleased:** Local loopback ports permitted strictly for persona token acquisition and never targeted by probes.                                                      |
+
+All `bootui.pentesting.*` supervisor settings are read live on Spring Boot and Quarkus; invalid rate, budget, timeout, or
+toggle values fail closed.
 
 ### Cache
 
@@ -1008,8 +1020,9 @@ own: its route trees are bounded in code, at 2,000 nodes a route, 100,000 nodes 
 probes at 20 invocations, 60 seconds, and five probes at once; a smaller agent-evidence byte bound shrinks tree limits.
 Method probes and baseline pin/clear controls (**Unreleased** after the latest release) are its actions:
 `bootui.panels.code-paths.read-only=true`, or the global `bootui.read-only=true`, refuses starting and stopping probes
-and pinning or clearing baselines in the browser/API, and starting probes through MCP/CLI. Stopping probes and baseline
-controls have no MCP tool or CLI command.
+and pinning or clearing baselines in the browser/API, and starting probes or pinning/clearing baselines
+(`pin_code_paths_baseline` / `clear_code_paths_baseline`) through MCP/CLI. Stopping a method probe has no MCP tool or CLI
+command.
 Disabling it with `bootui.panels.code-paths.enabled=false` also stops
 `route-time-breakdown` from splitting the handler by method.
 
