@@ -888,7 +888,7 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
 | `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand vulnerability scan requests and vulnerability triage changes. |
-| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv` by default). Ignored when a custom `VulnerabilityProvider` bean is registered. |
+| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv` or `nexus-iq`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
 | `bootui.vulnerabilities.enabled`             | `true`  | **Unreleased:** Provider-neutral action gate for on-demand vulnerability scans. |
 | `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans when `provider=osv`. |
 | `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each vulnerability provider HTTP request.   |
@@ -899,6 +899,18 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | `bootui.vulnerabilities.epss-enabled`        | `true` (`osv`), `false` (others) | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. **Unreleased change:** Compared with the latest release, non-`osv` and custom providers default to `false` unless explicitly set to `true`, so private scans do not send matched CVE IDs to FIRST.org unprompted. |
 | `bootui.vulnerabilities.epss-base-uri`       | `https://api.first.org` | Base URI of the FIRST.org EPSS API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
 | `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
+
+#### Sonatype Nexus IQ (`bootui.vulnerabilities.provider=nexus-iq`)
+
+**Unreleased:** Queries Sonatype Nexus IQ (Sonatype Lifecycle) using HTTP Basic authentication.
+
+| Property                                             | Default | Description                                                                                                       |
+| ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.nexus-iq.base-uri`           | —       | Base URI of the Nexus IQ Server (or `https://<host>/platform` on Sonatype Cloud). Required when `provider=nexus-iq`. |
+| `bootui.vulnerabilities.nexus-iq.username`           | —       | Nexus IQ username or user-token user code. Required when `provider=nexus-iq`.                                     |
+| `bootui.vulnerabilities.nexus-iq.token`              | —       | Nexus IQ user-token passcode or password (masked in Configuration). Required when `provider=nexus-iq`.            |
+| `bootui.vulnerabilities.nexus-iq.application-id`     | —       | Optional public application ID used to look up policy-aware remediation versions; when omitted, scans stay stateless. |
+| `bootui.vulnerabilities.nexus-iq.stage-id`           | —       | Optional stage ID (for example `build` or `release`) passed to component remediation lookups when `application-id` is set. |
 
 ### Heap Dump
 

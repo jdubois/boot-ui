@@ -961,6 +961,8 @@ public class BootUiProperties {
          */
         private String vexFile = "bootui-vex.cdx.json";
 
+        private NexusIq nexusIq = new NexusIq();
+
         public String getProvider() {
             return provider;
         }
@@ -1069,6 +1071,63 @@ public class BootUiProperties {
 
         public void setVexFile(String vexFile) {
             this.vexFile = vexFile;
+        }
+
+        public NexusIq getNexusIq() {
+            return nexusIq;
+        }
+
+        public void setNexusIq(NexusIq nexusIq) {
+            this.nexusIq = nexusIq == null ? new NexusIq() : nexusIq;
+        }
+    }
+
+    public static class NexusIq {
+
+        private String baseUri;
+        private String username;
+        private String token;
+        private String applicationId;
+        private String stageId;
+
+        public String getBaseUri() {
+            return baseUri;
+        }
+
+        public void setBaseUri(String baseUri) {
+            this.baseUri = baseUri;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public void setToken(String token) {
+            this.token = token;
+        }
+
+        public String getApplicationId() {
+            return applicationId;
+        }
+
+        public void setApplicationId(String applicationId) {
+            this.applicationId = applicationId;
+        }
+
+        public String getStageId() {
+            return stageId;
+        }
+
+        public void setStageId(String stageId) {
+            this.stageId = stageId;
         }
     }
 

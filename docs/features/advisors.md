@@ -772,6 +772,14 @@ against an internal or enterprise SCA service instead of OSV.dev; `bootui.vulner
 `bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so matched CVE IDs are not sent to
 FIRST.org unless explicitly enabled.
 
+#### Sonatype Nexus IQ (**Unreleased**)
+
+Set `bootui.vulnerabilities.provider=nexus-iq` along with `bootui.vulnerabilities.nexus-iq.base-uri`, `username`, and
+`token` to scan Maven coordinates statelessly through Nexus IQ's Component Details and Vulnerability Details REST APIs
+without registering an application. Optionally set `bootui.vulnerabilities.nexus-iq.application-id` (and `stage-id`) to
+enrich vulnerable components with policy-aware remediation versions. Unrecognized components (`matchState: "unknown"`)
+remain incomplete rather than clean.
+
 The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the
 [evidence-based eligibility](#score-eligibility).

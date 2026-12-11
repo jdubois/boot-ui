@@ -522,4 +522,26 @@ class VulnerabilitiesControllerTests {
                 .andExpect(jsonPath("$.scanningEnabled").value(false))
                 .andExpect(jsonPath("$.scan.status").value("DISABLED"));
     }
+
+    @Test
+    void selectsNexusIqProviderFromConfiguration() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("nexus-iq");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.scanner").value("Sonatype Nexus IQ"))
+                .andExpect(jsonPath("$.scan.message")
+                        .value("Sonatype Nexus IQ scanning requires bootui.vulnerabilities.nexus-iq.base-uri."));
+    }
 }
