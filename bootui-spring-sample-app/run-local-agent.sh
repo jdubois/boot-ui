@@ -14,12 +14,12 @@ if [ -n "${BOOTUI_AGENT_JAR:-}" ]; then
     AGENT_JAR=$(CDPATH= cd -- "$(dirname -- "$BOOTUI_AGENT_JAR")" && pwd)/$(basename -- "$BOOTUI_AGENT_JAR")
 fi
 
-export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=$REPOSITORY_ROOT/.m2"
+export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
 
 cd "$REPOSITORY_ROOT"
 
 # The sample depends on bootui-agent (test scope), so -am also builds the agent jar.
-./mvnw -B -ntp -DskipTests -pl bootui-spring-sample-app -am install
+python3 .github/scripts/spring-sample.py prepare
 
 if [ -z "$AGENT_JAR" ]; then
     # The jar plugin records the version it just built; the agent jar is bootui-agent-<version>.jar beside it.
