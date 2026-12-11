@@ -812,6 +812,11 @@ Java agent and its default sensors) and `run-local-all.sh` (with every sensor),
 for example `./bootui-spring-webflux-sample-app/run-local-agent.sh`. The Spring
 MVC sample has more; see its README.
 
+**Unreleased change:** compared with the latest release, the Spring MVC launchers skip unchanged preparation.
+In GitHub Copilot App, **Dev server (Spring + live UI)** starts Spring and Vite together; UI edits hot-reload and
+Java edits compile on the next launch. See the [sample's launcher instructions](bootui-spring-sample-app/README.md#github-copilot-app)
+for cache seeding, bundled mode, and force rebuild.
+
 ## Front-end development
 
 The Vue source lives in `bootui-ui/src/main/frontend`. For a fast inner loop:

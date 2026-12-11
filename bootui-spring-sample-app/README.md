@@ -82,10 +82,36 @@ the AI Framework panel remains available because Spring AI is on the classpath, 
 Dev Services lists no containers. The published [`jdubois/bootui-sample-app`](../docs/TRY-SAMPLE-APP.md) Docker image
 runs this same Docker-free `dev` profile.
 
-The launcher installs the required reactor modules into the isolated `.m2` repository before starting the app.
+**Unreleased change:** unlike the latest release, the Spring MVC launchers reuse unchanged builds and npm
+dependencies. They require Python 3.9+ on macOS or Linux. Third-party Maven releases are copied from
+`~/.m2/repository` into an independent `.m2` for this worktree; BootUI artifacts are always built here.
+On APFS, copies use copy-on-write clones to avoid duplicating JAR data.
+Java, resources, build configuration, and bundled UI changes trigger preparation again; failed builds are never cached.
+
 To run Maven directly, first install those modules with
 `./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app -am -DskipTests install`, then use the same repository with
 `./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app spring-boot:run`.
+
+### GitHub Copilot App
+
+Accept the updated `.github/github-app.yml` configuration in the app, then choose
+**Dev server (Spring + live UI)**. One action prepares the sample, starts Spring and Vite on a stable per-worktree
+port pair, and opens the Vite console after both servers are ready. Stop shuts down both servers.
+Setup prepares the same build automatically when a session is created; Run also works without Setup.
+
+UI edits hot-reload through Vite without a production bundle. Java edits take effect on the next launch;
+there is no automatic Java compilation watcher. The backend's `/bootui` still serves the last bundled UI:
+use the opened Vite URL for current UI sources, or choose **Dev server (bundled sample)** to rebuild and test the bundle.
+The existing agent and Docker launchers also reuse unchanged preparation.
+
+To force fresh preparation without deleting downloaded dependencies:
+
+```bash
+python3 .github/scripts/spring-sample.py prepare --force
+```
+
+Preparation state lives in `bootui-spring-sample-app/target/local-run/`. Missing outputs or a different JDK trigger
+a rebuild. The first run still needs compilation and may download dependencies; Maven stays online.
 
 ## Run it with Docker
 

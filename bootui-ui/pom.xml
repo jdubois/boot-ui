@@ -18,6 +18,8 @@
         <frontend.dir>${project.basedir}/src/main/frontend</frontend.dir>
         <frontend.output.dir>${project.build.outputDirectory}/META-INF/resources/bootui</frontend.output.dir>
         <skipTests>false</skipTests>
+        <bootui.skipFrontendInstall>false</bootui.skipFrontendInstall>
+        <bootui.skipFrontendBuild>false</bootui.skipFrontendBuild>
     </properties>
 
     <build>
@@ -59,6 +61,7 @@
                         <phase>generate-resources</phase>
                         <configuration>
                             <arguments>ci --prefer-offline --include=optional --no-audit --no-fund</arguments>
+                            <skip>${bootui.skipFrontendInstall}</skip>
                         </configuration>
                     </execution>
                     <execution>
@@ -69,6 +72,7 @@
                         <phase>generate-resources</phase>
                         <configuration>
                             <arguments>run build</arguments>
+                            <skip>${bootui.skipFrontendBuild}</skip>
                         </configuration>
                     </execution>
                     <execution>
