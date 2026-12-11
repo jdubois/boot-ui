@@ -448,11 +448,11 @@ const evaluationBasisText = computed(() => {
               @change="emitField('update:objective', $event)"
             >
               <option value="">Unspecified (keep unknown)</option>
+              <option value="DEVELOPMENT">Local development (laptop)</option>
               <option value="LATENCY">Low tail latency</option>
               <option value="THROUGHPUT">Request / batch throughput</option>
               <option value="FOOTPRINT">Minimal memory footprint</option>
               <option value="BALANCED">Balanced</option>
-              <option value="DEVELOPMENT">Local development (laptop)</option>
             </select>
           </div>
           <div class="col-sm-4">

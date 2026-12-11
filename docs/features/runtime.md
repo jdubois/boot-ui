@@ -77,9 +77,8 @@ demonstrate a clear improvement without regressions. All three tabs are backed b
 
 The `DEVELOPMENT` objective targets a fast edit-restart loop on your own machine. **GC & target** lists local-only
 suggestions (the fast JIT tier, class data sharing, and a heap cap sized from the observed live set), marks those already
-in use, and never adds them to the **Bare metal** or **Kubernetes** output; the **Kubernetes** tab is hidden while this
-objective applies. **Compare** scores time to ready and post-GC heap between two cold JVM starts, without the traffic
-minimums, and refuses to score a DevTools restart or live reload against a cold start.
+in use, and never adds them to the **Bare metal** or **Kubernetes** output. **Compare** scores time to ready and post-GC
+heap between two cold JVM starts, without the traffic minimums, and refuses to score a DevTools restart or live reload against a cold start.
 
 ::: details Calculator details and masking under METADATA_ONLY
 

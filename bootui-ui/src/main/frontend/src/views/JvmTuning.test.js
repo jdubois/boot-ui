@@ -1841,7 +1841,7 @@ describe('JvmTuning', () => {
     expect(wrapper.get('[role="alert"]').attributes('title')).toBeUndefined()
   })
 
-  it('lists local development suggestions apart from collector flags and hides Kubernetes for the development objective', async () => {
+  it('lists local development suggestions apart from collector flags and keeps Kubernetes for the development objective', async () => {
     const advisor = (objective) => ({
       status: 'AVAILABLE',
       unavailableReason: null,
@@ -1923,13 +1923,15 @@ describe('JvmTuning', () => {
     const adviceItems = advice.findAll('.candidate-item')
     expect(adviceItems[0].text()).toContain('Already in use')
     expect(adviceItems[1].text()).not.toContain('Already in use')
-    expect(wrapper.find('#jvm-tuning-tab-kubernetes').exists()).toBe(false)
+    expect(wrapper.find('#jvm-tuning-tab-kubernetes').exists()).toBe(true)
     const applyButton = wrapper.findAll('button').find((b) => b.text().startsWith('Apply to Bare metal'))
-    expect(applyButton.text()).toBe('Apply to Bare metal')
+    expect(applyButton.text()).toBe('Apply to Bare metal & Kubernetes')
 
     await selectTab(wrapper, 'bare-metal')
-    expect(wrapper.get('[data-testid="bare-metal-development-notice"]').text()).toContain('Kubernetes sizing is hidden')
     expect(wrapper.get('#bare-metal-options-card').text()).not.toContain('TieredStopAtLevel')
+
+    await selectTab(wrapper, 'kubernetes')
+    expect(wrapper.get('#jvm-tuning-panel-kubernetes').text()).not.toContain('TieredStopAtLevel')
 
     await selectTab(wrapper, 'comparison')
     expect(wrapper.get('[data-testid="comparison-development-hint"]').text()).toContain('two cold JVM starts')
