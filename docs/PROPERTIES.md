@@ -899,16 +899,56 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | Property                                  | Default | Description                                             |
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
-| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand OSV scan requests and vulnerability triage changes. |
-| `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans.               |
-| `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each OSV request.                           |
-| `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across OSV batch queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
-| `bootui.vulnerabilities.max-packages`        | `500`   | Maximum packages included in one OSV batch query; the excess is reported as `scan.packagesSkipped`. |
-| `bootui.vulnerabilities.max-advisories`      | `200`   | Maximum advisory details fetched after a package query. |
-| `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
-| `bootui.vulnerabilities.epss-enabled`        | `true`  | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. EPSS failure never discards OSV results. |
+| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand vulnerability scan requests and vulnerability triage changes. |
+| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv`, `nexus-iq`, `dependency-track`, or `snyk`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
+| `bootui.vulnerabilities.enabled`             | `true`  | **Unreleased:** Provider-neutral action gate for on-demand vulnerability scans. |
+| `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans when `provider=osv`. |
+| `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each vulnerability provider HTTP request.   |
+| `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across package queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
+| `bootui.vulnerabilities.max-packages`        | `500`   | Maximum packages included in one scan; the excess is reported as `scan.packagesSkipped`. |
+| `bootui.vulnerabilities.max-advisories`      | `200`   | Maximum advisory details or remediations fetched after a package query. |
+| `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during an `osv` scan. Mainly useful for pointing scans at a local stub in tests. |
+| `bootui.vulnerabilities.epss-enabled`        | `true` (`osv`), `false` (others) | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. **Unreleased change:** Compared with the latest release, non-`osv` and custom providers default to `false` unless explicitly set to `true`, so private scans do not send matched CVE IDs to FIRST.org unprompted. |
 | `bootui.vulnerabilities.epss-base-uri`       | `https://api.first.org` | Base URI of the FIRST.org EPSS API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
 | `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
+
+#### Sonatype Nexus IQ (`bootui.vulnerabilities.provider=nexus-iq`)
+
+**Unreleased:** Queries Sonatype Nexus IQ (Sonatype Lifecycle) using HTTP Basic authentication.
+
+| Property                                             | Default | Description                                                                                                       |
+| ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.nexus-iq.base-uri`           | —       | Base URI of the Nexus IQ Server (or `https://<host>/platform` on Sonatype Cloud). Required when `provider=nexus-iq`. |
+| `bootui.vulnerabilities.nexus-iq.username`           | —       | Nexus IQ username or user-token user code. Required when `provider=nexus-iq`.                                     |
+| `bootui.vulnerabilities.nexus-iq.token`              | —       | Nexus IQ user-token passcode or password (masked in Configuration). Required when `provider=nexus-iq`.            |
+| `bootui.vulnerabilities.nexus-iq.application-id`     | —       | Optional public application ID used to look up policy-aware remediation versions; when omitted, scans stay stateless. |
+| `bootui.vulnerabilities.nexus-iq.stage-id`           | —       | Optional stage ID (for example `build` or `release`) passed to component remediation lookups when `application-id` is set. |
+
+#### OWASP Dependency-Track (`bootui.vulnerabilities.provider=dependency-track`)
+
+**Unreleased:** Reads findings from an OWASP Dependency-Track project using an `X-Api-Key` header, with optional CycloneDX BOM upload.
+
+| Property                                                        | Default | Description                                                                                                                |
+| --------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.dependency-track.base-uri`              | —       | Base URI of the Dependency-Track API server. Required when `provider=dependency-track`.                                    |
+| `bootui.vulnerabilities.dependency-track.api-key`               | —       | Dependency-Track API key (masked in Configuration; requires `VIEW_PORTFOLIO` and `VIEW_VULNERABILITY`, plus `BOM_UPLOAD` when `upload-bom=true`). |
+| `bootui.vulnerabilities.dependency-track.project-uuid`          | —       | Target project UUID (`36`-character UUID). Required unless both `project-name` and `project-version` are set.              |
+| `bootui.vulnerabilities.dependency-track.project-name`          | —       | Project name used when `project-uuid` is omitted.                                                                          |
+| `bootui.vulnerabilities.dependency-track.project-version`       | —       | Project version used with `project-name` when `project-uuid` is omitted.                                                   |
+| `bootui.vulnerabilities.dependency-track.upload-bom`            | `false` | Upload a CycloneDX 1.5 BOM of discovered dependencies (`PUT /api/v1/bom`) and await processing before reading findings.    |
+| `bootui.vulnerabilities.dependency-track.auto-create`           | `false` | Allow `upload-bom=true` to create the project when using `project-name` and `project-version` (requires project-creation permission). |
+| `bootui.vulnerabilities.dependency-track.include-suppressed`    | `false` | Include findings marked suppressed in Dependency-Track instead of filtering them out.                                      |
+
+#### Snyk (`bootui.vulnerabilities.provider=snyk`)
+
+**Unreleased:** Queries Snyk's REST package issues API (`GET /rest/orgs/{org_id}/packages/{purl}/issues`). Note that Snyk restricts REST API access to Snyk Enterprise plans.
+
+| Property                                      | Default                   | Description                                                                                                                |
+| --------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.snyk.base-uri`        | `https://api.snyk.io/rest` | Regional Snyk REST base URI (`api.snyk.io`, `api.us.snyk.io`, `api.eu.snyk.io`, or `api.au.snyk.io`).                      |
+| `bootui.vulnerabilities.snyk.token`           | —                         | Snyk API token or service-account token (masked in Configuration). Required when `provider=snyk`.                          |
+| `bootui.vulnerabilities.snyk.org-id`          | —                         | Snyk organization UUID (`36`-character UUID). Required when `provider=snyk`.                                               |
+| `bootui.vulnerabilities.snyk.api-version`     | `2026-09-09`              | Snyk REST API version query parameter.                                                                                     |
 
 ### Heap Dump
 

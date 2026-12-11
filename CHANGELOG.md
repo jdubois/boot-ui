@@ -9,6 +9,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Pluggable dependency vulnerability scanning providers** introduces the `VulnerabilityProvider` SPI and
+  `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`), OWASP
+  Dependency-Track (`dependency-track`), and Snyk (`snyk`) support, while keeping `OSV.dev` as the default scanner and
+  disabling public FIRST.org EPSS calls by default for non-OSV providers ([Dependencies](docs/features/advisors.md#dependencies);
+  [#1892](https://github.com/jdubois/boot-ui/issues/1892)).
 - **Faster Spring sample launchers** reuse unchanged worktree builds and start Spring with a hot-reloading UI
   from one GitHub Copilot App run action.
 - **Bundled setup and CI subpages in `bootui docs`** adds `setup-activation`, `setup-webflux`, `setup-quarkus`, `setup-java-agent`, `setup-environments`, `setup-troubleshooting`, `ci-framework-tests`, and `ci-reference` to offline CLI documentation and search ([CLI](docs/CLI.md#offline-documentation)).

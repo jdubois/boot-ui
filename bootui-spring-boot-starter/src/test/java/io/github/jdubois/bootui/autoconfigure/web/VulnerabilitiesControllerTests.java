@@ -442,4 +442,154 @@ class VulnerabilitiesControllerTests {
             osv.stop(0);
         }
     }
+
+    @Test
+    void customVulnerabilityProviderBeanOverridesDefaultEvenWhenOsvDisabled() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setOsvEnabled(false);
+
+        io.github.jdubois.bootui.spi.VulnerabilityProvider custom =
+                new io.github.jdubois.bootui.spi.VulnerabilityProvider() {
+                    @Override
+                    public String id() {
+                        return "custom-enterprise";
+                    }
+
+                    @Override
+                    public String displayName() {
+                        return "Enterprise SCA";
+                    }
+
+                    @Override
+                    public io.github.jdubois.bootui.spi.VulnerabilityScanOutcome scan(
+                            io.github.jdubois.bootui.spi.VulnerabilityScanRequest request) {
+                        DependencyDto dep = request.candidates().isEmpty()
+                                ? dependency("org.example", "custom", "1.0.0")
+                                : request.candidates().get(0);
+                        DependencyDto enriched = vulnerableDependency(
+                                dep.groupId(), dep.artifactId(), dep.version(), "CORP-2026-01", "HIGH");
+                        return io.github.jdubois.bootui.spi.VulnerabilityScanOutcome.scanned(
+                                "Scan completed against Enterprise SCA.", 1, List.of(enriched));
+                    }
+                };
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.VulnerabilityProvider> provider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getIfAvailable(org.mockito.ArgumentMatchers.any())).thenReturn(custom);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, provider, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(true))
+                .andExpect(jsonPath("$.scan.scanner").value("Enterprise SCA"))
+                .andExpect(jsonPath("$.scan.status").value("NOT_SCANNED"));
+
+        mvc.perform(post("/bootui/api/vulnerabilities/scan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scan.scanner").value("Enterprise SCA"))
+                .andExpect(jsonPath("$.scan.status").value("SCANNED"))
+                .andExpect(jsonPath("$.scan.vulnerabilitiesFound").value(1));
+    }
+
+    @Test
+    void unknownConfiguredProviderFailsClosedWithoutCrashing() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("unknown-vendor");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.status").value("NOT_SCANNED"));
+
+        mvc.perform(post("/bootui/api/vulnerabilities/scan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.status").value("DISABLED"));
+    }
+
+    @Test
+    void selectsNexusIqProviderFromConfiguration() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("nexus-iq");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.scanner").value("Sonatype Nexus IQ"))
+                .andExpect(jsonPath("$.scan.message")
+                        .value("Sonatype Nexus IQ scanning requires bootui.vulnerabilities.nexus-iq.base-uri."));
+    }
+
+    @Test
+    void selectsDependencyTrackProviderFromConfiguration() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("dependency-track");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.scanner").value("OWASP Dependency-Track"))
+                .andExpect(
+                        jsonPath("$.scan.message")
+                                .value(
+                                        "OWASP Dependency-Track scanning requires bootui.vulnerabilities.dependency-track.base-uri."));
+    }
+
+    @Test
+    void selectsSnykProviderFromConfiguration() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("snyk");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.scanner").value("Snyk"))
+                .andExpect(
+                        jsonPath("$.scan.message")
+                                .value(
+                                        "Snyk scanning requires bootui.vulnerabilities.snyk.token (note: Snyk REST API access requires a Snyk Enterprise plan)."));
+    }
 }

@@ -1225,7 +1225,9 @@ Data sources:
   lookup, or external request is performed.
 - Quarkus instead reads coordinates captured from its build-time resolved application model. A missing/blank model, a
   malformed entry, or a coordinate the build step could not encode reports `UNAVAILABLE` coverage, never `COMPLETE`.
-- OSV.dev Maven vulnerability data for explicit on-demand scans.
+- Explicit on-demand vulnerability provider lookups (`OSV.dev` by default; **Unreleased:** selectable through
+  `bootui.vulnerabilities.provider` or overridden with a custom `io.github.jdubois.bootui.spi.VulnerabilityProvider`
+  Spring `@Bean` or Quarkus CDI bean).
 
 Features:
 
@@ -1245,7 +1247,9 @@ Features:
   category filter, and nonexclusive category counts, including incomplete evidence in other/unknown. Preserve the field
   through scans, dismissal, EPSS, and reach copies. Licence data has no effect on vulnerability counts, severity,
   scoring, or Scorecard. MCP/CLI compact reports cap the preview and disclose truncation.
-- Provide an explicit "Scan with OSV.dev" action that sends Maven package names and versions to OSV.dev.
+- Provide an explicit scan action ("Scan dependencies with `<scanner>`", `OSV.dev` by default) that sends Maven package
+  names and versions to the active vulnerability provider (**Unreleased:** non-`osv` and custom providers keep FIRST.org
+  EPSS enrichment disabled unless `bootui.vulnerabilities.epss-enabled=true` is set).
 - Show scan status, vulnerable dependency count, advisory count, severity breakdown, advisory links, aliases, and fixed
   versions when available.
 - Calculate the same numeric score in the panel and the Scorecard for `SCANNED` or `PARTIAL` reports with valid severity

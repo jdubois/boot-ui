@@ -17,7 +17,7 @@ import java.util.Set;
 public record McpToolAnnotations(
         boolean readOnlyHint, boolean destructiveHint, boolean idempotentHint, boolean openWorldHint) {
 
-    /** The actions that contact a service outside the application: OSV.dev for the vulnerability scan. */
+    /** The actions that contact a service outside the application: the configured vulnerability provider. */
     private static final Set<String> OPEN_WORLD = Set.of("vulnerabilities_scan");
 
     /**
