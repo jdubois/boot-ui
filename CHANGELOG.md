@@ -10,9 +10,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Pluggable dependency vulnerability scanning providers** introduces the `VulnerabilityProvider` SPI and
-  `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`) and
-  OWASP Dependency-Track (`dependency-track`) support, while keeping `OSV.dev` as the default scanner and disabling
-  public FIRST.org EPSS calls by default for non-OSV providers ([Dependencies](docs/features/advisors.md#dependencies);
+  `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`), OWASP
+  Dependency-Track (`dependency-track`), and Snyk (`snyk`) support, while keeping `OSV.dev` as the default scanner and
+  disabling public FIRST.org EPSS calls by default for non-OSV providers ([Dependencies](docs/features/advisors.md#dependencies);
   [#1892](https://github.com/jdubois/boot-ui/issues/1892)).
 - **Oracle Database operational panel** inspects pack-free vital signs, DB time, sessions/blocking/cursors, literal-redacted statements, waits, tables, indexes, tablespaces/undo, and settings across Spring Boot and Quarkus ([Oracle](docs/features/database.md#oracle); [#1880](https://github.com/jdubois/boot-ui/issues/1880), [#1890](https://github.com/jdubois/boot-ui/pull/1890)).
 - **`large-result-set` Runtime Insights check** flags executed `SELECT` queries traversing 500+ exact JDBC rows or

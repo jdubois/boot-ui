@@ -568,4 +568,28 @@ class VulnerabilitiesControllerTests {
                                 .value(
                                         "OWASP Dependency-Track scanning requires bootui.vulnerabilities.dependency-track.base-uri."));
     }
+
+    @Test
+    void selectsSnykProviderFromConfiguration() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        properties.getVulnerabilities().setProvider("snyk");
+
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.spi.BasePackageProvider> basePkg =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.springframework.beans.factory.ObjectProvider<io.github.jdubois.bootui.engine.inventory.CodeInventoryService>
+                codeInv = mock(org.springframework.beans.factory.ObjectProvider.class);
+
+        VulnerabilitiesController controller =
+                new VulnerabilitiesController(properties, emptyDismissedRulesStore(), basePkg, null, codeInv);
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(get("/bootui/api/vulnerabilities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scanningEnabled").value(false))
+                .andExpect(jsonPath("$.scan.scanner").value("Snyk"))
+                .andExpect(
+                        jsonPath("$.scan.message")
+                                .value(
+                                        "Snyk scanning requires bootui.vulnerabilities.snyk.token (note: Snyk REST API access requires a Snyk Enterprise plan)."));
+    }
 }

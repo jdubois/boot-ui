@@ -787,6 +787,13 @@ Set `bootui.vulnerabilities.provider=dependency-track` with `base-uri`, `api-key
 default). Local dependencies missing from the Dependency-Track project BOM are reported as incomplete rather than clean;
 set `upload-bom=true` (and optionally `auto-create=true`) to upload a CycloneDX BOM on scan and await analysis.
 
+#### Snyk (**Unreleased**)
+
+Set `bootui.vulnerabilities.provider=snyk` with `bootui.vulnerabilities.snyk.token`, `org-id`, and your account's
+regional `base-uri` (`https://api.snyk.io/rest` by default, or `api.us.snyk.io`, `api.eu.snyk.io`, `api.au.snyk.io`) to
+query Snyk's stateless package issues REST API. Snyk restricts REST API access to Snyk Enterprise plans; tokens from Free
+or Team plans return HTTP 403.
+
 The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the
 [evidence-based eligibility](#score-eligibility).

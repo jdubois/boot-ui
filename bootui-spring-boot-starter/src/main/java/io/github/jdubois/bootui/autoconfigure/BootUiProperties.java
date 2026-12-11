@@ -965,6 +965,8 @@ public class BootUiProperties {
 
         private DependencyTrack dependencyTrack = new DependencyTrack();
 
+        private Snyk snyk = new Snyk();
+
         public String getProvider() {
             return provider;
         }
@@ -1090,6 +1092,14 @@ public class BootUiProperties {
         public void setDependencyTrack(DependencyTrack dependencyTrack) {
             this.dependencyTrack = dependencyTrack == null ? new DependencyTrack() : dependencyTrack;
         }
+
+        public Snyk getSnyk() {
+            return snyk;
+        }
+
+        public void setSnyk(Snyk snyk) {
+            this.snyk = snyk == null ? new Snyk() : snyk;
+        }
     }
 
     public static class NexusIq {
@@ -1214,6 +1224,46 @@ public class BootUiProperties {
 
         public void setIncludeSuppressed(boolean includeSuppressed) {
             this.includeSuppressed = includeSuppressed;
+        }
+    }
+
+    public static class Snyk {
+
+        private String baseUri = "https://api.snyk.io/rest";
+        private String token;
+        private String orgId;
+        private String apiVersion = "2026-09-09";
+
+        public String getBaseUri() {
+            return baseUri;
+        }
+
+        public void setBaseUri(String baseUri) {
+            this.baseUri = baseUri;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public void setToken(String token) {
+            this.token = token;
+        }
+
+        public String getOrgId() {
+            return orgId;
+        }
+
+        public void setOrgId(String orgId) {
+            this.orgId = orgId;
+        }
+
+        public String getApiVersion() {
+            return apiVersion;
+        }
+
+        public void setApiVersion(String apiVersion) {
+            this.apiVersion = apiVersion;
         }
     }
 

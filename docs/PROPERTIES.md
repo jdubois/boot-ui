@@ -888,7 +888,7 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
 | `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand vulnerability scan requests and vulnerability triage changes. |
-| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv`, `nexus-iq`, or `dependency-track`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
+| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv`, `nexus-iq`, `dependency-track`, or `snyk`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
 | `bootui.vulnerabilities.enabled`             | `true`  | **Unreleased:** Provider-neutral action gate for on-demand vulnerability scans. |
 | `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans when `provider=osv`. |
 | `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each vulnerability provider HTTP request.   |
@@ -926,6 +926,17 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | `bootui.vulnerabilities.dependency-track.upload-bom`            | `false` | Upload a CycloneDX 1.5 BOM of discovered dependencies (`PUT /api/v1/bom`) and await processing before reading findings.    |
 | `bootui.vulnerabilities.dependency-track.auto-create`           | `false` | Allow `upload-bom=true` to create the project when using `project-name` and `project-version` (requires project-creation permission). |
 | `bootui.vulnerabilities.dependency-track.include-suppressed`    | `false` | Include findings marked suppressed in Dependency-Track instead of filtering them out.                                      |
+
+#### Snyk (`bootui.vulnerabilities.provider=snyk`)
+
+**Unreleased:** Queries Snyk's REST package issues API (`GET /rest/orgs/{org_id}/packages/{purl}/issues`). Note that Snyk restricts REST API access to Snyk Enterprise plans.
+
+| Property                                      | Default                   | Description                                                                                                                |
+| --------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.snyk.base-uri`        | `https://api.snyk.io/rest` | Regional Snyk REST base URI (`api.snyk.io`, `api.us.snyk.io`, `api.eu.snyk.io`, or `api.au.snyk.io`).                      |
+| `bootui.vulnerabilities.snyk.token`           | —                         | Snyk API token or service-account token (masked in Configuration). Required when `provider=snyk`.                          |
+| `bootui.vulnerabilities.snyk.org-id`          | —                         | Snyk organization UUID (`36`-character UUID). Required when `provider=snyk`.                                               |
+| `bootui.vulnerabilities.snyk.api-version`     | `2026-09-09`              | Snyk REST API version query parameter.                                                                                     |
 
 ### Heap Dump
 
