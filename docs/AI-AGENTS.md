@@ -445,7 +445,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `vulnerabilities_scan` (the Dependencies advisor's explicit vulnerability lookup). Each runs the same scan as the
   panel's action button and answers with a
   [compact summary](#compact-answers-from-scans-and-capture-controls) pointing at its cached report tool;
-  `vulnerabilities_scan` additionally sends package names/versions to OSV.dev and, when EPSS is enabled, CVE ids to FIRST.
+  `vulnerabilities_scan` additionally sends package names/versions to the configured vulnerability provider (OSV.dev by
+  default; **Unreleased:** selectable via `bootui.vulnerabilities.provider` or a custom provider bean) and, when EPSS is
+  enabled, CVE ids to FIRST.
   Run it only with approval. Inspect `scan.status`, `scan.message`, `coverage`, and `scan.packagesSkipped`; partial or
   unknown evidence is not a clean result. `coverage.archivesFirstParty`/`firstPartyArchives` name the application's own
   module JARs, which are not a coverage gap. Fix candidates need compatibility checks, and EPSS is the highest available

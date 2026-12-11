@@ -208,7 +208,7 @@ public final class McpGuidance {
                 Before fresh scans, name the applicable scans and obtain approval for that scope unless it was
                 already explicitly approved. Request separate approval for memory_scan (may trigger a full GC),
                 pentest_scan (bounded loopback probes), the Dependencies advisor's vulnerabilities_scan (outbound
-                OSV.dev queries),
+                vulnerability-provider queries, OSV.dev by default),
                 database_advisor_scan (contacts the configured database for metadata), start_resource_profile
                 (bounded JFR recording in Runtime Insights; read get_resource_profile passively first), and
                 start_method_probe

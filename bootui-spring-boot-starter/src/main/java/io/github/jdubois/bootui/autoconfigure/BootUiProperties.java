@@ -893,7 +893,19 @@ public class BootUiProperties {
     public static class Vulnerabilities {
 
         /**
-         * Allow on-demand vulnerability scans against OSV.dev.
+         * Built-in vulnerability scanning provider ({@code osv} by default). Ignored when the application
+         * registers a custom {@link io.github.jdubois.bootui.spi.VulnerabilityProvider} bean.
+         */
+        private String provider = "osv";
+
+        /**
+         * Provider-neutral gate allowing on-demand vulnerability scans.
+         */
+        private boolean enabled = true;
+
+        /**
+         * Allow on-demand vulnerability scans against OSV.dev (retained for compatibility when
+         * {@code provider=osv}).
          */
         private boolean osvEnabled = true;
 
@@ -930,10 +942,11 @@ public class BootUiProperties {
 
         /**
          * Allow enriching CVE-aliased advisories with FIRST.org EPSS (exploit-probability) scores during a
-         * scan. Same on-demand-only network behaviour as {@code osvEnabled}: only called from the
-         * user-initiated scan action, never on page render.
+         * scan. Defaults to {@code true} for {@code osv} and {@code false} for non-{@code osv} providers
+         * unless explicitly configured, so private enterprise scans do not send matched CVE ids to a public
+         * service unprompted.
          */
-        private boolean epssEnabled = true;
+        private Boolean epssEnabled;
 
         /**
          * Base URI of the FIRST.org EPSS API queried during a scan. Configurable mainly so tests can point
@@ -947,6 +960,36 @@ public class BootUiProperties {
          * It is meant to be committed with the project so the team and VEX-aware tools share the decisions.
          */
         private String vexFile = "bootui-vex.cdx.json";
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider == null || provider.isBlank() ? "osv" : provider.trim();
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isScanningEnabled() {
+            return enabled
+                    && (!io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityProviders.isOsv(provider)
+                            || osvEnabled);
+        }
+
+        public String disabledScanMessage(String scannerDisplayName) {
+            if (!enabled) {
+                return scannerDisplayName
+                        + " scanning is disabled. Set bootui.vulnerabilities.enabled=true to allow on-demand scans.";
+            }
+            return "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.";
+        }
 
         public boolean isOsvEnabled() {
             return osvEnabled;
@@ -999,6 +1042,12 @@ public class BootUiProperties {
         }
 
         public boolean isEpssEnabled() {
+            return epssEnabled != null
+                    ? epssEnabled
+                    : io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityProviders.isOsv(provider);
+        }
+
+        public Boolean epssEnabledOverride() {
             return epssEnabled;
         }
 

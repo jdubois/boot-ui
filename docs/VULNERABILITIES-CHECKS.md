@@ -2,7 +2,10 @@
 
 The Dependencies advisor looks up known advisories for locally discovered Maven coordinates. It does not probe the
 application for exploitability. Spring MVC, Spring WebFlux, and Quarkus share the report contract and neutral evidence
-interpretation; Spring and Quarkus retain their native HTTP/JSON adapters.
+interpretation; Spring and Quarkus wire the active `VulnerabilityProvider` (**Unreleased:** `OSV.dev` by default via
+`bootui.vulnerabilities.provider=osv`, or a custom `VulnerabilityProvider` bean; compared with the latest release,
+non-`osv` providers leave FIRST.org EPSS enrichment off unless `bootui.vulnerabilities.epss-enabled=true` is explicitly
+configured).
 
 Security and Pentesting are separate advisors.
 

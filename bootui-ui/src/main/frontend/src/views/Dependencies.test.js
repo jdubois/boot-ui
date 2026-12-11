@@ -1209,4 +1209,41 @@ describe('Dependencies', () => {
       expect(withoutReach.wrapper.find('.advisor-score-card').text()).toBe(withReachScore)
     })
   })
+
+  it('adapts button, privacy, truncation, candidate, and fix copy to a non-OSV scanner name', async () => {
+    const dep = {
+      ...dependency(
+        'org.example:nexus-lib',
+        '1.0.0',
+        [vulnerability('sonatype-2026-0001', 'HIGH', false, {fixedVersions: [], fixAvailable: false})],
+        'HIGH'
+      ),
+      assessment: {
+        queryComplete: true,
+        detailAssessmentComplete: false,
+        unassessedAdvisoryIds: ['sonatype-2026-0002'],
+        unassessedAdvisoryCount: 1
+      }
+    }
+    const {wrapper} = await mountWithReports([
+      report([dep], 1, 'PARTIAL', {
+        scan: {
+          scanner: 'Sonatype Nexus IQ',
+          message: 'Scan completed against Sonatype Nexus IQ.',
+          packagesSkipped: 2
+        }
+      })
+    ])
+
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Scan dependencies with Sonatype Nexus IQ'))).toBe(
+      true
+    )
+    expect(wrapper.text()).toContain(
+      'BootUI only sends dependency package names and versions to Sonatype Nexus IQ when you click Scan.'
+    )
+    expect(wrapper.text()).toContain('2 packages were not sent to Sonatype Nexus IQ')
+    expect(wrapper.text()).toContain('No fixed version reported by Sonatype Nexus IQ')
+    expect(wrapper.text()).toContain('Sonatype Nexus IQ returned these IDs, but their details were not assessed.')
+    expect(wrapper.text()).not.toContain('OSV')
+  })
 })

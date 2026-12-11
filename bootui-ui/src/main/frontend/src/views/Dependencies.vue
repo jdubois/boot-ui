@@ -465,6 +465,10 @@ const unassessedCandidateCount = computed(() =>
   (data.value?.dependencies ?? []).reduce((count, dependency) => count + unassessedCount(dependency), 0)
 )
 
+const scannerName = computed(() => data.value?.scan?.scanner?.trim() || 'OSV.dev')
+
+const scannerShortName = computed(() => (scannerName.value === 'OSV.dev' ? 'OSV' : scannerName.value))
+
 const showUnidentifiedArchives = ref(false)
 
 const showFirstPartyArchives = ref(false)
@@ -626,7 +630,7 @@ onMounted(loadDependencies)
           :disabled="loading || readOnly || data?.scanningEnabled === false"
           class="btn btn-primary"
           type="button"
-          label="Scan dependencies with OSV.dev"
+          :label="`Scan dependencies with ${scannerName}`"
           @click="scanDependencies"
         />
       </template>
@@ -639,7 +643,7 @@ onMounted(loadDependencies)
     <template v-if="data">
       <div class="alert alert-info">
         <strong>On-demand external scan.</strong>
-        BootUI only sends dependency package names and versions to OSV.dev when you click Scan.
+        BootUI only sends dependency package names and versions to {{ scannerName }} when you click Scan.
         <span v-if="readOnly">Scanning is read-only. {{ readOnlyReason }}</span>
         <span v-if="data.scanningEnabled === false">Scanning is disabled by configuration.</span>
         <p class="mb-0 mt-2">
@@ -668,9 +672,10 @@ onMounted(loadDependencies)
           scanned
         </div>
         <div class="small">
-          These archives carry no Maven coordinates, so OSV.dev cannot be queried for them. Results below cover the
-          {{ coverage.archivesIdentified }} identified JARs only. Adding the <code>cyclonedx-maven-plugin</code> or
-          <code>cyclonedx-gradle-plugin</code> to your build embeds an SBOM that BootUI reads to resolve them.
+          These archives carry no Maven coordinates, so {{ scannerName }} cannot be queried for them. Results below
+          cover the {{ coverage.archivesIdentified }} identified JARs only. Adding the
+          <code>cyclonedx-maven-plugin</code> or <code>cyclonedx-gradle-plugin</code> to your build embeds an SBOM that
+          BootUI reads to resolve them.
         </div>
         <button
           v-if="unidentifiedArchives.length"
@@ -719,9 +724,9 @@ onMounted(loadDependencies)
 
       <div v-if="packagesSkipped > 0" class="alert alert-warning" role="status">
         <i class="bi bi-exclamation-triangle me-1"></i>
-        {{ packagesSkipped }} {{ packagesSkipped === 1 ? 'package was' : 'packages were' }} not sent to OSV.dev because
-        the scan reached the <code>bootui.vulnerabilities.max-packages</code> limit. Raise that property to scan the
-        full inventory.
+        {{ packagesSkipped }} {{ packagesSkipped === 1 ? 'package was' : 'packages were' }} not sent to
+        {{ scannerName }} because the scan reached the <code>bootui.vulnerabilities.max-packages</code> limit. Raise
+        that property to scan the full inventory.
       </div>
 
       <div class="card mb-3">
@@ -747,7 +752,7 @@ onMounted(loadDependencies)
           <div v-if="!hasScanData" class="text-center text-muted py-4">
             <i class="bi bi-search fs-2 d-block mb-2"></i>
             <div class="fw-semibold text-body">No vulnerability scan data yet</div>
-            <div>Run the dependency scan with OSV.dev to populate the severity breakdown.</div>
+            <div>Run the dependency scan with {{ scannerName }} to populate the severity breakdown.</div>
           </div>
           <div v-for="item in data.severityCounts" v-else :key="item.severity" class="row align-items-center g-2 mb-2">
             <div class="col-3 col-md-2">
@@ -946,10 +951,12 @@ onMounted(loadDependencies)
                           fixed in {{ vulnerability.fixedVersions.join(', ') }}
                         </span>
                         <span v-else-if="vulnerability.fixedVersions.length" class="small text-muted">
-                          No newer fixed version reported by OSV (reported:
+                          No newer fixed version reported by {{ scannerShortName }} (reported:
                           {{ vulnerability.fixedVersions.join(', ') }})
                         </span>
-                        <span v-else class="small text-muted fst-italic">No fixed version reported by OSV</span>
+                        <span v-else class="small text-muted fst-italic"
+                          >No fixed version reported by {{ scannerShortName }}</span
+                        >
                         <span
                           v-if="triageLabel(vulnerability)"
                           :class="
@@ -1089,7 +1096,8 @@ onMounted(loadDependencies)
                       >Unassessed candidates: {{ unassessedCount(dependency) }}</span
                     >
                     <div class="text-muted">
-                      OSV returned these IDs, but their details were not assessed. Not counted as vulnerabilities.
+                      {{ scannerShortName }} returned these IDs, but their details were not assessed. Not counted as
+                      vulnerabilities.
                     </div>
                     <ul v-if="unassessedIds(dependency).length" class="mb-1">
                       <li v-for="id in unassessedIds(dependency)" :key="id">

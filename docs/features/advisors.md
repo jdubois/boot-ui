@@ -763,11 +763,14 @@ plain-HTTP OIDC endpoints and current TLS-registry findings remain assessed. Qua
 
 The Dependencies advisor (`/#/dependencies`; the former `/#/vulnerabilities` route redirects here, and its REST
 endpoint, MCP tools, and `bootui.vulnerabilities.*` settings keep their names) shows the locally discovered dependency
-inventory and explicit [OSV.dev](https://osv.dev/)
-lookup results, to identify known-vulnerable dependencies in the running project. Findings are ordered by severity
-(dismissed findings sink to the bottom), then alphabetically. OSV is contacted only on the user-initiated scan.
-`bootui.vulnerabilities.osv-enabled=false` disables scanning and `bootui.vulnerabilities.epss-enabled=false` disables
-EPSS enrichment, on both adapters.
+inventory and explicit vulnerability scan results ([OSV.dev](https://osv.dev/) by default), to identify known-vulnerable
+dependencies in the running project. Findings are ordered by severity (dismissed findings sink to the bottom), then
+alphabetically. External providers are contacted only on the user-initiated scan. **Unreleased:** Set
+`bootui.vulnerabilities.provider` (or register a custom vulnerability provider bean on Spring Boot or Quarkus) to scan
+against an internal or enterprise SCA service instead of OSV.dev; `bootui.vulnerabilities.enabled=false` (and
+`bootui.vulnerabilities.osv-enabled=false` for `osv`) disables scanning, and compared with the latest release,
+`bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so matched CVE IDs are not sent to
+FIRST.org unless explicitly enabled.
 
 The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the

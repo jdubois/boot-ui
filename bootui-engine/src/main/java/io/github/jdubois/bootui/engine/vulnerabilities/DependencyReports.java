@@ -22,6 +22,8 @@ import java.util.regex.Pattern;
 
 public final class DependencyReports {
 
+    public static final String DEFAULT_SCANNER = "OSV.dev";
+
     private static final List<String> VULNERABILITY_SEVERITIES =
             List.of("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN", "NONE");
 
@@ -138,6 +140,35 @@ public final class DependencyReports {
             List<DependencyDto> dependencies,
             DependencyCoverageDto coverage,
             Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        return report(
+                DEFAULT_SCANNER,
+                scanningEnabled,
+                status,
+                message,
+                scannedAt,
+                packagesScanned,
+                packagesSkipped,
+                dependencies,
+                coverage,
+                rawAliasesByAdvisoryId);
+    }
+
+    /**
+     * Assembles a report for the named {@code scanner} while clustering duplicate active advisories per
+     * dependency across {@code {advisory.id} U rawAliases}.
+     */
+    public static DependenciesReport report(
+            String scanner,
+            boolean scanningEnabled,
+            String status,
+            String message,
+            Long scannedAt,
+            int packagesScanned,
+            int packagesSkipped,
+            List<DependencyDto> dependencies,
+            DependencyCoverageDto coverage,
+            Map<String, ? extends Collection<String>> rawAliasesByAdvisoryId) {
+        String effectiveScanner = scanner == null || scanner.isBlank() ? DEFAULT_SCANNER : scanner.trim();
         List<DependencyDto> orderedDependencies = dependencies.stream()
                 .map(dependency -> normalizeDependencyCount(dependency, rawAliasesByAdvisoryId))
                 .sorted(DEPENDENCY_ORDER)
@@ -153,7 +184,7 @@ public final class DependencyReports {
                         .count(),
                 severityCounts(orderedDependencies, rawAliasesByAdvisoryId),
                 new DependencyScanStatusDto(
-                        "OSV.dev",
+                        effectiveScanner,
                         status,
                         message,
                         scannedAt,
@@ -426,7 +457,26 @@ public final class DependencyReports {
         return score > 0.0d ? "LOW" : "NONE";
     }
 
-    record ScoredCvss(Double score, String version) {}
+    public record ScoredCvss(Double score, String version) {}
+
+    /**
+     * Scores a prefixed CVSS v4.0 ({@code CVSS:4.0/...}) or CVSS v3.x ({@code CVSS:3.1/...},
+     * {@code CVSS:3.0/...}) vector string using BootUI's specification-compliant calculators, returning
+     * {@code null} when {@code vector} is null, unprefixed, or invalid.
+     */
+    public static ScoredCvss scoreCvssVector(String vector) {
+        if (vector == null || vector.isBlank()) {
+            return null;
+        }
+        String trimmed = vector.trim();
+        if (trimmed.startsWith("CVSS:4.0/")) {
+            return parseCvss("CVSS_V4", trimmed);
+        }
+        if (trimmed.startsWith("CVSS:3.1/") || trimmed.startsWith("CVSS:3.0/")) {
+            return parseCvss("CVSS_V3", trimmed);
+        }
+        return null;
+    }
 
     static ScoredCvss parseCvss(String type, String value) {
         if (value == null) {
