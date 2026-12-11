@@ -457,8 +457,6 @@ def compile_fixture(commands: Commands, repository: Path, target: str, variant: 
     require(fixture in ("jdbc", "hibernate"), "Unknown native acceptance fixture")
     native = variant != "jvm"
     retry_watchdog = target == "macos-arm64" and fixture == "hibernate" and variant == "included"
-    # A full optimizing Hibernate image exhausts the 6 GB native-image heap on the 7 GB macOS runner.
-    quick_build = target == "macos-arm64" and fixture == "hibernate"
     attempts = 1 + (MACOS_HIBERNATE_WATCHDOG_RETRIES if retry_watchdog else 0)
     for attempt in range(attempts):
         suffix = "" if attempt == 0 else f"-watchdog-retry-{attempt}"
@@ -472,11 +470,8 @@ def compile_fixture(commands: Commands, repository: Path, target: str, variant: 
                 "-Dquarkus.native.container-build=false", "-Dquarkus.native.sources-only=false",
                 f"-Dquarkus.package.jar.enabled={str(not native).lower()}", "package"]
         if native:
-            build_args = "--parallelism=2"
-            if quick_build:
-                build_args += ",-Ob"
             args[-1:-1] = ["-Dquarkus.native.native-image-xmx=6g",
-                           "-Dquarkus.native.additional-build-args=" + build_args]
+                           "-Dquarkus.native.additional-build-args=--parallelism=2"]
         if fixture == "hibernate":
             args[-1:-1] = ["-Pnative-orm"]
         try:
