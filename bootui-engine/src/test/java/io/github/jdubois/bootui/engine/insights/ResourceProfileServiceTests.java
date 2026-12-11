@@ -238,7 +238,9 @@ class ResourceProfileServiceTests {
         String reqNew2 = RequestIds.next();
         service.start();
         runCurrentCpuAndAlloc(reqQuote2, 450_000_000L);
-        runCurrentCpuAndAlloc(reqNew2, 90_000_000L);
+        // As long as /api/quote: sparse JFR sampling on a loaded host can miss a short workload, which then never
+        // appears as NEW.
+        runCurrentCpuAndAlloc(reqNew2, 450_000_000L);
         journal.offer(RuntimeEvent.of(
                 JournalSource.HTTP,
                 System.currentTimeMillis(),
@@ -251,7 +253,7 @@ class ResourceProfileServiceTests {
         journal.offer(RuntimeEvent.of(
                 JournalSource.HTTP,
                 System.currentTimeMillis(),
-                90_000_000L,
+                450_000_000L,
                 CorrelationContext.forRequest(reqNew2),
                 "http-c2",
                 null,

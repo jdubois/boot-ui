@@ -1032,10 +1032,11 @@ JVM diagnostics (Threads, Heap Dump, Live Memory, JVM Tuning, Memory, and Runtim
 four Java agent panels are not applicable, and every other panel, including Hibernate, reports that it is not yet
 supported natively.
 
-Continuous integration compiles and runs this console in six jobs: JDBC and Hibernate ORM/Validation fixtures on
-Linux x86-64, Linux ARM64, and macOS ARM64, with GraalVM Community JDK 25. The Build workflow runs the Linux x86-64
-jobs on every change; the daily Cross-platform workflow runs the ARM64 jobs, and maintainers run it manually on the
-release commit. Each job builds included, excluded, and packaged-JVM variants and requires every case to pass:
+Continuous integration compiles and runs this console in five jobs with GraalVM Community JDK 25: JDBC and
+Hibernate ORM/Validation fixtures on Linux x86-64 and Linux ARM64, and the JDBC fixture on macOS ARM64, whose 7 GB
+CI runner cannot fit the Hibernate fixture's native-image build. The Build workflow runs the Linux x86-64 jobs on
+every change; the daily Cross-platform workflow runs the ARM64 jobs, and maintainers run it manually on the release
+commit. Each job builds included, excluded, and packaged-JVM variants and requires every case to pass:
 
 - activation denials for file-only, expression, missing `ON` or `local`, production, and parent profiles;
 - spoofed opt-ins against the excluded and packaged-JVM variants;

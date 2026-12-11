@@ -183,8 +183,8 @@ policy. Threads, heap dump, live memory, JVM tuning, memory, and runtime insight
 bytecode diagnostics; the four Java agent panels do not apply to a native executable. Those, and every other panel
 including Hibernate, report unavailable with a reason. The request-time safety model above applies unchanged.
 
-Continuous integration runs JDBC and Hibernate ORM/Validation fixtures with GraalVM Community JDK 25 on Linux x86-64,
-Linux ARM64, and macOS ARM64. See the [evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
+Continuous integration runs JDBC and Hibernate ORM/Validation fixtures with GraalVM Community JDK 25 on Linux x86-64
+and Linux ARM64, and the JDBC fixture on macOS ARM64. See the [evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
 
 ## Move from Quarkus 3 to Quarkus 4
 
