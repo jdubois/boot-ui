@@ -280,6 +280,7 @@ async function loadReport() {
 }
 
 async function runRead() {
+  if (initialLoading.value || loading.value || disabled.value) return
   if (readOnly.value) {
     showActionMessage(readOnlyReason.value)
     return
@@ -337,7 +338,7 @@ onMounted(async () => {
       <template #actions>
         <SpinnerButton
           :loading="loading"
-          :disabled="loading || readOnly"
+          :disabled="initialLoading || loading || readOnly || !manifestAvailable || disabled"
           class="btn btn-primary"
           type="button"
           icon="bi-play-circle"

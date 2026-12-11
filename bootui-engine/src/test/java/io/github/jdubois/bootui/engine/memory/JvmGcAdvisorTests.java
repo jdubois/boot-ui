@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.GcCandidateDto;
+import io.github.jdubois.bootui.core.dto.JvmDevelopmentAdviceDto;
 import io.github.jdubois.bootui.core.dto.JvmMemoryPlanningNotesDto;
 import io.github.jdubois.bootui.core.dto.JvmTuningAdvisorReport;
 import io.github.jdubois.bootui.core.dto.JvmWorkloadEvidenceDto;
@@ -473,6 +474,26 @@ class JvmGcAdvisorTests {
         assertThat(parsed.targetMemoryBudgetMb()).isEqualTo(2048L);
         assertThat(parsed.objective()).isEqualTo("LATENCY");
         assertThat(parsed.latencySloMs()).isEqualTo(20L);
+
+        assertThat(parsed.developmentAdvice()).isEmpty();
+
+        // The development objective adds local-only launch suggestions, kept apart from GC candidate flags.
+        JvmTuningAdvisorReport development = service.adviseFromQuery("development");
+        assertThat(development.objective()).isEqualTo("DEVELOPMENT");
+        assertThat(development.developmentAdvice())
+                .extracting(JvmDevelopmentAdviceDto::id)
+                .contains(
+                        JvmDevelopmentAdvisor.WARM_RESTART,
+                        JvmDevelopmentAdvisor.TIERED_C1,
+                        JvmDevelopmentAdvisor.CLASS_DATA_SHARING);
+        assertThat(development.developmentAdvice())
+                .filteredOn(advice -> JvmDevelopmentAdvisor.CLASS_DATA_SHARING.equals(advice.id()))
+                .singleElement()
+                .satisfies(advice -> assertThat(advice.jvmFlags()).contains("-XX:+AutoCreateSharedArchive"));
+        assertThat(development.candidates())
+                .allSatisfy(candidate -> assertThat(candidate.jvmFlags()).noneMatch(flag -> flag.contains("Tiered")));
+        assertThat(development.candidates()).noneMatch(candidate -> "RECOMMENDED".equals(candidate.status()));
+        assertThat(development.guidance()).anyMatch(step -> step.contains("local runs only"));
 
         assertThatThrownBy(() -> service.adviseFromQuery("objective:magic"))
                 .isInstanceOf(IllegalArgumentException.class)

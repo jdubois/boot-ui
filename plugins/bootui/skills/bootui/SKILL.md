@@ -314,7 +314,7 @@ process or affect the advisor verdict. If the remaining budget cannot preserve t
 second for the final identity check, the optional call is skipped and reported as `ERROR`.
 
 Read the full command guide with `bootui docs cli`; each diagnostic command maps to the MCP
-tool of the same behavior. `docs`, `update`, and `ci` are client-side exceptions. `bootui agent status` maps to
+tool of the same behavior. `docs`, `update`, `ci`, `init`, and `instances` are client-side exceptions. `bootui agent status` maps to
 `get_agent_status` and is read-only on Spring MVC, WebFlux, and
 Quarkus.
 

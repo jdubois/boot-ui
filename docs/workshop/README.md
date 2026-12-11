@@ -63,7 +63,7 @@ three hours. The timed capstone does not depend on completing these optional exe
 
 ## How to work
 
-Screenshots use the released frontend at commit `c4458db8dd18c08074119f22a79dda3e714abbda` with deterministic,
+Screenshots use the released frontend at commit `6cd83afda435fc70a769301601b992badd781175` with deterministic,
 synthetic workshop data, captured through the same browser tooling as the Features screenshots. They are visual
 references, not participant-run evidence or latency benchmarks. Record your own counts, identities, and coverage.
 

@@ -128,8 +128,48 @@ final class DocsCommand implements Callable<Integer> {
                 new Topic("properties", "PROPERTIES.md", "Properties", "Configuration properties and safety controls"));
         topics.add(new Topic("setup", "SETUP.md", "Setup", "Application installation and activation"));
         topics.add(new Topic(
+                "setup-activation",
+                "setup/activation.md",
+                "Activation and safety",
+                "Activation rules, localhost guard, and value exposure"));
+        topics.add(new Topic(
+                "setup-webflux",
+                "setup/webflux.md",
+                "Spring WebFlux setup",
+                "Spring WebFlux setup and reactive runtime behavior"));
+        topics.add(new Topic(
+                "setup-quarkus",
+                "setup/quarkus.md",
+                "Quarkus setup",
+                "Quarkus 3 and Quarkus 4 setup, dev mode, and native console"));
+        topics.add(new Topic(
+                "setup-java-agent",
+                "setup/java-agent.md",
+                "Java agent setup",
+                "Attaching the optional BootUI Java agent"));
+        topics.add(new Topic(
+                "setup-environments",
+                "setup/environments.md",
+                "Non-standard runtimes",
+                "Docker, WSL, dev containers, port forwarding, and custom mounts"));
+        topics.add(new Topic(
+                "setup-troubleshooting",
+                "setup/troubleshooting.md",
+                "Troubleshooting",
+                "Diagnosing missing panels, 403s, and startup issues"));
+        topics.add(new Topic(
                 "ai-agents", "AI-AGENTS.md", "AI agents", "Agent skills, MCP tools, and diagnostic workflows"));
         topics.add(new Topic("ci", "CI.md", "Continuous integration", "CI setup and assessment workflows"));
+        topics.add(new Topic(
+                "ci-framework-tests",
+                "ci/framework-tests.md",
+                "Framework-managed CI tests",
+                "CiCollection lifecycle windows for @SpringBootTest and @QuarkusTest"));
+        topics.add(new Topic(
+                "ci-reference",
+                "ci/reference.md",
+                "CI reference",
+                "Strict CI policy schema, CLI options, exit codes, and SARIF/baseline contracts"));
         topics.add(new Topic(
                 "framework-support",
                 "FRAMEWORK-SUPPORT.md",
