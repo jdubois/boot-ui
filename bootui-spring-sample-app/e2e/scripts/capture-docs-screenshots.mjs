@@ -6087,7 +6087,16 @@ const screenshots = [
     'Home',
     'bootui-home.webp',
     async (page) => {
-      await page.getByRole('button', {name: 'Let your agent help', exact: true}).waitFor()
+      for (const guide of [
+        'Understand this application',
+        'Follow its behavior',
+        'Tune its performance',
+        'Test its security',
+        'Review its code',
+        'Let your agent help'
+      ]) {
+        await page.getByRole('button', {name: new RegExp(guide)}).waitFor()
+      }
     }
   ],
   [
@@ -6127,7 +6136,17 @@ const screenshots = [
     }
   ],
   ['live-memory', 'Live Memory', 'bootui-live-memory.webp', waitForText('Memory Pools')],
-  ['jvm-tuning', 'JVM Tuning', 'bootui-jvm-tuning.webp', waitForText('Passive workload & GC observations')],
+  [
+    'jvm-tuning',
+    'JVM Tuning',
+    'bootui-jvm-tuning.webp',
+    async (page) => {
+      await page.getByText('Passive workload & GC observations').waitFor()
+      for (const tab of ['Observe', /^Startup/, 'Budget', 'GC & target', 'Bare metal', 'Kubernetes', 'Compare']) {
+        await expect(page.getByRole('tab', {name: tab, exact: typeof tab === 'string'})).toBeVisible()
+      }
+    }
+  ],
   [
     'heap-dump',
     'Heap Dump',
@@ -6288,6 +6307,9 @@ const screenshots = [
     async (page) => {
       await page.getByText(/application route\(s\) mapped/).waitFor()
       await page.getByRole('button', {name: 'Run all checks'}).waitFor()
+      for (const tab of [/^Attack Surface/, /^Authorization Matrix/, /^Verified Proofs/, 'How Probes Work']) {
+        await expect(page.getByRole('tab', {name: tab, exact: typeof tab === 'string'})).toBeVisible()
+      }
     }
   ],
   [
@@ -7131,16 +7153,84 @@ async function handleApiRoute(route) {
       localOnly: true,
       mode: 'ARMED',
       safetyTier: 'READ_ONLY',
-      armed: true,
-      personaMintingActive: true,
+      activeEnabled: true,
+      personaMintingEnabled: true,
       agentArmed: true,
       maxRps: 40,
       maxRequestsPerRun: 400,
       requestsUsed: 18,
       aborted: false,
+      reason: 'Armed on literal 127.0.0.1 loopback.',
+      activationSnippet: 'bootui.pentesting.active=ON',
+      personasSnippet: '# .bootui/personas.properties',
       running: false,
-      completedRoutes: ['GET:/api/orders/{id}', 'GET:/api/catalog/search'],
-      reason: 'Armed on literal 127.0.0.1 loopback.'
+      activePhase: null,
+      activeRoute: null,
+      routesCompleted: 2,
+      routesTotal: 2,
+      completedRoutes: ['GET:/api/orders/{id}', 'GET:/api/catalog/search']
+    })
+  }
+  if (endpoint === 'pentesting/personas') {
+    return fulfillJson(route, {
+      localOnly: true,
+      mode: 'ARMED',
+      personaMintingEnabled: true,
+      personasFile: '.bootui/personas.properties',
+      personasFilePresent: false,
+      personas: [
+        {
+          id: 'anonymous',
+          source: 'BUILT_IN',
+          roles: [],
+          tenant: null,
+          hasHeaders: false,
+          hasCookies: false,
+          hasTokenEnv: false
+        },
+        {
+          id: 'test-user',
+          source: 'MINTED',
+          roles: ['USER'],
+          tenant: 'tenant-a',
+          hasHeaders: true,
+          hasCookies: false,
+          hasTokenEnv: false
+        },
+        {
+          id: 'test-peer',
+          source: 'MINTED',
+          roles: ['USER'],
+          tenant: 'tenant-b',
+          hasHeaders: true,
+          hasCookies: false,
+          hasTokenEnv: false
+        }
+      ],
+      limitations: []
+    })
+  }
+  if (endpoint === 'pentesting/targets') {
+    return fulfillJson(route, {
+      localOnly: true,
+      available: true,
+      learning: false,
+      captureAvailable: true,
+      learnedTargets: 2,
+      learnedRoutes: 1,
+      maxTargetsPerRoute: 3,
+      maxTotalTargets: 256,
+      excludedWriteRoutes: 0,
+      startedAt: null,
+      routes: [
+        {
+          method: 'GET',
+          routeTemplate: '/api/orders/{id}',
+          samplePaths: ['/api/orders/1042', '/api/orders/1043'],
+          lastObservedAt: nowMillis - 30_000
+        }
+      ],
+      limitations: []
     })
   }
   if (endpoint === 'pentesting/surface') {

@@ -30,7 +30,9 @@ bootui docs properties                   # configuration reference
 bootui docs --search "blocking sensor"   # matching source lines
 ```
 
-Topics include setup, agent and CI usage, framework availability, feature guides, and check references.
+Topics include setup (and (**Unreleased**, added after the latest release) its `setup-*` platform, agent, container,
+and troubleshooting guides), agent and CI usage (including (**Unreleased**) `ci-framework-tests` and `ci-reference`),
+framework availability, feature guides, and check references.
 Output is UTF-8, independently of the JVM's default charset.
 `bootui docs` lists their stable IDs. Contributor plans, workshop material, and images are not bundled.
 Search is a case-insensitive **literal substring**, not a regular expression. Matches follow topic-list order and

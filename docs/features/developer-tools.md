@@ -75,7 +75,10 @@ Clients with prompt support can also select `diagnose_runtime_issue`, `verify_af
 
 **Advisor scans** — `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`,
 `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and `vulnerabilities_scan`, each with
-cached `get_<name>_report` and, for most, `get_<name>_rule_violations`. On Quarkus, the `spring` tools run the Quarkus
+cached `get_<name>_report`, plus paged per-rule violations for the seven rule-based advisors
+(`get_architecture_rule_violations`, `get_spring_rule_violations`, `get_hibernate_rule_violations`,
+`get_database_advisor_rule_violations`, `get_memory_rule_violations`, `get_rest_api_rule_violations`, and
+`get_security_rule_violations`). On Quarkus, the `spring` tools run the Quarkus
 application advisor.
 
 **Diagnostics reads** — `get_transactions` is Spring MVC and WebFlux only. `get_live_activity` returns the correlated
@@ -101,9 +104,9 @@ stall.
 `get_database_advisor_report`, `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release), `get_dev_services`, `get_devtools_status`,
 `get_fault_tolerance`, `get_graalvm_report`, `get_heap_dump_report`, `get_hibernate_report`,
 `get_hibernate_statistics`, `get_http_sessions`, `get_jms_activity`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — added after the latest release), `get_liquibase_changesets`,
-`get_live_memory`, `get_memory_report`, `get_mysql_report`, `get_oracle_report` (**Unreleased** — added after the latest release), `get_pentest_report`, `get_postgresql_report`,
+`get_live_memory`, `get_low_footprint`, `get_memory_report`, `get_mysql_report`, `get_oracle_report` (**Unreleased** — added after the latest release), `get_pentest_report`, `get_postgresql_report`,
 `get_profile_diff`, `get_rabbitmq_activity`, `get_rest_api_report`, `get_scheduled_tasks`, `get_security_report`,
-`get_spring_data_repositories`, `get_spring_report`, `get_spring_rule_violations`, `get_spring_security`,
+`get_spring_data_repositories`, `get_spring_report`, `get_spring_security`,
 `get_startup_check`, `get_startup_timeline`, and `get_vulnerabilities_report`.
 
 **Pentesting (**Unreleased**, added after the latest release)** — `get_pentest_surface` reads the passive attack-surface
@@ -129,7 +132,7 @@ bounded runtime switches, require an attached, armed agent, and follow the Java 
 [Runtime switches](java-agent.md#switching-sensors-at-run-time)).
 
 **Bounded controls** — `clear_*`, `pause_*_recording`, and `resume_*_recording` for exceptions, SQL traces,
-transactions, traces, and REST client traces, plus `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
+transactions, traces, and REST client traces, plus `enable_low_footprint`, `disable_low_footprint`, `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
 (**Unreleased**, not in the latest release) `oracle_read`, `start_resource_profile`, `stop_resource_profile`,
 `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`.
 
@@ -166,7 +169,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 116 tools against Spring MVC's 131 (**Unreleased change**: 98 against 113 in the latest release), before
+declares 122 tools against Spring MVC's 137 (**Unreleased change**: 100 against 116 in the latest release), before
 runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.

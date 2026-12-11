@@ -63,7 +63,7 @@ The candidates below have no committed order.
 | Candidate | Status | Decision needed |
 | --------- | ------ | --------------- |
 | §3.18 Data access map | 💤 Backlog | Decide whether a dedicated route-by-table SQL Trace view adds enough value beyond released change impact and anonymous-access observations. |
-| Assessment mode with external DAST traffic and SARIF ([#1629](https://github.com/jdubois/boot-ui/issues/1629)) | Proposal | Validate feasibility, evidence quality, privacy, and the boundary with existing opt-in security-sink sensors before accepting scope. |
+| Assessment mode with external DAST traffic and SARIF ([#1629](https://github.com/jdubois/boot-ui/issues/1629)) | ✅ Delivered (**Unreleased**) | Delivered after the latest release across [CI SARIF & observation gates](ci/reference.md) and [`X-BootUI-Assessment-Id` sink correlation](features/java-agent.md#the-security-sinks-sensor). |
 | Other deferred v2 ideas | Historical candidates only | Reassess individually against current capabilities and demonstrated demand; none inherits a delivery order from `PLAN-v2.md` §5.10. |
 
 The data access map is **not a prerequisite for released 2.x capabilities**. The runtime model, change impact, and
@@ -72,7 +72,7 @@ The data access map is **not a prerequisite for released 2.x capabilities**. The
 
 The deferred list needs this distinction too: 2.4.0 already ships CI assessments and live/offline gates, but that
 does not imply the old proposal for observation-specific CI budgets is complete. R2DBC capture, named runtime-model
-paths, and other deferred ideas remain candidates, not promises. The assessment-mode proposal does not reverse the
+paths, and other deferred ideas remain candidates, not promises. Assessment-driven `security-sinks` matching does not reverse the
 historical cut of full taint tracking or authorize vulnerability verdicts from verbatim sink matches.
 
 ### Delivered

@@ -18,6 +18,11 @@ bloating prose, or weakening gates.
     preserving any pre-existing unrelated working-tree changes.
   - **PR delivery** (default for end-to-end sync requests): reconcile, validate, stage only files belonging to the sync,
     commit, and open or update one non-draft pull request.
+  - **Pre-release gate** (when invoked by a maintainer or `bootui-release` ahead of a release): reconcile all living
+    docs, specifications, properties, advisor catalogs, bundled `DocsCommand.TOPICS`, skills/plugins, and feature
+    screenshots against the release branch *before* `CHANGELOG.md` and `**Unreleased**` markers are cut (keeping
+    `**Unreleased**` markers intact until that cut commit, and leaving `workshop-*.webp` and `published-cli-smoke.sh`
+    pinned to the currently published tag until the new release is live on Maven Central).
 - **Code wins over stale prose, never the reverse.** Update documentation, specifications, skills, agents, manifests,
   and screenshot fixtures to match tested production behavior. Never change production code or weaken tests to match
   outdated docs (this includes Java-owned topic registries such as `DocsCommand.TOPICS` in `bootui-cli`: if a doc file

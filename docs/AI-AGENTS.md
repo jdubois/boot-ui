@@ -545,7 +545,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Core context and integration reads:** `get_overview`, `get_health`, `get_config` (masked), `get_beans`,
   `get_mappings`, `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
   `get_cache_stats`,
-  `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — evidence-qualified JDBC pool-sizing status, distinct measured and simulated metrics, and verified `.properties` mapping, added after the latest release), `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — passive JVM memory planning bounds, workload/GC observations, target-gated collector candidates, and run comparison, added after the latest release), `get_startup_check`, `get_heap_dump_report`,
+  `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — evidence-qualified JDBC pool-sizing status, distinct measured and simulated metrics, and verified `.properties` mapping, added after the latest release), `get_postgresql_report`, `get_mysql_report`, (**Unreleased**) `get_oracle_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — passive JVM memory planning bounds, workload/GC observations, target-gated collector candidates, and run comparison, added after the latest release), `get_startup_check`, `get_heap_dump_report`,
   `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
   `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
   `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
@@ -643,8 +643,8 @@ previewed with what it omits before anything reaches the clipboard. It sends not
 
 ### Runtime Insights for agents
 
-[Runtime Insights](features/runtime-insights.md) answers what this run did that no single panel shows. Its four
-read tools return short, stable facts rather than a dashboard:
+[Runtime Insights](features/runtime-insights.md) answers what this run did that no single panel shows. Its read and
+bounded JFR profiling tools return short, stable facts rather than a dashboard:
 
 These MCP tools read the current application run. Historical Runtime Insights require the scoped REST endpoint;
 archived reports are bounded and explicitly partial when events/details/metadata are absent,
@@ -662,7 +662,7 @@ and cannot consult the current Java agent.
 | `pin_resource_profile_baseline` | `bootui resource-profile baseline pin` | **Action** (**Unreleased**, not in the latest release): pins the latest completed JFR session as baseline so later recordings compare against it |
 | `clear_resource_profile_baseline` | `bootui resource-profile baseline clear` | **Action** (**Unreleased**, not in the latest release): clears any retained JFR baseline session |
 
-**Every answer names the next call.** Each of the four answers carries `next`: at most three follow-up calls, each
+**Every insights answer names the next call.** Each of the four insights answers (`get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`, `get_runtime_run_comparison`) carries `next`: at most three follow-up calls, each
 with the `bootui` `command` line, the MCP `tool` and its `arguments`, and `why`. The list names the lead observation's
 evidence (`get_runtime_insight`, call sites included), one request that shows it (`get_request_profile`), the kind a
 `limit` left out, and for an anonymous-access observation the security rules (`get_spring_security`, on Spring),
@@ -1080,6 +1080,8 @@ They carry the `page` envelope above (Live Activity uses `pageInfo`):
 | `get_config`, `get_beans`, `get_metrics`, `get_conditions`, `get_threads` | 25 rows | As before; `get_conditions` pages positive then negative matches and also narrows `unconditionalClasses` and `exclusions` |
 | `get_thread_snapshots`, `get_thread_analysis`, `get_thread_observation` | bounded by configured `max-results` and engine limits | Passive retained evidence; explicit expired IDs never acquire or silently fall back |
 | `get_http_exchanges` (`bootui http exchanges`) | 25 newest exchanges | No `query` argument; raise `limit` within the server cap |
+| `get_pentest_surface` (`bootui pentest surface`) | 50 routes (**Unreleased**) | Route template, HTTP method, handler, auth posture, AI/MCP tool, table, or outbound host |
+| `pentest_bola_scan`, `pentest_probe` (`bootui pentest bola`, `bootui pentest probe`) | 25 routes (**Unreleased**) | Mode (`surface`, `recorded`, `both` on `bola`) or route substring |
 
 Totals such as the vulnerabilities report's `total` and `vulnerable` still count the whole report. Live Activity keeps
 its own shape: `typeCounts` counts every retained entry by type, and `pageInfo.hasMore` says whether more entries
