@@ -1257,6 +1257,8 @@ describe('Dependencies', () => {
       report([dependency('org.example:sample', '1.0.0', [], 'NONE')], 0, 'NOT_SCANNED')
     ])
 
+    expect(wrapper.text()).toContain('Scanning provider: OSV.dev (default).')
+    expect(wrapper.find('.alert-info p.mb-0.mt-2 code').text()).toBe('bootui.vulnerabilities.provider')
     expect(wrapper.text()).toContain('Providers are mutually exclusive')
     expect(wrapper.find('#vulnerability-provider-guide').exists()).toBe(false)
 
@@ -1266,12 +1268,17 @@ describe('Dependencies', () => {
 
     const guide = wrapper.get('#vulnerability-provider-guide')
     expect(toggle.attributes('aria-expanded')).toBe('true')
-    expect(guide.text()).toContain('bootui.vulnerabilities.provider=nexus-iq')
+    const tabs = guide.findAll('[role="tab"]')
+    expect(tabs.map((t) => t.text())).toEqual([
+      'OSV.dev (default)',
+      'Sonatype Nexus IQ',
+      'OWASP Dependency-Track',
+      'Snyk',
+      'Custom SPI bean'
+    ])
+    expect(guide.text()).toContain('bootui.vulnerabilities.provider=osv')
 
-    await guide
-      .findAll('[role="tab"]')
-      .find((tab) => tab.text().includes('OWASP Dependency-Track'))
-      .trigger('click')
+    await tabs.find((tab) => tab.text().includes('OWASP Dependency-Track')).trigger('click')
     expect(guide.text()).toContain('bootui.vulnerabilities.provider=dependency-track')
 
     await guide

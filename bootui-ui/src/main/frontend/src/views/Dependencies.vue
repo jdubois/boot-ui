@@ -475,6 +475,17 @@ const {copiedKey, copyToClipboard} = useCopyToClipboard(2000)
 
 const providerGuides = [
   {
+    id: 'osv',
+    label: 'OSV.dev (default)',
+    summary:
+      'Default zero-configuration public vulnerability lookup, paired with optional FIRST.org EPSS probability enrichment.',
+    snippet: [
+      'bootui.vulnerabilities.provider=osv',
+      'bootui.vulnerabilities.enabled=true',
+      'bootui.vulnerabilities.epss-enabled=true'
+    ].join('\n')
+  },
+  {
     id: 'nexus-iq',
     label: 'Sonatype Nexus IQ',
     summary:
@@ -518,17 +529,6 @@ const providerGuides = [
     ].join('\n')
   },
   {
-    id: 'osv',
-    label: 'OSV.dev (default)',
-    summary:
-      'Default zero-configuration public vulnerability lookup, paired with optional FIRST.org EPSS probability enrichment.',
-    snippet: [
-      'bootui.vulnerabilities.provider=osv',
-      'bootui.vulnerabilities.enabled=true',
-      'bootui.vulnerabilities.epss-enabled=true'
-    ].join('\n')
-  },
-  {
     id: 'custom',
     label: 'Custom SPI bean',
     summary:
@@ -546,7 +546,7 @@ const providerGuides = [
 ]
 
 const showProviderGuide = ref(false)
-const selectedProviderGuide = ref('nexus-iq')
+const selectedProviderGuide = ref('osv')
 let providerGuideInitialized = false
 
 const activeProviderGuide = computed(
@@ -564,7 +564,7 @@ function inferProviderGuideTab(scanner, message) {
   if (scanner === 'Sonatype Nexus IQ' || message.includes('nexus-iq')) return 'nexus-iq'
   if (scanner === 'OWASP Dependency-Track' || message.includes('dependency-track')) return 'dependency-track'
   if (scanner === 'Snyk' || message.includes('.snyk.')) return 'snyk'
-  return 'nexus-iq'
+  return 'osv'
 }
 
 function syncProviderGuideFromReport(report) {
@@ -771,10 +771,12 @@ onMounted(loadDependencies)
         </span>
         <p class="mb-0 mt-2">
           <strong>Scanning provider:</strong>
-          <code>{{ scannerName }}</code><template v-if="scannerName === 'OSV.dev'">
-            (default). Providers are mutually exclusive — set <code>bootui.vulnerabilities.provider</code> or register a
-            custom <code>VulnerabilityProvider</code> bean to switch.</template
-          ><template v-else>. Providers are mutually exclusive — only one scanner runs per application.</template>
+          {{ scannerName === 'OSV.dev' ? `${scannerName} (default).` : `${scannerName}.` }}
+          <template v-if="scannerName === 'OSV.dev'">
+            Providers are mutually exclusive — set <code>bootui.vulnerabilities.provider</code> or register a custom
+            <code>VulnerabilityProvider</code> bean to switch.
+          </template>
+          <template v-else>Providers are mutually exclusive — only one scanner runs per application.</template>
           <button
             class="btn btn-sm btn-outline-secondary ms-1 align-baseline"
             type="button"
