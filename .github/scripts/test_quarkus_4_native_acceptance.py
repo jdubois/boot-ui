@@ -219,6 +219,7 @@ class NativeAcceptanceTests(unittest.TestCase):
         self.assertIn("-Pnative-orm", command)
         self.assertIn("-Dquarkus.native.enabled=true", command)
         self.assertIn("-Dbootui.native-console.enabled=true", command)
+        self.assertIn("-Dquarkus.native.additional-build-args=--parallelism=2", command)
         self.assertEqual("package", command[-1])
         with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "Unknown native acceptance fixture"):
             HARNESS.compile_fixture(commands, self.workspace / "m2", "linux-arm64", "included", 60, "unknown")
@@ -237,6 +238,7 @@ class NativeAcceptanceTests(unittest.TestCase):
             (logs / (name + ".out")).write_text(
                 "native-image build watchdog fired" if len(calls) == 0 else "", encoding="utf-8")
             (logs / (name + ".err")).write_text("", encoding="utf-8")
+            self.assertIn("-Dquarkus.native.additional-build-args=--parallelism=2,-Ob", command)
             calls.append((name, build))
             if len(calls) == 1:
                 raise HARNESS.AcceptanceFailure("native-image watchdog failure")
