@@ -528,6 +528,10 @@ const startupCheckValid = computed(
   () => typeof startupReport.value?.applicable === 'boolean' && Array.isArray(startupReport.value?.findings)
 )
 
+// Local-development flags must never reach Kubernetes output, so its tab hides while that objective applies.
+const developmentObjective = computed(() => committedAdvisorInputs.value.objective === 'DEVELOPMENT')
+const showKubernetesTab = computed(() => Boolean(data.value?.kubernetes) && !developmentObjective.value)
+
 const tuningTabs = computed(() => [
   {id: 'observe', label: 'Observe', icon: 'bi-activity'},
   {
@@ -539,13 +543,15 @@ const tuningTabs = computed(() => [
   {id: 'budget', label: 'Budget', icon: 'bi-pie-chart'},
   {id: 'gc', label: 'GC & target', icon: 'bi-cpu'},
   {id: 'bare-metal', label: 'Bare metal', icon: 'bi-rocket-takeoff'},
-  ...(data.value?.kubernetes ? [{id: 'kubernetes', label: 'Kubernetes', icon: 'bi-box-seam'}] : []),
+  ...(showKubernetesTab.value ? [{id: 'kubernetes', label: 'Kubernetes', icon: 'bi-box-seam'}] : []),
   {id: 'comparison', label: 'Compare', icon: 'bi-arrow-left-right'}
 ])
 
-const resolvedTab = computed(() =>
-  tuningTabs.value.some((tab) => tab.id === activeTab.value) ? activeTab.value : (tuningTabs.value[0]?.id ?? 'observe')
-)
+const resolvedTab = computed(() => {
+  if (tuningTabs.value.some((tab) => tab.id === activeTab.value)) return activeTab.value
+  if (activeTab.value === 'kubernetes' && developmentObjective.value) return 'bare-metal'
+  return tuningTabs.value[0]?.id ?? 'observe'
+})
 
 watch(
   resolvedTab,
@@ -931,7 +937,7 @@ function formatMiB(bytes) {
                   View Bare metal
                 </button>
                 <button
-                  v-if="data.kubernetes"
+                  v-if="showKubernetesTab"
                   type="button"
                   class="btn btn-outline-secondary btn-sm"
                   @click="viewOutputTab('kubernetes')"
@@ -973,7 +979,7 @@ function formatMiB(bytes) {
             :applied-gc="appliedGc"
             :applied-gc-notice="appliedGcNotice"
             :shared-memory-budget-mb="effectiveSharedBudgetMb"
-            :has-kubernetes="Boolean(data.kubernetes)"
+            :has-kubernetes="showKubernetesTab"
             :kubernetes-available="kubernetesRecommendationAvailable"
             @evaluate="submitAdvisorInputs"
             @reset-inputs="resetAdvisorInputs"
@@ -1016,6 +1022,17 @@ function formatMiB(bytes) {
 
               <div v-if="appliedGcNotice" role="status" class="alert alert-info small mb-3">
                 <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ appliedGcNotice }}
+              </div>
+
+              <div
+                v-if="developmentObjective && data.kubernetes"
+                class="alert alert-info small mb-3"
+                data-testid="bare-metal-development-notice"
+              >
+                <i class="bi bi-laptop me-1" aria-hidden="true"></i>
+                The <strong>Local development</strong> objective is selected, so Kubernetes sizing is hidden. Local-only
+                startup flags are listed under <strong>GC &amp; target</strong> and are never added here. Choose another
+                objective to see Kubernetes sizing.
               </div>
 
               <div v-if="data.calculation" class="jvm-sunken-tile small mb-3" data-testid="bare-metal-shared-context">

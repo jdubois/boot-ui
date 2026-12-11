@@ -24,9 +24,10 @@ public final class JvmGcAdvisor {
     public static final String OBJECTIVE_THROUGHPUT = "THROUGHPUT";
     public static final String OBJECTIVE_FOOTPRINT = "FOOTPRINT";
     public static final String OBJECTIVE_BALANCED = "BALANCED";
+    public static final String OBJECTIVE_DEVELOPMENT = "DEVELOPMENT";
 
-    private static final Set<String> VALID_OBJECTIVES =
-            Set.of(OBJECTIVE_LATENCY, OBJECTIVE_THROUGHPUT, OBJECTIVE_FOOTPRINT, OBJECTIVE_BALANCED);
+    private static final Set<String> VALID_OBJECTIVES = Set.of(
+            OBJECTIVE_LATENCY, OBJECTIVE_THROUGHPUT, OBJECTIVE_FOOTPRINT, OBJECTIVE_BALANCED, OBJECTIVE_DEVELOPMENT);
 
     private static final long MEBIBYTE = 1024L * 1024L;
     private static final long MIN_STEADY_REQUESTS_FOR_RECOMMENDATION = 20L;
@@ -105,8 +106,8 @@ public final class JvmGcAdvisor {
                 if (normalized.isEmpty()) {
                     objective = null;
                 } else if (!VALID_OBJECTIVES.contains(normalized)) {
-                    throw new IllegalArgumentException("objective must be one of LATENCY, THROUGHPUT, FOOTPRINT, or"
-                            + " BALANCED (got '"
+                    throw new IllegalArgumentException("objective must be one of LATENCY, THROUGHPUT, FOOTPRINT,"
+                            + " BALANCED, or DEVELOPMENT (got '"
                             + objective
                             + "').");
                 } else {
@@ -355,6 +356,10 @@ public final class JvmGcAdvisor {
                             + ") are within normal bounds for G1 GC."
                     : "No reason to switch yet: keep G1 GC unless representative traffic shows GC pauses or memory"
                             + " footprint missing your target.";
+        } else if (OBJECTIVE_DEVELOPMENT.equals(inputs.objective())) {
+            status = isCurrent ? "BASELINE" : "VIABLE";
+            summary = "Fine for local development: HotSpot's default collector with modest background threads; Serial"
+                    + " GC is lighter when the local heap stays small.";
         } else if (!isCurrent
                 && signals.strongEvidence()
                 && (signals.pauseProblemEstablished() || signals.zgcStruggling())
@@ -473,6 +478,10 @@ public final class JvmGcAdvisor {
         } else if (isCurrent && (!signals.strongEvidence() || !signals.zgcStruggling())) {
             status = "BASELINE";
             summary = "No reason to switch: " + name + " is active without observed allocation stalls.";
+        } else if (OBJECTIVE_DEVELOPMENT.equals(inputs.objective())) {
+            status = isCurrent ? "BASELINE" : "VIABLE";
+            summary = "Works locally, but its concurrent GC threads and heap headroom compete with your IDE, browser,"
+                    + " and containers; there is no pause target to meet on a laptop.";
         } else if (signals.strongEvidence()
                 && signals.pauseProblemEstablished()
                 && (OBJECTIVE_LATENCY.equals(inputs.objective()) || signals.subTenMsSlo())) {
@@ -644,6 +653,10 @@ public final class JvmGcAdvisor {
             status = "BASELINE";
             summary =
                     "No reason to switch: " + name + " is active; keep it unless a run comparison shows a regression.";
+        } else if (OBJECTIVE_DEVELOPMENT.equals(inputs.objective())) {
+            status = effectiveJava == 24 ? "CONDITIONAL" : "VIABLE";
+            summary = "Works locally, but its concurrent GC threads and heap headroom compete with other developer"
+                    + " tools; there is no pause target to meet on a laptop.";
         } else if (signals.strongEvidence()
                 && signals.pauseProblemEstablished()
                 && (OBJECTIVE_LATENCY.equals(inputs.objective()) || signals.subTenMsSlo())) {
@@ -707,6 +720,10 @@ public final class JvmGcAdvisor {
         } else if (isCurrent && (!signals.strongEvidence() || !signals.pauseProblemEstablished())) {
             status = "BASELINE";
             summary = "No reason to switch: Parallel GC pause durations remain acceptable for this workload.";
+        } else if (OBJECTIVE_DEVELOPMENT.equals(inputs.objective())) {
+            status = isCurrent ? "BASELINE" : "VIABLE";
+            summary = "Works locally, but offers no development-loop benefit over G1 or Serial GC: local runs have"
+                    + " no throughput target.";
         } else if (signals.strongEvidence()
                 && OBJECTIVE_THROUGHPUT.equals(inputs.objective())
                 && !singleCore
@@ -785,6 +802,10 @@ public final class JvmGcAdvisor {
             status = "RECOMMENDED";
             summary = "Recommended to benchmark for <= 1 vCPU micro-containers with <= 256 MiB heap budgets and"
                     + " modest request concurrency.";
+        } else if (OBJECTIVE_DEVELOPMENT.equals(inputs.objective())) {
+            status = isCurrent ? "BASELINE" : "VIABLE";
+            summary = "Lightest choice for local development: no background GC threads and the smallest collector"
+                    + " footprint, with short pauses while the local heap stays below a few hundred MiB.";
         } else if (latencyOrMultiCore && !isCurrent) {
             status = "NOT_RECOMMENDED";
             flags = List.of();
@@ -889,7 +910,7 @@ public final class JvmGcAdvisor {
                         + " for UseShenandoahGC on the target image.");
     }
 
-    private static boolean isNativeImageTarget(LiveRuntimeFacts live, AdvisorInputs inputs) {
+    static boolean isNativeImageTarget(LiveRuntimeFacts live, AdvisorInputs inputs) {
         if (inputs.targetJvmVendor() != null) {
             String collapsed = collapseAlnum(inputs.targetJvmVendor());
             return collapsed.contains("nativeimage")
@@ -901,7 +922,7 @@ public final class JvmGcAdvisor {
                 && inputs.targetJavaVersion() == null;
     }
 
-    private static boolean isOpenJ9Target(LiveRuntimeFacts live, AdvisorInputs inputs) {
+    static boolean isOpenJ9Target(LiveRuntimeFacts live, AdvisorInputs inputs) {
         if (inputs.targetJvmVendor() != null) {
             Set<String> tokens = vendorTokens(inputs.targetJvmVendor());
             String collapsed = collapseAlnum(inputs.targetJvmVendor());
@@ -1071,7 +1092,10 @@ public final class JvmGcAdvisor {
         }
         if (inputs.objective() != null) {
             summary.add("Stated objective: " + inputs.objective()
-                    + (inputs.latencySloMs() != null ? " (latency SLO " + inputs.latencySloMs() + " ms)." : "."));
+                    + (inputs.latencySloMs() != null ? " (latency SLO " + inputs.latencySloMs() + " ms)" : "")
+                    + (OBJECTIVE_DEVELOPMENT.equals(inputs.objective())
+                            ? "; local development only, do not ship these flags."
+                            : "."));
         } else {
             summary.add("Optimization objective was not specified (kept unknown rather than assumed).");
         }

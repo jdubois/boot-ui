@@ -26,11 +26,13 @@ public record JvmTuningAdvisorReport(
         JvmWorkloadEvidenceDto workloadEvidence,
         List<GcCandidateDto> candidates,
         JvmRunComparisonDto runComparison,
-        List<String> guidance) {
+        List<String> guidance,
+        List<JvmDevelopmentAdviceDto> developmentAdvice) {
 
     public JvmTuningAdvisorReport {
         maskedJvmInputArguments = DtoCollections.immutableCopy(maskedJvmInputArguments);
         candidates = DtoCollections.immutableCopy(candidates);
         guidance = DtoCollections.immutableCopy(guidance);
+        developmentAdvice = DtoCollections.immutableCopy(developmentAdvice);
     }
 }

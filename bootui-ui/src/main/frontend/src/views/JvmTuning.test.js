@@ -1841,6 +1841,100 @@ describe('JvmTuning', () => {
     expect(wrapper.get('[role="alert"]').attributes('title')).toBeUndefined()
   })
 
+  it('lists local development suggestions apart from collector flags and hides Kubernetes for the development objective', async () => {
+    const advisor = (objective) => ({
+      status: 'AVAILABLE',
+      unavailableReason: null,
+      observedJavaFeatureVersion: 25,
+      observedJvmVendor: 'Eclipse Adoptium',
+      observedVmName: 'OpenJDK 64-Bit Server VM',
+      observedAvailableProcessors: 8,
+      targetJavaVersion: null,
+      targetJvmVendor: null,
+      targetCpuCores: null,
+      targetMemoryBudgetMb: null,
+      objective,
+      latencySloMs: null,
+      maskedJvmInputArguments: [],
+      memoryPlanning: null,
+      workloadEvidence: null,
+      candidates: [
+        {
+          id: 'serial',
+          name: 'Serial GC',
+          status: 'VIABLE',
+          currentCollector: false,
+          requiresRestart: true,
+          confidence: 'Low',
+          jvmFlags: ['-XX:+UseSerialGC'],
+          summary: 'Lightest choice for local development.',
+          tradeoffs: [],
+          evidence: [],
+          compatibilityNotes: []
+        }
+      ],
+      runComparison: null,
+      guidance: [],
+      developmentAdvice:
+        objective === 'DEVELOPMENT'
+          ? [
+              {
+                id: 'DEV-TIERED-C1',
+                title: 'Compile with the fast JIT tier only',
+                detail: 'Shortens start-up and lowers CPU use.',
+                jvmFlags: ['-XX:TieredStopAtLevel=1'],
+                applied: true
+              },
+              {
+                id: 'DEV-CDS',
+                title: 'Reuse loaded classes across JVM restarts',
+                detail: 'The JVM writes a class data archive on the first run.',
+                jvmFlags: ['-XX:+AutoCreateSharedArchive', '-XX:SharedArchiveFile=target/app.jsa'],
+                applied: false
+              }
+            ]
+          : []
+    })
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('api/jvm-tuning/advisor')) {
+        return Promise.resolve(jsonResponse(advisor(url.includes('objective=DEVELOPMENT') ? 'DEVELOPMENT' : null)))
+      }
+      return Promise.resolve(jsonResponse(memoryReport()))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    wrapper = mountJvmTuning()
+    await flushPromises()
+    expect(wrapper.find('#jvm-tuning-tab-kubernetes').exists()).toBe(true)
+
+    await selectTab(wrapper, 'gc')
+    expect(wrapper.find('[data-testid="development-advice"]').exists()).toBe(false)
+    await wrapper.get('#advisor-objective').setValue('DEVELOPMENT')
+    await wrapper.get('.jvm-candidates-card form').trigger('submit')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'api/jvm-tuning/advisor?objective=DEVELOPMENT',
+      expect.objectContaining({signal: expect.any(AbortSignal)})
+    )
+    const advice = wrapper.get('[data-testid="development-advice"]')
+    expect(advice.text()).toContain('Local development only')
+    expect(advice.text()).toContain('-XX:TieredStopAtLevel=1')
+    const adviceItems = advice.findAll('.candidate-item')
+    expect(adviceItems[0].text()).toContain('Already in use')
+    expect(adviceItems[1].text()).not.toContain('Already in use')
+    expect(wrapper.find('#jvm-tuning-tab-kubernetes').exists()).toBe(false)
+    const applyButton = wrapper.findAll('button').find((b) => b.text().startsWith('Apply to Bare metal'))
+    expect(applyButton.text()).toBe('Apply to Bare metal')
+
+    await selectTab(wrapper, 'bare-metal')
+    expect(wrapper.get('[data-testid="bare-metal-development-notice"]').text()).toContain('Kubernetes sizing is hidden')
+    expect(wrapper.get('#bare-metal-options-card').text()).not.toContain('TieredStopAtLevel')
+
+    await selectTab(wrapper, 'comparison')
+    expect(wrapper.get('[data-testid="comparison-development-hint"]').text()).toContain('two cold JVM starts')
+  })
+
   it('explains why keeping the active collector is recommended, explains Low evidence confidence once, and differentiates card button hierarchy on lightly loaded apps', async () => {
     const sampleAppAdvisor = {
       status: 'AVAILABLE',

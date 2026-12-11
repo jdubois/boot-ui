@@ -38,6 +38,7 @@ public final class JvmRunComparator {
     static final long MIN_WARM_SAMPLES_FOR_P99_ONLY = 100L;
     private static final double IMPROVEMENT_THRESHOLD = 0.15;
     private static final double REGRESSION_TOLERANCE = 0.10;
+    private static final double DEVELOPMENT_LATENCY_TOLERANCE = 0.25;
     private static final long MEBIBYTE = 1024L * 1024L;
 
     private final RuntimeJournal journal;
@@ -188,8 +189,25 @@ public final class JvmRunComparator {
                 previous.aggregates(),
                 previous.header().runStart());
 
-        List<String> incomparabilityReasons = new ArrayList<>(workloadVerdict.reasons());
+        boolean development = isDevelopment(objective);
+        List<String> incomparabilityReasons = new ArrayList<>();
         List<String> limitations = new ArrayList<>(workloadVerdict.limitations());
+        if (development) {
+            // Startup and footprint need no traffic: only start configuration and hardware keep runs incomparable.
+            RunStart previousStart = previous.header().runStart();
+            List<String> startReasons = currentStart != null && previousStart != null
+                    ? currentStart.facts().notComparableReasons(previousStart.facts())
+                    : List.of();
+            for (String reason : workloadVerdict.reasons()) {
+                if (startReasons.contains(reason)) {
+                    incomparabilityReasons.add(reason);
+                } else {
+                    limitations.add("Traffic difference ignored for the development objective: " + reason);
+                }
+            }
+        } else {
+            incomparabilityReasons.addAll(workloadVerdict.reasons());
+        }
 
         if (prevJvm == null || currentJvm == null) {
             limitations.add("At least one run summary lacks version-16 JVM facts, so hardware/container equivalence,"
@@ -271,7 +289,11 @@ public final class JvmRunComparator {
                 currentAggregates.run().requests(),
                 currentAggregates.run().failedRequests(),
                 currGcCaptured);
-        List<JvmRunMetricDeltaDto> metricRows = buildMetricDeltas(prevMetrics, currMetrics);
+        Long prevReadyMillis = readyMillis(previous.header().runStart());
+        Long currReadyMillis = readyMillis(currentStart);
+        List<JvmRunMetricDeltaDto> metricRows = new ArrayList<>(buildMetricDeltas(prevMetrics, currMetrics));
+        metricRows.add(lowerIsBetterMillis("time_to_ready", "Time to ready", prevReadyMillis, currReadyMillis));
+        metricRows = List.copyOf(metricRows);
 
         String prevCollector = prevJvm != null ? prevJvm.displayCollector() : null;
         String currCollector = currentJvm != null ? currentJvm.displayCollector() : null;
@@ -307,6 +329,36 @@ public final class JvmRunComparator {
                     null,
                     "JVM launch and container constraint metadata is missing on at least one run, so hardware"
                             + " equivalence cannot be verified to declare a tuning winner.",
+                    baselineSource,
+                    baselineNote,
+                    previous.header().runId(),
+                    currentRun.id(),
+                    prevCollector,
+                    currCollector,
+                    prevMaxHeap,
+                    currMaxHeap,
+                    workloadVerdict.previousUnits(),
+                    workloadVerdict.currentUnits(),
+                    mixDistance,
+                    metricRows,
+                    List.of(),
+                    limitations);
+        }
+
+        if (development) {
+            WinnerDecision decision = decideDevelopmentWinner(
+                    previous.header().ordinal(),
+                    currentRun.ordinal(),
+                    prevReadyMillis,
+                    currReadyMillis,
+                    hasJvmTuningDelta(prevJvm, currentJvm),
+                    prevMetrics,
+                    currMetrics);
+            return new JvmRunComparisonDto(
+                    decision.status(),
+                    true,
+                    decision.winner(),
+                    decision.summary(),
                     baselineSource,
                     baselineNote,
                     previous.header().runId(),
@@ -496,8 +548,9 @@ public final class JvmRunComparator {
             return new WinnerDecision(
                     "NO_CLEAR_WINNER",
                     null,
-                    "Select an optimization objective (Latency, Throughput, Footprint, or Balanced) to evaluate a"
-                            + " measured winner across these comparable runs; metric deltas are shown below.");
+                    "Select an optimization objective (Latency, Throughput, Footprint, Balanced, or Development) to"
+                            + " evaluate a measured winner across these comparable runs; metric deltas are shown"
+                            + " below.");
         }
         String objective = rawObjective.toUpperCase(Locale.ROOT);
         if ((!prev.gcCaptured || !curr.gcCaptured) && !JvmGcAdvisor.OBJECTIVE_THROUGHPUT.equals(objective)) {
@@ -692,6 +745,108 @@ public final class JvmRunComparator {
                 null,
                 "Comparable runs show mixed tradeoffs or differences below the symmetric 15% improvement threshold;"
                         + " keep the baseline setting or run repeated open-loop trials.");
+    }
+
+    private static boolean isDevelopment(String objective) {
+        return objective != null
+                && JvmGcAdvisor.OBJECTIVE_DEVELOPMENT.equals(objective.strip().toUpperCase(Locale.ROOT));
+    }
+
+    private static Long readyMillis(RunStart start) {
+        return start != null && start.readyNanos() != null && start.readyNanos() > 0
+                ? start.readyNanos() / 1_000_000L
+                : null;
+    }
+
+    /**
+     * Scores two runs for the local-development objective: faster time to ready or a smaller post-GC heap, between two
+     * cold JVM starts, without traffic minimums.
+     */
+    private static WinnerDecision decideDevelopmentWinner(
+            int prevOrdinal,
+            int currOrdinal,
+            Long prevReadyMillis,
+            Long currReadyMillis,
+            boolean tuningChanged,
+            RunExtractedMetrics prev,
+            RunExtractedMetrics curr) {
+        if (prevReadyMillis == null || currReadyMillis == null) {
+            return new WinnerDecision(
+                    "INSUFFICIENT_EVIDENCE",
+                    null,
+                    "Time to ready is missing on at least one run, so startup cannot be compared; keep the runtime"
+                            + " journal 'lifecycle' source enabled.");
+        }
+        if (prevOrdinal > 1 || currOrdinal > 1) {
+            return new WinnerDecision(
+                    "INSUFFICIENT_EVIDENCE",
+                    null,
+                    (currOrdinal > 1 ? "The current run" : "The previous run")
+                            + " was a DevTools restart or live reload, which reuses the warm JVM; compare two cold"
+                            + " JVM starts by setting bootui.runtime-journal.baseline-file and restarting the JVM.");
+        }
+        if (!tuningChanged) {
+            return new WinnerDecision(
+                    "NO_CLEAR_WINNER",
+                    null,
+                    "Both runs executed with identical collector, max heap, JVM version, and tuning flags; observed"
+                            + " metric deltas reflect run-to-run variance rather than a configuration change.");
+        }
+        boolean heapMeasured = prev.gcCaptured && curr.gcCaptured;
+        boolean currOk = developmentImproved(currReadyMillis, prevReadyMillis, curr, prev, heapMeasured)
+                && !developmentRegressed(currReadyMillis, prevReadyMillis, curr, prev, heapMeasured);
+        boolean prevOk = developmentImproved(prevReadyMillis, currReadyMillis, prev, curr, heapMeasured)
+                && !developmentRegressed(prevReadyMillis, currReadyMillis, prev, curr, heapMeasured);
+        if (currOk && !prevOk) {
+            return new WinnerDecision(
+                    "CURRENT_BETTER",
+                    "current",
+                    "Current run reached ready or reduced post-GC heap by at least 15% without slowing startup,"
+                            + " growing the heap, or raising errors; repeat a cold start to rule out laptop noise.");
+        }
+        if (prevOk && !currOk) {
+            return new WinnerDecision(
+                    "BASELINE_BETTER",
+                    "previous",
+                    "Baseline (previous) run reached ready or kept post-GC heap at least 15% lower without"
+                            + " slowing startup, growing the heap, or raising errors.");
+        }
+        return new WinnerDecision(
+                "NO_CLEAR_WINNER",
+                null,
+                "Startup and post-GC heap differ by less than 15%, or one improved while the other regressed; keep the"
+                        + " current flags or repeat each cold start a few times.");
+    }
+
+    private static boolean developmentImproved(
+            Long readyMillis,
+            Long otherReadyMillis,
+            RunExtractedMetrics run,
+            RunExtractedMetrics other,
+            boolean heapMeasured) {
+        return improvesLower(readyMillis, otherReadyMillis)
+                || (heapMeasured && improvesLower(run.peakPostGcHeapBytes, other.peakPostGcHeapBytes));
+    }
+
+    private static boolean developmentRegressed(
+            Long readyMillis,
+            Long otherReadyMillis,
+            RunExtractedMetrics run,
+            RunExtractedMetrics other,
+            boolean heapMeasured) {
+        boolean errorRegressed =
+                run.failureRate != null && other.failureRate != null && run.failureRate - other.failureRate > 0.01;
+        boolean latencyRegressed = run.warmSampleCount >= MIN_WARM_SAMPLES_FOR_WINNER
+                && other.warmSampleCount >= MIN_WARM_SAMPLES_FOR_WINNER
+                && run.warmP95Micros != null
+                && other.warmP95Micros != null
+                && other.warmP95Micros > 0
+                && (run.warmP95Micros.doubleValue() - other.warmP95Micros.doubleValue()) / other.warmP95Micros
+                        > DEVELOPMENT_LATENCY_TOLERANCE;
+        return regressedLower(readyMillis, otherReadyMillis)
+                || (heapMeasured && regressedLower(run.peakPostGcHeapBytes, other.peakPostGcHeapBytes))
+                || errorRegressed
+                || latencyRegressed;
     }
 
     private static boolean improvesLower(Long challenger, Long defender) {

@@ -319,6 +319,113 @@ class JvmRunComparatorTests {
     }
 
     @Test
+    void developmentObjectiveScoresColdStartTimeToReadyWithoutTrafficMinimums() {
+        Set<JournalSource> sources = Set.of(JournalSource.HTTP, JournalSource.GC, JournalSource.LIFECYCLE);
+        RunStart slowStart = new RunStart(
+                4_000_000_000L, List.of(), ComparabilityFacts.of(List.of("dev"), Map.of(), null, false, sources));
+        RunStart fastStart = new RunStart(
+                2_500_000_000L, List.of(), ComparabilityFacts.of(List.of("dev"), Map.of(), null, false, sources));
+        RunStart nearlySameStart = new RunStart(
+                3_800_000_000L, List.of(), ComparabilityFacts.of(List.of("dev"), Map.of(), null, false, sources));
+        // Startup-only runs: two requests each, far below the 30-request floor of the production objectives.
+        JournalAggregates fewRequests = buildHttpRun(2, 5_000_000L, 0, 1_000L);
+        RunJvmFacts defaultFlags = developmentFacts(200 * MB, List.of("-Xmx512m"));
+        RunJvmFacts c1Only = developmentFacts(200 * MB, List.of("-Xmx512m", "-XX:TieredStopAtLevel=1"));
+        RunSummary coldBaseline = RunSummary.of(
+                new RunIdentity("cold-default", 1, 1_000L),
+                "dev:shop",
+                fewRequests.snapshot(),
+                slowStart,
+                null,
+                defaultFlags,
+                12_000L);
+
+        JvmRunComparisonDto faster = JvmRunComparator.compareRuns(
+                new RunIdentity("cold-c1", 1, 20_000L),
+                fewRequests.snapshot(),
+                fastStart,
+                c1Only,
+                coldBaseline,
+                "baseline-file",
+                null,
+                "development",
+                null);
+        assertThat(faster.status()).isEqualTo("CURRENT_BETTER");
+        assertThat(faster.recommendedWinner()).isEqualTo("current");
+        assertThat(faster.metrics())
+                .filteredOn(m -> "time_to_ready".equals(m.metric()))
+                .singleElement()
+                .satisfies(m -> assertThat(m.assessment()).isEqualTo("IMPROVED"));
+        assertThat(faster.limitations()).anyMatch(l -> l.startsWith("Traffic difference ignored"));
+
+        JvmRunComparisonDto hotRestart = JvmRunComparator.compareRuns(
+                new RunIdentity("devtools-restart", 2, 20_000L),
+                fewRequests.snapshot(),
+                fastStart,
+                c1Only,
+                coldBaseline,
+                "memory",
+                null,
+                "DEVELOPMENT",
+                null);
+        assertThat(hotRestart.status()).isEqualTo("INSUFFICIENT_EVIDENCE");
+        assertThat(hotRestart.recommendedWinner()).isNull();
+        assertThat(hotRestart.summary()).contains("DevTools restart");
+
+        JvmRunComparisonDto withinNoise = JvmRunComparator.compareRuns(
+                new RunIdentity("cold-c1", 1, 20_000L),
+                fewRequests.snapshot(),
+                nearlySameStart,
+                c1Only,
+                coldBaseline,
+                "baseline-file",
+                null,
+                "DEVELOPMENT",
+                null);
+        assertThat(withinNoise.status()).isEqualTo("NO_CLEAR_WINNER");
+
+        JvmRunComparisonDto fasterButHeavier = JvmRunComparator.compareRuns(
+                new RunIdentity("cold-c1", 1, 20_000L),
+                fewRequests.snapshot(),
+                fastStart,
+                developmentFacts(260 * MB, List.of("-Xmx512m", "-XX:TieredStopAtLevel=1")),
+                coldBaseline,
+                "baseline-file",
+                null,
+                "DEVELOPMENT",
+                null);
+        assertThat(fasterButHeavier.status()).isEqualTo("NO_CLEAR_WINNER");
+        assertThat(fasterButHeavier.recommendedWinner()).isNull();
+    }
+
+    private static RunJvmFacts developmentFacts(long peakPostGcHeapBytes, List<String> flags) {
+        return new RunJvmFacts(
+                "G1",
+                true,
+                512 * MB,
+                64 * MB,
+                10,
+                -1L,
+                -1L,
+                25,
+                "Eclipse Adoptium",
+                "OpenJDK 64-Bit Server VM",
+                2L,
+                10_000_000L,
+                6_000_000L,
+                0L,
+                0L,
+                0L,
+                0L,
+                peakPostGcHeapBytes,
+                300 * MB,
+                2_000_000_000L,
+                1_000L,
+                2_000L,
+                flags);
+    }
+
+    @Test
     void excludesPreReadinessStartupGcsFromJournalJvmFactsSnapshot() {
         JournalAggregates aggregates = new JournalAggregates();
         // Pre-readiness startup GC pause of 120 ms at t = 1_200 ms (before readiness at t = 2_000 ms).

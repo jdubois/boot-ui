@@ -58,7 +58,7 @@ BootUI-initiated diagnostic collections and keeping concurrent GC cycles separat
 estimates (including single-generation ZGC and Shenandoah major cycles with whole-millisecond JMX quantization
 disclosures), Linux cgroup v2 CPU quota and throttling counters when readable, and any completed opt-in JFR resource
 profile. In **GC & target**, optional target Java version, JVM distribution, CPU core, memory budget, optimization
-objective (`LATENCY`, `THROUGHPUT`, `FOOTPRINT`, `BALANCED`), and latency SLO inputs are submitted explicitly via
+objective (`LATENCY`, `THROUGHPUT`, `FOOTPRINT`, `BALANCED`, `DEVELOPMENT`), and latency SLO inputs are submitted explicitly via
 **Evaluate target** (while unsubmitted edits show an **Unapplied edits** indicator, infeasible target budgets surface
 their exact reason, and **Reset** restores observed defaults) to gate G1, ZGC (JEP 439/474/490 across Java 17, 21–22,
 23, and 24+), Shenandoah (live `HotSpotDiagnosticMXBean` probe or vendor matrix across Java 17–23, 24 JEP 404, and 25+
@@ -74,6 +74,12 @@ summary version 16), gates on route-mix, failure-rate, profile, datasource, cach
 and declares a `recommendedWinner` only when comparable runs with at least 30 HTTP requests and 20 warm latency samples
 demonstrate a clear improvement without regressions. All three tabs are backed by `/bootui/api/jvm-tuning/advisor`, the
 `get_jvm_tuning_advisor` MCP tool, and `bootui jvm advisor`.
+
+The `DEVELOPMENT` objective targets a fast edit-restart loop on your own machine. **GC & target** lists local-only
+suggestions (the fast JIT tier, class data sharing, and a heap cap sized from the observed live set), marks those already
+in use, and never adds them to the **Bare metal** or **Kubernetes** output; the **Kubernetes** tab is hidden while this
+objective applies. **Compare** scores time to ready and post-GC heap between two cold JVM starts, without the traffic
+minimums, and refuses to score a DevTools restart or live reload against a cold start.
 
 ::: details Calculator details and masking under METADATA_ONLY
 

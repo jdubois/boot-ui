@@ -143,6 +143,7 @@ function formatOptionalBytes(bytes) {
                 <option value="THROUGHPUT">Request / batch throughput</option>
                 <option value="FOOTPRINT">Minimal memory footprint</option>
                 <option value="BALANCED">Balanced</option>
+                <option value="DEVELOPMENT">Local development (laptop)</option>
               </select>
             </div>
             <div class="col-sm-4">
@@ -180,6 +181,15 @@ function formatOptionalBytes(bytes) {
               </button>
             </div>
           </div>
+          <p
+            v-if="objective === 'DEVELOPMENT'"
+            class="small text-muted mt-2 mb-0"
+            data-testid="comparison-development-hint"
+          >
+            <i class="bi bi-laptop me-1" aria-hidden="true"></i>
+            Local development scores <strong>Time to ready</strong> and post-GC heap between two cold JVM starts, with
+            no traffic minimum. Restart the JVM, not DevTools or live reload, with one launch flag changed.
+          </p>
         </form>
 
         <div v-if="error" role="alert" class="alert alert-warning small mt-3 mb-0">
