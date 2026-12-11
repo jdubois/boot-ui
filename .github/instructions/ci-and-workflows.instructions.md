@@ -78,8 +78,9 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   from `build`; preserve their names and paths together, and keep artifact names unique if the build matrix expands.
 - Quarkus 4 native acceptance (`quarkus-4-native`) runs Linux x86-64 in `build.yml` on every change and Linux ARM64
   and macOS ARM64 daily in `cross-platform.yml`, whose scarce runners and long native compiles more than doubled the
-  Build. The release integrity guard requires both fixtures, blocking, on all three real targets across the two
-  workflows; run Cross-platform manually on the release commit before releasing.
+  Build. macOS runs only the JDBC fixture: the Hibernate fixture's native-image analysis exhausts the 7 GB `macos-15`
+  runner. The release integrity guard requires every one of these legs, blocking, on its real target; run
+  Cross-platform manually on the release commit before releasing.
 - `dependency-submission.yml` submits the Maven dependency tree, transitive dependencies included, to the dependency
   graph on pushes to `main` only, since Dependabot alerts read only the default branch. GitHub's automatic dependency
   submission is turned off because it ran on every branch and pull request; keep it off.

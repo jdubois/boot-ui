@@ -223,62 +223,6 @@ class NativeAcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "Unknown native acceptance fixture"):
             HARNESS.compile_fixture(commands, self.workspace / "m2", "linux-arm64", "included", 60, "unknown")
 
-    def test_macos_hibernate_native_watchdog_gets_one_clean_retry(self):
-        journal = HARNESS.Journal(self.workspace, "macos-arm64", self.workspace / "m2")
-        commands = HARNESS.Commands(journal, {})
-        calls = []
-
-        def run(name, command, timeout):
-            build = Path(next(argument.split("=", 1)[1] for argument in command
-                              if argument.startswith("-Dnative.acceptance.build-directory=")))
-            build.mkdir()
-            logs = self.workspace / "commands"
-            logs.mkdir(exist_ok=True)
-            (logs / (name + ".out")).write_text(
-                "native-image build watchdog fired" if len(calls) == 0 else "", encoding="utf-8")
-            (logs / (name + ".err")).write_text("", encoding="utf-8")
-            calls.append((name, build))
-            if len(calls) == 1:
-                raise HARNESS.AcceptanceFailure("native-image watchdog failure")
-            shutil.move(self.write_binary("macos-native-runner", "macos-arm64"), build / "app-runner")
-
-        with patch.object(commands, "run", side_effect=run):
-            binary = HARNESS.compile_fixture(commands, self.workspace / "m2", "macos-arm64", "included", 60,
-                                              "hibernate")
-        self.assertEqual(["build-included", "build-included-watchdog-retry-1"], [name for name, _ in calls])
-        self.assertNotEqual(calls[0][1], calls[1][1])
-        self.assertEqual(calls[1][1] / "app-runner", binary)
-        self.assertEqual([{"target": "macos-arm64", "fixture": "hibernate", "variant": "included",
-                           "failedAttempt": "build-included", "retryAttempt": "build-included-watchdog-retry-1"}],
-                         journal.data["nativeImageWatchdogRetries"])
-
-    def test_native_watchdog_and_non_watchdog_failures_are_not_retried_elsewhere(self):
-        for index, (target, fixture, variant, diagnostic, expected_attempts) in enumerate((
-            ("linux-arm64", "hibernate", "included", "native-image build watchdog fired", 1),
-            ("macos-arm64", "jdbc", "included", "native-image build watchdog fired", 1),
-            ("macos-arm64", "hibernate", "included", "dependency resolution failed", 1),
-            ("macos-arm64", "hibernate", "included", "native-image build watchdog fired", 2),
-        )):
-            with self.subTest(target=target, fixture=fixture, diagnostic=diagnostic):
-                work = self.workspace / f"no-retry-{index}"
-                work.mkdir()
-                journal = HARNESS.Journal(work, "macos-arm64", work / "m2")
-                commands = HARNESS.Commands(journal, {})
-                calls = []
-
-                def fail(name, command, timeout):
-                    logs = journal.output / "commands"
-                    logs.mkdir(exist_ok=True)
-                    (logs / (name + ".out")).write_text(diagnostic, encoding="utf-8")
-                    (logs / (name + ".err")).write_text("", encoding="utf-8")
-                    calls.append(name)
-                    raise HARNESS.AcceptanceFailure("native build failed")
-
-                with patch.object(commands, "run", side_effect=fail):
-                    with self.assertRaisesRegex(HARNESS.AcceptanceFailure, "native build failed"):
-                        HARNESS.compile_fixture(commands, self.workspace / "m2", target, variant, 60, fixture)
-                self.assertEqual(expected_attempts, len(calls))
-
     def test_case_server_retries_a_logged_port_collision_and_nothing_else(self):
         journal = HARNESS.Journal(self.workspace, "macos-arm64", self.workspace / "m2")
         commands = HARNESS.Commands(journal, {})
