@@ -115,6 +115,7 @@ describe('MySQL report lifecycle', () => {
     const {wrapper, fetchMock} = await mountReport(null, {panel: {id: 'mysql', enabled: false, available: true}})
     expect(fetchMock).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('bootui.panels.mysql.enabled=false')
+    expect(readButton(wrapper).attributes('disabled')).toBeDefined()
   })
 
   it('blocks external reads under read-only policy while showing cached evidence', async () => {

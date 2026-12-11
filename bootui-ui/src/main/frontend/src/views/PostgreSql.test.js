@@ -104,10 +104,10 @@ function limitedReport(databaseOverrides = {}, reportOverrides = {}) {
   })
 }
 
-async function mountWith(body, {status = 200, attachTo} = {}) {
+async function mountWith(body, {status = 200, attachTo, panel} = {}) {
   const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), {status})))
   vi.stubGlobal('fetch', fetchMock)
-  const wrapper = mount(PostgreSql, attachTo ? {attachTo} : {})
+  const wrapper = mount(PostgreSql, {attachTo, props: {panel}})
   await flushPromises()
   return {wrapper, fetchMock}
 }
@@ -134,10 +134,47 @@ describe('PostgreSql', () => {
 
     expect(wrapper.text()).toContain('No PostgreSQL data yet')
     expect(wrapper.text()).toContain('Run the PostgreSQL read')
+    expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
+  })
+
+  it.each([
+    [
+      {id: 'postgresql', available: false, unavailableReason: 'No PostgreSQL datasource is configured.'},
+      'No PostgreSQL datasource is configured.'
+    ],
+    [{id: 'postgresql', enabled: false, available: true}, 'bootui.panels.postgresql.enabled=false']
+  ])('disables the read action for manifest state %j without probing the endpoint', async (panel, reason) => {
+    const {wrapper, fetchMock} = await mountWith(null, {panel})
+
+    expect(wrapper.text()).toContain(reason)
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
+    await wrapper.get('button').trigger('click')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('disables reads until the initial report establishes availability', async () => {
+    let finish
+    const fetchMock = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(PostgreSql)
+
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
+    await wrapper.get('button').trigger('click')
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('api/postgresql', {})
+
+    finish(new Response(JSON.stringify(report({status: 'NOT_READ', readAt: null, databases: []}))))
+    await flushPromises()
+    expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('renders a disabled report honestly as unavailable', async () => {
-    const {wrapper} = await mountWith(
+    const {wrapper, fetchMock} = await mountWith(
       report({
         status: 'DISABLED',
         message: 'No PostgreSQL datasource was detected.',
@@ -148,6 +185,9 @@ describe('PostgreSql', () => {
     )
 
     expect(wrapper.text()).toContain('No PostgreSQL datasource was detected.')
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined()
+    await wrapper.get('button').trigger('click')
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('api/postgresql', {})
   })
 
   it('renders the live session snapshot as a table', async () => {

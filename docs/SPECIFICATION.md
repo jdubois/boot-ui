@@ -2997,6 +2997,8 @@ Out of scope for the current release surface:
 Acceptance criteria:
 
 - Opening the panel never contacts PostgreSQL; only the explicit read action does.
+- **Unreleased change** compared with the latest release: disable the PostgreSQL read button while initially loading
+  or unavailable (manifest or `DISABLED` report), matching Oracle and MySQL.
 - The read action is blocked by global read-only mode and `bootui.panels.postgresql.read-only`, despite being read-only at
   the database.
 - Row caps, timeouts, and section failures produce partial/diagnostic reports instead of silent clean reports.
