@@ -205,6 +205,11 @@ public final class MessageExposure {
         return MASK;
     }
 
+    /** The rule that withholds text, for callers that cannot resolve the live policy yet. */
+    public static MessageExposure omitted() {
+        return OMIT;
+    }
+
     /** Whether this rule withholds the text entirely ({@link ValueExposure#METADATA_ONLY}). */
     public boolean omitsText() {
         return omitted;

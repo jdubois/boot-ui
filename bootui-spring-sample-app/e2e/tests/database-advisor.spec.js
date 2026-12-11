@@ -16,6 +16,9 @@ test.describe('Database view', () => {
     )
     await page.getByRole('button', {name: 'Run Database checks'}).click()
     const report = await (await scanResponse).json()
+    // Without an application-managed Hypersistence Optimizer the shared member is null and its section stays hidden.
+    expect(report).toHaveProperty('optimizer', null)
+    await expect(page.getByRole('heading', {name: 'Hypersistence Optimizer'})).toHaveCount(0)
     expect(report.scan.status).toBe('SCANNED')
     expect(report.evidence.usable).toBe(true)
     expect(report.evidence.coverageComplete).toBe(true)

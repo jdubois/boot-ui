@@ -177,6 +177,8 @@ public class BootUiProperties {
     private Jms jms = new Jms();
 
     private FaultTolerance faultTolerance = new FaultTolerance();
+    /** Hypersistence Optimizer integration settings for the Hibernate panel and Live Activity. */
+    private HypersistenceOptimizer hypersistenceOptimizer = new HypersistenceOptimizer();
     /**
      * RabbitMQ (AMQP) message capture settings, feeding the Live Activity stream's
      * {@code MESSAGING} entries.
@@ -560,6 +562,15 @@ public class BootUiProperties {
 
     public void setFaultTolerance(FaultTolerance faultTolerance) {
         this.faultTolerance = faultTolerance == null ? new FaultTolerance() : faultTolerance;
+    }
+
+    public HypersistenceOptimizer getHypersistenceOptimizer() {
+        return hypersistenceOptimizer;
+    }
+
+    public void setHypersistenceOptimizer(HypersistenceOptimizer hypersistenceOptimizer) {
+        this.hypersistenceOptimizer =
+                hypersistenceOptimizer == null ? new HypersistenceOptimizer() : hypersistenceOptimizer;
     }
 
     public void setJms(Jms jms) {
@@ -1982,6 +1993,25 @@ public class BootUiProperties {
 
         public void setChattyCallThreshold(int chattyCallThreshold) {
             this.chattyCallThreshold = chattyCallThreshold;
+        }
+    }
+
+    public static class HypersistenceOptimizer {
+
+        /**
+         * Whether BootUI attaches to an already-created, application-managed Hypersistence Optimizer to show its
+         * retained findings in the Hibernate panel and its new runtime events in Live Activity. When {@code false},
+         * BootUI registers no Optimizer event handler and keeps no Optimizer data. BootUI never creates an Optimizer
+         * and has no effect when the Optimizer is absent.
+         */
+        private boolean enabled = true;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
     }
 

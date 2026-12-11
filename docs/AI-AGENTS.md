@@ -479,6 +479,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
   completed report without starting another scan. The Dependencies advisor's cached report remains
   `get_vulnerabilities_report`.
+  The Hibernate and Database advisor reports also carry the retained findings of an already-created Hypersistence
+  Optimizer in a separate `optimizer` section, or `null` without one: the Database report has its database server, JDBC
+  Driver, and connection pool findings, the Hibernate report the rest. They never change BootUI rule scores.
   The REST API report includes the bounded `exposure` inventory from the last
   `rest_api_scan`; unknown documentation or authentication is not a finding, and Quarkus routes are build-time
   declarations rather than a complete live inventory.

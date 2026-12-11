@@ -60,6 +60,35 @@ locations where available, and previewed Markdown to copy into an editor or agen
 | Repository docs          | <https://www.julien-dubois.com/boot-ui/repository>     |
 | Known limitations        | [Known limitations](docs/KNOWN-LIMITATIONS.md)         |
 
+## Use with Hypersistence Optimizer
+
+If your application already runs [Hypersistence Optimizer](https://vladmihalcea.com/hypersistence-optimizer/), BootUI
+shows its findings next to its own. There is nothing to add or configure: when the application creates an Optimizer as
+a Spring bean or a Quarkus `@Singleton` or `@ApplicationScoped` bean, BootUI attaches to that instance with an extra
+event handler.
+
+```java
+@Bean
+HypersistenceOptimizer hypersistenceOptimizer(EntityManagerFactory entityManagerFactory) {
+    return new HypersistenceOptimizer(new JpaConfig(entityManagerFactory));
+}
+```
+
+- The **Hibernate** panel lists its mapping, configuration, session, and query findings, and the **Database** panel
+  its database server, JDBC Driver, and connection pool findings (for example PostgreSQL's `statement_timeout`). Both
+  sit in their own section, sorted by priority, outside BootUI's rule scores and dismissals.
+- **Live Activity** shows each new runtime finding as an `OPTIMIZER` row, such as a query that fetches too many rows.
+- The same findings reach the MCP server and the `bootui` CLI through `get_hibernate_report`,
+  `get_database_advisor_report`, and `get_live_activity`.
+
+BootUI never creates, closes, or clears the Optimizer, does not check its license, and keeps no Optimizer data on disk.
+Descriptions have their SQL literals replaced with `?` and follow `bootui.expose-values`. It works on Spring Boot
+(servlet and WebFlux) and on Quarkus 3 in dev and test mode; released Quarkus builds its own Hibernate
+`SessionFactory`, which the Optimizer cannot decorate, so there are no runtime rows on Quarkus. Set
+`bootui.hypersistence-optimizer.enabled=false` to turn it off. See the
+[Hibernate](docs/features/advisors.md#hibernate) and
+[Database](docs/features/advisors.md#database-optimizer-findings) advisor guides.
+
 ## Use with AI agents
 
 BootUI exposes a local, opt-in [Model Context Protocol](https://modelcontextprotocol.io) server so AI coding agents

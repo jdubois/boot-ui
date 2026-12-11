@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
+import io.hypersistence.optimizer.HypersistenceOptimizer;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -45,6 +46,9 @@ class BootUiQuarkusHibernateAdvisorTest {
 
     @Inject
     io.github.jdubois.bootui.engine.hibernate.HibernateAdvisorObservationSource observationSource;
+
+    @Inject
+    HypersistenceOptimizer optimizer;
 
     private BootUiHttpProbe probe() {
         return new BootUiHttpProbe(baseUrl.toExternalForm());
@@ -171,6 +175,7 @@ class BootUiQuarkusHibernateAdvisorTest {
             for (JsonNode sample : result.path("sampleViolations"))
                 assertThat(sample.asText()).startsWith("[");
         }
+
         assertThat(violationIds)
                 .as("the eager @ManyToOne on Product triggers the eager-fetch advisory")
                 .contains("HIB-FETCH-001");
@@ -272,6 +277,47 @@ class BootUiQuarkusHibernateAdvisorTest {
             assertThat(liveStatistics.isStatisticsEnabled()).isTrue();
         } finally {
             liveStatistics.setStatisticsEnabled(true);
+        }
+    }
+
+    @Test
+    void attachesToTheExistingApplicationOptimizerForBothViews() throws InterruptedException {
+        optimizer.getEvents();
+        JsonNode hibernate = awaitRetainedOptimizerFinding();
+        assertThat(hibernate.path("optimizer").isObject()).isTrue();
+        assertThat(hibernate.path("optimizer").path("findings").toString()).contains("RetainedMappingEvent");
+
+        optimizer.publish(new RuntimeOptimizerEvent());
+
+        JsonNode activity = probe().get("/bootui/api/activity?source=buffers").json();
+        assertThat(activity.path("typeCounts").path("HYPERSISTENCE_OPTIMIZER").asInt())
+                .isEqualTo(1);
+        assertThat(activity.path("entries").toString()).contains("RuntimeOptimizerEvent");
+    }
+
+    private JsonNode awaitRetainedOptimizerFinding() throws InterruptedException {
+        // A lazily created Optimizer is discovered by a read at most once per discovery interval.
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        JsonNode latest;
+        do {
+            latest = probe().get("/bootui/api/hibernate").json();
+            if (latest.path("optimizer").path("findings").toString().contains("RetainedMappingEvent")) {
+                return latest;
+            }
+            Thread.sleep(50);
+        } while (System.nanoTime() < deadline);
+        return latest;
+    }
+
+    private static final class RuntimeOptimizerEvent implements io.hypersistence.optimizer.core.event.Event {
+        @Override
+        public Priority getPriority() {
+            return Priority.CRITICAL;
+        }
+
+        @Override
+        public String getDescription() {
+            return "The [SELECT p FROM Post p WHERE p.title = 'secret title'] query was slow.";
         }
     }
 

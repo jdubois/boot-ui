@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.autoconfigure.activity;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.exceptions.ExceptionsController;
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.restclienttrace.RestClientTraceController;
 import io.github.jdubois.bootui.autoconfigure.sqltrace.SqlTraceController;
@@ -29,6 +30,8 @@ import io.github.jdubois.bootui.engine.cache.CacheActivityOperation;
 import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceActivityEntries;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerActivityEntries;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture.Occurrence;
 import io.github.jdubois.bootui.engine.jms.JmsActivityEntries;
 import io.github.jdubois.bootui.engine.jms.JmsActivityRecorder;
 import io.github.jdubois.bootui.engine.journal.JournalRowDetails;
@@ -100,6 +103,7 @@ public class LiveActivityService {
     private final ObjectProvider<RabbitActivityRecorder> rabbit;
     private final ObjectProvider<FaultToleranceEventRecorder> faultTolerance;
     private final BootUiProperties properties;
+    private volatile SpringHypersistenceOptimizerIntegration optimizerIntegration;
 
     public LiveActivityService(
             ObjectProvider<HttpExchangesController> httpExchanges,
@@ -145,6 +149,11 @@ public class LiveActivityService {
      * @param limit maximum number of entries to return after filtering ({@code <= 0} for the configured max)
      */
     public LiveActivityReport report(String typeFilter, String severityFilter, long since, int limit) {
+        return report(typeFilter, severityFilter, since, limit, true);
+    }
+
+    public LiveActivityReport report(
+            String typeFilter, String severityFilter, long since, int limit, boolean includeOptimizerEvents) {
         int cap = effectiveLimit(limit);
         List<String> sources = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
@@ -287,6 +296,14 @@ public class LiveActivityService {
             all.add(toScheduledTaskEntry(run));
         }
 
+        List<Occurrence> optimizerEvents = optimizerOccurrences(includeOptimizerEvents);
+        for (Occurrence occurrence : optimizerEvents) {
+            all.add(OptimizerActivityEntries.toEntry(occurrence));
+        }
+        if (!optimizerEvents.isEmpty()) {
+            sources.add(OptimizerActivityEntries.SOURCE);
+        }
+
         all.sort(Comparator.comparingLong(ActivityEntryDto::timestamp).reversed());
 
         Map<String, Integer> typeCounts = new LinkedHashMap<>();
@@ -316,6 +333,36 @@ public class LiveActivityService {
         ActivityKpiDto kpis = computeKpis(requests, sql, exceptionsReport, cache, scheduledRuns, rest);
         boolean available = !sources.isEmpty();
         return new LiveActivityReport(available, visible, typeCounts, kpis, sources, warnings);
+    }
+
+    public void setOptimizerIntegration(SpringHypersistenceOptimizerIntegration integration) {
+        optimizerIntegration = integration;
+    }
+
+    /** The retained Optimizer runtime rows, or none when excluded or when either owning panel is disabled. */
+    List<Occurrence> optimizerOccurrences(boolean included) {
+        SpringHypersistenceOptimizerIntegration integration = optimizerIntegration;
+        if (!included || integration == null || !optimizerPanelsEnabled()) {
+            return List.of();
+        }
+        return integration.occurrences();
+    }
+
+    /** Whether an attached Optimizer would feed this panel, regardless of whether persistence hides its rows. */
+    boolean optimizerActive() {
+        SpringHypersistenceOptimizerIntegration integration = optimizerIntegration;
+        return integration != null && optimizerPanelsEnabled() && integration.active();
+    }
+
+    void clearOptimizerOccurrences() {
+        SpringHypersistenceOptimizerIntegration integration = optimizerIntegration;
+        if (integration != null) {
+            integration.clearOccurrences();
+        }
+    }
+
+    private boolean optimizerPanelsEnabled() {
+        return properties.isPanelEnabled(BootUiPanels.HIBERNATE) && properties.isPanelEnabled(BootUiPanels.ACTIVITY);
     }
 
     /**

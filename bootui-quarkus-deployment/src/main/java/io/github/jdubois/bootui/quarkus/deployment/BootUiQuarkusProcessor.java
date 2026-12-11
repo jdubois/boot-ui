@@ -240,6 +240,8 @@ class BootUiQuarkusProcessor {
     // quarkus-hibernate-orm on its classpath (loading it would resolve its EntityManagerFactory parameter type
     // and link the JPA API that must stay absent — R2).
     private static final String HIBERNATE_PRODUCER_CLASS = "io.github.jdubois.bootui.quarkus.BootUiHibernateProducer";
+    private static final String HYPERSISTENCE_OPTIMIZER_INTEGRATION_CLASS =
+            "io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration";
 
     private static final String CACHE_PRODUCER_CLASS = "io.github.jdubois.bootui.quarkus.BootUiCacheProducer";
 
@@ -1193,7 +1195,8 @@ class BootUiQuarkusProcessor {
                 excludedTypes,
                 runtimeDefaults,
                 QuarkusPanelAvailability.HIBERNATE_PRESENT_KEY,
-                HIBERNATE_PRODUCER_CLASS);
+                HIBERNATE_PRODUCER_CLASS,
+                HYPERSISTENCE_OPTIMIZER_INTEGRATION_CLASS);
     }
 
     @BuildStep

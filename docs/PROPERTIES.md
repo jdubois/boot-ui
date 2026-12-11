@@ -373,6 +373,7 @@ toggle values fail closed.
 | ----------------------------------- | ------- | --------------------------------------------------------------------------------- |
 | `bootui.panels.hibernate.enabled`   | `true`  | Show Hibernate/JPA mapping and configuration advisor findings.                    |
 | `bootui.panels.hibernate.read-only` | `false` | Disable the explicit Hibernate Advisor scan action while keeping results visible. |
+| `bootui.hypersistence-optimizer.enabled` | `true` | Attach to an already-created, application-managed Hypersistence Optimizer to show its retained findings in the Hibernate and Database panels and its new runtime events in Live Activity. `false` registers no Optimizer event handler and keeps no Optimizer data. BootUI never creates an Optimizer; without one this has no effect. Attaches while the Hibernate or Database panel is enabled. Spring MVC, WebFlux, and Quarkus 3 dev/test. |
 
 ### Hibernate Statistics
 

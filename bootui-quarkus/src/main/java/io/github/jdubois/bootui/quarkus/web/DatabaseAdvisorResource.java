@@ -4,8 +4,11 @@ import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.DatabaseAdvisorReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -41,6 +44,9 @@ public class DatabaseAdvisorResource implements AdvisorViolationsEndpoint {
 
     private final DismissedRulesStore dismissedRules;
 
+    // Resolvable only with Hibernate ORM, whose build step registers the integration.
+    private Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration;
+
     @Inject
     public DatabaseAdvisorResource(DatabaseAdvisorScanner scanner, DismissedRulesStore dismissedRules) {
         this.scanner = scanner;
@@ -70,8 +76,18 @@ public class DatabaseAdvisorResource implements AdvisorViolationsEndpoint {
 
     private DatabaseAdvisorReport dismissedReport() {
         DismissedRulesStore.Snapshot dismissed = dismissedRules.snapshot();
-        return dismissed.noteRequired()
+        DatabaseAdvisorReport report = dismissed.noteRequired()
                 ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
                 : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+        Instance<QuarkusHypersistenceOptimizerIntegration> integration = optimizerIntegration;
+        return integration != null && integration.isResolvable()
+                ? report.withOptimizer(integration.get().report(OptimizerScope.DATABASE))
+                : report;
+    }
+
+    /** The database server, JDBC Driver, and connection pool findings of an existing Hypersistence Optimizer. */
+    @Inject
+    void setOptimizerIntegration(Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration) {
+        this.optimizerIntegration = optimizerIntegration;
     }
 }

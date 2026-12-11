@@ -20,6 +20,8 @@ test.describe('Live Activity view', () => {
     await expect(table).toContainText('REQUEST')
     // The failing request shows up as an error-severity row.
     await expect(table.locator('tbody tr.table-danger').first()).toBeVisible()
+    // Without a Hypersistence Optimizer the type filter offers no OPTIMIZER option.
+    await expect(page.locator('#activity-type-filter option[value="HYPERSISTENCE_OPTIMIZER"]')).toHaveCount(0)
   })
 
   test('opens the runtime journal status on demand and clears the recording after confirmation', async ({

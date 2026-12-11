@@ -25,6 +25,9 @@ const BASE_URL = process.env.BOOTUI_BASE_URL || `http://localhost:${PORT}`
 const OSV_FIXTURE_PORT = Number(process.env.BOOTUI_OSV_FIXTURE_PORT || (GENERATION === '4' ? 18081 : 18080))
 const OSV_FIXTURE_BASE_URL = `http://127.0.0.1:${OSV_FIXTURE_PORT}`
 const USE_LIVE_OSV = process.env.BOOTUI_OSV_LIVE === '1'
+// Licensed acceptance outside public CI: runs the sample with -Phypersistence-optimizer, which needs a licensed
+// Hypersistence Optimizer Jakarta distribution in the local Maven repository (see the sample app's pom.xml).
+const WITH_OPTIMIZER = process.env.BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER === '1'
 
 // Quarkus dev mode has to augment the application and let Dev Services pull/start the PostgreSQL
 // container, which on a cold CI runner is much slower than a Spring Boot start, so allow the
@@ -34,6 +37,7 @@ const WEBSERVER_TIMEOUT = Number(process.env.BOOTUI_WEBSERVER_TIMEOUT || 300_000
 // would otherwise pull a multi-gigabyte Ollama image and llama3 model before the app accepts requests.
 const QUARKUS_COMMAND =
   `../../mvnw -f ../../${SAMPLE_MODULE}/pom.xml quarkus:dev -Dquarkus.http.port=${PORT}` +
+  (WITH_OPTIMIZER && GENERATION === '3' ? ' -Phypersistence-optimizer' : '') +
   ' -Dquarkus.test.continuous-testing=disabled -Dquarkus.analytics.disabled=true' +
   ' -Dquarkus.langchain4j.devservices.enabled=false -Dquarkus.langchain4j.ollama.devservices.enabled=false' +
   (GENERATION === '4'

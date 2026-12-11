@@ -1732,7 +1732,9 @@ Features:
   `FAULT_TOLERANCE`, and (Spring servlet/WebFlux only) `CACHE` entries normalized to a common shape (timestamp, type, severity,
   one-line summary, optional duration and correlation id), sorted newest-first and capped by
   `bootui.activity.max-entries`. The journal feed adds the journal's own entry types, such as `TRANSACTION`, `LOG`,
-  `AI`, `ORM`, `WEBSOCKET`, `APP_EVENT`, `MARKER`, and, with the BootUI agent, `ASYNC`. The live `since` cursor
+  `AI`, `ORM`, `WEBSOCKET`, `APP_EVENT`, `MARKER`, and, with the BootUI agent, `ASYNC`. Both feeds also merge
+  memory-only `HYPERSISTENCE_OPTIMIZER` rows for new runtime events of an already-created Hypersistence Optimizer, unless
+  Live Activity persistence is enabled ([advisors](features/advisors.md)). The live `since` cursor
   supports incremental reads; the durable store additionally returns a store-wide global polling/paging cursor and
   durable origin. Each entry also carries an optional
   `parentId` referencing the `REQUEST` entry it was precisely correlated to (by trace id, serving thread, or request
@@ -3610,11 +3612,11 @@ Initial endpoints:
 | `/bootui/api/dev-services/{id}/restart`      | POST   | Restart a bean-backed service only when explicitly enabled                             |
 | `/bootui/api/data/repositories`              | GET    | Detected Spring Data repositories (summary)                                            |
 | `/bootui/api/data/repositories/{name}`       | GET    | Spring Data repository detail with query methods                                       |
-| `/bootui/api/hibernate`              | GET    | Latest Hibernate/JPA advisor report                                                    |
+| `/bootui/api/hibernate`              | GET    | Latest Hibernate/JPA advisor report, plus any Hypersistence Optimizer findings (`optimizer`, `null` when none) |
 | `/bootui/api/hibernate/scan`         | POST   | Run explicit read-only Hibernate/JPA advisor checks                                    |
 | `/bootui/api/hibernate-statistics`   | GET    | Live read-only Hibernate `SessionFactory` statistics (Hibernate Statistics panel)      |
 | `/bootui/api/hibernate-statistics/enable` | POST | Enable Hibernate statistics collection for the current runtime                         |
-| `/bootui/api/database-advisor`       | GET    | Latest Database advisor report, with per-datasource read status and scan diagnostics   |
+| `/bootui/api/database-advisor`       | GET    | Latest Database advisor report, with per-datasource read status and scan diagnostics, plus any Hypersistence Optimizer database findings (`optimizer`, `null` when none) |
 | `/bootui/api/database-advisor/scan`  | POST   | Run explicit read-only, bounded physical-schema checks                                 |
 | `/bootui/api/postgresql`             | GET    | Latest PostgreSQL vital-signs report without starting a database read                  |
 | `/bootui/api/postgresql/read`        | POST   | Run an explicit bounded, read-only PostgreSQL statistics read                          |

@@ -29,6 +29,8 @@ import io.github.jdubois.bootui.engine.email.EmailCaptureService;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionsService;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerActivityEntries;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture.Occurrence;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.journal.ActivityFeedSource;
@@ -67,6 +69,7 @@ import io.github.jdubois.bootui.engine.web.ProfileEvidence.Source;
 import io.github.jdubois.bootui.engine.web.ReservedActivityEntries;
 import io.github.jdubois.bootui.quarkus.BootUiEngineProducer;
 import io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy;
+import io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.spi.MappingProvider;
 import io.quarkus.runtime.ShutdownEvent;
@@ -186,6 +189,7 @@ public class LiveActivityResource {
     private final RabbitActivityRecorder rabbitRecorder;
     private final FaultToleranceEventRecorder faultToleranceRecorder;
     private final RestClientTraceRecorder restClientTraceRecorder;
+    private final Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration;
     private final HttpExchangesService exchanges = new HttpExchangesService();
     private final LiveActivityAssembler assembler;
     private final ReservedActivityEntries reservedEntries;
@@ -219,7 +223,8 @@ public class LiveActivityResource {
             KafkaActivityRecorder kafkaRecorder,
             RabbitActivityRecorder rabbitRecorder,
             FaultToleranceEventRecorder faultToleranceRecorder,
-            RestClientTraceRecorder restClientTraceRecorder) {
+            RestClientTraceRecorder restClientTraceRecorder,
+            Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration) {
         this.buffer = buffer;
         // The exchange buffer carries bootui.activity.request-slow-threshold-ms, so REQUEST severity and exchange
         // retention classify slow requests identically.
@@ -241,6 +246,7 @@ public class LiveActivityResource {
         this.rabbitRecorder = rabbitRecorder;
         this.faultToleranceRecorder = faultToleranceRecorder;
         this.restClientTraceRecorder = restClientTraceRecorder;
+        this.optimizerIntegration = optimizerIntegration;
     }
 
     /**
@@ -552,6 +558,11 @@ public class LiveActivityResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response clearJournal(RuntimeJournalClearRequest request) {
         RuntimeJournalService.Response response = runtimeJournal().clear(request);
+        QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+        if (response.status() == 200 && optimizer != null) {
+            // The memory-only Optimizer rows are merged into the recorded feed, so they are cleared with it.
+            optimizer.clearOccurrences();
+        }
         return Response.status(response.status()).entity(response.body()).build();
     }
 
@@ -575,7 +586,7 @@ public class LiveActivityResource {
                 exposure);
         // With the journal disabled or absent, the panel buffers serve the feed rather than leaving it empty.
         if (resolved == ActivityFeedSource.JOURNAL && reports.recording()) {
-            return reports.report(
+            LiveActivityReport journalReport = reports.report(
                     filter,
                     limit,
                     null,
@@ -586,8 +597,10 @@ public class LiveActivityResource {
                                     : null,
                             emailReport() == null ? null : emailReport().messages(),
                             securityEvents(panelVisible(BootUiPanels.SECURITY_LOGS))));
+            return withOptimizerNotice(
+                    OptimizerActivityEntries.mergeIntoJournal(journalReport, optimizerOccurrences(), filter, limit));
         }
-        LiveActivityReport live = mergedReport(limit);
+        LiveActivityReport live = withOptimizerNotice(mergedReport(limit));
         boolean journalAsked = resolved == ActivityFeedSource.JOURNAL && source != null && !source.isBlank();
         if (!journalAsked && !JournalActivityReports.hasJournalOnlyFilter(filter)) {
             return live;
@@ -744,6 +757,7 @@ public class LiveActivityResource {
                 && panelAvailability.isPanelEnabled(BootUiPanels.FAULT_TOLERANCE)
                 && faultToleranceRecorder.isEnabled();
 
+        List<Occurrence> optimizerEvents = optimizerOccurrences();
         LiveActivityReport report = assembler.report(
                 requests,
                 sql.entries(),
@@ -760,7 +774,8 @@ public class LiveActivityResource {
                 false,
                 scheduledTaskRunStore.runs(),
                 null,
-                limit,
+                // Room for the Optimizer rows, which the shared merge below cuts back to the requested limit.
+                limit > 0 ? limit + optimizerEvents.size() : limit,
                 kafkaAvailable ? kafkaRecorder.recent() : List.of(),
                 kafkaAvailable,
                 // Quarkus has no JMS capture seam (jakarta.jms is a Spring-adapter concern), so the shared
@@ -785,7 +800,33 @@ public class LiveActivityResource {
 
         // A REQUEST entry is profileable when its exchange carries a trace id or BootUI's request id, the exact
         // signals the reduced profile correlates on. The engine owns the rule, shared with the other reactive stack.
-        return LiveActivityAssembler.withExactProfiles(report, requests == null ? List.of() : requests.exchanges());
+        report = LiveActivityAssembler.withExactProfiles(report, requests == null ? List.of() : requests.exchanges());
+        return OptimizerActivityEntries.merge(report, optimizerEvents, null, null, 0, limit);
+    }
+
+    private List<Occurrence> optimizerOccurrences() {
+        QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+        return optimizer != null && optimizerActivityIncluded() ? optimizer.occurrences() : List.of();
+    }
+
+    /**
+     * The memory-only Optimizer rows join the feed only while nothing persists it, so a persisted page never mixes in
+     * rows a later read could not return. The integration applies the Hibernate and Activity panel policy itself.
+     */
+    private boolean optimizerActivityIncluded() {
+        return !activityStore.persistent() && !durablePersistenceActive();
+    }
+
+    private QuarkusHypersistenceOptimizerIntegration optimizer() {
+        return optimizerIntegration != null && optimizerIntegration.isResolvable() ? optimizerIntegration.get() : null;
+    }
+
+    /** Says why an attached Optimizer contributes no rows while persistence hides them. */
+    private LiveActivityReport withOptimizerNotice(LiveActivityReport report) {
+        QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+        return !optimizerActivityIncluded() && optimizer != null && optimizer.active()
+                ? OptimizerActivityEntries.withPersistenceNotice(report)
+                : report;
     }
 
     /**
@@ -945,7 +986,26 @@ public class LiveActivityResource {
                                 sqlChangeSource()),
                         combined(
                                 combined(exceptionStore::subscribe, faultToleranceChangeSource()),
-                                journalChangeSource())));
+                                combined(journalChangeSource(), optimizerChangeSource()))));
+    }
+
+    private SseStreams.ChangeSource optimizerChangeSource() {
+        return onChange -> {
+            QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+            if (optimizer == null) {
+                return () -> {};
+            }
+            AutoCloseable subscription = optimizer.subscribe(onChange);
+            return () -> {
+                try {
+                    subscription.close();
+                } catch (Exception ex) {
+                    LOG.debugf(
+                            "Could not detach the Optimizer activity listener: %s",
+                            ex.getClass().getSimpleName());
+                }
+            };
+        };
     }
 
     /**

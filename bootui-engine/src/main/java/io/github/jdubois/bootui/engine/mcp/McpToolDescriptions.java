@@ -317,7 +317,9 @@ public final class McpToolDescriptions {
             Map.entry(
                     "get_hibernate_report",
                     "Return the last completed Hibernate advisor report without starting a new mapping scan. Use this "
-                            + "cached evidence before deciding whether an active hibernate_scan is necessary."),
+                            + "cached evidence before deciding whether an active hibernate_scan is necessary. When "
+                            + "the application runs Hypersistence Optimizer, its retained findings appear in the "
+                            + "separate optimizer section, which does not affect BootUI rule scores."),
             Map.entry(
                     "postgresql_read",
                     "Actively read PostgreSQL's own pg_stat_* and pg_catalog views for the application datasources "
@@ -346,7 +348,9 @@ public final class McpToolDescriptions {
             Map.entry(
                     "get_database_advisor_report",
                     "Return the last completed Database advisor report without querying schema metadata again. Use this "
-                            + "cached evidence before deciding whether an active database_advisor_scan is necessary."),
+                            + "cached evidence before deciding whether an active database_advisor_scan is necessary. When "
+                            + "the application runs Hypersistence Optimizer, its database server, JDBC Driver, and "
+                            + "connection pool findings appear in the separate optimizer section."),
             Map.entry(
                     "mysql_read",
                     "Actively read the application's MySQL JDBC datasources using bounded, read-only statistics "

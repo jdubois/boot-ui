@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.autoconfigure.reactive;
 import io.github.jdubois.bootui.autoconfigure.BootUiEngineConfiguration;
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.config.BootUiExposure;
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.autoconfigure.javaagent.AgentPropagation;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.restclienttrace.RestClientTraceControllerSupport;
@@ -45,6 +46,8 @@ import io.github.jdubois.bootui.engine.email.EmailCaptureService;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionsService;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerActivityEntries;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture.Occurrence;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.jms.JmsActivityRecorder;
@@ -172,6 +175,7 @@ public class ReactiveLiveActivityController implements InitializingBean {
     private final LiveActivityAssembler assembler;
     private final ReservedActivityEntries reservedEntries;
     private final ExecutionProfileAssembler profileAssembler;
+    private volatile SpringHypersistenceOptimizerIntegration optimizerIntegration;
     private volatile ObjectProvider<JavaAgentService> javaAgent;
     private final List<Runnable> unsubscribers = Collections.synchronizedList(new ArrayList<>());
     private DurableJournalSettings durableJournalSettings;
@@ -659,6 +663,19 @@ public class ReactiveLiveActivityController implements InitializingBean {
     private volatile ActivityPersistenceSettings deferredCapture;
     private volatile RequestJournalProfiles requestJournalProfiles;
 
+    @Autowired(required = false)
+    public void setHypersistenceOptimizerIntegration(SpringHypersistenceOptimizerIntegration integration) {
+        this.optimizerIntegration = integration;
+        AutoCloseable subscription = integration.subscribe(changeStream::signal);
+        unsubscribers.add(() -> {
+            try {
+                subscription.close();
+            } catch (Exception ex) {
+                log.warn("Could not detach the Optimizer activity listener", ex);
+            }
+        });
+    }
+
     /** Installs the runtime journal whose status block and <b>Clear recording</b> this panel serves. */
     /** Installs the Java Agent service, which says whether the request profile's {@code PROPAGATED} tier applies. */
     @Autowired(required = false)
@@ -740,9 +757,14 @@ public class ReactiveLiveActivityController implements InitializingBean {
         JournalActivityReports reports = journalReports;
         // With the journal disabled or absent, the panel buffers serve the feed rather than leaving it empty.
         if (resolved == ActivityFeedSource.JOURNAL && reports != null && reports.recording()) {
-            return reports.report(filter, limit, currentHealthStatus(), journalRowDetails());
+            return withOptimizerNotice(OptimizerActivityEntries.mergeIntoJournal(
+                    reports.report(filter, limit, currentHealthStatus(), journalRowDetails()),
+                    optimizerOccurrences(),
+                    filter,
+                    limit));
         }
-        LiveActivityReport live = mergedReport(limit);
+        LiveActivityReport live =
+                withOptimizerNotice(mergedReport(limit, filter.type(), filter.severity(), filter.since()));
         boolean journalAsked = resolved == ActivityFeedSource.JOURNAL && source != null && !source.isBlank();
         if (!journalAsked && !JournalActivityReports.hasJournalOnlyFilter(filter)) {
             return live;
@@ -776,6 +798,11 @@ public class ReactiveLiveActivityController implements InitializingBean {
     public ResponseEntity<RuntimeJournalClearResult> clearJournal(
             @RequestBody(required = false) RuntimeJournalClearRequest request) {
         RuntimeJournalService.Response response = runtimeJournal.clear(request);
+        SpringHypersistenceOptimizerIntegration optimizer = optimizerIntegration;
+        if (response.status() == HttpStatus.OK.value() && optimizer != null) {
+            // The memory-only Optimizer rows are merged into the recorded feed, so they are cleared with it.
+            optimizer.clearOccurrences();
+        }
         return ResponseEntity.status(HttpStatus.valueOf(response.status())).body(response.body());
     }
 
@@ -973,6 +1000,10 @@ public class ReactiveLiveActivityController implements InitializingBean {
      * masked view the panel itself renders.
      */
     LiveActivityReport mergedReport(int limit) {
+        return mergedReport(limit, null, null, 0);
+    }
+
+    private LiveActivityReport mergedReport(int limit, String type, String severity, long since) {
         HttpExchangesReport requests = requestsReport();
         SqlSnapshot sql = sqlSnapshot();
         boolean securityAvailable = properties.isPanelEnabled(BootUiPanels.SECURITY_LOGS);
@@ -993,6 +1024,12 @@ public class ReactiveLiveActivityController implements InitializingBean {
         List<FaultToleranceEventRecorder.CapturedEvent> faultToleranceCaptured = faultToleranceCaptured();
         boolean faultToleranceAvailable = faultToleranceCaptured != null;
 
+        List<Occurrence> optimizerEvents = optimizerOccurrences();
+        int outputLimit = limit <= 0
+                ? properties.getActivity().getMaxEntries()
+                : Math.min(limit, properties.getActivity().getMaxEntries());
+        int mergedLimit = outputLimit + optimizerEvents.size();
+
         LiveActivityReport report = assembler.report(
                 requests,
                 sql.entries(),
@@ -1005,7 +1042,7 @@ public class ReactiveLiveActivityController implements InitializingBean {
                 cacheAvailable,
                 scheduledRuns,
                 healthStatus,
-                limit,
+                mergedLimit,
                 kafkaMessages,
                 kafkaAvailable,
                 jmsMessages,
@@ -1021,7 +1058,36 @@ public class ReactiveLiveActivityController implements InitializingBean {
 
         // A REQUEST entry is profileable when its exchange carries a trace id or BootUI's request id, the exact
         // signals the reduced profile correlates on. The engine owns the rule, shared with the other reactive stack.
-        return LiveActivityAssembler.withExactProfiles(report, requests == null ? List.of() : requests.exchanges());
+        report = LiveActivityAssembler.withExactProfiles(report, requests == null ? List.of() : requests.exchanges());
+        return OptimizerActivityEntries.merge(report, optimizerEvents, type, severity, since, outputLimit);
+    }
+
+    /**
+     * The memory-only Optimizer rows join the feed only while nothing persists it. The durable settings bean always
+     * exists, so the gate is whether its capture actually runs.
+     */
+    private List<Occurrence> optimizerOccurrences() {
+        SpringHypersistenceOptimizerIntegration optimizer = optimizerIntegration;
+        if (!optimizerActivityIncluded() || optimizer == null || !optimizerPanelsEnabled()) {
+            return List.of();
+        }
+        return optimizer.occurrences();
+    }
+
+    private boolean optimizerActivityIncluded() {
+        return !activityStore.persistent() && !durableJournalRuntime.active();
+    }
+
+    private boolean optimizerPanelsEnabled() {
+        return properties.isPanelEnabled(BootUiPanels.HIBERNATE) && properties.isPanelEnabled(BootUiPanels.ACTIVITY);
+    }
+
+    /** Says why an attached Optimizer contributes no rows while persistence hides them. */
+    private LiveActivityReport withOptimizerNotice(LiveActivityReport report) {
+        SpringHypersistenceOptimizerIntegration optimizer = optimizerIntegration;
+        return !optimizerActivityIncluded() && optimizer != null && optimizerPanelsEnabled() && optimizer.active()
+                ? OptimizerActivityEntries.withPersistenceNotice(report)
+                : report;
     }
 
     private HttpExchangesReport requestsReport() {
