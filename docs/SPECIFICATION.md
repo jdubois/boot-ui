@@ -3572,7 +3572,7 @@ Initial endpoints:
 | `/bootui/api/live-memory/footprint`               | GET    | Read process-local low-footprint state without changing capture |
 | `/bootui/api/live-memory/footprint`               | POST   | Enable or disable the recording hold; blocked in read-only mode |
 | `/bootui/api/jvm-tuning`                 | GET    | JVM tuning budget calculator report                                                    |
-| `/bootui/api/jvm-tuning/advisor`         | GET    | Evidence-driven JVM memory planning, workload/GC observations, GC candidates, and run comparison |
+| `/bootui/api/jvm-tuning/advisor`         | GET    | Evidence-driven JVM memory planning, workload/GC observations, GC candidates, run comparison, and local-development suggestions |
 | `/bootui/api/jvm-tuning/startup-check`   | GET    | Launch-level start-up signals and findings; derived values only                       |
 | `/bootui/api/heap-dump`                      | GET    | Heap dump capture inventory and latest value-free histogram report                     |
 | `/bootui/api/heap-dump/capture`              | POST   | Capture a local heap dump after explicit confirmation                                  |

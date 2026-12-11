@@ -3685,6 +3685,19 @@ public abstract class AbstractBootUiApiConformanceTest {
         assertThat(targetedJson.path("targetJavaVersion").asInt()).isEqualTo(25);
         assertThat(targetedJson.path("targetJvmVendor").asText()).isEqualTo("temurin");
         assertThat(targetedJson.path("objective").asText()).isEqualTo("LATENCY");
+        assertThat(targetedJson.path("developmentAdvice").isArray()).isTrue();
+        assertThat(targetedJson.path("developmentAdvice")).isEmpty();
+
+        Response development = probe().get(api("/jvm-tuning/advisor?objective=development"));
+        assertThat(development.status()).isEqualTo(200);
+        JsonNode developmentJson = development.json();
+        assertThat(developmentJson.path("objective").asText()).isEqualTo("DEVELOPMENT");
+        List<String> adviceIds = new java.util.ArrayList<>();
+        developmentJson
+                .path("developmentAdvice")
+                .forEach(node -> adviceIds.add(node.path("id").asText()));
+        assertThat(adviceIds).contains("DEV-WARM-RESTART");
+        assertThat(development.body()).doesNotContain(JVM_SECRET_ARGUMENT_VALUE);
 
         Response invalid = probe().get(api("/jvm-tuning/advisor?objective=BOGUS"));
         assertThat(invalid.status()).isEqualTo(400);

@@ -91,6 +91,9 @@ const planning = computed(() => props.report?.memoryPlanning ?? null)
 const evidence = computed(() => props.report?.workloadEvidence ?? null)
 const candidates = computed(() => (Array.isArray(props.report?.candidates) ? props.report.candidates : []))
 const guidance = computed(() => (Array.isArray(props.report?.guidance) ? props.report.guidance : []))
+const developmentAdvice = computed(() =>
+  Array.isArray(props.report?.developmentAdvice) ? props.report.developmentAdvice : []
+)
 
 const recommendedCandidates = computed(() => candidates.value.filter((candidate) => candidate.status === 'RECOMMENDED'))
 const hasRecommendedCandidate = computed(() => recommendedCandidates.value.length > 0)
@@ -445,6 +448,7 @@ const evaluationBasisText = computed(() => {
               @change="emitField('update:objective', $event)"
             >
               <option value="">Unspecified (keep unknown)</option>
+              <option value="DEVELOPMENT">Local development (laptop)</option>
               <option value="LATENCY">Low tail latency</option>
               <option value="THROUGHPUT">Request / batch throughput</option>
               <option value="FOOTPRINT">Minimal memory footprint</option>
@@ -669,6 +673,47 @@ const evaluationBasisText = computed(() => {
           </div>
         </div>
 
+        <section
+          v-if="developmentAdvice.length"
+          class="development-advice mb-3"
+          aria-labelledby="development-advice-heading"
+          data-testid="development-advice"
+        >
+          <h4 id="development-advice-heading" class="h6 mb-1">
+            <i class="bi bi-laptop me-1" aria-hidden="true"></i>Local development only
+          </h4>
+          <p class="small text-muted mb-2 jvm-prose">
+            These suggestions shorten the edit-restart loop on your machine. They are never added to the Bare metal or
+            Kubernetes output; keep them out of production launch options.
+          </p>
+          <ul class="candidate-list list-unstyled mb-0">
+            <li v-for="advice in developmentAdvice" :key="advice.id" class="candidate-item">
+              <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="fw-semibold">{{ advice.title }}</span>
+                  <span v-if="advice.applied" class="badge text-bg-success">Already in use</span>
+                </div>
+                <button
+                  v-if="advice.jvmFlags?.length"
+                  type="button"
+                  :class="['btn btn-sm', copiedKey === `gc-dev-${advice.id}` ? 'btn-success' : 'btn-outline-secondary']"
+                  @click="emit('copy-flags', {id: `dev-${advice.id}`, flags: advice.jvmFlags.join(' ')})"
+                >
+                  <i
+                    :class="['bi', copiedKey === `gc-dev-${advice.id}` ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
+                    aria-hidden="true"
+                  ></i>
+                  {{ copiedKey === `gc-dev-${advice.id}` ? 'Copied!' : 'Copy flags' }}
+                </button>
+              </div>
+              <p class="small mb-2 jvm-prose">{{ advice.detail }}</p>
+              <pre v-if="advice.jvmFlags?.length" class="bootui-code-pane p-2 mb-0 candidate-flags"><code
+                >{{ advice.jvmFlags.join(' ') }}</code
+              ></pre>
+            </li>
+          </ul>
+        </section>
+
         <ul v-if="candidates.length" class="candidate-list list-unstyled mb-0">
           <li v-for="candidate in candidates" :key="candidate.id" class="candidate-item">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
@@ -704,9 +749,7 @@ const evaluationBasisText = computed(() => {
                     aria-hidden="true"
                   ></i>
                   {{
-                    appliedGc?.id === candidate.id
-                      ? 'Applied to Bare metal & Kubernetes'
-                      : 'Apply to Bare metal & Kubernetes'
+                    `${appliedGc?.id === candidate.id ? 'Applied' : 'Apply'} to Bare metal${hasKubernetes ? ' & Kubernetes' : ''}`
                   }}
                 </button>
                 <button

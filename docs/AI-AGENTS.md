@@ -1050,7 +1050,7 @@ Every tool that takes an `id` follows one convention, on Spring MVC, WebFlux, an
   a probe on a method the agent cannot instrument is refused as an action.
 - A `query` is a search, not an id, except on `get_jvm_tuning_advisor` where `query` carries structured `key:value`
   target-deployment qualifiers (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`,
-  `objective:<latency|throughput|footprint|balanced>`, `slo:<ms>`) and invalid qualifiers are rejected as bad input.
+  `objective:<latency|throughput|footprint|balanced|development>`, `slo:<ms>`) and invalid qualifiers are rejected as bad input.
   On searchable tools, a query that matches nothing answers `matched: 0` (with a limitation naming the call that lists
   everything, on `get_code_paths`), never a tool error; `get_code_paths` answers `available: false` only when its agent
   evidence is absent.
