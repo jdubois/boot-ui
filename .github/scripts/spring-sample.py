@@ -25,9 +25,15 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = "bootui-spring-sample-app"
 UI = "bootui-ui"
-MODULES = (
+INSTALLED_MODULES = (
     "bootui-agent-bridge", "bootui-agent", "bootui-engine", UI,
-    "bootui-conformance", "bootui-spring-boot-starter", SAMPLE,
+    "bootui-conformance", "bootui-spring-boot-starter",
+)
+MODULES = INSTALLED_MODULES + (SAMPLE,)
+RELEASE_SUFFIXES = (
+    ".jar", ".pom", ".war", ".zip", ".tar.gz",
+    ".jar.sha1", ".pom.sha1", ".war.sha1", ".zip.sha1", ".tar.gz.sha1",
+    ".jar.sha256", ".pom.sha256", ".war.sha256", ".zip.sha256", ".tar.gz.sha256",
 )
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 
@@ -69,8 +75,53 @@ def copy_artifact(source, target):
     shutil.copy2(source, target)
 
 
+def publish_artifact(source, target):
+    if target.exists():
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.tmp.{os.getpid()}")
+    try:
+        copy_artifact(source, temporary)
+        if target.exists():
+            temporary.unlink(missing_ok=True)
+            return False
+        temporary.replace(target)
+        return True
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def sync_releases(source, target):
+    if not source.is_dir():
+        return 0
+    count = 0
+    for directory, directories, names in os.walk(source, followlinks=False):
+        relative = Path(directory).relative_to(source)
+        directories[:] = [
+            name for name in directories
+            if not name.startswith(".") and not name.endswith("-SNAPSHOT")
+            and not (Path(directory) / name).is_symlink()
+            and (relative / name).as_posix() != "com/julien-dubois"
+        ]
+        for name in names:
+            if name.startswith(".") or not name.endswith(RELEASE_SUFFIXES):
+                continue
+            origin = Path(directory) / name
+            if origin.is_symlink():
+                continue
+            if publish_artifact(origin, target / relative / name):
+                count += 1
+    return count
+
+
+def resolve_path(configured, default, root):
+    path = Path(configured) if configured else default
+    return path if path.is_absolute() else root / path
+
+
 @contextmanager
-def locked(path, timeout=600):
+def locked(path, timeout=600, label="this worktree's preparation"):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
         deadline = time.monotonic() + timeout
@@ -81,10 +132,10 @@ def locked(path, timeout=600):
                 break
             except BlockingIOError:
                 if not announced:
-                    log("Waiting for this worktree's preparation to finish...")
+                    log(f"Waiting for {label} to finish...")
                     announced = True
                 if time.monotonic() >= deadline:
-                    raise RuntimeError("Timed out waiting for worktree preparation")
+                    raise RuntimeError(f"Timed out waiting for {label}")
                 time.sleep(0.1)
         yield
 
@@ -130,55 +181,94 @@ class Preparation:
         self.root = root
         self.frontend = root / UI / "src/main/frontend"
         self.state_dir = root / SAMPLE / "target/local-run"
-        if (root / ".m2").is_symlink():
+        local_path = resolve_path(
+            os.environ.get("BOOTUI_MAVEN_REPO_LOCAL", "").strip(), root / ".m2", root
+        )
+        if local_path.is_symlink():
             raise RuntimeError("The worktree .m2 must be independent, not a symlink")
-        self.repository = (root / ".m2").resolve()
+        self.repository = local_path.resolve()
+        tail_path = resolve_path(
+            os.environ.get("BOOTUI_MAVEN_REPO_TAIL", "").strip(), Path.home() / ".m2/bootui-tail", root
+        )
+        if tail_path.is_symlink():
+            raise RuntimeError("The shared Maven tail repository must not be a symlink")
+        self.tail = tail_path.resolve()
         self.env = os.environ.copy()
-        self.env["MAVEN_OPTS"] = (
-            self.env.get("MAVEN_OPTS", "") + " -Dmaven.repo.local=.m2"
-        ).strip()
-        self.maven = [str(root / "mvnw"), "-B", "-ntp", f"-Dmaven.repo.local={self.repository}"]
+        maven_opts = [
+            option for option in self.env.get("MAVEN_OPTS", "").split()
+            if not option.startswith(("-Dmaven.repo.local=", "-Dmaven.repo.local.tail="))
+        ]
+        if maven_opts:
+            self.env["MAVEN_OPTS"] = " ".join(maven_opts)
+        else:
+            self.env.pop("MAVEN_OPTS", None)
+        self.env["BOOTUI_MAVEN_REPO_LOCAL"] = str(self.repository)
+        self.env["BOOTUI_MAVEN_REPO_TAIL"] = str(self.tail)
+        self.maven = [
+            str(root / "mvnw"), "-B", "-ntp",
+            f"-Dmaven.repo.local={self.repository}",
+            f"-Dmaven.repo.local.tail={self.tail}",
+        ]
         pom = ET.parse(root / "pom.xml").getroot()
         self.version = pom.findtext("m:version", namespaces=NS)
         self.node_version = pom.findtext("m:properties/m:node.version", namespaces=NS)
         self.npm_version = pom.findtext("m:properties/m:npm.version", namespaces=NS)
         self.node_bin = root / UI / "target/node/node"
 
-    def seed(self):
-        marker = self.repository / ".bootui-seeded"
-        source = Path.home() / ".m2/repository"
-        if source.resolve() == self.repository.resolve():
+    def validate_repositories(self):
+        global_repo = (Path.home() / ".m2/repository").resolve()
+        if self.repository.resolve() == global_repo:
             raise RuntimeError("The sample requires an isolated Maven repository, not ~/.m2/repository")
-        if marker.exists():
-            return
-        count = 0
-        if source.is_dir():
-            log("Seeding isolated Maven repository with third-party release artifacts...")
-            for directory, directories, names in os.walk(source, followlinks=False):
-                relative = Path(directory).relative_to(source)
-                directories[:] = [
-                    name for name in directories
-                    if not name.startswith(".") and not name.endswith("-SNAPSHOT")
-                    and not (Path(directory) / name).is_symlink()
-                    and (relative / name).as_posix() != "com/julien-dubois"
-                ]
-                for name in names:
-                    origin = Path(directory) / name
-                    if origin.is_symlink() or not (
-                        name.endswith((".jar", ".pom", ".jar.sha1", ".pom.sha1", ".jar.sha256", ".pom.sha256"))
-                        or name == "_remote.repositories"
-                    ):
-                        continue
-                    target = self.repository / relative / name
-                    if not target.exists():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        copy_artifact(origin, target)
-                        count += 1
-        else:
-            log("No ~/.m2/repository seed; Maven will download missing dependencies.")
+        if self.tail.resolve() == global_repo:
+            raise RuntimeError("The shared Maven tail repository must not be ~/.m2/repository")
+        if self.tail.resolve() == self.repository.resolve():
+            raise RuntimeError("The shared Maven tail repository must be separate from the worktree .m2")
+
+    def seed(self):
+        self.validate_repositories()
         self.repository.mkdir(parents=True, exist_ok=True)
-        marker.touch()
-        log(f"Seeded {count} files; Maven remains online for missing dependencies.")
+        marker = self.tail / ".bootui-seeded"
+        if marker.is_file():
+            return
+        with locked(self.tail / ".bootui-tail.lock", label="shared Maven tail repository"):
+            if marker.is_file():
+                return
+            source = Path.home() / ".m2/repository"
+            self.tail.mkdir(parents=True, exist_ok=True)
+            if source.is_dir():
+                log("Initializing shared Maven tail repository with third-party release artifacts...")
+                count = sync_releases(source, self.tail)
+                log(f"Indexed {count} files in {self.tail}; worktrees share this tail without copying.")
+            else:
+                log("No ~/.m2/repository seed; Maven will download missing dependencies and populate the shared tail.")
+            marker.touch()
+
+    def harvest(self):
+        self.validate_repositories()
+        if not self.repository.is_dir():
+            return 0
+        with locked(self.tail / ".bootui-tail.lock", label="shared Maven tail repository"):
+            self.tail.mkdir(parents=True, exist_ok=True)
+            count = sync_releases(self.repository, self.tail)
+            if count:
+                log(f"Promoted {count} newly downloaded release files into {self.tail}.")
+            return count
+
+    def write_maven_config(self, overwrite=False):
+        self.seed()
+        config_path = self.root / ".mvn/maven.config"
+        if config_path.exists() and not overwrite:
+            log(f"Keeping existing {config_path.relative_to(self.root)}")
+            return config_path
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = config_path.with_name(f".{config_path.name}.tmp.{os.getpid()}")
+        temporary.write_text(
+            f"-Dmaven.repo.local={self.repository}\n-Dmaven.repo.local.tail={self.tail}\n",
+            encoding="utf-8",
+        )
+        temporary.replace(config_path)
+        log(f"Configured {config_path.relative_to(self.root)} -> head={self.repository}, tail={self.tail}")
+        return config_path
 
     def inputs(self, live, profile):
         build = [self.root / "pom.xml", self.root / "mvnw",
@@ -197,9 +287,11 @@ class Preparation:
             [str(Path(java) / "bin/java") if java else "java", "-version"],
             stderr=subprocess.STDOUT, text=True,
         )
-        options = [option for option in self.env["MAVEN_OPTS"].split()
-                   if not option.startswith("-Dmaven.repo.local=")]
-        context = json.dumps([identity, java, str(self.repository), profile, options])
+        options = [
+            option for option in self.env.get("MAVEN_OPTS", "").split()
+            if not option.startswith(("-Dmaven.repo.local=", "-Dmaven.repo.local.tail="))
+        ]
+        context = json.dumps([identity, java, str(self.repository), str(self.tail), profile, options])
         frontend = files(self.frontend / "src") + files(self.frontend / "public")
         frontend = [p for p in frontend if "generated" not in p.relative_to(self.frontend).parts]
         frontend += files(self.frontend / "scripts")
@@ -216,7 +308,7 @@ class Preparation:
     def outputs(self):
         paths = []
         group = self.repository / "com/julien-dubois/bootui"
-        for module in ("bootui-parent",) + MODULES:
+        for module in ("bootui-parent",) + INSTALLED_MODULES:
             base = group / module / self.version / f"{module}-{self.version}"
             expected = [Path(str(base) + ".pom")]
             if module != "bootui-parent":
@@ -228,6 +320,10 @@ class Preparation:
             if not all(p.is_file() for p in expected):
                 return None
             paths += expected
+        sample_classes = self.root / SAMPLE / "target/classes"
+        if not sample_classes.is_dir():
+            return None
+        paths += files(sample_classes)
         agent = self.root / "bootui-agent/target" / f"bootui-agent-{self.version}.jar"
         if not agent.is_file():
             return None
@@ -238,7 +334,7 @@ class Preparation:
         )
 
     def prepare(self, live=False, profile=None, force=False):
-        with locked(self.root / ".m2/.sample-prepare.lock"):
+        with locked(self.repository / ".sample-prepare.lock"):
             self.state_dir.mkdir(parents=True, exist_ok=True)
             self.seed()
             state_path = self.state_dir / "state.json"
@@ -276,6 +372,7 @@ class Preparation:
             if profile:
                 command.append(f"-P{profile}")
             run(command + ["install"], cwd=self.root, env=self.env)
+            self.harvest()
             after = self.inputs(live, profile)
             if current != after:
                 raise RuntimeError("Sources changed during preparation; run again to build a consistent snapshot")
@@ -358,7 +455,7 @@ def supervise(backend, frontend, *, root, frontend_root, env, backend_port, fron
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "live", "ports"))
+    parser.add_argument("action", choices=("prepare", "live", "ports", "seed-tail", "maven-config"))
     parser.add_argument("--live", action="store_true", help="Serve UI through Vite, without rebundling UI edits")
     parser.add_argument("--profile", help="Additional Maven build profile (for example oracle-sample)")
     parser.add_argument("--force", action="store_true", help="Reinstall dependencies and rebuild bundled assets")
@@ -367,6 +464,12 @@ def main():
         print(*ports())
         return
     preparation = Preparation()
+    if args.action == "seed-tail":
+        preparation.seed()
+        return
+    if args.action == "maven-config":
+        preparation.write_maven_config(overwrite=args.force)
+        return
     if args.action == "live":
         backend_port, frontend_port = ports()
         available(backend_port)

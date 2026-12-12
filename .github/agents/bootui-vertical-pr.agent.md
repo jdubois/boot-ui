@@ -37,9 +37,11 @@ You are the BootUI vertical-PR owner. Deliver one coherent change from investiga
      `npm ci` and `npx playwright install --with-deps chromium`, then run `npm test`, `npm run test:webflux`, and
      `npm run test:custom-path` in `bootui-spring-sample-app/e2e`, and `npm test` in `bootui-quarkus-sample-app/e2e`.
 
-   Fix failures rather than weakening assertions. Isolate Maven from other worktrees with `-Dmaven.repo.local=.m2`,
-   using the same repository for every invocation (the browser suites need the absolute form described in `AGENTS.md`
-   "Parallel worktrees"), and remember that a JDK outside 17, 21, and 25 silently skips Quarkus
+   Fix failures rather than weakening assertions. Isolate Maven from other worktrees with an absolute per-worktree head
+   and shared third-party tail (`python3 .github/scripts/spring-sample.py maven-config`, or
+   `-Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail"`, plus `BOOTUI_MAVEN_REPO_LOCAL` and
+   `BOOTUI_MAVEN_REPO_TAIL` for browser suites without `.mvn/maven.config`; see `AGENTS.md` "Parallel worktrees"), and
+   remember that a JDK outside 17, 21, and 25 silently skips Quarkus
    augmentation, so a green local run there proves less than it appears to.
 8. Review the final diff for unrelated changes, framework leaks, unbounded work, optional-dependency classloading, secret exposure, safety-policy drift, and stale documentation.
 9. Unless the task is explicitly plan-only, finish by committing and opening or updating one non-draft pull request.

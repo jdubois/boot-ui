@@ -37,7 +37,9 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/rele
   published module must declare the plugin too. All three parents stay in the publication reactor and in `excludeArtifacts`.
 - Sample apps, integration tests, coverage, and conformance must retain `maven.deploy.skip=true`, remain in the Central
   plugin's `excludeArtifacts` list (count-checked by `check-release-integrity.sh`), and stay outside the
-  publication-only reactor in `release.yml`.
+  publication-only reactor in `release.yml`. Leaf sample apps, integration-test aggregators, and `bootui-coverage` also
+  set `maven.install.skip=true` so fat application JARs are not copied into `.m2`; `bootui-conformance` remains
+  installable for cross-invocation test runs.
 - The consumer smoke tests live in `.github/scripts/consumer-smoke-tests.sh`. Normal preparation runs them against the
   exact unsigned candidate bundle staged as a file repository by `stage-release-candidate.sh`, before the release
   commit and tag. Tag-entry or `skip_build` runs without successful pre-tag smoke stage and test from the immutable

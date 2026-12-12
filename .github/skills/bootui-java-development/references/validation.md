@@ -10,10 +10,14 @@ Run commands from the current worktree root using `./mvnw`. Check the JDK actual
 before attributing toolchain failures to source changes. Read framework versions and active profile gates from the
 current POMs instead of pinning another copy in this skill.
 
-Use `-Dmaven.repo.local=.m2` consistently on Maven commands, including dependency installation and application runs.
-If the environment already configures an isolated repository, reuse it rather than overriding it. Do not edit global
-Maven settings or commit a repository override for worktree isolation. Keep builds sequential within a worktree;
-different worktrees must not overwrite one another's snapshot artifacts.
+Use one absolute per-worktree head repository and the shared third-party tail across Maven commands, as described in
+[AGENTS.md](../../../../AGENTS.md#parallel-worktrees): run `python3 .github/scripts/spring-sample.py maven-config` once
+to write git-ignored `.mvn/maven.config`, or pass `-Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail"`
+explicitly on `./mvnw`. If the environment already configures an isolated repository, reuse it rather than overriding
+it. Never pass relative `.m2` or rely on `MAVEN_OPTS` alone (submodule and forked `@QuarkusTest` JVMs run from submodule
+directories, and Surefire promotes Maven user properties rather than `MAVEN_OPTS`). Do not edit global Maven settings
+or commit a repository override for worktree isolation. Keep builds sequential within a worktree; different worktrees
+must not overwrite one another's artifacts.
 
 Do not bootstrap dependencies speculatively. Resolve missing dependencies when a selected command reports them, and
 use the wrapper and repository's existing scripts rather than installing replacement tools.
@@ -31,15 +35,17 @@ use the wrapper and repository's existing scripts rather than installing replace
 For an already installed current-worktree dependency graph, a concrete narrow example is:
 
 ```bash
-./mvnw -B -ntp -Dmaven.repo.local=.m2 -pl bootui-engine test \
-  -Dtest=MemoryScannerTests,MemoryCollectorTests
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-engine test -Dtest=MemoryScannerTests,MemoryCollectorTests
 ```
 
 Substitute existing test classes that cover the actual change. Combine related selectors using the same runner in
 one invocation. Do not run these memory tests for unrelated work.
 
-If upstream worktree modules are missing or changed, use the appropriate `-pl ... -am install` command from
-CONTRIBUTING, with the same isolated repository, before rerunning the owning module. Installing only an unchanged
+Prefer in-reactor `-pl <module> -am test` or `verify` when external or forked repository resolution is not needed
+(leaf sample, coverage, and integration-test modules skip `install`). Use `-pl ... -am install` only when Quarkus
+extension augmentation/tests, standalone sample launchers, Playwright browser servers, or consumer acceptance tests
+resolve upstream reactor artifacts from `.m2`. Installing only an unchanged
 consumer against stale dependencies does not validate an engine or DTO edit.
 
 When intentionally combining a test selector with `-am`, Surefire may fail in upstream modules that contain none of

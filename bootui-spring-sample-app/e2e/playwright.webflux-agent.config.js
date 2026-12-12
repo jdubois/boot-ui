@@ -16,7 +16,10 @@ import {agentJar} from './agent-jar.js'
 const PORT = Number(process.env.BOOTUI_WEBFLUX_AGENT_PORT || 8081)
 const BASE_URL = process.env.BOOTUI_WEBFLUX_AGENT_BASE_URL || `http://localhost:${PORT}`
 const MAVEN_REPO = process.env.BOOTUI_MAVEN_REPO_LOCAL
-const REPO_ARG = MAVEN_REPO ? ` -Dmaven.repo.local=${MAVEN_REPO}` : ''
+const MAVEN_REPO_TAIL = process.env.BOOTUI_MAVEN_REPO_TAIL
+const REPO_ARG =
+  (MAVEN_REPO ? ` "-Dmaven.repo.local=${MAVEN_REPO}"` : '') +
+  (MAVEN_REPO_TAIL ? ` "-Dmaven.repo.local.tail=${MAVEN_REPO_TAIL}"` : '')
 const WEBSERVER_TIMEOUT = Number(process.env.BOOTUI_WEBSERVER_TIMEOUT || 240_000)
 
 // The default sensors (files, resources, and blocking named whatever their default), the opt-in environment,

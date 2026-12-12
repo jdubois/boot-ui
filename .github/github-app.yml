@@ -10,19 +10,22 @@
 # every script agrees on the same ports. Hash collisions remain possible; a
 # server fails to start if its assigned port is already in use.
 #   sample app = BOOTUI_PORT, Vite UI = BOOTUI_PORT + 1.
-# All Maven processes start at the repository root, so MAVEN_OPTS uses .m2;
-# the Python launcher also passes its absolute path as a Maven argument.
+# Each worktree keeps its own Maven head repository at <worktree>/.m2 while
+# sharing a third-party-release-only tail at ~/.m2/bootui-tail, configured with
+# absolute Maven user properties in .mvn/maven.config and on launcher commands.
 #
 # `server_ready_pattern` is matched against each run script's output; capture
 # group 1 must be the server URL (or a bare port). When a URL is detected and
 # `auto_open_in_browser` is true, the app opens it in the in-app browser panel.
 
 scripts:
-  # Seed third-party downloads, then prepare only this worktree's sample.
-  # Preparation is serialized with Run and reused when inputs are unchanged.
+  # Initialize the shared third-party tail once per machine, write this
+  # worktree's .mvn/maven.config with absolute head/tail paths, then prepare
+  # only this worktree's sample. Preparation is serialized with Run and reused
+  # when inputs are unchanged.
   - name: Setup
     command: >-
-      export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
+      python3 .github/scripts/spring-sample.py maven-config
       && python3 .github/scripts/spring-sample.py prepare --live
     triggers:
       - session.create
@@ -31,16 +34,13 @@ scripts:
   # console for UI hot reload; Java edits are compiled on the next launch.
   # Stop/failure shuts down both owned process groups. Maven stays online.
   - name: Dev server (Spring + live UI)
-    command: >-
-      export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
-      && exec python3 .github/scripts/spring-sample.py live
+    command: exec python3 .github/scripts/spring-sample.py live
 
   # Production-bundled console, with change-aware preparation and no Vite.
   - name: Dev server (bundled sample)
     command: >-
       BOOTUI_PORTS=$(python3 .github/scripts/spring-sample.py ports)
       && BOOTUI_PORT=${BOOTUI_PORTS%% *}
-      && export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
       && exec ./bootui-spring-sample-app/run-local.sh
       -Dspring-boot.run.arguments=--server.port=$BOOTUI_PORT
 

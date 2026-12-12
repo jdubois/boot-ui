@@ -383,11 +383,12 @@
                             <goal>run</goal>
                         </goals>
                         <configuration>
+                            <skip>${bootui.skipAgentModuleIts}</skip>
                             <target>
                                 <copy file="${bootui.agent.jar}" tofile="${bootui.agent.it.jar}" overwrite="true"/>
                                 <jar destfile="${bootui.agent.it.jar}" update="true">
                                     <mappedresources>
-                                        <fileset dir="${project.build.testOutputDirectory}">
+                                        <fileset dir="${project.build.testOutputDirectory}" erroronmissingdir="false">
                                             <include name="io/github/jdubois/bootui/agent/ithook/**/*.class"/>
                                         </fileset>
                                         <globmapper from="*.class" to="inst/*.classdata"/>

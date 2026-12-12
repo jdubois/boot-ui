@@ -20,7 +20,10 @@ import {defineConfig, devices} from '@playwright/test'
 const PORT = Number(process.env.BOOTUI_WEBFLUX_PORT || 8081)
 const BASE_URL = process.env.BOOTUI_WEBFLUX_BASE_URL || `http://localhost:${PORT}`
 const MAVEN_REPO = process.env.BOOTUI_MAVEN_REPO_LOCAL
-const REPO_ARG = MAVEN_REPO ? ` -Dmaven.repo.local=${MAVEN_REPO}` : ''
+const MAVEN_REPO_TAIL = process.env.BOOTUI_MAVEN_REPO_TAIL
+const REPO_ARG =
+  (MAVEN_REPO ? ` "-Dmaven.repo.local=${MAVEN_REPO}"` : '') +
+  (MAVEN_REPO_TAIL ? ` "-Dmaven.repo.local.tail=${MAVEN_REPO_TAIL}"` : '')
 
 export default defineConfig({
   testDir: './tests-webflux',
