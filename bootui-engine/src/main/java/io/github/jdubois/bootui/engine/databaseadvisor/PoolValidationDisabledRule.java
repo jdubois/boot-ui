@@ -115,8 +115,9 @@ final class PoolValidationDisabledRule extends AbstractDriverRule {
                             + " ms (below the 250 ms minimum), disabling valid connection timeout enforcement."
                             + " Evidence: effective.",
                     identity(dataSourceName));
-        } else if (connectionTimeoutMs != null
-                && connectionTimeoutMs >= HIKARI_MIN_VALIDATION_TIMEOUT_MS
+        } else if (connectionTimeoutMs == null || connectionTimeoutMs < 0) {
+            return Outcome.gap("the pool's `connectionTimeout` could not be read to compare with `validationTimeout`.");
+        } else if (connectionTimeoutMs >= HIKARI_MIN_VALIDATION_TIMEOUT_MS
                 && connectionTimeoutMs < Integer.MAX_VALUE
                 && validationTimeoutMs > connectionTimeoutMs) {
             findings.add(
@@ -125,6 +126,8 @@ final class PoolValidationDisabledRule extends AbstractDriverRule {
                             + PoolServerCompatibility.duration(connectionTimeoutMs)
                             + "), misconfiguring connection validation. Evidence: effective.",
                     identity(dataSourceName));
+        } else if (pool.connectionTestQueryInvalid() == null) {
+            return Outcome.gap("the pool's `connectionTestQuery` could not be checked for a blank value.");
         }
         return Outcome.assessed();
     }

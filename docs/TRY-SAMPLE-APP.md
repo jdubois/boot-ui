@@ -13,7 +13,9 @@ Then open <http://localhost:8080/bootui> from a browser on the same machine.
 
 `BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO` lets the browser on your host reach BootUI through Docker's bridge gateway while
 the Host allow-list and cross-site-write defenses stay in force. See
-[running inside a Docker container](setup/environments.md#running-inside-a-docker-container).
+[running inside a Docker container](setup/environments.md#running-inside-a-docker-container), or build
+`Dockerfile-spring-runner` (**Unreleased**) to [try your own Spring Boot 4 JAR](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build)
+without changing its build.
 
 ## Available images
 

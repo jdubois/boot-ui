@@ -8,12 +8,15 @@ interface DatabaseAdvisorRule {
 
     DatabaseAdvisorRuleResultDto evaluate(DatabaseAdvisorContext context);
 
-    /**
-     * Whether a finding this rule no longer reports means it was fixed. {@code false} for a rule that reads a
-     * sliding window of runtime evidence, where a finding can vanish because the window moved.
-     */
-    default boolean comparableAcrossScans() {
-        return true;
+    /** Which scopes a completed evaluation can conclude for the next scan comparison. */
+    enum Comparison {
+        ALL_SCOPES,
+        PER_DATASOURCE,
+        NONE
+    }
+
+    default Comparison comparison() {
+        return Comparison.ALL_SCOPES;
     }
 
     /** Whether this rule reads the application's mapped entities, so a mapping lost from a scan loses its findings. */

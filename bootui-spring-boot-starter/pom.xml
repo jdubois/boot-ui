@@ -273,6 +273,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- Test-scope only: BootUiSpringJarLauncherTests embeds the real Spring Boot loader classes into
+                 executable .jar and .war fixtures to verify PropertiesLauncher + nested: URL loading end-to-end. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-loader</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-core</artifactId>
             <optional>true</optional>
@@ -559,6 +566,31 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <!-- Compiles src/container-launcher/java into test-classes so BootUiSpringJarLauncherTests and
+                     Spotless check it on every build without packaging Docker-only bootstrap code into the published
+                     bootui-spring-boot-starter jar. -->
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>agent-heap-walk</id>
+                        <phase>none</phase>
+                    </execution>
+                    <execution>
+                        <id>container-launcher</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>add-test-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.basedir}/src/container-launcher/java</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
+import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -191,7 +192,7 @@ public final class RepeatedSelects implements Observation {
             if (firstFingerprint == null) {
                 firstFingerprint = fingerprint;
             }
-            if (!isSelect(fingerprint)) {
+            if (!SqlStatementNormalizer.isSelectFingerprint(fingerprint)) {
                 continue;
             }
             boolean preceded = !fingerprint.equals(firstFingerprint);
@@ -257,7 +258,8 @@ public final class RepeatedSelects implements Observation {
         int most = repeats.get(0).executions();
         String statement = repeats.get(0).statement();
         boolean sufficient = repeats.size() >= MIN_REQUESTS;
-        boolean anyPreceded = repeats.stream().anyMatch(Repeat::preceded);
+        long preceded = repeats.stream().filter(Repeat::preceded).count();
+        boolean mixed = preceded > 0 && preceded < repeats.size();
         int floor = costlyFewRepeats ? MIN_COSTLY_REPEATS : MIN_REPEATS;
         IntFunction<String> keys = methodKeys;
         BiFunction<String, Integer, IssuingMethod> found = issuingMethods;
@@ -279,15 +281,20 @@ public final class RepeatedSelects implements Observation {
         }
         Issuer issuer = issuers.isEmpty() ? null : issuer(issuers, names);
         boolean named = issuer != null;
-        String contextPhrase = anyPreceded ? " after another statement" : " without a preceding SQL query";
+        String contextPhrase =
+                mixed ? "" : preceded > 0 ? " after another statement" : " without a preceding SQL query";
+        String split = mixed
+                ? " (" + preceded + " with a preceding statement, " + (repeats.size() - preceded) + " without)"
+                : "";
         String sentence = sufficient
                 ? "`" + route + "` ran `" + statement + "` " + floor
                         + " or more times" + contextPhrase
                         + " in " + repeats.size() + " of "
-                        + InsightText.counted(eligible, InsightText.unit(route)) + ", up to " + most + " times in one."
+                        + InsightText.counted(eligible, InsightText.unit(route)) + split + ", up to " + most
+                        + " times in one."
                 : "`" + route + "`: " + repeats.size() + " of " + MIN_REQUESTS + " " + InsightText.unit(route)
                         + "s needed to report `" + statement + "` repeated " + floor
-                        + " or more times.";
+                        + " or more times" + split + ".";
         if (named) {
             sentence += " Issued by " + issuer.markdown() + ".";
         }
@@ -306,6 +313,9 @@ public final class RepeatedSelects implements Observation {
             if (named) {
                 Issuer own = repeat.issuers().isEmpty() ? null : issuer(repeat.issuers(), names);
                 row.add(own == null ? "unknown" : own.plain());
+            }
+            if (mixed) {
+                row.add(repeat.preceded() ? "yes" : "no");
             }
             rows.add(List.copyOf(row));
             unknownTime |= repeat.unknownTime();
@@ -334,7 +344,7 @@ public final class RepeatedSelects implements Observation {
         if (snapshot.available(JournalSource.TRANSACTION) && snapshot.dropped(JournalSource.TRANSACTION) > 0) {
             limitations.add("Transaction events were dropped, so whether repeats ran inside one is unknown.");
         }
-        if (repeats.stream().allMatch(repeat -> repeat.afterHandlerOnly(floor))) {
+        if (repeats.stream().allMatch(Repeat::afterHandlerOnly)) {
             limitations.add(REPEATED_AFTER_HANDLER);
         }
         if (named) {
@@ -360,7 +370,12 @@ public final class RepeatedSelects implements Observation {
             }
         }
         List<String> checks = new ArrayList<>();
-        if (anyPreceded) {
+        if (mixed) {
+            checks.add(
+                    "For rows with a preceding statement, check whether each repeat loads children of one result (a possible N+1).");
+            checks.add(
+                    "For standalone loops, check whether the caller can batch the lookups into one `WHERE ... IN (...)` query.");
+        } else if (preceded > 0) {
             if (named) {
                 checks.add("Look at `" + issuer.label()
                         + "`, which issued the repeats: check whether it loops over the rows the"
@@ -385,6 +400,9 @@ public final class RepeatedSelects implements Observation {
                 new ArrayList<>(List.of("Request", "Executions", "Time (ms)", "Call site", "Phase", "In transaction"));
         if (named) {
             columns.add("Issuing method");
+        }
+        if (mixed) {
+            columns.add("Preceding statement");
         }
         return new Finding(
                 route + ":" + InsightText.stableHash(fingerprint),
@@ -451,10 +469,6 @@ public final class RepeatedSelects implements Observation {
         private String more() {
             return others == 0 ? "" : " and " + others + (others == 1 ? " other method" : " other methods");
         }
-    }
-
-    private static boolean isSelect(String fingerprint) {
-        return fingerprint != null && fingerprint.stripLeading().regionMatches(true, 0, "select", 0, 6);
     }
 
     private static String phaseLabel(RequestPhase phase) {
@@ -529,11 +543,9 @@ public final class RepeatedSelects implements Observation {
             return site.isEmpty() ? null : site;
         }
 
-        /**
-         * Whether it repeated after the handler returned: {@code floor} or more executions there, and fewer before.
-         */
-        boolean afterHandlerOnly(int floor) {
-            return afterHandler >= floor && executions - afterHandler < floor;
+        /** The five-execution handoff to lazy SQL is independent of the lower high-cost reporting floor. */
+        boolean afterHandlerOnly() {
+            return afterHandler >= MIN_REPEATS && executions - afterHandler < MIN_REPEATS;
         }
 
         int maxSameSiteExecutions() {

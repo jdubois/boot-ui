@@ -804,6 +804,7 @@ final class RestApiHandlerModelBuilder {
                 returnsStream,
                 returnsResponseEntity ? List.of() : quarkusResponseHeaders(method),
                 hasRequestBody ? 1 : 0,
+                false,
                 hasMultipartOrFormParam,
                 "",
                 false,
@@ -1140,6 +1141,7 @@ final class RestApiHandlerModelBuilder {
         List<String> unboundedPageSizeParams = new ArrayList<>();
 
         int requestBodyCount = 0;
+        boolean optionalRequestBody = false;
         boolean hasBodyAccessParam = false;
         boolean hasMultipartOrFormParam = false;
         List<JavaParameter> parameters = springParameters(handler);
@@ -1157,6 +1159,14 @@ final class RestApiHandlerModelBuilder {
                 requestBodyIsUntypedOrRaw |= isUntypedOrRawPatchBody(parameter.getType());
             }
             if (parameter.isAnnotatedWith(Types.REQUEST_BODY)) {
+                // MVC and WebFlux set the consumes condition from the first @RequestBody parameter.
+                if (requestBodyCount == 0) {
+                    optionalRequestBody = parameter
+                            .getAnnotationOfType(Types.REQUEST_BODY)
+                            .get("required")
+                            .map(Boolean.FALSE::equals)
+                            .orElse(false);
+                }
                 requestBodyCount++;
                 hasRequestBody = true;
                 requestBodyIsUntypedOrRaw |= isUntypedOrRawPatchBody(parameter.getType());
@@ -1353,6 +1363,7 @@ final class RestApiHandlerModelBuilder {
                 returnsStream,
                 List.of(),
                 requestBodyCount,
+                optionalRequestBody,
                 hasBodyAccessParam,
                 responseStatusReason(responseStatusMethod, type),
                 returnsOptional(returnType),

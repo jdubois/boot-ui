@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.engine.databaseadvisor;
 import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.agroal;
 import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.contextWithPools;
 import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.hikari;
+import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.hikariValidation;
 import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.serverSchema;
 import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.setting;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -509,6 +510,32 @@ class DatabaseAdvisorPoolRulesTests {
     }
 
     // --- DB-POOL-006 -----------------------------------------------------------------------------------------------
+
+    @Test
+    void partialHikariEvidenceKeepsIndependentDefectsButCannotProveValidationIsConfiguredCorrectly() {
+        var validation = new PoolValidationDisabledRule();
+        var schema = mysql("600", "151");
+        assertThat(validation
+                        .evaluate(with(schema, hikariValidation(null, 200L, false)))
+                        .status())
+                .isEqualTo("VIOLATION");
+        assertThat(validation
+                        .evaluate(with(schema, hikariValidation(null, 5_000L, true)))
+                        .status())
+                .isEqualTo("VIOLATION");
+        assertThat(validation
+                        .evaluate(with(schema, hikariValidation(1_000L, 5_000L, null)))
+                        .status())
+                .isEqualTo("VIOLATION");
+        assertThat(validation
+                        .evaluate(with(schema, hikariValidation(-1L, 5_000L, false)))
+                        .status())
+                .isEqualTo("SKIPPED");
+        assertThat(validation
+                        .evaluate(with(schema, hikariValidation(30_000L, 5_000L, null)))
+                        .status())
+                .isEqualTo("SKIPPED");
+    }
 
     @Test
     void poolValidationDisabledRuleFlagsAgroalPoolingAndValidationAndHikariMisconfigurations() {

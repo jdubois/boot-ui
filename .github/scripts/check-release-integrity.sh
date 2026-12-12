@@ -899,6 +899,55 @@ release_jdk="$(step_block "$WORKFLOW" maven-central 'Set up JDK 25')"
 if ! grep -Fxq "          java-version: '25'" <<<"$release_jdk"; then
   report_error 'the release signing/build JDK step must use Java 25'
 fi
+
+# Release-tagged bootui-spring-runner Docker Hub publication runs only after Maven Central
+# availability and consumer smoke tests succeed, from the exact peeled RELEASE_SHA, pushes the
+# exact loaded image that passed the smoke test without rebuilding, refuses to overwrite an
+# existing version tag with different digests, and moves :latest only on the newest major.
+for job in $(job_names "$WORKFLOW"); do
+  case "$job" in
+    maven-central | docker-runner-build | docker-runner-publish) ;;
+    *) report_error "unexpected job '$job' in release workflow" ;;
+  esac
+done
+central_job="$(job_block "$WORKFLOW" maven-central)"
+for output_line in \
+  '      published: ${{ steps.redeploy_decision.outputs.published }}' \
+  '      release_version: ${{ steps.resolved_release.outputs.release_version }}' \
+  '      release_tag: ${{ steps.resolved_release.outputs.release_tag }}' \
+  '      release_sha: ${{ steps.resolved_release.outputs.release_sha }}' \
+  '      newest_major: ${{ steps.redeploy_decision.outputs.newest_major }}'; do
+  if ! grep -Fxq -- "$output_line" <<<"$central_job"; then
+    report_error "maven-central must bind its immutable outputs exactly ('$output_line')"
+  fi
+done
+runner_build="$(job_block "$WORKFLOW" docker-runner-build)"
+runner_publish="$(job_block "$WORKFLOW" docker-runner-publish)"
+readonly RUNNER_GATE="    if: github.repository == 'jdubois/boot-ui' && needs.maven-central.outputs.published == 'true'"
+readonly RUNNER_REF='          ref: ${{ needs.maven-central.outputs.release_sha }}'
+if ! grep -Fxq '    needs: maven-central' <<<"$runner_build" ||
+  [[ "$(grep -E '^    if:' <<<"$runner_build" || true)" != "$RUNNER_GATE" ]] ||
+  ! grep -Fxq '    environment: docker-hub' <<<"$runner_build" ||
+  ! grep -Fxq '        platform: [ linux/amd64, linux/arm64 ]' <<<"$runner_build" ||
+  ! grep -Fxq '      - name: Verify immutable release checkout' <<<"$runner_build" ||
+  [[ "$(grep -Fc 'docker/build-push-action' <<<"$runner_build" || true)" -ne 1 ]] ||
+  ! grep -Fxq "$RUNNER_REF" <<<"$runner_build"; then
+  report_error 'docker-runner-build must build once per platform from the verified immutable release_sha only after maven-central published'
+fi
+runner_smoke_line="$(line_number_of '        run: bash .github/scripts/smoke-test-spring-runner.sh "${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}"' "$runner_build")"
+runner_push_line="$(line_number_of '          bash .github/scripts/retry.sh 2 30 docker push "$image_tag"' "$runner_build")"
+if [[ -z "$runner_smoke_line" || -z "$runner_push_line" ]] || (( runner_smoke_line >= runner_push_line )); then
+  report_error 'docker-runner-build must smoke-test the loaded image before pushing that exact loaded tag'
+fi
+if ! grep -Fxq '    needs: [maven-central, docker-runner-build]' <<<"$runner_publish" ||
+  [[ "$(grep -E '^    if:' <<<"$runner_publish" || true)" != "$RUNNER_GATE" ]] ||
+  ! grep -Fxq '    environment: docker-hub' <<<"$runner_publish" ||
+  ! grep -Fxq "$RUNNER_REF" <<<"$runner_publish" ||
+  ! grep -Fq 'Refusing to overwrite existing release image' <<<"$runner_publish" ||
+  [[ "$(grep -Fc '"latest"' <<<"$runner_publish" || true)" -ne 1 ]] ||
+  [[ "$runner_publish" != *$'              if newest_major == "true":\n                  tags.append("latest")'* ]]; then
+  report_error 'docker-runner-publish must merge verified digests write-once from the immutable release_sha after docker-runner-build and gate :latest strictly on newest_major'
+fi
 q4_jvm="$(job_block "$BUILD_WORKFLOW" quarkus-4)"
 if ! grep -Fxq "        java: [ '21', '25' ]" <<<"$q4_jvm" ||
   grep -Eq '^    if:|^[[:space:]]*continue-on-error:' <<<"$q4_jvm"; then

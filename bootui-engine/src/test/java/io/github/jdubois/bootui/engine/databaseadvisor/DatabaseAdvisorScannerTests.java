@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.engine.databaseadvisor;
 
+import static io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorFixtures.hikariValidation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -312,6 +313,96 @@ class DatabaseAdvisorScannerTests {
         }
     }
 
+    private DatabaseAdvisorScanner scannerWithPools(List<DataSourceConfiguration> pools) {
+        var sources = List.of(new NamedDataSource("orders", dataSource), new NamedDataSource("stock", dataSource));
+        return DatabaseAdvisorScanner.usingDiscovery(
+                () -> new DatabaseAdvisorDataSourceDiscovery(sources, List.of()),
+                () -> EntityDiscovery.absent(null),
+                List::of,
+                evidence(pools, Map.of()),
+                FIXED_CLOCK);
+    }
+
+    @Test
+    void poolComparisonsDistinguishAFixFromMissingSettingsOnAnotherDatasource() {
+        var invalid = hikariValidation(0L, 0L, false);
+        var fixed = hikariValidation(30_000L, 5_000L, false);
+        var missing = hikariValidation(null, null, null);
+        var pools = new ArrayList<>(List.of(
+                new DataSourceConfiguration("orders", invalid, Map.of()),
+                new DataSourceConfiguration("stock", invalid, Map.of())));
+        var scanner = scannerWithPools(pools);
+        scanner.scan();
+        pools.set(0, new DataSourceConfiguration("orders", fixed, Map.of()));
+        pools.set(1, new DataSourceConfiguration("stock", missing, Map.of()));
+
+        var changes = scanner.scan().violationDetails().changes();
+        assertThat(changes.rules())
+                .contains(
+                        new AdvisorRuleChangeDto("DB-POOL-005", 0, 1, 1),
+                        new AdvisorRuleChangeDto("DB-POOL-006", 0, 1, 1));
+        assertThat(changes.resolved())
+                .hasSize(2)
+                .allSatisfy(finding -> assertThat(finding.text()).contains("`orders`"));
+    }
+
+    @Test
+    void losingEitherTimeoutDoesNotResolveAHikariValidationFinding() {
+        var invalid = hikariValidation(1_000L, 5_000L, false);
+        var pools = new ArrayList<>(List.of(
+                new DataSourceConfiguration("orders", invalid, Map.of()),
+                new DataSourceConfiguration("stock", invalid, Map.of())));
+        var scanner = scannerWithPools(pools);
+        scanner.scan();
+
+        pools.set(0, new DataSourceConfiguration("orders", hikariValidation(null, 5_000L, false), Map.of()));
+        pools.set(1, new DataSourceConfiguration("stock", hikariValidation(1_000L, null, false), Map.of()));
+        var changes = scanner.scan().violationDetails().changes();
+        assertThat(changes.rules()).contains(new AdvisorRuleChangeDto("DB-POOL-006", 0, 0, 2));
+        assertThat(changes.resolved()).noneMatch(finding -> finding.ruleId().equals("DB-POOL-006"));
+    }
+
+    @Test
+    void serverSettingFixesRequireUniqueNamesAndAnAssessedServerVersion() {
+        var sources = new ArrayList<>(List.of(
+                new NamedDataSource("shared", dataSource),
+                new NamedDataSource("legacy", dataSource),
+                new NamedDataSource("fixed", dataSource)));
+        var scanner = DatabaseAdvisorScanner.usingDiscovery(
+                () -> new DatabaseAdvisorDataSourceDiscovery(sources, List.of()),
+                () -> EntityDiscovery.absent(null),
+                List::of,
+                evidence(List.of(), Map.of()),
+                FIXED_CLOCK);
+        var kind = VendorFindingKinds.POSTGRES_SERVER_SETTINGS;
+        var off = DatabaseAdvisorFixtures.setting("idle_in_transaction_session_timeout", "0");
+        var on = DatabaseAdvisorFixtures.setting("idle_in_transaction_session_timeout", "60000");
+        var collision = new FailingDataSource("not used by this fixture");
+        try (var introspector = mockStatic(SchemaIntrospector.class)) {
+            for (var source : sources) {
+                var name = source.name();
+                var before = DatabaseAdvisorFixtures.serverSchema(name, Dialect.POSTGRESQL, 16, kind, off);
+                var after = name.equals("legacy")
+                        ? DatabaseAdvisorFixtures.serverSchema(name, Dialect.POSTGRESQL, 9, kind)
+                        : DatabaseAdvisorFixtures.serverSchema(name, Dialect.POSTGRESQL, 16, kind, on);
+                introspector
+                        .when(() -> SchemaIntrospector.introspect(eq(name), same(dataSource), any(), any(), any()))
+                        .thenReturn(before, after);
+            }
+            introspector
+                    .when(() -> SchemaIntrospector.introspect(eq("shared"), same(collision), any(), any(), any()))
+                    .thenReturn(DatabaseAdvisorFixtures.serverSchema("shared", Dialect.POSTGRESQL, 16, kind, on));
+            scanner.scan();
+            sources.add(new NamedDataSource("shared", collision));
+            var changes = scanner.scan().violationDetails().changes();
+            assertThat(changes.rules()).contains(new AdvisorRuleChangeDto("DB-SERVER-001", 0, 1, 2));
+            assertThat(changes.resolved())
+                    .filteredOn(finding -> finding.ruleId().equals("DB-SERVER-001"))
+                    .singleElement()
+                    .satisfies(finding -> assertThat(finding.text()).contains("`fixed`"));
+        }
+    }
+
     @Test
     void aFailingPoolReadAfterTheSchemaLeavesThePoolUnknownAndTheScanIntact() {
         SchemaSnapshot mysql = DatabaseAdvisorFixtures.serverSchema(
@@ -410,13 +501,15 @@ class DatabaseAdvisorScannerTests {
 
     @ParameterizedTest
     @CsvSource({
-        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, false",
-        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, false",
-        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, true",
-        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, true"
+        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, false, false",
+        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, false, false",
+        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, true, false",
+        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, true, false",
+        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, false, true",
+        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, true, true"
     })
     void unreadableBatchingDoesNotHideAResolvedRewriteFindingOnAnotherDatasource(
-            String ruleId, Dialect dialect, String driverName, String setting, boolean longName) {
+            String ruleId, Dialect dialect, String driverName, String setting, boolean longName, boolean unattributed) {
         String fixedName = "fixed|pool" + (longName ? "/tenant".repeat(27) : "");
         var driver = DatabaseAdvisorFixtures.driverEvidence(driverName, Map.of());
         var fixedDriver = DatabaseAdvisorFixtures.driverEvidence(
@@ -450,7 +543,11 @@ class DatabaseAdvisorScannerTests {
                     .singleElement()
                     .satisfies(result -> assertThat(result.violationCount()).isEqualTo(3));
 
-            batching.put("unreadable", JdbcBatching.unknown());
+            if (unattributed) {
+                batching.remove("unreadable");
+            } else {
+                batching.put("unreadable", JdbcBatching.unknown());
+            }
             DatabaseAdvisorReport second = scanner.scan();
             var changes = second.violationDetails().changes();
             assertThat(changes.previousScanId())
@@ -472,6 +569,11 @@ class DatabaseAdvisorScannerTests {
                                 .asString()
                                 .contains("`peer`");
                     });
+
+            batching.put("unreadable", JdbcBatching.enabled(30));
+            assertThat(scanner.scan().violationDetails().changes().rules())
+                    .filteredOn(change -> change.ruleId().equals(ruleId))
+                    .containsExactly(new AdvisorRuleChangeDto(ruleId, 0, 0, 1));
         }
     }
 

@@ -16,11 +16,40 @@ for command in java python3; do
   command -v "$command" >/dev/null 2>&1 || fail "Required command is unavailable: $command."
 done
 workspace="${GITHUB_WORKSPACE:-$PWD}"
-if [[ "${BOOTUI_PHASE:-}" == run && "${BOOTUI_APP_COMMAND:-auto}" == auto && -f "$workspace/pom.xml" ]]; then
+mode="${BOOTUI_MODE:-jar}"
+case "$mode" in
+  jar|docker|auto) ;;
+  *) fail "mode must be jar, docker, or auto." ;;
+esac
+if [[ "${BOOTUI_PHASE:-}" != run && "$mode" != jar ]]; then
+  fail "mode '$mode' is only supported in the default run phase."
+fi
+
+action_root="$(cd "$script_dir/../../.." && pwd -P)"
+effective_mode="$mode"
+if [[ "${BOOTUI_PHASE:-}" == run && "$mode" == auto ]]; then
+  if ! effective_mode="$(python3 "$script_dir/docker-app.py" detect-mode "$action_root" "$workspace")"; then
+    echo "app-config-error=true" >> "$GITHUB_OUTPUT"
+    exit 1
+  fi
+fi
+
+if [[ "$effective_mode" == docker ]]; then
+  jar_spec="${BOOTUI_APP_JAR:-auto}"
+  if ! resolved_app_jar="$(python3 "$script_dir/docker-app.py" resolve-jar "$workspace" "$jar_spec")"; then
+    echo "app-config-error=true" >> "$GITHUB_OUTPUT"
+    exit 1
+  fi
+  printf 'effective-mode=%s\n' "$effective_mode" >> "$GITHUB_OUTPUT"
+  printf 'resolved-app-jar=%s\n' "$resolved_app_jar" >> "$GITHUB_OUTPUT"
+elif [[ "${BOOTUI_PHASE:-}" == run && "${BOOTUI_APP_COMMAND:-auto}" == auto && -f "$workspace/pom.xml" ]]; then
   if ! python3 "$script_dir/maven-context.py" "$workspace" app >/dev/null; then
     echo "app-config-error=true" >> "$GITHUB_OUTPUT"
     fail "BootUI could not select the application's Maven profile."
   fi
+  printf 'effective-mode=%s\n' "$effective_mode" >> "$GITHUB_OUTPUT"
+elif [[ "${BOOTUI_PHASE:-}" == run ]]; then
+  printf 'effective-mode=%s\n' "$effective_mode" >> "$GITHUB_OUTPUT"
 fi
 
 advertise_cli() {
@@ -32,6 +61,26 @@ advertise_cli() {
   echo "BOOTUI_CLI_JAR=$cli_jar" >> "$GITHUB_ENV"
   echo "cli-jar=$cli_jar" >> "$GITHUB_OUTPUT"
 }
+
+if [[ "$effective_mode" == docker ]]; then
+  command -v docker >/dev/null 2>&1 || fail "Required command is unavailable for docker mode: docker."
+  runner_image="$(python3 "$script_dir/docker-app.py" resolve-image "$action_root" "${BOOTUI_VERSION:-auto}" "${BOOTUI_RUNNER_IMAGE:-}" "${BOOTUI_LOCAL_CLI_JAR:-}")"
+  if ! docker image inspect "$runner_image" >/dev/null 2>&1; then
+    pulled=false
+    for attempt in 1 2 3; do
+      if docker pull "$runner_image" >/dev/null; then
+        pulled=true
+        break
+      fi
+      sleep $((attempt * 5))
+    done
+    [[ "$pulled" == true ]] || fail "Could not pull the BootUI Spring runner image: $runner_image."
+  fi
+  printf 'runner-image=%s\n' "$runner_image" >> "$GITHUB_OUTPUT"
+  if [[ -z "${BOOTUI_LOCAL_CLI_JAR:-}" ]]; then
+    BOOTUI_VERSION="$(python3 "$script_dir/docker-app.py" resolve-version "$action_root" "${BOOTUI_VERSION:-auto}")"
+  fi
+fi
 
 if [[ -n "${BOOTUI_LOCAL_CLI_JAR:-}" ]]; then
   [[ "${BOOTUI_VERSION:-auto}" == auto ]] || fail "cli-jar cannot be combined with an explicit bootui-version."
