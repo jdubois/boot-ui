@@ -56,7 +56,9 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
         AdvisorFindings violations = new AdvisorFindings();
         for (HandlerMethodModel handler :
                 context.targets(spring, BodylessHandlersDoNotRequireContentTypeRule::acceptsBodylessMethod)) {
-            if (!rejectsRequestsWithoutContentType(handler)) {
+            if (handler.requestBodyCount() > 0
+                    || handler.hasBodyAccessParam()
+                    || !rejectsRequestsWithoutContentType(handler)) {
                 continue;
             }
             Rejected rejected = rejectedRoutes(handler, alternatives);
@@ -69,7 +71,7 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
                         .add(rejected);
             } else {
                 violations.add(
-                        rejected.describe() + " — consumes " + handler.effectiveConsumes()
+                        rejected.description() + " — consumes " + handler.effectiveConsumes()
                                 + " without a request body; requests without Content-Type get 415",
                         context.location(handler));
             }
@@ -88,7 +90,7 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
                             + " Content-Type with 415: "
                             + String.join(
                                     ", ",
-                                    handlers.stream().map(Rejected::describe).toList()),
+                                    handlers.stream().map(Rejected::description).toList()),
                     location == null ? context.location(first) : context.location(location));
         }
         return RestApiRuleSupport.fromViolations(context, definition(), violations);
@@ -101,8 +103,7 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
     private static boolean rejectsRequestsWithoutContentType(HandlerMethodModel handler) {
         List<String> consumes = handler.effectiveConsumes();
         if (consumes.isEmpty()
-                || handler.requestBodyCount() > 0
-                || handler.hasBodyAccessParam()
+                || handler.optionalRequestBody()
                 || consumes.stream().anyMatch(media -> media.contains("${") || media.contains("#{"))) {
             return false;
         }
@@ -119,11 +120,7 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
 
     private record Route(String method, String path) {}
 
-    private record Rejected(HandlerMethodModel handler, String routes) {
-        String describe() {
-            return handler.controllerSimpleName() + "#" + handler.methodName() + " [" + routes + "]";
-        }
-    }
+    private record Rejected(HandlerMethodModel handler, String description) {}
 
     /** A different consumes condition is not a fallback if it also rejects a missing Content-Type. */
     private static Set<Route> contentTypeAlternatives(List<HandlerMethodModel> handlers) {
@@ -157,6 +154,17 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
                 }
             }
         }
-        return rejected.isEmpty() ? null : new Rejected(handler, String.join(", ", rejected));
+        if (rejected.isEmpty()) {
+            return null;
+        }
+        // CI fingerprints unkeyed findings by text. Only change the description for a partial match.
+        long routeCount =
+                (long) handler.httpMethods().size() * handler.effectivePaths().size();
+        if (rejected.size() == routeCount) {
+            return new Rejected(handler, handler.describe());
+        }
+        return new Rejected(
+                handler,
+                handler.controllerSimpleName() + "#" + handler.methodName() + " [" + String.join(", ", rejected) + "]");
     }
 }

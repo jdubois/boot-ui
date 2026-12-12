@@ -115,6 +115,32 @@ class RestApiContractDefectRulesTests {
         assertThat(result.sampleViolations()).noneMatch(text -> text.contains("/open"));
     }
 
+    @Test
+    void onlyAnExplicitlyOptionalRequestBodyWaivesARestrictiveConsumesCondition() {
+        var result = new BodylessHandlersDoNotRequireContentTypeRule().evaluate(context(BodyDispatch.class));
+
+        assertThat(result.violationCount()).isEqualTo(1);
+        assertThat(result.sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("#list [GET /required, GET /stream]")
+                .doesNotContain("/optional");
+    }
+
+    @Test
+    void implicitHeadAndAnyMethodFallbacksDoNotHideUnrelatedDeleteMappings() {
+        var result = new BodylessHandlersDoNotRequireContentTypeRule().evaluate(context(MethodDispatch.class));
+
+        assertThat(result.sampleViolations()).singleElement().asString().contains("#delete [DELETE /reports]");
+    }
+
+    @Test
+    void unchangedMultiRouteFindingsKeepTheirTextForCliBaselines() {
+        var result = new BodylessHandlersDoNotRequireContentTypeRule().evaluate(context(MultiRouteConsumes.class));
+
+        assertThat(result.sampleViolations()).singleElement().asString().contains("#read [GET /primary, /alias]");
+    }
+
     // --- RAPI-RESP-010 -------------------------------------------------------------------------------------------
 
     @Test
@@ -770,6 +796,64 @@ class RestApiContractDefectRulesTests {
 
         @GetMapping("/open")
         String fallback() {
+            return "";
+        }
+    }
+
+    @RestController
+    static class BodyDispatch {
+        @GetMapping(
+                path = {"/required", "/stream", "/optional"},
+                consumes = "application/json",
+                produces = "application/json")
+        String list() {
+            return "[]";
+        }
+
+        @GetMapping(path = "/required", consumes = "application/json", produces = "text/plain")
+        String required(@RequestBody String body) {
+            return body;
+        }
+
+        @GetMapping(path = "/stream", consumes = "application/xml")
+        String stream(InputStream body) {
+            return "";
+        }
+
+        @GetMapping(path = "/optional", consumes = "application/json", produces = "text/plain")
+        String optional(@RequestBody(required = false) String body) {
+            return "ok";
+        }
+    }
+
+    @RestController
+    static class MethodDispatch {
+        @RequestMapping(
+                path = "/reports",
+                method = org.springframework.web.bind.annotation.RequestMethod.HEAD,
+                consumes = "application/json")
+        void head() {}
+
+        @GetMapping("/reports")
+        String read() {
+            return "";
+        }
+
+        @DeleteMapping(
+                path = {"/reports", "/any"},
+                consumes = "application/json")
+        void delete() {}
+
+        @RequestMapping("/any")
+        void any() {}
+    }
+
+    @RestController
+    static class MultiRouteConsumes {
+        @GetMapping(
+                path = {"/primary", "/alias"},
+                consumes = "application/json")
+        String read() {
             return "";
         }
     }

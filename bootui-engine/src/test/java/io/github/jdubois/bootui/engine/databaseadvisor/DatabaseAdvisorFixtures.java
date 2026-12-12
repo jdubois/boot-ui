@@ -128,6 +128,24 @@ final class DatabaseAdvisorFixtures {
                 ConnectionPoolInfo.HIKARI, maximumPoolSize, minimumIdle, idleTimeout, maxLifetime, keepalive, 30_000L);
     }
 
+    static PoolSettings hikariValidation(Long connectionTimeout, Long validationTimeout, Boolean invalidQuery) {
+        return new PoolSettings(
+                ConnectionPoolInfo.HIKARI,
+                10,
+                10,
+                0L,
+                1_800_000L,
+                0L,
+                connectionTimeout,
+                validationTimeout,
+                true,
+                null,
+                null,
+                null,
+                invalidQuery,
+                null);
+    }
+
     static PoolSettings agroal(int maximumPoolSize, int minimumIdle, long idleTimeout, long maxLifetime) {
         return new PoolSettings(
                 ConnectionPoolInfo.AGROAL, maximumPoolSize, minimumIdle, idleTimeout, maxLifetime, null, 30_000L);

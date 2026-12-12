@@ -673,6 +673,21 @@ class TransactionPlacementObservationsTests {
     }
 
     @Test
+    void selectPrefixInAFunctionNameDoesNotProveADetachedRead() {
+        for (int i = 0; i < 3; i++) {
+            request(
+                    "POST",
+                    "/archive",
+                    transaction("Repo.find", false, false, false, 100, 140),
+                    sql("select_into_archive (select id from orders)", RequestPhase.HANDLER, 120),
+                    transaction("Repo.save", false, false, false, 160, 220),
+                    sql("update orders set archived = ? where id = ?", RequestPhase.HANDLER, 200));
+        }
+        assertThat(byKind(service(InsightsStack.SPRING_MVC).report(), SplitTransactionWrites.KIND))
+                .isEmpty();
+    }
+
+    @Test
     void updateSubqueryReferencingEarlierReadTableDoesNotFalselyClaimThatTableWasUpdated() {
         for (int i = 0; i < 3; i++) {
             CorrelationContext exec = CorrelationContext.forExecution("sub-" + i);

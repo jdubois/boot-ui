@@ -36,6 +36,8 @@ class RestApiContractSemanticsTests {
         mvc.perform(get("/consumes")).andExpect(status().isUnsupportedMediaType());
         mvc.perform(get("/consumes").contentType("application/json")).andExpect(status().isOk());
         mvc.perform(get("/consumes").contentType("application/xml")).andExpect(status().isOk());
+        mvc.perform(get("/required")).andExpect(status().isUnsupportedMediaType());
+        mvc.perform(get("/optional-body")).andExpect(status().isOk());
         // RAPI-VALID-006: the second @RequestBody finds the request stream already consumed.
         mvc.perform(post("/two-bodies").contentType("application/json").content("{\"a\":\"1\"}"))
                 .andExpect(status().isBadRequest());
@@ -66,6 +68,8 @@ class RestApiContractSemanticsTests {
                 WebTestClient.bindToController(new ContractController()).build();
 
         client.get().uri("/consumes").exchange().expectStatus().isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        client.get().uri("/required").exchange().expectStatus().isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        client.get().uri("/optional-body").exchange().expectStatus().isOk();
         client.get()
                 .uri("/consumes")
                 .header("Content-Type", "application/xml")
@@ -94,6 +98,24 @@ class RestApiContractSemanticsTests {
         @GetMapping(value = "/consumes", consumes = "application/xml")
         String consumesXml() {
             return "xml";
+        }
+
+        @GetMapping(
+                path = {"/required", "/optional-body"},
+                consumes = "application/json",
+                produces = "application/json")
+        String list() {
+            return "[]";
+        }
+
+        @GetMapping(path = "/required", consumes = "application/json", produces = "text/plain")
+        String required(@RequestBody String body) {
+            return body;
+        }
+
+        @GetMapping(path = "/optional-body", consumes = "application/json", produces = "text/plain")
+        String optionalBody(@RequestBody(required = false) String body) {
+            return "ok";
         }
 
         @PostMapping("/two-bodies")
