@@ -49,11 +49,15 @@ test.describe('Code Inventory view on Spring WebFlux', () => {
     expect(summary.methods.executed).toBeGreaterThan(0)
     expect(summary.methods.neverExecuted).toBeGreaterThan(0)
     expect(summary.dependencies.loaded).toBeGreaterThan(0)
-    const methods = await (
-      await request.get(`${baseURL}/bootui/api/code-inventory/methods?class=GreetingService`)
-    ).json()
-    const greet = methods.methods.find((method) => method.key === GREET)
-    expect(greet).toMatchObject({status: 'EXECUTED', firstRoute: 'GET /api/greetings/{name}'})
+    // WebFlux can publish the route after Code Inventory has cached the first hit.
+    await expect
+      .poll(async () => {
+        const {methods} = await (
+          await request.get(`${baseURL}/bootui/api/code-inventory/methods?class=GreetingService`)
+        ).json()
+        return methods.find((method) => method.key === GREET)
+      })
+      .toMatchObject({status: 'EXECUTED', firstRoute: 'GET /api/greetings/{name}'})
 
     await page.goto('/bootui/#/code-inventory')
     await expect(page.locator('main h2').filter({hasText: /^Code Inventory/})).toBeVisible()
