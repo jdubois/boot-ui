@@ -84,10 +84,11 @@ npm run test:custom-path
 ```
 
 Playwright starts the MVC app on port 8083 and WebFlux app on port 8084. Set `BOOTUI_CUSTOM_MVC_PORT` or
-`BOOTUI_CUSTOM_WEBFLUX_PORT` to change those ports. `BOOTUI_MAVEN_REPO_LOCAL` applies to every suite's auto-started Maven
-server, including the servers `read-only.spec.js` starts, and can point them at an isolated repository. Use an absolute
-path: the suites start Maven from this `e2e` directory, so a relative `.m2` resolves to an empty `e2e/.m2`. For example,
-run `export BOOTUI_MAVEN_REPO_LOCAL="$PWD/.m2"` from the repository root.
+`BOOTUI_CUSTOM_WEBFLUX_PORT` to change those ports. `BOOTUI_MAVEN_REPO_LOCAL` and `BOOTUI_MAVEN_REPO_TAIL` apply to
+every suite's auto-started Maven server, including the servers `read-only.spec.js` starts, when `.mvn/maven.config` was
+not already written by `python3 .github/scripts/spring-sample.py maven-config`. Always use absolute paths: the suites
+start Maven from this `e2e` directory, so a relative `.m2` resolves to an empty `e2e/.m2`. For example, from the
+repository root: `export BOOTUI_MAVEN_REPO_LOCAL="$PWD/.m2" BOOTUI_MAVEN_REPO_TAIL="$HOME/.m2/bootui-tail"`.
 
 ## Agent suite
 
@@ -209,8 +210,10 @@ Both window and workspace scroll are reset before each image.
 - `BOOTUI_WEBFLUX_PORT` / `BOOTUI_WEBFLUX_BASE_URL` — corresponding settings for the reactive suite.
   Set `SERVER_PORT` too when moving its auto-started app.
 - `BOOTUI_CUSTOM_MVC_PORT` / `BOOTUI_CUSTOM_WEBFLUX_PORT` — ports for the two custom-path test servers.
-- `BOOTUI_MAVEN_REPO_LOCAL` — optional absolute Maven local-repository path passed to every auto-started sample
+- `BOOTUI_MAVEN_REPO_LOCAL` — optional absolute Maven head-repository path passed to every auto-started sample
   server (for example, `"$(cd ../.. && pwd)/.m2"` from this directory).
+- `BOOTUI_MAVEN_REPO_TAIL` — optional absolute shared Maven tail-repository path passed alongside
+  `BOOTUI_MAVEN_REPO_LOCAL` (for example, `"$HOME/.m2/bootui-tail"`).
 - `BOOTUI_SCREENSHOT_BASE_URL` — reuse an existing Vite server when generating
   documentation screenshots.
 - `BOOTUI_SCREENSHOT_PORT` — Vite port for the screenshot generator when it starts

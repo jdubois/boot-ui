@@ -83,14 +83,16 @@ Dev Services lists no containers. The published [`jdubois/bootui-sample-app`](..
 runs this same Docker-free `dev` profile.
 
 **Unreleased change:** unlike the latest release, `run-local.sh` and the Spring MVC agent and Docker launchers reuse unchanged builds and npm
-dependencies. They require Python 3.9+ on macOS or Linux. Third-party Maven releases are copied from
-`~/.m2/repository` into an independent `.m2` for this worktree; BootUI artifacts are always built here.
-On APFS, copies use copy-on-write clones to avoid duplicating JAR data.
+dependencies. They require Python 3.9+ on macOS or Linux. Third-party Maven releases are indexed once per machine into a
+shared `~/.m2/bootui-tail` tail repository (`BOOTUI_MAVEN_REPO_TAIL`, excluding `com.julien-dubois.bootui` and
+`-SNAPSHOT`s, with APFS copy-on-write clones on macOS and newly downloaded releases promoted under lock), while each
+worktree keeps only its own build outputs in `.m2`.
 Java, resources, build configuration, and bundled UI changes trigger preparation again; failed builds are never cached.
 
-To run Maven directly, first install those modules with
-`./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app -am -DskipTests install`, then use the same repository with
-`./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app spring-boot:run`.
+To run Maven directly in a worktree, initialize `.mvn/maven.config` once with
+`python3 .github/scripts/spring-sample.py maven-config` (or pass `-Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail"`),
+install the upstream modules with `./mvnw -pl bootui-spring-sample-app -am -DskipTests install`, then launch with
+`./mvnw -pl bootui-spring-sample-app spring-boot:run`.
 
 ### GitHub Copilot App
 
@@ -337,8 +339,8 @@ separate named pool. Set `BOOTUI_SAMPLE_MYSQL_URL`, `BOOTUI_SAMPLE_MYSQL_USERNAM
 `BOOTUI_SAMPLE_MYSQL_PASSWORD` in your local environment, then enable the Spring profile:
 
 ```bash
-./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app \
-  spring-boot:run -Dspring-boot.run.profiles=dev,mysql-diagnostics
+./mvnw -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-spring-sample-app spring-boot:run -Dspring-boot.run.profiles=dev,mysql-diagnostics
 ```
 
 The URL should select a schema, for example `jdbc:mysql://localhost:3306/bootui_sample`. Use an account with only the
@@ -391,7 +393,8 @@ separate named pool. Set `BOOTUI_SAMPLE_ORACLE_URL`, `BOOTUI_SAMPLE_ORACLE_USERN
 `BOOTUI_SAMPLE_ORACLE_PASSWORD` in your local environment, then enable the Spring profile:
 
 ```bash
-./mvnw -Dmaven.repo.local=.m2 -pl bootui-spring-sample-app -Poracle-sample \
+./mvnw -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-spring-sample-app -Poracle-sample \
   spring-boot:run -Dspring-boot.run.profiles=dev,oracle-diagnostics
 ```
 

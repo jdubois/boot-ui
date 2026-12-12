@@ -63,8 +63,8 @@ Install the extension (and its dependencies) once, then launch the sample in dev
 ./mvnw -f bootui-quarkus-sample-app/pom.xml quarkus:dev
 ```
 
-`./bootui-quarkus-sample-app/run-local.sh` does both, with the isolated `.m2` repository, and forwards additional Maven
-arguments to `quarkus:dev`.
+`./bootui-quarkus-sample-app/run-local.sh` does both, with the isolated `.m2` head and shared `~/.m2/bootui-tail` tail
+repository, and forwards additional Maven arguments to `quarkus:dev`.
 
 Then open the console at <http://localhost:8082/bootui/> and the landing page at <http://localhost:8082/>.
 Ollama is optional: the chat endpoint returns a clear "AI unavailable" response when it is not reachable.
@@ -111,8 +111,10 @@ local synthetic database and its restricted account outside source control:
 export BOOTUI_SAMPLE_MYSQL_URL='jdbc:mysql://localhost:3306/bootui_mysql?connectTimeout=3000&socketTimeout=5000'
 export BOOTUI_SAMPLE_MYSQL_USERNAME='bootui_reader'
 # Set BOOTUI_SAMPLE_MYSQL_PASSWORD in your shell or secret manager; do not commit it.
-./mvnw -Dmaven.repo.local=.m2 -pl bootui-quarkus-sample-app -am -Pmysql-diagnostics -DskipTests install
-./mvnw -Dmaven.repo.local=.m2 -f bootui-quarkus-sample-app/pom.xml -Pmysql-diagnostics quarkus:dev \
+./mvnw -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-quarkus-sample-app -am -Pmysql-diagnostics -DskipTests install
+./mvnw -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -f bootui-quarkus-sample-app/pom.xml -Pmysql-diagnostics quarkus:dev \
   -Dquarkus.profile=dev,mysql-diagnostics
 ```
 
@@ -127,7 +129,8 @@ disposable schema/container when finished.
 The extension's real-MySQL HTTP integration test is separate from the ordinary Docker-free H2 suite:
 
 ```bash
-./mvnw -Dmaven.repo.local=.m2 -pl bootui-quarkus-integration-tests/datasource \
+./mvnw -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-quarkus-integration-tests/datasource \
   -Pmysql-live test -Dtest=BootUiQuarkusMySqlLiveTest
 ```
 

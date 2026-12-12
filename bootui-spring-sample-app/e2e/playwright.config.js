@@ -15,7 +15,10 @@ import {defineConfig, devices} from '@playwright/test'
 const PORT = Number(process.env.BOOTUI_SAMPLE_PORT || 8080)
 const BASE_URL = process.env.BOOTUI_BASE_URL || `http://localhost:${PORT}`
 const MAVEN_REPO = process.env.BOOTUI_MAVEN_REPO_LOCAL
-const REPO_ARG = MAVEN_REPO ? ` -Dmaven.repo.local=${MAVEN_REPO}` : ''
+const MAVEN_REPO_TAIL = process.env.BOOTUI_MAVEN_REPO_TAIL
+const REPO_ARG =
+  (MAVEN_REPO ? ` "-Dmaven.repo.local=${MAVEN_REPO}"` : '') +
+  (MAVEN_REPO_TAIL ? ` "-Dmaven.repo.local.tail=${MAVEN_REPO_TAIL}"` : '')
 
 // Optional Spring profile(s) for the auto-started sample app. Leave unset for the default
 // Docker-free `dev` profile; set BOOTUI_SAMPLE_PROFILES=docker to boot the full Docker stack

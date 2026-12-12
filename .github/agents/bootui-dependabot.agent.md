@@ -170,9 +170,10 @@ assess the pull request again.
 - When a pull request is behind `main` or has conflicts, comment `@dependabot rebase`. If its lock file is corrupt,
   comment `@dependabot recreate`. Do this only while the branch has no human commits.
 - Reproduce locally when you repair a branch, when CI does not cover the change, or when you need to see a failure.
-  Use the Maven Wrapper with an isolated repository (`-Dmaven.repo.local=.m2`; the browser suites need the absolute
-  form described in `AGENTS.md` "Parallel worktrees") and run the smallest command that proves the change, then broaden:
-  - Maven: `./mvnw -B -ntp -Dmaven.repo.local=.m2 -Pcoverage clean install`. For Quarkus 3, run the focused extension
+  Use the Maven Wrapper with an isolated absolute head and shared third-party tail
+  (`python3 .github/scripts/spring-sample.py maven-config`, or `-Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail"`,
+  as described in `AGENTS.md` "Parallel worktrees") and run the smallest command that proves the change, then broaden:
+  - Maven: `./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" -Pcoverage clean install`. For Quarkus 3, run the focused extension
     build from the Quarkus instructions on JDK 17, 21, or 25, because other JDKs skip augmentation; for Quarkus 4, run
     the Quarkus 4 focused build above on JDK 21 or 25.
   - Spring or Jackson changes: run the Spring MVC, Spring WebFlux, and Quarkus conformance runners.

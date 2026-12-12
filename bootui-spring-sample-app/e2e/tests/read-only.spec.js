@@ -178,10 +178,12 @@ async function startSampleApp(properties, jvmArguments) {
   }
 
   const mavenRepo = process.env.BOOTUI_MAVEN_REPO_LOCAL
+  const mavenRepoTail = process.env.BOOTUI_MAVEN_REPO_TAIL
   const child = spawn(
     mvnw,
     [
       ...(mavenRepo ? [`-Dmaven.repo.local=${mavenRepo}`] : []),
+      ...(mavenRepoTail ? [`-Dmaven.repo.local.tail=${mavenRepoTail}`] : []),
       '-f',
       path.join(sampleAppDir, 'pom.xml'),
       '-q',

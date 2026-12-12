@@ -25,6 +25,11 @@ const BASE_URL = process.env.BOOTUI_BASE_URL || `http://localhost:${PORT}`
 const OSV_FIXTURE_PORT = Number(process.env.BOOTUI_OSV_FIXTURE_PORT || (GENERATION === '4' ? 18081 : 18080))
 const OSV_FIXTURE_BASE_URL = `http://127.0.0.1:${OSV_FIXTURE_PORT}`
 const USE_LIVE_OSV = process.env.BOOTUI_OSV_LIVE === '1'
+const MAVEN_REPO = process.env.BOOTUI_MAVEN_REPO_LOCAL
+const MAVEN_REPO_TAIL = process.env.BOOTUI_MAVEN_REPO_TAIL
+const REPO_ARG =
+  (MAVEN_REPO ? ` "-Dmaven.repo.local=${MAVEN_REPO}"` : '') +
+  (MAVEN_REPO_TAIL ? ` "-Dmaven.repo.local.tail=${MAVEN_REPO_TAIL}"` : '')
 
 // Quarkus dev mode has to augment the application and let Dev Services pull/start the PostgreSQL
 // container, which on a cold CI runner is much slower than a Spring Boot start, so allow the
@@ -33,7 +38,7 @@ const WEBSERVER_TIMEOUT = Number(process.env.BOOTUI_WEBSERVER_TIMEOUT || 300_000
 // The AI spec mocks every AI endpoint, so the LangChain4j Ollama Dev Services are disabled: they
 // would otherwise pull a multi-gigabyte Ollama image and llama3 model before the app accepts requests.
 const QUARKUS_COMMAND =
-  `../../mvnw -f ../../${SAMPLE_MODULE}/pom.xml quarkus:dev -Dquarkus.http.port=${PORT}` +
+  `../../mvnw${REPO_ARG} -f ../../${SAMPLE_MODULE}/pom.xml quarkus:dev -Dquarkus.http.port=${PORT}` +
   ' -Dquarkus.test.continuous-testing=disabled -Dquarkus.analytics.disabled=true' +
   ' -Dquarkus.langchain4j.devservices.enabled=false -Dquarkus.langchain4j.ollama.devservices.enabled=false' +
   (GENERATION === '4'
