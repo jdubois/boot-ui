@@ -180,6 +180,43 @@ class RuntimeInsightsServiceTests {
     }
 
     @Test
+    void repeatedSelectsDistinguishStandaloneLoopsFromThoseWithAPrecedingStatementOnTheSameRoute() {
+        String lookup = "/* Order.find */ SELECT * from orders where id = ?";
+        request("GET", "/orders", sqls("select * from customers", 5, lookup));
+        request("GET", "/orders", sqls(null, 5, lookup));
+        request("GET", "/orders", sqls(null, 5, lookup));
+        request("GET", "/other", sqls(null, 5, "select_into_orders(?)"));
+
+        var service = service();
+        var findings = observations(service.report(), RepeatedSelects.KIND);
+        assertThat(findings).containsOnlyKeys("GET /orders");
+        var mixed = findings.get("GET /orders");
+        assertThat(mixed.affected()).isEqualTo(3);
+        assertThat(mixed.sentence()).contains("1 with a preceding statement", "2 without");
+        assertThat(mixed.whatToCheck().toString()).contains("N+1", "standalone");
+        var detail = service.insight(mixed.id());
+        int contextColumn = detail.columns().indexOf("Preceding statement");
+        assertThat(detail.rows())
+                .extracting(row -> row.cells().get(contextColumn))
+                .containsExactlyInAnyOrder("yes", "no", "no");
+    }
+
+    @Test
+    void threeCostlyResponseReadsAreNotFiveRepeatsAndStayVisibleBesideLazySql() {
+        for (int i = 0; i < 3; i++) {
+            Child read = sql("select * from lines", RequestPhase.RESPONSE, 10_000_000, 6_000_000);
+            request("GET", "/lines", read, read, read);
+        }
+
+        var report = new RuntimeInsightsService(journal, null, null, InsightsStack.SPRING_MVC, null).report();
+        assertThat(observations(report, LazySqlAfterHandler.KIND)).containsKey("GET /lines");
+        var repeats = observations(report, RepeatedSelects.KIND).get("GET /lines");
+        assertThat(repeats).isNotNull();
+        assertThat(repeats.sentence()).contains("3 or more times");
+        assertThat(repeats.limitations()).doesNotContain(RepeatedSelects.REPEATED_AFTER_HANDLER);
+    }
+
+    @Test
     void threeCostlyRepeatedSelectsOverFiftyMillisAreObservedWhileFastOnesAreNot() {
         for (int i = 0; i < 3; i++) {
             request(

@@ -36,16 +36,21 @@ abstract class AbstractDriverRule extends AbstractDatabaseAdvisorRule {
      */
     abstract Outcome assess(DatabaseAdvisorContext context, SchemaSnapshot schema, DatabaseFindings findings);
 
-    /** The setting that can be compared per datasource even when another datasource has a coverage gap. */
+    /** A batching setting whose identity can be reconstructed even when the datasource name was shortened. */
     ScopedSetting scopedSetting() {
         return null;
+    }
+
+    @Override
+    public final Comparison comparison() {
+        return Comparison.PER_DATASOURCE;
     }
 
     @Override
     final DatabaseAdvisorRuleResultDto evaluateRule(DatabaseAdvisorContext context) {
         DatabaseFindings findings = new DatabaseFindings();
         ScopedSetting scoped = scopedSetting();
-        Set<String> ambiguousNames = scoped == null ? Set.of() : ambiguousNames(context.schemas());
+        Set<String> ambiguousNames = ambiguousNames(context.schemas());
         Set<String> reportedAmbiguities = new HashSet<>();
         List<String> gaps = new ArrayList<>();
         List<String> reasons = new ArrayList<>();
@@ -76,7 +81,7 @@ abstract class AbstractDriverRule extends AbstractDatabaseAdvisorRule {
                 }
                 case ASSESSED -> {
                     assessed++;
-                    if (scoped != null && outcome.gaps().isEmpty()) {
+                    if (outcome.gaps().isEmpty() && !ambiguousNames.contains(name)) {
                         conclusiveDatasources.add(name);
                     }
                     outcome.gaps().forEach(gap -> gaps.add(name + ": " + gap));
@@ -90,13 +95,13 @@ abstract class AbstractDriverRule extends AbstractDatabaseAdvisorRule {
         gaps.forEach(gap -> unknown(context, gap));
         DatabaseAdvisorRuleResultDto result = VendorRuleSupport.assessed(this, context, assessed, findings);
         var collector = context.violationCollector();
-        if (collector != null && scoped != null) {
+        if (collector != null) {
+            // A skipped peer may have no diagnostic, but its settings were still not assessed.
             for (String name : conclusiveDatasources) {
                 String originalScope = AdvisorFindingIdentity.encode("ds=" + name);
-                String findingScope = AdvisorFindingIdentity.scope(scoped.identity(name));
-                if (!gaps.isEmpty() || !originalScope.equals(findingScope)) {
-                    collector.markConcludedFromObservedScope(definition().id(), findingScope, originalScope);
-                }
+                String findingScope =
+                        scoped == null ? originalScope : AdvisorFindingIdentity.scope(scoped.identity(name));
+                collector.markConcludedFromObservedScope(definition().id(), findingScope, originalScope);
             }
         }
         return result;

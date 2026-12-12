@@ -101,6 +101,17 @@ class LargeResultSetTests {
     }
 
     @Test
+    void truncatedSqlOnlyQualifiesWhenSelectIsAWholeKeyword() {
+        request("/api/function", select("select_data(…", "Repo.run:1", 900L));
+        request("/api/query", select("/* trace */ SELECT id from orders where id in (…", "Repo.run:1", 900L));
+
+        var report = service().report();
+        assertThat(observations(report))
+                .extracting(RuntimeObservationDto::subject)
+                .containsExactly("GET /api/query");
+    }
+
+    @Test
     void nullRowCountsAndPreparationsAreCountedInReasonRatherThanTreatedAsZeroRows() {
         request("/api/unknown", new SqlPayload("select id from orders", "OrderRepo.all:10", "db", false));
         request(

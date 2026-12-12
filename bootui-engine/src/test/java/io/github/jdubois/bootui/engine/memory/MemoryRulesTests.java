@@ -326,6 +326,21 @@ class MemoryRulesTests {
     }
 
     @Test
+    void reservationsAboveTheContainerLimitKeepTheirActualShareWithoutImplyingResidentPressure() {
+        MemoryData memory = memoryWithCurrent(128 * MB, 432 * MB, GB, 256 * MB);
+        MemoryContext context = context(memory, threads(1536), PostGcHeapData.unavailable(), healthyRuntime());
+
+        var results = scan(context);
+        var stacks = find(results, "MEM-FOOTPRINT-002");
+        assertThat(stacks.sampleViolations().get(0))
+                .contains("150% of the container memory limit", "not confirmed resident");
+        var envelope = find(results, "MEM-FOOTPRINT-001");
+        assertThat(envelope.sampleViolations().get(0)).contains("200% of the container memory limit");
+        assertThat(envelope.severity()).isEqualTo("LOW");
+        assertThat(find(results, "MEM-FOOTPRINT-003")).isNull();
+    }
+
+    @Test
     void stackReservationDoesNotDoubleCountTouchedPagesToEscalateSeverity() {
         // 300 threads * 1 MiB stack = 300 MiB reservation, >=20% of the 1 GiB limit (ratio breach).
         // Container usage already includes touched stack pages; adding all reserved pages again

@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorFindings;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.ControllerModel;
 import io.github.jdubois.bootui.engine.restapi.RestApiModel.HandlerMethodModel;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,27 +51,34 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
         }
         List<HandlerMethodModel> spring =
                 context.handlers().stream().filter(handler -> !handler.jaxRs()).toList();
-        Map<String, List<HandlerMethodModel>> fromClassLevel = new LinkedHashMap<>();
+        Set<Route> alternatives = contentTypeAlternatives(spring);
+        Map<String, List<Rejected>> fromClassLevel = new LinkedHashMap<>();
         AdvisorFindings violations = new AdvisorFindings();
         for (HandlerMethodModel handler :
                 context.targets(spring, BodylessHandlersDoNotRequireContentTypeRule::acceptsBodylessMethod)) {
-            if (!rejectsRequestsWithoutContentType(handler) || hasContentTypeAlternative(handler, spring)) {
+            if (handler.requestBodyCount() > 0
+                    || handler.hasBodyAccessParam()
+                    || !rejectsRequestsWithoutContentType(handler)) {
+                continue;
+            }
+            Rejected rejected = rejectedRoutes(handler, alternatives);
+            if (rejected == null) {
                 continue;
             }
             if (handler.consumesFromType()) {
                 fromClassLevel
                         .computeIfAbsent(handler.controllerClassName(), ignored -> new ArrayList<>())
-                        .add(handler);
+                        .add(rejected);
             } else {
                 violations.add(
-                        handler.describe() + " — consumes " + handler.effectiveConsumes()
+                        rejected.description() + " — consumes " + handler.effectiveConsumes()
                                 + " without a request body; requests without Content-Type get 415",
                         context.location(handler));
             }
         }
-        for (Map.Entry<String, List<HandlerMethodModel>> entry : fromClassLevel.entrySet()) {
-            List<HandlerMethodModel> handlers = entry.getValue();
-            HandlerMethodModel first = handlers.get(0);
+        for (Map.Entry<String, List<Rejected>> entry : fromClassLevel.entrySet()) {
+            List<Rejected> handlers = entry.getValue();
+            HandlerMethodModel first = handlers.get(0).handler();
             Object location = context.controllers().stream()
                     .filter(controller -> controller.className().equals(entry.getKey()))
                     .findFirst()
@@ -82,9 +90,7 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
                             + " Content-Type with 415: "
                             + String.join(
                                     ", ",
-                                    handlers.stream()
-                                            .map(HandlerMethodModel::describe)
-                                            .toList()),
+                                    handlers.stream().map(Rejected::description).toList()),
                     location == null ? context.location(first) : context.location(location));
         }
         return RestApiRuleSupport.fromViolations(context, definition(), violations);
@@ -97,8 +103,7 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
     private static boolean rejectsRequestsWithoutContentType(HandlerMethodModel handler) {
         List<String> consumes = handler.effectiveConsumes();
         if (consumes.isEmpty()
-                || handler.requestBodyCount() > 0
-                || handler.hasBodyAccessParam()
+                || handler.optionalRequestBody()
                 || consumes.stream().anyMatch(media -> media.contains("${") || media.contains("#{"))) {
             return false;
         }
@@ -113,24 +118,53 @@ final class BodylessHandlersDoNotRequireContentTypeRule extends AbstractRestApiR
         return negated != OCTET_STREAM_RANGES.contains(media);
     }
 
-    /**
-     * Content-type based dispatch: another handler for the same path and bodyless method with a different consumes
-     * condition (or none) serves the requests this handler rejects, so the 415 is not reachable.
-     */
-    private static boolean hasContentTypeAlternative(HandlerMethodModel handler, List<HandlerMethodModel> all) {
-        for (HandlerMethodModel other : all) {
-            if (other == handler || other.effectiveConsumes().equals(handler.effectiveConsumes())) {
+    private record Route(String method, String path) {}
+
+    private record Rejected(HandlerMethodModel handler, String description) {}
+
+    /** A different consumes condition is not a fallback if it also rejects a missing Content-Type. */
+    private static Set<Route> contentTypeAlternatives(List<HandlerMethodModel> handlers) {
+        Set<Route> alternatives = new HashSet<>();
+        for (HandlerMethodModel handler : handlers) {
+            if (rejectsRequestsWithoutContentType(handler)) {
                 continue;
             }
-            boolean sharedMethod = other.httpMethods().isEmpty()
-                    || other.httpMethods().stream()
-                            .anyMatch(method -> BODYLESS_METHODS.contains(method)
-                                    && handler.httpMethods().contains(method));
-            boolean sharedPath = other.effectivePaths().stream().anyMatch(handler.effectivePaths()::contains);
-            if (sharedMethod && sharedPath) {
-                return true;
+            for (String method : BODYLESS_METHODS) {
+                if (handler.httpMethods().isEmpty()
+                        || handler.httpMethods().contains(method)
+                        || ("HEAD".equals(method) && handler.httpMethods().contains("GET"))) {
+                    for (String path : handler.effectivePaths()) {
+                        alternatives.add(new Route(method, path));
+                    }
+                }
             }
         }
-        return false;
+        return alternatives;
+    }
+
+    private static Rejected rejectedRoutes(HandlerMethodModel handler, Set<Route> alternatives) {
+        List<String> rejected = new ArrayList<>();
+        for (String method : handler.httpMethods()) {
+            if (!BODYLESS_METHODS.contains(method)) {
+                continue;
+            }
+            for (String path : handler.effectivePaths()) {
+                if (!alternatives.contains(new Route(method, path))) {
+                    rejected.add(method + " " + path);
+                }
+            }
+        }
+        if (rejected.isEmpty()) {
+            return null;
+        }
+        // CI fingerprints unkeyed findings by text. Only change the description for a partial match.
+        long routeCount =
+                (long) handler.httpMethods().size() * handler.effectivePaths().size();
+        if (rejected.size() == routeCount) {
+            return new Rejected(handler, handler.describe());
+        }
+        return new Rejected(
+                handler,
+                handler.controllerSimpleName() + "#" + handler.methodName() + " [" + String.join(", ", rejected) + "]");
     }
 }
