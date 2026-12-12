@@ -105,17 +105,33 @@ trees ran, and a metadata-only method probe started and stopped:
 npm run test:agent
 ```
 
+### With a licensed Hypersistence Optimizer
+
+`tests/hypersistence-optimizer.spec.js` is the licensed acceptance of the Optimizer integration, outside public CI.
+With a licensed Jakarta distribution of the Optimizer in the local Maven repository, it starts the sample with
+`-Phypersistence-optimizer`, which creates an application-managed Optimizer from the sample's `EntityManagerFactory`,
+and checks the retained findings in the Hibernate panel. Released Quarkus builds its own `SessionFactory`, so the
+Optimizer raises no runtime events there and the Live Activity test stays skipped unless
+`BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER_RUNTIME=1` is set on a Quarkus build that lets the Optimizer decorate it. Run
+`./mvnw -f ../pom.xml clean` when switching the profile on or off, because dev mode keeps the classes it compiled.
+
+```bash
+BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER=1 npx playwright test tests/hypersistence-optimizer.spec.js tests/hibernate.spec.js
+```
+
 ## Useful environment variables
 
-| Variable                   | Default                   | Purpose                                                    |
-| -------------------------- | ------------------------- | ---------------------------------------------------------- |
-| `BOOTUI_SAMPLE_PORT`       | `8082`                    | Port the Quarkus sample listens on.                        |
-| `BOOTUI_BASE_URL`          | `http://localhost:<port>` | Base URL the browser hits.                                 |
-| `BOOTUI_SKIP_WEBSERVER`    | _(unset)_                 | Set to `1` to test an already-running server / list tests. |
-| `BOOTUI_WEBSERVER_TIMEOUT` | `300000`                  | Startup timeout (ms); raise it on slow Dev Services pulls. |
-| `BOOTUI_OSV_FIXTURE_PORT`  | `18080`                   | Port for the deterministic loopback OSV fixture.           |
-| `BOOTUI_OSV_LIVE`          | _(unset)_                 | Set to `1` only for the focused live OSV smoke.            |
-| `BOOTUI_AGENT_JAR`         | `bootui-agent/target`     | The agent jar the agent suite attaches.                    |
+| Variable                                     | Default                   | Purpose                                                          |
+| -------------------------------------------- | ------------------------- | ---------------------------------------------------------------- |
+| `BOOTUI_SAMPLE_PORT`                         | `8082`                    | Port the Quarkus sample listens on.                              |
+| `BOOTUI_BASE_URL`                            | `http://localhost:<port>` | Base URL the browser hits.                                       |
+| `BOOTUI_SKIP_WEBSERVER`                      | _(unset)_                 | Set to `1` to test an already-running server / list tests.       |
+| `BOOTUI_WEBSERVER_TIMEOUT`                   | `300000`                  | Startup timeout (ms); raise it on slow Dev Services pulls.       |
+| `BOOTUI_OSV_FIXTURE_PORT`                    | `18080`                   | Port for the deterministic loopback OSV fixture.                 |
+| `BOOTUI_OSV_LIVE`                            | _(unset)_                 | Set to `1` only for the focused live OSV smoke.                  |
+| `BOOTUI_AGENT_JAR`                           | `bootui-agent/target`     | The agent jar the agent suite attaches.                          |
+| `BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER`         | _(unset)_                 | Set to `1` to run with `-Phypersistence-optimizer` and its spec. |
+| `BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER_RUNTIME` | _(unset)_                 | Set to `1` where the Optimizer raises runtime events.            |
 
 ## CI
 

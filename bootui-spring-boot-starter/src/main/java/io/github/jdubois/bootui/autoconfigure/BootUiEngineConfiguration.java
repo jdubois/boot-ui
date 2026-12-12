@@ -1521,6 +1521,13 @@ public class BootUiEngineConfiguration {
     static class HibernateAdvisorConfiguration {
 
         @Bean
+        @ConditionalOnMissingBean
+        static io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration
+                bootUiHypersistenceOptimizerIntegration() {
+            return new io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration();
+        }
+
+        @Bean
         @Lazy
         @ConditionalOnMissingBean
         io.github.jdubois.bootui.engine.hibernate.HibernateAdvisorObservationSource

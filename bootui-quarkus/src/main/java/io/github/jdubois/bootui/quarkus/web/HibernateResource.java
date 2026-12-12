@@ -4,7 +4,10 @@ import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.HibernateReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.hibernate.HibernateScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -41,6 +44,7 @@ public class HibernateResource implements AdvisorViolationsEndpoint {
     private final HibernateScanner scanner;
 
     private final DismissedRulesStore dismissedRules;
+    private Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration;
 
     @Inject
     public HibernateResource(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
@@ -51,7 +55,7 @@ public class HibernateResource implements AdvisorViolationsEndpoint {
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public HibernateReport hibernate() {
-        return dismissedReport();
+        return optimizerReport();
     }
 
     @POST
@@ -59,7 +63,7 @@ public class HibernateResource implements AdvisorViolationsEndpoint {
     @Produces(MediaType.APPLICATION_JSON)
     public HibernateReport scan() {
         scanner.scan();
-        return dismissedReport();
+        return optimizerReport();
     }
 
     @Override
@@ -73,5 +77,18 @@ public class HibernateResource implements AdvisorViolationsEndpoint {
         return dismissed.noteRequired()
                 ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
                 : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+    }
+
+    @Inject
+    void setOptimizerIntegration(Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration) {
+        this.optimizerIntegration = optimizerIntegration;
+    }
+
+    private HibernateReport optimizerReport() {
+        HibernateReport report = dismissedReport();
+        Instance<QuarkusHypersistenceOptimizerIntegration> integration = optimizerIntegration;
+        return integration != null && integration.isResolvable()
+                ? report.withOptimizer(integration.get().report(OptimizerScope.HIBERNATE))
+                : report;
     }
 }

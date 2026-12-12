@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiEngineConfiguration;
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.config.BootUiExposure;
 import io.github.jdubois.bootui.autoconfigure.exceptions.ExceptionsController;
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.restclienttrace.RestClientTraceController;
 import io.github.jdubois.bootui.autoconfigure.sqltrace.SqlTraceController;
@@ -33,6 +34,7 @@ import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
 import io.github.jdubois.bootui.engine.email.EmailCaptureService;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerActivityEntries;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.jms.JmsActivityRecorder;
@@ -260,6 +262,19 @@ public class LiveActivityController implements InitializingBean {
         if (persistenceSettings.enabled()) {
             startPersistence(persistenceSettings);
         }
+    }
+
+    @Autowired(required = false)
+    void optimizerIntegration(SpringHypersistenceOptimizerIntegration integration) {
+        service.setOptimizerIntegration(integration);
+        AutoCloseable subscription = integration.subscribe(changeStream::signal);
+        unsubscribers.add(() -> {
+            try {
+                subscription.close();
+            } catch (Exception ex) {
+                log.warn("Could not detach the Optimizer activity listener", ex);
+            }
+        });
     }
 
     @Autowired
@@ -758,10 +773,16 @@ public class LiveActivityController implements InitializingBean {
         // With the journal disabled, the panel buffers serve the feed rather than leaving it empty.
         if (resolved == ActivityFeedSource.JOURNAL && journalReports.recording()) {
             int max = properties.getActivity().getMaxEntries();
-            return journalReports.report(
+            LiveActivityReport journalReport = journalReports.report(
                     filter, limit <= 0 ? max : limit, service.currentHealthStatus(), service.journalRowDetails());
+            return withOptimizerNotice(OptimizerActivityEntries.mergeIntoJournal(
+                    journalReport,
+                    service.optimizerOccurrences(optimizerActivityIncluded()),
+                    filter,
+                    limit <= 0 ? max : limit));
         }
-        LiveActivityReport live = service.report(filter.type(), filter.severity(), filter.since(), limit);
+        LiveActivityReport live = withOptimizerNotice(
+                service.report(filter.type(), filter.severity(), filter.since(), limit, optimizerActivityIncluded()));
         boolean journalAsked = resolved == ActivityFeedSource.JOURNAL && source != null && !source.isBlank();
         if (!journalAsked && !JournalActivityReports.hasJournalOnlyFilter(filter)) {
             return live;
@@ -775,6 +796,21 @@ public class LiveActivityController implements InitializingBean {
         }
         return new LiveActivityReport(
                 live.available(), live.entries(), live.typeCounts(), live.kpis(), live.sources(), warnings);
+    }
+
+    /**
+     * The memory-only Optimizer rows join the feed only while nothing persists it, so a persisted page never mixes in
+     * rows a later read could not return. The durable settings bean always exists; its capture may not be running.
+     */
+    private boolean optimizerActivityIncluded() {
+        return !activityStore.persistent() && !durableJournalRuntime.active();
+    }
+
+    /** Says why an attached Optimizer contributes no rows while persistence hides them. */
+    private LiveActivityReport withOptimizerNotice(LiveActivityReport report) {
+        return !optimizerActivityIncluded() && service.optimizerActive()
+                ? OptimizerActivityEntries.withPersistenceNotice(report)
+                : report;
     }
 
     /** The runtime journal's status block ({@code docs/PLAN-v2.md} §5.2). */
@@ -795,6 +831,10 @@ public class LiveActivityController implements InitializingBean {
     public ResponseEntity<RuntimeJournalClearResult> clearJournal(
             @RequestBody(required = false) RuntimeJournalClearRequest request) {
         RuntimeJournalService.Response response = runtimeJournal.clear(request);
+        if (response.status() == HttpStatus.OK.value()) {
+            // The memory-only Optimizer rows are merged into the recorded feed, so they are cleared with it.
+            service.clearOptimizerOccurrences();
+        }
         return ResponseEntity.status(HttpStatus.valueOf(response.status())).body(response.body());
     }
 

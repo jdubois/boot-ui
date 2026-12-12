@@ -16,6 +16,8 @@ import java.util.List;
  * @param rulesErrored rules that failed while evaluating
  * @param truncated whether any scan bound (tables, columns, indexes, catalog rows, time) was reached
  * @param suppression what findings dismissed one by one do to this report; empty until the developer dismisses one
+ * @param optimizer database server, JDBC Driver, and connection pool findings from an existing Hypersistence Optimizer
+ *     instance, or {@code null} when not attached; the JSON member remains present with a {@code null} value
  */
 public record DatabaseAdvisorReport(
         boolean localOnly,
@@ -34,7 +36,8 @@ public record DatabaseAdvisorReport(
         List<DatabaseAdvisorDiagnosticDto> diagnostics,
         AdvisorEvidenceDto evidence,
         AdvisorViolationDetailsDto violationDetails,
-        AdvisorSuppressionDto suppression) {
+        AdvisorSuppressionDto suppression,
+        OptimizerReportDto optimizer) {
 
     public DatabaseAdvisorReport {
         evidence = evidence == null ? AdvisorEvidenceDto.unknown() : evidence;
@@ -45,6 +48,45 @@ public record DatabaseAdvisorReport(
         severityCounts = DtoCollections.immutableCopy(severityCounts);
         results = DtoCollections.immutableCopy(results);
         diagnostics = DtoCollections.immutableCopy(diagnostics);
+    }
+
+    public DatabaseAdvisorReport(
+            boolean localOnly,
+            String disclaimer,
+            List<String> dataSourceNames,
+            List<DatabaseAdvisorDataSourceDto> dataSources,
+            int tablesAnalyzed,
+            int rulesEvaluated,
+            int violationsFound,
+            int rulesSkipped,
+            int rulesErrored,
+            boolean truncated,
+            List<DatabaseAdvisorSeverityCountDto> severityCounts,
+            DatabaseAdvisorScanStatusDto scan,
+            List<DatabaseAdvisorRuleResultDto> results,
+            List<DatabaseAdvisorDiagnosticDto> diagnostics,
+            AdvisorEvidenceDto evidence,
+            AdvisorViolationDetailsDto violationDetails,
+            AdvisorSuppressionDto suppression) {
+        this(
+                localOnly,
+                disclaimer,
+                dataSourceNames,
+                dataSources,
+                tablesAnalyzed,
+                rulesEvaluated,
+                violationsFound,
+                rulesSkipped,
+                rulesErrored,
+                truncated,
+                severityCounts,
+                scan,
+                results,
+                diagnostics,
+                evidence,
+                violationDetails,
+                suppression,
+                null);
     }
 
     public DatabaseAdvisorReport(
@@ -117,6 +159,7 @@ public record DatabaseAdvisorReport(
                 diagnostics,
                 evidence,
                 null,
+                null,
                 null);
     }
 
@@ -138,7 +181,8 @@ public record DatabaseAdvisorReport(
                 diagnostics,
                 evidence,
                 violationDetails,
-                suppression);
+                suppression,
+                optimizer);
     }
 
     public DatabaseAdvisorReport withSuppression(
@@ -164,6 +208,29 @@ public record DatabaseAdvisorReport(
                 diagnostics,
                 evidence,
                 violationDetails,
-                suppression);
+                suppression,
+                optimizer);
+    }
+
+    public DatabaseAdvisorReport withOptimizer(OptimizerReportDto optimizer) {
+        return new DatabaseAdvisorReport(
+                localOnly,
+                disclaimer,
+                dataSourceNames,
+                dataSources,
+                tablesAnalyzed,
+                rulesEvaluated,
+                violationsFound,
+                rulesSkipped,
+                rulesErrored,
+                truncated,
+                severityCounts,
+                scan,
+                results,
+                diagnostics,
+                evidence,
+                violationDetails,
+                suppression,
+                optimizer);
     }
 }

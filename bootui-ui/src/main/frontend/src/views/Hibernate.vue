@@ -8,6 +8,7 @@ import AdvisorDismissedFindings from './components/AdvisorDismissedFindings.vue'
 import AdvisorRuleViolations from './components/AdvisorRuleViolations.vue'
 import AdvisorRuleResults from './components/AdvisorRuleResults.vue'
 import AdvisorSuppressedRules from './components/AdvisorSuppressedRules.vue'
+import OptimizerFindings from './components/OptimizerFindings.vue'
 import SourceLocationPreference from './components/SourceLocationPreference.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
@@ -82,6 +83,12 @@ const diagnostics = computed(() => panel.report?.diagnostics || [])
           <a href="https://vladmihalcea.com" rel="noopener noreferrer" target="_blank">https://vladmihalcea.com</a>
         </span>
       </div>
+
+      <OptimizerFindings
+        v-if="panel.report.optimizer"
+        :optimizer="panel.report.optimizer"
+        :severity-class="panel.severityClass"
+      />
 
       <div class="row g-3 mb-3">
         <div class="col-lg-5">

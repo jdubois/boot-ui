@@ -5,6 +5,8 @@ import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.HibernateReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.hibernate.HibernateScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,9 +33,20 @@ public class HibernateController implements AdvisorViolationsEndpoint {
 
     private final DismissedRulesStore dismissedRules;
 
-    public HibernateController(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
+    private final SpringHypersistenceOptimizerIntegration optimizerIntegration;
+
+    @Autowired
+    public HibernateController(
+            HibernateScanner scanner,
+            DismissedRulesStore dismissedRules,
+            SpringHypersistenceOptimizerIntegration optimizerIntegration) {
         this.scanner = scanner;
         this.dismissedRules = dismissedRules;
+        this.optimizerIntegration = optimizerIntegration;
+    }
+
+    HibernateController(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
+        this(scanner, dismissedRules, null);
     }
 
     @GetMapping
@@ -55,8 +68,11 @@ public class HibernateController implements AdvisorViolationsEndpoint {
 
     private HibernateReport dismissedReport() {
         DismissedRulesStore.Snapshot dismissed = dismissedRules.snapshot();
-        return dismissed.noteRequired()
+        HibernateReport report = dismissed.noteRequired()
                 ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
                 : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+        return optimizerIntegration == null
+                ? report
+                : report.withOptimizer(optimizerIntegration.report(OptimizerScope.HIBERNATE));
     }
 }

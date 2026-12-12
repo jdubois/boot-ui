@@ -70,6 +70,7 @@ public final class JournalActivityFeed {
     public static final String TYPE_WEBSOCKET = "WEBSOCKET";
     public static final String TYPE_ORM = "ORM";
     public static final String TYPE_ASYNC = "ASYNC";
+    public static final String TYPE_HYPERSISTENCE_OPTIMIZER = "HYPERSISTENCE_OPTIMIZER";
 
     static final String SEVERITY_OK = "OK";
     static final String SEVERITY_SLOW = "SLOW";

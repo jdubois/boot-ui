@@ -84,6 +84,12 @@ class BootUiQuarkusHibernateResourceWithoutOrmTest {
         assertThat(initialBody.path("localOnly").asBoolean())
                 .as("the advisor report must be flagged local-only")
                 .isTrue();
+        assertThat(initialBody.has("optimizer"))
+                .as("the shared advisor contract retains the inactive optimizer member")
+                .isTrue();
+        assertThat(initialBody.get("optimizer").isNull())
+                .as("the optimizer member is JSON null when no instance is attached")
+                .isTrue();
         assertThat(initialBody.path("scan").path("status").asText())
                 .as("a GET before POST /scan reports NOT_SCANNED, not DISABLED")
                 .isEqualTo("NOT_SCANNED");

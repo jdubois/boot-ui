@@ -234,6 +234,20 @@
         </resources>
         <plugins>
             <plugin>
+                <!-- Also format the sources that only the hypersistence-optimizer profile compiles. -->
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <configuration>
+                    <java>
+                        <includes>
+                            <include>src/main/java/**/*.java</include>
+                            <include>src/test/java/**/*.java</include>
+                            <include>src/hypersistence-optimizer/java/**/*.java</include>
+                        </includes>
+                    </java>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
@@ -261,6 +275,55 @@
     </build>
 
     <profiles>
+        <!--
+            Licensed acceptance for the Hypersistence Optimizer integration, outside public CI: with a licensed
+            Jakarta distribution in the local Maven repository, `-Phypersistence-optimizer` adds it and the sources
+            under src/hypersistence-optimizer/java, which create an application-managed Optimizer and expose a query
+            that triggers a runtime finding. Nothing activates this profile by default, so the public build never
+            resolves the Optimizer. Override the version with -Dhypersistence-optimizer.version, and run `clean` when
+            switching the profile on or off, because dev mode keeps the classes it compiled.
+        -->
+        <profile>
+            <id>hypersistence-optimizer</id>
+            <properties>
+                <hypersistence-optimizer.version>2.15.1</hypersistence-optimizer.version>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.hypersistence</groupId>
+                    <artifactId>hypersistence-optimizer</artifactId>
+                    <version>${hypersistence-optimizer.version}</version>
+                    <classifier>jakarta</classifier>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <executions>
+                            <!-- The parent's agent leak-test sources do not apply to the sample app. -->
+                            <execution>
+                                <id>agent-heap-walk</id>
+                                <phase>none</phase>
+                            </execution>
+                            <execution>
+                                <id>hypersistence-optimizer-sources</id>
+                                <phase>generate-sources</phase>
+                                <goals>
+                                    <goal>add-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>${project.basedir}/src/hypersistence-optimizer/java</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>mysql-diagnostics</id>
             <dependencies>

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.config.BootUiExposure;
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.web.HealthController;
 import io.github.jdubois.bootui.autoconfigure.web.HttpExchangesController;
@@ -68,6 +69,8 @@ import io.github.jdubois.bootui.engine.scheduled.ScheduledTaskRunStore;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.web.ProfileCapabilities;
 import io.github.jdubois.bootui.spi.CorrelationContext;
+import io.hypersistence.optimizer.HypersistenceOptimizer;
+import io.hypersistence.optimizer.core.event.Event;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -81,7 +84,9 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import reactor.test.StepVerifier;
 
@@ -111,6 +116,113 @@ class ReactiveLiveActivityControllerTests {
                 .assertNext(sse -> assertThat(sse.event()).isEqualTo("update"))
                 .thenCancel()
                 .verify(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void mergesOptimizerRuntimeEventsIntoTheReactiveBufferFeed() throws Exception {
+        BootUiProperties properties = new BootUiProperties();
+        ReactiveLiveActivityController controller = controller(properties);
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
+        SpringHypersistenceOptimizerIntegration integration = new SpringHypersistenceOptimizerIntegration();
+        integration.setEnvironment(new MockEnvironment());
+        integration.setBeanFactory(new DefaultListableBeanFactory());
+        integration.postProcessAfterInitialization(optimizer, "optimizer");
+        controller.setHypersistenceOptimizerIntegration(integration);
+        optimizer.publish(new ReactiveOptimizerRuntimeEvent());
+
+        LiveActivityReport report = controller.activity("HYPERSISTENCE_OPTIMIZER", "ERROR", 0, 10, null, null, null, 0);
+
+        assertThat(report.typeCounts()).containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
+        assertThat(report.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.type()).isEqualTo("HYPERSISTENCE_OPTIMIZER");
+            assertThat(entry.severity()).isEqualTo("ERROR");
+            assertThat(entry.detail())
+                    .startsWith("CRITICAL · ")
+                    .contains("p.title = ?")
+                    .doesNotContain("secret title");
+        });
+        controller.shutdown();
+        integration.destroy();
+    }
+
+    @Test
+    void clearRecordingAlsoClearsOptimizerRowsAndKeepsThemForNoRequestFilters() throws Exception {
+        ReactiveLiveActivityController controller = controller(new BootUiProperties());
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
+        SpringHypersistenceOptimizerIntegration integration = new SpringHypersistenceOptimizerIntegration();
+        integration.setEnvironment(new MockEnvironment());
+        integration.setBeanFactory(new DefaultListableBeanFactory());
+        integration.postProcessAfterInitialization(optimizer, "optimizer");
+        controller.setHypersistenceOptimizerIntegration(integration);
+        RuntimeJournal journal = new RuntimeJournal(RuntimeJournalSettings.defaults(), RunIdentity.start());
+        try {
+            controller.setRuntimeJournal(journal, new JournalAggregates());
+            optimizer.publish(new ReactiveOptimizerRuntimeEvent());
+
+            assertThat(controller
+                            .activity(null, null, 0, 0, null, null, null, 0, null, null, null, null, true)
+                            .entries())
+                    .extracting(ActivityEntryDto::type)
+                    .containsExactly("HYPERSISTENCE_OPTIMIZER");
+            assertThat(controller
+                            .clearJournal(new RuntimeJournalClearRequest(true))
+                            .getStatusCode()
+                            .value())
+                    .isEqualTo(200);
+            assertThat(controller
+                            .activity(null, null, 0, 0, null, null, null, 0)
+                            .entries())
+                    .extracting(ActivityEntryDto::type)
+                    .doesNotContain("HYPERSISTENCE_OPTIMIZER");
+        } finally {
+            controller.shutdown();
+            journal.close();
+            integration.destroy();
+        }
+    }
+
+    @Test
+    void optimizerEntriesKeepTheTypeCountsOfTruncatedSources() throws Exception {
+        ScheduledTaskRunStore scheduledTaskStore = new ScheduledTaskRunStore(10);
+        for (int i = 0; i < 3; i++) {
+            scheduledTaskStore.record("com.example.Job#run", 1_000L + i, 25L, true, null, null, "worker-1");
+        }
+        BootUiProperties properties = new BootUiProperties();
+        ReactiveLiveActivityController controller = new ReactiveLiveActivityController(
+                empty(HttpExchangesController.class),
+                empty(SqlTraceRecorder.class),
+                empty(RestClientTraceRecorder.class),
+                empty(DataSource.class),
+                empty(ExceptionStore.class),
+                provider(scheduledTaskStore),
+                empty(ReactiveSecurityLogsController.class),
+                empty(TracesController.class),
+                empty(HealthController.class),
+                empty(EmailController.class),
+                empty(EmailCaptureService.class),
+                empty(CacheActivityRecorder.class),
+                empty(KafkaActivityRecorder.class),
+                empty(JmsActivityRecorder.class),
+                empty(FaultToleranceEventRecorder.class),
+                empty(RabbitActivityRecorder.class),
+                defaultActivityStore(),
+                disabledSettings(),
+                properties,
+                new BootUiExposure(properties));
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
+        SpringHypersistenceOptimizerIntegration integration = new SpringHypersistenceOptimizerIntegration();
+        integration.setEnvironment(new MockEnvironment());
+        integration.setBeanFactory(new DefaultListableBeanFactory());
+        integration.postProcessAfterInitialization(optimizer, "optimizer");
+        controller.setHypersistenceOptimizerIntegration(integration);
+        optimizer.publish(new ReactiveOptimizerRuntimeEvent());
+
+        LiveActivityReport report = controller.mergedReport(1);
+
+        assertThat(report.entries()).hasSize(1);
+        assertThat(report.typeCounts()).containsEntry("SCHEDULED", 3).containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
+        controller.shutdown();
+        integration.destroy();
     }
 
     @Test
@@ -1550,6 +1662,18 @@ class ReactiveLiveActivityControllerTests {
                 empty(RestClientTraceRecorder.class),
                 empty(ExceptionStore.class),
                 properties);
+    }
+
+    private static final class ReactiveOptimizerRuntimeEvent implements Event {
+        @Override
+        public Priority getPriority() {
+            return Priority.CRITICAL;
+        }
+
+        @Override
+        public String getDescription() {
+            return "The [SELECT p FROM Post p WHERE p.title = 'secret title'] query was slow.";
+        }
     }
 
     private static ReactiveLiveActivityController controllerWith(

@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.autoconfigure.hibernate;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -16,8 +17,11 @@ import io.github.jdubois.bootui.core.dto.HibernateDiagnosticDto;
 import io.github.jdubois.bootui.core.dto.HibernateReport;
 import io.github.jdubois.bootui.core.dto.HibernateRuleResultDto;
 import io.github.jdubois.bootui.core.dto.HibernateScanStatusDto;
+import io.github.jdubois.bootui.core.dto.OptimizerFindingDto;
+import io.github.jdubois.bootui.core.dto.OptimizerReportDto;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.hibernate.HibernateScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -63,8 +67,44 @@ class HibernateControllerTests {
 
         mvc.perform(get("/bootui/api/hibernate"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.scan.status").value("NOT_SCANNED"));
+                .andExpect(jsonPath("$.scan.status").value("NOT_SCANNED"))
+                .andExpect(jsonPath("$.optimizer").value(nullValue()));
         verify(scanner).dismissedReport(Set.of("HIB-IGNORED"), List.of());
+    }
+
+    @Test
+    void getProjectsRetainedOptimizerFindingsSeparatelyFromBootUiRules() throws Exception {
+        HibernateScanner scanner = mock(HibernateScanner.class);
+        DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
+        SpringHypersistenceOptimizerIntegration optimizer = mock(SpringHypersistenceOptimizerIntegration.class);
+        HibernateReport report = report("NOT_SCANNED", 0);
+        when(dismissedRules.snapshot()).thenReturn(new DismissedRulesStore.Snapshot(Set.of(), List.of(), 0));
+        when(scanner.dismissedReport(Set.of(), List.of())).thenReturn(report);
+        when(optimizer.report(OptimizerScope.HIBERNATE))
+                .thenReturn(new OptimizerReportDto(
+                        true,
+                        List.of(new OptimizerFindingDto(
+                                "primary",
+                                "QueryEvent",
+                                "RUNTIME",
+                                "CRITICAL",
+                                2,
+                                "https://vladmihalcea.com/hypersistence-optimizer/docs/user-guide/#QueryEvent",
+                                List.of("The [SELECT p FROM Post p WHERE p.id = ?] query was slow."))),
+                        0));
+
+        standaloneSetup(new HibernateController(scanner, dismissedRules, optimizer))
+                .build()
+                .perform(get("/bootui/api/hibernate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.violationsFound").value(0))
+                .andExpect(jsonPath("$.optimizer.complete").value(true))
+                .andExpect(jsonPath("$.optimizer.findings[0].eventType").value("QueryEvent"))
+                .andExpect(jsonPath("$.optimizer.findings[0].occurrences").value(2))
+                .andExpect(jsonPath("$.optimizer.findings[0].infoUrl")
+                        .value("https://vladmihalcea.com/hypersistence-optimizer/docs/user-guide/#QueryEvent"))
+                .andExpect(jsonPath("$.optimizer.findings[0].samples[0]")
+                        .value("The [SELECT p FROM Post p WHERE p.id = ?] query was slow."));
     }
 
     @Test
