@@ -146,7 +146,8 @@ docker build --secret id=npmrc,src="$HOME/.npmrc" -t bootui-sample-app .
 ```
 
 The same optional secret works with `-f Dockerfile-aot`, `-f Dockerfile-crac`,
-`-f Dockerfile-native`, `-f Dockerfile-webflux`, and `-f Dockerfile-quarkus`.
+`-f Dockerfile-native`, `-f Dockerfile-webflux`, `-f Dockerfile-quarkus`, and
+`-f Dockerfile-spring-runner`.
 For example:
 
 ```bash

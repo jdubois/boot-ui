@@ -5,6 +5,10 @@ inputs:
     description: Run the workload and assess it, or use prepare-cli, attach, assess, or offline for advanced integration.
     required: false
     default: run
+  mode:
+    description: Execution mode for the run phase (jar starts the app on the runner JVM by default, docker runs a built Spring Boot 4 archive in jdubois/bootui-spring-runner, and auto selects jar when BootUI or Quarkus is in the build or docker when a Spring Boot archive is built).
+    required: false
+    default: jar
   bootui-version:
     description: Published stable BootUI CLI version containing the ci commands; auto uses the version declared by the application.
     required: false
@@ -20,6 +24,15 @@ inputs:
     description: Foreground command that starts the application; auto detects Spring Boot or Quarkus, and none uses an externally started app.
     required: false
     default: auto
+  app-jar:
+    description: Optional Spring Boot 4 executable .jar or .war path, glob, or auto for docker/auto mode (defaults to auto in docker mode).
+    required: false
+  app-env:
+    description: Optional comma- or whitespace-separated environment variable names from step or job env to forward in docker/auto mode alongside standard Spring and database prefixes.
+    required: false
+  runner-image:
+    description: Optional BootUI Spring runner container image override for docker/auto mode; defaults to jdubois/bootui-spring-runner matching the Action release.
+    required: false
   startup-timeout:
     description: Maximum seconds to wait for the started application's BootUI CLI endpoint.
     required: false
@@ -74,8 +87,13 @@ runs:
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}/.github/actions/bootui
+        BOOTUI_MODE: ${{ inputs.mode }}
         BOOTUI_TEST_COMMAND: ${{ inputs.test-command }}
         BOOTUI_APP_COMMAND: ${{ inputs.app-command }}
+        BOOTUI_APP_JAR: ${{ inputs.app-jar }}
+        BOOTUI_APP_ENV: ${{ inputs.app-env }}
+        BOOTUI_RUNNER_IMAGE: ${{ inputs.runner-image }}
+        BOOTUI_VERSION: ${{ inputs.bootui-version }}
         BOOTUI_STARTUP_TIMEOUT: ${{ inputs.startup-timeout }}
         BOOTUI_ASSESSMENT_ID: ${{ inputs.assessment-id }}
         BOOTUI_UPLOAD_ARTIFACT: ${{ inputs.upload-artifact }}
@@ -87,10 +105,14 @@ runs:
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}/.github/actions/bootui
+        BOOTUI_ACTION_REF: ${{ github.action_ref }}
+        BOOTUI_MODE: ${{ inputs.mode }}
         BOOTUI_VERSION: ${{ inputs.bootui-version }}
         BOOTUI_LOCAL_CLI_JAR: ${{ inputs.cli-jar }}
         BOOTUI_PHASE: ${{ inputs.phase }}
         BOOTUI_APP_COMMAND: ${{ inputs.app-command }}
+        BOOTUI_APP_JAR: ${{ inputs.app-jar }}
+        BOOTUI_RUNNER_IMAGE: ${{ inputs.runner-image }}
       run: bash "$ACTION_PATH/prepare-cli.sh"
     - id: quick_start
       name: Start application
@@ -100,7 +122,13 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}/.github/actions/bootui
         BOOTUI_STATE_DIR: ${{ steps.quick_setup.outputs.state-dir }}
+        BOOTUI_CONTAINER_NAME: ${{ steps.quick_setup.outputs.container-name }}
+        BOOTUI_EFFECTIVE_MODE: ${{ steps.prepare.outputs.effective-mode }}
         BOOTUI_APP_COMMAND: ${{ inputs.app-command }}
+        BOOTUI_APP_JAR: ${{ inputs.app-jar }}
+        BOOTUI_APP_ENV: ${{ inputs.app-env }}
+        BOOTUI_RESOLVED_APP_JAR: ${{ steps.prepare.outputs.resolved-app-jar }}
+        BOOTUI_RESOLVED_RUNNER_IMAGE: ${{ steps.prepare.outputs.runner-image }}
         BOOTUI_URL: ${{ inputs.url || 'http://127.0.0.1:8080' }}
         BOOTUI_API_PATH: ${{ inputs.api-path }}
         BOOTUI_STARTUP_TIMEOUT: ${{ inputs.startup-timeout }}
@@ -164,12 +192,14 @@ runs:
       run: bash "$ACTION_PATH/report-error.sh"
     - id: quick_stop
       name: Stop application
-      if: ${{ always() && inputs.phase == 'run' && steps.quick_start.outputs.pid != '' }}
+      if: ${{ always() && inputs.phase == 'run' && (steps.quick_start.outputs.pid != '' || steps.prepare.outputs.effective-mode == 'docker') }}
       continue-on-error: true
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}/.github/actions/bootui
         BOOTUI_APP_PID: ${{ steps.quick_start.outputs.pid }}
+        BOOTUI_CONTAINER_NAME: ${{ steps.quick_start.outputs.container-name || steps.quick_setup.outputs.container-name }}
+        BOOTUI_STATE_DIR: ${{ steps.quick_setup.outputs.state-dir }}
         BOOTUI_APP_URL: ${{ inputs.url || 'http://127.0.0.1:8080' }}
       run: bash "$ACTION_PATH/quick-stop.sh"
     - id: quick_validate

@@ -9,6 +9,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`jdubois/bootui-spring-runner` Docker image and GitHub Action `mode: docker` / `auto`** run repackaged Spring Boot 4
+  MVC or WebFlux `.jar`/`.war` archives locally or in GitHub Actions (keeping `mode: jar` as the default) with BootUI,
+  `-javaagent`, `bootui-cli`, and secret-safe env forwarding ([Docker setup](docs/setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build), [CI reference](docs/ci/reference.md#docker-jar-mode)).
 - **Pluggable dependency vulnerability scanning providers** introduces the `VulnerabilityProvider` SPI and
   `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`), OWASP
   Dependency-Track (`dependency-track`), and Snyk (`snyk`) support, while keeping `OSV.dev` as the default scanner and
