@@ -788,9 +788,11 @@ jobs:
     steps:
       - name: Resolve image name and platform tag
         run: |
+          mkdir -p "$HOME/.m2"
           platform='${{ matrix.platform }}'
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
           echo "REGISTRY_IMAGE=${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner" >> "$GITHUB_ENV"
+          echo "MAVEN_SEED_DIR=$HOME/.m2" >> "$GITHUB_ENV"
 
       - name: Checkout immutable release
         uses: actions/checkout@v7
@@ -850,6 +852,8 @@ jobs:
         with:
           context: .
           file: Dockerfile-spring-runner
+          build-contexts: |
+            maven-seed=${{ env.MAVEN_SEED_DIR }}
           platforms: ${{ matrix.platform }}
           push: false
           load: true

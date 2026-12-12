@@ -1281,6 +1281,12 @@ jobs:
         with:
           flavor: jdk17
 
+      - name: Prepare Maven seed directory for BuildKit
+        id: maven_seed
+        run: |
+          mkdir -p "$HOME/.m2"
+          echo "path=$HOME/.m2" >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -1289,11 +1295,11 @@ jobs:
         with:
           context: .
           file: Dockerfile-spring-runner
+          build-contexts: |
+            maven-seed=${{ steps.maven_seed.outputs.path }}
           push: false
           load: true
           tags: bootui-spring-runner:ci-smoke
-          cache-from: type=gha,scope=bootui-spring-runner-ci
-          cache-to: type=gha,mode=min,scope=bootui-spring-runner-ci
 
       - name: Smoke-test BootUI-free Spring MVC, WebFlux, and WAR archives
         run: bash .github/scripts/smoke-test-spring-runner.sh bootui-spring-runner:ci-smoke
@@ -1302,7 +1308,11 @@ jobs:
         id: action_jar
         run: |
           set -euo pipefail
-          SPRING_BOOT_VERSION="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=spring-boot.version | tail -n 1)"
+          if ! output="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=spring-boot.version)"; then
+            printf 'Maven help:evaluate failed for spring-boot.version:\n%s\n' "$output" >&2
+            exit 1
+          fi
+          SPRING_BOOT_VERSION="$(printf '%s\n' "$output" | tail -n 1)"
           APP_DIR="$RUNNER_TEMP/action-jar-smoke"
           mkdir -p "$APP_DIR/src/main/java/demo"
           cat > "$APP_DIR/pom.xml" <<EOF

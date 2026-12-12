@@ -33,8 +33,12 @@ readonly MVNW="$REPOSITORY_ROOT/mvnw"
 readonly TIMEOUT_SECONDS="${BOOTUI_RUNNER_SMOKE_TIMEOUT:-120}"
 readonly SMOKE_PORT="${BOOTUI_RUNNER_SMOKE_PORT:-18096}"
 
-SPRING_BOOT_VERSION="$("$MVNW" -B -ntp -q -N -f "$REPOSITORY_ROOT/pom.xml" \
-  -DforceStdout help:evaluate -Dexpression=spring-boot.version | tail -n 1)"
+if ! spring_boot_version_output="$("$MVNW" -B -ntp -q -N -f "$REPOSITORY_ROOT/pom.xml" \
+  -DforceStdout help:evaluate -Dexpression=spring-boot.version)"; then
+  printf 'Maven help:evaluate failed for spring-boot.version:\n%s\n' "$spring_boot_version_output" >&2
+  exit 1
+fi
+SPRING_BOOT_VERSION="$(printf '%s\n' "$spring_boot_version_output" | tail -n 1)"
 readonly SPRING_BOOT_VERSION
 
 WORK_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/bootui-spring-runner-smoke.XXXXXX")"
