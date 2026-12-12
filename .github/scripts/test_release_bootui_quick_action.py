@@ -988,11 +988,305 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
     def test_workload_failure_does_not_relabel_a_trustworthy_assessment(self):
         self.successful_gate()
+        self.env["BOOTUI_TEST_COMMAND"] = "false"
         self.env["BOOTUI_WORKLOAD_OUTCOME"] = "failure"
         result = self.run_script("quick-gate.sh")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("test command failed", result.stderr)
         self.assertEqual(self.output()["exit-code"], "0")
+
+    def write_repackaged_archive(self, path, war=False, boot_version="4.2.0"):
+        import zipfile
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr(
+                "META-INF/MANIFEST.MF",
+                f"Manifest-Version: 1.0\r\nSpring-Boot-Version: {boot_version}\r\n\r\n",
+            )
+            zf.writestr("org/springframework/boot/loader/launch/PropertiesLauncher.class", b"\xca\xfe\xba\xbe")
+            zf.writestr(("WEB-INF/lib/" if war else "BOOT-INF/lib/") + f"spring-boot-{boot_version}.jar", b"jar")
+        return path
+
+    def test_docker_mode_validates_inputs_and_coexists_with_classic_mode(self):
+        for env_overrides, message in (
+            ({"BOOTUI_MODE": "kubernetes"}, "mode must be jar, docker, or auto"),
+            ({"BOOTUI_APP_JAR": "target/app.jar"}, "require mode: docker"),
+            ({"BOOTUI_APP_ENV": "CUSTOM_SECRET"}, "require mode: docker"),
+            ({"BOOTUI_RUNNER_IMAGE": "jdubois/bootui-spring-runner:2.7.0"}, "require mode: docker"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_COMMAND": "./mvnw spring-boot:run"}, "cannot be combined with app-command"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "DB_PASS=secret"}, "not KEY=VALUE"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "JAVA_HOME"}, "reserved runner/JVM"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "JAVA_TOOL_OPTIONS"}, "reserved runner/JVM"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "GITHUB_TOKEN"}, "reserved runner/JVM"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "SPRING_APPLICATION_JSON"}, "reserved runner/JVM"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "BOOTUI_EXPOSE_VALUES"}, "BootUI CI safety"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "BOOTUI_EXPOSEVALUES"}, "BootUI CI safety"),
+            ({"BOOTUI_MODE": "docker", "BOOTUI_APP_ENV": "MISSING_VAR_XYZ"}, "not set in the step"),
+        ):
+            with self.subTest(overrides=env_overrides):
+                saved = self.env.copy()
+                try:
+                    self.outputs.unlink(missing_ok=True)
+                    self.env.update(env_overrides)
+                    result = self.run_script("quick-setup.sh")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertFalse(self.outputs.exists())
+                finally:
+                    self.env = saved
+
+        self.env.update(BOOTUI_MODE="docker", BOOTUI_APP_ENV="CUSTOM_TOKEN", CUSTOM_TOKEN="tok-123")
+        valid = self.run_script("quick-setup.sh")
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        setup_out = self.output()
+        self.assertIn("state-dir", setup_out)
+        self.assertTrue(setup_out["container-name"].startswith("bootui-ci-"))
+
+    def test_auto_mode_selects_jar_for_bootui_or_quarkus_and_docker_for_unmodified_built_archive(self):
+        # 1. Project declaring BootUI -> jar even when a built archive also exists.
+        with_bootui = self.root / "auto-with-bootui"
+        self.write_repackaged_archive(with_bootui / "target/app-1.0.jar")
+        (with_bootui / "pom.xml").write_text(
+            "<project><dependencies><dependency><groupId>com.julien-dubois.bootui</groupId>"
+            "<artifactId>bootui-spring-boot-starter</artifactId></dependency></dependencies></project>"
+        )
+        detected = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "detect-mode", str(ROOT), str(with_bootui)],
+            env=self.env, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(detected.returncode, 0, detected.stderr)
+        self.assertEqual(detected.stdout.strip(), "jar")
+
+        # 2. Quarkus project -> jar.
+        quarkus = self.root / "auto-quarkus"
+        quarkus.mkdir()
+        (quarkus / "pom.xml").write_text("<project><build><plugins><plugin><artifactId>quarkus-maven-plugin</artifactId></plugin></plugins></build></project>")
+        detected_q = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "detect-mode", str(ROOT), str(quarkus)],
+            env=self.env, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(detected_q.stdout.strip(), "jar")
+
+        # 3. Unmodified Spring Boot 4 project with XML/Gradle comments + test-scope/CLI deps + live Linux Docker -> docker.
+        unmodified = self.root / "auto-unmodified"
+        self.write_repackaged_archive(unmodified / "target/petclinic-4.0.0.jar")
+        self.write_repackaged_archive(unmodified / "target/legacy-boot3.jar", boot_version="3.5.0")
+        (unmodified / "pom.xml").write_text(
+            "<project><!-- <groupId>com.julien-dubois.bootui</groupId><artifactId>quarkus-maven-plugin</artifactId> -->"
+            "<dependencies><dependency><groupId>com.julien-dubois.bootui</groupId><artifactId>bootui-cli</artifactId></dependency>"
+            "<dependency><groupId>com.julien-dubois.bootui</groupId><artifactId>bootui-spring-boot-starter</artifactId><scope>test</scope></dependency>"
+            "</dependencies></project>"
+        )
+        (unmodified / "build.gradle").write_text("// implementation 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0'\n/* io.quarkus */\n")
+        bin_dir = self.root / "auto-bin"
+        bin_dir.mkdir()
+        docker_bin = bin_dir / "docker"
+        docker_bin.write_text("#!/bin/sh\nif [ \"$1\" = \"info\" ]; then echo linux; exit 0; fi\nexit 1\n")
+        docker_bin.chmod(0o755)
+        detected_docker = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "detect-mode", str(ROOT), str(unmodified)],
+            env=dict(self.env, PATH=f"{bin_dir}:{self.env['PATH']}"),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(detected_docker.returncode, 0, detected_docker.stderr)
+        self.assertEqual(detected_docker.stdout.strip(), "docker")
+
+        # 4. Dead Docker daemon (docker info fails) -> fails closed instead of choosing docker and timing out on pull.
+        docker_bin.write_text("#!/bin/sh\nexit 1\n")
+        dead_daemon = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "detect-mode", str(ROOT), str(unmodified)],
+            env=dict(self.env, PATH=f"{bin_dir}:{self.env['PATH']}"),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(dead_daemon.returncode, 0)
+        self.assertIn("running Linux Docker daemon", dead_daemon.stderr)
+
+    def test_docker_mode_resolves_auto_and_gradle_glob_archives_and_image_versions(self):
+        project = self.root / "docker-proj"
+        (project / "build/libs").mkdir(parents=True)
+        # Plain Gradle jar + repackaged bootJar: glob and auto must both pick the repackaged archive.
+        import zipfile
+        with zipfile.ZipFile(project / "build/libs/orders-1.0-plain.jar", "w") as plain:
+            plain.writestr("com/acme/Plain.class", b"plain")
+        boot_jar = self.write_repackaged_archive(project / "build/libs/orders-1.0.jar")
+
+        for spec in ("auto", "build/libs/*.jar", "build/libs/orders-1.0.jar"):
+            resolved = subprocess.run(
+                ["python3", str(ACTION / "docker-app.py"), "resolve-jar", str(project), spec],
+                env=self.env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(resolved.returncode, 0, resolved.stderr)
+            self.assertEqual(Path(resolved.stdout.strip()), boot_jar.resolve())
+
+        action_copy = self.root / "action-copy"
+        (action_copy / "docs/ci").mkdir(parents=True)
+        (action_copy / "docs/ci/release.json").write_text(
+            json.dumps({"schemaVersion": 1, "available": True, "version": "2.8.0", "actionRef": "a" * 40})
+        )
+        clean_env = {k: v for k, v in self.env.items() if k not in ("GITHUB_ACTION_REF", "BOOTUI_ACTION_REF")}
+        from_manifest = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "resolve-image", str(action_copy), "auto", ""],
+            env=dict(clean_env, BOOTUI_ACTION_REF="a" * 40),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(from_manifest.returncode, 0, from_manifest.stderr)
+        self.assertEqual(from_manifest.stdout.strip(), "jdubois/bootui-spring-runner:2.8.0")
+
+        from_tag = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "resolve-image", str(action_copy), "auto", ""],
+            env=dict(clean_env, BOOTUI_ACTION_REF="v2.9.1"),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(from_tag.stdout.strip(), "jdubois/bootui-spring-runner:2.9.1")
+
+        branch_ref = subprocess.run(
+            ["python3", str(ACTION / "docker-app.py"), "resolve-image", str(action_copy), "auto", ""],
+            env=dict(clean_env, BOOTUI_ACTION_REF="main"),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(branch_ref.returncode, 0)
+        self.assertIn("not a release tag or commit SHA", branch_ref.stderr)
+
+    def test_docker_mode_enforces_cli_args_forwards_env_names_without_values_and_stops_named_container(self):
+        project = self.root / "docker-e2e"
+        app_jar = self.write_repackaged_archive(project / "target/demo-1.0.jar")
+        state = self.root / "bootui-ci.AbCd1234"
+        state.mkdir()
+
+        bin_dir = self.root / "fake-bin"
+        bin_dir.mkdir()
+        docker_log = self.root / "docker-calls.jsonl"
+        fake_cli_src = self.root / "trusted-local-cli.jar"
+        fake_cli_src.write_text("fake-cli")
+
+        java_stub = bin_dir / "java"
+        java_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            "if [[ \"$*\" == *\"ci --help\"* ]]; then\n"
+            "  echo 'Usage: bootui ci [COMMAND]'\n"
+            "  exit 0\n"
+            "fi\n"
+            "exit 1\n"
+        )
+        java_stub.chmod(0o755)
+
+        with socket.socket() as candidate:
+            candidate.bind(("127.0.0.1", 0))
+            port = candidate.getsockname()[1]
+
+        docker_stub = bin_dir / "docker"
+        docker_stub.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            f"log_file = {str(docker_log)!r}\n"
+            f"port = {port}\n"
+            "args = sys.argv[1:]\n"
+            "with open(log_file, 'a', encoding='utf-8') as f:\n"
+            "    f.write(json.dumps({'args': args, 'db_pw': os.environ.get('SPRING_DATASOURCE_PASSWORD'), "
+            "'custom': os.environ.get('STRIPE_API_KEY'), 'exposure': os.environ.get('BOOTUI_EXPOSE_VALUES'), "
+            "'api_path': os.environ.get('BOOTUI_API_PATH')}) + '\\n')\n"
+            "if args[:2] == ['image', 'inspect']:\n"
+            "    raise SystemExit(0)\n"
+            "if args[:1] in (['rm'], ['stop']):\n"
+            "    raise SystemExit(0)\n"
+            "if args[:1] == ['run']:\n"
+            "    class Handler(BaseHTTPRequestHandler):\n"
+            "        def do_GET(self):\n"
+            "            if self.path == '/internal/bootui-api/cli':\n"
+            "                body = b'{\"enabled\":true}'\n"
+            "                self.send_response(200)\n"
+            "                self.send_header('Content-Length', str(len(body)))\n"
+            "                self.end_headers()\n"
+            "                self.wfile.write(body)\n"
+            "            else:\n"
+            "                self.send_response(404)\n"
+            "                self.end_headers()\n"
+            "        def log_message(self, *a):\n"
+            "            pass\n"
+            "    HTTPServer(('127.0.0.1', port), Handler).serve_forever()\n"
+        )
+        docker_stub.chmod(0o755)
+
+        env_file = self.root / "github-env"
+        self.env.update(
+            PATH=f"{bin_dir}:{self.env['PATH']}",
+            GITHUB_WORKSPACE=str(project),
+            GITHUB_ENV=str(env_file),
+            BOOTUI_ACTION_REF="v2.7.0",
+            BOOTUI_PHASE="run",
+            BOOTUI_MODE="docker",
+            BOOTUI_VERSION="auto",
+            BOOTUI_LOCAL_CLI_JAR=str(fake_cli_src),
+            BOOTUI_APP_ENV="STRIPE_API_KEY",
+            SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:5432/app",
+            SPRING_DATASOURCE_PASSWORD="super-secret-db-password",
+            SPRING_APPLICATION_JSON='{"bootui":{"expose-values":"UNMASKED"}}',
+            STRIPE_API_KEY="sk_test_secret_value",
+            GITHUB_TOKEN="ghs_runner_secret_must_not_enter_container",
+            BOOTUI_EXPOSE_VALUES="UNMASKED",
+            BOOTUI_EXPOSEVALUES="UNMASKED",
+            BOOTUI_PATH="/moved-path",
+        )
+        prep = self.run_script("prepare-cli.sh")
+        self.assertEqual(prep.returncode, 0, prep.stderr)
+        prep_out = self.output()
+        self.assertEqual(prep_out["effective-mode"], "docker")
+        self.assertEqual(prep_out["runner-image"], "jdubois/bootui-spring-runner:2.7.0")
+        self.assertEqual(Path(prep_out["resolved-app-jar"]), app_jar.resolve())
+        self.assertEqual(Path(prep_out["cli-jar"]), fake_cli_src.resolve())
+
+        self.outputs.unlink()
+        self.env.update(
+            BOOTUI_STATE_DIR=str(state),
+            BOOTUI_CONTAINER_NAME="bootui-ci-abcd1234",
+            BOOTUI_EFFECTIVE_MODE=prep_out["effective-mode"],
+            BOOTUI_RESOLVED_APP_JAR=prep_out["resolved-app-jar"],
+            BOOTUI_RESOLVED_RUNNER_IMAGE=prep_out["runner-image"],
+            BOOTUI_URL=f"http://127.0.0.1:{port}",
+            BOOTUI_API_PATH="/internal/bootui-api",
+            BOOTUI_STARTUP_TIMEOUT="10",
+        )
+        started = self.run_script("quick-start.sh")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        start_out = self.output()
+        self.assertEqual(start_out["container-name"], "bootui-ci-abcd1234")
+
+        self.env.update(
+            BOOTUI_APP_PID=start_out["pid"],
+            BOOTUI_CONTAINER_NAME=start_out["container-name"],
+            BOOTUI_APP_URL=f"http://127.0.0.1:{port}",
+        )
+        stopped = self.run_script("quick-stop.sh")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+
+        calls = [json.loads(line) for line in docker_log.read_text().splitlines()]
+        run_call = next(c for c in calls if c["args"][:1] == ["run"])
+        run_args = run_call["args"]
+        # Bare -e KEY flags only: secret values never appear in argv, and unsafe aliases are blocked!
+        self.assertNotIn("super-secret-db-password", " ".join(run_args))
+        self.assertNotIn("sk_test_secret_value", " ".join(run_args))
+        self.assertIn("SPRING_DATASOURCE_PASSWORD", run_args)
+        self.assertIn("STRIPE_API_KEY", run_args)
+        for blocked in (
+            "GITHUB_TOKEN",
+            "JAVA_HOME",
+            "PATH",
+            "SPRING_APPLICATION_JSON",
+            "BOOTUI_EXPOSEVALUES",
+            "BOOTUI_PATH",
+        ):
+            self.assertNotIn(blocked, run_args)
+        # Highest-precedence command-line args lock down CI safety and custom api-path!
+        self.assertIn("--bootui.expose-values=METADATA_ONLY", run_args)
+        self.assertIn("--bootui.api-path=/internal/bootui-api", run_args)
+        self.assertEqual(run_call["db_pw"], "super-secret-db-password")
+        self.assertEqual(run_call["custom"], "sk_test_secret_value")
+        self.assertEqual(run_call["exposure"], "METADATA_ONLY")
+        self.assertEqual(run_call["api_path"], "/internal/bootui-api")
+        stop_calls = [c["args"] for c in calls if c["args"][:1] in (["stop"], ["rm"])]
+        self.assertIn(["stop", "-t", "10", "bootui-ci-abcd1234"], stop_calls)
+        self.assertIn(["rm", "-f", "bootui-ci-abcd1234"], stop_calls)
 
 
 if __name__ == "__main__":

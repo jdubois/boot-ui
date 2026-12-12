@@ -550,6 +550,128 @@ class DependencyCatalogTests {
         }
     }
 
+    @Test
+    void discoversMavenRepositoryCoordinatesFromActiveLoaderWithoutPomProperties() throws Exception {
+        Path versionDir = tempDir.resolve("repository/io/micrometer/micrometer-core/1.16.0");
+        Files.createDirectories(versionDir);
+        Path jar = versionDir.resolve("micrometer-core-1.16.0.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            out.putNextEntry(new ZipEntry("io/micrometer/core/Marker.txt"));
+            out.write("ok".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        Files.writeString(versionDir.resolve("micrometer-core-1.16.0.pom"), """
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>io.micrometer</groupId>
+                  <artifactId>micrometer-core</artifactId>
+                  <version>1.16.0</version>
+                </project>
+                """);
+
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+            DependencyProvider provider = DependencyCatalog.forApplication(List::of, loader);
+            DependencyInventory loaderOnly = withClassPathInventory(provider, "");
+
+            assertThat(loaderOnly.dependencies())
+                    .extracting(DependencyDto::packageName, DependencyDto::version, DependencyDto::source)
+                    .containsExactly(tuple("io.micrometer:micrometer-core", "1.16.0", "Adjacent Maven POM"));
+            assertThat(loaderOnly.coverage()).isEqualTo(DependencyCoverageDto.of(1, 0, List.of()));
+        }
+    }
+
+    @Test
+    void rejectsSpoofedOrAmbiguousMavenRepositoryArchivesOnActiveLoader() throws Exception {
+        Path realDir = tempDir.resolve("real/repository/com/acme/widget/1.0");
+        Files.createDirectories(realDir);
+        Path realJar = realDir.resolve("widget-1.0.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(realJar))) {
+            out.putNextEntry(new ZipEntry("com/acme/Marker.txt"));
+            out.write("ok".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+
+        // 1. Symlink claiming a different repository groupId must be rejected.
+        Path spoofedDir = tempDir.resolve("alias/repository/evil/group/widget/1.0");
+        Files.createDirectories(spoofedDir);
+        Path spoofedJar = Files.createSymbolicLink(spoofedDir.resolve("widget-1.0.jar"), realJar);
+        try (URLClassLoader loader =
+                new URLClassLoader(new URL[] {spoofedJar.toUri().toURL()}, null)) {
+            DependencyInventory inventory =
+                    withClassPathInventory(DependencyCatalog.forApplication(List::of, loader), "");
+            assertThat(inventory.dependencies()).isEmpty();
+            assertThat(inventory.coverage()).isEqualTo(DependencyCoverageDto.of(1, 1, List.of("widget-1.0.jar")));
+        }
+
+        // 2. Adjacent POM disagreeing with the repository/<groupPath> directory must be rejected.
+        Path mismatchDir = tempDir.resolve("mismatch/repository/com/acme/other/1.0");
+        Files.createDirectories(mismatchDir);
+        Path mismatchJar = Files.copy(realJar, mismatchDir.resolve("other-1.0.jar"));
+        Files.writeString(mismatchDir.resolve("other-1.0.pom"), """
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>different.group</groupId>
+                  <artifactId>other</artifactId>
+                  <version>1.0</version>
+                </project>
+                """);
+        try (URLClassLoader loader =
+                new URLClassLoader(new URL[] {mismatchJar.toUri().toURL()}, null)) {
+            DependencyInventory inventory =
+                    withClassPathInventory(DependencyCatalog.forApplication(List::of, loader), "");
+            assertThat(inventory.dependencies()).isEmpty();
+            assertThat(inventory.coverage()).isEqualTo(DependencyCoverageDto.of(1, 1, List.of("other-1.0.jar")));
+        }
+
+        // 3. Archive carrying embedded pom.properties must not receive a second path-derived identity.
+        Path shadedDir = tempDir.resolve("shaded/repository/wrapper/group/shaded/1.0");
+        Files.createDirectories(shadedDir);
+        Path shadedJar = shadedDir.resolve("shaded-1.0.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(shadedJar))) {
+            for (String dir : List.of(
+                    "META-INF/",
+                    "META-INF/maven/",
+                    "META-INF/maven/inner.group/",
+                    "META-INF/maven/inner.group/inner/")) {
+                out.putNextEntry(new ZipEntry(dir));
+                out.closeEntry();
+            }
+            out.putNextEntry(new ZipEntry("META-INF/maven/inner.group/inner/pom.properties"));
+            out.write("groupId=inner.group\nartifactId=inner\nversion=2.0\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        try (URLClassLoader loader =
+                new URLClassLoader(new URL[] {shadedJar.toUri().toURL()}, null)) {
+            DependencyInventory inventory =
+                    withClassPathInventory(DependencyCatalog.forApplication(List::of, loader), "");
+            assertThat(inventory.dependencies())
+                    .extracting(DependencyDto::packageName, DependencyDto::version)
+                    .containsExactly(tuple("inner.group:inner", "2.0"));
+        }
+
+        // 4. Legitimate groupId containing a 'repository' segment must still resolve when its POM matches.
+        Path nestedRepoGroupDir = tempDir.resolve("m2/repository/org/eclipse/aether/repository/aether-repo/1.2.0");
+        Files.createDirectories(nestedRepoGroupDir);
+        Path nestedRepoJar = Files.copy(realJar, nestedRepoGroupDir.resolve("aether-repo-1.2.0.jar"));
+        Files.writeString(nestedRepoGroupDir.resolve("aether-repo-1.2.0.pom"), """
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>org.eclipse.aether.repository</groupId>
+                  <artifactId>aether-repo</artifactId>
+                  <version>1.2.0</version>
+                </project>
+                """);
+        try (URLClassLoader loader =
+                new URLClassLoader(new URL[] {nestedRepoJar.toUri().toURL()}, null)) {
+            DependencyInventory inventory =
+                    withClassPathInventory(DependencyCatalog.forApplication(List::of, loader), "");
+            assertThat(inventory.dependencies())
+                    .extracting(DependencyDto::packageName, DependencyDto::version)
+                    .containsExactly(tuple("org.eclipse.aether.repository:aether-repo", "1.2.0"));
+            assertThat(inventory.coverage()).isEqualTo(DependencyCoverageDto.of(1, 0, List.of()));
+        }
+    }
+
     // -----------------------------------------------------------------------------------------------
     // CycloneDX SBOM
     // -----------------------------------------------------------------------------------------------

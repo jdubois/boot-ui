@@ -190,6 +190,7 @@ Everything below is optional.
 | Run BootUI on WebFlux or Quarkus                                   | [Spring WebFlux](setup/webflux.md) · [Quarkus](setup/quarkus.md) |
 | Query your running application from a terminal                    | [Command line](CLI.md)                                          |
 | Run inside Docker, or in a command-line app                        | [Non-standard runtimes](setup/environments.md)                   |
+| Try BootUI on a built Spring Boot JAR in Docker (**Unreleased**)   | [Run an existing JAR](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build) |
 | See which methods ran, and whether your change did                 | [Java agent](setup/java-agent.md)                                |
 | Fix something that is not working                                  | [Troubleshooting](setup/troubleshooting.md)                      |
 | Look up a property                                                 | [Property reference](PROPERTIES.md)                              |

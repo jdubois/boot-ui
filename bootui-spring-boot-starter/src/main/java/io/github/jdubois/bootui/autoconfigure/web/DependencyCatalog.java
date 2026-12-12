@@ -261,7 +261,7 @@ public final class DependencyCatalog implements DependencyProvider {
             }
         }
         List<DependencyDto> previouslyResolved = List.copyOf(dependencies.values());
-        Set<CensusArchive> gradleIdentifiedArchives = new HashSet<>();
+        Set<CensusArchive> pathIdentifiedArchives = new HashSet<>();
         for (CensusArchive archive : archives) {
             if (archive.shadowed()
                     || archive.nestedEntry() != null
@@ -271,17 +271,20 @@ public final class DependencyCatalog implements DependencyProvider {
                 continue;
             }
             DependencyDto dependency = dependencyFromGradleCache(archive);
+            if (dependency == null) {
+                dependency = dependencyFromLoaderRepository(archive);
+            }
             if (dependency != null && !sbom.applicationPackages().contains(dependency.packageName())) {
                 String dependencyKey = key(dependency);
                 runtimeConfirmedKeys.add(dependencyKey);
                 dependencies.putIfAbsent(dependencyKey, dependency);
-                gradleIdentifiedArchives.add(archive);
+                pathIdentifiedArchives.add(archive);
             }
         }
 
-        // An identified Gradle archive cannot also vouch for an excluded component's other coordinate.
+        // An identified path archive cannot also vouch for an excluded component's other coordinate.
         List<CensusArchive> sbomRescueArchives = archives.stream()
-                .filter(archive -> !gradleIdentifiedArchives.contains(archive))
+                .filter(archive -> !pathIdentifiedArchives.contains(archive))
                 .toList();
         for (DependencyDto dependency : sbom.notShipped()) {
             if (!dependencies.containsKey(key(dependency))
@@ -1592,22 +1595,9 @@ public final class DependencyCatalog implements DependencyProvider {
             Path real = path.toRealPath();
             if (real.getNameCount() < 7
                     || !suffix.equals(real.subpath(real.getNameCount() - 7, real.getNameCount()))
-                    || !Files.isRegularFile(real)) {
+                    || !Files.isRegularFile(real)
+                    || hasAmbiguousEmbeddedIdentity(real)) {
                 return null;
-            }
-            try (JarFile jar = new JarFile(real.toFile(), false)) {
-                // Embedded descriptors may describe shaded contents; a cache path must not add another identity.
-                boolean ambiguous = jar.stream().anyMatch(entry -> {
-                    String name = entry.getName();
-                    String lower = name.toLowerCase(Locale.ROOT);
-                    return (name.startsWith("META-INF/maven/") && name.endsWith("/pom.properties"))
-                            || lower.endsWith(".jar")
-                            || lower.endsWith(".war")
-                            || lower.endsWith(".zip");
-                });
-                if (ambiguous) {
-                    return null;
-                }
             }
             return new DependencyDto(
                     group,
@@ -1626,6 +1616,46 @@ public final class DependencyCatalog implements DependencyProvider {
                     archive.name(),
                     ex.getClass().getSimpleName());
             return null;
+        }
+    }
+
+    private DependencyDto dependencyFromLoaderRepository(CensusArchive archive) {
+        try {
+            Path path = archive.file();
+            DependencyDto declared = dependencyFromClassPathEntry(path.toString());
+            if (declared == null) {
+                return null;
+            }
+            Path real = path.toRealPath();
+            if (!Files.isRegularFile(real)) {
+                return null;
+            }
+            DependencyDto resolved = dependencyFromClassPathEntry(real.toString());
+            if (resolved == null || !key(declared).equals(key(resolved)) || hasAmbiguousEmbeddedIdentity(real)) {
+                return null;
+            }
+            return resolved;
+        } catch (IOException | SecurityException ex) {
+            LOGGER.log(
+                    System.Logger.Level.DEBUG,
+                    "Could not inspect Maven repository archive {0}: {1}",
+                    archive.name(),
+                    ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private static boolean hasAmbiguousEmbeddedIdentity(Path jarPath) throws IOException {
+        try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
+            // Embedded descriptors may describe shaded contents; a cache/repository path must not add another identity.
+            return jar.stream().anyMatch(entry -> {
+                String name = entry.getName();
+                String lower = name.toLowerCase(Locale.ROOT);
+                return (name.startsWith("META-INF/maven/") && name.endsWith("/pom.properties"))
+                        || lower.endsWith(".jar")
+                        || lower.endsWith(".war")
+                        || lower.endsWith(".zip");
+            });
         }
     }
 
@@ -1651,7 +1681,9 @@ public final class DependencyCatalog implements DependencyProvider {
         }
         DependencyDto pomDependency = dependencyFromAdjacentPom(versionPath, artifactId, version);
         if (pomDependency != null) {
-            return pomDependency;
+            return repositoryPathDisagreesWithGroup(artifactPath.getParent(), pomDependency.groupId())
+                    ? null
+                    : pomDependency;
         }
         String groupId = groupId(artifactPath.getParent());
         if (groupId == null) {
@@ -1732,6 +1764,34 @@ public final class DependencyCatalog implements DependencyProvider {
             }
         }
         return null;
+    }
+
+    private static boolean repositoryPathDisagreesWithGroup(Path groupPath, String pomGroupId) {
+        if (groupPath == null || pomGroupId == null || pomGroupId.isBlank()) {
+            return false;
+        }
+        boolean hasRepositorySegment = false;
+        for (int i = 0; i < groupPath.getNameCount(); i++) {
+            if ("repository".equals(groupPath.getName(i).toString())) {
+                hasRepositorySegment = true;
+                break;
+            }
+        }
+        if (!hasRepositorySegment) {
+            return false;
+        }
+        String[] segments = pomGroupId.split("\\.");
+        int groupStart = groupPath.getNameCount() - segments.length;
+        if (groupStart <= 0
+                || !"repository".equals(groupPath.getName(groupStart - 1).toString())) {
+            return true;
+        }
+        for (int i = 0; i < segments.length; i++) {
+            if (!segments[i].equals(groupPath.getName(groupStart + i).toString())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String groupId(Path groupPath) {
