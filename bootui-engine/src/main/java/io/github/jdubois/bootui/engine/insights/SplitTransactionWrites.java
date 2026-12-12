@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
+import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTables;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
 import java.util.ArrayList;
@@ -330,7 +331,7 @@ public final class SplitTransactionWrites implements Observation {
                 continue;
             }
             String fp = SqlShapes.fingerprint(sql.sql());
-            if (fp == null || !fp.stripLeading().regionMatches(true, 0, "select", 0, 6) || !windows.canPlace(event)) {
+            if (!SqlStatementNormalizer.isSelectFingerprint(fp) || !windows.canPlace(event)) {
                 continue;
             }
             if (boundary(windows, event) == writeBoundary) {
@@ -342,7 +343,7 @@ public final class SplitTransactionWrites implements Observation {
                 continue;
             }
             String fp = SqlShapes.fingerprint(sql.sql());
-            if (fp == null || !fp.stripLeading().regionMatches(true, 0, "select", 0, 6) || !windows.canPlace(event)) {
+            if (!SqlStatementNormalizer.isSelectFingerprint(fp) || !windows.canPlace(event)) {
                 continue;
             }
             TransactionWindows.Window readBoundary = boundary(windows, event);

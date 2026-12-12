@@ -438,6 +438,44 @@ class JournalActivityFeedTests {
     }
 
     @Test
+    void liveAndArchivedRequestsRecognizeTheSelectKeywordAfterSqlComments() {
+        for (String prefix : List.of("/* Order.find */ ", "-- trace\n", "")) {
+            add(sql("read", prefix + "SELECT * from orders where id = ?", 1, "t", false), 1_000);
+            add(sql("other", "select_into_orders(?)", 1, "t", false), 1_000);
+        }
+        add(http("read", "GET", "/a", null, 200, 5), 1_010);
+        add(http("other", "GET", "/b", null, 200, 5), 1_011);
+
+        var pending = new java.util.HashMap<String, Map<String, Integer>>();
+        feed.renderForCapture(entries.subList(0, 6), EVENT_ID, pending);
+        for (var rows : List.of(
+                feed.render(entries, EVENT_ID, "run", Filter.NONE, 0).entries(),
+                feed.renderForCapture(entries.subList(6, entries.size()), EVENT_ID, pending))) {
+            assertThat(rows)
+                    .filteredOn(ActivityEntryDto::sqlNPlusOneSuspected)
+                    .extracting(ActivityEntryDto::id)
+                    .containsExactly("read");
+        }
+        assertThat(pending).isEmpty();
+    }
+
+    @Test
+    void untimedSqlContributesToThroughputButNotToTheSlowestQuery() {
+        add(sql("r1", "select 1", -1, "t", false), 0);
+        ActivityKpiDto untimed = feed.kpis(entries, null);
+        assertThat(untimed.sqlPerMinute()).isEqualTo(1);
+        assertThat(untimed.slowestQueryMs()).isNull();
+
+        add(sql("r2", "select 2", 0, "t", false), 60_000);
+        assertThat(feed.kpis(entries, null).slowestQueryMs()).isZero();
+        add(sql("r3", "select 3", 9, "t", false), 90_000);
+        add(sql("r4", "select 4", -1, "t", false), 120_000);
+        ActivityKpiDto mixed = feed.kpis(entries, null);
+        assertThat(mixed.sqlPerMinute()).isEqualTo(2);
+        assertThat(mixed.slowestQueryMs()).isEqualTo(9);
+    }
+
+    @Test
     void filtersSelectARouteARequestARunWorkOutsideRequestsTypeSeveritySinceAndLimit() {
         add(sql("r1", "select 1", 1, "t", false), 1_000);
         add(http("r1", "GET", "/api/customers/7", null, 200, 1), 1_001);

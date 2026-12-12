@@ -6,6 +6,7 @@ import io.github.jdubois.bootui.engine.correlation.ExecutionIds;
 import io.github.jdubois.bootui.engine.sqltrace.RouteLabel;
 import io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
+import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
 import io.github.jdubois.bootui.engine.support.BlankStrings;
 import io.github.jdubois.bootui.engine.support.Percentiles;
 import io.github.jdubois.bootui.engine.web.RequestLatencyKpis;
@@ -310,9 +311,8 @@ public final class JournalActivityFeed {
                 RuntimeEvent event = entry.event();
                 if (event.payload() instanceof SqlPayload sql
                         && sql.executed()
-                        && selectedRequests.contains(event.requestId())
-                        && isSelect(sql.sql())) {
-                    countSelect(selectsByRequest.computeIfAbsent(event.requestId(), id -> new HashMap<>()), sql.sql());
+                        && selectedRequests.contains(event.requestId())) {
+                    countSelect(selectsByRequest, event.requestId(), sql.sql());
                 }
             }
         }
@@ -417,7 +417,7 @@ public final class JournalActivityFeed {
         private final TrafficRate requests = new TrafficRate();
         private long requestErrors;
         private final TrafficRate statements = new TrafficRate();
-        private long slowestQueryMs;
+        private long slowestQueryNanos = -1;
         private final List<Long> restDurations = new ArrayList<>();
         private long restErrors;
         private final Set<String> exceptionGroups = new HashSet<>();
@@ -445,7 +445,7 @@ public final class JournalActivityFeed {
                 }
             } else if (payload instanceof SqlPayload sql && sql.executed()) {
                 statements.add(event.epochMillis());
-                slowestQueryMs = Math.max(slowestQueryMs, millis(event));
+                slowestQueryNanos = Math.max(slowestQueryNanos, event.durationNanos());
             } else if (payload instanceof RestClientPayload rest) {
                 restDurations.add(millis(event));
                 if (rest.failed() || (rest.status() != null && rest.status() >= 400)) {
@@ -494,7 +494,7 @@ public final class JournalActivityFeed {
                     latency.slowestMs(),
                     exceptionGroups.size(),
                     round(statements.perMinute()),
-                    statements.count == 0 ? null : slowestQueryMs,
+                    slowestQueryNanos < 0 ? null : slowestQueryNanos / 1_000_000L,
                     healthStatus,
                     heapUsed,
                     heapMax,
@@ -1258,10 +1258,8 @@ public final class JournalActivityFeed {
             if (event.payload() instanceof SqlPayload sql
                     && sql.executed()
                     && event.requestId() != null
-                    && isSelect(sql.sql())) {
-                if (!countSelect(pendingSelects.computeIfAbsent(event.requestId(), id -> new HashMap<>()), sql.sql())) {
-                    overflow.accept(1);
-                }
+                    && !countSelect(pendingSelects, event.requestId(), sql.sql())) {
+                overflow.accept(1);
             }
         }
         // Learns no request, so it infers no parent from a trace.
@@ -1351,13 +1349,13 @@ public final class JournalActivityFeed {
         }
     }
 
-    private static boolean isSelect(String sql) {
-        return sql != null && sql.stripLeading().regionMatches(true, 0, "select", 0, 6);
-    }
-
     /** Returns false when a fingerprint replaces another at the per-request cap. */
-    static boolean countSelect(Map<String, Integer> selects, String sql) {
+    private static boolean countSelect(Map<String, Map<String, Integer>> byRequest, String requestId, String sql) {
         String fingerprint = SqlShapes.fingerprint(sql);
+        if (!SqlStatementNormalizer.isSelectFingerprint(fingerprint)) {
+            return true;
+        }
+        Map<String, Integer> selects = byRequest.computeIfAbsent(requestId, id -> new HashMap<>());
         if (fingerprint.length() > MAX_SELECT_FINGERPRINT_LENGTH) {
             try {
                 fingerprint = HexFormat.of()

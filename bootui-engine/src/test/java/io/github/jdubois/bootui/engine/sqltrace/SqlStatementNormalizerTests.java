@@ -197,6 +197,9 @@ class SqlStatementNormalizerTests {
         assertThat(SqlStatementNormalizer.normalize("insert into t (a, b) values (1, 2)")
                         .sql())
                 .isEqualTo("insert into t (a, b) values (?, ?)");
+        assertThat(SqlStatementNormalizer.normalize("select check_in(1, 2) from visits where id in (3, 4)")
+                        .sql())
+                .isEqualTo("select check_in(?, ?) from visits where id in (?)");
     }
 
     @Test
