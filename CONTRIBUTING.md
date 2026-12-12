@@ -109,26 +109,29 @@ as `-Dmaven.repo.local`; see "Parallel worktrees" in `AGENTS.md`). CI always
 builds with `-T 1C`.
 
 For an adapter-focused Java iteration, select the corresponding sample or
-integration-test module and let Maven build its dependencies:
+integration-test module and let Maven build its dependencies in the reactor:
 
 ```bash
 # Spring MVC
-./mvnw -B -ntp -pl bootui-spring-sample-app -am install
+./mvnw -B -ntp -pl bootui-spring-sample-app -am verify
 
 # Spring WebFlux
-./mvnw -B -ntp -pl bootui-spring-webflux-sample-app -am install
+./mvnw -B -ntp -pl bootui-spring-webflux-sample-app -am verify
 
 # Quarkus 3 extension plus Docker-free integration suites
-./mvnw -B -ntp -pl bootui-quarkus-integration-tests -am install
+./mvnw -B -ntp -pl bootui-quarkus-deployment,bootui-conformance -am -DskipTests install
+./mvnw -B -ntp -pl bootui-quarkus-integration-tests -amd verify
 
 # Quarkus 4 equivalent (JDK 21+)
-./mvnw -B -ntp -pl bootui-quarkus-4,bootui-quarkus-4-deployment -am install
-./mvnw -B -ntp -f bootui-quarkus-4-integration-tests/pom.xml install
+./mvnw -B -ntp -pl bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-conformance -am -DskipTests install
+./mvnw -B -ntp -f bootui-quarkus-4-integration-tests/pom.xml verify
 ```
 
-Use one absolute worktree-local Maven repository for installation and spawned consumers/browser servers, as described
-in [AGENTS.md](AGENTS.md#parallel-worktrees). The runtime and deployment modules are distribution artifacts;
-neither generation's parent, sample, nor integration-test modules is published.
+In parallel worktrees, configure one absolute worktree-local head and shared third-party tail with
+`python3 .github/scripts/spring-sample.py maven-config` (or explicit `-Dmaven.repo.local` and `-Dmaven.repo.local.tail`
+user properties), as described in [AGENTS.md](AGENTS.md#parallel-worktrees). Leaf sample, coverage, and integration-test
+modules skip `install`; the runtime and deployment modules are distribution artifacts, while neither generation's
+parent, sample, nor integration-test modules is published.
 
 ### Docker builds behind a corporate npm registry
 
@@ -312,8 +315,8 @@ and Action invocation scripts against each. It also starts each stack through th
 BootUI confined to a Maven `dev` profile, then attaches and assesses that process. To reproduce it with an isolated Maven repository:
 
 ```bash
-export MAVEN_OPTS="${MAVEN_OPTS:-} -Dmaven.repo.local=$PWD/.m2"
-./mvnw -B -ntp -pl bootui-spring-boot-starter,bootui-quarkus,bootui-quarkus-deployment,bootui-cli -am -DskipTests install
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-spring-boot-starter,bootui-quarkus,bootui-quarkus-deployment,bootui-cli -am -DskipTests install
 python3 -B -m unittest discover -s .github/scripts -p 'test_ci_consumer_acceptance.py'
 python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$PWD/.m2"
 ```
@@ -524,7 +527,8 @@ Code Paths times the seeded slow route. Both run at `verify` in the Java 17 buil
 on the Java 21, 25, and 27 lanes of `jdk-compatibility.yml`:
 
 ```bash
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -pl bootui-spring-sample-app -am verify -Dit.test='SpringAgent*IT' \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-spring-sample-app -am verify -Dit.test='SpringAgent*IT' \
   -Dfailsafe.failIfNoSpecifiedTests=false -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
@@ -535,14 +539,17 @@ The Quarkus check launches a standalone fast-jar scanner probe,
 without enabling BootUI's production HTTP surface:
 
 ```bash
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -pl bootui-spring-sample-app -am verify \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-spring-sample-app -am verify \
   -Dit.test=ThreadFactoryExecutableJarIT
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -pl bootui-quarkus-integration-tests/prod-shell-guard test \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
+  -pl bootui-quarkus-integration-tests/prod-shell-guard test \
   -Dtest=ThreadFactoryFastJarTest
 ```
 
-Use an absolute isolated-repository path for the packaged Quarkus test: its fork resolves Maven dependencies from a
-different working directory, so a relative `.m2` would point at a different repository.
+Use absolute user-property paths (or `.mvn/maven.config` from `python3 .github/scripts/spring-sample.py maven-config`)
+for forked Quarkus tests: their Surefire fork resolves Maven dependencies from the submodule's working directory, so a
+relative `.m2` points at an empty repository.
 
 ThreadFactory analysis deliberately uses `com.tngtech.archunit.thirdparty.org.objectweb.asm`, an internal package in
 the existing ArchUnit dependency, rather than shipping another reader or depending on a host framework's ASM version.
@@ -571,16 +578,16 @@ From the repository root, install the current reactor dependencies into one work
 the Spring live suites and Quarkus `mysql-live` profile:
 
 ```bash
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Pcoverage clean install
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" -Pcoverage clean install
 ```
 
 Then run the live collectors and opt-in Quarkus HTTP fixture:
 
 ```bash
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
   -pl bootui-spring-boot-starter test -Dtest='MySql*LiveTests'
 
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
   -pl bootui-quarkus-integration-tests/datasource \
   -Pmysql-live test -Dtest=BootUiQuarkusMySqlLiveTest
 ```
@@ -636,11 +643,11 @@ containers. Docker is mandatory, and an unavailable daemon fails rather than ski
 `bootui-quarkus-4` into the same local repository first, then run:
 
 ```bash
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
   -pl bootui-quarkus-4-integration-tests/hibernate-live \
   -Ppostgresql-live test -Dtest=BootUiQuarkusPostgreSqlLiveTest
 
-./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" \
+./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" \
   -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test \
   -Dtest='BootUiQuarkusOracleLiveTest,BootUiQuarkusOracleFetchSizeLiveTest,BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest'
 ```
@@ -794,7 +801,8 @@ launcher through `cmd.exe` with a JAR built locally for the test. It does not do
 
 ## Run the sample app
 
-Build the selected adapter first (see the adapter-focused commands above), then
+Install the selected adapter's upstream modules first (`./mvnw -B -ntp -pl bootui-spring-boot-starter -am -DskipTests install`
+or `./mvnw -B -ntp -pl bootui-quarkus-deployment -am -DskipTests install`), then
 run its sample without `-am`:
 
 | Adapter | Command | Console |
@@ -806,16 +814,17 @@ run its sample without `-am`:
 The Quarkus sample requires JDK 17 to 27 for augmentation and uses Dev
 Services, so Docker or Podman must be available.
 
-Each sample also has launchers that build it with the isolated `.m2`
-repository, then run it: `run-local.sh`, `run-local-agent.sh` (with the BootUI
+Each sample also has launchers that build its upstream dependencies into the worktree `.m2` against the shared
+`~/.m2/bootui-tail` cache, then run it: `run-local.sh`, `run-local-agent.sh` (with the BootUI
 Java agent and its default sensors) and `run-local-all.sh` (with every sensor),
 for example `./bootui-spring-webflux-sample-app/run-local-agent.sh`. The Spring
 MVC sample has more; see its README.
 
-**Unreleased change:** compared with the latest release, the Spring MVC launchers skip unchanged preparation.
-In GitHub Copilot App, **Dev server (Spring + live UI)** starts Spring and Vite together; UI edits hot-reload and
-Java edits compile on the next launch. See the [sample's launcher instructions](bootui-spring-sample-app/README.md#github-copilot-app)
-for cache seeding, bundled mode, and force rebuild.
+**Unreleased change:** compared with the latest release, the Spring MVC launchers skip unchanged preparation and all
+worktree launchers share third-party Maven releases through `~/.m2/bootui-tail` instead of cloning `~/.m2/repository`
+per worktree. In GitHub Copilot App, **Dev server (Spring + live UI)** starts Spring and Vite together; UI edits
+hot-reload and Java edits compile on the next launch. See the [sample's launcher instructions](bootui-spring-sample-app/README.md#github-copilot-app)
+for tail seeding, bundled mode, and force rebuild.
 
 ## Front-end development
 

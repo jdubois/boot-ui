@@ -28,11 +28,25 @@ JVM_ARGUMENTS=${BOOTUI_DEV_JVM_ARGUMENTS-$DEFAULT_JVM_ARGUMENTS}
 
 echo "Local development JVM arguments: ${JVM_ARGUMENTS:-<JVM defaults>}"
 
-export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=$REPOSITORY_ROOT/.m2"
+case ${BOOTUI_MAVEN_REPO_LOCAL:-} in
+    "") MAVEN_REPO_LOCAL=$REPOSITORY_ROOT/.m2 ;;
+    /*) MAVEN_REPO_LOCAL=$BOOTUI_MAVEN_REPO_LOCAL ;;
+    *) MAVEN_REPO_LOCAL=$PWD/$BOOTUI_MAVEN_REPO_LOCAL ;;
+esac
+case ${BOOTUI_MAVEN_REPO_TAIL:-} in
+    "") MAVEN_REPO_TAIL=$HOME/.m2/bootui-tail ;;
+    /*) MAVEN_REPO_TAIL=$BOOTUI_MAVEN_REPO_TAIL ;;
+    *) MAVEN_REPO_TAIL=$PWD/$BOOTUI_MAVEN_REPO_TAIL ;;
+esac
+export BOOTUI_MAVEN_REPO_LOCAL="$MAVEN_REPO_LOCAL"
+export BOOTUI_MAVEN_REPO_TAIL="$MAVEN_REPO_TAIL"
 
 cd "$REPOSITORY_ROOT"
 
-./mvnw -B -ntp -DskipTests -pl bootui-spring-sample-app -am install
-exec ./mvnw -B -ntp -Dmaven.test.skip=true -pl bootui-spring-sample-app \
+python3 .github/scripts/spring-sample.py seed-tail
+./mvnw -B -ntp "-Dmaven.repo.local=$MAVEN_REPO_LOCAL" "-Dmaven.repo.local.tail=$MAVEN_REPO_TAIL" \
+    -DskipTests -pl bootui-spring-sample-app -am install
+exec ./mvnw -B -ntp "-Dmaven.repo.local=$MAVEN_REPO_LOCAL" "-Dmaven.repo.local.tail=$MAVEN_REPO_TAIL" \
+    -Dmaven.test.skip=true -pl bootui-spring-sample-app \
     spring-boot:run -Dspring-boot.run.profiles=dev \
     "-Dspring-boot.run.jvmArguments=-Dbootui.runtime-journal.baseline-file=.bootui/run-baseline.bin $JVM_ARGUMENTS" "$@"

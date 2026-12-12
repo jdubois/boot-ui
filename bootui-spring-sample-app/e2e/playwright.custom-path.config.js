@@ -4,7 +4,10 @@ import {defineConfig, devices} from '@playwright/test'
 const MVC_PORT = Number(process.env.BOOTUI_CUSTOM_MVC_PORT || 8083)
 const WEBFLUX_PORT = Number(process.env.BOOTUI_CUSTOM_WEBFLUX_PORT || 8084)
 const MAVEN_REPO = process.env.BOOTUI_MAVEN_REPO_LOCAL
-const REPO_ARG = MAVEN_REPO ? ` -Dmaven.repo.local=${MAVEN_REPO}` : ''
+const MAVEN_REPO_TAIL = process.env.BOOTUI_MAVEN_REPO_TAIL
+const REPO_ARG =
+  (MAVEN_REPO ? ` "-Dmaven.repo.local=${MAVEN_REPO}"` : '') +
+  (MAVEN_REPO_TAIL ? ` "-Dmaven.repo.local.tail=${MAVEN_REPO_TAIL}"` : '')
 const COMMON_ARGUMENTS =
   '--bootui.path=/dev-console/ --bootui.api-path=/internal/bootui-api/ --bootui.show-banner=false'
 

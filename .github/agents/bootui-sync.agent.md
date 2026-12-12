@@ -165,7 +165,7 @@ bloating prose, or weakening gates.
      `(cd bootui-spring-sample-app/e2e && npm ci --ignore-scripts && bash ../../.github/scripts/install-playwright-chromium.sh && npm test -- --config=playwright.docs.config.js)`.
    - Run Java parity and packaged-CLI verification covering panels, MCP/CLI manifests, bundled `DocsCommand` topics,
      advisor check docs (including `SecurityDocumentationTests` in `bootui-spring-boot-starter`), and skill/plugin trees:
-     `./mvnw -B -ntp -Dmaven.repo.local=.m2 -pl bootui-engine,bootui-cli,bootui-conformance,bootui-spring-boot-starter -am verify`
+     `./mvnw -B -ntp -Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail" -pl bootui-engine,bootui-cli,bootui-conformance,bootui-spring-boot-starter -am verify`
      (plus affected sample/Quarkus conformance runners if `expected-panels-*.json` changed).
    - Run workflow, action, and formatting gates on touched areas: `bash .github/scripts/check-action-references.sh`,
      `bash .github/scripts/check-release-integrity.sh`, `./mvnw -B -ntp spotless:check`, and `npm run format:check` in

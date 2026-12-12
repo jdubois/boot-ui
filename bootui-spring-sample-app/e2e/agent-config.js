@@ -31,7 +31,10 @@ export function agentConfig({companion} = {}) {
   const port = Number(process.env.BOOTUI_AGENT_SAMPLE_PORT || process.env.SERVER_PORT || 8080)
   const baseUrl = process.env.BOOTUI_AGENT_BASE_URL || `http://localhost:${port}`
   const mavenRepo = process.env.BOOTUI_MAVEN_REPO_LOCAL
-  const repoArg = mavenRepo ? ` -Dmaven.repo.local=${mavenRepo}` : ''
+  const mavenRepoTail = process.env.BOOTUI_MAVEN_REPO_TAIL
+  const repoArg =
+    (mavenRepo ? ` "-Dmaven.repo.local=${mavenRepo}"` : '') +
+    (mavenRepoTail ? ` "-Dmaven.repo.local.tail=${mavenRepoTail}"` : '')
   const webServerTimeout = Number(process.env.BOOTUI_WEBSERVER_TIMEOUT || 240_000)
   const suffix = companion ? `agent-${companion}` : 'agent'
 
