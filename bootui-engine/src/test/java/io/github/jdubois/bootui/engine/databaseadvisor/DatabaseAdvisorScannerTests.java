@@ -18,6 +18,7 @@ import io.github.jdubois.bootui.spi.DatabaseAdvisorDataSourceDiscovery;
 import io.github.jdubois.bootui.spi.DatabaseAdvisorEvidenceProvider;
 import io.github.jdubois.bootui.spi.DatabaseAdvisorEvidenceProvider.DataSourceConfiguration;
 import io.github.jdubois.bootui.spi.DatabaseAdvisorEvidenceProvider.JdbcBatching;
+import io.github.jdubois.bootui.spi.DatabaseAdvisorEvidenceProvider.PoolSettings;
 import io.github.jdubois.bootui.spi.NamedDataSource;
 import java.io.PrintWriter;
 import java.sql.Connection;
@@ -313,6 +314,38 @@ class DatabaseAdvisorScannerTests {
     }
 
     @Test
+    void poolComparisonsDistinguishAFixFromMissingSettingsOnAnotherDatasource() {
+        var invalid =
+                new PoolSettings("HikariCP", 10, 10, 0L, 1_800_000L, 0L, 0L, 0L, true, null, null, null, false, null);
+        var fixed = new PoolSettings(
+                "HikariCP", 10, 10, 0L, 1_800_000L, 0L, 30_000L, 5_000L, true, null, null, null, false, null);
+        var missing = new PoolSettings("HikariCP", 10, 10, 0L, 1_800_000L, 0L, null);
+        var pools = new ArrayList<>(List.of(
+                new DataSourceConfiguration("orders", invalid, Map.of()),
+                new DataSourceConfiguration("stock", invalid, Map.of())));
+        var sources = List.of(new NamedDataSource("orders", dataSource), new NamedDataSource("stock", dataSource));
+        var scanner = DatabaseAdvisorScanner.usingDiscovery(
+                () -> new DatabaseAdvisorDataSourceDiscovery(sources, List.of()),
+                () -> EntityDiscovery.absent(null),
+                List::of,
+                evidence(pools, Map.of()),
+                FIXED_CLOCK);
+
+        scanner.scan();
+        pools.set(0, new DataSourceConfiguration("orders", fixed, Map.of()));
+        pools.set(1, new DataSourceConfiguration("stock", missing, Map.of()));
+
+        var changes = scanner.scan().violationDetails().changes();
+        assertThat(changes.rules())
+                .contains(
+                        new AdvisorRuleChangeDto("DB-POOL-005", 0, 1, 1),
+                        new AdvisorRuleChangeDto("DB-POOL-006", 0, 1, 1));
+        assertThat(changes.resolved())
+                .hasSize(2)
+                .allSatisfy(finding -> assertThat(finding.text()).contains("`orders`"));
+    }
+
+    @Test
     void aFailingPoolReadAfterTheSchemaLeavesThePoolUnknownAndTheScanIntact() {
         SchemaSnapshot mysql = DatabaseAdvisorFixtures.serverSchema(
                 "primary",
@@ -410,13 +443,15 @@ class DatabaseAdvisorScannerTests {
 
     @ParameterizedTest
     @CsvSource({
-        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, false",
-        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, false",
-        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, true",
-        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, true"
+        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, false, false",
+        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, false, false",
+        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, true, false",
+        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, true, false",
+        "DB-DRIVER-001, POSTGRESQL, PostgreSQL JDBC Driver, reWriteBatchedInserts, false, true",
+        "DB-DRIVER-002, MYSQL, MySQL Connector/J, rewriteBatchedStatements, true, true"
     })
     void unreadableBatchingDoesNotHideAResolvedRewriteFindingOnAnotherDatasource(
-            String ruleId, Dialect dialect, String driverName, String setting, boolean longName) {
+            String ruleId, Dialect dialect, String driverName, String setting, boolean longName, boolean unattributed) {
         String fixedName = "fixed|pool" + (longName ? "/tenant".repeat(27) : "");
         var driver = DatabaseAdvisorFixtures.driverEvidence(driverName, Map.of());
         var fixedDriver = DatabaseAdvisorFixtures.driverEvidence(
@@ -450,7 +485,11 @@ class DatabaseAdvisorScannerTests {
                     .singleElement()
                     .satisfies(result -> assertThat(result.violationCount()).isEqualTo(3));
 
-            batching.put("unreadable", JdbcBatching.unknown());
+            if (unattributed) {
+                batching.remove("unreadable");
+            } else {
+                batching.put("unreadable", JdbcBatching.unknown());
+            }
             DatabaseAdvisorReport second = scanner.scan();
             var changes = second.violationDetails().changes();
             assertThat(changes.previousScanId())
@@ -472,6 +511,11 @@ class DatabaseAdvisorScannerTests {
                                 .asString()
                                 .contains("`peer`");
                     });
+
+            batching.put("unreadable", JdbcBatching.enabled(30));
+            assertThat(scanner.scan().violationDetails().changes().rules())
+                    .filteredOn(change -> change.ruleId().equals(ruleId))
+                    .containsExactly(new AdvisorRuleChangeDto(ruleId, 0, 0, 1));
         }
     }
 

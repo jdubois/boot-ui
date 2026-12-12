@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.core.dto.HeapClassHistogramEntryDto;
 import io.github.jdubois.bootui.engine.memory.MemoryContext.MemoryData;
 import io.github.jdubois.bootui.engine.memory.MemoryContext.MemoryPoolSnapshot;
 import io.github.jdubois.bootui.engine.memory.MemoryContext.ThreadData;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -137,10 +138,12 @@ final class MemoryFormat {
         if (part >= whole) {
             return 100;
         }
-        return java.math.BigInteger.valueOf(part)
-                .multiply(java.math.BigInteger.valueOf(100))
-                .divide(java.math.BigInteger.valueOf(whole))
-                .intValue();
+        return percentOfLimit(part, whole).intValueExact();
+    }
+
+    /** A reservation can exceed the entire budget, unlike a share of a population. */
+    static BigInteger percentOfLimit(long bytes, long limit) {
+        return BigInteger.valueOf(bytes).multiply(BigInteger.valueOf(100)).divide(BigInteger.valueOf(limit));
     }
 
     /** Unknown or overflowing estimates stay unknown, rather than wrapping into healthy values. */
@@ -1237,7 +1240,7 @@ final class CommittedFootprintNearContainerLimitRule extends AbstractMemoryRule 
             return skipped("Configured memory components are unavailable or exceed the numeric range.");
         }
         if (MemoryFormat.percentOf(configuredFootprint, limit) >= THRESHOLD_PERCENT) {
-            int percent = MemoryFormat.percentOf(configuredFootprint, limit);
+            BigInteger percent = MemoryFormat.percentOfLimit(configuredFootprint, limit);
             boolean crossedOnlyByStacks = MemoryFormat.percentOf(coreFootprint, limit) < THRESHOLD_PERCENT;
             Long workingSet = memory.containerMemoryWorkingSetBytes();
             Long current = memory.containerMemoryCurrentBytes();
@@ -1594,7 +1597,7 @@ final class PlatformThreadStackReservationRule extends AbstractMemoryRule {
         boolean absoluteBreach = reserved >= ABSOLUTE_THRESHOLD;
         if (relativeBreach || absoluteBreach) {
             String relativeNote = limit != null && limit > 0
-                    ? " (" + MemoryFormat.percentOf(reserved, limit) + "% of the container memory limit "
+                    ? " (" + MemoryFormat.percentOfLimit(reserved, limit) + "% of the container memory limit "
                             + MemoryFormat.bytes(limit) + ")"
                     : "";
             String residencyNote = " This is an approximate virtual-memory reservation, not confirmed resident usage;"

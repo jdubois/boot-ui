@@ -304,6 +304,11 @@ public final class SqlStatementNormalizer {
         return normalize(sql).fingerprint();
     }
 
+    /** Whether the first word of a comment-free statement fingerprint is SELECT. */
+    public static boolean isSelectFingerprint(String fingerprint) {
+        return fingerprint != null && matchesKeyword(fingerprint, 0, "select");
+    }
+
     /**
      * A case-insensitive key for the normalized text. Keeping the key separate from the displayed text
      * means {@code SELECT * FROM users} and {@code select * from users} rank as one statement while the
@@ -660,6 +665,6 @@ public final class SqlStatementNormalizer {
                 return false;
             }
         }
-        return start == 0 || !Character.isLetterOrDigit(out.charAt(start - 1));
+        return start == 0 || !isIdentifierCharacter(out.charAt(start - 1));
     }
 }

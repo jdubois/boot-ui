@@ -35,6 +35,7 @@ class RestApiContractSemanticsTests {
         // RAPI-VER-007: no Content-Type on a bodyless request is matched as application/octet-stream.
         mvc.perform(get("/consumes")).andExpect(status().isUnsupportedMediaType());
         mvc.perform(get("/consumes").contentType("application/json")).andExpect(status().isOk());
+        mvc.perform(get("/consumes").contentType("application/xml")).andExpect(status().isOk());
         // RAPI-VALID-006: the second @RequestBody finds the request stream already consumed.
         mvc.perform(post("/two-bodies").contentType("application/json").content("{\"a\":\"1\"}"))
                 .andExpect(status().isBadRequest());
@@ -65,6 +66,12 @@ class RestApiContractSemanticsTests {
                 WebTestClient.bindToController(new ContractController()).build();
 
         client.get().uri("/consumes").exchange().expectStatus().isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        client.get()
+                .uri("/consumes")
+                .header("Content-Type", "application/xml")
+                .exchange()
+                .expectStatus()
+                .isOk();
         // WebFlux applies the status but ignores the reason, so the body is still written (RAPI-RESP-010 skips).
         client.get()
                 .uri("/reason")
@@ -82,6 +89,11 @@ class RestApiContractSemanticsTests {
         @GetMapping(value = "/consumes", consumes = "application/json")
         String consumes() {
             return "ok";
+        }
+
+        @GetMapping(value = "/consumes", consumes = "application/xml")
+        String consumesXml() {
+            return "xml";
         }
 
         @PostMapping("/two-bodies")

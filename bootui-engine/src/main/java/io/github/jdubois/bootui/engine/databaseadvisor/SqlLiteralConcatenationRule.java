@@ -43,8 +43,8 @@ final class SqlLiteralConcatenationRule extends AbstractDatabaseAdvisorRule {
     }
 
     @Override
-    public boolean comparableAcrossScans() {
-        return false;
+    public Comparison comparison() {
+        return Comparison.NONE;
     }
 
     @Override

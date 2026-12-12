@@ -171,6 +171,14 @@ class SqlLiteralConcatenationRuleTests {
     }
 
     @Test
+    void aFunctionNameEndingInUnderscoreInIsNotAnInPredicate() {
+        DatabaseAdvisorRuleResultDto result = evaluate(List.of(
+                statement("select check_in(1, 2) from visits"), statement("select check_in(3, 4) from visits")));
+
+        assertThat(result.status()).isEqualTo(DatabaseAdvisorRuleSupport.PASS);
+    }
+
+    @Test
     void doesNotReportOneOffStatementsThatNeverRepeat() {
         DatabaseAdvisorRuleResultDto result = evaluate(List.of(
                 statement("select * from orders where customer_id = 17"),

@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
 import io.github.jdubois.bootui.engine.sqltrace.SqlRowLimits;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
+import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
 import io.github.jdubois.bootui.engine.web.CorrelationTier;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -77,13 +78,14 @@ public final class LargeResultSet implements Observation {
                         continue;
                     }
                     String fingerprint = SqlShapes.fingerprint(sql.sql());
-                    if (!isSelectOrWithPrefix(fingerprint)) {
+                    boolean plainSelect = SqlStatementNormalizer.isSelectFingerprint(fingerprint);
+                    if (!plainSelect && !fingerprint.startsWith("with")) {
                         continue;
                     }
                     SqlRowLimits.Analysis analysis = analyses.computeIfAbsent(sql.sql(), SqlRowLimits::analyze);
                     // Writable CTEs (WITH ... UPDATE/DELETE/INSERT) have analysis.select() == false and report affected
                     // write rows rather than traversed ResultSet rows.
-                    if (analysis.complete() ? !analysis.select() : !isPlainSelectPrefix(fingerprint)) {
+                    if (analysis.complete() ? !analysis.select() : !plainSelect) {
                         continue;
                     }
                     if (!sql.executed()) {
@@ -278,18 +280,6 @@ public final class LargeResultSet implements Observation {
                                 + " are not counted here."));
         boolean prominent = sufficient || overallMaxRows >= HIGH_SINGLE_REQUEST_ROWS;
         return prominent ? finding : finding.unlisted(ExternalValidation.ON_REQUEST);
-    }
-
-    private static boolean isPlainSelectPrefix(String fingerprint) {
-        return fingerprint != null && fingerprint.stripLeading().regionMatches(true, 0, "select", 0, 6);
-    }
-
-    private static boolean isSelectOrWithPrefix(String fingerprint) {
-        if (fingerprint == null) {
-            return false;
-        }
-        String trimmed = fingerprint.stripLeading();
-        return trimmed.regionMatches(true, 0, "select", 0, 6) || trimmed.regionMatches(true, 0, "with", 0, 4);
     }
 
     private record SelectExec(

@@ -117,7 +117,7 @@ class DatabaseFindingIdentityTests {
     @Test
     void onlyTheRuntimeSqlRuleReadsASlidingWindowAndOnlyCrossReferencesReadMappings() {
         assertThat(DatabaseAdvisorRuleRegistry.activeRules())
-                .filteredOn(rule -> !rule.comparableAcrossScans())
+                .filteredOn(rule -> rule.comparison() == DatabaseAdvisorRule.Comparison.NONE)
                 .extracting(rule -> rule.definition().id())
                 .containsExactly("DB-RUNTIME-001");
         assertThat(DatabaseAdvisorRuleRegistry.activeRules())

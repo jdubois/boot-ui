@@ -104,6 +104,17 @@ class RestApiContractDefectRulesTests {
                 .isEqualTo(RestApiRuleSupport.PASS);
     }
 
+    @Test
+    void dispatchOnlyProtectsThePathsThatCanActuallyAcceptAMissingContentType() {
+        RestApiRuleResultDto result =
+                new BodylessHandlersDoNotRequireContentTypeRule().evaluate(context(PartialContentTypeDispatch.class));
+
+        assertThat(result.violationCount()).isEqualTo(2);
+        assertThat(result.sampleViolations()).anyMatch(text -> text.contains("#json [GET /strict]"));
+        assertThat(result.sampleViolations()).anyMatch(text -> text.contains("#xml"));
+        assertThat(result.sampleViolations()).noneMatch(text -> text.contains("/open"));
+    }
+
     // --- RAPI-RESP-010 -------------------------------------------------------------------------------------------
 
     @Test
@@ -739,6 +750,26 @@ class RestApiContractDefectRulesTests {
 
         @GetMapping("/reports")
         String plain() {
+            return "";
+        }
+    }
+
+    @RestController
+    static class PartialContentTypeDispatch {
+        @GetMapping(
+                value = {"/strict", "/open"},
+                consumes = "application/json")
+        String json() {
+            return "";
+        }
+
+        @GetMapping(value = "/strict", consumes = "application/xml")
+        String xml() {
+            return "";
+        }
+
+        @GetMapping("/open")
+        String fallback() {
             return "";
         }
     }

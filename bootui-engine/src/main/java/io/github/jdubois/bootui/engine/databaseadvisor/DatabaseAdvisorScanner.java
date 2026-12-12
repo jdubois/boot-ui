@@ -321,7 +321,7 @@ public final class DatabaseAdvisorScanner {
                     context.activeProfiles());
             DatabaseAdvisorRuleResultDto result = rule.evaluate(evaluation);
             results.add(result);
-            if (rule.comparableAcrossScans()
+            if (rule.comparison() == DatabaseAdvisorRule.Comparison.ALL_SCOPES
                     && (mappingsComplete || !rule.readsMappings())
                     && (DatabaseAdvisorRuleSupport.PASS.equals(result.status())
                             || isViolation(result)
