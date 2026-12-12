@@ -2093,6 +2093,13 @@ public class BootUiEngineProducer {
         return new OsvVulnerabilityScanner(QuarkusVulnerabilitySettings.from(config));
     }
 
+    @Produces
+    @Singleton
+    @io.quarkus.arc.DefaultBean
+    public io.github.jdubois.bootui.spi.VulnerabilityProvider bootUiVulnerabilityProvider(Config config) {
+        return QuarkusVulnerabilityProviders.create(config);
+    }
+
     /**
      * The Scheduled Tasks service over the Quarkus {@link QuarkusScheduledTaskProvider}. Mirrors the Spring
      * {@code bootUiScheduledTasksService} factory: the engine {@link ScheduledTasksService} owns only the

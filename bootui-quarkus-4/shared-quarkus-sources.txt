@@ -18,6 +18,7 @@ QuarkusOtelTraceIdSource.java
 QuarkusPanelAccessConfig.java
 QuarkusRootPath.java
 QuarkusServerPortSupplier.java
+QuarkusVulnerabilityProviders.java
 QuarkusVulnerabilitySettings.java
 appevent/BootUiObservedEvent.java
 beans/QuarkusBeanDependencies.java

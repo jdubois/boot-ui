@@ -6,8 +6,10 @@ import {describeLoadError} from '../utils/loadError.js'
 import {panelProps, usePanelState} from '../utils/panelState.js'
 import {hasScanResult, scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
 import {advisorAssessment, hasCompletedDependency, hasCompletedEmptyDependency} from '../utils/scannerScore.js'
+import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
+import PanelTabs from './components/PanelTabs.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
 import AdvisorSummary from './components/AdvisorSummary.vue'
 
@@ -465,6 +467,128 @@ const unassessedCandidateCount = computed(() =>
   (data.value?.dependencies ?? []).reduce((count, dependency) => count + unassessedCount(dependency), 0)
 )
 
+const scannerName = computed(() => data.value?.scan?.scanner?.trim() || 'OSV.dev')
+
+const scannerShortName = computed(() => (scannerName.value === 'OSV.dev' ? 'OSV' : scannerName.value))
+
+const {copiedKey, copyToClipboard} = useCopyToClipboard(2000)
+
+const providerGuides = [
+  {
+    id: 'osv',
+    label: 'OSV.dev (default)',
+    summary:
+      'Default zero-configuration public vulnerability lookup, paired with optional FIRST.org EPSS probability enrichment.',
+    snippet: [
+      'bootui.vulnerabilities.provider=osv',
+      'bootui.vulnerabilities.enabled=true',
+      'bootui.vulnerabilities.epss-enabled=true'
+    ].join('\n')
+  },
+  {
+    id: 'nexus-iq',
+    label: 'Sonatype Nexus IQ',
+    summary:
+      'Stateless Maven lookup via Component Details and Vulnerability Details; set application-id only when you also want policy-aware remediation versions.',
+    snippet: [
+      'bootui.vulnerabilities.provider=nexus-iq',
+      'bootui.vulnerabilities.nexus-iq.base-uri=https://nexus-iq.example.com',
+      'bootui.vulnerabilities.nexus-iq.username=${NEXUS_IQ_USERNAME}',
+      'bootui.vulnerabilities.nexus-iq.token=${NEXUS_IQ_TOKEN}',
+      '# Optional: policy-aware remediation versions',
+      '# bootui.vulnerabilities.nexus-iq.application-id=my-app-public-id',
+      '# bootui.vulnerabilities.nexus-iq.stage-id=build'
+    ].join('\n')
+  },
+  {
+    id: 'dependency-track',
+    label: 'OWASP Dependency-Track',
+    summary:
+      'Reads findings from an existing Dependency-Track project by default without mutating the portfolio; set upload-bom=true to upload a CycloneDX 1.5 BOM on scan.',
+    snippet: [
+      'bootui.vulnerabilities.provider=dependency-track',
+      'bootui.vulnerabilities.dependency-track.base-uri=https://dtrack.example.com',
+      'bootui.vulnerabilities.dependency-track.api-key=${DEPENDENCY_TRACK_API_KEY}',
+      'bootui.vulnerabilities.dependency-track.project-uuid=00000000-0000-0000-0000-000000000000',
+      '# Or match by project-name + project-version instead of project-uuid:',
+      '# bootui.vulnerabilities.dependency-track.project-name=my-service',
+      '# bootui.vulnerabilities.dependency-track.project-version=1.0.0',
+      '# bootui.vulnerabilities.dependency-track.upload-bom=false'
+    ].join('\n')
+  },
+  {
+    id: 'snyk',
+    label: 'Snyk',
+    summary:
+      'Queries Snyk package issues over REST. Requires a Snyk Enterprise plan token and the base-uri for your Snyk region (api.snyk.io, api.us.snyk.io, api.eu.snyk.io, or api.au.snyk.io).',
+    snippet: [
+      'bootui.vulnerabilities.provider=snyk',
+      'bootui.vulnerabilities.snyk.base-uri=https://api.snyk.io/rest',
+      'bootui.vulnerabilities.snyk.org-id=00000000-0000-0000-0000-000000000000',
+      'bootui.vulnerabilities.snyk.token=${SNYK_TOKEN}'
+    ].join('\n')
+  },
+  {
+    id: 'custom',
+    label: 'Custom SPI bean',
+    summary:
+      'Implement io.github.jdubois.bootui.spi.VulnerabilityProvider and register it as a Spring @Bean or Quarkus @Singleton CDI bean to override bootui.vulnerabilities.provider.',
+    snippet: [
+      'public final class InternalScaProvider implements VulnerabilityProvider {',
+      '    @Override public String id() { return "internal-sca"; }',
+      '    @Override public String displayName() { return "Internal SCA"; }',
+      '    @Override public VulnerabilityScanOutcome scan(VulnerabilityScanRequest request) {',
+      '        // Query your internal SCA service for request.candidates()',
+      '    }',
+      '}'
+    ].join('\n')
+  }
+]
+
+const showProviderGuide = ref(false)
+const selectedProviderGuide = ref('osv')
+let providerGuideInitialized = false
+
+const activeProviderGuide = computed(
+  () => providerGuides.find((item) => item.id === selectedProviderGuide.value) ?? providerGuides[0]
+)
+
+const disabledScanReason = computed(() => {
+  if (data.value?.scanningEnabled !== false) return ''
+  const message = data.value?.scan?.message?.trim() || ''
+  if (!message || message.startsWith('Dependency inventory loaded.')) return ''
+  return message
+})
+
+function inferProviderGuideTab(scanner, message) {
+  if (scanner === 'Sonatype Nexus IQ' || message.includes('nexus-iq')) return 'nexus-iq'
+  if (scanner === 'OWASP Dependency-Track' || message.includes('dependency-track')) return 'dependency-track'
+  if (scanner === 'Snyk' || message.includes('.snyk.')) return 'snyk'
+  return 'osv'
+}
+
+function syncProviderGuideFromReport(report) {
+  if (providerGuideInitialized || !report) return
+  providerGuideInitialized = true
+  const scanner = report.scan?.scanner?.trim() || 'OSV.dev'
+  const message = report.scan?.message?.trim() || ''
+  selectedProviderGuide.value = inferProviderGuideTab(scanner, message)
+  if (
+    report.scanningEnabled === false &&
+    /requires bootui\.vulnerabilities\.|is invalid|Unknown bootui\.vulnerabilities\.provider/.test(message)
+  ) {
+    showProviderGuide.value = true
+  }
+}
+
+function providerTabId(id) {
+  return `vuln-provider-${id}-tab`
+}
+
+function providerPanelId(id) {
+  return `vuln-provider-${id}-panel`
+}
+
 const showUnidentifiedArchives = ref(false)
 
 const showFirstPartyArchives = ref(false)
@@ -564,6 +688,7 @@ function aliasItems(vulnerability) {
 async function loadDependencies() {
   try {
     data.value = await getJson('api/vulnerabilities')
+    syncProviderGuideFromReport(data.value)
     error.value = null
   } catch (e) {
     error.value = describeLoadError(e, 'Unable to load dependencies')
@@ -626,7 +751,7 @@ onMounted(loadDependencies)
           :disabled="loading || readOnly || data?.scanningEnabled === false"
           class="btn btn-primary"
           type="button"
-          label="Scan dependencies with OSV.dev"
+          :label="`Scan dependencies with ${scannerName}`"
           @click="scanDependencies"
         />
       </template>
@@ -639,9 +764,73 @@ onMounted(loadDependencies)
     <template v-if="data">
       <div class="alert alert-info">
         <strong>On-demand external scan.</strong>
-        BootUI only sends dependency package names and versions to OSV.dev when you click Scan.
+        BootUI only sends dependency package names and versions to {{ scannerName }} when you click Scan.
         <span v-if="readOnly">Scanning is read-only. {{ readOnlyReason }}</span>
-        <span v-if="data.scanningEnabled === false">Scanning is disabled by configuration.</span>
+        <span v-if="data.scanningEnabled === false">
+          Scanning is disabled by configuration.<template v-if="disabledScanReason"> {{ disabledScanReason }}</template>
+        </span>
+        <p class="mb-0 mt-2">
+          <strong>Scanning provider:</strong>
+          {{ scannerName === 'OSV.dev' ? `${scannerName} (default).` : `${scannerName}.` }}
+          <template v-if="scannerName === 'OSV.dev'">
+            Providers are mutually exclusive — set <code>bootui.vulnerabilities.provider</code> or register a custom
+            <code>VulnerabilityProvider</code> bean to switch.
+          </template>
+          <template v-else>Providers are mutually exclusive — only one scanner runs per application.</template>
+          <button
+            class="btn btn-sm btn-outline-secondary ms-1 align-baseline"
+            type="button"
+            :aria-expanded="showProviderGuide"
+            aria-controls="vulnerability-provider-guide"
+            @click="showProviderGuide = !showProviderGuide"
+          >
+            {{ showProviderGuide ? 'Hide provider setup' : 'Configure scanning provider' }}
+          </button>
+        </p>
+        <div
+          v-if="showProviderGuide"
+          id="vulnerability-provider-guide"
+          class="provider-guide mt-2 p-3"
+          @keydown.escape.stop="showProviderGuide = false"
+        >
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <span class="small">
+              Add these settings to <code>application.properties</code> (Spring Boot or Quarkus) and restart.
+              Non-default providers keep public FIRST.org EPSS calls off unless
+              <code>bootui.vulnerabilities.epss-enabled=true</code> is set.
+            </span>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="copiedKey === 'vuln-provider-config' ? 'btn-success' : 'btn-outline-secondary'"
+              @click="copyToClipboard(activeProviderGuide.snippet, 'vuln-provider-config')"
+            >
+              <i
+                :class="['bi', copiedKey === 'vuln-provider-config' ? 'bi-check-lg' : 'bi-clipboard', 'me-1']"
+                aria-hidden="true"
+              ></i>
+              {{ copiedKey === 'vuln-provider-config' ? 'Copied!' : 'Copy snippet' }}
+            </button>
+          </div>
+          <PanelTabs
+            class="mb-2"
+            :tabs="providerGuides"
+            :selected="selectedProviderGuide"
+            :tab-id="providerTabId"
+            :panel-id="providerPanelId"
+            label="Vulnerability scanning provider"
+            @select="selectedProviderGuide = $event"
+          />
+          <div
+            :id="providerPanelId(activeProviderGuide.id)"
+            :aria-labelledby="providerTabId(activeProviderGuide.id)"
+            role="tabpanel"
+            tabindex="0"
+          >
+            <p class="small mb-2">{{ activeProviderGuide.summary }}</p>
+            <pre class="provider-guide__code p-3 mb-0 small"><code>{{ activeProviderGuide.snippet }}</code></pre>
+          </div>
+        </div>
         <p class="mb-0 mt-2">
           <strong>Triage storage.</strong>
           BootUI reads saved decisions from and writes changes to the CycloneDX 1.6 VEX file
@@ -668,9 +857,10 @@ onMounted(loadDependencies)
           scanned
         </div>
         <div class="small">
-          These archives carry no Maven coordinates, so OSV.dev cannot be queried for them. Results below cover the
-          {{ coverage.archivesIdentified }} identified JARs only. Adding the <code>cyclonedx-maven-plugin</code> or
-          <code>cyclonedx-gradle-plugin</code> to your build embeds an SBOM that BootUI reads to resolve them.
+          These archives carry no Maven coordinates, so {{ scannerName }} cannot be queried for them. Results below
+          cover the {{ coverage.archivesIdentified }} identified JARs only. Adding the
+          <code>cyclonedx-maven-plugin</code> or <code>cyclonedx-gradle-plugin</code> to your build embeds an SBOM that
+          BootUI reads to resolve them.
         </div>
         <button
           v-if="unidentifiedArchives.length"
@@ -719,9 +909,9 @@ onMounted(loadDependencies)
 
       <div v-if="packagesSkipped > 0" class="alert alert-warning" role="status">
         <i class="bi bi-exclamation-triangle me-1"></i>
-        {{ packagesSkipped }} {{ packagesSkipped === 1 ? 'package was' : 'packages were' }} not sent to OSV.dev because
-        the scan reached the <code>bootui.vulnerabilities.max-packages</code> limit. Raise that property to scan the
-        full inventory.
+        {{ packagesSkipped }} {{ packagesSkipped === 1 ? 'package was' : 'packages were' }} not sent to
+        {{ scannerName }} because the scan reached the <code>bootui.vulnerabilities.max-packages</code> limit. Raise
+        that property to scan the full inventory.
       </div>
 
       <div class="card mb-3">
@@ -747,7 +937,7 @@ onMounted(loadDependencies)
           <div v-if="!hasScanData" class="text-center text-muted py-4">
             <i class="bi bi-search fs-2 d-block mb-2"></i>
             <div class="fw-semibold text-body">No vulnerability scan data yet</div>
-            <div>Run the dependency scan with OSV.dev to populate the severity breakdown.</div>
+            <div>Run the dependency scan with {{ scannerName }} to populate the severity breakdown.</div>
           </div>
           <div v-for="item in data.severityCounts" v-else :key="item.severity" class="row align-items-center g-2 mb-2">
             <div class="col-3 col-md-2">
@@ -946,10 +1136,12 @@ onMounted(loadDependencies)
                           fixed in {{ vulnerability.fixedVersions.join(', ') }}
                         </span>
                         <span v-else-if="vulnerability.fixedVersions.length" class="small text-muted">
-                          No newer fixed version reported by OSV (reported:
+                          No newer fixed version reported by {{ scannerShortName }} (reported:
                           {{ vulnerability.fixedVersions.join(', ') }})
                         </span>
-                        <span v-else class="small text-muted fst-italic">No fixed version reported by OSV</span>
+                        <span v-else class="small text-muted fst-italic"
+                          >No fixed version reported by {{ scannerShortName }}</span
+                        >
                         <span
                           v-if="triageLabel(vulnerability)"
                           :class="
@@ -1089,7 +1281,8 @@ onMounted(loadDependencies)
                       >Unassessed candidates: {{ unassessedCount(dependency) }}</span
                     >
                     <div class="text-muted">
-                      OSV returned these IDs, but their details were not assessed. Not counted as vulnerabilities.
+                      {{ scannerShortName }} returned these IDs, but their details were not assessed. Not counted as
+                      vulnerabilities.
                     </div>
                     <ul v-if="unassessedIds(dependency).length" class="mb-1">
                       <li v-for="id in unassessedIds(dependency)" :key="id">
@@ -1221,5 +1414,20 @@ onMounted(loadDependencies)
 
 .runtime-reach__named {
   color: var(--bs-warning-text-emphasis);
+}
+
+.provider-guide {
+  background-color: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  color: var(--bs-body-color);
+}
+
+.provider-guide__code {
+  background-color: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-sm);
+  color: var(--bs-emphasis-color);
+  overflow-x: auto;
 }
 </style>

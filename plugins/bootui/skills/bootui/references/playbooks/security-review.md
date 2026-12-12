@@ -53,7 +53,7 @@ reports how many observations it `omitted`.
 | `pentest_probe` / `bootui pentest probe` | Runs bounded canary, redirect, CORS, path-desync, JWT-verification, and loopback-callback probes with two-replay confirmation | Loopback probe traffic bounded by `maxRps`/`maxRequests`; mutating `DISPOSABLE_ENV` tier always needs explicit approval |
 | `pentest_retest` / `bootui pentest retest` | Replays previously verified findings after a fix to confirm `RESOLVED` vs `STILL_VULNERABLE` | Bounded loopback replay against the affected route |
 | `pentest_abort` / `bootui pentest abort` | Immediately stops an active pentesting run | Safe emergency stop |
-| `vulnerabilities_scan` / `bootui vulnerabilities scan` | Sends package names and versions to OSV.dev and, when enabled, CVE identifiers to FIRST for EPSS | Always outbound; needs explicit approval, or a delegated scope that permits outbound lookups |
+| `vulnerabilities_scan` / `bootui vulnerabilities scan` | Sends package names and versions to the configured vulnerability provider (OSV.dev by default) and, when enabled, CVE identifiers to FIRST for EPSS | Always outbound; needs explicit approval, or a delegated scope that permits outbound lookups |
 
 Run permitted scans sequentially and inspect partial results: UNKNOWN severity, skipped packages, and incomplete coverage
 are limitations, not clean results. Fixed versions in advisories are affected-interval candidates, not guaranteed

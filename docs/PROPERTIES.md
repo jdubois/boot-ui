@@ -90,7 +90,7 @@ does not add a missing integration. These include the safety keys (`bootui.allow
 `bootui.vulnerabilities.*` (including `osv-base-uri`, default `https://api.osv.dev`),
 `bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, (**Unreleased**) `bootui.oracle.*`, `bootui.runtime-insights.*`,
 `bootui.code-inventory.*`, `bootui.resources.*`, `bootui.telemetry.*` (except `max-request-bytes`), `bootui.heap-dump.*`,
-`bootui.exceptions.*`, `bootui.security-logs.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
+`bootui.exceptions.*`, `bootui.security-logs.*`, (**Unreleased**) `bootui.pentesting.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
 `.activity-max-events`, Spring only — see above), `bootui.mcp.*`, `bootui.cli.*`, and `bootui.ai.*`
 families. It also includes the per-panel access keys —
 `bootui.panels.<id>.enabled` / `.read-only` and the global `bootui.read-only` — which are enforced on
@@ -340,10 +340,22 @@ remain gated. Retrieval completeness does not affect evidence coverage or scores
 
 ### Pentesting
 
-| Property                             | Default | Description                                                          |
-| ------------------------------------ | ------- | ------------------------------------------------------------------- |
-| `bootui.panels.pentesting.enabled`   | `true`  | Show the host-application OWASP hygiene panel and its latest report. |
-| `bootui.panels.pentesting.read-only` | `false` | Disable the explicit local scan action.                              |
+| Property                                  | Default                       | Description                                                                                                                                                              |
+| ----------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bootui.panels.pentesting.enabled`        | `true`                        | Show the local Glass-Box Pentesting panel and its cached surface, matrix, and proof reports.                                                                             |
+| `bootui.panels.pentesting.read-only`      | `false`                       | Disable active loopback pentesting scans, target learning, BOLA matrix runs, probes, and retests while keeping cached reports readable.                                  |
+| `bootui.pentesting.active`                | `ON`                          | **Unreleased:** Arm the active loopback Glass-Box Pentesting supervisor in local dev/test (`ON` or `OFF`); permanently `DISABLED` in production, native, or non-loopback modes (added after the latest release). |
+| `bootui.pentesting.safety-tier`           | `READ_ONLY`                   | **Unreleased:** Effective probe tier (`READ_ONLY` or `DISPOSABLE_ENV`; unknown values fall back to `READ_ONLY`, and `DISPOSABLE_ENV` also requires `disposable-attested=true`). |
+| `bootui.pentesting.disposable-attested`   | `false`                       | **Unreleased:** Explicit attestation that the target local environment and database are disposable before `DISPOSABLE_ENV` probes can arm.                               |
+| `bootui.pentesting.persona-minting`       | `ON`                          | **Unreleased:** Allow loopback dev/test simulated test-user token minting (`ON` or `OFF`) while active pentesting is armed; permanently disabled in production or native builds. |
+| `bootui.pentesting.personas-file`         | `.bootui/personas.properties` | **Unreleased:** Path to optional local multi-user persona credentials used by Authorization Matrix checks (never exposed in responses).                                  |
+| `bootui.pentesting.max-rps`               | `100`                         | **Unreleased:** Maximum requests per second across active loopback probes (`1`–`100`).                                                                                   |
+| `bootui.pentesting.max-requests`          | `2500`                        | **Unreleased:** Maximum total loopback requests per active pentesting run (`1`–`5000`).                                                                                  |
+| `bootui.pentesting.request-timeout`       | `2s`                          | **Unreleased:** Per-probe HTTP timeout (`1ms`–`15s`).                                                                                                                    |
+| `bootui.pentesting.accessible-ports`      | _(empty)_                     | **Unreleased:** Local loopback ports permitted strictly for persona token acquisition and never targeted by probes.                                                      |
+
+All `bootui.pentesting.*` supervisor settings are read live on Spring Boot and Quarkus; invalid rate, budget, timeout, or
+toggle values fail closed.
 
 ### Cache
 
@@ -887,16 +899,56 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | Property                                  | Default | Description                                             |
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
-| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand OSV scan requests and vulnerability triage changes. |
-| `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans.               |
-| `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each OSV request.                           |
-| `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across OSV batch queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
-| `bootui.vulnerabilities.max-packages`        | `500`   | Maximum packages included in one OSV batch query; the excess is reported as `scan.packagesSkipped`. |
-| `bootui.vulnerabilities.max-advisories`      | `200`   | Maximum advisory details fetched after a package query. |
-| `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
-| `bootui.vulnerabilities.epss-enabled`        | `true`  | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. EPSS failure never discards OSV results. |
+| `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand vulnerability scan requests and vulnerability triage changes. |
+| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv`, `nexus-iq`, `dependency-track`, or `snyk`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
+| `bootui.vulnerabilities.enabled`             | `true`  | **Unreleased:** Provider-neutral action gate for on-demand vulnerability scans. |
+| `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans when `provider=osv`. |
+| `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each vulnerability provider HTTP request.   |
+| `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across package queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
+| `bootui.vulnerabilities.max-packages`        | `500`   | Maximum packages included in one scan; the excess is reported as `scan.packagesSkipped`. |
+| `bootui.vulnerabilities.max-advisories`      | `200`   | Maximum advisory details or remediations fetched after a package query. |
+| `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during an `osv` scan. Mainly useful for pointing scans at a local stub in tests. |
+| `bootui.vulnerabilities.epss-enabled`        | `true` (`osv`), `false` (others) | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. **Unreleased change:** Compared with the latest release, non-`osv` and custom providers default to `false` unless explicitly set to `true`, so private scans do not send matched CVE IDs to FIRST.org unprompted. |
 | `bootui.vulnerabilities.epss-base-uri`       | `https://api.first.org` | Base URI of the FIRST.org EPSS API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
 | `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
+
+#### Sonatype Nexus IQ (`bootui.vulnerabilities.provider=nexus-iq`)
+
+**Unreleased:** Queries Sonatype Nexus IQ (Sonatype Lifecycle) using HTTP Basic authentication.
+
+| Property                                             | Default | Description                                                                                                       |
+| ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.nexus-iq.base-uri`           | —       | Base URI of the Nexus IQ Server (or `https://<host>/platform` on Sonatype Cloud). Required when `provider=nexus-iq`. |
+| `bootui.vulnerabilities.nexus-iq.username`           | —       | Nexus IQ username or user-token user code. Required when `provider=nexus-iq`.                                     |
+| `bootui.vulnerabilities.nexus-iq.token`              | —       | Nexus IQ user-token passcode or password (masked in Configuration). Required when `provider=nexus-iq`.            |
+| `bootui.vulnerabilities.nexus-iq.application-id`     | —       | Optional public application ID used to look up policy-aware remediation versions; when omitted, scans stay stateless. |
+| `bootui.vulnerabilities.nexus-iq.stage-id`           | —       | Optional stage ID (for example `build` or `release`) passed to component remediation lookups when `application-id` is set. |
+
+#### OWASP Dependency-Track (`bootui.vulnerabilities.provider=dependency-track`)
+
+**Unreleased:** Reads findings from an OWASP Dependency-Track project using an `X-Api-Key` header, with optional CycloneDX BOM upload.
+
+| Property                                                        | Default | Description                                                                                                                |
+| --------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.dependency-track.base-uri`              | —       | Base URI of the Dependency-Track API server. Required when `provider=dependency-track`.                                    |
+| `bootui.vulnerabilities.dependency-track.api-key`               | —       | Dependency-Track API key (masked in Configuration; requires `VIEW_PORTFOLIO` and `VIEW_VULNERABILITY`, plus `BOM_UPLOAD` when `upload-bom=true`). |
+| `bootui.vulnerabilities.dependency-track.project-uuid`          | —       | Target project UUID (`36`-character UUID). Required unless both `project-name` and `project-version` are set.              |
+| `bootui.vulnerabilities.dependency-track.project-name`          | —       | Project name used when `project-uuid` is omitted.                                                                          |
+| `bootui.vulnerabilities.dependency-track.project-version`       | —       | Project version used with `project-name` when `project-uuid` is omitted.                                                   |
+| `bootui.vulnerabilities.dependency-track.upload-bom`            | `false` | Upload a CycloneDX 1.5 BOM of discovered dependencies (`PUT /api/v1/bom`) and await processing before reading findings.    |
+| `bootui.vulnerabilities.dependency-track.auto-create`           | `false` | Allow `upload-bom=true` to create the project when using `project-name` and `project-version` (requires project-creation permission). |
+| `bootui.vulnerabilities.dependency-track.include-suppressed`    | `false` | Include findings marked suppressed in Dependency-Track instead of filtering them out.                                      |
+
+#### Snyk (`bootui.vulnerabilities.provider=snyk`)
+
+**Unreleased:** Queries Snyk's REST package issues API (`GET /rest/orgs/{org_id}/packages/{purl}/issues`). Note that Snyk restricts REST API access to Snyk Enterprise plans.
+
+| Property                                      | Default                   | Description                                                                                                                |
+| --------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bootui.vulnerabilities.snyk.base-uri`        | `https://api.snyk.io/rest` | Regional Snyk REST base URI (`api.snyk.io`, `api.us.snyk.io`, `api.eu.snyk.io`, or `api.au.snyk.io`).                      |
+| `bootui.vulnerabilities.snyk.token`           | —                         | Snyk API token or service-account token (masked in Configuration). Required when `provider=snyk`.                          |
+| `bootui.vulnerabilities.snyk.org-id`          | —                         | Snyk organization UUID (`36`-character UUID). Required when `provider=snyk`.                                               |
+| `bootui.vulnerabilities.snyk.api-version`     | `2026-09-09`              | Snyk REST API version query parameter.                                                                                     |
 
 ### Heap Dump
 
@@ -1008,8 +1060,9 @@ own: its route trees are bounded in code, at 2,000 nodes a route, 100,000 nodes 
 probes at 20 invocations, 60 seconds, and five probes at once; a smaller agent-evidence byte bound shrinks tree limits.
 Method probes and baseline pin/clear controls (**Unreleased** after the latest release) are its actions:
 `bootui.panels.code-paths.read-only=true`, or the global `bootui.read-only=true`, refuses starting and stopping probes
-and pinning or clearing baselines in the browser/API, and starting probes through MCP/CLI. Stopping probes and baseline
-controls have no MCP tool or CLI command.
+and pinning or clearing baselines in the browser/API, and starting probes or pinning/clearing baselines
+(`pin_code_paths_baseline` / `clear_code_paths_baseline`) through MCP/CLI. Stopping a method probe has no MCP tool or CLI
+command.
 Disabling it with `bootui.panels.code-paths.enabled=false` also stops
 `route-time-breakdown` from splitting the handler by method.
 

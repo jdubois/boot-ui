@@ -89,6 +89,9 @@ jobs:
       - name: Test GitHub Action reference policy
         run: python3 -B -m unittest discover -s .github/scripts -p 'test_action_references.py'
 
+      - name: Test Spring sample worktree launchers
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_spring_sample.py'
+
       - name: Test CI Healer triage and rerun guards
         run: python3 -B -m unittest discover -s .github/scripts -p 'test_ci_healer.py'
 

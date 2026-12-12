@@ -148,7 +148,6 @@ class ReleaseIntegrityTests(unittest.TestCase):
             (daily, "  quarkus-4-native:\n", "  quarkus-4-native:\n    continue-on-error: true\n"),
             (daily, "runner: ubuntu-24.04-arm", "runner: ubuntu-24.04"),
             (daily, "runner: macos-15", "runner: macos-15-intel"),
-            (daily, "        target: [ linux-arm64, macos-arm64 ]", "        target: [ linux-arm64 ]"),
             (daily, "    - cron: '17 5 * * *'\n", ""),
         ):
             with self.subTest(workflow=relative, mutation=old):

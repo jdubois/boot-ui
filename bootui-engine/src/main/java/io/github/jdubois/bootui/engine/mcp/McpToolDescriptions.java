@@ -265,15 +265,16 @@ public final class McpToolDescriptions {
                             + "name as the query when locating an endpoint."),
             Map.entry(
                     "vulnerabilities_scan",
-                    "Run the Dependencies advisor's explicit OSV.dev scan for known vulnerabilities in this "
-                            + "application's dependencies and return severity-ranked findings. This sends package "
-                            + "names/versions to OSV and, when enabled, CVE ids to FIRST for optional EPSS enrichment; "
-                            + "run only with approval. Check `scan.status`, "
-                            + "`scan.message`, `coverage` and `scan.packagesSkipped`: partial or unknown evidence is "
-                            + "not a clean result, and inventory coverage does not prove reachability. Fixed versions are "
-                            + "supported affected-interval candidates, not verified installable upgrades. Verify compatibility "
-                            + "before changing a dependency. EPSS is the highest available per-CVE probability, not a combined "
-                            + "probability or severity; optional enrichment failure retains OSV findings."),
+                    "Run the Dependencies advisor's explicit vulnerability scan (OSV.dev by default) for known "
+                            + "vulnerabilities in this application's dependencies and return severity-ranked findings. "
+                            + "This sends package names/versions to the configured vulnerability provider and, when "
+                            + "enabled, CVE ids to FIRST for optional EPSS enrichment; run only with approval. Check "
+                            + "`scan.status`, `scan.message`, `coverage` and `scan.packagesSkipped`: partial or unknown "
+                            + "evidence is not a clean result, and inventory coverage does not prove reachability. Fixed "
+                            + "versions are supported affected-interval candidates, not verified installable upgrades. "
+                            + "Verify compatibility before changing a dependency. EPSS is the highest available per-CVE "
+                            + "probability, not a combined probability or severity; optional enrichment failure retains "
+                            + "provider findings."),
             Map.entry(
                     "get_loggers",
                     "Search configured loggers by case-insensitive name and return their configured and effective "
@@ -460,7 +461,8 @@ public final class McpToolDescriptions {
             Map.entry(
                     "get_vulnerabilities_report",
                     "Return the Dependencies advisor's cached vulnerability report, or the local dependency inventory "
-                            + "before the first scan, without contacting OSV.dev or any other network service. Inspect "
+                            + "before the first scan, without contacting the configured vulnerability provider or any "
+                            + "other network service. Inspect "
                             + "`scan.status`, `scan.message`, "
                             + "`coverage` and `scan.packagesSkipped` before interpreting absent findings. Partial results "
                             + "retain available evidence; UNKNOWN severity is not zero risk. Coverage describes the "
@@ -664,7 +666,7 @@ public final class McpToolDescriptions {
                             + "comparability-gated previous-versus-current run comparisons without requesting GC, "
                             + "class histograms, thread dumps, or JFR recordings. Optional query qualifiers "
                             + "(jdk:<version>, vendor:<name>, cores:<count>, memory:<mib>, "
-                            + "objective:<latency|throughput|footprint|balanced>, slo:<ms>) evaluate a target "
+                            + "objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) evaluate a target "
                             + "deployment; omitted qualifiers stay null rather than assumed. Candidate flags are "
                             + "hypotheses that require a JVM restart and controlled before/after run comparison; "
                             + "recommendedWinner is non-null only when comparable runs with at least 30 HTTP requests "

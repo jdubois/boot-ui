@@ -697,7 +697,7 @@ Install that sample and the agent before its agent suite. Neither JVM browser su
 without starting Maven, a browser, or Dev Services.
 The `quarkus-4-native` jobs compile and run the opt-in local native console with JDBC and Hibernate fixtures through
 `.github/scripts/quarkus-4-native-acceptance.py`: on Linux x86-64 in the Build workflow, and on Linux ARM64 and macOS
-ARM64 in the daily Cross-platform workflow, which maintainers also run manually on the release commit. To
+ARM64 (JDBC only) in the daily Cross-platform workflow, which maintainers also run manually on the release commit. To
 reproduce a job, install `bootui-quarkus-4-deployment,bootui-cli,bootui-conformance` with `-am -DskipTests` into an
 isolated repository, set `JAVA_HOME` to the checksum-pinned GraalVM from `.github/scripts/setup-quarkus-4-graalvm.sh`,
 and pass the host's `--target`, a `--fixture`, the same absolute `--maven-repo`, and an `--output` directory. The
@@ -812,6 +812,11 @@ repository, then run it: `run-local.sh`, `run-local-agent.sh` (with the BootUI
 Java agent and its default sensors) and `run-local-all.sh` (with every sensor),
 for example `./bootui-spring-webflux-sample-app/run-local-agent.sh`. The Spring
 MVC sample has more; see its README.
+
+**Unreleased change:** compared with the latest release, the Spring MVC launchers skip unchanged preparation.
+In GitHub Copilot App, **Dev server (Spring + live UI)** starts Spring and Vite together; UI edits hot-reload and
+Java edits compile on the next launch. See the [sample's launcher instructions](bootui-spring-sample-app/README.md#github-copilot-app)
+for cache seeding, bundled mode, and force rebuild.
 
 ## Front-end development
 
@@ -1002,8 +1007,10 @@ dependency examples in the working tree, including the workshop's matched sample
 Maven dependency, and Java agent paths in `docs/workshop/` and `workshop/`. It checks those pins again
 from the immutable tagged checkout before publication. Keep the explicit workshop pin: independently
 installing the latest CLI could otherwise mix releases during an event.
-After a release, regenerate workshop illustrations from its tagged frontend, update the overview's immutable
-provenance commit, and visually inspect the results; version synchronization does not rewrite image pixels.
+After a release, run `bootui-sync` (`.github/agents/bootui-sync.agent.md`) to regenerate workshop illustrations from
+its tagged frontend, update the overview's immutable provenance commit, visually inspect the results, and bump
+`.github/scripts/published-cli-smoke.sh` to the newly published CLI version; version synchronization does not rewrite
+image pixels.
 The workflow optionally verifies with the `release` Maven profile. Before any
 Maven Central upload, it commits those exact contents, creates a GPG-signed
 annotated version tag, and atomically pushes the source branch plus tag. If the
@@ -1011,7 +1018,10 @@ source branch advanced during preparation, the workflow aborts; it never rebases
 released contents. The selected branch must allow
 `github-actions[bot]` to push the release commit and tag.
 
-Before dispatching, cut `CHANGELOG.md`'s `[Unreleased]` heading to
+Before cutting the release notes, run the `bootui-sync` custom agent (`.github/agents/bootui-sync.agent.md`) against the
+release branch and merge any documentation, specification, property, advisor-catalog, bundled `bootui docs`,
+skill/plugin, or feature-screenshot fixes first — bundled CLI docs, plugin files, and tag-deployed Pages docs cannot be
+amended once the release tag is signed. Then cut `CHANGELOG.md`'s `[Unreleased]` heading to
 `## [VERSION] - YYYY-MM-DD`, complete the notes, and land them on the source branch
 as their own commit. Keep the notes short: a one- or two-sentence summary, then
 one- or two-line bullets for the main changes, with related small items merged

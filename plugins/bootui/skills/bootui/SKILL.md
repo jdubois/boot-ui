@@ -314,7 +314,7 @@ process or affect the advisor verdict. If the remaining budget cannot preserve t
 second for the final identity check, the optional call is skipped and reported as `ERROR`.
 
 Read the full command guide with `bootui docs cli`; each diagnostic command maps to the MCP
-tool of the same behavior. `docs`, `update`, and `ci` are client-side exceptions. `bootui agent status` maps to
+tool of the same behavior. `docs`, `update`, `ci`, `init`, and `instances` are client-side exceptions. `bootui agent status` maps to
 `get_agent_status` and is read-only on Spring MVC, WebFlux, and
 Quarkus.
 
@@ -359,7 +359,7 @@ DTOs.
    `clear`, `pause`, `resume`, database operational `read`, and heap analysis — unless the user asked for it or approves
    after you name it. Prefer an existing `… report` over a fresh scan, and treat the Dependencies advisor's
    `vulnerabilities scan` action as always requiring approval because it
-   sends package names/versions to OSV.dev and, when enabled, CVE ids to FIRST for EPSS enrichment. Inspect scan status,
+   sends package names/versions to the configured vulnerability provider (OSV.dev by default) and, when enabled, CVE ids to FIRST for EPSS enrichment. Inspect scan status,
    message, inventory coverage and skipped packages; partial evidence and UNKNOWN severity are not a clean result.
    Fixed versions are affected-interval candidates, not guaranteed compatible upgrades. EPSS is the highest available
    per-CVE probability, not combined probability or severity. Licence
@@ -498,7 +498,7 @@ This is an agent workflow, not a new scan tool, server-side assessment job, or c
    diagnostic summaries. A live `get_health` follows the live-health approval rule above.
    Assessment does not authorize fresh scans or fixes. Before fresh scans, name the applicable scans and obtain approval
    for that scope unless already explicitly approved. Request separate approval for `memory_scan` (may trigger a full
-   GC), `pentest_scan` (bounded loopback probes), `vulnerabilities_scan` (outbound OSV.dev queries),
+   GC), `pentest_scan` (bounded loopback probes), `vulnerabilities_scan` (outbound vulnerability-provider queries, OSV.dev by default),
    `database_advisor_scan` (contacts the configured database for metadata), and `start_method_probe` (retransforms one
    application method for at most 20 invocations or 60 seconds). Never run controls, generate traffic, install
    integrations, or loosen disabled/read-only policy just to improve coverage.

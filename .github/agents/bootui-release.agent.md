@@ -31,6 +31,13 @@ These override any instinct carried over from ordinary pull-request work, where 
    rejects anything else through `.github/scripts/release-version-policy.sh`. Confirm which branch is being released:
    `main`, or the `N.x` maintenance branch for a patch to an older major; the workflow refuses any other branch.
 2. Preflight before dispatching, because most of this cannot be fixed after a tag exists:
+   - Run `bootui-sync` before cutting the release notes or markers. Invoke the `bootui-sync` custom agent (via `task`
+     with `agent_type: "bootui-sync"` in audit or local-sync mode, or confirm a dedicated `bootui-sync` PR just landed
+     with no subsequent feature commits) to verify that every living doc, specification, `PROPERTIES.md` key, advisor
+     catalog, MCP/CLI manifest, bundled `DocsCommand.TOPICS` page, consumer skill/plugin copy, and feature screenshot
+     (`bootui-*.webp` / `quarkus-*.webp`) matches the release branch. If `bootui-sync` reports any drift, land those
+     sync fixes on the source branch first — bundled `bootui-cli` docs, plugin skills, and tag-deployed Pages docs
+     cannot be amended once the tag is signed.
    - The source branch is green on `build.yml` at the exact SHA to be released, and on a manually dispatched
      `cross-platform.yml` run at that SHA (it carries the ARM64 Quarkus 4 native acceptance).
    - `bash .github/scripts/check-release-integrity.sh` passes locally.
@@ -80,7 +87,9 @@ These override any instinct carried over from ordinary pull-request work, where 
    manifest resolves on Docker Hub (`:latest` too on a newest-major release), and for a newest-major release,
    `jbang bootui@jdubois/boot-ui` resolves the new version and the documentation site was redeployed from the tag. JBang
    reads the catalog from the default branch, so an older-major patch released from a maintenance branch leaves both
-   on the newest major.
+   on the newest major. Once a newest-major release is public on Maven Central, run (or remind the maintainer to run)
+   `bootui-sync` to recapture `docs/images/workshop-*.webp` from the new tag's frontend (`LATEST_SHA`) and advance
+   `.github/scripts/published-cli-smoke.sh` to the newly published CLI version.
 
 ## Release notes
 
@@ -114,6 +123,7 @@ JDK 25 build / Java 17 and 21 consumer smoke baselines, and release-line gates.
 
 ## Non-negotiable review checklist
 
+- `bootui-sync` ran against the release branch (and any drift landed) before the changelog and marker cut commit.
 - The release commit, the signed annotated tag, and the published SHA are the same immutable contents.
 - Verification precedes the release commit; the source-advancement guard precedes tag creation; the tag precedes the
   atomic push; publication follows the detached checkout of the peeled tag SHA.

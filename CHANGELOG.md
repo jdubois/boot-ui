@@ -12,6 +12,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`jdubois/bootui-spring-runner` Docker image and GitHub Action `mode: docker` / `auto`** run repackaged Spring Boot 4
   MVC or WebFlux `.jar`/`.war` archives locally or in GitHub Actions (keeping `mode: jar` as the default) with BootUI,
   `-javaagent`, `bootui-cli`, and secret-safe env forwarding ([Docker setup](docs/setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build), [CI reference](docs/ci/reference.md#docker-jar-mode)).
+- **Pluggable dependency vulnerability scanning providers** introduces the `VulnerabilityProvider` SPI and
+  `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`), OWASP
+  Dependency-Track (`dependency-track`), and Snyk (`snyk`) support, while keeping `OSV.dev` as the default scanner and
+  disabling public FIRST.org EPSS calls by default for non-OSV providers ([Dependencies](docs/features/advisors.md#dependencies);
+  [#1892](https://github.com/jdubois/boot-ui/issues/1892)).
+- **Faster Spring sample launchers** reuse unchanged worktree builds and start Spring with a hot-reloading UI
+  from one GitHub Copilot App run action.
+- **Bundled setup and CI subpages in `bootui docs`** adds `setup-activation`, `setup-webflux`, `setup-quarkus`, `setup-java-agent`, `setup-environments`, `setup-troubleshooting`, `ci-framework-tests`, and `ci-reference` to offline CLI documentation and search ([CLI](docs/CLI.md#offline-documentation)).
 - **Oracle Database operational panel** inspects pack-free vital signs, DB time, sessions/blocking/cursors, literal-redacted statements, waits, tables, indexes, tablespaces/undo, and settings across Spring Boot and Quarkus ([Oracle](docs/features/database.md#oracle); [#1880](https://github.com/jdubois/boot-ui/issues/1880), [#1890](https://github.com/jdubois/boot-ui/pull/1890)).
 - **`large-result-set` Runtime Insights check** flags executed `SELECT` queries traversing 500+ exact JDBC rows or
   unbounded companion table scans beside bounded paged queries, with row-growth context across requests
@@ -25,6 +33,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
   ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
   [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
+- **Local development JVM tuning objective** adds `DEVELOPMENT` to JVM Tuning: local-only startup suggestions kept out
+  of generated launch options, and cold-start time-to-ready comparisons ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
 - **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Startup**, **Budget**,
   **GC & target**, **Bare metal**, **Kubernetes**, and **Compare** tabs and serves
   `GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory/GC
@@ -143,6 +153,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Unavailable PostgreSQL read action** is now disabled like Oracle and MySQL, including while its initial report loads.
 - **Spring Initializr WAR, Spring Security 7.1, and H2 2.x advisor compatibility** imports classes cleanly on
   executable WAR classloaders (`war:` URLs), recognizes Spring Framework 7.1's default `PreFlightRequestFilter` in
   Security and REST API advisors, and marks H2 `BASE TABLE` inventories complete for `DB-HIB-002`.

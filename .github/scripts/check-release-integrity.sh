@@ -962,21 +962,34 @@ done
 # Native acceptance runs Linux x86-64 on every change (build.yml) and Linux ARM64 and macOS ARM64 daily
 # (cross-platform.yml); together both fixtures must execute, blocking, on all three real targets.
 readonly CROSS_PLATFORM_WORKFLOW="$REPOSITORY_ROOT/.github/workflows/cross-platform.yml"
+# Each leg is "target|runner" (a target x fixture matrix running both fixtures) or "target|runner|fixture" (an
+# explicit include list naming every required leg).
 check_native_lane() {
-  local file="$1" targets="$2" native step literal pair target runner
+  local file="$1" targets="$2" native step literal leg target runner fixture rest
   shift 2
   native="$(job_block "$file" quarkus-4-native)"
-  for literal in '    runs-on: ${{ matrix.runner }}' \
-    '      fail-fast: false' \
-    "        target: [ $targets ]" \
-    '        fixture: [ jdbc, hibernate ]'; do
+  for literal in '    runs-on: ${{ matrix.runner }}' '      fail-fast: false'; do
     if ! grep -Fxq "$literal" <<<"$native"; then
-      report_workflow_error "$file" "native acceptance must execute both JDBC and Hibernate on its real targets ('$literal')"
+      report_workflow_error "$file" "native acceptance must execute on its real targets ('$literal')"
     fi
   done
-  for pair in "$@"; do
-    target="${pair%|*}"; runner="${pair#*|}"
-    if ! [[ "$native" == *"          - target: $target"$'\n'"            runner: $runner"$'\n'* ]]; then
+  if [[ -n "$targets" ]]; then
+    for literal in "        target: [ $targets ]" '        fixture: [ jdbc, hibernate ]'; do
+      if ! grep -Fxq "$literal" <<<"$native"; then
+        report_workflow_error "$file" "native acceptance must execute both JDBC and Hibernate on its real targets ('$literal')"
+      fi
+    done
+  elif grep -Eq '^        (target|fixture): \[' <<<"$native"; then
+    report_workflow_error "$file" 'native acceptance must name each required target, runner, and fixture leg explicitly'
+  fi
+  for leg in "$@"; do
+    target="${leg%%|*}"; rest="${leg#*|}"; runner="${rest%%|*}"; fixture=""
+    [[ "$rest" == *"|"* ]] && fixture="${rest#*|}"
+    if [[ -n "$fixture" ]]; then
+      if ! [[ "$native" == *"          - target: $target"$'\n'"            runner: $runner"$'\n'"            fixture: $fixture"$'\n'* ]]; then
+        report_workflow_error "$file" "native acceptance must execute $fixture on its real $target runner ($runner)"
+      fi
+    elif ! [[ "$native" == *"          - target: $target"$'\n'"            runner: $runner"$'\n'* ]]; then
       report_workflow_error "$file" "native acceptance must execute on its real $target runner ($runner)"
     fi
   done
@@ -1002,8 +1015,9 @@ check_native_lane() {
   done
 }
 check_native_lane "$BUILD_WORKFLOW" 'linux-x86_64' 'linux-x86_64|ubuntu-24.04'
-check_native_lane "$CROSS_PLATFORM_WORKFLOW" 'linux-arm64, macos-arm64' \
-  'linux-arm64|ubuntu-24.04-arm' 'macos-arm64|macos-15'
+# macOS runs JDBC only: Hibernate's native-image analysis exhausts the 7 GB macos-15 runner's memory.
+check_native_lane "$CROSS_PLATFORM_WORKFLOW" '' \
+  'linux-arm64|ubuntu-24.04-arm|jdbc' 'linux-arm64|ubuntu-24.04-arm|hibernate' 'macos-arm64|macos-15|jdbc'
 if ! grep -Eq "^    - cron: '" "$CROSS_PLATFORM_WORKFLOW" ||
   ! grep -Fxq '  workflow_dispatch:' "$CROSS_PLATFORM_WORKFLOW"; then
   report_workflow_error "$CROSS_PLATFORM_WORKFLOW" 'daily native acceptance must stay scheduled and manually runnable'

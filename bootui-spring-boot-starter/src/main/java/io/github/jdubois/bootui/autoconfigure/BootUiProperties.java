@@ -893,7 +893,19 @@ public class BootUiProperties {
     public static class Vulnerabilities {
 
         /**
-         * Allow on-demand vulnerability scans against OSV.dev.
+         * Built-in vulnerability scanning provider ({@code osv} by default). Ignored when the application
+         * registers a custom {@link io.github.jdubois.bootui.spi.VulnerabilityProvider} bean.
+         */
+        private String provider = "osv";
+
+        /**
+         * Provider-neutral gate allowing on-demand vulnerability scans.
+         */
+        private boolean enabled = true;
+
+        /**
+         * Allow on-demand vulnerability scans against OSV.dev (retained for compatibility when
+         * {@code provider=osv}).
          */
         private boolean osvEnabled = true;
 
@@ -930,10 +942,11 @@ public class BootUiProperties {
 
         /**
          * Allow enriching CVE-aliased advisories with FIRST.org EPSS (exploit-probability) scores during a
-         * scan. Same on-demand-only network behaviour as {@code osvEnabled}: only called from the
-         * user-initiated scan action, never on page render.
+         * scan. Defaults to {@code true} for {@code osv} and {@code false} for non-{@code osv} providers
+         * unless explicitly configured, so private enterprise scans do not send matched CVE ids to a public
+         * service unprompted.
          */
-        private boolean epssEnabled = true;
+        private Boolean epssEnabled;
 
         /**
          * Base URI of the FIRST.org EPSS API queried during a scan. Configurable mainly so tests can point
@@ -947,6 +960,42 @@ public class BootUiProperties {
          * It is meant to be committed with the project so the team and VEX-aware tools share the decisions.
          */
         private String vexFile = "bootui-vex.cdx.json";
+
+        private NexusIq nexusIq = new NexusIq();
+
+        private DependencyTrack dependencyTrack = new DependencyTrack();
+
+        private Snyk snyk = new Snyk();
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider == null || provider.isBlank() ? "osv" : provider.trim();
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isScanningEnabled() {
+            return enabled
+                    && (!io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityProviders.isOsv(provider)
+                            || osvEnabled);
+        }
+
+        public String disabledScanMessage(String scannerDisplayName) {
+            if (!enabled) {
+                return scannerDisplayName
+                        + " scanning is disabled. Set bootui.vulnerabilities.enabled=true to allow on-demand scans.";
+            }
+            return "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.";
+        }
 
         public boolean isOsvEnabled() {
             return osvEnabled;
@@ -999,6 +1048,12 @@ public class BootUiProperties {
         }
 
         public boolean isEpssEnabled() {
+            return epssEnabled != null
+                    ? epssEnabled
+                    : io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityProviders.isOsv(provider);
+        }
+
+        public Boolean epssEnabledOverride() {
             return epssEnabled;
         }
 
@@ -1020,6 +1075,195 @@ public class BootUiProperties {
 
         public void setVexFile(String vexFile) {
             this.vexFile = vexFile;
+        }
+
+        public NexusIq getNexusIq() {
+            return nexusIq;
+        }
+
+        public void setNexusIq(NexusIq nexusIq) {
+            this.nexusIq = nexusIq == null ? new NexusIq() : nexusIq;
+        }
+
+        public DependencyTrack getDependencyTrack() {
+            return dependencyTrack;
+        }
+
+        public void setDependencyTrack(DependencyTrack dependencyTrack) {
+            this.dependencyTrack = dependencyTrack == null ? new DependencyTrack() : dependencyTrack;
+        }
+
+        public Snyk getSnyk() {
+            return snyk;
+        }
+
+        public void setSnyk(Snyk snyk) {
+            this.snyk = snyk == null ? new Snyk() : snyk;
+        }
+    }
+
+    public static class NexusIq {
+
+        private String baseUri;
+        private String username;
+        private String token;
+        private String applicationId;
+        private String stageId;
+
+        public String getBaseUri() {
+            return baseUri;
+        }
+
+        public void setBaseUri(String baseUri) {
+            this.baseUri = baseUri;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public void setToken(String token) {
+            this.token = token;
+        }
+
+        public String getApplicationId() {
+            return applicationId;
+        }
+
+        public void setApplicationId(String applicationId) {
+            this.applicationId = applicationId;
+        }
+
+        public String getStageId() {
+            return stageId;
+        }
+
+        public void setStageId(String stageId) {
+            this.stageId = stageId;
+        }
+    }
+
+    public static class DependencyTrack {
+
+        private String baseUri;
+        private String apiKey;
+        private String projectUuid;
+        private String projectName;
+        private String projectVersion;
+        private boolean uploadBom;
+        private boolean autoCreate;
+        private boolean includeSuppressed;
+
+        public String getBaseUri() {
+            return baseUri;
+        }
+
+        public void setBaseUri(String baseUri) {
+            this.baseUri = baseUri;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getProjectUuid() {
+            return projectUuid;
+        }
+
+        public void setProjectUuid(String projectUuid) {
+            this.projectUuid = projectUuid;
+        }
+
+        public String getProjectName() {
+            return projectName;
+        }
+
+        public void setProjectName(String projectName) {
+            this.projectName = projectName;
+        }
+
+        public String getProjectVersion() {
+            return projectVersion;
+        }
+
+        public void setProjectVersion(String projectVersion) {
+            this.projectVersion = projectVersion;
+        }
+
+        public boolean isUploadBom() {
+            return uploadBom;
+        }
+
+        public void setUploadBom(boolean uploadBom) {
+            this.uploadBom = uploadBom;
+        }
+
+        public boolean isAutoCreate() {
+            return autoCreate;
+        }
+
+        public void setAutoCreate(boolean autoCreate) {
+            this.autoCreate = autoCreate;
+        }
+
+        public boolean isIncludeSuppressed() {
+            return includeSuppressed;
+        }
+
+        public void setIncludeSuppressed(boolean includeSuppressed) {
+            this.includeSuppressed = includeSuppressed;
+        }
+    }
+
+    public static class Snyk {
+
+        private String baseUri = "https://api.snyk.io/rest";
+        private String token;
+        private String orgId;
+        private String apiVersion = "2026-09-09";
+
+        public String getBaseUri() {
+            return baseUri;
+        }
+
+        public void setBaseUri(String baseUri) {
+            this.baseUri = baseUri;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public void setToken(String token) {
+            this.token = token;
+        }
+
+        public String getOrgId() {
+            return orgId;
+        }
+
+        public void setOrgId(String orgId) {
+            this.orgId = orgId;
+        }
+
+        public String getApiVersion() {
+            return apiVersion;
+        }
+
+        public void setApiVersion(String apiVersion) {
+            this.apiVersion = apiVersion;
         }
     }
 

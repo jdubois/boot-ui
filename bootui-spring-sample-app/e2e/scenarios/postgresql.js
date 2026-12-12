@@ -23,18 +23,51 @@ export function registerPostgresqlTests(test, expect) {
     }
   }
 
-  async function openReport(page, body) {
+  async function openReport(page, body, panelOverrides = {}) {
     const response = await page.request.get('/bootui/api/panels')
     expect(response.ok()).toBe(true)
     const manifest = await response.json()
     const panel = manifest.panels.find((candidate) => candidate.id === 'postgresql')
-    panel.available = true
-    panel.unavailableReason = null
+    Object.assign(panel, {available: true, enabled: true, readOnly: false, unavailableReason: null}, panelOverrides)
     await page.route('**/bootui/api/panels', (route) => route.fulfill({json: manifest}))
     await page.route('**/bootui/api/postgresql', (route) => route.fulfill({json: body}))
     await page.goto('/bootui/#/postgresql')
     await expect(page.locator('main h2').filter({hasText: 'PostgreSQL'})).toBeVisible()
   }
+
+  for (const [state, overrides, reason] of [
+    [
+      'unavailable',
+      {available: false, unavailableReason: 'No PostgreSQL datasource is configured.'},
+      'No PostgreSQL datasource is configured.'
+    ],
+    ['disabled', {enabled: false}, 'bootui.panels.postgresql.enabled=false']
+  ]) {
+    test(`PostgreSQL ${state} manifest disables reads without probing the endpoint`, async ({page}) => {
+      const requests = []
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/bootui/api/postgresql')) requests.push(request)
+      })
+      await openReport(page, null, overrides)
+
+      await expect(page.getByRole('button', {name: 'Run PostgreSQL read', exact: true})).toBeDisabled()
+      await expect(page.locator('main')).toContainText(reason)
+      expect(requests).toHaveLength(0)
+    })
+  }
+
+  test('PostgreSQL disabled report prevents an active read', async ({page}) => {
+    let reads = 0
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/postgresql/read')) reads++
+    })
+    const reason = 'No PostgreSQL datasource was detected.'
+    await openReport(page, {...report([], {}), status: 'DISABLED', databases: [], message: reason})
+
+    await expect(page.getByRole('button', {name: 'Run PostgreSQL read', exact: true})).toBeDisabled()
+    await expect(page.locator('main')).toContainText(reason)
+    expect(reads).toBe(0)
+  })
 
   test('PostgreSQL read button has an exact accessible name and supports keyboard activation', async ({page}) => {
     let reads = 0

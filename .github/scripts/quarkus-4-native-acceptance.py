@@ -51,8 +51,6 @@ LEGACY_MCP_VERSION = "2025-06-18"
 READ_LIMIT = 4 * 1024 * 1024
 HTTP_TIMEOUT = 15
 CASE_PORT_ALLOCATION_ATTEMPTS = 3
-MACOS_HIBERNATE_WATCHDOG_RETRIES = 1
-NATIVE_IMAGE_WATCHDOG_FAILURE = "native-image build watchdog fired"
 
 
 class AcceptanceFailure(RuntimeError):
@@ -456,37 +454,21 @@ def compile_fixture(commands: Commands, repository: Path, target: str, variant: 
                     fixture: str = "jdbc") -> Path:
     require(fixture in ("jdbc", "hibernate"), "Unknown native acceptance fixture")
     native = variant != "jvm"
-    retry_watchdog = target == "macos-arm64" and fixture == "hibernate" and variant == "included"
-    attempts = 1 + (MACOS_HIBERNATE_WATCHDOG_RETRIES if retry_watchdog else 0)
-    for attempt in range(attempts):
-        suffix = "" if attempt == 0 else f"-watchdog-retry-{attempt}"
-        build_name = "build-" + variant + suffix
-        build = commands.journal.output / build_name
-        require(not build.exists(), f"Refusing stale/reused build directory: {build}")
-        args = ["-f", str(FIXTURE / "pom.xml"), f"-Dnative.acceptance.build-directory={build}",
-                f"-Dbootui.native-console.enabled={'false' if variant == 'excluded' else 'true'}",
-                "-Dbootui.enabled=ON", "-Dquarkus.profile=local",
-                f"-Dquarkus.native.enabled={str(native).lower()}",
-                "-Dquarkus.native.container-build=false", "-Dquarkus.native.sources-only=false",
-                f"-Dquarkus.package.jar.enabled={str(not native).lower()}", "package"]
-        if native:
-            args[-1:-1] = ["-Dquarkus.native.native-image-xmx=6g",
-                           "-Dquarkus.native.additional-build-args=--parallelism=2"]
-        if fixture == "hibernate":
-            args[-1:-1] = ["-Pnative-orm"]
-        try:
-            commands.run(build_name, maven_command(repository, *args), timeout=timeout)
-        except AcceptanceFailure:
-            if attempt + 1 == attempts or not native_image_watchdog_failed(commands, build_name):
-                raise
-            retry_name = f"build-{variant}-watchdog-retry-{attempt + 1}"
-            commands.journal.data.setdefault("nativeImageWatchdogRetries", []).append({
-                "target": target, "fixture": fixture, "variant": variant,
-                "failedAttempt": build_name, "retryAttempt": retry_name,
-            })
-            commands.journal.write()
-            continue
-        break
+    build_name = "build-" + variant
+    build = commands.journal.output / build_name
+    require(not build.exists(), f"Refusing stale/reused build directory: {build}")
+    args = ["-f", str(FIXTURE / "pom.xml"), f"-Dnative.acceptance.build-directory={build}",
+            f"-Dbootui.native-console.enabled={'false' if variant == 'excluded' else 'true'}",
+            "-Dbootui.enabled=ON", "-Dquarkus.profile=local",
+            f"-Dquarkus.native.enabled={str(native).lower()}",
+            "-Dquarkus.native.container-build=false", "-Dquarkus.native.sources-only=false",
+            f"-Dquarkus.package.jar.enabled={str(not native).lower()}", "package"]
+    if native:
+        args[-1:-1] = ["-Dquarkus.native.native-image-xmx=6g",
+                       "-Dquarkus.native.additional-build-args=--parallelism=2"]
+    if fixture == "hibernate":
+        args[-1:-1] = ["-Pnative-orm"]
+    commands.run(build_name, maven_command(repository, *args), timeout=timeout)
     if native:
         binaries = list(build.glob("*-runner"))
         require(len(binaries) == 1, f"{variant}: native compilation did not produce exactly one binary")
@@ -499,15 +481,6 @@ def compile_fixture(commands: Commands, repository: Path, target: str, variant: 
     commands.journal.data["builds"][variant] = identity
     commands.journal.write()
     return path
-
-
-def native_image_watchdog_failed(commands: Commands, name: str) -> bool:
-    folder = commands.journal.output / "commands"
-    output = "\n".join(
-        (folder / f"{name}.{extension}").read_text(encoding="utf-8", errors="replace")
-        for extension in ("out", "err") if (folder / f"{name}.{extension}").is_file()
-    )
-    return NATIVE_IMAGE_WATCHDOG_FAILURE in output.lower()
 
 
 def published_cli_pin() -> tuple[str, str]:

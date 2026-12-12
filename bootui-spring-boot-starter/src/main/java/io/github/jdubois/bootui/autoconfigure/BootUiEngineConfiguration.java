@@ -2414,6 +2414,13 @@ public class BootUiEngineConfiguration {
         }
     }
 
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean(io.github.jdubois.bootui.spi.VulnerabilityProvider.class)
+    io.github.jdubois.bootui.spi.VulnerabilityProvider bootUiVulnerabilityProvider(BootUiProperties properties) {
+        return SpringVulnerabilityProviders.create(properties.getVulnerabilities());
+    }
+
     /**
      * Resolves the shared {@code DataSource} to reuse for Live Activity persistence, mirroring {@link
      * #resolveRegistry}: a host application may legitimately have more than one {@code DataSource} bean

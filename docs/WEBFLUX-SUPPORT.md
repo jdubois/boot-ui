@@ -16,8 +16,8 @@ status where they don't.
 
 ## 2. Current status
 
-The WebFlux adapter serves the large majority of the panel surface — the same 62-panel manifest the servlet adapter
-reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
+The WebFlux adapter serves the large majority of the panel surface — the same 63-panel manifest the servlet adapter
+reports (**Unreleased change**: 62 panels in the latest release), including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
 the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison (**Unreleased**
 after the latest release), minus the one panel
@@ -55,8 +55,11 @@ Connector/J is read but unsupported. See [MySQL](features/database.md#mysql).
 | REST Client          | clear / toggle recording             |
 | PostgreSQL           | read vital signs                      |
 | MySQL                | operational read                     |
+| Oracle               | operational read (**Unreleased**, not in the latest release) |
+| Code Paths           | method probes; baseline pin / clear (**Unreleased**, not in the latest release) |
+| Runtime Insights     | Profile resources JFR start / stop / baseline (**Unreleased**, not in the latest release) |
 | Exceptions           | triage                               |
-| Advisor scans        | Architecture, Spring, Hibernate, Pentesting, REST API, Security, Memory, Dependencies/OSV |
+| Advisor scans        | Architecture, Spring, Hibernate, Database, Pentesting, REST API, Security, Memory, GraalVM, CRaC, Dependencies/OSV |
 
 :::
 

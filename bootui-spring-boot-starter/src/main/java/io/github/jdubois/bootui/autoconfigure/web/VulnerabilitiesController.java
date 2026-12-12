@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
+import io.github.jdubois.bootui.autoconfigure.SpringVulnerabilityProviders;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
@@ -12,8 +13,10 @@ import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyProvider;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
+import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanService;
 import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
 import io.github.jdubois.bootui.spi.BasePackageProvider;
+import io.github.jdubois.bootui.spi.VulnerabilityProvider;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -60,7 +63,9 @@ public class VulnerabilitiesController {
 
     private final DependencyProvider dependencyProvider;
 
-    private final VulnerabilityScanner vulnerabilityScanner;
+    private final VulnerabilityScanner legacyScanner;
+
+    private final VulnerabilityScanService scanService;
 
     private final DismissedRulesStore dismissedRules;
     private final Supplier<CodeInventoryService> codeInventory;
@@ -73,6 +78,7 @@ public class VulnerabilitiesController {
             BootUiProperties properties,
             DismissedRulesStore dismissedRules,
             ObjectProvider<BasePackageProvider> basePackageProvider,
+            ObjectProvider<VulnerabilityProvider> vulnerabilityProvider,
             ObjectProvider<CodeInventoryService> codeInventory) {
         this(
                 properties,
@@ -80,9 +86,28 @@ public class VulnerabilitiesController {
                     BasePackageProvider provider = basePackageProvider.getIfAvailable();
                     return provider == null ? List.of() : provider.basePackages();
                 }),
-                new OsvVulnerabilityScanner(properties.getVulnerabilities()),
+                null,
+                createScanService(properties, vulnerabilityProvider),
                 dismissedRules,
                 codeInventory::getIfUnique);
+    }
+
+    private static VulnerabilityScanService createScanService(
+            BootUiProperties properties, ObjectProvider<VulnerabilityProvider> vulnerabilityProvider) {
+        VulnerabilityProvider resolved = vulnerabilityProvider != null
+                ? vulnerabilityProvider.getIfAvailable(
+                        () -> SpringVulnerabilityProviders.create(properties.getVulnerabilities()))
+                : SpringVulnerabilityProviders.create(properties.getVulnerabilities());
+        return new VulnerabilityScanService(
+                resolved, SpringVulnerabilityProviders.scanSettings(properties.getVulnerabilities(), resolved));
+    }
+
+    public VulnerabilitiesController(
+            BootUiProperties properties,
+            DismissedRulesStore dismissedRules,
+            ObjectProvider<BasePackageProvider> basePackageProvider,
+            ObjectProvider<CodeInventoryService> codeInventory) {
+        this(properties, dismissedRules, basePackageProvider, null, codeInventory);
     }
 
     VulnerabilitiesController(
@@ -99,9 +124,20 @@ public class VulnerabilitiesController {
             VulnerabilityScanner vulnerabilityScanner,
             DismissedRulesStore dismissedRules,
             Supplier<CodeInventoryService> codeInventory) {
+        this(properties, dependencyProvider, vulnerabilityScanner, null, dismissedRules, codeInventory);
+    }
+
+    private VulnerabilitiesController(
+            BootUiProperties properties,
+            DependencyProvider dependencyProvider,
+            VulnerabilityScanner legacyScanner,
+            VulnerabilityScanService scanService,
+            DismissedRulesStore dismissedRules,
+            Supplier<CodeInventoryService> codeInventory) {
         this.properties = properties;
         this.dependencyProvider = dependencyProvider;
-        this.vulnerabilityScanner = vulnerabilityScanner;
+        this.legacyScanner = legacyScanner;
+        this.scanService = scanService;
         this.dismissedRules = dismissedRules;
         this.codeInventory = codeInventory;
     }
@@ -138,8 +174,11 @@ public class VulnerabilitiesController {
             return answer(cached.report(), cached.rawAliases());
         }
         DependencyInventory inventory = dependencyProvider.inventory();
+        if (scanService != null) {
+            return answer(scanService.notScannedReport(inventory), null);
+        }
         DependenciesReport report = DependencyReports.report(
-                properties.getVulnerabilities().isOsvEnabled(),
+                properties.getVulnerabilities().isScanningEnabled(),
                 "NOT_SCANNED",
                 "Dependency inventory loaded. Click Scan with OSV.dev to check for known vulnerabilities.",
                 null,
@@ -154,12 +193,18 @@ public class VulnerabilitiesController {
     public DependenciesReport scan() {
         DependencyInventory inventory = dependencyProvider.inventory();
         VulnerabilityScanner.ScanResult scanResult;
-        if (!properties.getVulnerabilities().isOsvEnabled()) {
+        if (scanService != null) {
+            if (!scanService.scanningEnabled()) {
+                scanResult = scanService.disabledResult(inventory);
+            } else {
+                scanResult = singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> scanService.scan(inventory));
+            }
+        } else if (!properties.getVulnerabilities().isScanningEnabled()) {
             scanResult = new VulnerabilityScanner.ScanResult(
                     DependencyReports.report(
                             false,
                             "DISABLED",
-                            "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
+                            properties.getVulnerabilities().disabledScanMessage(DependencyReports.DEFAULT_SCANNER),
                             null,
                             0,
                             0,
@@ -168,10 +213,10 @@ public class VulnerabilitiesController {
                     null);
         } else {
             scanResult = singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> {
-                if (vulnerabilityScanner instanceof OsvVulnerabilityScanner osvScanner) {
+                if (legacyScanner instanceof OsvVulnerabilityScanner osvScanner) {
                     return osvScanner.scanWithMetadata(inventory);
                 }
-                return new VulnerabilityScanner.ScanResult(vulnerabilityScanner.scan(inventory), null);
+                return new VulnerabilityScanner.ScanResult(legacyScanner.scan(inventory), null);
             });
         }
         if (!"DISABLED".equals(scanResult.report().status())) {

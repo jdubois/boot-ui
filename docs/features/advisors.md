@@ -763,11 +763,37 @@ plain-HTTP OIDC endpoints and current TLS-registry findings remain assessed. Qua
 
 The Dependencies advisor (`/#/dependencies`; the former `/#/vulnerabilities` route redirects here, and its REST
 endpoint, MCP tools, and `bootui.vulnerabilities.*` settings keep their names) shows the locally discovered dependency
-inventory and explicit [OSV.dev](https://osv.dev/)
-lookup results, to identify known-vulnerable dependencies in the running project. Findings are ordered by severity
-(dismissed findings sink to the bottom), then alphabetically. OSV is contacted only on the user-initiated scan.
-`bootui.vulnerabilities.osv-enabled=false` disables scanning and `bootui.vulnerabilities.epss-enabled=false` disables
-EPSS enrichment, on both adapters.
+inventory and explicit vulnerability scan results ([OSV.dev](https://osv.dev/) by default), to identify known-vulnerable
+dependencies in the running project. Findings are ordered by severity (dismissed findings sink to the bottom), then
+alphabetically. External providers are contacted only on the user-initiated scan. **Unreleased:** Set
+`bootui.vulnerabilities.provider` (or register a custom vulnerability provider bean on Spring Boot or Quarkus) to scan
+against an internal or enterprise SCA service instead of OSV.dev (providers are mutually exclusive, and the panel's
+**Configure scanning provider** disclosure offers copyable `application.properties` and custom-bean templates);
+`bootui.vulnerabilities.enabled=false` (and `bootui.vulnerabilities.osv-enabled=false` for `osv`) disables scanning, and
+compared with the latest release, `bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so
+matched CVE IDs are not sent to FIRST.org unless explicitly enabled.
+
+#### Sonatype Nexus IQ (**Unreleased**)
+
+Set `bootui.vulnerabilities.provider=nexus-iq` along with `bootui.vulnerabilities.nexus-iq.base-uri`, `username`, and
+`token` to scan Maven coordinates statelessly through Nexus IQ's Component Details and Vulnerability Details REST APIs
+without registering an application. Optionally set `bootui.vulnerabilities.nexus-iq.application-id` (and `stage-id`) to
+enrich vulnerable components with policy-aware remediation versions. Unrecognized components (`matchState: "unknown"`)
+remain incomplete rather than clean.
+
+#### OWASP Dependency-Track (**Unreleased**)
+
+Set `bootui.vulnerabilities.provider=dependency-track` with `base-uri`, `api-key`, and either `project-uuid` or
+`project-name` + `project-version` to read project findings without mutating the portfolio (`upload-bom=false` by
+default). Local dependencies missing from the Dependency-Track project BOM are reported as incomplete rather than clean;
+set `upload-bom=true` (and optionally `auto-create=true`) to upload a CycloneDX BOM on scan and await analysis.
+
+#### Snyk (**Unreleased**)
+
+Set `bootui.vulnerabilities.provider=snyk` with `bootui.vulnerabilities.snyk.token`, `org-id`, and your account's
+regional `base-uri` (`https://api.snyk.io/rest` by default, or `api.us.snyk.io`, `api.eu.snyk.io`, `api.au.snyk.io`) to
+query Snyk's stateless package issues REST API. Snyk restricts REST API access to Snyk Enterprise plans; tokens from Free
+or Team plans return HTTP 403.
 
 The [Dependencies checks catalogue](../VULNERABILITIES-CHECKS.md) documents the interpretation rules and sources. A
 completed lookup is not proof of application safety or complete runtime discovery. Panel and Scorecard share the

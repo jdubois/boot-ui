@@ -70,6 +70,8 @@
                     <include>FRAMEWORK-SUPPORT.md</include>
                     <include>*-CHECKS.md</include>
                     <include>features/*.md</include>
+                    <include>setup/*.md</include>
+                    <include>ci/*.md</include>
                 </includes>
             </resource>
         </resources>

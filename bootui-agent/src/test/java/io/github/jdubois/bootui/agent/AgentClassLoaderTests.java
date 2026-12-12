@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.JarURLConnection;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,7 +57,8 @@ class AgentClassLoaderTests {
             jar.write("hello".getBytes(StandardCharsets.UTF_8));
             jar.closeEntry();
         }
-        try (JarFile file = new JarFile(path.toFile())) {
+        try (JarFile file = new JarFile(path.toFile());
+                JarFile cached = cachedJar(path)) {
             AgentClassLoader loader = new AgentClassLoader(file, path.toString(), null);
             String name = (SHADED_ASM + "Alpha").replace('.', '/') + ".class";
             var url = loader.getResource(name);
@@ -110,7 +113,8 @@ class AgentClassLoaderTests {
                 jar.closeEntry();
             }
         }
-        try (JarFile file = new JarFile(path.toFile())) {
+        try (JarFile file = new JarFile(path.toFile());
+                JarFile cached = cachedJar(path)) {
             AgentClassLoader loader = new AgentClassLoader(file, path.toString(), null);
             var pool = Executors.newFixedThreadPool(8);
             try {
@@ -137,6 +141,15 @@ class AgentClassLoaderTests {
                 assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
             }
         }
+    }
+
+    // Resource URLs open the JAR through the JDK URL cache; own that handle so Windows can delete it. The URL
+    // matches AgentClassLoader's so both resolve to the same cache entry.
+    private static JarFile cachedJar(Path path) throws IOException {
+        return ((JarURLConnection) URI.create("jar:" + path.toFile().toURI().toURL() + "!/")
+                        .toURL()
+                        .openConnection())
+                .getJarFile();
     }
 
     private static byte[] type(String suffix) {

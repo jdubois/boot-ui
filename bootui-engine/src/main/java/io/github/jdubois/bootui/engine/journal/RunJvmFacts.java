@@ -50,7 +50,12 @@ public record RunJvmFacts(
                     + "|ReservedCodeCacheSize|MaxDirectMemorySize|SoftMaxHeapSize|ZUncommitDelay"
                     + "|ConcGCThreads|ParallelGCThreads|ActiveProcessorCount|MaxGCPauseMillis"
                     + "|G1HeapRegionSize|InitiatingHeapOccupancyPercent|ShenandoahGCMode"
-                    + "|NativeMemoryTracking)=[A-Za-z0-9_.+%-]{1,32})$");
+                    + "|NativeMemoryTracking|TieredStopAtLevel|AOTMode)=[A-Za-z0-9_.+%-]{1,32})$");
+    private static final java.util.regex.Pattern SAFE_SHARE_FLAG =
+            java.util.regex.Pattern.compile("^-Xshare:(?:auto|on|off)$");
+    private static final java.util.regex.Pattern ARCHIVE_PATH_FLAG = java.util.regex.Pattern.compile(
+            "^(-XX:(?:SharedArchiveFile|AOTCache|AOTCacheOutput|ArchiveClassesAtExit))=.+$");
+    private static final String REDACTED_PATH = "=<path>";
     private static final java.util.regex.Pattern SAFE_STD_SIZE_FLAG =
             java.util.regex.Pattern.compile("^-(?:Xms|Xmx|Xss|Xmn)[0-9]{1,16}[kKmMgGtT]?$");
 
@@ -279,7 +284,10 @@ public record RunJvmFacts(
         }
     }
 
-    /** Extracts only whitelisted, secret-free sizing and GC flags (never {@code -D}, paths, or shell commands). */
+    /**
+     * Extracts only whitelisted, secret-free sizing, GC, JIT, and class-sharing flags (never {@code -D} or shell
+     * commands). Archive path flags keep their option name with the path replaced by {@code <path>}.
+     */
     public static List<String> extractSafeTuningFlags(List<String> rawArgs) {
         if (rawArgs == null || rawArgs.isEmpty()) {
             return List.of();
@@ -290,9 +298,16 @@ public record RunJvmFacts(
                 continue;
             }
             String trimmed = arg.strip();
-            if (SAFE_STD_SIZE_FLAG.matcher(trimmed).matches()
-                    || SAFE_TUNING_XX_FLAG.matcher(trimmed).matches()) {
-                safe.add(trimmed);
+            java.util.regex.Matcher archive = ARCHIVE_PATH_FLAG.matcher(trimmed);
+            String kept = archive.matches()
+                    ? archive.group(1) + REDACTED_PATH
+                    : SAFE_STD_SIZE_FLAG.matcher(trimmed).matches()
+                                    || SAFE_TUNING_XX_FLAG.matcher(trimmed).matches()
+                                    || SAFE_SHARE_FLAG.matcher(trimmed).matches()
+                            ? trimmed
+                            : null;
+            if (kept != null) {
+                safe.add(kept);
                 if (safe.size() >= MAX_TUNING_FLAGS) {
                     break;
                 }

@@ -222,7 +222,7 @@ class McpGuidanceTests {
                         "memory_scan (may trigger a full GC)",
                         "pentest_scan (bounded loopback probes)",
                         "the Dependencies advisor's vulnerabilities_scan",
-                        "outbound OSV.dev queries",
+                        "outbound vulnerability-provider queries",
                         "database_advisor_scan (contacts the configured database",
                         "start_method_probe",
                         "recording metadata only; read-only policy refuses it",

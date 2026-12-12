@@ -10,10 +10,13 @@ import io.github.jdubois.bootui.engine.inventory.VulnerabilityReach;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyInventory;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyReports;
+import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanService;
 import io.github.jdubois.bootui.engine.vulnerabilities.VulnerabilityScanner;
-import io.github.jdubois.bootui.quarkus4.OsvVulnerabilityScanner;
 import io.github.jdubois.bootui.quarkus4.QuarkusDependencyProvider;
 import io.github.jdubois.bootui.quarkus4.QuarkusPanelAvailability;
+import io.github.jdubois.bootui.quarkus4.QuarkusVulnerabilityProviders;
+import io.github.jdubois.bootui.quarkus4.QuarkusVulnerabilitySettings;
+import io.github.jdubois.bootui.spi.VulnerabilityProvider;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -69,9 +72,7 @@ public class VulnerabilitiesResource {
 
     private final QuarkusDependencyProvider dependencyProvider;
 
-    private final OsvVulnerabilityScanner vulnerabilityScanner;
-
-    private final Config config;
+    private final VulnerabilityScanService scanService;
 
     private final DismissedRulesStore dismissedRules;
     private final Instance<CodeInventoryService> codeInventory;
@@ -83,14 +84,16 @@ public class VulnerabilitiesResource {
     @Inject
     public VulnerabilitiesResource(
             QuarkusDependencyProvider dependencyProvider,
-            OsvVulnerabilityScanner vulnerabilityScanner,
+            VulnerabilityProvider vulnerabilityProvider,
             Config config,
             DismissedRulesStore dismissedRules,
             Instance<CodeInventoryService> codeInventory,
             Instance<QuarkusPanelAvailability> panels) {
         this.dependencyProvider = dependencyProvider;
-        this.vulnerabilityScanner = vulnerabilityScanner;
-        this.config = config;
+        this.scanService = new VulnerabilityScanService(
+                vulnerabilityProvider,
+                QuarkusVulnerabilityProviders.scanSettings(
+                        config, QuarkusVulnerabilitySettings.from(config), vulnerabilityProvider));
         this.dismissedRules = dismissedRules;
         this.codeInventory = codeInventory;
         this.panels = panels;
@@ -133,16 +136,7 @@ public class VulnerabilitiesResource {
             return answer(cached.report(), cached.rawAliases());
         }
         DependencyInventory inventory = dependencyProvider.inventory();
-        DependenciesReport report = DependencyReports.report(
-                osvEnabled(),
-                "NOT_SCANNED",
-                "Dependency inventory loaded. Click Scan with OSV.dev to check for known vulnerabilities.",
-                null,
-                0,
-                0,
-                inventory.dependencies(),
-                inventory.coverage());
-        return answer(report, null);
+        return answer(scanService.notScannedReport(inventory), null);
     }
 
     @POST
@@ -151,31 +145,15 @@ public class VulnerabilitiesResource {
     public DependenciesReport scan() {
         DependencyInventory inventory = dependencyProvider.inventory();
         VulnerabilityScanner.ScanResult scanResult;
-        if (!osvEnabled()) {
-            scanResult = new VulnerabilityScanner.ScanResult(
-                    DependencyReports.report(
-                            false,
-                            "DISABLED",
-                            "OSV scanning is disabled. Set bootui.vulnerabilities.osv-enabled=true to allow on-demand scans.",
-                            null,
-                            0,
-                            0,
-                            inventory.dependencies(),
-                            inventory.coverage()),
-                    null);
+        if (!scanService.scanningEnabled()) {
+            scanResult = scanService.disabledResult(inventory);
         } else {
-            scanResult = singleFlight.run(
-                    ActionOperations.VULNERABILITIES_SCAN, () -> vulnerabilityScanner.scanWithMetadata(inventory));
+            scanResult = singleFlight.run(ActionOperations.VULNERABILITIES_SCAN, () -> scanService.scan(inventory));
         }
         if (!"DISABLED".equals(scanResult.report().status())) {
             this.lastScan = scanResult;
         }
         return answer(scanResult.report(), scanResult.rawAliases());
-    }
-
-    private boolean osvEnabled() {
-        return config.getOptionalValue("bootui.vulnerabilities.osv-enabled", Boolean.class)
-                .orElse(Boolean.TRUE);
     }
 
     private static JsonNode parseTriage(String body) {
