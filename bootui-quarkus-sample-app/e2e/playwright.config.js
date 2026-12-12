@@ -37,7 +37,9 @@ const WEBSERVER_TIMEOUT = Number(process.env.BOOTUI_WEBSERVER_TIMEOUT || 300_000
 // would otherwise pull a multi-gigabyte Ollama image and llama3 model before the app accepts requests.
 const QUARKUS_COMMAND =
   `../../mvnw -f ../../${SAMPLE_MODULE}/pom.xml quarkus:dev -Dquarkus.http.port=${PORT}` +
-  (WITH_OPTIMIZER && GENERATION === '3' ? ' -Phypersistence-optimizer' : '') +
+  (WITH_OPTIMIZER && GENERATION === '3'
+    ? ' -Phypersistence-optimizer -Dbootui.hypersistence-optimizer.enabled=true'
+    : '') +
   ' -Dquarkus.test.continuous-testing=disabled -Dquarkus.analytics.disabled=true' +
   ' -Dquarkus.langchain4j.devservices.enabled=false -Dquarkus.langchain4j.ollama.devservices.enabled=false' +
   (GENERATION === '4'

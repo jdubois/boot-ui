@@ -2000,11 +2000,11 @@ public class BootUiProperties {
 
         /**
          * Whether BootUI attaches to an already-created, application-managed Hypersistence Optimizer to show its
-         * retained findings in the Hibernate panel and its new runtime events in Live Activity. When {@code false},
-         * BootUI registers no Optimizer event handler and keeps no Optimizer data. BootUI never creates an Optimizer
-         * and has no effect when the Optimizer is absent.
+         * retained findings in the Hibernate and Database panels and its new runtime events in Live Activity. Off by
+         * default: when {@code false}, BootUI registers no bean post-processor or Optimizer event handler and keeps no
+         * Optimizer data. BootUI never creates an Optimizer and has no effect when the Optimizer is absent.
          */
-        private boolean enabled = true;
+        private boolean enabled;
 
         public boolean isEnabled() {
             return enabled;

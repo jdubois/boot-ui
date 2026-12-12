@@ -109,7 +109,7 @@ npm run test:agent
 
 `tests/hypersistence-optimizer.spec.js` is the licensed acceptance of the Optimizer integration, outside public CI.
 With a licensed Jakarta distribution of the Optimizer in the local Maven repository, it starts the sample with
-`-Phypersistence-optimizer`, which creates an application-managed Optimizer from the sample's `EntityManagerFactory`,
+`-Phypersistence-optimizer` and `bootui.hypersistence-optimizer.enabled=true`; the profile creates an application-managed Optimizer from the sample's `EntityManagerFactory`,
 and checks the retained findings in the Hibernate panel. Released Quarkus builds its own `SessionFactory`, so the
 Optimizer raises no runtime events there and the Live Activity test stays skipped unless
 `BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER_RUNTIME=1` is set on a Quarkus build that lets the Optimizer decorate it. Run

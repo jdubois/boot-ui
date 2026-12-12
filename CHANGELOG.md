@@ -9,11 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Hypersistence Optimizer findings** appear when the application already runs Hypersistence Optimizer: its database
-  server, JDBC Driver, and connection pool findings in the Database panel, the rest in the Hibernate panel, and new
-  runtime findings as `OPTIMIZER` Live Activity rows, on Spring MVC, WebFlux, and Quarkus 3 dev/test. BootUI attaches
-  to the existing instance without a vendor dependency; `bootui.hypersistence-optimizer.enabled=false` turns it off
-  ([Advisors](docs/features/advisors.md#hibernate)).
+- **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
+  and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
 - **Pluggable dependency vulnerability scanning providers** introduces the `VulnerabilityProvider` SPI and
   `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`), OWASP
   Dependency-Track (`dependency-track`), and Snyk (`snyk`) support, while keeping `OSV.dev` as the default scanner and

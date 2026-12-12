@@ -5,7 +5,7 @@ import io.github.jdubois.bootui.engine.support.MessageExposure;
 /**
  * Bounded metadata from a Hypersistence Optimizer event. The original event is never retained.
  *
- * @param description the vendor description with bracketed statements normalized to literal-free SQL, capped at
+ * @param description the vendor description, with bracketed statements normalized and quoted values replaced, capped at
  *     {@link OptimizerDescriptions#MAX_LENGTH}; secret masking and the exposure policy are applied by
  *     {@link #exposed(MessageExposure)} when it is read, or {@code null} when unavailable
  * @param infoUrl a validated HTTPS link to the vendor documentation for this event type, or {@code null}

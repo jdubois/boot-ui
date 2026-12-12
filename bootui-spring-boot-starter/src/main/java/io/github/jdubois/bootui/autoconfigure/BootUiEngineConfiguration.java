@@ -187,6 +187,7 @@ import org.springframework.boot.actuate.logging.LoggersEndpoint;
 import org.springframework.boot.actuate.web.mappings.MappingsEndpoint;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -1520,8 +1521,15 @@ public class BootUiEngineConfiguration {
     @ConditionalOnClass(name = {"jakarta.persistence.EntityManagerFactory", "org.hibernate.SessionFactory"})
     static class HibernateAdvisorConfiguration {
 
+        /**
+         * Opt-in: only an application that ships Hypersistence Optimizer and sets
+         * {@code bootui.hypersistence-optimizer.enabled=true} gets this bean post-processor, so no other application
+         * pays a per-bean hook.
+         */
         @Bean
         @ConditionalOnMissingBean
+        @ConditionalOnClass(name = "io.hypersistence.optimizer.HypersistenceOptimizer")
+        @ConditionalOnProperty(prefix = "bootui.hypersistence-optimizer", name = "enabled", havingValue = "true")
         static io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration
                 bootUiHypersistenceOptimizerIntegration() {
             return new io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration();

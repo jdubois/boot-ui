@@ -33,20 +33,20 @@ public class HibernateController implements AdvisorViolationsEndpoint {
 
     private final DismissedRulesStore dismissedRules;
 
-    private final SpringHypersistenceOptimizerIntegration optimizerIntegration;
+    private volatile SpringHypersistenceOptimizerIntegration optimizerIntegration;
 
-    @Autowired
-    public HibernateController(
-            HibernateScanner scanner,
-            DismissedRulesStore dismissedRules,
-            SpringHypersistenceOptimizerIntegration optimizerIntegration) {
+    public HibernateController(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
         this.scanner = scanner;
         this.dismissedRules = dismissedRules;
-        this.optimizerIntegration = optimizerIntegration;
     }
 
-    HibernateController(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
-        this(scanner, dismissedRules, null);
+    /**
+     * The opt-in Hypersistence Optimizer integration, present only when the Optimizer is on the classpath and
+     * {@code bootui.hypersistence-optimizer.enabled} is {@code true}. Its findings join the report at read time.
+     */
+    @Autowired(required = false)
+    void setOptimizerIntegration(SpringHypersistenceOptimizerIntegration optimizerIntegration) {
+        this.optimizerIntegration = optimizerIntegration;
     }
 
     @GetMapping
@@ -71,8 +71,7 @@ public class HibernateController implements AdvisorViolationsEndpoint {
         HibernateReport report = dismissed.noteRequired()
                 ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
                 : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
-        return optimizerIntegration == null
-                ? report
-                : report.withOptimizer(optimizerIntegration.report(OptimizerScope.HIBERNATE));
+        SpringHypersistenceOptimizerIntegration optimizer = optimizerIntegration;
+        return optimizer == null ? report : report.withOptimizer(optimizer.report(OptimizerScope.HIBERNATE));
     }
 }

@@ -62,10 +62,9 @@ locations where available, and previewed Markdown to copy into an editor or agen
 
 ## Use with Hypersistence Optimizer
 
-If your application already runs [Hypersistence Optimizer](https://vladmihalcea.com/hypersistence-optimizer/), BootUI
-shows its findings next to its own. There is nothing to add or configure: when the application creates an Optimizer as
-a Spring bean or a Quarkus `@Singleton` or `@ApplicationScoped` bean, BootUI attaches to that instance with an extra
-event handler.
+**Unreleased:** If your application already runs
+[Hypersistence Optimizer](https://vladmihalcea.com/hypersistence-optimizer/), BootUI can show its findings next to its
+own. Expose the Optimizer as a bean, as you already do, and turn the integration on:
 
 ```java
 @Bean
@@ -74,20 +73,13 @@ HypersistenceOptimizer hypersistenceOptimizer(EntityManagerFactory entityManager
 }
 ```
 
-- The **Hibernate** panel lists its mapping, configuration, session, and query findings, and the **Database** panel
-  its database server, JDBC Driver, and connection pool findings (for example PostgreSQL's `statement_timeout`). Both
-  sit in their own section, sorted by priority, outside BootUI's rule scores and dismissals.
-- **Live Activity** shows each new runtime finding as an `OPTIMIZER` row, such as a query that fetches too many rows.
-- The same findings reach the MCP server and the `bootui` CLI through `get_hibernate_report`,
-  `get_database_advisor_report`, and `get_live_activity`.
+```properties
+bootui.hypersistence-optimizer.enabled=true
+```
 
-BootUI never creates, closes, or clears the Optimizer, does not check its license, and keeps no Optimizer data on disk.
-Descriptions have their SQL literals replaced with `?` and follow `bootui.expose-values`. It works on Spring Boot
-(servlet and WebFlux) and on Quarkus 3 in dev and test mode; released Quarkus builds its own Hibernate
-`SessionFactory`, which the Optimizer cannot decorate, so there are no runtime rows on Quarkus. Set
-`bootui.hypersistence-optimizer.enabled=false` to turn it off. See the
-[Hibernate](docs/features/advisors.md#hibernate) and
-[Database](docs/features/advisors.md#database-optimizer-findings) advisor guides.
+Hibernate findings appear in the **Hibernate** panel, database server, JDBC Driver, and connection pool findings in the
+**Database** panel, and new runtime findings as `OPTIMIZER` rows in **Live Activity**. BootUI attaches to your instance
+and never creates one. See the [advisor guide](docs/features/advisors.md#hibernate) for details and limits.
 
 ## Use with AI agents
 

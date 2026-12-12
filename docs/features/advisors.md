@@ -610,12 +610,9 @@ positional names (`default`, `datasource-2`). The Hibernate cross-reference need
 
 ### Database Optimizer findings
 
-When the application runs Hypersistence Optimizer, the Database panel shows its findings about the database itself in
-a separate **Hypersistence Optimizer** section: database server settings (for example PostgreSQL's
-`statement_timeout`, `jit`, or `shared_buffers`), JDBC Driver properties such as `socketTimeout` or
-`ApplicationName`, and connection pool settings. They are retained configuration findings, outside BootUI's schema
-rules, score, and dismissals, and follow the same reading, masking, and bounds as the
-[Hibernate panel's](#hibernate) Optimizer findings.
+**Unreleased:** With the [Hypersistence Optimizer integration](#hibernate) on, the Database panel shows the Optimizer's
+database server settings (such as PostgreSQL's `statement_timeout`), JDBC Driver properties, and connection pool
+findings in a separate **Hypersistence Optimizer** section.
 
 ## Hibernate
 
@@ -641,34 +638,20 @@ remain HIGH under the separate HIB-FETCH-010. Existing HIB-FETCH-001 dismissals 
 so previously dismissed collection findings reappear on the next scan. See the
 [dismissal migration](../HIBERNATE-CHECKS.md#hib-fetch-001-review-eager-to-one-fetch-plans).
 
-When Spring or Quarkus manages an already-created Hypersistence Optimizer instance, the Hibernate panel can also show
-its bounded retained findings in a separate **Hypersistence Optimizer** section. Findings about the database itself
-(database server settings such as PostgreSQL's `statement_timeout`, JDBC Driver properties, and connection pool
-settings) appear in the same section of the [Database](#database-optimizer-findings) panel instead, so each panel shows
-the findings it is about. BootUI tells them apart by the Optimizer's public base types for those findings; an
-Optimizer version without them reports everything to the Hibernate panel. Like BootUI rule results, finding
-types are sorted by importance (`BLOCKER`, `CRITICAL`, `MAJOR`, then `MINOR`, followed by occurrence count) and
-expand to show up to five distinct sample descriptions plus a **Learn more** link to the vendor user guide. These
-findings do not affect BootUI rule scores, dismissals, or violation counts. BootUI does not construct or close the
-Optimizer, or verify license status. When no instance is attached, both reports keep `optimizer: null` and the UI hides
-the section; BootUI attaches while either panel is enabled, and each section follows its own panel. Each finding names its unit: the Spring bean name, or `unit-N` when that name is not a safe
-label. BootUI reads at most 2,000 retained events per instance (the oldest 1,500 and newest 500 of a longer list),
-attaching reads them at once, and later changes refresh them at most once per second; `complete: false` reports a
-truncated or failed read. Set `bootui.hypersistence-optimizer.enabled=false` to turn the integration off. Quarkus
-discovery is limited to already-created `@Singleton` and `@ApplicationScoped` instances in dev/test mode; a lazily
-created instance is found by the next read, within two seconds. On Quarkus 3 the retained findings were verified with
-Optimizer 2.15.1 on Quarkus 3.40.2 in dev mode. Released Quarkus builds its own `SessionFactory`, which the Optimizer
-cannot decorate, so it raises no runtime events there and Live Activity shows no Optimizer rows on Quarkus. Quarkus
-4/ORM 8 remains unavailable.
+**Unreleased:** If the application already creates a Hypersistence Optimizer as a Spring bean or a Quarkus
+`@Singleton` or `@ApplicationScoped` bean, set `bootui.hypersistence-optimizer.enabled=true` to show its retained
+findings in a separate **Hypersistence Optimizer** section; database server, JDBC Driver, and connection pool findings
+go to the [Database](#database-optimizer-findings) panel instead. Findings are sorted by priority, expand to up to five
+sample descriptions with a **Learn more** link, and never affect BootUI scores or dismissals. BootUI never creates or
+closes the Optimizer and does not check its license. It reads at most 2,000 retained events per Optimizer and marks the
+section incomplete when it reads only part of them. On Quarkus, the integration works in dev and test mode on Quarkus
+3 only, and Live Activity gets no Optimizer rows: released Quarkus builds its own `SessionFactory`, which the Optimizer
+cannot decorate.
 
-Optimizer descriptions are vendor free text that can embed SQL or JPQL. BootUI reads them defensively: any bracketed
-statement is normalized so literals become `?`, whitespace is collapsed, the text is capped at 1,000 characters, and
-the live `bootui.expose-values` policy is applied when the report or activity feed is served. `METADATA_ONLY` omits
-descriptions entirely, the default masks secret-looking values, and `FULL` shows the normalized text. A description
-that cannot be read is dropped without losing the finding. Only strict HTTPS documentation URLs are kept; BootUI never
-fetches them. Runtime Optimizer rows in Live Activity are held in memory and are never written to the durable journal.
-The `get_hibernate_report` and `get_database_advisor_report` MCP tools, `bootui hibernate report`, and
-`bootui db report` return the same `optimizer` sections.
+Descriptions are the Optimizer's own text. BootUI replaces the literals of SQL statements the Optimizer quotes in
+brackets, and every other single-quoted value, with `?`, but keeps other text, such as setting values. Descriptions
+follow `bootui.expose-values` (omitted under `METADATA_ONLY`) and are capped at 1,000 characters. Only HTTPS
+documentation links are kept, and BootUI never fetches them. Live Activity keeps Optimizer rows in memory only.
 
 HIB-CONFIG-008 and the high-severity HIB-CONFIG-021 compare Hibernate's effective
 `hibernate.connection.provider_disables_autocommit` with the auto-commit default of the HikariCP or Agroal pool behind a

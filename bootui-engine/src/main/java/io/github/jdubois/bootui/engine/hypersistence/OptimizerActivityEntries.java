@@ -14,7 +14,8 @@ import java.util.Map;
 
 /** Converts newly observed runtime events to safe, memory-only Live Activity rows. */
 public final class OptimizerActivityEntries {
-    public static final String TYPE = JournalActivityFeed.TYPE_HYPERSISTENCE_OPTIMIZER;
+    /** Memory-only rows, never stored in the runtime journal, so the type has no journal read policy. */
+    public static final String TYPE = "HYPERSISTENCE_OPTIMIZER";
 
     public static final String SOURCE = "Hypersistence Optimizer";
 

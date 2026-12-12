@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture.Occurrence;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerEventAdapter;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerSource;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.support.MessageExposure;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
@@ -28,7 +29,7 @@ import org.eclipse.microprofile.config.Config;
  * contextual instance on each request.</p>
  */
 @ApplicationScoped
-public class QuarkusHypersistenceOptimizerIntegration {
+public class QuarkusHypersistenceOptimizerIntegration implements OptimizerSource {
 
     static final String ENABLED_PROPERTY = "bootui.hypersistence-optimizer.enabled";
     static final long DISCOVERY_INTERVAL_MS = 2_000;
@@ -50,7 +51,7 @@ public class QuarkusHypersistenceOptimizerIntegration {
         this(
                 panelAvailability,
                 exposure,
-                () -> config.getOptionalValue(ENABLED_PROPERTY, Boolean.class).orElse(true));
+                () -> config.getOptionalValue(ENABLED_PROPERTY, Boolean.class).orElse(false));
     }
 
     QuarkusHypersistenceOptimizerIntegration(
@@ -72,27 +73,32 @@ public class QuarkusHypersistenceOptimizerIntegration {
      * The retained findings of an existing Optimizer for the panel that shows {@code scope}: database server, JDBC
      * Driver, and connection pool findings for the Database panel, the rest for the Hibernate panel.
      */
+    @Override
     public OptimizerReportDto report(OptimizerScope scope) {
         discover(false);
         return visible(scope) ? capture.report(MessageExposure.current(exposure), scope) : null;
     }
 
     /** Runtime callbacks are offered only to the enabled, in-memory Live Activity feed. */
+    @Override
     public List<Occurrence> occurrences() {
         discover(false);
         return activityVisible() ? capture.occurrences(MessageExposure.current(exposure)) : List.of();
     }
 
     /** Whether an attached Optimizer feeds Live Activity, so a hidden feed can say why it has no Optimizer rows. */
+    @Override
     public boolean active() {
         return activityVisible() && capture.attached();
     }
 
+    @Override
     public void clearOccurrences() {
         capture.clearOccurrences();
     }
 
     /** A change signal for SSE refreshes; it carries no event data and never touches the host's handlers. */
+    @Override
     public AutoCloseable subscribe(Runnable listener) {
         return capture.subscribe(listener);
     }

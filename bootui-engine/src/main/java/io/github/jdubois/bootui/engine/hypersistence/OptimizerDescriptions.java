@@ -1,15 +1,19 @@
 package io.github.jdubois.bootui.engine.hypersistence;
 
 import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Makes the free text of an Optimizer event safe to retain: bounded, single-line, and literal-free.
+ * Makes the free text of an Optimizer event safer to retain: bounded, single-line, and without SQL string literals.
  *
  * <p>Optimizer descriptions name entities, attributes, and settings in square brackets, and runtime events quote the
- * executed JPQL or SQL the same way. Every bracketed statement is normalized as SQL Trace normalizes statements, so a
- * concatenated value never reaches BootUI. Secret masking and the live exposure policy are applied when the text is
- * read, not here, so a policy change applies to retained events too.</p>
+ * executed JPQL or SQL the same way. A bracketed statement, even one that opens with a comment or a parenthesis, is
+ * normalized as SQL Trace normalizes statements. Every other single-quoted literal in the text, inside or outside
+ * brackets, becomes {@code ?}, so a string value in SQL the Optimizer did not bracket is removed too. A bare number
+ * outside a bracketed statement stays, since setting values such as {@code [0]} are the point of many findings. Secret
+ * masking and the live exposure policy are applied when the text is read, not here, so a policy change applies to
+ * retained events too.</p>
  */
 public final class OptimizerDescriptions {
 
@@ -18,8 +22,15 @@ public final class OptimizerDescriptions {
 
     private static final int MAX_INPUT = 4_000;
     private static final int MAX_URL_LENGTH = 300;
-    private static final Pattern STATEMENT_START =
-            Pattern.compile("(?i)(?:select|insert|update|delete|with|merge|call|from)\\b");
+    private static final Pattern STATEMENT_START = Pattern.compile(
+            "(?i)(?:select|insert|update|delete|with|merge|call|from|values|upsert|replace|exec|execute|explain)\\b");
+    /** Leading text a statement may open with: whitespace, opening parentheses, and SQL comments. */
+    private static final Pattern STATEMENT_PREFIX =
+            Pattern.compile("(?:\\s|\\(|/\\*.*?\\*/|--[^\\n]*)*", Pattern.DOTALL);
+    /** A single-quoted literal that starts and ends at a word boundary, so apostrophes in prose are kept. */
+    private static final Pattern QUOTED_LITERAL =
+            Pattern.compile("(?<![\\p{L}\\p{N}])'(?:[^'\\r\\n]|'')*'(?![\\p{L}\\p{N}])");
+
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern INFO_URL = Pattern.compile("https://[A-Za-z0-9.-]+(?::\\d{1,5})?"
             + "(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:#[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?");
@@ -32,8 +43,8 @@ public final class OptimizerDescriptions {
             return null;
         }
         String input = value.length() > MAX_INPUT ? value.substring(0, MAX_INPUT) : value;
-        String normalized =
-                WHITESPACE.matcher(normalizeStatements(input)).replaceAll(" ").strip();
+        String literalFree = QUOTED_LITERAL.matcher(normalizeStatements(input)).replaceAll("?");
+        String normalized = WHITESPACE.matcher(literalFree).replaceAll(" ").strip();
         if (normalized.isEmpty()) {
             return null;
         }
@@ -63,7 +74,8 @@ public final class OptimizerDescriptions {
                 break;
             }
             out.append(text, index, open + 1);
-            int bodyStart = skipWhitespace(text, open + 1);
+            Matcher prefix = STATEMENT_PREFIX.matcher(text).region(open + 1, text.length());
+            int bodyStart = prefix.lookingAt() ? prefix.end() : open + 1;
             if (!STATEMENT_START.matcher(text).region(bodyStart, text.length()).lookingAt()) {
                 index = open + 1;
                 continue;
@@ -80,13 +92,6 @@ public final class OptimizerDescriptions {
             index = close + 1;
         }
         return out.toString();
-    }
-
-    private static int skipWhitespace(String text, int index) {
-        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
-            index++;
-        }
-        return index;
     }
 
     /**

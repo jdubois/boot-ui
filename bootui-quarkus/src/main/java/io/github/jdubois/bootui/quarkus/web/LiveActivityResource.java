@@ -31,6 +31,7 @@ import io.github.jdubois.bootui.engine.exceptions.ExceptionsService;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerActivityEntries;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture.Occurrence;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerSource;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.journal.ActivityFeedSource;
@@ -69,7 +70,6 @@ import io.github.jdubois.bootui.engine.web.ProfileEvidence.Source;
 import io.github.jdubois.bootui.engine.web.ReservedActivityEntries;
 import io.github.jdubois.bootui.quarkus.BootUiEngineProducer;
 import io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy;
-import io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.spi.MappingProvider;
 import io.quarkus.runtime.ShutdownEvent;
@@ -189,7 +189,7 @@ public class LiveActivityResource {
     private final RabbitActivityRecorder rabbitRecorder;
     private final FaultToleranceEventRecorder faultToleranceRecorder;
     private final RestClientTraceRecorder restClientTraceRecorder;
-    private final Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration;
+    private final Instance<OptimizerSource> optimizerIntegration;
     private final HttpExchangesService exchanges = new HttpExchangesService();
     private final LiveActivityAssembler assembler;
     private final ReservedActivityEntries reservedEntries;
@@ -224,7 +224,7 @@ public class LiveActivityResource {
             RabbitActivityRecorder rabbitRecorder,
             FaultToleranceEventRecorder faultToleranceRecorder,
             RestClientTraceRecorder restClientTraceRecorder,
-            Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration) {
+            Instance<OptimizerSource> optimizerIntegration) {
         this.buffer = buffer;
         // The exchange buffer carries bootui.activity.request-slow-threshold-ms, so REQUEST severity and exchange
         // retention classify slow requests identically.
@@ -558,7 +558,7 @@ public class LiveActivityResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response clearJournal(RuntimeJournalClearRequest request) {
         RuntimeJournalService.Response response = runtimeJournal().clear(request);
-        QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+        OptimizerSource optimizer = optimizer();
         if (response.status() == 200 && optimizer != null) {
             // The memory-only Optimizer rows are merged into the recorded feed, so they are cleared with it.
             optimizer.clearOccurrences();
@@ -805,7 +805,7 @@ public class LiveActivityResource {
     }
 
     private List<Occurrence> optimizerOccurrences() {
-        QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+        OptimizerSource optimizer = optimizer();
         return optimizer != null && optimizerActivityIncluded() ? optimizer.occurrences() : List.of();
     }
 
@@ -817,13 +817,13 @@ public class LiveActivityResource {
         return !activityStore.persistent() && !durablePersistenceActive();
     }
 
-    private QuarkusHypersistenceOptimizerIntegration optimizer() {
+    private OptimizerSource optimizer() {
         return optimizerIntegration != null && optimizerIntegration.isResolvable() ? optimizerIntegration.get() : null;
     }
 
     /** Says why an attached Optimizer contributes no rows while persistence hides them. */
     private LiveActivityReport withOptimizerNotice(LiveActivityReport report) {
-        QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+        OptimizerSource optimizer = optimizer();
         return !optimizerActivityIncluded() && optimizer != null && optimizer.active()
                 ? OptimizerActivityEntries.withPersistenceNotice(report)
                 : report;
@@ -991,7 +991,7 @@ public class LiveActivityResource {
 
     private SseStreams.ChangeSource optimizerChangeSource() {
         return onChange -> {
-            QuarkusHypersistenceOptimizerIntegration optimizer = optimizer();
+            OptimizerSource optimizer = optimizer();
             if (optimizer == null) {
                 return () -> {};
             }

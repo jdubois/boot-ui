@@ -32,7 +32,7 @@ integrations.
 | WebSockets         | `WEBSOCKET`       | Inbound WebSocket handlers                              |
 | ORM                | `ORM`             | Hibernate sessions                                      |
 | Async handoffs     | `ASYNC`           | BootUI agent executor propagation                       |
-| Hypersistence Optimizer | `HYPERSISTENCE_OPTIMIZER` | New runtime events from an existing Spring- or Quarkus-managed instance, shown as `OPTIMIZER` with the priority, unit and normalized description (clamped to three lines, full text in the tooltip; withheld under `METADATA_ONLY`). Held in memory only (the newest 1,000), top-level rows that match the no-request filter but never a route, run, or request filter. **Clear recording** clears them too. While Live Activity persistence is enabled they are not shown and the feed carries a warning saying so. Turned off by `bootui.hypersistence-optimizer.enabled=false`. Released Quarkus 3 builds its own `SessionFactory`, which the Optimizer cannot decorate, so it raises no runtime events and no rows appear there |
+| Hypersistence Optimizer | `HYPERSISTENCE_OPTIMIZER` | **Unreleased:** New runtime findings of an existing Hypersistence Optimizer when `bootui.hypersistence-optimizer.enabled=true`, shown as `OPTIMIZER`. Kept in memory, cleared by **Clear recording**, and hidden while persistence is enabled. Not on Quarkus ([details](advisors.md#hibernate)) |
 
 Each `@Scheduled` execution is recorded with start, success, failure, and duration, without extra proxying. A run gets
 its own BootUI execution id, so the SQL, exceptions, and REST client calls it makes nest under it, even on another

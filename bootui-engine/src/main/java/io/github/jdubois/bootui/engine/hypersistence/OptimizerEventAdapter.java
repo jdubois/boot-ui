@@ -3,11 +3,9 @@ package io.github.jdubois.bootui.engine.hypersistence;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.RandomAccess;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,7 +49,6 @@ public final class OptimizerEventAdapter {
     private final Method description;
     private final Method infoUrl;
     private final List<Class<?>> databaseTypes;
-    private Map<Object, OptimizerEvent> adapted = new IdentityHashMap<>();
 
     /**
      * Binds an existing optimizer. A missing or incompatible public API is reported to the caller; no vendor class
@@ -147,11 +144,13 @@ public final class OptimizerEventAdapter {
     }
 
     /**
-     * Reads at most {@code maxEvents} retained events without mutating the optimizer's list. When the list holds more,
-     * the oldest three quarters of the bound keep the bootstrap configuration and mapping findings and the newest
-     * quarter keeps recent runtime findings, so a new runtime finding type still reaches the advisor. The read holds
-     * the list's own monitor, as the vendor's snapshot list requires, and touches only the bounded positions when the
-     * list supports random access.
+     * Reads at most {@code maxEvents} retained events without mutating the optimizer's list or keeping any of them. The
+     * read holds the list's own monitor, as a synchronized list requires, and touches at most {@code maxEvents}
+     * positions, so its cost is bounded however long the history is.
+     *
+     * <p>On a random-access list, a longer history keeps its oldest three quarters of the bound, with the bootstrap
+     * configuration and mapping findings, and its newest quarter, with recent runtime findings. Otherwise only the
+     * oldest {@code maxEvents} are read and the batch is marked truncated, rather than walking the whole history.</p>
      */
     public synchronized Batch snapshot(int maxEvents) throws ReflectiveOperationException {
         if (maxEvents <= 0) {
@@ -161,53 +160,33 @@ public final class OptimizerEventAdapter {
         if (!(value instanceof List<?> source)) {
             throw new IllegalStateException("Optimizer returned an incompatible event list");
         }
-        int newest = maxEvents / 4;
-        int oldest = maxEvents - newest;
-        List<Object> retained = new ArrayList<>();
+        List<Object> read = new ArrayList<>();
         boolean truncated;
         synchronized (source) {
-            int size = source.size();
-            truncated = size > maxEvents;
             if (source instanceof RandomAccess) {
-                int head = truncated ? oldest : size;
+                int size = source.size();
+                truncated = size > maxEvents;
+                int newest = truncated ? maxEvents / 4 : 0;
+                int head = truncated ? maxEvents - newest : size;
                 for (int i = 0; i < head; i++) {
-                    retained.add(source.get(i));
+                    read.add(source.get(i));
                 }
-                for (int i = truncated ? size - newest : size; i < size; i++) {
-                    retained.add(source.get(i));
+                for (int i = size - newest; i < size; i++) {
+                    read.add(source.get(i));
                 }
             } else {
-                ArrayDeque<Object> tail = new ArrayDeque<>(Math.max(newest, 1));
-                int seen = 0;
-                for (Object event : source) {
-                    if (seen++ < oldest) {
-                        retained.add(event);
-                    } else if (newest > 0) {
-                        if (tail.size() == newest) {
-                            tail.pollFirst();
-                        }
-                        tail.addLast(event);
-                    }
+                Iterator<?> iterator = source.iterator();
+                while (read.size() < maxEvents && iterator.hasNext()) {
+                    read.add(iterator.next());
                 }
-                // The count seen while iterating is authoritative; under the bound the tail holds the rest in order.
-                truncated = seen > maxEvents;
-                retained.addAll(tail);
+                truncated = iterator.hasNext();
             }
         }
-        // Retained events are immutable, so each is adapted once and its sanitized text reused by later snapshots.
-        // Only events present in the latest snapshot stay referenced; the rest are released with the old map.
-        Map<Object, OptimizerEvent> previous = adapted;
-        Map<Object, OptimizerEvent> current = new IdentityHashMap<>(retained.size());
-        List<OptimizerEvent> result = new ArrayList<>(retained.size());
-        for (Object event : retained) {
-            OptimizerEvent known = previous.get(event);
-            if (known == null) {
-                known = adapt(event);
-            }
-            current.put(event, known);
-            result.add(known);
+        // Each event is adapted again on every snapshot; no vendor event outlives this call.
+        List<OptimizerEvent> result = new ArrayList<>(read.size());
+        for (Object event : read) {
+            result.add(adapt(event));
         }
-        adapted = current;
         return new Batch(result, truncated);
     }
 

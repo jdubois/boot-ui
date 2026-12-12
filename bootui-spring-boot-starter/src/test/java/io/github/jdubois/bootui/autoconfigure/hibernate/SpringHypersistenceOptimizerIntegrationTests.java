@@ -99,26 +99,6 @@ class SpringHypersistenceOptimizerIntegrationTests {
     }
 
     @Test
-    void staysDetachedWhenTheIntegrationIsDisabled() {
-        HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
-        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
-        beanFactory.registerSingleton("optimizer", optimizer);
-        SpringHypersistenceOptimizerIntegration integration = integration(
-                beanFactory,
-                new MockEnvironment().withProperty(SpringHypersistenceOptimizerIntegration.ENABLED_PROPERTY, "false"));
-
-        integration.postProcessAfterInitialization(optimizer, "optimizer");
-        integration.afterSingletonsInstantiated();
-        optimizer.publish(new QueryEvent(5));
-
-        assertThat(optimizer.config().getEventHandlers()).hasSize(1);
-        assertThat(integration.active()).isFalse();
-        assertThat(integration.report(OptimizerScope.HIBERNATE)).isNull();
-        assertThat(integration.occurrences()).isEmpty();
-        integration.destroy();
-    }
-
-    @Test
     void doesNothingWhenTheOptimizerIsAbsent() {
         DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
         beanFactory.setBeanClassLoader(new FilteredClassLoader("io.hypersistence.optimizer"));

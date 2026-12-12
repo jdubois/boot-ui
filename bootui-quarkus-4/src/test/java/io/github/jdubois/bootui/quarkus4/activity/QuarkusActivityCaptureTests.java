@@ -131,7 +131,9 @@ class QuarkusActivityCaptureTests {
                 new KafkaActivityRecorder(true, true, 200, 16),
                 new RabbitActivityRecorder(true, false, 200, 16),
                 new FaultToleranceEventRecorder(true, 200),
-                new RestClientTraceRecorder(true, true, false, false, 200, 1000, 256, 256, 5));
+                new RestClientTraceRecorder(true, true, false, false, 200, 1000, 256, 256, 5),
+                // Quarkus 4 has no Hypersistence Optimizer integration.
+                new UnsatisfiedInstance<>());
     }
 
     private static Thread awaitThreadNamed(String name) throws InterruptedException {

@@ -5,7 +5,7 @@ import io.github.jdubois.bootui.core.dto.HibernateReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.hibernate.HibernateScanner;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
-import io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -44,7 +44,7 @@ public class HibernateResource implements AdvisorViolationsEndpoint {
     private final HibernateScanner scanner;
 
     private final DismissedRulesStore dismissedRules;
-    private Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration;
+    private Instance<OptimizerSource> optimizerIntegration;
 
     @Inject
     public HibernateResource(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
@@ -80,13 +80,13 @@ public class HibernateResource implements AdvisorViolationsEndpoint {
     }
 
     @Inject
-    void setOptimizerIntegration(Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration) {
+    void setOptimizerIntegration(Instance<OptimizerSource> optimizerIntegration) {
         this.optimizerIntegration = optimizerIntegration;
     }
 
     private HibernateReport optimizerReport() {
         HibernateReport report = dismissedReport();
-        Instance<QuarkusHypersistenceOptimizerIntegration> integration = optimizerIntegration;
+        Instance<OptimizerSource> integration = optimizerIntegration;
         return integration != null && integration.isResolvable()
                 ? report.withOptimizer(integration.get().report(OptimizerScope.HIBERNATE))
                 : report;

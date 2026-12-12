@@ -42,6 +42,40 @@ class OptimizerDescriptionsTests {
     }
 
     @Test
+    void normalizesStatementsThatOpenWithACommentOrAParenthesis() {
+        assertThat(OptimizerDescriptions.sanitize(
+                        "The [/* hint */ SELECT * FROM users WHERE email = 'alice@example.com' AND id = 42] query."))
+                .doesNotContain("alice@example.com")
+                .doesNotContain("42");
+        assertThat(OptimizerDescriptions.sanitize(
+                        "The [(SELECT id FROM a WHERE code = 'A-1') UNION (SELECT id FROM b WHERE n = 7)] query."))
+                .doesNotContain("A-1")
+                .doesNotContain("7");
+        assertThat(OptimizerDescriptions.sanitize("The [-- trace\nselect * from t where token = 'xyz'] query."))
+                .doesNotContain("xyz");
+    }
+
+    @Test
+    void removesQuotedLiteralsTheOptimizerDidNotBracketAsAStatement() {
+        assertThat(OptimizerDescriptions.sanitize(
+                        "The query SELECT * FROM post WHERE title = 'secret title' had no ORDER BY clause."))
+                .isEqualTo("The query SELECT * FROM post WHERE title = ? had no ORDER BY clause.");
+        assertThat(OptimizerDescriptions.sanitize("The [title = 'secret'] parameter and the ['hunter2'] value."))
+                .isEqualTo("The [title = ?] parameter and the [?] value.");
+        assertThat(OptimizerDescriptions.sanitize("SET idle_in_transaction_session_timeout = '1min'"))
+                .isEqualTo("SET idle_in_transaction_session_timeout = ?");
+    }
+
+    @Test
+    void keepsApostrophesInProseAndNumbersOutsideStatements() {
+        assertThat(OptimizerDescriptions.sanitize("Hibernate doesn't batch the users' rows when [batch_size] is [0]."))
+                .isEqualTo("Hibernate doesn't batch the users' rows when [batch_size] is [0].");
+        // Bare numbers outside a bracketed statement are kept: setting values are what most findings report.
+        assertThat(OptimizerDescriptions.sanitize("The query SELECT * FROM post WHERE id = 42 was slow."))
+                .contains("id = 42");
+    }
+
+    @Test
     void collapsesWhitespaceAndCapsTheLength() {
         assertThat(OptimizerDescriptions.sanitize("first\n\n   second\tthird")).isEqualTo("first second third");
         String capped = OptimizerDescriptions.sanitize("x".repeat(5_000));

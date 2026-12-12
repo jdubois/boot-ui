@@ -93,7 +93,9 @@ class HibernateControllerTests {
                                 List.of("The [SELECT p FROM Post p WHERE p.id = ?] query was slow."))),
                         0));
 
-        standaloneSetup(new HibernateController(scanner, dismissedRules, optimizer))
+        HibernateController controller = new HibernateController(scanner, dismissedRules);
+        controller.setOptimizerIntegration(optimizer);
+        standaloneSetup(controller)
                 .build()
                 .perform(get("/bootui/api/hibernate"))
                 .andExpect(status().isOk())

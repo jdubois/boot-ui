@@ -8,8 +8,8 @@ import java.util.List;
  * @param priority the vendor priority: {@code BLOCKER}, {@code CRITICAL}, {@code MAJOR}, or {@code MINOR}
  * @param occurrences how many retained events the group holds
  * @param infoUrl the vendor documentation for this event type, an HTTPS link BootUI never fetches, or {@code null}
- * @param samples up to five distinct event descriptions, bounded, with statements reduced to literal-free SQL and
- *     masked by the live exposure policy; empty when descriptions are withheld or unavailable
+ * @param samples up to five distinct event descriptions, bounded, with bracketed statements normalized and quoted values
+ *     replaced by {@code ?}, and masked by the live exposure policy; empty when descriptions are withheld or unavailable
  */
 public record OptimizerFindingDto(
         String unit,

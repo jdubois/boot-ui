@@ -281,44 +281,16 @@ class BootUiQuarkusHibernateAdvisorTest {
     }
 
     @Test
-    void attachesToTheExistingApplicationOptimizerForBothViews() throws InterruptedException {
+    void leavesTheApplicationOptimizerAloneUnlessTheIntegrationIsEnabled() {
         optimizer.getEvents();
-        JsonNode hibernate = awaitRetainedOptimizerFinding();
-        assertThat(hibernate.path("optimizer").isObject()).isTrue();
-        assertThat(hibernate.path("optimizer").path("findings").toString()).contains("RetainedMappingEvent");
 
-        optimizer.publish(new RuntimeOptimizerEvent());
+        JsonNode hibernate = probe().get("/bootui/api/hibernate").json();
 
-        JsonNode activity = probe().get("/bootui/api/activity?source=buffers").json();
-        assertThat(activity.path("typeCounts").path("HYPERSISTENCE_OPTIMIZER").asInt())
-                .isEqualTo(1);
-        assertThat(activity.path("entries").toString()).contains("RuntimeOptimizerEvent");
-    }
-
-    private JsonNode awaitRetainedOptimizerFinding() throws InterruptedException {
-        // A lazily created Optimizer is discovered by a read at most once per discovery interval.
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
-        JsonNode latest;
-        do {
-            latest = probe().get("/bootui/api/hibernate").json();
-            if (latest.path("optimizer").path("findings").toString().contains("RetainedMappingEvent")) {
-                return latest;
-            }
-            Thread.sleep(50);
-        } while (System.nanoTime() < deadline);
-        return latest;
-    }
-
-    private static final class RuntimeOptimizerEvent implements io.hypersistence.optimizer.core.event.Event {
-        @Override
-        public Priority getPriority() {
-            return Priority.CRITICAL;
-        }
-
-        @Override
-        public String getDescription() {
-            return "The [SELECT p FROM Post p WHERE p.title = 'secret title'] query was slow.";
-        }
+        assertThat(hibernate.has("optimizer")).isTrue();
+        assertThat(hibernate.get("optimizer").isNull())
+                .as("capture is opt-in, so an application-managed Optimizer is not attached by default")
+                .isTrue();
+        assertThat(optimizer.config().getEventHandlers()).hasSize(1);
     }
 
     private static List<String> ruleIds(JsonNode resultsNode) {

@@ -110,7 +110,8 @@ function plural(count, word) {
             v-if="finding.samples && finding.samples.length > 0 && finding.samples.length < finding.occurrences"
             class="small text-muted mb-2"
           >
-            Showing {{ finding.samples.length }} distinct description(s); SQL literals are replaced with <code>?</code>.
+            Showing {{ finding.samples.length }} distinct description(s); quoted SQL values are replaced with
+            <code>?</code>.
           </p>
           <div v-if="finding.infoUrl" class="small">
             <strong>Recommendation:</strong>

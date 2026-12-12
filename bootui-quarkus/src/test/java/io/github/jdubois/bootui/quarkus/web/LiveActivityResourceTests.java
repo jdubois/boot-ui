@@ -34,6 +34,7 @@ import io.github.jdubois.bootui.engine.email.EmailStore;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionsService;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerSource;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.journal.DurableJournalCapture;
 import io.github.jdubois.bootui.engine.journal.DurableJournalIdentity;
@@ -383,7 +384,11 @@ class LiveActivityResourceTests {
 
     @Test
     void mergedReportIncludesOnlyNewOptimizerRuntimeEventsInTheCappedBufferFeed() {
-        Map<String, String> properties = Map.of(QuarkusPanelAvailability.HIBERNATE_PRESENT_KEY, "true");
+        Map<String, String> properties = Map.of(
+                QuarkusPanelAvailability.HIBERNATE_PRESENT_KEY,
+                "true",
+                "bootui.hypersistence-optimizer.enabled",
+                "true");
         QuarkusHypersistenceOptimizerIntegration integration = new QuarkusHypersistenceOptimizerIntegration(
                 new QuarkusPanelAvailability(config(properties)),
                 new QuarkusExposurePolicy(config(properties)),
@@ -1439,7 +1444,7 @@ class LiveActivityResourceTests {
             RabbitActivityRecorder rabbitRecorder,
             SmallRyeConfig config,
             RestClientTraceRecorder restClientTraceRecorder,
-            Instance<QuarkusHypersistenceOptimizerIntegration> optimizerIntegration) {
+            Instance<OptimizerSource> optimizerIntegration) {
         return new LiveActivityResource(
                 buffer,
                 new QuarkusExposurePolicy(config),

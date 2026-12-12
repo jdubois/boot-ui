@@ -6,6 +6,7 @@ import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerCapture.Occurrence;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerEventAdapter;
 import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerSource;
 import io.github.jdubois.bootui.engine.support.MessageExposure;
 import java.util.List;
 import java.util.logging.Logger;
@@ -23,14 +24,18 @@ import org.springframework.core.env.Environment;
  * Attaches to existing application-managed Hypersistence Optimizer beans without resolving vendor types in signatures
  * or causing lazy beans to be created. It is intentionally limited to the Spring Hibernate adapter.
  *
- * <p>As a bean post-processor it is created before {@code BootUiProperties} is bound, so it reads
- * {@value #ENABLED_PROPERTY} and the Hibernate and Database panel switches from the environment. It attaches while either
- * panel is on; database server, JDBC Driver, and connection pool findings go to the Database panel, the rest to the
- * Hibernate panel.</p>
+ * <p>It is registered only when the Optimizer is on the classpath and {@code bootui.hypersistence-optimizer.enabled} is
+ * {@code true}. As a bean post-processor it is created before {@code BootUiProperties} is bound, so it reads the
+ * Hibernate and Database panel switches from the environment. It attaches while either panel is on; database server,
+ * JDBC Driver, and connection pool findings go to the Database panel, the rest to the Hibernate panel.</p>
  */
 public final class SpringHypersistenceOptimizerIntegration
-        implements BeanPostProcessor, BeanFactoryAware, EnvironmentAware, SmartInitializingSingleton, DisposableBean {
-    static final String ENABLED_PROPERTY = "bootui.hypersistence-optimizer.enabled";
+        implements BeanPostProcessor,
+                BeanFactoryAware,
+                EnvironmentAware,
+                SmartInitializingSingleton,
+                DisposableBean,
+                OptimizerSource {
     private static final String HIBERNATE_PANEL_PROPERTY = "bootui.panels.hibernate.enabled";
     private static final String DATABASE_PANEL_PROPERTY = "bootui.panels.database-advisor.enabled";
     private static final Logger LOGGER = Logger.getLogger(SpringHypersistenceOptimizerIntegration.class.getName());
@@ -86,26 +91,31 @@ public final class SpringHypersistenceOptimizerIntegration
      * The retained findings for the panel that shows {@code scope}, or {@code null} while that panel or the
      * integration is disabled or nothing is attached.
      */
+    @Override
     public OptimizerReportDto report(OptimizerScope scope) {
         return visible(scope) ? capture.report(exposure(), scope) : null;
     }
 
     /** Buffered runtime occurrences under the live display rule; empty while disabled or nothing is attached. */
+    @Override
     public List<Occurrence> occurrences() {
         // Runtime findings are Hibernate session and query findings, so they follow the Hibernate panel.
         return visible(OptimizerScope.HIBERNATE) ? capture.occurrences(exposure()) : List.of();
     }
 
     /** Whether an Optimizer is attached and visible, so a hidden feed can say why it has no Optimizer rows. */
+    @Override
     public boolean active() {
         return visible(OptimizerScope.HIBERNATE) && capture.attached();
     }
 
+    @Override
     public void clearOccurrences() {
         capture.clearOccurrences();
     }
 
     /** A change signal for SSE refreshes; it carries no event data and never touches the host's handlers. */
+    @Override
     public AutoCloseable subscribe(Runnable listener) {
         return capture.subscribe(listener);
     }
@@ -139,14 +149,13 @@ public final class SpringHypersistenceOptimizerIntegration
         return visible(OptimizerScope.HIBERNATE) || visible(OptimizerScope.DATABASE);
     }
 
-    /** Whether the integration switch and the panel that shows {@code scope} findings are both on. */
+    /** Whether the panel that shows {@code scope} findings is on. */
     private boolean visible(OptimizerScope scope) {
         Environment current = environment;
         if (current == null) {
             return true;
         }
         String panel = scope == OptimizerScope.DATABASE ? DATABASE_PANEL_PROPERTY : HIBERNATE_PANEL_PROPERTY;
-        return current.getProperty(ENABLED_PROPERTY, Boolean.class, true)
-                && current.getProperty(panel, Boolean.class, true);
+        return current.getProperty(panel, Boolean.class, true);
     }
 }

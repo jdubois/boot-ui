@@ -126,6 +126,22 @@ class QuarkusHypersistenceOptimizerIntegrationTests {
     }
 
     @Test
+    void staysDetachedByDefault() {
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
+        Map<String, String> config = Map.of("bootui.internal.hibernate-present", "true");
+        QuarkusHypersistenceOptimizerIntegration integration = new QuarkusHypersistenceOptimizerIntegration(
+                new QuarkusPanelAvailability(new StubConfig(config)),
+                new QuarkusExposurePolicy(new StubConfig(config)),
+                new StubConfig(config));
+
+        integration.attach(optimizer);
+
+        assertThat(optimizer.config().getEventHandlers()).hasSize(1);
+        assertThat(integration.report(OptimizerScope.HIBERNATE)).isNull();
+        integration.close();
+    }
+
+    @Test
     void staysDetachedWhenTheIntegrationIsDisabled() {
         HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
         QuarkusHypersistenceOptimizerIntegration integration =
@@ -171,6 +187,7 @@ class QuarkusHypersistenceOptimizerIntegrationTests {
     private static QuarkusHypersistenceOptimizerIntegration integration(Map<String, String> properties) {
         Map<String, String> config = new java.util.LinkedHashMap<>(properties);
         config.put("bootui.internal.hibernate-present", "true");
+        config.putIfAbsent(QuarkusHypersistenceOptimizerIntegration.ENABLED_PROPERTY, "true");
         return new QuarkusHypersistenceOptimizerIntegration(
                 new QuarkusPanelAvailability(new StubConfig(config)),
                 new QuarkusExposurePolicy(new StubConfig(config)),

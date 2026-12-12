@@ -9,6 +9,7 @@ import io.hypersistence.optimizer.core.event.DurationAwareEvent;
 import io.hypersistence.optimizer.core.event.Event;
 import io.hypersistence.optimizer.core.event.EventHandler;
 import io.hypersistence.optimizer.jdbc.event.pool.ConnectionPoolEvent;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -43,13 +44,24 @@ class OptimizerEventAdapterTests {
     }
 
     @Test
-    void reusesTheAdaptedFormOfARetainedEventAcrossSnapshots() throws Exception {
+    void keepsNoVendorEventAfterASnapshot() throws Exception {
         HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
-        optimizer.publish(new MappingEvent());
+        MappingEvent event = new MappingEvent();
+        WeakReference<Event> reference = new WeakReference<>(event);
+        optimizer.publish(event);
         OptimizerEventAdapter adapter = new OptimizerEventAdapter(optimizer);
+        assertThat(adapter.snapshot(10).events()).containsExactly(MAPPING);
 
-        OptimizerEvent first = adapter.snapshot(10).events().get(0);
-        assertThat(adapter.snapshot(10).events().get(0)).isSameAs(first);
+        event = null;
+        optimizer.getEvents().clear();
+        for (int attempt = 0; attempt < 50 && reference.get() != null; attempt++) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertThat(reference.get())
+                .as("the adapter keeps no reference to a vendor event")
+                .isNull();
+        assertThat(adapter.snapshot(10).events()).isEmpty();
     }
 
     @Test
@@ -74,21 +86,36 @@ class OptimizerEventAdapterTests {
     }
 
     @Test
-    void keepsTheOldestAndNewestEventsOfAnOversizedList() throws Exception {
-        for (List<Event> events : List.<List<Event>>of(new ArrayList<>(), new SnapshottingList())) {
-            HypersistenceOptimizer optimizer = new HypersistenceOptimizer(events);
-            optimizer.publish(new MappingEvent());
-            for (int i = 1; i <= 9; i++) {
-                optimizer.publish(new TimedEvent(i));
-            }
-
-            OptimizerEventAdapter.Batch batch = new OptimizerEventAdapter(optimizer).snapshot(4);
-            assertThat(batch.truncated()).isTrue();
-            assertThat(batch.events()).containsExactly(MAPPING, timed(1), timed(2), timed(9));
-            assertThat(new OptimizerEventAdapter(optimizer).snapshot(10).truncated())
-                    .isFalse();
-            assertThat(optimizer.getEvents()).hasSize(10);
+    void keepsTheOldestAndNewestEventsOfAnOversizedRandomAccessList() throws Exception {
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer(new ArrayList<>());
+        optimizer.publish(new MappingEvent());
+        for (int i = 1; i <= 9; i++) {
+            optimizer.publish(new TimedEvent(i));
         }
+
+        OptimizerEventAdapter.Batch batch = new OptimizerEventAdapter(optimizer).snapshot(4);
+        assertThat(batch.truncated()).isTrue();
+        assertThat(batch.events()).containsExactly(MAPPING, timed(1), timed(2), timed(9));
+        assertThat(new OptimizerEventAdapter(optimizer).snapshot(10).truncated())
+                .isFalse();
+        assertThat(optimizer.getEvents()).hasSize(10);
+    }
+
+    @Test
+    void readsOnlyTheBoundOfASequentialListAndReportsTheRestAsTruncated() throws Exception {
+        CountingList events = new CountingList();
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer(events);
+        optimizer.publish(new MappingEvent());
+        for (int i = 1; i <= 10_000; i++) {
+            optimizer.publish(new TimedEvent(i));
+        }
+
+        OptimizerEventAdapter.Batch batch = new OptimizerEventAdapter(optimizer).snapshot(4);
+
+        assertThat(batch.truncated()).isTrue();
+        assertThat(batch.events()).containsExactly(MAPPING, timed(1), timed(2), timed(3));
+        assertThat(events.reads).isEqualTo(4);
+        assertThat(optimizer.getEvents()).hasSize(10_001);
     }
 
     @Test
@@ -248,6 +275,44 @@ class OptimizerEventAdapterTests {
         @Override
         public long getDurationMillis() {
             return duration;
+        }
+    }
+
+    /** A list without random access that counts how many elements a reader visits. */
+    private static class CountingList extends AbstractList<Event> {
+        private final List<Event> events = new ArrayList<>();
+        private int reads;
+
+        @Override
+        public boolean add(Event event) {
+            return events.add(event);
+        }
+
+        @Override
+        public Event get(int index) {
+            throw new UnsupportedOperationException("a sequential list is read through its iterator");
+        }
+
+        @Override
+        public int size() {
+            return events.size();
+        }
+
+        @Override
+        public Iterator<Event> iterator() {
+            Iterator<Event> delegate = events.iterator();
+            return new Iterator<>() {
+                @Override
+                public boolean hasNext() {
+                    return delegate.hasNext();
+                }
+
+                @Override
+                public Event next() {
+                    reads++;
+                    return delegate.next();
+                }
+            };
         }
     }
 
