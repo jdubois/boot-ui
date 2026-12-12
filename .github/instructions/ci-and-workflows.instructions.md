@@ -104,6 +104,9 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   half the quota. The Dockerfiles, `release.yml`, `cross-platform.yml`, and `dependency-submission.yml` share
   `build.yml`'s Maven Central retry policy.
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
-- The `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files ship the
-  sample apps only. They are demonstration surfaces, not published artifacts; keep them building from the same reactor
-  modules and do not let them become a second source of truth for versions.
+- The sample `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files
+  are nightly demonstration surfaces (`docker-publish.yml`). `Dockerfile-spring-runner` is smoke-tested in `build.yml`
+  (`spring-runner-docker`) and published per release to Docker Hub (`<user>/bootui-spring-runner`) by `release.yml`
+  from the immutable release SHA after Maven Central verification; `docker_retention.py` prunes only the six sample
+  repositories so release tags stay permanent. Keep all Dockerfiles building from the same reactor modules and do not
+  let them become a second source of truth for versions.

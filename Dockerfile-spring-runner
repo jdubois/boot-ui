@@ -1,0 +1,170 @@
+# syntax=docker/dockerfile:1
+#
+# Multi-stage Dockerfile for the BootUI Spring Runner image: a pre-installed BootUI
+# runtime container for evaluating any unmodified repackaged Spring Boot 4 JVM
+# executable .jar or .war (Spring MVC or Spring WebFlux) without adding BootUI to
+# the application's Maven or Gradle build.
+#
+# What is pre-installed:
+#   - /opt/bootui/launcher/bootui-launcher.jar  Pure-JDK bootstrap launcher that
+#                                               validates the target archive,
+#                                               deduplicates companion JARs against
+#                                               BOOT-INF/lib (and WEB-INF/lib), and
+#                                               delegates in-process to Spring Boot's
+#                                               embedded PropertiesLauncher.
+#   - /opt/bootui/repository/                   Maven-layout runtime repository for
+#                                               bootui-spring-boot-starter, engine,
+#                                               UI, ArchUnit, Actuator, Micrometer,
+#                                               and OpenTelemetry companions.
+#   - /opt/bootui/bootui-agent.jar              Attached via -javaagent for Code Paths,
+#                                               Code Inventory, Side Effects, and
+#                                               Method Probes (disable claiming at
+#                                               runtime with BOOTUI_AGENT_ENABLED=false).
+#   - /opt/bootui/bootui-cli.jar                Standalone bootui-cli (:all) jar for
+#                                               in-container CLI diagnostics via
+#                                               `docker exec`.
+#
+# Build from the repository root:
+#   docker build -f Dockerfile-spring-runner -t bootui-spring-runner .
+#
+# Optional corporate npm registry (requires an existing ~/.npmrc):
+#   docker build --secret id=npmrc,src="$HOME/.npmrc" -f Dockerfile-spring-runner -t bootui-spring-runner .
+#
+# Run any Spring Boot 4 executable JAR directly via bind mount:
+#   docker run --rm -p 127.0.0.1:8080:8080 \
+#     -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO \
+#     -v "$PWD/target/my-app.jar:/app/app.jar:ro" \
+#     bootui-spring-runner
+#   # then open http://localhost:8080/bootui
+#
+# Or build a derived image in two lines (any single .jar/.war in /app is auto-discovered):
+#   FROM bootui-spring-runner
+#   COPY target/my-app-*.jar /app/
+#
+# Run the bundled CLI inside a running container:
+#   docker exec <container> /opt/java/bin/java -jar /opt/bootui/bootui-cli.jar overview
+
+# ---------------------------------------------------------------------------
+# Build stage: compile the BootUI reactor modules and assemble the runtime tree.
+# ---------------------------------------------------------------------------
+FROM eclipse-temurin:25-jdk-noble AS build
+
+WORKDIR /build
+
+COPY . .
+
+ADD --checksum=sha256:4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1 \
+    https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar \
+    .mvn/wrapper/maven-wrapper.jar
+
+RUN chmod +x mvnw
+
+ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
+    -Daether.transport.http.maxConnectionsPerRoute=8 \
+    -Daether.transport.http.connectTimeout=30000 \
+    -Daether.transport.http.requestTimeout=120000 \
+    -Daether.transport.http.retryHandler.count=10 \
+    -Daether.transport.http.retryHandler.interval=10000 \
+    -Daether.transport.http.retryHandler.intervalMax=90000 \
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504"
+
+RUN --mount=type=cache,target=/root/.m2 \
+    --mount=type=cache,target=/root/.npm \
+    --mount=type=secret,id=npmrc,target=/root/.npmrc \
+    NPM_ROOT_ARG="" && \
+    if [ -s /root/.npmrc ]; then \
+      NPM_REG="$(sed -n 's/^registry=[[:space:]]*\(https\{0,1\}:\/\/[^:@[:space:]]*\)\/*[[:space:]]*$/\1/p' /root/.npmrc | head -n 1)" && \
+      if [ -n "$NPM_REG" ]; then NPM_ROOT_ARG="-DnpmDownloadRoot=${NPM_REG}/npm/-/"; fi; \
+    fi && \
+    ./mvnw -B -ntp -DskipTests $NPM_ROOT_ARG \
+      -pl bootui-spring-boot-starter,bootui-agent,bootui-cli -am \
+      clean install && \
+    VERSION="$(./mvnw -B -ntp help:evaluate -Dexpression=project.version -q -DforceStdout)" && \
+    DEP_PLUGIN_VERSION="$(./mvnw -B -ntp help:evaluate -Dexpression=maven-dependency-plugin.version -q -DforceStdout)" && \
+    mkdir -p /opt/bootui/launcher /opt/bootui/repository /tmp/bootui-consumer /tmp/bootui-launcher-classes && \
+    printf '%s\n' \
+      '<project xmlns="http://maven.apache.org/POM/4.0.0">' \
+      '  <modelVersion>4.0.0</modelVersion>' \
+      '  <groupId>io.github.jdubois.bootui.internal</groupId>' \
+      '  <artifactId>bootui-spring-runner-consumer</artifactId>' \
+      '  <version>1</version>' \
+      '  <dependencies>' \
+      '    <dependency>' \
+      '      <groupId>com.julien-dubois.bootui</groupId>' \
+      '      <artifactId>bootui-spring-boot-starter</artifactId>' \
+      "      <version>${VERSION}</version>" \
+      '      <exclusions>' \
+      '        <exclusion>' \
+      '          <groupId>org.springframework.boot</groupId>' \
+      '          <artifactId>spring-boot-starter-logging</artifactId>' \
+      '        </exclusion>' \
+      '      </exclusions>' \
+      '    </dependency>' \
+      '  </dependencies>' \
+      '</project>' > /tmp/bootui-consumer/pom.xml && \
+    ./mvnw -B -ntp -f /tmp/bootui-consumer/pom.xml \
+      "org.apache.maven.plugins:maven-dependency-plugin:${DEP_PLUGIN_VERSION}:copy-dependencies" \
+      -DincludeScope=runtime \
+      -Dmdep.useRepositoryLayout=true \
+      -Dmdep.copyPom=true \
+      -DoutputDirectory=/opt/bootui/repository && \
+    rm -rf /tmp/bootui-consumer && \
+    find /opt/bootui/repository -name '_remote.repositories' -delete && \
+    for forbidden in caffeine resilience4j spring-kafka spring-rabbit spring-webflux hibernate-core HikariCP spring-security-core spring-data-redis; do \
+      if find /opt/bootui/repository -name "${forbidden}-*.jar" | grep -q .; then \
+        echo "ERROR: optional integration '${forbidden}' leaked into /opt/bootui/repository" >&2; exit 1; \
+      fi; \
+    done && \
+    test -f "/opt/bootui/repository/com/julien-dubois/bootui/bootui-spring-boot-starter/${VERSION}/bootui-spring-boot-starter-${VERSION}.jar" && \
+    cp "bootui-agent/target/bootui-agent-${VERSION}.jar" /opt/bootui/bootui-agent.jar && \
+    cp "bootui-cli/target/bootui-cli-${VERSION}-all.jar" /opt/bootui/bootui-cli.jar && \
+    "$JAVA_HOME/bin/javac" --release 17 -Werror \
+      -d /tmp/bootui-launcher-classes \
+      bootui-spring-boot-starter/src/container-launcher/java/io/github/jdubois/bootui/autoconfigure/container/BootUiSpringJarLauncher.java && \
+    "$JAVA_HOME/bin/jar" --create \
+      --file /opt/bootui/launcher/bootui-launcher.jar \
+      --main-class io.github.jdubois.bootui.autoconfigure.container.BootUiSpringJarLauncher \
+      -C /tmp/bootui-launcher-classes . && \
+    rm -rf /tmp/bootui-launcher-classes
+
+# Assemble a stripped Java runtime covering Spring Boot 4 server, JDBC, TLS,
+# JNDI/DNS, XML, i18n locale data, PRNG, JDWP debug, JFR, JMX, heap-dump, and
+# instrumentation modules.
+RUN "$JAVA_HOME/bin/jlink" \
+      --add-modules java.base,java.compiler,java.datatransfer,java.desktop,java.instrument,java.logging,java.management,java.management.rmi,java.naming,java.net.http,java.prefs,java.rmi,java.scripting,java.security.jgss,java.security.sasl,java.sql,java.sql.rowset,java.transaction.xa,java.xml,java.xml.crypto,jdk.attach,jdk.charsets,jdk.crypto.cryptoki,jdk.crypto.ec,jdk.httpserver,jdk.jdwp.agent,jdk.jfr,jdk.localedata,jdk.management,jdk.management.agent,jdk.management.jfr,jdk.naming.dns,jdk.naming.rmi,jdk.net,jdk.security.auth,jdk.security.jgss,jdk.unsupported,jdk.xml.dom,jdk.zipfs \
+      --strip-debug --no-man-pages --no-header-files --compress=zip-6 \
+      --output /javaruntime
+
+RUN mkdir -p /runtime-dirs/app /runtime-dirs/var/bootui && \
+    chown -R 65532:65532 /runtime-dirs
+
+# ---------------------------------------------------------------------------
+# Runtime stage: shell-free distroless glibc base running as nonroot (65532).
+# ---------------------------------------------------------------------------
+FROM gcr.io/distroless/base-debian12:nonroot
+
+ENV JAVA_HOME=/opt/java
+ENV PATH="$JAVA_HOME/bin:$PATH"
+
+COPY --from=build /javaruntime $JAVA_HOME
+COPY --from=build /opt/bootui /opt/bootui
+COPY --from=build --chown=65532:65532 /runtime-dirs/app /app
+COPY --from=build --chown=65532:65532 /runtime-dirs/var/bootui /var/bootui
+
+WORKDIR /app
+USER nonroot
+
+# Turn BootUI on even when the dropped-in JAR has neither DevTools nor an active
+# "dev"/"local" profile. Gateway trust stays opt-in at runtime (-e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO)
+# alongside -p 127.0.0.1:8080:8080, matching BootUI's fail-closed container policy.
+ENV BOOTUI_ENABLED=ON
+ENV BOOTUI_OVERRIDES_FILE=/var/bootui/application-bootui.properties
+
+# Sensible container GC and fail-fast OOM defaults without a fixed -Xmx cap so real
+# applications scale with container memory limits (override freely via JAVA_TOOL_OPTIONS;
+# -javaagent stays in ENTRYPOINT so overriding JAVA_TOOL_OPTIONS keeps the agent attached).
+ENV JAVA_TOOL_OPTIONS="-XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError"
+
+EXPOSE 8080
+
+ENTRYPOINT ["/opt/java/bin/java", "-javaagent:/opt/bootui/bootui-agent.jar", "-XX:HeapDumpPath=/tmp", "-cp", "/opt/bootui/launcher/bootui-launcher.jar:/app/*", "io.github.jdubois.bootui.autoconfigure.container.BootUiSpringJarLauncher"]

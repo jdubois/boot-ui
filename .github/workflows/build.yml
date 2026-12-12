@@ -118,7 +118,7 @@ jobs:
         run: >
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           -shellcheck= -pyflakes=
-          .github/workflows/docker-publish.yml .github/workflows/build.yml
+          .github/workflows/docker-publish.yml .github/workflows/build.yml .github/workflows/release.yml
 
       - name: Test Docker image retention
         run: python3 -B -m unittest discover -s .github/scripts -p 'test_docker_retention*.py'
@@ -1255,6 +1255,162 @@ jobs:
           test "$BOOTUI_EXIT_CODE" = 0
           for report in bundle.json summary.md junit.xml sarif.json; do
             test -s "$BOOTUI_REPORT_DIR/$report"
+          done
+
+  spring-runner-docker:
+    name: Spring runner Docker image smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Dockerfile-spring-runner and load it for the smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile-spring-runner
+          push: false
+          load: true
+          tags: bootui-spring-runner:ci-smoke
+          cache-from: type=gha,scope=bootui-spring-runner-ci
+          cache-to: type=gha,mode=min,scope=bootui-spring-runner-ci
+
+      - name: Smoke-test BootUI-free Spring MVC, WebFlux, and WAR archives
+        run: bash .github/scripts/smoke-test-spring-runner.sh bootui-spring-runner:ci-smoke
+
+      - name: Build a BootUI-free Spring Boot 4 JAR requiring forwarded env credentials
+        id: action_jar
+        run: |
+          set -euo pipefail
+          SPRING_BOOT_VERSION="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=spring-boot.version | tail -n 1)"
+          APP_DIR="$RUNNER_TEMP/action-jar-smoke"
+          mkdir -p "$APP_DIR/src/main/java/demo"
+          cat > "$APP_DIR/pom.xml" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <parent>
+              <groupId>org.springframework.boot</groupId>
+              <artifactId>spring-boot-starter-parent</artifactId>
+              <version>${SPRING_BOOT_VERSION}</version>
+            </parent>
+            <groupId>com.example.actiondemo</groupId>
+            <artifactId>action-jar-smoke</artifactId>
+            <version>1.0.0</version>
+            <properties>
+              <java.version>17</java.version>
+            </properties>
+            <dependencies>
+              <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-web</artifactId>
+              </dependency>
+            </dependencies>
+            <build>
+              <plugins>
+                <plugin>
+                  <groupId>org.springframework.boot</groupId>
+                  <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+              </plugins>
+            </build>
+          </project>
+          EOF
+          cat > "$APP_DIR/src/main/java/demo/DemoApplication.java" <<'EOF'
+          package demo;
+
+          import jakarta.annotation.PostConstruct;
+          import org.springframework.beans.factory.annotation.Value;
+          import org.springframework.boot.SpringApplication;
+          import org.springframework.boot.autoconfigure.SpringBootApplication;
+          import org.springframework.web.bind.annotation.GetMapping;
+          import org.springframework.web.bind.annotation.RestController;
+
+          @SpringBootApplication
+          @RestController
+          public class DemoApplication {
+              @Value("${spring.demo.db-password:}")
+              private String dbPassword;
+
+              @Value("${CUSTOM_API_TOKEN:}")
+              private String customToken;
+
+              public static void main(String[] args) {
+                  SpringApplication.run(DemoApplication.class, args);
+              }
+
+              @PostConstruct
+              void verifyForwardedEnv() {
+                  if (!"s3cr3t-db-pass-value".equals(dbPassword) || !"s3cr3t-custom-token-value".equals(customToken)) {
+                      throw new IllegalStateException("Expected forwarded env credentials inside container");
+                  }
+              }
+
+              @GetMapping("/api/ping")
+              public PingResponse ping() {
+                  return new PingResponse("ok");
+              }
+
+              public record PingResponse(String status) {}
+          }
+          EOF
+          ./mvnw -q -B -ntp -f "$APP_DIR/pom.xml" -Dmaven.test.skip=true package
+          cid="$(docker create bootui-spring-runner:ci-smoke)"
+          docker cp "$cid:/opt/bootui/bootui-cli.jar" "$RUNNER_TEMP/bootui-ci-smoke-cli.jar"
+          docker rm -f "$cid" >/dev/null
+          {
+            echo "jar=$APP_DIR/target/action-jar-smoke-1.0.0.jar"
+            echo "cli=$RUNNER_TEMP/bootui-ci-smoke-cli.jar"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run the checkout's BootUI Action in docker mode
+        id: bootui_jar
+        uses: ./
+        env:
+          SPRING_DEMO_DB_PASSWORD: s3cr3t-db-pass-value
+          CUSTOM_API_TOKEN: s3cr3t-custom-token-value
+          SPRING_APPLICATION_JSON: '{"bootui":{"expose-values":"UNMASKED"}}'
+          BOOTUI_EXPOSEVALUES: UNMASKED
+        with:
+          mode: docker
+          app-jar: ${{ steps.action_jar.outputs.jar }}
+          app-env: CUSTOM_API_TOKEN
+          cli-jar: ${{ steps.action_jar.outputs.cli }}
+          runner-image: bootui-spring-runner:ci-smoke
+          url: http://127.0.0.1:18097
+          api-path: /internal/bootui-api
+          startup-timeout: '180'
+
+      - name: Verify app-jar Action reports and secret redaction
+        env:
+          BOOTUI_EXIT_CODE: ${{ steps.bootui_jar.outputs.exit-code }}
+          BOOTUI_REPORT_DIR: ${{ steps.bootui_jar.outputs.report-dir }}
+        run: |
+          set -euo pipefail
+          test "$BOOTUI_EXIT_CODE" = 0
+          for report in bundle.json summary.md junit.xml sarif.json; do
+            test -s "$BOOTUI_REPORT_DIR/$report"
+            if grep -Fq -e 's3cr3t-db-pass-value' -e 's3cr3t-custom-token-value' "$BOOTUI_REPORT_DIR/$report"; then
+              echo "::error::Forwarded secret leaked into $report" >&2
+              exit 1
+            fi
           done
 
   # The BootUI agent's cumulative overhead (PLAN-v2 §5.13, §8, M5-12): the Spring sample's executable jar without the

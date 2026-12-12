@@ -34,6 +34,9 @@ These override any instinct carried over from ordinary pull-request work, where 
    - The source branch is green on `build.yml` at the exact SHA to be released, and on a manually dispatched
      `cross-platform.yml` run at that SHA (it carries the ARM64 Quarkus 4 native acceptance).
    - `bash .github/scripts/check-release-integrity.sh` passes locally.
+   - The `docker-hub` GitHub Environment deployment policy includes `v*` tags (and `*.x` when releasing from a
+     maintenance branch) in addition to `main` (`gh api repos/jdubois/boot-ui/environments/docker-hub/deployment-branch-policies`),
+     so tag-triggered and `resume_after_publish` runs can execute `docker-runner-build` and `docker-runner-publish`.
    - `CHANGELOG.md` has its `[Unreleased]` heading cut to `## [VERSION] - YYYY-MM-DD`, landed on the source branch as
      its own commit before dispatch. The workflow never touches `CHANGELOG.md`, so a release run against an uncut
      changelog ships without notes and cannot be corrected under the tag.
@@ -63,15 +66,18 @@ These override any instinct carried over from ordinary pull-request work, where 
    - Failed before Central accepted an upload: rerun the workflow at the existing tag.
    - Central created a failed deployment: drop that deployment in the Portal first, then rerun the same tagged SHA.
      Central rejects a duplicate GAV while the failed deployment survives, so skipping the drop wastes the coordinate.
-   - Upload or publication succeeded but polling, smoke tests, or documentation failed: rerun at the existing tag with
-     an empty version, `auto_publish` enabled, and `resume_after_publish` enabled, which skips a duplicate deploy.
-     Propagation lag is the common cause here and is not a failed publication.
+   - Upload or publication succeeded but polling, smoke tests, Docker Hub `bootui-spring-runner` release tagging, or
+     documentation failed: rerun at the existing tag with an empty version, `auto_publish` enabled, and
+     `resume_after_publish` enabled, which skips a duplicate deploy. Propagation lag is the common cause here and is not
+     a failed publication.
    - `auto_publish` was disabled: publish the staged deployment in the Portal, then take the same
-     `resume_after_publish` continuation so the public artifacts are still verified and documented.
+     `resume_after_publish` continuation so the public artifacts are still verified, the release Docker image is
+     published, and documentation is deployed.
    - Maven Central cannot find the signing key by fingerprint: upload it again. If macOS `gpg --send-keys` fails
      through dirmngr, use the HTTPS upload APIs for `keys.openpgp.org` and `keyserver.ubuntu.com`.
 6. Confirm the outcome from the published world rather than from a green job: every expected coordinate resolves on
-   Maven Central including the shaded `bootui-cli-<version>-all.jar`; for a newest-major release,
+   Maven Central including the shaded `bootui-cli-<version>-all.jar`, the multi-arch `jdubois/bootui-spring-runner:<version>`
+   manifest resolves on Docker Hub (`:latest` too on a newest-major release), and for a newest-major release,
    `jbang bootui@jdubois/boot-ui` resolves the new version and the documentation site was redeployed from the tag. JBang
    reads the catalog from the default branch, so an older-major patch released from a maintenance branch leaves both
    on the newest major.

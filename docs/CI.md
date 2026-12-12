@@ -107,6 +107,7 @@ the process group it created.
 
 | Input | When to set it |
 | --- | --- |
+| `mode` | (**Unreleased**) `jar` (default, runs on the runner JVM without Docker), `docker` (runs a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner` with zero `pom.xml` changes), or `auto` ([Docker mode](ci/reference.md#docker-jar-mode)). |
 | `bootui-version` | Pin a version explicitly when the project uses dependency indirection that auto-detection cannot resolve, or when several BootUI versions are present. |
 | `app-command` | Set the foreground command for a custom or multi-module start, or use `none` for an application that another step already started and will stop. |
 | `test-command` | Run a finite command before assessment, such as `./mvnw verify`; it must exercise the running application when runtime evidence is the goal. Use `auto` for Maven `verify` or Gradle `check`. |
@@ -124,10 +125,7 @@ with:
   test-command: ./mvnw -pl integration-tests verify
 ```
 
-When omitted, exactly one stable `bootui-version` is detected from the project's Maven or Gradle files. Managed applications use
-literal-loopback HTTP; externally managed TLS targets use `app-command: none`. Quarkus BootUI endpoints are available
-in DEV/TEST, not production mode. The [CI reference](ci/reference.md#action-phases-and-outputs) covers advanced phases
-and custom workflows.
+When omitted, `bootui-version` uses the Action release in `mode: docker`, or detects exactly one stable `bootui-version` from Maven or Gradle. Managed apps use literal-loopback HTTP (`app-command: none` for external TLS); Quarkus runs in DEV/TEST. See the [CI reference](ci/reference.md#action-phases-and-outputs).
 
 ## Optional complete sample <span id="try-a-complete-sample"></span>
 The starter kit includes runnable Spring MVC, WebFlux, and Quarkus examples. It is not required for the Action.

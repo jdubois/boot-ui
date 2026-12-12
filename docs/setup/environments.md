@@ -69,6 +69,43 @@ mode includes the LAN. That is why the feature is off by default. For strict loo
 localhost: `docker run -p 127.0.0.1:8080:8080 …`.
 :::
 
+### Run an existing Spring Boot JAR without changing its build
+
+> **Unreleased:** `jdubois/bootui-spring-runner` and `Dockerfile-spring-runner` are not yet in the latest release. Until
+> the next release publishes `jdubois/bootui-spring-runner`, build the image locally with
+> `docker build -f Dockerfile-spring-runner -t jdubois/bootui-spring-runner .`.
+
+To try BootUI on an existing Spring Boot 4 application without adding the starter to `pom.xml` or `build.gradle`, mount
+your repackaged `.jar` or `.war` into `jdubois/bootui-spring-runner`:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO \
+  -v "$PWD/target/my-app.jar:/app/app.jar:ro" \
+  jdubois/bootui-spring-runner
+```
+
+Each release publishes multi-arch (`linux/amd64`, `linux/arm64`) tags `<version>`, `v<version>`, `<major>.<minor>`,
+`<major>`, and (on the newest major) `latest`. Or derive a test image — any single `.jar` or `.war` copied into `/app/`
+is picked up automatically (set `BOOTUI_APP_JAR=/app/<file>` when `/app/` contains more than one executable archive),
+and pass `-e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO` alongside `-p 127.0.0.1:8080:8080` when you run it:
+
+```dockerfile
+FROM jdubois/bootui-spring-runner
+COPY target/my-app-*.jar /app/
+```
+
+The image pre-enables `BOOTUI_ENABLED=ON`, `/var/bootui` state storage, the
+BootUI `-javaagent` (`BOOTUI_AGENT_ENABLED=false` disables claiming it), and `/opt/bootui/bootui-cli.jar` for
+`docker exec` CLI checks. Both Spring MVC and Spring WebFlux archives keep their own web stack.
+
+Limitations:
+
+- Requires a repackaged Spring Boot 4 JVM `.jar` or `.war` that already includes a web starter, built and run without
+  `spring.aot.enabled=true`. Archives on an older Spring Boot `4.x` minor than the runner image must already include
+  `spring-boot-starter-actuator` so framework minors are never mixed.
+- Packaged Quarkus JARs are rejected; Quarkus wires extensions at build time and needs [dev mode](quarkus.md).
+
 ### Custom proxies, bridges, or LAN setups
 
 If you front the application with a reverse proxy, use a custom Docker network, or otherwise reach BootUI from a

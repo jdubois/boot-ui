@@ -105,10 +105,14 @@ release tag. GitHub Actions does not verify the tag's signature when executing a
 | Input | Used by |
 | --- | --- |
 | `phase` | Every phase; defaults to `run` |
-| `bootui-version` | Every phase; defaults to `auto`, resolving exactly one stable BootUI dependency version from Maven or Gradle; advanced phases may still pin it explicitly |
+| `mode` | (**Unreleased**) `run`; defaults to `jar` (starts the app on the runner JVM without Docker). Set `docker` to run a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner`, or `auto` to choose `jar` when BootUI or Quarkus is in the build and `docker` when a Spring Boot archive was built |
+| `bootui-version` | Every phase; defaults to `auto`, resolving the BootUI dependency version in `jar` mode or the Action's own release version in `docker` mode; advanced phases may pin it explicitly |
 | `cli-jar` | Every phase; repeat on each Action invocation when using a trusted local CLI jar for source-build testing. Relative to the workspace or absolute; skips release download and signature verification and cannot be combined with an explicit `bootui-version`. Available since BootUI 2.5.0 |
 | `test-command` | `run`; defaults to `none`; set it to a finite workload, or to `auto` for Maven `verify`/Gradle `check`; an explicit workload must exercise the running application |
-| `app-command` | `run`; defaults to `auto`, selecting the conventional Spring Boot or Quarkus development command; `none` uses an externally managed app |
+| `app-command` | `run` (`mode: jar`); defaults to `auto`, selecting the conventional Spring Boot or Quarkus development command; `none` uses an externally managed app |
+| `app-jar` | (**Unreleased**) `run` (`mode: docker` or `auto`); optional Spring Boot 4 `.jar`/`.war` path, glob, or `auto` (defaults to `auto` in `docker` mode) |
+| `app-env` | (**Unreleased**) `run` (`mode: docker` or `auto`); comma- or whitespace-separated env variable names forwarded into the container alongside standard `SPRING_*`/database prefixes (runner `PATH`, `JAVA_HOME`, `GITHUB_*`, and `METADATA_ONLY` exposure cannot be overridden) |
+| `runner-image` | (**Unreleased**) `run` (`mode: docker` or `auto`); optional container image override for `jdubois/bootui-spring-runner` |
 | `startup-timeout` | `run`; defaults to 120 seconds and is bounded to 1–600 |
 | `url`, `policy`, `assessment-id` | Optional in `run`; defaults to loopback port 8080, the built-in policy, and a fresh ID |
 | `upload-artifact` | `run`; defaults to `true`, set to `false` to manage uploads yourself |
@@ -125,6 +129,37 @@ An early setup failure can leave it unset.
 The composite Action returns a failing shell result for both `1` and `3`; do not confuse its shell exit with the
 `exit-code` output. In `run`, a failed test command or report upload also fails the Action even when the validated
 assessment's `exit-code` is `0`; an invalid report makes the assessment result `1`.
+
+### Assess a built Spring Boot JAR in Docker <span id="docker-jar-mode"></span>
+
+> **Unreleased:** `mode: docker`, `mode: auto`, `app-jar`, `app-env`, and `runner-image` are not yet in the latest
+> release. `mode` defaults to `jar`, leaving existing non-Docker workflows unchanged.
+
+On a Linux runner with Docker, set `mode: docker` to evaluate a repackaged Spring Boot 4 `.jar` or `.war` your workflow
+already built — with no BootUI dependency or CI profile in `pom.xml` or `build.gradle`:
+
+```yaml
+- name: Build production JAR
+  run: ./mvnw -B -ntp -DskipTests package
+
+- name: BootUI diagnostics
+  uses: jdubois/boot-ui@v<version>
+  env:
+    SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/appdb
+    SPRING_DATASOURCE_USERNAME: appuser
+    SPRING_DATASOURCE_PASSWORD: ${{ secrets.DB_PASSWORD }}
+    STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+  with:
+    mode: docker
+    app-env: STRIPE_API_KEY
+```
+
+Replace `v<version>` with the signed release tag once published. When `app-jar` is omitted in `mode: docker`, the Action
+finds the single repackaged archive under `target/` or `build/libs/` automatically (set `app-jar: service/target/my-app-*.jar`
+in multi-module builds), verifies the matching signed `bootui-cli` release, and enforces `METADATA_ONLY` exposure via
+highest-precedence command-line arguments. `mode: auto` chooses `jar` when the workspace declares BootUI or Quarkus, and
+`docker` when a Spring Boot 4 archive was built without a BootUI dependency. Use `mode: jar` for Quarkus,
+`@SpringBootTest` / `@QuarkusTest`, or runners without Linux containers.
 
 ## Reports and failures
 

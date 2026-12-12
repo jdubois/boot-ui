@@ -1143,6 +1143,50 @@ class ReleaseIntegrityTests(unittest.TestCase):
             pages=self.mutate_file(PAGES, "    name: Deploy documentation site\n", "    name: Deploy site\n"),
         )
 
+    def test_release_docker_runner_jobs_stay_gated_on_central_and_immutable_sha(self):
+        self.assert_rejected(
+            WORKFLOW.read_text(encoding="utf-8")
+            + "\n  rogue-docker:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+            "unexpected job 'rogue-docker'",
+        )
+        self.assert_rejected(
+            self.mutate(
+                "      release_sha: ${{ steps.resolved_release.outputs.release_sha }}",
+                "      release_sha: main",
+            ),
+            "maven-central must bind its immutable outputs",
+        )
+        self.assert_rejected(
+            self.mutate(
+                "      - name: Verify immutable release checkout",
+                "      - name: Skip verify",
+            ),
+            "docker-runner-build must build once per platform",
+        )
+        self.assert_rejected(
+            self.mutate(
+                "    needs: [maven-central, docker-runner-build]",
+                "    needs: maven-central",
+            ),
+            "docker-runner-publish must merge verified digests",
+        )
+        self.assert_rejected(
+            self.mutate(
+                "          ref: ${{ needs.maven-central.outputs.release_sha }}",
+                "          ref: main",
+                count=2,
+            ),
+            "immutable release_sha",
+        )
+        self.assert_rejected(
+            self.mutate('if newest_major == "true":', "if True:"),
+            "gate :latest strictly on newest_major",
+        )
+        self.assert_rejected(
+            self.mutate("Refusing to overwrite existing release image", "Overwriting release image"),
+            "write-once",
+        )
+
     def test_gate_test_seams_cannot_be_set_by_a_workflow(self):
         seam = "    env:\n      BOOTUI_CENTRAL_URL: http://example.invalid\n"
         pages = self.mutate_file(PAGES, "    outputs:\n", seam + "    outputs:\n")

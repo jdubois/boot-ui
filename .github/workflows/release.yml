@@ -53,6 +53,12 @@ jobs:
     permissions:
       contents: write
       actions: write
+    outputs:
+      published: ${{ steps.redeploy_decision.outputs.published }}
+      release_version: ${{ steps.resolved_release.outputs.release_version }}
+      release_tag: ${{ steps.resolved_release.outputs.release_tag }}
+      release_sha: ${{ steps.resolved_release.outputs.release_sha }}
+      newest_major: ${{ steps.redeploy_decision.outputs.newest_major }}
     env:
       CENTRAL_AUTO_PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.auto_publish }}
       REQUESTED_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '' }}
@@ -348,6 +354,7 @@ jobs:
           echo "PREPARED_RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
 
       - name: Resolve immutable release
+        id: resolved_release
         run: |
          set -euo pipefail
 
@@ -410,6 +417,11 @@ jobs:
          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
          echo "RELEASE_TAG=$EXPECTED_TAG" >> "$GITHUB_ENV"
          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
+         {
+           echo "release_version=$VERSION"
+           echo "release_tag=$EXPECTED_TAG"
+           echo "release_sha=$RELEASE_SHA"
+         } >> "$GITHUB_OUTPUT"
          echo "Resolved signed release $EXPECTED_TAG to immutable commit $RELEASE_SHA."
 
       - name: Checkout immutable release
@@ -623,6 +635,7 @@ jobs:
           bash .github/scripts/consumer-smoke-tests.sh "$VERSION"
 
       - name: Decide documentation redeploy
+        id: redeploy_decision
         if: env.CENTRAL_AUTO_PUBLISH == 'true'
         run: |
           set -euo pipefail
@@ -645,6 +658,10 @@ jobs:
             echo "::error::Unexpected documentation redeploy decision '$NEWEST_MAJOR' for $RELEASE_TAG"
             exit 1
           fi
+          {
+            echo "published=true"
+            echo "newest_major=$NEWEST_MAJOR"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Redeploy documentation site
         if: env.CENTRAL_AUTO_PUBLISH == 'true' && env.REDEPLOY_DOCS == 'true'
@@ -751,6 +768,220 @@ jobs:
           run this Release workflow at the existing release tag with an empty version,
           auto_publish enabled, and resume_after_publish enabled. That continuation skips a
           duplicate deploy, verifies the public artifacts, runs consumer smoke tests from the
-          tagged SHA, and deploys documentation from the same tag when that tag is on the newest
-          major.
+          tagged SHA, publishes the release-tagged bootui-spring-runner Docker image, and
+          deploys documentation from the same tag when that tag is on the newest major.
           EOF
+
+  docker-runner-build:
+    name: Build and smoke-test bootui-spring-runner (${{ matrix.platform }})
+    needs: maven-central
+    if: github.repository == 'jdubois/boot-ui' && needs.maven-central.outputs.published == 'true'
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    environment: docker-hub
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ linux/amd64, linux/arm64 ]
+    steps:
+      - name: Resolve image name and platform tag
+        run: |
+          platform='${{ matrix.platform }}'
+          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+          echo "REGISTRY_IMAGE=${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner" >> "$GITHUB_ENV"
+
+      - name: Checkout immutable release
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.maven-central.outputs.release_sha }}
+
+      - name: Verify immutable release checkout
+        env:
+          EXPECTED_VERSION: ${{ needs.maven-central.outputs.release_version }}
+          EXPECTED_TAG: ${{ needs.maven-central.outputs.release_tag }}
+          EXPECTED_SHA: ${{ needs.maven-central.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]] ||
+            [[ "$(git rev-parse "refs/tags/$EXPECTED_TAG^{}")" != "$EXPECTED_SHA" ]]; then
+            echo "::error::Checkout does not match immutable release $EXPECTED_TAG ($EXPECTED_SHA)"
+            exit 1
+          fi
+          VERSION="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)"
+          if [[ "$VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::Immutable checkout version $VERSION does not match $EXPECTED_VERSION"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk17
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract image labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY_IMAGE }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.maven-central.outputs.release_version }}
+            org.opencontainers.image.revision=${{ needs.maven-central.outputs.release_sha }}
+
+      - name: Build the image and load it for the smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile-spring-runner
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: ${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=bootui-spring-runner-${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=min,scope=bootui-spring-runner-${{ env.PLATFORM_PAIR }}
+          provenance: false
+          sbom: false
+
+      - name: Smoke-test the loaded image
+        run: bash .github/scripts/smoke-test-spring-runner.sh "${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}"
+
+      - name: Push the exact smoke-tested image and record its digest
+        run: |
+          set -euo pipefail
+          image_tag="${REGISTRY_IMAGE}:build-${{ github.run_id }}-${{ github.run_attempt }}-${PLATFORM_PAIR}"
+          bash .github/scripts/retry.sh 2 30 docker push "$image_tag"
+          repo_digest="$(docker image inspect "$image_tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -E "^${REGISTRY_IMAGE}@sha256:[0-9a-f]{64}$" | head -n 1)"
+          if [[ -z "$repo_digest" ]]; then
+            echo "::error::Could not resolve pushed repository digest for $image_tag"
+            exit 1
+          fi
+          mkdir -p "${{ runner.temp }}/digests"
+          touch "${{ runner.temp }}/digests/${repo_digest#*@sha256:}"
+
+      - name: Upload the platform digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digests-bootui-spring-runner-${{ env.PLATFORM_PAIR }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  docker-runner-publish:
+    name: Publish bootui-spring-runner release tags
+    needs: [maven-central, docker-runner-build]
+    if: github.repository == 'jdubois/boot-ui' && needs.maven-central.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    environment: docker-hub
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout immutable release
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.maven-central.outputs.release_sha }}
+
+      - name: Download the per-platform digests
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-bootui-spring-runner-linux-*
+          merge-multiple: true
+
+      - name: Compute release tags
+        id: tags
+        env:
+          REGISTRY_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner
+          RELEASE_VERSION: ${{ needs.maven-central.outputs.release_version }}
+          NEWEST_MAJOR: ${{ needs.maven-central.outputs.newest_major }}
+        run: |
+          set -euo pipefail
+          digest_count="$(find "${{ runner.temp }}/digests" -maxdepth 1 -type f | wc -l | tr -d ' ')"
+          if [[ "$digest_count" != "2" ]]; then
+            echo "::error::Expected 2 platform digests for bootui-spring-runner, found $digest_count"
+            exit 1
+          fi
+          REMOTE_TAGS="$(git for-each-ref --format='%(refname:short)' 'refs/tags/v*')"
+          TAG_ARGS="$(
+            REMOTE_TAGS="$REMOTE_TAGS" python3 - "$REGISTRY_IMAGE" "$RELEASE_VERSION" "$NEWEST_MAJOR" <<'PY'
+          import os, re, sys
+          image, version, newest_major = sys.argv[1:]
+          major, minor, patch = (int(part) for part in version.split("."))
+          stable = []
+          for raw in os.environ.get("REMOTE_TAGS", "").splitlines():
+              m = re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", raw.strip())
+              if m:
+                  stable.append(tuple(int(g) for g in m.groups()))
+          target = (major, minor, patch)
+          same_minor = [t for t in stable if t[0] == major and t[1] == minor]
+          same_major = [t for t in stable if t[0] == major]
+          tags = [version, f"v{version}"]
+          if not same_minor or target >= max(same_minor):
+              tags.append(f"{major}.{minor}")
+          if not same_major or target >= max(same_major):
+              tags.append(f"{major}")
+              if newest_major == "true":
+                  tags.append("latest")
+          print(" ".join(f"-t {image}:{t}" for t in tags))
+          PY
+          )"
+          echo "tag_args=$TAG_ARGS" >> "$GITHUB_OUTPUT"
+          echo "Publishing tags: $TAG_ARGS"
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Publish multi-arch release manifest list
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          REGISTRY_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner
+          RELEASE_VERSION: ${{ needs.maven-central.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          expected_digests="$(for f in *; do printf 'sha256:%s\n' "$f"; done | sort)"
+          if existing_raw="$(docker buildx imagetools inspect --raw "${REGISTRY_IMAGE}:${RELEASE_VERSION}" 2>/dev/null)"; then
+            existing_digests="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print("\n".join(sorted(m["digest"] for m in d.get("manifests", []) if "digest" in m)))' <<<"$existing_raw")"
+            if [[ "$existing_digests" != "$expected_digests" ]]; then
+              echo "::error::Refusing to overwrite existing release image ${REGISTRY_IMAGE}:${RELEASE_VERSION} with different platform digests"
+              exit 1
+            fi
+            echo "${REGISTRY_IMAGE}:${RELEASE_VERSION} already exists with identical platform digests."
+          else
+            bash "$GITHUB_WORKSPACE/.github/scripts/retry.sh" 2 30 docker buildx imagetools create \
+              ${{ steps.tags.outputs.tag_args }} \
+              $(printf '${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner@sha256:%s ' *)
+          fi
+
+      - name: Inspect published release manifest list
+        run: |
+          set -euo pipefail
+          manifest="$(bash .github/scripts/retry.sh 2 30 docker buildx imagetools inspect "${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner:${{ needs.maven-central.outputs.release_version }}")"
+          printf '%s\n' "$manifest"
+          grep -Fq 'linux/amd64' <<<"$manifest"
+          grep -Fq 'linux/arm64' <<<"$manifest"
