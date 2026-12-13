@@ -1,7 +1,9 @@
-"""Offline unit tests for .github/actions/maven-cache/normalize_tracking.py."""
+"""Offline tests for the Maven cache and its Docker build context."""
 
 import importlib.util
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -42,6 +44,44 @@ class MavenCacheTrackingTests(unittest.TestCase):
     def test_missing_repository_returns_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(0, MODULE.normalize_repository(Path(tmp) / "does-not-exist"))
+
+
+class DockerSeedTests(unittest.TestCase):
+    def prepare(self, root):
+        env = root / "env"
+        subprocess.run(
+            ["bash", ROOT / ".github/actions/maven-cache/docker-seed.sh"],
+            env={**os.environ, "HOME": str(root), "RUNNER_TEMP": str(root), "GITHUB_ENV": str(env)},
+            check=True,
+        )
+        return Path(env.read_text().strip().split("=", 1)[1])
+
+    def test_only_reusable_artifacts_and_wrapper_reach_the_builder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            keep = {
+                "wrapper/dists/maven/bin/mvn",
+                "repository/org/example/1/example.jar",
+                "repository/org/example/1/_remote.repositories",
+            }
+            exclude = {
+                "settings.xml",
+                "repository/com/julien-dubois/bootui/1/engine.jar",
+                "repository/org/example/2-SNAPSHOT/example.jar",
+                "repository/org/example/2/example.jar.lastUpdated",
+                "repository/org/example/2/example.jar.part",
+            }
+            for name in keep | exclude:
+                path = root / ".m2" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture")
+            seed = self.prepare(root)
+            self.assertEqual(keep, {str(p.relative_to(seed)) for p in seed.rglob("*") if p.is_file()})
+            self.assertTrue(all((root / ".m2" / name).exists() for name in exclude))
+
+    def test_cold_cache_still_provides_an_empty_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual([], list(self.prepare(Path(tmp)).iterdir()))
 
 
 if __name__ == "__main__":

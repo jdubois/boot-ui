@@ -57,6 +57,7 @@
 # A glibc JDK (Ubuntu "noble") is used so the frontend-maven-plugin's downloaded
 # Node.js binaries (glibc-linked) run while building the bundled Vue UI.
 # ---------------------------------------------------------------------------
+FROM scratch AS maven-seed
 FROM eclipse-temurin:25-jdk-noble AS build
 
 WORKDIR /app
@@ -64,24 +65,20 @@ WORKDIR /app
 # Copy the whole multi-module project (see .dockerignore for exclusions).
 COPY . .
 
-# The wrapper jar is intentionally not committed. Fetch and verify it through BuildKit
-# before Maven starts instead of relying on the wrapper's unchecked runtime download.
-ADD --checksum=sha256:4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1 \
-    https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar \
-    .mvn/wrapper/maven-wrapper.jar
-
-RUN chmod +x mvnw
+RUN echo "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1  .mvn/wrapper/maven-wrapper.jar" | sha256sum -c - && \
+    chmod +x mvnw
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.
 ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
-    -Daether.transport.http.maxConnectionsPerRoute=8 \
+    -Daether.transport.http.maxConnectionsPerRoute=4 \
     -Daether.transport.http.connectTimeout=30000 \
     -Daether.transport.http.requestTimeout=120000 \
-    -Daether.transport.http.retryHandler.count=10 \
-    -Daether.transport.http.retryHandler.interval=10000 \
-    -Daether.transport.http.retryHandler.intervalMax=90000 \
-    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504"
+    -Daether.transport.http.retryHandler.count=3 \
+    -Daether.transport.http.retryHandler.interval=5000 \
+    -Daether.transport.http.retryHandler.intervalMax=20000 \
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 \
+    -Daether.system.trackingRepositoryKeyFunction=simple"
 
 # Build the sample app and its reactor dependencies. The Maven local repository
 # (~/.m2) and the npm package cache (~/.npm) are kept in BuildKit cache mounts so
@@ -90,7 +87,7 @@ ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
 # downloads, which it caches under ~/.m2/repository/com/github/eirslett. These
 # caches live in the builder, not in the image, so they add nothing to the final
 # image size. (Requires BuildKit, the default in modern Docker.)
-RUN --mount=type=cache,target=/root/.m2 \
+RUN --mount=type=cache,from=maven-seed,target=/root/.m2 \
     --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \
     ./mvnw -B -ntp -DskipTests -pl bootui-spring-sample-app -am clean package

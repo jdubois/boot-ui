@@ -112,7 +112,7 @@ runs:
         CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
         WRITER_SAVE: ${{ steps.keys.outputs.save }}
       run: |
-        interval=$((10000 + RANDOM % 8000))
+        interval=$((5000 + RANDOM % 3000))
         echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }-Daether.system.trackingRepositoryKeyFunction=simple -Daether.transport.http.retryHandler.interval=$interval" >> "$GITHUB_ENV"
         if [[ "$CACHE_HIT" != true && "$WRITER_SAVE" != true ]]; then
           sleep $((1 + RANDOM % 30))

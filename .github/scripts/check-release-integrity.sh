@@ -859,6 +859,14 @@ for pair in \
   if [[ -z "$first_with" || "$first_with" != "$retry_with" ]]; then
     report_workflow_error "$DOCKER_WORKFLOW" "the retry of '$step' must repeat the first attempt's inputs exactly"
   fi
+  # Inline metadata is published only with the tested image. A registry cache exporter would
+  # push layers during the initial build, before the smoke test.
+  if [[ "$(grep -E '^          (build-contexts|cache-from|cache-to):' <<<"$first_with" || true)" != \
+    '          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline' ]]; then
+    report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven seed and only export inline cache metadata"
+  fi
   if ! grep -Fxq "        id: $first" <<<"$first_block" ||
     ! grep -Fxq '        continue-on-error: true' <<<"$first_block"; then
     report_workflow_error "$DOCKER_WORKFLOW" "the first attempt of '$step' must have id $first and continue on error"
@@ -933,6 +941,9 @@ if ! grep -Fxq '    needs: maven-central' <<<"$runner_build" ||
   [[ "$(grep -Fc 'docker/build-push-action' <<<"$runner_build" || true)" -ne 1 ]] ||
   ! grep -Fxq "$RUNNER_REF" <<<"$runner_build"; then
   report_error 'docker-runner-build must build once per platform from the verified immutable release_sha only after maven-central published'
+fi
+if [[ "$(grep -E '^          cache-to:' <<<"$runner_build" || true)" != '          cache-to: type=inline' ]]; then
+  report_error 'docker-runner-build must only export inline cache metadata before the smoke test'
 fi
 runner_smoke_line="$(line_number_of '        run: bash .github/scripts/smoke-test-spring-runner.sh "${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}"' "$runner_build")"
 runner_push_line="$(line_number_of '          bash .github/scripts/retry.sh 2 30 docker push "$image_tag"' "$runner_build")"

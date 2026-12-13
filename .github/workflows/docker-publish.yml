@@ -52,8 +52,8 @@ name: Publish Docker images
 #      restore serves BootUI and comes up at least twice as fast as the initial
 #      boot-and-checkpoint start. Only once the smoke test passes does the job push that
 #      exact image to Docker Hub with a build-* retention tag: the push reuses the layers just
-#      built in this job's local Buildx cache (backed by a per-image, per-platform GitHub
-#      Actions layer cache), so it is a cache hit that only assembles and pushes - the
+#      built in this job's local Buildx cache (seeded from the last published image),
+#      so it is a cache hit that only assembles and pushes - the
 #      tested image is published, never a rebuild of it, and the expensive native-image
 #      compilation is never repeated. A failed build or smoke test on any image/platform
 #      fails its job, so the merge phase below never runs and no release tag is applied.
@@ -138,6 +138,20 @@ jobs:
     if: ${{ !inputs.cleanup_only && needs.gate.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      MAVEN_OPTS: >-
+        -Daether.connector.basic.threads=2
+        -Daether.transport.http.maxConnectionsPerRoute=4
+        -Daether.transport.http.connectTimeout=30000
+        -Daether.transport.http.requestTimeout=120000
+        -Daether.transport.http.retryHandler.count=3
+        -Daether.transport.http.retryHandler.interval=5000
+        -Daether.transport.http.retryHandler.intervalMax=20000
+        -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
+        -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
+        -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
+        -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false
+        -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -319,6 +333,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The Quarkus 3 dev image retains the repository at runtime. Prefer the cache without Quarkus 4.
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: ${{ matrix.dockerfile == 'Dockerfile-quarkus' && 'jdk17' || 'jdk21plus' }}
+
+      - name: Prepare Maven seed directory for BuildKit
+        run: bash .github/actions/maven-cache/docker-seed.sh
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -347,8 +370,8 @@ jobs:
           sudo swapon /mnt/native-swap
           free -h
 
-      # A transient failure here (a Maven Central download whose checksum does not match, a registry
-      # or GitHub Actions cache blip) used to fail the job. The first attempt may fail without failing
+      # A transient failure here (a Maven Central download whose checksum does not match or a registry
+      # outage) used to fail the job. The first attempt may fail without failing
       # the job; the retry below repeats the identical build (the BuildKit cache makes it cheap) and is
       # the attempt the later steps depend on. A deterministic failure therefore still fails the job:
       # the retry fails the same way, and this attempt's error stays in the log. Only an early failure
@@ -375,12 +398,10 @@ jobs:
           load: true
           tags: ${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Per-image, per-platform GitHub Actions layer cache. mode=min exports only the
-          # final image's layers: mode=max also exported every build stage's and filled the
-          # repository's 10 GB Actions cache, evicting the Maven caches. The publish step
-          # below reuses this job's builder, so it does not depend on the exported cache.
-          cache-from: type=gha,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=min,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          # Inline metadata travels with each platform image. Nothing is pushed before the smoke test.
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline
 
       - name: Decide whether to retry the image build
         id: build_wait
@@ -410,8 +431,9 @@ jobs:
           load: true
           tags: ${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=min,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline
 
       - name: Fail when no image build attempt succeeded
         if: steps.build_first.outcome == 'failure' && steps.build_retry.outcome != 'success'
@@ -660,14 +682,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           # The smoke test above has passed (this step's default if: success() means it
           # is skipped otherwise), so publish exactly what was tested. Every layer is
-          # already in this job's local Buildx cache - and in the GitHub Actions cache
-          # written by the build-and-load step above (same image/platform scope) - so
+          # already in this job's local Buildx cache from the build-and-load step above, so
           # this is a cache hit that only assembles and pushes: the (expensive, native)
           # build is never repeated. Unique retention tags also cover partial or
           # cancelled builds; merge still consumes the exact per-platform digests.
           tags: ${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}
           outputs: type=image,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline
           # Do not attach SLSA provenance / SBOM attestations. They would be pushed as
           # extra "unknown/unknown" manifests alongside each platform image, and once
           # the merge job flattens the per-platform digests into one manifest list those
@@ -693,7 +716,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           tags: ${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}
           outputs: type=image,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline
           provenance: false
           sbom: false
 
