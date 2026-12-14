@@ -25,6 +25,7 @@
         refuses to mix that mechanism with @QuarkusTest in the same Surefire fork.</description>
 
     <properties>
+        <maven.install.skip>true</maven.install.skip>
         <maven.deploy.skip>true</maven.deploy.skip>
     </properties>
 

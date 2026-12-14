@@ -14,7 +14,18 @@ if [ -n "${BOOTUI_AGENT_JAR:-}" ]; then
     AGENT_JAR=$(CDPATH= cd -- "$(dirname -- "$BOOTUI_AGENT_JAR")" && pwd)/$(basename -- "$BOOTUI_AGENT_JAR")
 fi
 
-export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=.m2"
+case ${BOOTUI_MAVEN_REPO_LOCAL:-} in
+    "") MAVEN_REPO_LOCAL=$REPOSITORY_ROOT/.m2 ;;
+    /*) MAVEN_REPO_LOCAL=$BOOTUI_MAVEN_REPO_LOCAL ;;
+    *) MAVEN_REPO_LOCAL=$PWD/$BOOTUI_MAVEN_REPO_LOCAL ;;
+esac
+case ${BOOTUI_MAVEN_REPO_TAIL:-} in
+    "") MAVEN_REPO_TAIL=$HOME/.m2/bootui-tail ;;
+    /*) MAVEN_REPO_TAIL=$BOOTUI_MAVEN_REPO_TAIL ;;
+    *) MAVEN_REPO_TAIL=$PWD/$BOOTUI_MAVEN_REPO_TAIL ;;
+esac
+export BOOTUI_MAVEN_REPO_LOCAL="$MAVEN_REPO_LOCAL"
+export BOOTUI_MAVEN_REPO_TAIL="$MAVEN_REPO_TAIL"
 
 cd "$REPOSITORY_ROOT"
 
@@ -50,6 +61,7 @@ esac
 # spring-boot.run.jvmArguments free for callers. DevTools restarts stay enabled: each restart claims the agent again in
 # the same slot, and Code Inventory then lists the methods an edit changed. BOOTUI_SAMPLE_PROFILES picks other profiles,
 # such as docker-postgresql, as run-local-all.sh does; BOOTUI_AGENT_SENSORS picks other sensors.
-exec ./mvnw -B -ntp -Dmaven.test.skip=true -pl bootui-spring-sample-app \
+exec ./mvnw -B -ntp "-Dmaven.repo.local=$MAVEN_REPO_LOCAL" "-Dmaven.repo.local.tail=$MAVEN_REPO_TAIL" \
+    -Dmaven.test.skip=true -pl bootui-spring-sample-app \
     spring-boot:run "-Dspring-boot.run.profiles=${BOOTUI_SAMPLE_PROFILES:-dev}" \
     "-Dspring-boot.run.agents=$AGENT_JAR" "$@"

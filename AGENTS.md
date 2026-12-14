@@ -89,16 +89,31 @@ framework-neutral engine. The same diagnostics are reachable without a browser t
 
 ## Parallel worktrees
 
-Use an isolated Maven repository such as `-Dmaven.repo.local=.m2` to avoid overwriting another worktree's artifacts.
-Use the same isolated repository for both installation and subsequent app runs.
-For Copilot app sessions, prefer the `MAVEN_OPTS` pattern in `.github/github-app.yml`, which applies to every Maven
-invocation in that script. Do not put `${maven.multiModuleProjectDirectory}/.m2` in global `~/.m2/settings.xml`; IntelliJ
-may pass it through literally as a non-absolute path. Do not commit a project-wide repository override solely for
-worktree isolation.
-A relative repository path resolves against each Maven process's working directory, so anything that starts Maven from
-another directory needs an absolute path. The Spring browser suites start Maven from `bootui-spring-sample-app/e2e`,
-including `read-only.spec.js`; for them, use `-Dmaven.repo.local="$PWD/.m2"` from the repository root in `MAVEN_OPTS`
-and set `BOOTUI_MAVEN_REPO_LOCAL` to the same path.
+Isolate each worktree's build outputs with an **absolute** per-worktree Maven head repository paired with a machine-shared,
+third-party-release-only tail repository:
+
+```bash
+python3 .github/scripts/spring-sample.py maven-config
+```
+
+This seeds `~/.m2/bootui-tail` once per machine from `~/.m2/repository` (excluding `com/julien-dubois` and `-SNAPSHOT`s,
+under a cross-process file lock, without cloning files per worktree) and writes git-ignored `.mvn/maven.config` with
+`-Dmaven.repo.local=<abs-worktree>/.m2` and `-Dmaven.repo.local.tail=<abs-tail>`. GitHub Copilot App runs this
+automatically via `.github/github-app.yml` **Setup**. Without `.mvn/maven.config`, pass both absolute Maven user
+properties explicitly on every `./mvnw` command (`-Dmaven.repo.local="$PWD/.m2" -Dmaven.repo.local.tail="$HOME/.m2/bootui-tail"`).
+
+Never pass relative `.m2`, never point the tail at raw `~/.m2/repository` (stale `com.julien-dubois.bootui` or
+`-SNAPSHOT` artifacts would leak across worktrees), and do not rely on `MAVEN_OPTS` alone or `MAVEN_ARGS`: `./mvnw`
+ignores `MAVEN_ARGS`, Surefire does not forward `MAVEN_OPTS` flags to forked test JVMs, and submodule or forked
+`@QuarkusTest` / `QuarkusProdModeTest` working directories resolve relative paths locally. Do not put
+`${maven.multiModuleProjectDirectory}/.m2` in global `~/.m2/settings.xml` (IntelliJ may pass it through literally) or
+commit a project-wide repository override. For Playwright suites without `.mvn/maven.config`, export both
+`BOOTUI_MAVEN_REPO_LOCAL="$PWD/.m2"` and `BOOTUI_MAVEN_REPO_TAIL="$HOME/.m2/bootui-tail"`.
+
+`.mvn/jvm.config` disables Resolver hard-link installation (`-Daether.installer.hardLink=false`), and non-published leaf
+sample, coverage, and integration-test modules set `maven.install.skip=true`. Prefer `-pl <module> -am test` or `verify`
+for in-reactor validation; use `install` only when Quarkus extension augmentation/tests, standalone `spring-boot:run` /
+`quarkus:dev` launchers, browser suites, or consumer acceptance tests resolve upstream reactor artifacts from `.m2`.
 
 Detailed rules are path-scoped under `.github/instructions/` and apply automatically by file path. Repository skills
 under `.github/skills/` provide reusable workflows that any session or custom agent can load on demand; custom agents

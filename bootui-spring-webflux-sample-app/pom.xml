@@ -18,6 +18,7 @@
         reactive adapter's panel surface, not to be a full-featured demo.</description>
 
     <properties>
+        <maven.install.skip>true</maven.install.skip>
         <maven.deploy.skip>true</maven.deploy.skip>
     </properties>
 

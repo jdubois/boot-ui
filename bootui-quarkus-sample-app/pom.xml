@@ -32,7 +32,8 @@
     -->
 
     <properties>
-        <!-- Demo/integration module only: never publish to Maven Central (mirrors bootui-spring-sample-app). -->
+        <!-- Demo/integration module only: never install into .m2 or publish to Maven Central. -->
+        <maven.install.skip>true</maven.install.skip>
         <maven.deploy.skip>true</maven.deploy.skip>
 
         <!-- Keep the provided core baseline in bootui-quarkus-parent aligned with this BOM. -->

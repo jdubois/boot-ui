@@ -12,6 +12,9 @@
     <artifactId>bootui-quarkus-4-integration-tests-aggregator</artifactId>
     <packaging>pom</packaging>
     <name>BootUI :: Quarkus 4 Integration Tests</name>
+    <properties>
+        <maven.install.skip>true</maven.install.skip>
+    </properties>
     <modules>
         <module>base</module>
     </modules>
