@@ -67,6 +67,18 @@ class OptimizerDescriptionsTests {
     }
 
     @Test
+    void masksMultilineEscapedAndTruncatedValuesOutsideRecognizedStatements() {
+        assertThat(OptimizerDescriptions.sanitize("title = 'first\r\nsecond''s line' and [batch_size] is [5]"))
+                .isEqualTo("title = ? and [batch_size] is [5]");
+        assertThat(OptimizerDescriptions.sanitize("title = 'it\\'s private' and name = 'unfinished"))
+                .isEqualTo("title = ? and name = ?");
+        assertThat(OptimizerDescriptions.sanitize("title = N'private' and [select 'it\\'s ] here', 42]"))
+                .isEqualTo("title = ? and [select ?, ?]");
+        assertThat(OptimizerDescriptions.sanitize("title = 'private" + "x".repeat(4_000) + "'"))
+                .isEqualTo("title = ?");
+    }
+
+    @Test
     void keepsApostrophesInProseAndNumbersOutsideStatements() {
         assertThat(OptimizerDescriptions.sanitize("Hibernate doesn't batch the users' rows when [batch_size] is [0]."))
                 .isEqualTo("Hibernate doesn't batch the users' rows when [batch_size] is [0].");

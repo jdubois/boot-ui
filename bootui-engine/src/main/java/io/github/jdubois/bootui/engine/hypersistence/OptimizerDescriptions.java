@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
  *
  * <p>Optimizer descriptions name entities, attributes, and settings in square brackets, and runtime events quote the
  * executed JPQL or SQL the same way. A bracketed statement, even one that opens with a comment or a parenthesis, is
- * normalized as SQL Trace normalizes statements. Every other single-quoted literal in the text, inside or outside
- * brackets, becomes {@code ?}, so a string value in SQL the Optimizer did not bracket is removed too. A bare number
+ * normalized as SQL Trace normalizes statements. Outside recognized statements, mask single-quoted runs starting at
+ * a word boundary, preserving apostrophes in prose. A bare number
  * outside a bracketed statement stays, since setting values such as {@code [0]} are the point of many findings. Secret
  * masking and the live exposure policy are applied when the text is read, not here, so a policy change applies to
  * retained events too.</p>
@@ -27,9 +27,8 @@ public final class OptimizerDescriptions {
     /** Leading text a statement may open with: whitespace, opening parentheses, and SQL comments. */
     private static final Pattern STATEMENT_PREFIX =
             Pattern.compile("(?:\\s|\\(|/\\*.*?\\*/|--[^\\n]*)*", Pattern.DOTALL);
-    /** A single-quoted literal that starts and ends at a word boundary, so apostrophes in prose are kept. */
-    private static final Pattern QUOTED_LITERAL =
-            Pattern.compile("(?<![\\p{L}\\p{N}])'(?:[^'\\r\\n]|'')*'(?![\\p{L}\\p{N}])");
+
+    private static final Pattern LITERAL_START = Pattern.compile("(?<![\\p{L}\\p{N}])[eEnNxXbB]?'");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern INFO_URL = Pattern.compile("https://[A-Za-z0-9.-]+(?::\\d{1,5})?"
@@ -43,7 +42,7 @@ public final class OptimizerDescriptions {
             return null;
         }
         String input = value.length() > MAX_INPUT ? value.substring(0, MAX_INPUT) : value;
-        String literalFree = QUOTED_LITERAL.matcher(normalizeStatements(input)).replaceAll("?");
+        String literalFree = maskQuotedValues(normalizeStatements(input));
         String normalized = WHITESPACE.matcher(literalFree).replaceAll(" ").strip();
         if (normalized.isEmpty()) {
             return null;
@@ -51,6 +50,17 @@ public final class OptimizerDescriptions {
         return normalized.length() > MAX_LENGTH
                 ? normalized.substring(0, MAX_LENGTH - 1).stripTrailing() + "…"
                 : normalized;
+    }
+
+    private static String maskQuotedValues(String text) {
+        Matcher start = LITERAL_START.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        int index = 0;
+        while (start.find(index)) {
+            out.append(text, index, start.start()).append('?');
+            index = SqlStatementNormalizer.skipQuoted(text, start.end() - 1, '\'');
+        }
+        return out.append(text, index, text.length()).toString();
     }
 
     /** {@code value} when it is a bounded HTTPS link, otherwise {@code null}; BootUI never fetches it. */
@@ -101,15 +111,10 @@ public final class OptimizerDescriptions {
      */
     private static int closingBracket(String text, int from) {
         int depth = 0;
-        char quote = 0;
         for (int i = from; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (quote != 0) {
-                if (c == quote) {
-                    quote = 0;
-                }
-            } else if (c == '\'' || c == '"') {
-                quote = c;
+            if (c == '\'' || c == '"') {
+                i = SqlStatementNormalizer.skipQuoted(text, i, c) - 1;
             } else if (c == '[') {
                 depth++;
             } else if (c == ']') {

@@ -648,8 +648,8 @@ section incomplete when it reads only part of them. On Quarkus, the integration 
 3 only, and Live Activity gets no Optimizer rows: released Quarkus builds its own `SessionFactory`, which the Optimizer
 cannot decorate.
 
-Descriptions are the Optimizer's own text. BootUI replaces the literals of SQL statements the Optimizer quotes in
-brackets, and every other single-quoted value, with `?`, but keeps other text, such as setting values. Descriptions
+BootUI normalizes recognized SQL statements in brackets and replaces single-quoted values that start at a word
+boundary with `?`, even across lines or when truncated. Other text, including setting values, can remain. Descriptions
 follow `bootui.expose-values` (omitted under `METADATA_ONLY`) and are capped at 1,000 characters. Only HTTPS
 documentation links are kept, and BootUI never fetches them. Live Activity keeps Optimizer rows in memory only.
 
