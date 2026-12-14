@@ -53,9 +53,11 @@ function plural(count, word) {
         These findings come from an existing application-managed instance. They are separate from BootUI checks and do
         not affect their score or dismissals. BootUI does not verify Optimizer license status.
       </p>
-      <div v-if="!optimizer.complete" class="alert alert-warning py-2 mb-2" role="status">
-        The retained event snapshot has not completed or could not be read; displayed groups may be incomplete.
-        <span v-if="optimizer.omitted > 0"> {{ optimizer.omitted }} additional finding group(s) omitted. </span>
+      <div v-if="!optimizer.complete || optimizer.omitted > 0" class="alert alert-warning py-2 mb-2" role="status">
+        <div v-if="!optimizer.complete">The event snapshot is incomplete.</div>
+        <div v-if="optimizer.omitted > 0">
+          BootUI omitted {{ plural(optimizer.omitted, 'event') }} because the finding group limit was reached.
+        </div>
       </div>
       <div v-if="findings.length === 0" class="text-muted">No retained Optimizer findings are available.</div>
     </div>

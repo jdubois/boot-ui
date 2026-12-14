@@ -218,13 +218,33 @@ describe('Hibernate', () => {
     expect(rows[1].find('a').exists()).toBe(false)
   })
 
+  it('reports omitted events even when the Optimizer snapshot is complete', async () => {
+    const report = advisorReport([])
+    report.optimizer = {complete: true, findings: [], omitted: 3}
+    const wrapper = await mountWithReport(report)
+
+    const warning = wrapper.get('.optimizer-findings [role="status"]')
+    expect(warning.text()).toContain('3 events')
+    expect(warning.text()).not.toContain('incomplete')
+  })
+
   it('describes incomplete Optimizer snapshots without guessing the cause', async () => {
     const report = advisorReport([])
     report.optimizer = {complete: false, findings: [], omitted: 0}
     const wrapper = await mountWithReport(report)
 
-    expect(wrapper.text()).toContain('has not completed or could not be read')
-    expect(wrapper.text()).not.toContain('exceeded BootUI')
+    expect(wrapper.get('.optimizer-findings [role="status"]').text()).toBe('The event snapshot is incomplete.')
+  })
+
+  it('announces snapshot and grouping limits together', async () => {
+    const report = advisorReport([])
+    report.optimizer = {complete: false, findings: [], omitted: 1}
+    const wrapper = await mountWithReport(report)
+
+    const warnings = wrapper.findAll('.optimizer-findings [role="status"]')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].text()).toContain('incomplete')
+    expect(warnings[0].text()).toContain('omitted 1 event because')
   })
 
   it('shows an empty findings state when every evaluated rule passes', async () => {
