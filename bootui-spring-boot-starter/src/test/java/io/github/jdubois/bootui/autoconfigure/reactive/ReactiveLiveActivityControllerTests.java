@@ -182,9 +182,10 @@ class ReactiveLiveActivityControllerTests {
     }
 
     @Test
-    void optimizerEntriesKeepTheTypeCountsOfTruncatedSources() throws Exception {
+    void filtersBuffersBeforeLimitingWithAndWithoutOptimizerEvents() throws Exception {
         ScheduledTaskRunStore scheduledTaskStore = new ScheduledTaskRunStore(10);
-        for (int i = 0; i < 3; i++) {
+        scheduledTaskStore.record("com.example.Job#run", 1_000L, 25L, false, "JobFailure", null, "worker-1");
+        for (int i = 1; i < 3; i++) {
             scheduledTaskStore.record("com.example.Job#run", 1_000L + i, 25L, true, null, null, "worker-1");
         }
         BootUiProperties properties = new BootUiProperties();
@@ -209,6 +210,7 @@ class ReactiveLiveActivityControllerTests {
                 disabledSettings(),
                 properties,
                 new BootUiExposure(properties));
+        assertOldestScheduledFailure(controller);
         HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
         SpringHypersistenceOptimizerIntegration integration = new SpringHypersistenceOptimizerIntegration();
         integration.setEnvironment(new MockEnvironment());
@@ -217,12 +219,40 @@ class ReactiveLiveActivityControllerTests {
         controller.setHypersistenceOptimizerIntegration(integration);
         optimizer.publish(new ReactiveOptimizerRuntimeEvent());
 
+        assertOldestScheduledFailure(controller);
         LiveActivityReport report = controller.mergedReport(1);
 
         assertThat(report.entries()).hasSize(1);
         assertThat(report.typeCounts()).containsEntry("SCHEDULED", 3).containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
         controller.shutdown();
         integration.destroy();
+    }
+
+    private static void assertOldestScheduledFailure(ReactiveLiveActivityController controller) {
+        LiveActivityReport filtered = controller.activity(
+                "SCHEDULED", "ERROR", 0, 1, null, null, null, 0, "buffers", null, null, null, false);
+        assertThat(filtered.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.type()).isEqualTo("SCHEDULED");
+            assertThat(entry.timestamp()).isEqualTo(1_000L);
+        });
+        assertThat(filtered.typeCounts()).containsEntry("SCHEDULED", 3);
+        assertThat(controller
+                        .activity(
+                                "SCHEDULED",
+                                "ERROR",
+                                1_000L,
+                                1,
+                                null,
+                                null,
+                                null,
+                                0,
+                                "buffers",
+                                null,
+                                null,
+                                null,
+                                false)
+                        .entries())
+                .isEmpty();
     }
 
     @Test

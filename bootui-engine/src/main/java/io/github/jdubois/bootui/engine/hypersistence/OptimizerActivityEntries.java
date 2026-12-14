@@ -37,7 +37,11 @@ public final class OptimizerActivityEntries {
      */
     public static LiveActivityReport mergeIntoJournal(
             LiveActivityReport report, List<Occurrence> occurrences, JournalActivityFeed.Filter filter, int limit) {
-        if (!report.available() || filter.route() != null || filter.runId() != null || filter.requestId() != null) {
+        if (occurrences.isEmpty()
+                || !report.available()
+                || filter.route() != null
+                || filter.runId() != null
+                || filter.requestId() != null) {
             return report;
         }
         int cap = limit <= 0 ? JournalActivityReports.DEFAULT_LIMIT : Math.min(limit, JournalActivityReports.MAX_LIMIT);
@@ -74,14 +78,19 @@ public final class OptimizerActivityEntries {
             String severity,
             long since,
             int limit) {
-        if (occurrences.isEmpty()) {
+        if (occurrences.isEmpty() && type == null && severity == null && since == 0) {
             return report;
         }
-        List<ActivityEntryDto> all = new ArrayList<>(report.entries());
-        occurrences.stream().map(OptimizerActivityEntries::toEntry).forEach(all::add);
-        all.sort(Comparator.comparingLong(ActivityEntryDto::timestamp).reversed());
+        List<ActivityEntryDto> all = report.entries();
         Map<String, Integer> counts = new LinkedHashMap<>(report.typeCounts());
-        counts.merge(TYPE, occurrences.size(), Integer::sum);
+        List<String> sources = new ArrayList<>(report.sources());
+        if (!occurrences.isEmpty()) {
+            all = new ArrayList<>(all);
+            occurrences.stream().map(OptimizerActivityEntries::toEntry).forEach(all::add);
+            all.sort(Comparator.comparingLong(ActivityEntryDto::timestamp).reversed());
+            counts.merge(TYPE, occurrences.size(), Integer::sum);
+            sources.add(SOURCE);
+        }
         String normalizedType = BlankStrings.blankToNullTrimmed(type);
         String normalizedSeverity = BlankStrings.blankToNullTrimmed(severity);
         List<ActivityEntryDto> visible = new ArrayList<>();
@@ -96,10 +105,8 @@ public final class OptimizerActivityEntries {
                 break;
             }
         }
-        List<String> sources = new ArrayList<>(report.sources());
-        sources.add(SOURCE);
         return new LiveActivityReport(
-                true,
+                report.available() || !occurrences.isEmpty(),
                 visible,
                 counts,
                 report.kpis(),

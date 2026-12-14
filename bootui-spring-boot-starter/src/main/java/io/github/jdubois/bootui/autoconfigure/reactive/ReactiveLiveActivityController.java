@@ -1028,7 +1028,8 @@ public class ReactiveLiveActivityController implements InitializingBean {
         int outputLimit = limit <= 0
                 ? properties.getActivity().getMaxEntries()
                 : Math.min(limit, properties.getActivity().getMaxEntries());
-        int mergedLimit = outputLimit + optimizerEvents.size();
+        // A matching row may be older than every row on the unfiltered first page.
+        int bufferLimit = type == null && severity == null && since == 0 ? outputLimit : 0;
 
         LiveActivityReport report = assembler.report(
                 requests,
@@ -1042,7 +1043,7 @@ public class ReactiveLiveActivityController implements InitializingBean {
                 cacheAvailable,
                 scheduledRuns,
                 healthStatus,
-                mergedLimit,
+                bufferLimit,
                 kafkaMessages,
                 kafkaAvailable,
                 jmsMessages,
@@ -1058,8 +1059,8 @@ public class ReactiveLiveActivityController implements InitializingBean {
 
         // A REQUEST entry is profileable when its exchange carries a trace id or BootUI's request id, the exact
         // signals the reduced profile correlates on. The engine owns the rule, shared with the other reactive stack.
-        report = LiveActivityAssembler.withExactProfiles(report, requests == null ? List.of() : requests.exchanges());
-        return OptimizerActivityEntries.merge(report, optimizerEvents, type, severity, since, outputLimit);
+        report = OptimizerActivityEntries.merge(report, optimizerEvents, type, severity, since, outputLimit);
+        return LiveActivityAssembler.withExactProfiles(report, requests == null ? List.of() : requests.exchanges());
     }
 
     /**
