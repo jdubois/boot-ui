@@ -1,7 +1,9 @@
-import {mount} from '@vue/test-utils'
+import {config, mount, RouterLinkStub} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
 
 import RequestJournalProfile from './RequestJournalProfile.vue'
+
+config.global.stubs.RouterLink = RouterLinkStub
 
 function journalProfile(overrides = {}) {
   return {
@@ -327,10 +329,6 @@ describe('RequestJournalProfile', () => {
   })
 
   it('renders authorization decisions and offers the Spring Security explain link on 401 and 403 requests', () => {
-    const RouterLinkStub = {
-      props: ['to'],
-      template: '<a class="router-link-stub" :data-to="JSON.stringify(to)"><slot /></a>'
-    }
     const wrapper = mount(RequestJournalProfile, {
       props: {
         profile: journalProfile({
@@ -362,8 +360,7 @@ describe('RequestJournalProfile', () => {
         method: 'POST',
         path: '/api/orders/42/cancel',
         status: 403
-      },
-      global: {stubs: {RouterLink: RouterLinkStub}}
+      }
     })
 
     const text = wrapper.text()
@@ -379,9 +376,9 @@ describe('RequestJournalProfile', () => {
     expect(text).toContain('Explain in Spring Security')
     expect(text).toContain('Static filter-chain matching')
     const explainLink = wrapper
-      .findAll('a.router-link-stub')
+      .findAllComponents(RouterLinkStub)
       .find((node) => node.text().includes('Explain in Spring Security'))
-    expect(JSON.parse(explainLink.attributes('data-to'))).toEqual({
+    expect(explainLink.props('to')).toEqual({
       path: '/spring-security',
       query: {method: 'POST', path: '/api/orders/42/cancel'}
     })

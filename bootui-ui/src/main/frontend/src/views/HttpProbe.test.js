@@ -1,4 +1,4 @@
-import {flushPromises, mount} from '@vue/test-utils'
+import {config, flushPromises, mount, RouterLinkStub} from '@vue/test-utils'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {reactive, ref} from 'vue'
 
@@ -14,6 +14,8 @@ const {apiFetch, getJson, confirm, routeState} = vi.hoisted(() => ({
 vi.mock('../api.js', async (importOriginal) => ({...(await importOriginal()), apiFetch, getJson}))
 vi.mock('../utils/useConfirm.js', () => ({useConfirm: () => ({confirm})}))
 vi.mock('vue-router', () => ({useRoute: () => routeState}))
+
+config.global.stubs.RouterLink = RouterLinkStub
 
 function deferred() {
   let resolve
@@ -117,19 +119,15 @@ describe('HttpProbe', () => {
   })
 
   it('links to the request profile when the probe response carries X-BootUI-Request-Id', async () => {
-    const RouterLinkStub = {
-      props: ['to'],
-      template: '<a class="router-link-stub" :data-to="JSON.stringify(to)"><slot /></a>'
-    }
     apiFetch.mockResolvedValue(ok(response({headers: {'X-BootUI-Request-Id': '1bfc811d88dbab7d'}})))
-    const wrapper = mount(HttpProbe, {global: {stubs: {RouterLink: RouterLinkStub}}})
+    const wrapper = mount(HttpProbe)
 
     await wrapper.get('button.btn-primary').trigger('click')
     await flushPromises()
 
-    const link = wrapper.get('.http-probe-profile-link')
+    const link = wrapper.getComponent('.http-probe-profile-link')
     expect(link.text()).toContain('Open Request Profile')
-    expect(JSON.parse(link.attributes('data-to'))).toEqual({
+    expect(link.props('to')).toEqual({
       path: '/activity',
       query: {request: '1bfc811d88dbab7d'}
     })
