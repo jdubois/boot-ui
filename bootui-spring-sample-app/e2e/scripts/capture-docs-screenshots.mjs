@@ -7004,6 +7004,7 @@ async function handleApiRoute(route) {
         limitations: []
       },
       candidates: [],
+      developmentAdvice: [],
       runComparison: null,
       guidance: []
     })

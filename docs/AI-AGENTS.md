@@ -192,7 +192,7 @@ playbook does not grant it.
 | Run its playbook's local advisor scans (for example security, pentest wire checks, architecture) and captures (heap analysis, thread snapshots) | Lists them for your approval | Runs them, one at a time, and reports each one's coverage |
 | Send read-only GET requests to the application on localhost to reproduce a slow or failing route | Lists them for your approval | Sends them |
 | Run active read-only pentest probes (`ARMED` + `READ_ONLY`, with no recorded GET writes) | Lists them for your approval | Runs them only if you also permit active pentest probes |
-| Run the vulnerability scan, which sends package coordinates to OSV.dev | Lists it for your approval | Runs it only if you also permit outbound lookups |
+| Send package coordinates to the configured advisory provider (OSV.dev by default) | Lists it for your approval | Runs it only if you also permit outbound lookups |
 | Send requests that change data; run mutating pentest probes (`DISPOSABLE_ENV`); clear, pause, or resume recordings; switch sensors or low-footprint mode; probe methods | Lists them for your approval | Lists them for your approval |
 | Edit code, configuration, or build files | Never | Never |
 
@@ -433,7 +433,7 @@ the classpath) are not advertised. Calling one anyway answers JSON-RPC `-32602` 
 Each `tools/list` entry carries MCP `annotations` derived from the tool's kind: a read has `readOnlyHint: true` and
 `idempotentHint: true`; an action has `readOnlyHint: false`, the `clear_*` actions `destructiveHint: true` (they discard
 buffered evidence), clearing, pausing, and resuming `idempotentHint: true`, and `vulnerabilities_scan`
-`openWorldHint: true` (it contacts OSV.dev). Its `inputSchema` describes each argument for that tool: where an `id`
+`openWorldHint: true` (it contacts the configured provider). Its `inputSchema` describes each argument for that tool: where an `id`
 comes from, the words a `query` understands, one example, and the `default` a call gets when it omits `limit` (a
 compacted tool's short page, otherwise `bootui.mcp.max-results`). The hints help an agent host decide when to ask the
 user; BootUI's own panel and read-only gates still apply.
@@ -1403,7 +1403,7 @@ capabilities rather than blindly invoking every tool. Spring MVC, WebFlux, and Q
 different capabilities.
 
 Fresh scans require an explicitly approved scope. The agent names the scans before asking and requests separate approval
-for memory scans that may trigger a full GC, pentest loopback probes, OSV.dev vulnerability queries, and Database Advisor
+for memory scans that may trigger a full GC, pentest loopback probes, external advisory lookups, and Database Advisor
 metadata inspection of the configured database. An assessment never authorizes clearing data, generating traffic,
 installing integrations, weakening panel policy, or changing source code.
 

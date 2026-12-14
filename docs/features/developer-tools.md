@@ -49,7 +49,8 @@ reads are intentionally compact; see [compact answers](../AI-AGENTS.md#compact-a
 Tools whose backing panel is absent are not advertised, so the live panel is the authoritative catalog for your stack.
 
 - **Advisor scans, cached reports, and per-rule violations** for each advisor, such as `architecture_scan`,
-  `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` also calls OSV.dev.
+  `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` contacts the configured
+  provider (OSV.dev by default).
 - **Runtime Insights reads**: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
   `get_runtime_run_comparison`, and (**Unreleased**, not in the latest release) `get_resource_profile`. See
   [Runtime Insights](runtime-insights.md).

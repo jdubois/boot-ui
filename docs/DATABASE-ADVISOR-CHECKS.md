@@ -886,7 +886,8 @@ advisor check `QA-DB-002`. Fires on Agroal when `quarkus.datasource.jdbc.pooling
 opening a physical JDBC connection per operation) or when `background-validation-interval=0` without
 `validate-on-borrow=true` or a positive `foreground-validation-interval` (disabling stale-connection validation). Fires
 on HikariCP when `validationTimeout` is below its 250 ms minimum (`0` or invalid), exceeds `connectionTimeout`, or when
-`connectionTestQuery` is configured as a blank string.
+`connectionTestQuery` is configured as a blank string. If the timeout or validation query cannot be read, the
+advisor cannot confirm that a previous finding is resolved.
 See [Quarkus datasource configuration](https://quarkus.io/guides/datasource/#jdbc-configuration-reference).
 
 ### DB-POOL-007 - Quarkus jdbc.transaction-requirement is not enabled in production

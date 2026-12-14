@@ -875,11 +875,11 @@ Responses are validated, and malformed results fail visibly instead of reading a
 
 ### EPSS enrichment
 
-Each advisory whose id or `aliases` include a `CVE-*` id is enriched with [EPSS](https://www.first.org/epss/) data from
+When enabled, [EPSS](https://www.first.org/epss/) enrichment looks up advisory IDs and aliases matching `CVE-*` using
 FIRST.org's free API: the modeled probability of exploitation in the next 30 days and its percentile. It renders as a
 secondary badge next to the severity badge (for example "2.3% EPSS"), using the highest available per-CVE probability.
 This is a prioritization heuristic, not a combined exploit likelihood. A failed or unreachable EPSS request never fails
-the scan or discards OSV results.
+the scan or discards the provider's results.
 
 ### Fix availability
 

@@ -291,8 +291,8 @@ Operation ids are stable `<panel>.<action>` values. Passive `GET` requests conti
 while an action runs; a rejected duplicate does not mutate cached reports, timestamps, Heap Dump state, GraalVM
 progress, or Memory trend samples. Activation, localhost/Host/cross-site-write safety, panel enabled/read-only policy,
 validation, confirmation, and feature configuration are evaluated before single-flight admission. In particular,
-`bootui.vulnerabilities.osv-enabled=false` still returns its existing `DISABLED` report without claiming admission or
-performing network work. The shared UI treats this conflict as a warning, retains the visible report/Scorecard score,
+disabled dependency lookups return `DISABLED` without claiming admission or contacting a provider.
+The shared UI treats a duplicate action as a warning, retains the visible report/Scorecard score,
 and stops only the duplicate caller's spinner.
 
 ## 5. Functional specification
@@ -1386,7 +1386,7 @@ Features:
   overclaims remain deferred below.
 - Report packages dropped by the `bootui.vulnerabilities.max-packages` bound as `scan.packagesSkipped` rather than
   letting `packagesScanned` present a truncated scan as a complete one.
-- Support disabling OSV scans with `bootui.vulnerabilities.osv-enabled=false`.
+- Respect the global dependency lookup setting and the additional OSV-specific setting in [Properties](PROPERTIES.md).
 - Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`,
   `FALSE_POSITIVE`, and `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted.
   Clear returns a finding to the active undecided state. Recompute dependency ordering from active severity; keep
@@ -3567,7 +3567,7 @@ Initial endpoints:
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
 | `/bootui/api/database-connection-pools/sizing` | GET   | **Unreleased:** Evidence-qualified JDBC pool-sizing report and verified `.properties` mapping (added after the latest release) |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
-| `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
+| `/bootui/api/vulnerabilities/scan`              | POST   | Explicit dependency lookup with the configured provider (OSV.dev by default)            |
 | `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                   |
 | `/bootui/api/devtools`                       | GET    | Spring Boot 4 DevTools restart, classpath watcher, and development property-default status |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |
@@ -3799,12 +3799,14 @@ Initial properties:
 | `bootui.email.dev-trap`                      | `false`                                 | Capture outgoing email without handing it to the real mail transport (MailDev/GreenMail-style trap). |
 | `bootui.email.mask-content`                  | `false`                                 | Mask captured recipients, subject, and bodies unless `bootui.expose-values=FULL`.                  |
 | `bootui.email.max-body-length`               | `200000`                                | Maximum characters retained per captured text/HTML body.                                           |
-| `bootui.vulnerabilities.osv-enabled`            | `true`                                  | Allow the user-initiated OSV.dev vulnerability scan action.                                       |
-| `bootui.vulnerabilities.request-timeout`        | `10s`                                   | Timeout applied to each OSV request.                                                              |
-| `bootui.vulnerabilities.scan-timeout`           | `60s`                                   | Whole-scan deadline budget across OSV batch queries, advisory-detail fetches, and EPSS enrichment. |
-| `bootui.vulnerabilities.max-packages`           | `500`                                   | Maximum packages sent in one OSV batch query; the excess is reported as `scan.packagesSkipped`.   |
+| `bootui.vulnerabilities.provider`               | `osv`                                   | Built-in provider, unless a custom provider is registered. |
+| `bootui.vulnerabilities.enabled`                | `true`                                  | Allow user-initiated dependency lookups for any provider. |
+| `bootui.vulnerabilities.osv-enabled`            | `true`                                  | Additional gate for OSV.dev only. |
+| `bootui.vulnerabilities.request-timeout`        | `10s`                                   | Timeout applied to each provider request. |
+| `bootui.vulnerabilities.scan-timeout`           | `60s`                                   | Whole-scan deadline across package queries, advisory details, and EPSS enrichment. |
+| `bootui.vulnerabilities.max-packages`           | `500`                                   | Maximum packages per scan; the excess is reported as `scan.packagesSkipped`. |
 | `bootui.vulnerabilities.max-advisories`         | `200`                                   | Maximum advisory detail documents fetched after a query.                                          |
-| `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
+| `bootui.vulnerabilities.epss-enabled`           | `true` for OSV, `false` otherwise       | Allow optional FIRST.org EPSS enrichment. |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
 | `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory. |
 | `bootui.pentesting.active`                      | `ON`                                    | **Unreleased:** Arm local Glass-Box active pentesting (`ON`/`OFF`); permanently `DISABLED` in production, native, or non-loopback modes. |
@@ -3878,7 +3880,7 @@ Rules:
 - Persist runtime overrides only to BootUI's configured override file.
 - Never forward telemetry off-process by default.
 - Never proxy arbitrary external URLs.
-- Never perform dependency vulnerability lookups until the developer explicitly starts an OSV scan.
+- Never contact the configured dependency advisory provider without an explicit user request.
 
 Production safety:
 

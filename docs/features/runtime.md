@@ -70,9 +70,10 @@ any supported candidate prepends its target-gated flags client-side to the **Bar
 updates or clears applied flags if target inputs or the shared budget make them ineligible). **Compare** includes inline
 optimization objective and latency SLO scoring controls and compares the current run against the previous run (kept in
 memory across live reloads or persisted across full JVM restarts via `bootui.runtime-journal.baseline-file`, encoded in
-summary version 16), gates on route-mix, failure-rate, profile, datasource, cache, and hardware/container equivalence,
-and declares a `recommendedWinner` only when comparable runs with at least 30 HTTP requests and 20 warm latency samples
-demonstrate a clear improvement without regressions. All three tabs are backed by `/bootui/api/jvm-tuning/advisor`, the
+summary version 16). A `recommendedWinner` requires a clear improvement without material regressions. Except for
+`DEVELOPMENT`, the comparison checks route mix, failure rates, profiles, datasources, caches and hardware/container
+limits and requires at least 30 HTTP requests and 20 warm latency samples per run.
+All three tabs are backed by `/bootui/api/jvm-tuning/advisor`, the
 `get_jvm_tuning_advisor` MCP tool, and `bootui jvm advisor`.
 
 The `DEVELOPMENT` objective targets a fast edit-restart loop on your own machine. **GC & target** lists local-only
