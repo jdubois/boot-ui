@@ -15,11 +15,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Maven Central sometimes answers 429 or 5xx for a moment: Maven's resolver (2.0.x, Maven 3.10) retries such an answer
-# ten times, waiting 10 s more each time (at most 90 s, jittered per runner by maven-cache/restore), while capping
-# concurrent connections per JVM so parallel CI legs do not trip Central's rate limiter or retry in lockstep. Only those
-# answers are retried: a 404, a refused connection, and a timeout are not (the HTTP client never retries an interrupted
-# transfer), and a transfer that sends nothing for two minutes now fails then instead of hanging for the default thirty.
+# Maven Resolver uses the same HTTP retry policy for artifacts and optional .meta/prefixes.txt requests.
+# Limit each to three retries (5-8 s base jittered by maven-cache/restore, capped at 20 s per wait) so a
+# throttled metadata lookup under several Central aliases cannot consume the job timeout. Retry only
+# 429 and selected 5xx responses; a stalled transfer fails after two minutes.
 # The repository's mvnw passes MAVEN_OPTS to the JVM that runs Maven, whose resolver reads these as system properties
 # (MAVEN_ARGS is not read by it).
 # JBoss's optional prefix metadata can return persistent 503s. Skip only its auto-discovery, keeping configured prefix
@@ -30,9 +29,9 @@ env:
     -Daether.transport.http.maxConnectionsPerRoute=4
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
-    -Daether.transport.http.retryHandler.count=10
-    -Daether.transport.http.retryHandler.interval=10000
-    -Daether.transport.http.retryHandler.intervalMax=90000
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=5000
+    -Daether.transport.http.retryHandler.intervalMax=20000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
@@ -328,6 +327,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Match the parallel job's reactor selection, including JDK-gated modules, without rerunning its tests.
+      - name: Warm the Maven cache for Quarkus extension and MySQL tests
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: >
+          ./mvnw -T 1C -B -ntp -Pmysql-live
+          -pl 'bootui-quarkus-integration-tests,!bootui-quarkus-integration-tests/base'
+          -amd test-compile
+
       - name: Resolve maven-help-plugin, depgraph-maven-plugin, and Quarkus dev dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
@@ -464,10 +471,19 @@ jobs:
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-quarkus-4-sample-app,bootui-agent
           -am -DskipTests install
 
-      - name: Resolve the release candidate's Spring AOT, Modulith, Quarkus dev, and help-plugin dependencies for the Maven cache
+      - name: Warm the Maven cache for the daily Oracle contracts
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: >
+          ./mvnw -T 1C -B -ntp -Poracle-live
+          -pl bootui-spring-boot-starter,bootui-spring-sample-app,bootui-quarkus-integration-tests/datasource,bootui-quarkus-4-integration-tests/datasource
+          test-compile
+
+      - name: Resolve Docker and release candidate dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
+          # Fetch reachability metadata and CRaC without compiling a native image.
+          ./mvnw -B -ntp -Pnative,crac -pl bootui-spring-sample-app -DskipTests process-resources
           ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
           ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
           ./mvnw -B -ntp -pl bootui-quarkus-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
@@ -1282,10 +1298,7 @@ jobs:
           flavor: jdk17
 
       - name: Prepare Maven seed directory for BuildKit
-        id: maven_seed
-        run: |
-          mkdir -p "$HOME/.m2"
-          echo "path=$HOME/.m2" >> "$GITHUB_OUTPUT"
+        run: bash .github/actions/maven-cache/docker-seed.sh
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -1296,7 +1309,7 @@ jobs:
           context: .
           file: Dockerfile-spring-runner
           build-contexts: |
-            maven-seed=${{ steps.maven_seed.outputs.path }}
+            maven-seed=${{ env.MAVEN_SEED_DIR }}
           push: false
           load: true
           tags: bootui-spring-runner:ci-smoke

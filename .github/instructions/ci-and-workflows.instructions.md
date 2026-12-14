@@ -42,7 +42,8 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   archive source when a cold runner image omits Ubuntu's `universe` APT index. `build.yml` and
   `jdk-compatibility.yml` set `MAVEN_OPTS` at workflow level to the resolver's retry and timeout properties
   (`aether.transport.http.*`, read as system properties, since `mvnw` ignores `MAVEN_ARGS`): only 429 and 5xx answers
-  are retried, never a 404 or a timeout, and a stalled transfer fails after 120 s instead of hanging. A step that sets
+  are retried, never a 404 or a timeout, and a stalled transfer fails after 120 s instead of hanging. Resolver retries
+  each artifact or optional prefix-file request at most three times (at most 20 s per wait). A step that sets
   its own `MAVEN_OPTS` should append to it. Both workflows disable only prefix-file auto-discovery for the four
   transitive JBoss repository IDs: persistent 503s on that optional metadata can exhaust the job timeout. Keep configured
   prefix filters, Central's auto-discovery, and normal artifact/checksum resolution enabled.
@@ -89,10 +90,11 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   after checkout instead of setup-java's `cache: maven` (only `release.yml` keeps it, under the integrity guard). Its
   restore keys fall back to the newest entry of the same flavor (`jdk17`, `jdk21plus` for Quarkus 4 JDKs, or
   `quarkus-lts`), then of any flavor on the same OS. Only one writer per flavor and OS saves, on pushes to `main`,
-  manual runs on `main`, or scheduled runs: `build.yml`'s `build`, Java 25 `quarkus-4` (which first resolves the JDK
-  compatibility lanes' and release candidate's modules), `quarkus-lts`, plus `cross-platform.yml`'s Windows and
-  macOS `build` legs and its macOS hibernate `quarkus-4-native` leg. The native lanes seed their isolated repository
-  from the restored one. Both `restore` and `save` normalize `_remote.repositories` entries (`.github/actions/maven-cache/normalize_tracking.py`)
+  manual runs on `main`, or scheduled runs: `build.yml`'s `build` (including the parallel Quarkus extension and MySQL
+  test dependencies), Java 25 `quarkus-4` (including JDK compatibility, Oracle, Docker and release candidate dependencies),
+  `quarkus-lts`, plus `cross-platform.yml`'s Windows and macOS `build` legs and its macOS JDBC `quarkus-4-native` leg.
+  The native lanes seed their isolated repository from the restored one. Both `restore` and `save` normalize
+  `_remote.repositories` entries (`.github/actions/maven-cache/normalize_tracking.py`)
   and set `-Daether.system.trackingRepositoryKeyFunction=simple` so Quarkus's embedded Maven Resolver 1.9 and Maven
   3.10's Resolver 2.0 both accept cached artifacts without re-verifying them against Maven Central. The writer calls
   `.github/actions/maven-cache/save` as its last step, so a failed job never saves a partial repository; it drops
@@ -101,8 +103,10 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   entry but the newest per OS and flavor (`.github/scripts/prune-maven-caches.sh`). Bump the `maven-v2` key prefix in
   both places to discard accumulated artifacts. Pushes to `main` and `v2` no longer cancel a running build, so writers
   are not cancelled before saving. Pull requests and other jobs only restore; do not add new writers without a flavor
-  of their own. `docker-publish.yml` exports its BuildKit layer cache with `mode=min`, since `mode=max` alone exceeded
-  half the quota. The Dockerfiles, `release.yml`, `cross-platform.yml`, and `dependency-submission.yml` share
+  of their own. Docker builds use `.github/actions/maven-cache/docker-seed.sh` to pass only the wrapper distribution
+  and third-party repository to BuildKit, never Maven settings. Import the last image's inline cache from Docker Hub;
+  do not push separate cache tags before smoke tests or use the Actions cache for Docker layers.
+  The Dockerfiles, `release.yml`, `cross-platform.yml`, and `dependency-submission.yml` share
   `build.yml`'s Maven Central retry policy.
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
 - The sample `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files

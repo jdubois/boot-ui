@@ -1059,6 +1059,15 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 mutated = docker[:end] + "          build-args: DRIFT=1\n" + docker[end:]
                 self.assert_rejected(None, f"retry of '{step}' must repeat", docker=mutated)
 
+    def test_docker_cache_cannot_publish_untested_layers_even_with_matching_retries(self):
+        export = "cache-to: type=inline"
+        unsafe = "cache-to: type=registry,ref=example/untested:cache"
+        self.assert_rejected(
+            None, "only export inline cache metadata",
+            docker=DOCKER.read_text().replace(export, unsafe),
+        )
+        self.assert_rejected(self.mutate(export, unsafe), "only export inline cache metadata")
+
     def test_docker_digest_must_come_from_the_successful_push_attempt(self):
         self.assert_rejected(
             None,
