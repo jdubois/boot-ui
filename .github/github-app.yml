@@ -19,14 +19,11 @@
 # `auto_open_in_browser` is true, the app opens it in the in-app browser panel.
 
 scripts:
-  # Initialize the shared third-party tail once per machine, write this
-  # worktree's .mvn/maven.config with absolute head/tail paths, then prepare
-  # only this worktree's sample. Preparation is serialized with Run and reused
-  # when inputs are unchanged.
+  # Initialize the shared tail and write this worktree's Maven paths only.
+  # Both dev servers prepare the sample on demand so Setup cannot race a
+  # separate Maven clean that removes Node from bootui-ui/target.
   - name: Setup
-    command: >-
-      python3 .github/scripts/spring-sample.py maven-config
-      && python3 .github/scripts/spring-sample.py prepare --live
+    command: python3 .github/scripts/spring-sample.py maven-config
     triggers:
       - session.create
 
