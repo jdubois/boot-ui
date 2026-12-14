@@ -7,11 +7,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.8.0] - 2026-12-14
 
-BootUI can now run alongside an existing Spring Boot JAR without changing its build. This release also adds Oracle
-diagnostics, JVM tuning advice, and before-and-after comparisons for code paths and Flight Recorder profiles.
+BootUI 2.8.0 introduces the **Glass-Box Pentesting dashboard**, bringing live progress and authorization results
+together in one view. You can also run BootUI alongside an existing Spring Boot JAR without changing its build.
 
 ### Added
 
+- **Glass-Box Pentesting dashboard** lets you follow runs across panel changes and see verified results alongside
+  gaps in the Authorization Matrix ([Pentesting](docs/features/security.md#pentesting); [#1869](https://github.com/jdubois/boot-ui/pull/1869), [#1885](https://github.com/jdubois/boot-ui/pull/1885)).
 - **Spring Boot Docker runner** accepts MVC and WebFlux JARs and WARs locally or in GitHub Actions, where `jar`
   remains the default mode ([Docker setup](docs/setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build); [#1903](https://github.com/jdubois/boot-ui/pull/1903)).
 - **JVM Tuning** explains startup delays, memory budgets and collector choices, and compares cold starts for local
@@ -56,8 +58,6 @@ diagnostics, JVM tuning advice, and before-and-after comparisons for code paths 
 
 ### Security
 
-- **Glass-Box Pentesting** keeps local runs visible across navigation and distinguishes verified authorization
-  results from incomplete coverage ([#1869](https://github.com/jdubois/boot-ui/pull/1869), [#1885](https://github.com/jdubois/boot-ui/pull/1885)).
 - **Security reports** flag exposed AI assistant configuration and incompatible SpotBugs versions
   ([#1869](https://github.com/jdubois/boot-ui/pull/1869)).
 
