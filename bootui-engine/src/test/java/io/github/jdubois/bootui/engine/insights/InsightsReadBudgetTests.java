@@ -11,6 +11,8 @@ import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
 import io.github.jdubois.bootui.engine.journal.SqlPayload;
 import io.github.jdubois.bootui.engine.sqltrace.RouteTemplateResolver;
 import io.github.jdubois.bootui.spi.CorrelationContext;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -90,15 +92,18 @@ class InsightsReadBudgetTests {
                 0,
                 0);
 
+        // Thread CPU time, not wall-clock time, so waiting for a core on a contended CI runner does not count.
+        ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+        boolean cpuTime = threads.isCurrentThreadCpuTimeSupported() && threads.isThreadCpuTimeEnabled();
         long best = Long.MAX_VALUE;
         for (int attempt = 0; attempt < 3; attempt++) {
-            long start = System.nanoTime();
+            long start = cpuTime ? threads.getCurrentThreadCpuTime() : System.nanoTime();
             InsightsSnapshot snapshot =
                     InsightsSnapshot.of(entries, status, RouteTemplateResolver.empty(), source -> true, source -> true);
             for (Observation observation : RuntimeInsightsService.defaultObservations()) {
                 observation.evaluate(snapshot);
             }
-            best = Math.min(best, System.nanoTime() - start);
+            best = Math.min(best, (cpuTime ? threads.getCurrentThreadCpuTime() : System.nanoTime()) - start);
         }
 
         assertThat(best / 1_000_000).as("milliseconds, against a 250 ms budget").isLessThan(2_000);

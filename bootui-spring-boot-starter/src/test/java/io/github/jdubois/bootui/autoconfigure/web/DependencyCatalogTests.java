@@ -642,8 +642,11 @@ class DependencyCatalogTests {
         }
         try (URLClassLoader loader =
                 new URLClassLoader(new URL[] {shadedJar.toUri().toURL()}, null)) {
-            DependencyInventory inventory =
-                    withClassPathInventory(DependencyCatalog.forApplication(List::of, loader), "");
+            // Spring's default cached JarURLConnection keeps the scanned jar open after the loader closes, which
+            // locks it on Windows and fails @TempDir cleanup.
+            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver(loader);
+            resolver.setUseCaches(false);
+            DependencyInventory inventory = withClassPathInventory(new DependencyCatalog(resolver, List::of), "");
             assertThat(inventory.dependencies())
                     .extracting(DependencyDto::packageName, DependencyDto::version)
                     .containsExactly(tuple("inner.group:inner", "2.0"));
