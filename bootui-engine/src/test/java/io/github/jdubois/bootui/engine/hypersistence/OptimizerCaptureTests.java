@@ -21,6 +21,7 @@ import io.hypersistence.optimizer.core.event.EventHandler;
 import io.hypersistence.optimizer.jdbc.event.JdbcDriverEvent;
 import io.hypersistence.optimizer.jdbc.event.server.DatabaseServerEvent;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Queue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -279,6 +280,36 @@ class OptimizerCaptureTests {
                     .containsExactlyInAnyOrder(123L, 456L);
         } finally {
             producers.shutdownNow();
+        }
+    }
+
+    @Test
+    void retriesFailedSnapshotsWithoutAnotherEventAndStopsAfterRecovery() throws Exception {
+        AtomicInteger reads = new AtomicInteger();
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer(new ArrayList<Event>() {
+            @Override
+            public int size() {
+                if (reads.incrementAndGet() == 2) {
+                    throw new IllegalStateException("Transient read failure");
+                }
+                return super.size();
+            }
+        });
+        optimizer.publish(new MappingEvent());
+        try (OptimizerCapture capture = capture()) {
+            capture.attach(optimizer, "primary");
+            tasks.element().run();
+            optimizer.publish(new TimedEvent(1));
+            refreshLater();
+            assertThat(capture.snapshots().get(0).complete()).isFalse();
+            assertThat(capture.snapshots().get(0).events()).hasSize(1);
+            tasks.element().run();
+            assertThat(reads).hasValue(2);
+            refreshLater();
+            assertThat(capture.snapshots().get(0).complete()).isTrue();
+            assertThat(capture.snapshots().get(0).events()).hasSize(2);
+            refreshLater();
+            assertThat(reads).hasValue(3);
         }
     }
 

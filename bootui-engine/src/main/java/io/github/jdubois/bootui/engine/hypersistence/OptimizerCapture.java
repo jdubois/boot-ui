@@ -342,6 +342,8 @@ public final class OptimizerCapture implements AutoCloseable {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             if (unit.active.get()) {
                 unit.snapshot = new Snapshot(unit.label, unit.snapshot.events(), false);
+                // Bootstrap findings may be the last events this unit ever publishes.
+                unit.dirty.set(true);
                 String failure = ex.getClass().getSimpleName();
                 if (!failure.equals(unit.lastFailure)) {
                     LOGGER.warning("Could not read Optimizer events (" + failure + ")");
