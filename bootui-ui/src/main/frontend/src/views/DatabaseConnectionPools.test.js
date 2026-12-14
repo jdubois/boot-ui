@@ -1,8 +1,10 @@
-import {flushPromises, mount} from '@vue/test-utils'
+import {config, flushPromises, mount, RouterLinkStub} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import DatabaseConnectionPools from './DatabaseConnectionPools.vue'
 import PanelHeader from './components/PanelHeader.vue'
+
+config.global.stubs.RouterLink = RouterLinkStub
 
 function jsonResponse(body, ok = true, status = 200) {
   return {ok, status, json: () => Promise.resolve(body)}
@@ -205,12 +207,6 @@ describe('Database connection pools panel', () => {
             panels: {
               value: {panels: insightsEntry ? [insightsEntry] : []}
             }
-          },
-          stubs: {
-            RouterLink: {
-              props: ['to'],
-              template: '<a :data-to="JSON.stringify(to)" v-bind="$attrs"><slot /></a>'
-            }
           }
         }
       })
@@ -233,10 +229,9 @@ describe('Database connection pools panel', () => {
       .trigger('click')
     await flushPromises()
 
-    const link = wrapper.find('.pool-sizing-link')
-    expect(link.exists()).toBe(true)
+    const link = wrapper.getComponent('.pool-sizing-link')
     expect(link.text()).toContain('Sizing evidence → Runtime Insights')
-    expect(JSON.parse(link.attributes('data-to'))).toEqual({
+    expect(link.props('to')).toEqual({
       path: '/runtime-insights',
       query: {theme: 'transactions', all: '1'}
     })
