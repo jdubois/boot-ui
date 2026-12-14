@@ -616,6 +616,10 @@ require_order '- name: Checkout immutable release' 'if (plugin.version !== proce
   'the portable plugin version must be read from the immutable release checkout'
 require_order 'if (plugin.version !== process.argv[1]) {' '- name: Publish to Maven Central' \
   'the portable plugin version must be verified before publication'
+require_order 'export VERSION' "' docs/setup/java-agent.md" \
+  'Java agent setup commands must use the exported release version'
+require_order "' docs/setup/java-agent.md" 'if [[ "$SKIP_BUILD" != "true" ]]; then' \
+  'Java agent setup commands must be updated before release verification and sealing'
 require_order './mvnw -B -ntp versions:set' 'python3 .github/scripts/workshop-version.py update "$VERSION"' \
   'the workshop version must be updated after release version validation'
 require_order 'python3 .github/scripts/workshop-version.py update "$VERSION"' './mvnw -B -ntp -Prelease clean verify' \

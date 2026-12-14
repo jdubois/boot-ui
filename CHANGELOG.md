@@ -5,6 +5,13 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Java agent setup** now includes copyable download and launch commands for the latest release
+  ([Setup](docs/setup/java-agent.md)).
+
 ## [2.8.0] - 2026-12-14
 
 BootUI 2.8.0 introduces the **Glass-Box Pentesting dashboard**, bringing live progress and authorization results

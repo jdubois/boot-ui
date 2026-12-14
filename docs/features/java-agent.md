@@ -19,22 +19,10 @@ diagnosis comes first and the setup snippets close the panel.
 
 ## Attaching the agent
 
-Add the published `bootui-agent` jar to the JVM with an explicit `-javaagent:` option. The setup card points at the
-expected local Maven repository path:
-
-```text
-~/.m2/repository/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar
-```
-
-When the jar is missing, the first tab, **Download the agent (curl)**, fetches it from Maven Central and needs no Maven:
-
-```bash
-curl -fL --create-dirs -o ~/.m2/repository/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar \
-  https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar
-```
-
-**Download the agent** does the same with `mvn dependency:get -Dartifact=com.julien-dubois.bootui:bootui-agent:<version>`,
-and two Gradle tabs add a `downloadBootuiAgent` task. These resolve through your own proxy and mirror settings.
+Follow the [Java agent setup guide](../setup/java-agent.md) to download the jar and add `-javaagent:` to your JVM.
+The setup card shows the expected path in your local Maven repository. If the jar is missing, **Download the agent
+(curl)** fetches it from Maven Central without Maven. The Maven and Gradle alternatives use your proxy and mirror
+settings. Both Gradle tabs add a `downloadBootuiAgent` task.
 
 The panel detects `pom.xml`, `build.gradle`, or `build.gradle.kts` and lists the matching snippets first:
 

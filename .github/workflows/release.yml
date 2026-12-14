@@ -193,6 +193,13 @@ jobs:
           perl -0pi -e 's{(com\.julien-dubois\.bootui:bootui-spring-boot-starter:)[0-9][0-9A-Za-z.\-]*}{$1$ENV{VERSION}}g' docs/SETUP.md docs/setup/activation.md docs/setup/webflux.md
           perl -0pi -e 's{(<artifactId>bootui-quarkus</artifactId>\s*<version>)[^<]*(</version>)}{$1$ENV{VERSION}$2}g' README.md docs/setup/quarkus.md
           perl -0pi -e 's{(com\.julien-dubois\.bootui:bootui-quarkus:)[0-9][0-9A-Za-z.\-]*}{$1$ENV{VERSION}}g' docs/setup/quarkus.md
+          perl -0pi -e '
+            my $version = $ENV{VERSION};
+            my $paths = s{bootui-agent/\d+\.\d+\.\d+/bootui-agent-\d+\.\d+\.\d+\.jar}{bootui-agent/$version/bootui-agent-$version.jar}g;
+            die "Expected the curl destination, URL and both Java agent launch paths\n" unless $paths == 4;
+            s{(com\.julien-dubois\.bootui:bootui-agent:)\d+\.\d+\.\d+}{$1$version}g
+              or die "Missing Java agent Maven coordinate\n";
+          ' docs/setup/java-agent.md
           perl -0pi -e 's{(com\.julien-dubois\.bootui:bootui-cli:)[0-9][0-9A-Za-z.\-]*}{$1$ENV{VERSION}}g' jbang-catalog.json README.md docs/CLI.md
           # The download snippet pins the jar through a shell variable rather than a coordinate, so the
           # substitution above does not reach it.

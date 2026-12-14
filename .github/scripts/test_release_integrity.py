@@ -252,6 +252,27 @@ class ReleaseIntegrityTests(unittest.TestCase):
             with self.subTest(old=old):
                 self.assert_rejected(self.mutate(old, new), message)
 
+    def test_java_agent_setup_tracks_each_release(self):
+        page = "docs/setup/java-agent.md"
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        end = workflow.index("' " + page) + len("' " + page)
+        command = workflow[workflow.rindex("perl -0pi -e '", 0, end):end]
+        current = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        with tempfile.TemporaryDirectory() as directory:
+            guide = Path(directory) / page
+            guide.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / page, guide)
+            for version in (current, "7.8.9", "8.0.0"):
+                if version != current:
+                    subprocess.run(["bash", "-c", command], cwd=directory, check=True,
+                                   env={**os.environ, "VERSION": version})
+                text = guide.read_text(encoding="utf-8")
+                jar = f"com/julien-dubois/bootui/bootui-agent/{version}/bootui-agent-{version}.jar"
+                self.assertIn("https://repo1.maven.org/maven2/" + jar, text)
+                self.assertIn('-o "$HOME/.m2/repository/' + jar + '"', text)
+                self.assertEqual(text.count("-javaagent:$HOME/.m2/repository/" + jar), 2)
+                self.assertIn(f"-Dartifact=com.julien-dubois.bootui:bootui-agent:{version}\n", text)
+
     def test_workshop_version_update_and_verification_are_required(self):
         for mode, message in (
             ("update", "workshop release version update"),

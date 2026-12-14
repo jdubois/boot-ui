@@ -12,16 +12,22 @@ The [Java Agent](../features/java-agent.md) reference covers every sensor, state
 
 ## 1. Get the agent jar
 
-Open BootUI's **Java agent** panel, or run `bootui agent status`. Without the agent, both report `NOT_ATTACHED` and
-show the jar's expected path in your local Maven repository, with a **Download the agent** snippet when it is missing:
+The agent must match your application's BootUI version. For the latest release and the default local Maven repository,
+download the jar from Maven Central:
 
 ```bash
-curl -fL --create-dirs -o ~/.m2/repository/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar \
-  https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar
+curl -fL --create-dirs -o "$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar" \
+  https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar
 ```
 
-(`mvn dependency:get -Dartifact=com.julien-dubois.bootui:bootui-agent:<version>` works too.) The agent must be the same
-version as BootUI: any other version is reported `UNAVAILABLE`.
+Or use Maven:
+
+```bash
+mvn dependency:get -Dartifact=com.julien-dubois.bootui:bootui-agent:2.8.0
+```
+
+For a different version or repository, open BootUI's **Java agent** panel or run `bootui agent status` to get the
+matching path and download command. A version mismatch reports `UNAVAILABLE`.
 
 ## 2. Add `-javaagent` to the development JVM
 
@@ -29,13 +35,15 @@ Copy the snippet for your build from the panel or from `bootui agent status --js
 for one Spring Boot run:
 
 ```bash
-JAVA_TOOL_OPTIONS='"-javaagent:/path to/bootui-agent.jar"' ./mvnw spring-boot:run
+JAVA_TOOL_OPTIONS="-javaagent:$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar" \
+  ./mvnw spring-boot:run
 ```
 
 or for Quarkus dev mode:
 
 ```bash
-./mvnw quarkus:dev -Djvm.args="-javaagent:<path to bootui-agent.jar>"
+./mvnw quarkus:dev \
+  -Djvm.args="-javaagent:$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar"
 ```
 
 Scope `JAVA_TOOL_OPTIONS` to one command; never export it in a shell. Never add the agent to a production,
