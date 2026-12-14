@@ -77,6 +77,8 @@ public final class McpStreamDisconnectContract {
         Supplier<McpRuntimeStats.Snapshot> stats =
                 () -> dispatcher.runtimeStats().snapshot();
         reset();
+        // A previous streamed call is counted only after its response is written, just before its permit is freed.
+        awaitAllPermitsFree(dispatcher);
         McpRuntimeStats.Snapshot before = stats.get();
         long statusBefore = statusCount(port, "cancellations");
         long statusTimeoutsBefore = statusCount(port, "timeouts");
@@ -106,11 +108,7 @@ public final class McpStreamDisconnectContract {
         assertThat(snapshot.callCount() - before.callCount())
                 .as("the concurrency permit is released once")
                 .isEqualTo(1);
-        long permitDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (dispatcher.availableCallPermits() != dispatcher.maxConcurrentCalls()
-                && System.nanoTime() < permitDeadline) {
-            Thread.sleep(10);
-        }
+        awaitAllPermitsFree(dispatcher);
         assertThat(dispatcher.availableCallPermits())
                 .as("every concurrency permit is free again, none released twice")
                 .isEqualTo(dispatcher.maxConcurrentCalls());
@@ -194,6 +192,13 @@ public final class McpStreamDisconnectContract {
                         + "\"message\":\"MCP request cancelled\"}}");
         McpRuntimeStats.Snapshot snapshot = awaitCall(stats, before);
         assertThat(snapshot.cancellations() - before.cancellations()).isEqualTo(1);
+    }
+
+    private static void awaitAllPermitsFree(McpDispatcher dispatcher) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (dispatcher.availableCallPermits() != dispatcher.maxConcurrentCalls() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
     }
 
     private void reset() {
