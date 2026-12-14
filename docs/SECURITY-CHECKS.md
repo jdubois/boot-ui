@@ -2,7 +2,7 @@
 
 The Security panel runs a fixed, on-demand ruleset against the host application's Spring Security configuration:
 **52 servlet rules** and **39 reactive rules**, plus the shared `SEC-STATIC-001`
-static-analysis declaration check (**Unreleased:** and `SEC-STATIC-002` SpotBugs Java compatibility check) and the
+static-analysis declaration check, `SEC-STATIC-002` SpotBugs Java compatibility check, and the
 `SEC-WS-001` WebSocket origin review. It inspects recognized,
 already-created filter chains and supported metadata. It does not execute application authorization managers, custom
 matchers, decoders, credential providers or CORS/header callbacks to infer security decisions, initialize lazy
@@ -44,7 +44,7 @@ FindSecBugs/SpotBugs, Semgrep, SonarQube, or CodeQL declarations. A declared con
 run an analyzer or verify that it ran. When a build file is absent, the check is silent. When a build file exists but
 no analyzer is declared, the INFO finding recommends adding one.
 
-**Unreleased:** `SEC-STATIC-002` (Maven) is the companion MEDIUM check: when an active `spotbugs-maven-plugin`
+`SEC-STATIC-002` (Maven) is the companion MEDIUM check: when an active `spotbugs-maven-plugin`
 declaration resolves a concrete 4-segment plugin version without custom ASM overrides or profile overrides, BootUI
 compares its bundled ASM BOM against the project's Java release (`maven-compiler-plugin` `<release>`/`<target>`,
 `maven.compiler.release`, `maven.compiler.target`, or `java.version`, resolving bounded `${property}` values across

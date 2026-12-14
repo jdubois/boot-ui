@@ -85,17 +85,16 @@ Open the console and almost every panel that cannot run tells you so directly: i
 and opening it shows a banner with the specific reason. The same information is on `/bootui/api/panels`, so agents and
 scripts read it too.
 
-The PostgreSQL, MySQL, and (**Unreleased**, added after the latest release) Oracle panels behave differently, because
+The PostgreSQL, MySQL, and Oracle panels behave differently, because
 they are vendor-specific. Without that vendor's JDBC driver on the runtime classpath they do not appear at all, so a
-manifest can legitimately carry 60 panels rather than the 63 in the catalog (**Unreleased change**: 62 in the latest
-release).
+manifest can legitimately carry 60 panels rather than the 63 in the catalog.
 
 That is always current for your app and your dependencies. Prefer it over any list in the documentation.
 
 ### JDBC diagnostics are datasource-specific
 
 An HTTP stack does not determine a database client's capabilities. PostgreSQL needs its corresponding JDBC
-datasource; the **[MySQL](features/database.md#mysql)** and (**Unreleased**, added after the latest release)
+datasource; the **[MySQL](features/database.md#mysql)** and
 **[Oracle](features/database.md#oracle)** operational panels provide the same JDBC-backed
 behavior on MVC, WebFlux, and Quarkus. Default and named JDBC datasources are in scope. A WebFlux app with only R2DBC,
 or a Quarkus app with only a reactive database client, cannot use these panels.

@@ -1,22 +1,17 @@
 # Runtime
 
-> **Release status:** This page follows the current source. Items marked **Unreleased** or **Unreleased change** are not
-> in the latest release.
-
 ## JVM Tuning
 
 ![BootUI JVM Tuning panel](../images/bootui-jvm-tuning.webp)
 
-The JVM Tuning panel organizes JVM tuning into seven concise workflow tabs (**Observe**, **Startup**, **Budget**,
+JVM Tuning is the first panel in the **Runtime** menu. It has seven tabs (**Observe**, **Startup**, **Budget**,
 **GC & target**, **Bare metal**, **Kubernetes**, and **Compare**). **Observe** opens first with passive workload, GC,
 and memory-accounting observations from the running JVM; **Startup** pairs the start-up check with active JVM flags;
 **Budget** defines one shared process memory, platform-thread, and headroom model for **Bare metal** and **Kubernetes**
 while explaining `spring.threads.virtual.enabled=true` alongside the platform-thread stack reserve; **GC & target**
 evaluates garbage-collector candidates for the running or target runtime; **Bare metal** and **Kubernetes** emit
-deployment-specific options; and **Compare** scores controlled before/after runs. **Unreleased change:** Compared with
-the latest release, **JVM Tuning** is listed first in the **Runtime** menu, replaces the single-page calculator with
-those seven workflow tabs, and lets an operator apply an eligible collector candidate from **GC & target** directly into
-the **Bare metal** JVM options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet.
+deployment-specific options; and **Compare** scores controlled before/after runs. You can apply an eligible collector from
+**GC & target** to the **Bare metal** JVM options and **Kubernetes** `JAVA_TOOL_OPTIONS` snippet.
 
 JVM input arguments go through the same secret masking and `bootui.expose-values` / `bootui.mask-secrets` policy as
 configuration values, in the panel, the REST API, the `get_jvm_tuning` MCP tool, and the CLI. Keys stay visible and only
@@ -31,7 +26,7 @@ uses `-XX:MaxRAMPercentage`, `-XX:MinRAMPercentage`, and `-XX:InitialRAMPercenta
 fixed heap sizes, and a health-probes toggle adds framework-default probe paths on the named container port `http`.
 Verify those paths and that port name against your deployment.
 
-**Unreleased:** Added after the latest release, the **Start-up check** card inside **Startup** reports
+The **Start-up check** card inside **Startup** reports
 launch-level signals that make start-up slow: the JDK version,
 whether classes load through the Spring Boot nested-JAR class loader, whether an AOT cache or CDS archive is requested
 and actually mapped (`java.vm.info` reports `sharing`), whether the BootUI Java agent is attached, and the processors
@@ -46,7 +41,7 @@ archive is rejected, so the finding asks for `-Xlog:cds` to confirm. Each findin
 MXBeans and system properties only and returns derived values, never JVM arguments or paths. It is served at
 `/bootui/api/jvm-tuning/startup-check`, by the `get_startup_check` MCP tool, and by `bootui jvm startup`.
 
-**Unreleased:** Added after the latest release, **Observe**, **GC & target**, and **Compare** add passive,
+**Observe**, **GC & target**, and **Compare** add passive,
 evidence-driven memory and garbage-collector guidance on top of the budget calculator without triggering garbage
 collection, heap class histograms, safepoint thread dumps, or JFR sessions. **Observe** separates reserved,
 committed, used, and container cgroup-charged memory (keeping unavailable counters `null` rather than `0`), flags
@@ -221,7 +216,7 @@ read-only and durable history rules as freeing memory.
 
 Exceptions, Log Tail, Live Activity, Runtime Insights, the Scorecard, HTTP Exchanges, Traces, SQL Trace, REST Client,
 Transactions, Kafka, RabbitMQ, JMS, WebSockets, Security Logs, Email, Fault Tolerance events, AI Framework, and JVM
-Tuning's **Observe**, **GC & target**, and **Compare** tabs (**Unreleased**) show a "Paused by low-footprint mode"
+Tuning's **Observe**, **GC & target**, and **Compare** tabs show a "Paused by low-footprint mode"
 banner for their captured data. Its **Turn off low-footprint mode** button calls the same
 endpoint and follows the Live Memory panel's read-only policy: when that policy forbids the action, the button is
 disabled and the banner shows the reason. A failure or a recorder that does not resume stays visible after the banner

@@ -36,14 +36,14 @@ Items marked **deferred** are not implemented in the current code. They are not 
 
 ## Runtime Insights
 
-- **Default selection focuses on review candidates across browser, MCP, and CLI (**Unreleased change** compared with the
-  latest release).** Both the browser's initial **Observations** view and the empty MCP/CLI query omit routine
+- **Default selection focuses on review candidates across browser, MCP, and CLI.** Both the browser's initial
+  **Observations** view and the empty MCP/CLI query omit routine
   `route-time-breakdown` rows, 4xx-only / caught-in-completed-run `exception-hotspots`, generic framework `WARN`s,
   routine 1–2 call `ai-usage-by-route` summaries, sub-threshold ORM flushes, and `gc-inflated-latency` /
   `heap-growth-after-gc`. Select **Show all observations** in the browser, search by route/text, or pass `query=all` (or
   a kind or route) in MCP/CLI to inspect every retained observation. Every row is a fact to verify against the code
   before acting on it, not a confirmed defect.
-- **`pool-demand` (**Unreleased** — not in the latest release) observes logical checkouts of this JVM's traced
+- **`pool-demand` observes logical checkouts of this JVM's traced
   `DataSource` proxies only.** Direct driver connections, untraced pool borrowers, other application replicas, and
   external connection poolers such as PgBouncer are outside visibility. Its FIFO replay approximates HikariCP's
   `ConcurrentBag` and Agroal's handoff, and when the database runs on loopback or a local container, the JVM and
@@ -67,10 +67,8 @@ Items marked **deferred** are not implemented in the current code. They are not 
   Insights names this first among its limitations whenever Kafka Streams is on the classpath, as it does R2DBC.
 - **Non-JDBC data stores are not recorded** on any stack: Redis, MongoDB, and similar commands do not enter the journal,
   so `repeated-selects` and the runtime model do not cover them.
-- **Many narrower observations are deferred**, such as retry amplification and cache effectiveness (**Unreleased
-  change:** datasource-level `pool-demand` is delivered after the latest release; per-route pool pressure remains
-  summarized inside `pool-demand`'s detail rows rather than a separate observation kind). Virtual-thread pinning has no
-  Runtime Insights observation kind; the opt-in
+- **Many narrower observations are deferred**, such as retry amplification and cache effectiveness. Per-route pool
+  pressure appears in the details of `pool-demand`. Virtual-thread pinning has no Runtime Insights observation kind; the opt-in
   [JFR profile](features/runtime-insights.md#jfr-profile) reports pinning counts, durations, and frames per route.
 
 ## Spring WebFlux
@@ -114,7 +112,7 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
 - **Dev UI coexistence is bounded JVM evidence.** On Quarkus 4, all four clean 4.0.1 telemetry/BootUI Chromium cells passed without
   CSP bypass or server-policy changes. Upstream Dev UI still fetched its Inter font from Google Fonts; the result does
   not establish zero external browser traffic, Dev MCP bridging, native behavior, or compatibility with every host CSP.
-- **53 of the 63 panels ship (**Unreleased change**: 52 of 62 in the latest release).** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
+- **53 of the 63 panels ship.** GraalVM, CRaC, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring Security,
   Spring DevTools, and Transactions do not apply to Quarkus; JMS is not available yet.
 - **No transaction capture.** SQL statements carry no transaction id, and `transaction-across-remote-call`,
   `split-transaction-writes`, and `readonly-candidate-transaction` are unavailable. `connection-reacquisition` keeps its count without call sites.

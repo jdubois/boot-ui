@@ -105,14 +105,14 @@ release tag. GitHub Actions does not verify the tag's signature when executing a
 | Input | Used by |
 | --- | --- |
 | `phase` | Every phase; defaults to `run` |
-| `mode` | (**Unreleased**) `run`; defaults to `jar` (runner JVM without Docker). Set `docker` to run a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner`, or `auto` for [automatic selection](#docker-jar-mode). |
+| `mode` | `run`; defaults to `jar` (runner JVM without Docker). Set `docker` to run a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner`, or `auto` for [automatic selection](#docker-jar-mode). |
 | `bootui-version` | Every phase; defaults to `auto`, resolving the BootUI dependency version in `jar` mode or the Action's own release version in `docker` mode; advanced phases may pin it explicitly |
 | `cli-jar` | Every phase; repeat on each Action invocation when using a trusted local CLI jar for source-build testing. Relative to the workspace or absolute; skips release download and signature verification and cannot be combined with an explicit `bootui-version`. Available since BootUI 2.5.0 |
 | `test-command` | `run`; defaults to `none`; set it to a finite workload, or to `auto` for Maven `verify`/Gradle `check`; an explicit workload must exercise the running application |
 | `app-command` | `run` (`mode: jar`); defaults to `auto`, selecting the conventional Spring Boot or Quarkus development command; `none` uses an externally managed app |
-| `app-jar` | (**Unreleased**) `run` (`mode: docker` or `auto`); optional Spring Boot 4 `.jar`/`.war` path, glob, or `auto` (defaults to `auto` in `docker` mode) |
-| `app-env` | (**Unreleased**) `run` (`mode: docker` or `auto`); comma- or whitespace-separated env variable names forwarded into the container alongside standard `SPRING_*`/database prefixes (runner `PATH`, `JAVA_HOME`, `GITHUB_*`, and `METADATA_ONLY` exposure cannot be overridden) |
-| `runner-image` | (**Unreleased**) `run` (`mode: docker` or `auto`); optional container image override for `jdubois/bootui-spring-runner` |
+| `app-jar` | `run` (`mode: docker` or `auto`); optional Spring Boot 4 `.jar`/`.war` path, glob, or `auto` (defaults to `auto` in `docker` mode) |
+| `app-env` | `run` (`mode: docker` or `auto`); comma- or whitespace-separated env variable names forwarded into the container alongside standard `SPRING_*`/database prefixes (runner `PATH`, `JAVA_HOME`, `GITHUB_*`, and `METADATA_ONLY` exposure cannot be overridden) |
+| `runner-image` | `run` (`mode: docker` or `auto`); optional container image override for `jdubois/bootui-spring-runner` |
 | `startup-timeout` | `run`; defaults to 120 seconds and is bounded to 1–600 |
 | `url`, `policy`, `assessment-id` | Optional in `run`; defaults to loopback port 8080, the built-in policy, and a fresh ID |
 | `upload-artifact` | `run`; defaults to `true`, set to `false` to manage uploads yourself |
@@ -131,9 +131,6 @@ The composite Action returns a failing shell result for both `1` and `3`; do not
 assessment's `exit-code` is `0`; an invalid report makes the assessment result `1`.
 
 ### Assess a built Spring Boot JAR in Docker <span id="docker-jar-mode"></span>
-
-> **Unreleased:** `mode: docker`, `mode: auto`, `app-jar`, `app-env`, and `runner-image` are not yet in the latest
-> release. `mode` defaults to `jar`, leaving existing non-Docker workflows unchanged.
 
 On a Linux runner with Docker, set `mode: docker` to evaluate a repackaged Spring Boot 4 `.jar` or `.war` your workflow
 already built — with no BootUI dependency or CI profile in `pom.xml` or `build.gradle`:
@@ -159,8 +156,8 @@ finds the single repackaged archive under `target/` or `build/libs/` automatical
 in multi-module builds), verifies the matching signed `bootui-cli` release, and enforces `METADATA_ONLY` exposure via
 highest-precedence command-line arguments.
 
-`mode: auto` selects `jar` for an explicit `app-command` other than `auto`, then checks for `app-jar`, `app-env`,
-or `runner-image`, any of which selects `docker`. With none of those inputs, it selects `jar` for a workspace
+With `mode: auto`, an explicit `app-command` other than `auto` takes precedence and selects `jar`. Otherwise,
+any of `app-jar`, `app-env`, or `runner-image` selects `docker`. With none of those inputs, it selects `jar` for a workspace
 that declares BootUI or Quarkus, or `docker` for a built Spring Boot archive with a running Linux Docker daemon.
 Otherwise it fails. Use `mode: jar` for Quarkus,
 `@SpringBootTest` / `@QuarkusTest`, or runners without Linux containers.
@@ -171,14 +168,14 @@ An assessment writes `bundle.json`, `summary.md`, `junit.xml`, and `sarif.json`.
 to the GitHub job summary. The default `run` phase uploads only those bounded reports; the advanced phases leave artifact
 upload to the caller. Uploading JUnit XML alone does not create a native GitHub test-results dashboard.
 
-**Unreleased:** `bootui ci assess --baseline <file>` (and `--write-baseline <file>`) compares findings across runs using
+`bootui ci assess --baseline <file>` (and `--write-baseline <file>`) compares findings across runs using
 SHA-256 fingerprints (`new`, `present`, `fixed`, `inconclusive`). An absent runtime finding is marked `fixed` only when
 its owner route or method was exercised in a complete window, and an absent static advisor finding is marked `fixed`
 only when that advisor assessed the whole application; unexercised owners, skipped advisors, and incomplete windows are
 marked `inconclusive` and stay in an updated baseline. `bootui ci check --baseline <file>` revalidates baselined bundles
 offline against the exact baseline digest.
 
-**Unreleased:** `sarif.json` is a SARIF 2.1.0 projection of the sanitized bundle, so it holds the same facts as the Markdown summary: one
+`sarif.json` is a SARIF 2.1.0 projection of the sanitized bundle, so it holds the same facts as the Markdown summary: one
 result per retained rule summary, with the rule ID, a level from the severity (`error` for CRITICAL and HIGH, `warning`
 for MEDIUM, `note` for LOW and INFO), the advisor, the count, and whether the severity meets the advisor's `failOn`.
 Security-advisor rules also carry a GitHub `security-severity`. A skipped optional advisor and each assessment error are
@@ -191,7 +188,7 @@ rule carries its CWE and OWASP Top 10 category (`cwe`, `owasp`, and `external/cw
 CWE or OWASP mapping, because advisor reports do not provide one. Runtime observations have no assigned
 `security-severity`: their SARIF `error` level reflects the selected CI policy, not measured exploitability or a CVSS
 score. Their CWE/OWASP labels identify related categories, not confirmed vulnerabilities. Run properties explicitly
-state `sourceLocations: UNAVAILABLE` and `workloadAttribution: UNVERIFIED`. **Unreleased:** When Runtime Insights
+state `sourceLocations: UNAVAILABLE` and `workloadAttribution: UNVERIFIED`. When Runtime Insights
 context is collected (`CAPTURED` or `PARTIAL`), `runs[0].properties` also carries `routesNotExercised`, `checksNotRun`,
 and `eventsDropped`, and emits a `note`-level `BOOTUI-RUNTIME-COVERAGE` notification whenever any of those counts is
 non-zero without creating a SARIF result or changing the gate.
@@ -292,7 +289,7 @@ Without a runtime gate, JUnit output remains advisor-only.
 
 ### Runtime gate
 
-To fail the assessment on a runtime security observation, name it in `failOnObservations` (**Unreleased**):
+To fail the assessment on a runtime security observation, name it in `failOnObservations`:
 
 ```json
 "runtimeContext": {

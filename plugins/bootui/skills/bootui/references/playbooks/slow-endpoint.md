@@ -22,12 +22,12 @@ Identify whether the symptom includes startup, compilation, downstream work, str
 | `get_http_routes` | `bootui http routes --limit 20 --json` | Retained route rankings; not a controlled benchmark |
 | `get_agent_status` | `bootui agent status --json` | Whether optional sensors actually work |
 | `get_code_paths` | `bootui code paths --query "<route>" --json` | Application methods and their stamped calls, with the Java agent |
-| `compare_code_paths` | `bootui code compare --query "<route>" --json` | **Unreleased** (not in the latest release): per-method own-time and call-count deltas against a `PINNED` or `PREVIOUS_RUN` baseline |
-| `pin_code_paths_baseline` | `bootui code baseline pin --json` | **Action** (**Unreleased**, not in the latest release): pin warm Code Paths trees before an edit or post-pin replay |
-| `get_resource_profile` | `bootui resource-profile status --query "<route>" --json` | **Unreleased** (not in the latest release): passive JFR CPU, allocation, virtual-thread pinning, and baseline comparison; starts nothing |
-| `start_resource_profile` | `bootui resource-profile start --json` | **Action** (**Unreleased**, not in the latest release): start a bounded JFR recording when approved for CPU, allocation, or pinning |
-| `stop_resource_profile` | `bootui resource-profile stop --json` | **Action** (**Unreleased**, not in the latest release): stop the running JFR recording once the agreed workload finishes |
-| `pin_resource_profile_baseline` | `bootui resource-profile baseline pin --json` | **Action** (**Unreleased**, not in the latest release): pin the completed JFR recording as the pre-change baseline |
+| `compare_code_paths` | `bootui code compare --query "<route>" --json` | Per-method own-time and call-count deltas against a `PINNED` or `PREVIOUS_RUN` baseline |
+| `pin_code_paths_baseline` | `bootui code baseline pin --json` | **Action**: pin warm Code Paths trees before an edit or post-pin replay |
+| `get_resource_profile` | `bootui resource-profile status --query "<route>" --json` | Passive JFR CPU, allocation, virtual-thread pinning, and baseline comparison; starts nothing |
+| `start_resource_profile` | `bootui resource-profile start --json` | **Action**: start a bounded JFR recording when approved for CPU, allocation, or pinning |
+| `stop_resource_profile` | `bootui resource-profile stop --json` | **Action**: stop the running JFR recording once the agreed workload finishes |
+| `pin_resource_profile_baseline` | `bootui resource-profile baseline pin --json` | **Action**: pin the completed JFR recording as the pre-change baseline |
 
 1. Pick a current request ID from relevant activity or an observation exemplar. Check retention, profile source,
    truncation, and correlation notes. Do not repeatedly retry an evicted ID.

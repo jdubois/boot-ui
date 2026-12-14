@@ -16,13 +16,13 @@ application: requests, SQL, logs, exceptions, traces, and optional agent sensor 
 it does not guarantee that all sensitive data is removed.
 
 The default Java agent sensors never record file contents, process arguments, or environment values. The separate,
-startup opt-in `bootui.agent.security-sinks.request-values=true` can hold bounded query, path, and (**Unreleased:**
-Spring MVC) form parameter values transiently in memory while requests run; reports redact those values. Of the
-`X-BootUI-Assessment-Id` header (**Unreleased**) only its presence is read, never its value. Method-probe shapes are
+startup opt-in `bootui.agent.security-sinks.request-values=true` can hold bounded query, path, and
+Spring MVC form parameter values transiently in memory while requests run; reports redact those values. Of the
+`X-BootUI-Assessment-Id` header only its presence is read, never its value. Method-probe shapes are
 separately opt-in and stay in the browser panel, never MCP or CLI answers.
 
 Explicit actions can contact external services, such as dependency scans querying the configured vulnerability provider
-(OSV.dev by default; **Unreleased:** optional FIRST.org EPSS enrichment defaults to off for non-OSV providers unless
+(OSV.dev by default; optional FIRST.org EPSS enrichment defaults to off for non-OSV providers unless
 explicitly enabled).
 Configured durable activity persistence and baseline files can save diagnostic metadata; heap capture saves a raw dump
 that may contain secrets, with raw download disabled by default. MCP and CLI expose evidence only when called, but a

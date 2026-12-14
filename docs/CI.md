@@ -55,7 +55,7 @@ The Action also uploads these files for seven days:
 - `summary.md` — the Summary shown above.
 - `bundle.json` — bounded sanitized machine-readable evidence.
 - `junit.xml` — standard JUnit XML for CI test reporters.
-- `sarif.json` (**Unreleased**) — location-independent SARIF 2.1.0 rule summaries ([details](ci/reference.md#reports-and-failures)).
+- `sarif.json` — location-independent SARIF 2.1.0 rule summaries ([details](ci/reference.md#reports-and-failures)).
 
 ::: details Display BootUI as a JUnit test/check
 
@@ -107,7 +107,7 @@ the process group it created.
 
 | Input | When to set it |
 | --- | --- |
-| `mode` | (**Unreleased**) `jar` (default, runs on the runner JVM without Docker), `docker` (runs a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner` with zero `pom.xml` changes), or `auto` ([Docker mode](ci/reference.md#docker-jar-mode)). |
+| `mode` | `jar` (default, runs on the runner JVM without Docker), `docker` (runs a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner` with zero `pom.xml` changes), or `auto` ([Docker mode](ci/reference.md#docker-jar-mode)). |
 | `bootui-version` | Pin a version explicitly when the project uses dependency indirection that auto-detection cannot resolve, or when several BootUI versions are present. |
 | `app-command` | Set the foreground command for a custom or multi-module start, or use `none` for an application that another step already started and will stop. |
 | `test-command` | Run a finite command before assessment, such as `./mvnw verify`; it must exercise the running application when runtime evidence is the goal. Use `auto` for Maven `verify` or Gradle `check`. |
