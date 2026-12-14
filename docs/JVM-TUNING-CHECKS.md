@@ -3,7 +3,7 @@
 The JVM Tuning budget calculator (`GET /bootui/api/jvm-tuning`) is a deterministic memory-budget calculator, not an
 automatic performance tuner. It turns live, local JVM observations and operator inputs into a reviewable starting point.
 It does not modify the running process, select a garbage collector in its base calculation, inspect application traffic,
-or claim that a snapshot predicts peak production demand (**Unreleased:** the companion workload-aware advisor across
+or claim that a snapshot predicts peak production demand (the companion workload-aware advisor across
 **Observe**, **GC & target**, and **Compare** described at the end of this document adds passive workload/GC hypotheses
 and controlled run comparisons, and lets operators optionally apply target-gated collector flags client-side in the
 browser UI).
@@ -244,7 +244,7 @@ also need reconciliation with copied percentages; BootUI does not merge or remov
 From the static memory-budget calculator alone, rejected automatic additions include CPU sizing, fixed GC pause targets,
 large pages, NUMA settings, unconditional Shenandoah or ZGC injection, automatic NMT enablement, and a universal
 native-overhead multiplier. Collector candidates are instead evaluated separately in the workload-aware **GC & target**
-tab (**Unreleased**) and applied only on explicit operator request.
+tab and applied only on explicit operator request.
 
 ## Platform behavior and limitations
 
@@ -313,7 +313,7 @@ advisor (`GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bo
     `-XX:+UnlockExperimentalVMOptions -XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` (`CONDITIONAL`, JEP 404)
     on Java 24, and `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` (product, JEP 521) on Java 25+.
   - **Eclipse OpenJ9 / IBM Semeru and GraalVM Native Image:** never emit invalid HotSpot `-XX:+Use*GC` flags.
-  - **`DEVELOPMENT` objective:** keeps every collector at `BASELINE` or `VIABLE` with local-development summaries, and
+  - **`DEVELOPMENT` objective:** preserves collector compatibility constraints and
     fills `developmentAdvice` (empty for other objectives) with local-only suggestions: `DEV-WARM-RESTART`,
     `DEV-TIERED-C1` (`-XX:TieredStopAtLevel=1`), `DEV-CDS` (`-XX:+AutoCreateSharedArchive` on Java 19+, otherwise
     `-XX:SharedArchiveFile`; both need a class path of JAR files only), and `DEV-HEAP-CAP` (`-Xmx` at about 3x the observed live set, at least 256 MiB, only when a
@@ -326,7 +326,8 @@ advisor (`GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bo
     strict whitelist of plain `-Xms`/`-Xmx`/`-Xss`/`-XX:` sizing/GC flags, `-XX:TieredStopAtLevel`, `-Xshare`, and
     class-sharing archive options whose path is stored as `<path>`). Legacy v15 baseline files are ignored once
     with a clear version explanation; missing configured baseline files surface an explicit abrupt-exit / OOM-kill hint.
-  - Declares `recommendedWinner` (`"current"` or `"previous"`) only when `WorkloadComparability` and hardware/container
+  - For objectives other than `DEVELOPMENT`, declares `recommendedWinner` (`"current"` or `"previous"`) only when
+    `WorkloadComparability` and hardware/container
     limits match, at least one JVM tuning setting changed, both runs have at least 30 HTTP requests and 20 warm latency
     samples, and the challenger achieves at least a 15% symmetric improvement on the target objective without material
     (>10%) latency, pause, throughput, SLO, or 5xx regressions.

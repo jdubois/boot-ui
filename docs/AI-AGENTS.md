@@ -26,7 +26,7 @@ the running application instead:
 
 Every tool reuses the same services and immutable DTO contracts as the browser UI, with compact agent projections
 where needed, so the agent sees masked, bounded evidence, never raw internals. Method-probe shapes stay in the panel.
-**Unreleased:** Runtime Insights' `evaluatedChecks` names checks positively evaluated without missing evidence, independently of
+Runtime Insights' `evaluatedChecks` names checks positively evaluated without missing evidence, independently of
 the query; `completeWindow` is false after journal eviction, drops, clears or recording pauses. Side Effects exposes
 request-value matching, held-value and actual sink-check counts, skipped checks and
 unconfirmed matches. Counts never expose input values; missing positive metadata cannot establish a clean
@@ -192,7 +192,7 @@ playbook does not grant it.
 | Run its playbook's local advisor scans (for example security, pentest wire checks, architecture) and captures (heap analysis, thread snapshots) | Lists them for your approval | Runs them, one at a time, and reports each one's coverage |
 | Send read-only GET requests to the application on localhost to reproduce a slow or failing route | Lists them for your approval | Sends them |
 | Run active read-only pentest probes (`ARMED` + `READ_ONLY`, with no recorded GET writes) | Lists them for your approval | Runs them only if you also permit active pentest probes |
-| Run the vulnerability scan, which sends package coordinates to OSV.dev | Lists it for your approval | Runs it only if you also permit outbound lookups |
+| Send package coordinates to the configured advisory provider (OSV.dev by default) | Lists it for your approval | Runs it only if you also permit outbound lookups |
 | Send requests that change data; run mutating pentest probes (`DISPOSABLE_ENV`); clear, pause, or resume recordings; switch sensors or low-footprint mode; probe methods | Lists them for your approval | Lists them for your approval |
 | Edit code, configuration, or build files | Never | Never |
 
@@ -433,7 +433,7 @@ the classpath) are not advertised. Calling one anyway answers JSON-RPC `-32602` 
 Each `tools/list` entry carries MCP `annotations` derived from the tool's kind: a read has `readOnlyHint: true` and
 `idempotentHint: true`; an action has `readOnlyHint: false`, the `clear_*` actions `destructiveHint: true` (they discard
 buffered evidence), clearing, pausing, and resuming `idempotentHint: true`, and `vulnerabilities_scan`
-`openWorldHint: true` (it contacts OSV.dev). Its `inputSchema` describes each argument for that tool: where an `id`
+`openWorldHint: true` (it contacts the configured provider). Its `inputSchema` describes each argument for that tool: where an `id`
 comes from, the words a `query` understands, one example, and the `default` a call gets when it omits `limit` (a
 compacted tool's short page, otherwise `bootui.mcp.max-results`). The hints help an agent host decide when to ask the
 user; BootUI's own panel and read-only gates still apply.
@@ -446,7 +446,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   panel's action button and answers with a
   [compact summary](#compact-answers-from-scans-and-capture-controls) pointing at its cached report tool;
   `vulnerabilities_scan` additionally sends package names/versions to the configured vulnerability provider (OSV.dev by
-  default; **Unreleased:** selectable via `bootui.vulnerabilities.provider` or a custom provider bean) and, when EPSS is
+  default; selectable via `bootui.vulnerabilities.provider` or a custom provider bean) and, when EPSS is
   enabled, CVE ids to FIRST.
   Run it only with approval. Inspect `scan.status`, `scan.message`, `coverage`, and `scan.packagesSkipped`; partial or
   unknown evidence is not a clean result. `coverage.archivesFirstParty`/`firstPartyArchives` name the application's own
@@ -468,8 +468,8 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `security_scan` also evaluates passive OWASP agentic/MCP checks (`SEC-AI-001..004`) when AI/MCP surfaces are present
   and passive OWASP Top 10:2025 configuration and wire checks (`PT-*`).
   Use `get_pentest_surface` (`bootui pentest surface`) for a read-only attack-surface map correlating routes, auth
-  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic. (**Unreleased**, added after
-  the latest release) When active local probing is armed (`get_pentest_status`), `get_pentest_personas`,
+  posture, AI/MCP tools, and observed `-javaagent` security sinks without sending traffic.
+  When active local probing is armed (`get_pentest_status`), `get_pentest_personas`,
   `get_pentest_targets`, `start_pentest_targets`, `stop_pentest_targets`, `clear_pentest_targets`, `pentest_bola_scan`,
   `pentest_probe`, `get_pentest_findings`, `pentest_retest`, and `pentest_abort` learn live `GET` resource URLs on
   request and verify multi-user authorization boundaries and canary/differential sink reachability on `127.0.0.1`
@@ -542,12 +542,15 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   refused unless the application opts in. `get_request_profile` does not accept historical scope qualifiers; use an
   origin-scoped browser profile for a previous run.
 - **Runtime Insights reads:** `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
-  `get_runtime_run_comparison`, and `get_resource_profile` (**Unreleased**, not in the latest release), compact facts an
+  `get_runtime_run_comparison`, and `get_resource_profile`, compact facts an
   agent can refuse to act on; see [Runtime Insights for agents](#runtime-insights-for-agents).
 - **Core context and integration reads:** `get_overview`, `get_health`, `get_config` (masked), `get_beans`,
   `get_mappings`, `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
   `get_cache_stats`,
-  `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — evidence-qualified JDBC pool-sizing status, distinct measured and simulated metrics, and verified `.properties` mapping, added after the latest release), `get_postgresql_report`, `get_mysql_report`, (**Unreleased**) `get_oracle_report`, `get_metrics`, `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — passive JVM memory planning bounds, workload/GC observations, target-gated collector candidates, and run comparison, added after the latest release), `get_startup_check`, `get_heap_dump_report`,
+  `get_database_connection_pools`, `get_database_connection_pool_sizing` (measured and simulated JDBC demand and
+  verified `.properties` mapping), `get_postgresql_report`, `get_mysql_report`, `get_oracle_report`, `get_metrics`,
+  `get_live_memory`, `get_low_footprint`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (memory planning, workload and GC
+  observations, collector candidates and run comparison), `get_startup_check`, `get_heap_dump_report`,
   `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
   `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
   `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
@@ -560,7 +563,7 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Code Inventory read:** `get_code_inventory`, whether the code changed since the previous run executed in this run;
   see [Did my change run?](#did-my-change-run).
 - **Code Paths reads and baseline controls:** `get_code_paths`, which application methods each route spends its time in,
-  plus **Unreleased** (not in the latest release) `compare_code_paths`, `pin_code_paths_baseline`, and
+  plus `compare_code_paths`, `pin_code_paths_baseline`, and
   `clear_code_paths_baseline` for Baseline vs. Current method own-time and call-count diffs; see
   [Where does the handler's time go?](#where-does-the-handler-s-time-go).
 - **Method probes:** `start_method_probe`, an action that needs the user's separate approval, and `get_method_probe`;
@@ -570,9 +573,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 - **Bounded controls (actions):** `clear_exceptions`, `clear_sql_traces`, `pause_sql_trace_recording`,
   `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`, `resume_transaction_recording`,
   `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`, `resume_rest_client_recording`,
-  `postgresql_read`, `mysql_read`, (**Unreleased**) `oracle_read`, `analyze_heap_dump`, `start_method_probe`,
-  `enable_low_footprint`, `disable_low_footprint`, `enable_agent_sensor`, `disable_agent_sensor`, and (**Unreleased**,
-  not in the latest release) `pin_code_paths_baseline`, `clear_code_paths_baseline`, `start_resource_profile`,
+  `postgresql_read`, `mysql_read`, `oracle_read`, `analyze_heap_dump`, `start_method_probe`,
+  `enable_low_footprint`, `disable_low_footprint`, `enable_agent_sensor`, `disable_agent_sensor`, and
+  `pin_code_paths_baseline`, `clear_code_paths_baseline`, `start_resource_profile`,
   `stop_resource_profile`, `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`. The Java agent actions take a switchable sensor id such as
   `security-sinks`; use them only with the user's approval, and read `get_agent_status` to confirm the result. They
   require an attached, armed agent and are refused by Java Agent panel read-only policy. Overrides last only for this JVM.
@@ -654,15 +657,15 @@ and cannot consult the current Java agent.
 
 | Tool | CLI | Returns |
 | --- | --- | --- |
-| `get_runtime_insights` | `bootui insights list [--query Q] [--limit N]` | The completed HTTP exchanges in `requests`, coverage, the checks that did not fully run, then at most `limit` (8) observations: id, status, one sentence, eligible and affected counts, tier, one exemplar request id, a `verify` line, and `listed`. The `insufficient` and `partial` counts cover every observation matching `query`, including rows omitted by `limit`, and can gate CI with `--fail-on insufficient`. For this CLI gate, omitting `--query` requests `all`; an explicit query remains scoped. Past the limit listed rows come first and every kind is listed once before any kind twice, and a limitation names what was left out. Then at most 8 `notExercised` routes. `query` is empty (**Unreleased change** compared with the latest release: matches the browser's review-candidate default, including SQL, ORM, pool, 5xx/100%-4xx exception, framework `ERROR`, and AI loop/growth candidates while leaving routine time breakdowns, 4xx summaries, and GC/heap rows out with a limitation naming each omitted kind and count), `all` (every observation, still bounded by `limit`), `latency`, `repeated-selects`, `new`, `security`, `diff`, an observation kind such as `proxy-bypass`, or a route, table, bean, or class. Every query but the empty one also matches rows the default list leaves out |
+| `get_runtime_insights` | `bootui insights list [--query Q] [--limit N]` | The completed HTTP exchanges in `requests`, coverage, the checks that did not fully run, then at most `limit` (8) observations: id, status, one sentence, eligible and affected counts, tier, one exemplar request id, a `verify` line, and `listed`. The `insufficient` and `partial` counts cover every observation matching `query`, including rows omitted by `limit`, and can gate CI with `--fail-on insufficient`. For this CLI gate, omitting `--query` requests `all`; an explicit query remains scoped. Past the limit listed rows come first and every kind is listed once before any kind twice, and a limitation names what was left out. Then at most 8 `notExercised` routes. `query` is empty (matches the browser's review-candidate default, including SQL, ORM, pool, 5xx/100%-4xx exception, framework `ERROR`, and AI loop/growth candidates while leaving routine time breakdowns, 4xx summaries, and GC/heap rows out with a limitation naming each omitted kind and count), `all` (every observation, still bounded by `limit`), `latency`, `repeated-selects`, `new`, `security`, `diff`, an observation kind such as `proxy-bypass`, or a route, table, bean, or class. Every query but the empty one also matches rows the default list leaves out |
 | `get_runtime_insight` | `bootui insights show <id>` | One observation with every check and at most 20 evidence rows; open its exemplar with `get_request_profile`. Its explicit `INSUFFICIENT` or `PARTIAL` status fails `--fail-on insufficient`. A row the default list leaves out says where its evidence is shown first among its limitations |
 | `get_runtime_impact` | `bootui insights impact <id>` | For a route, bean, class, method (`Class#method`, with parameter types such as `Class#method(String)` for one overload), repository, table, cache, host, or event type: the routes that ran through it, those that did not, and those sharing a resource, at most 8 each with their totals and a limitation naming the rest, or `AMBIGUOUS` with candidates. A bare method name, such as `applyDiscount`, resolves through Code Inventory, `AMBIGUOUS` when several classes declare it; parameters that match no overload return `NOT_FOUND` with the real overloads as `candidates`. With the BootUI agent, a method's `observed` routes are those whose requests' own call trees ran it (`observedFrom: ROUTE_TREES`, each with `executedRequests`), and `notObserved` routes ran without showing it, which proves nothing |
 | `get_runtime_run_comparison` | `bootui insights compare [<id>]` | Omitted `id` or `previous` selects this application's newest kept run, including listener-only or idle runs; another application sharing the JVM is never compared. A run id from `runs` selects another. Comparability first, then `codeChanges` (with the BootUI agent: at most 8 changed or added methods, not run yet first, each with its status and the routes that ran it), then `sideEffects` (with the agent: hosts, file patterns, processes, and variable names new, gone, or whose owner was not exercised, per sensor `COMPARED`, `PARTIAL`, or `NOT_COMPARED` with the reason; at most 8), then at most 8 route/execution behavior rows and edges; latency is left out |
-| `get_resource_profile` | `bootui resource-profile status [--query Q]` | **Unreleased** (not in the latest release): passive JFR `Profile resources` session state, sampler, CPU samples, estimated allocated bytes, virtual-thread pinning, up to 20 routes with hot frames, and `comparison` against the `PINNED` or `PREVIOUS_RECORDING` baseline (`GREW`, `SHRANK`, `NEW`, `GONE`, `UNCHANGED`, CPU share/allocation/pinning deltas, and hot-frame changes); optional `query` filters by route, frame, or status; starts nothing |
-| `start_resource_profile` | `bootui resource-profile start` | **Action** (**Unreleased**, not in the latest release): starts a bounded JFR session (`bootui.resources.jfr.max-duration`, default `30s`) with explicit user approval; refused when read-only or held by low-footprint mode |
-| `stop_resource_profile` | `bootui resource-profile stop` | **Action** (**Unreleased**, not in the latest release): ends the running JFR session immediately and returns its joined route samples and baseline comparison |
-| `pin_resource_profile_baseline` | `bootui resource-profile baseline pin` | **Action** (**Unreleased**, not in the latest release): pins the latest completed JFR session as baseline so later recordings compare against it |
-| `clear_resource_profile_baseline` | `bootui resource-profile baseline clear` | **Action** (**Unreleased**, not in the latest release): clears any retained JFR baseline session |
+| `get_resource_profile` | `bootui resource-profile status [--query Q]` | Passive JFR `Profile resources` session state, sampler, CPU samples, estimated allocated bytes, virtual-thread pinning, up to 20 routes with hot frames, and `comparison` against the `PINNED` or `PREVIOUS_RECORDING` baseline (`GREW`, `SHRANK`, `NEW`, `GONE`, `UNCHANGED`, CPU share/allocation/pinning deltas, and hot-frame changes); optional `query` filters by route, frame, or status; starts nothing |
+| `start_resource_profile` | `bootui resource-profile start` | **Action**: starts a bounded JFR session (`bootui.resources.jfr.max-duration`, default `30s`) with explicit user approval; refused when read-only or held by low-footprint mode |
+| `stop_resource_profile` | `bootui resource-profile stop` | **Action**: ends the running JFR session immediately and returns its joined route samples and baseline comparison |
+| `pin_resource_profile_baseline` | `bootui resource-profile baseline pin` | **Action**: pins the latest completed JFR session as baseline so later recordings compare against it |
+| `clear_resource_profile_baseline` | `bootui resource-profile baseline clear` | **Action**: clears any retained JFR baseline session |
 
 **Every insights answer names the next call.** Each of the four insights answers (`get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`, `get_runtime_run_comparison`) carries `next`: at most three follow-up calls, each
 with the `bootui` `command` line, the MCP `tool` and its `arguments`, and `why`. The list names the lead observation's
@@ -784,9 +787,9 @@ application methods a route spends its time in, from the agent's `code-paths` se
 | Tool | CLI | Returns |
 | --- | --- | --- |
 | `get_code_paths` | `bootui code paths [--query Q] [--limit N]` | At most `limit` (10) routes matching `query` (blank for every route; else a route, or part of a route or of a method its requests ran, a route's first request included), slowest warm median first, each with its warm requests, median and 95th percentile, `assemblyOnly`, and top methods by self time per request; for a single route, its method nodes with the most self time, each with `calls`: the SQL, REST client, cache, and AI calls it issued per request, by kind; then the excluded methods, limitations, and optional `baseline` metadata |
-| `compare_code_paths` | `bootui code compare [--query Q] [--limit N]` | **Unreleased** (not in the latest release): compares warm route and method call trees against the `PINNED` (post-pin warm window or post-reload run) or `PREVIOUS_RUN` baseline, regressions first; `query` accepts `slower`, `faster`, `new`, `not-exercised`, `unchanged`, or a route or method name; for a single route, `hottestNodes` lists method nodes ordered by largest own-time and stamped-call change (`SLOWER`, `FASTER`, `NEW`, `REMOVED`, `UNCHANGED`) |
-| `pin_code_paths_baseline` | `bootui code baseline pin` | **Action** (**Unreleased**, not in the latest release): pins current settled warm trees as baseline and opens a post-pin measurement window; refused when read-only or when no route has a warm tree yet |
-| `clear_code_paths_baseline` | `bootui code baseline clear` | **Action** (**Unreleased**, not in the latest release): clears any retained Code Paths baseline and closes any post-pin window |
+| `compare_code_paths` | `bootui code compare [--query Q] [--limit N]` | Compares warm route and method call trees against the `PINNED` (post-pin warm window or post-reload run) or `PREVIOUS_RUN` baseline, regressions first; `query` accepts `slower`, `faster`, `new`, `not-exercised`, `unchanged`, or a route or method name; for a single route, `hottestNodes` lists method nodes ordered by largest own-time and stamped-call change (`SLOWER`, `FASTER`, `NEW`, `REMOVED`, `UNCHANGED`) |
+| `pin_code_paths_baseline` | `bootui code baseline pin` | **Action**: pins current settled warm trees as baseline and opens a post-pin measurement window; refused when read-only or when no route has a warm tree yet |
+| `clear_code_paths_baseline` | `bootui code baseline clear` | **Action**: clears any retained Code Paths baseline and closes any post-pin window |
 
 Like `get_code_inventory`, it is advertised only while the sensor records this run. Times are per warm request, each
 route's first recorded request kept apart. A node's `calls` are the recorded calls stamped with it: it was the innermost
@@ -883,7 +886,7 @@ retain precision.
 Do not request raw session/sample SQL or lock values, infer recommendations from absent metrics, grant privileges,
 or enable Performance Schema automatically. See [MySQL](features/database.md#mysql) for the eight areas and
 
-**Unreleased:** Added after the latest release, Oracle exposes the matching argument-free pair `get_oracle_report`
+Oracle exposes the matching argument-free pair `get_oracle_report`
 (cached, zero SQL) and `oracle_read` (explicit bounded pack-free read) on MVC, WebFlux with JDBC, and Quarkus with
 JDBC; see [Oracle](features/database.md#oracle).
 capability-specific permissions, and [CLI equivalents](CLI.md#mysql-reads).
@@ -1082,8 +1085,8 @@ They carry the `page` envelope above (Live Activity uses `pageInfo`):
 | `get_config`, `get_beans`, `get_metrics`, `get_conditions`, `get_threads` | 25 rows | As before; `get_conditions` pages positive then negative matches and also narrows `unconditionalClasses` and `exclusions` |
 | `get_thread_snapshots`, `get_thread_analysis`, `get_thread_observation` | bounded by configured `max-results` and engine limits | Passive retained evidence; explicit expired IDs never acquire or silently fall back |
 | `get_http_exchanges` (`bootui http exchanges`) | 25 newest exchanges | No `query` argument; raise `limit` within the server cap |
-| `get_pentest_surface` (`bootui pentest surface`) | 50 routes (**Unreleased**) | Route template, HTTP method, handler, auth posture, AI/MCP tool, table, or outbound host |
-| `pentest_bola_scan`, `pentest_probe` (`bootui pentest bola`, `bootui pentest probe`) | 25 routes (**Unreleased**) | Mode (`surface`, `recorded`, `both` on `bola`) or route substring |
+| `get_pentest_surface` (`bootui pentest surface`) | 50 routes | Route template, HTTP method, handler, auth posture, AI/MCP tool, table, or outbound host |
+| `pentest_bola_scan`, `pentest_probe` (`bootui pentest bola`, `bootui pentest probe`) | 25 routes | Mode (`surface`, `recorded`, `both` on `bola`) or route substring |
 
 Totals such as the vulnerabilities report's `total` and `vulnerable` still count the whole report. Live Activity keeps
 its own shape: `typeCounts` counts every retained entry by type, and `pageInfo.hasMore` says whether more entries
@@ -1196,7 +1199,7 @@ A vulnerability row is a vulnerable dependency: `id` is its coordinates, `title`
 its advisory count. So for `vulnerabilities_scan`, `findingsFound` counts vulnerable dependencies while
 `severityCounts` counts advisories, as the Dependencies report does. The summary adds the inventory's
 `dependencies`, `scanningEnabled`, and `coverage`.
-`postgresql_read`, `mysql_read`, and (**Unreleased**) `oracle_read` grade nothing, so they answer with the read's `status`, `message`, `readAt`,
+`postgresql_read`, `mysql_read`, and `oracle_read` grade nothing, so they answer with the read's `status`, `message`, `readAt`,
 `truncated`, and each database's status and sections (`id`, `status`, `reason`, `rowCount`, `truncated`); read the
 rows with `get_postgresql_report`, `get_mysql_report`, or `get_oracle_report`.
 
@@ -1403,7 +1406,7 @@ capabilities rather than blindly invoking every tool. Spring MVC, WebFlux, and Q
 different capabilities.
 
 Fresh scans require an explicitly approved scope. The agent names the scans before asking and requests separate approval
-for memory scans that may trigger a full GC, pentest loopback probes, OSV.dev vulnerability queries, and Database Advisor
+for memory scans that may trigger a full GC, pentest loopback probes, external advisory lookups, and Database Advisor
 metadata inspection of the configured database. An assessment never authorizes clearing data, generating traffic,
 installing integrations, weakening panel policy, or changing source code.
 

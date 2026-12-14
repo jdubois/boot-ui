@@ -24,9 +24,6 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 | [Instrumentation](./java-agent.md) | Java Agent · Code Paths · Code Inventory · Side Effects | Did my change run? Where does the handler's time go? What did my route start? |
 | [Developer tools](./developer-tools.md) | MCP Server · Command Line · Spring DevTools · Dev Services | What is my toolchain doing locally? |
 
-> **Unreleased change:** the **Copilot**, **Claude Code**, and **GitHub** panels were removed; they are present in the
-> latest release.
-
 ## Home
 
 ![BootUI Home offers five diagnostic guides and help from a coding agent](../images/bootui-home.webp)
@@ -46,13 +43,11 @@ Every panel has a place in the five diagnostic guides; useful destinations can a
 **Follow its behavior**, find Threads and Heap Dump in **Memory, CPU or concurrency**, and Startup Timeline in
 **Startup or executed code**. Short explanations distinguish live memory usage from the Memory advisor.
 
-**Unreleased change:** compared with the latest release, **Tune its performance** groups start-up, memory and garbage
+**Tune its performance** groups start-up, memory and garbage
 collection, slow requests, database throughput, and before-and-after comparisons. **Test its security** groups
-penetration testing (Pentesting and HTTP Probe), security configuration, and dependency risks. **Review the code** is
-renamed **Review its code** and no longer lists Pentesting. Optional database, migration, ORM, messaging, service, and
-framework-specific integration panels appear across the relevant topics only when available in the running application,
-and panels that do not apply to the running platform (such as Spring-only panels on Quarkus, along with any empty topic)
-are omitted from Home.
+penetration testing (Pentesting and HTTP Probe), security configuration, and dependency risks.
+Home shows optional integrations only when they are available in the running application. It hides panels that
+do not apply to the platform (such as Spring-only panels on Quarkus) and omits empty topics.
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to
 the MCP Server and Command Line panels. Give an agent a goal and agree on what it may run or change; opening this

@@ -5,158 +5,61 @@ All notable changes to BootUI are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.8.0] - 2026-12-14
+
+BootUI 2.8.0 introduces the **Glass-Box Pentesting dashboard**, bringing live progress and authorization results
+together in one view. You can also run BootUI alongside an existing Spring Boot JAR without changing its build.
 
 ### Added
 
-- **`jdubois/bootui-spring-runner` Docker image and GitHub Action `mode: docker` / `auto`** run repackaged Spring Boot 4
-  MVC or WebFlux `.jar`/`.war` archives locally or in GitHub Actions (keeping `mode: jar` as the default) with BootUI,
-  `-javaagent`, `bootui-cli`, and secret-safe env forwarding ([Docker setup](docs/setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build), [CI reference](docs/ci/reference.md#docker-jar-mode)).
-- **Pluggable dependency vulnerability scanning providers** introduces the `VulnerabilityProvider` SPI and
-  `bootui.vulnerabilities.provider` across Spring Boot and Quarkus with built-in Sonatype Nexus IQ (`nexus-iq`), OWASP
-  Dependency-Track (`dependency-track`), and Snyk (`snyk`) support, while keeping `OSV.dev` as the default scanner and
-  disabling public FIRST.org EPSS calls by default for non-OSV providers ([Dependencies](docs/features/advisors.md#dependencies);
-  [#1892](https://github.com/jdubois/boot-ui/issues/1892)).
-- **Faster Spring sample launchers and shared worktree Maven tail** reuse unchanged worktree builds, start Spring with
-  a hot-reloading UI from one GitHub Copilot App action, and share third-party Maven releases across parallel worktrees.
-- **Bundled setup and CI subpages in `bootui docs`** adds `setup-activation`, `setup-webflux`, `setup-quarkus`, `setup-java-agent`, `setup-environments`, `setup-troubleshooting`, `ci-framework-tests`, and `ci-reference` to offline CLI documentation and search ([CLI](docs/CLI.md#offline-documentation)).
-- **Oracle Database operational panel** inspects pack-free vital signs, DB time, sessions/blocking/cursors, literal-redacted statements, waits, tables, indexes, tablespaces/undo, and settings across Spring Boot and Quarkus ([Oracle](docs/features/database.md#oracle); [#1880](https://github.com/jdubois/boot-ui/issues/1880), [#1890](https://github.com/jdubois/boot-ui/pull/1890)).
-- **`large-result-set` Runtime Insights check** flags executed `SELECT` queries traversing 500+ exact JDBC rows or
-  unbounded companion table scans beside bounded paged queries, with row-growth context across requests
-  ([Runtime Insights](docs/features/runtime-insights.md); [#1841](https://github.com/jdubois/boot-ui/issues/1841)).
-- **Opt-in traffic-learned resource URLs and control-backed coverage in Pentesting Authorization Matrix** records live
-  `2xx` `GET` paths across the UI, REST, MCP, and CLI, supports recorded-only or full-surface matrix runs, and requires
-  an accessible authenticated control before reporting enforcement ([#1874](https://github.com/jdubois/boot-ui/issues/1874)).
-- **Rate-adaptive whole-request sampling under high traffic load** paces routine per-request capture above
-  `bootui.runtime-journal.sampling.threshold-per-second` while preserving full route totals, error/slow rescue, and per-route fairness ([#1876](https://github.com/jdubois/boot-ui/issues/1876)).
-- **Differential Code Paths and JFR comparison** pins or retains baselines across runs and recordings in the UI, MCP,
-  CLI, and agent playbooks to highlight per-method and per-route regressions, improvements, and hot-frame changes
-  ([Code Paths](docs/features/java-agent.md#code-paths), [JFR profile](docs/features/runtime-insights.md#jfr-profile);
-  [#1870](https://github.com/jdubois/boot-ui/pull/1870)).
-- **Local development JVM tuning objective** adds `DEVELOPMENT` to JVM Tuning: local-only startup suggestions kept out
-  of generated launch options, and cold-start time-to-ready comparisons ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
-- **Evidence-driven JVM memory and GC tuning advisor** organizes JVM Tuning into **Observe**, **Startup**, **Budget**,
-  **GC & target**, **Bare metal**, **Kubernetes**, and **Compare** tabs and serves
-  `GET /bootui/api/jvm-tuning/advisor`, `get_jvm_tuning_advisor`, and `bootui jvm advisor` with passive memory/GC
-  observations, target-gated collector flag integration, and across-restart run comparisons
-  ([JVM Tuning](docs/features/runtime.md#jvm-tuning); [#1840](https://github.com/jdubois/boot-ui/issues/1840)).
-
-- **Persistent background Pentesting runs, live per-route probing animations, and How Probes Work tab.** Active
-  Pentesting runs (`Run all checks`, persona matrix, and route probes) now continue uninterrupted when navigating across
-  BootUI panels and reconnect automatically on return or reload via live `PentestStatusDto` route telemetry (`running`,
-  `activePhase`, `activeRoute`, `routesCompleted`, `routesTotal`, `completedRoutes`), paired with GPU-composited
-  per-route probing animations (`prefers-reduced-motion` safe) and a concise **How Probes Work** tab showing the active
-  safety tier (`READ_ONLY` vs `DISPOSABLE_ENV`), how to change it via configuration, and what each of the 7 check
-  families sends and proves on `127.0.0.1`.
-
-- **Runtime Insights → Pentesting Authorization Matrix deep-link.** Opening an `anonymous-data-reach` or
-  `anonymous-success-on-restricted-route` observation now links passively to **Pentesting → Authorization Matrix**
-  (`?tab=matrix&route=<route>`), highlighting the route's declared posture, handler, and touched tables without sending
-  traffic on load, offering targeted persona replay on safe `GET` routes and Attack Surface inspection on write-only
-  routes, and adding `get_pentest_surface` as a fallback MCP/CLI next step when `get_spring_security` is absent
-  ([#1841](https://github.com/jdubois/boot-ui/issues/1841)).
-
-- **BootUI plugin agents (`bootui-operator`, `bootui-performance`, `bootui-database`, `bootui-security`), start-up
-  performance playbook, and unified security review playbook.** Ships review-first plugin agents for Claude Code and
-  GitHub Copilot CLI without edit or built-in web tools over one shared `references/agent-core.md` contract (routing
-  `bootui-security` to the unified `security-review` playbook covering both posture review and Glass-Box pentest
-  verification, gating active `READ_ONLY` pentest runs on explicit delegation and clean `safe-method-dml` checks while
-  keeping mutating tiers behind approval), adds the start-up performance option ladder and security review playbook, and
-  points the skill and MCP server instructions at the agents ([#1816](https://github.com/jdubois/boot-ui/issues/1816),
-  [#1818](https://github.com/jdubois/boot-ui/pull/1818)).
-
-- **`PT-A05-074`: AI assistant credentials and MCP configuration file exposure check.** Explicit Pentesting and Security
-  scans across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4 now probe the 10 `.claude`, `.cursor`, `.vscode`,
-  and `.mcp` dotfile paths under the application base path, reporting HTTP `200` responses matching `"claudeAiOauth"`
-  (CRITICAL) or `"(mcpServers|servers)"\s*:\s*\{` (HIGH) within a 64 KiB in-memory read while discarding bodies and
-  headers immediately and excluding self-probes from the request journal ([#1839](https://github.com/jdubois/boot-ui/issues/1839)).
-
-- **CI finding baseline with exercised-owner verification (`bootui ci assess --baseline` / `--write-baseline`).**
-  `bootui ci` now supports SHA-256 fingerprinted baselines (`new`, `present`, `fixed`, `inconclusive`), marking an
-  absent runtime finding `fixed` only when its owner route or method was exercised in a complete capture window (and
-  static advisor findings only when the advisor assessed the whole application), while keeping unexercised or incomplete
-  absences `inconclusive` in updated baselines and SARIF reports ([#1795](https://github.com/jdubois/boot-ui/issues/1795)).
-
-- **Opt-in required dismissal note (`bootui.advisors.require-dismissal-note`).** Teams can optionally refuse individual
-  advisor finding dismissals with a blank note across Spring MVC, Spring WebFlux, Quarkus 3, and Quarkus 4, prompting
-  for the control that makes the finding acceptable and where it is enforced while keeping existing unnoted dismissals
-  valid and counted (`withoutNote`) for review ([#1796](https://github.com/jdubois/boot-ui/issues/1796)).
-
-- **CI SARIF 2.1.0 report, opt-in runtime observation gates, and unexercised coverage in SARIF.** `bootui ci` now
-  writes `sarif.json` alongside `bundle.json`, `summary.md`, and `junit.xml`, supports opt-in
-  `runtimeContext.failOnObservations` gates (`request-input-in-sink`, `anonymous-success-on-restricted-route`,
-  `anonymous-data-reach`) backed by attach-time witness floors and positive completeness checks, and carries
-  `routesNotExercised`, `checksNotRun`, and `eventsDropped` into SARIF run properties with a `note` notification when
-  any is non-zero ([#1629](https://github.com/jdubois/boot-ui/issues/1629),
-  [#1666](https://github.com/jdubois/boot-ui/pull/1666), [#1794](https://github.com/jdubois/boot-ui/issues/1794)).
-- **Assessment-driven `security-sinks` request-value matching (`X-BootUI-Assessment-Id` & Spring MVC form values).**
-  Requests tagged with `X-BootUI-Assessment-Id` (by an external DAST scanner or BootUI's loopback `PentestSupervisor`)
-  hold probe values down to 1 character, require two-request raw-hash variation to eliminate constant-literal false
-  positives, evict least-recently-seen unconfirmed sink rows at the store cap, and capture safe Spring MVC
-  `application/x-www-form-urlencoded` handler parameters alongside cross-platform `/` / `\` file-sink matching across
-  Spring MVC, WebFlux, Quarkus 3, and Quarkus 4 ([#1629](https://github.com/jdubois/boot-ui/issues/1629),
-  [#1701](https://github.com/jdubois/boot-ui/pull/1701)).
-- **`SEC-STATIC-002`: SpotBugs analyzer / Java-release compatibility (Maven).** The Security Advisor across Spring MVC,
-  Spring WebFlux, Quarkus, and the static-only fallback now warns (MEDIUM) when an active `spotbugs-maven-plugin`
-  declaration bundles an ASM release too old to read the project's Java release (Java 24 requires ≥ 4.8.6.5; Java 25
-  requires 4.8.6.7+, 4.9.3.1+, or 4.9.4.0+; Java 26 requires 4.8.6.8 or 4.9.7.0+), preventing silent zero-finding runs
-  ([#1629](https://github.com/jdubois/boot-ui/issues/1629), [#1665](https://github.com/jdubois/boot-ui/pull/1665)).
-- **JVM start-up check** reports launch-level signals that slow start-up, such as a nested-JAR launch or a rejected AOT
-  cache, with suggested optimizations ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
-- **Connection pool demand insights and sizing guidance** report JDBC checkout contention in Runtime Insights and add
-  evidence-qualified **Pool sizing** guidance with verified `.properties` snippets across UI, MCP, and CLI
-  ([Database](docs/features/database.md#connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
+- **Glass-Box Pentesting dashboard** lets you follow runs across panel changes and see verified results alongside
+  gaps in the Authorization Matrix ([Pentesting](docs/features/security.md#pentesting); [#1869](https://github.com/jdubois/boot-ui/pull/1869), [#1885](https://github.com/jdubois/boot-ui/pull/1885)).
+- **Spring Boot Docker runner** accepts MVC and WebFlux JARs and WARs locally or in GitHub Actions, where `jar`
+  remains the default mode ([Docker setup](docs/setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build); [#1903](https://github.com/jdubois/boot-ui/pull/1903)).
+- **JVM Tuning** explains startup delays, memory budgets and collector choices, and compares cold starts for local
+  development ([JVM Tuning](docs/features/runtime.md#jvm-tuning); [#1858](https://github.com/jdubois/boot-ui/pull/1858), [#1894](https://github.com/jdubois/boot-ui/pull/1894)).
+- **Code Paths and JFR comparisons** show which methods and routes changed against a previous or pinned baseline
+  ([#1870](https://github.com/jdubois/boot-ui/pull/1870)).
+- **Oracle diagnostics** show sessions, waits, statements and storage without requiring Oracle management packs
+  ([Oracle](docs/features/database.md#oracle); [#1890](https://github.com/jdubois/boot-ui/pull/1890)).
+- **Connection Pools** (formerly Database Connection Pools) suggests pool sizes based on observed JDBC contention
+  ([Database](docs/features/database.md#connection-pools); [#1858](https://github.com/jdubois/boot-ui/pull/1858)).
+- **CI reports** add SARIF, opt-in runtime gates and baselines that distinguish fixed findings from code that
+  wasn't exercised ([CI reference](docs/ci/reference.md#reports-and-failures); [#1869](https://github.com/jdubois/boot-ui/pull/1869)).
+- **Dependencies** supports Nexus IQ, Dependency-Track and Snyk alongside the default OSV.dev provider;
+  other providers leave external EPSS lookups off by default ([#1898](https://github.com/jdubois/boot-ui/pull/1898)).
+- **Plugin agents and offline help** add four review-first agents and make setup and CI guides searchable with
+  `bootui docs` ([#1869](https://github.com/jdubois/boot-ui/pull/1869), [#1895](https://github.com/jdubois/boot-ui/pull/1895)).
 
 ### Changed
 
-- **Connection Pools panel title** shortens **Database Connection Pools** so the sidebar item fits on one line while
-  preserving the `database-connection-pools` ID, URL, property, REST, MCP, and CLI names ([Database](docs/features/database.md#connection-pools)).
-- **Unified Runtime Insights review-candidate selection and precision/recall upgrades** aligns browser and MCP/CLI
-  default selection (adding **Show all observations**), hardens outlier/ORM/remote-tx/retry/after-response checks, and
-  adds standalone SELECT loops, detached read-then-save split detection, and JAX-RS interface/bean-graph route hints
-  ([Runtime Insights](docs/features/runtime-insights.md); [#1841](https://github.com/jdubois/boot-ui/issues/1841)).
-- **Context-aware integrations on Home** show optional database, migration, ORM, messaging, service, and
-  framework-specific panels across relevant Home guides only when available and hide platform-inapplicable panels
-  ([Home](docs/features/README.md#home); [#1888](https://github.com/jdubois/boot-ui/pull/1888)).
-- **Home performance and security guides** add **Tune its performance** and **Test its security** to Home and rename
-  **Review the code** to **Review its code**, moving Pentesting out of it
-  ([Home](docs/features/README.md#home); [#1887](https://github.com/jdubois/boot-ui/pull/1887)).
-- **Lower active-console overhead** reduces Live Activity and Runtime Insights refresh work under sustained traffic
-  ([#1875](https://github.com/jdubois/boot-ui/issues/1875)).
-- **JVM Tuning GC guidance clarity** adds a top-level collector verdict, explains evidence confidence once with clear
-  next steps, and simplifies status badges and summaries ([JVM Tuning](docs/features/runtime.md#jvm-tuning)).
-- **Slow sample pricing route.** Slow quote requests now leave a clearer timing gap from regular quotes for reliable
-  Code Paths comparisons across hosts.
-- **Lightweight ASM-based `bootui-agent`** replaces shaded Byte Buddy and its shard index with relocated ASM, reducing
-  the `bootui-agent` JAR by ~2 MB while preserving all sensors and agent coexistence.
-- **Zero-dependency `bootui-cli`** replaces `picocli` with a JDK command-line parser and help renderer, shrinking the
-  runnable `bootui-cli` `-all.jar` and leaving `bootui-cli` with zero runtime or optional dependencies.
-- **Zero-dependency OTLP trace receiver and optional `spring-tx`** decode OTLP/HTTP trace payloads without
-  `opentelemetry-proto` or `protobuf-java` and mark `spring-tx` optional in `bootui-spring-boot-starter`.
-- **Database Connection Pools layout** uses a full-width live chart above **Pool sizing** and **Configuration** tabs,
-  showing a horizontal pool switcher only when multiple datasources exist ([Database](docs/features/database.md#connection-pools); [#1855](https://github.com/jdubois/boot-ui/issues/1855)).
-- **Spring DevTools panel for Spring Boot 4** inspects `Restarter` initialization (`enabled` + non-empty `initialUrls`),
-  classpath file-watcher settings (`spring.devtools.restart.*`), and `devtools` development property defaults with
-  effective/overridden status and exposure-policy masking
-  ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+- **Runtime Insights** shows the same review candidates by default in the browser, MCP and CLI, including large
+  result sets and repeated SQL queries ([Runtime Insights](docs/features/runtime-insights.md); [#1883](https://github.com/jdubois/boot-ui/pull/1883)).
+- **High-traffic capture** samples routine requests above 100 requests/s by default while retaining route totals,
+  exceptions, 5xx responses and slow requests ([#1886](https://github.com/jdubois/boot-ui/pull/1886)).
+- **Home** adds performance and security guides and hides integrations that don't apply to the running app
+  ([#1887](https://github.com/jdubois/boot-ui/pull/1887), [#1888](https://github.com/jdubois/boot-ui/pull/1888)).
+- **Smaller packages** cut about 2 MB from the Java agent and remove external runtime dependencies from the CLI
+  and OTLP receiver ([#1873](https://github.com/jdubois/boot-ui/pull/1873)).
+- **Advisor dismissals** can require a note without invalidating earlier decisions ([#1869](https://github.com/jdubois/boot-ui/pull/1869)).
 
 ### Removed
 
-- **Copilot, Claude Code, and GitHub panels** and their REST endpoints, configuration properties, Scorecard card, MCP
-  tools (`get_copilot_sessions`, `get_claude_code_sessions`, `get_github_dashboard`), and CLI commands (`bootui sessions
-  copilot`, `bootui sessions claude`, `bootui github`) are removed to focus BootUI on local JVM/application diagnostics
-  ([Developer tools](docs/features/developer-tools.md); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
-- **Spring DevTools LiveReload controls** (`POST /bootui/api/devtools/livereload`, `liveReload*` status fields, the
-  `trigger_devtools_livereload` MCP tool, and `bootui devtools livereload`), deprecated for removal in Spring Boot 4.1+,
-  are removed in favor of Spring Boot 4 restart, watcher, and development property-default diagnostics
-  ([Developer tools](docs/features/developer-tools.md#spring-devtools); [#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+- **Copilot, Claude Code and GitHub panels** are gone, along with their configuration, REST endpoints, MCP tools,
+  CLI commands and the GitHub Scorecard card ([#1853](https://github.com/jdubois/boot-ui/pull/1853)).
+- **Spring DevTools LiveReload controls** are removed from the UI, API, MCP and CLI. The panel now shows restart,
+  file-watcher and development property settings ([#1853](https://github.com/jdubois/boot-ui/pull/1853)).
 
 ### Fixed
 
-- **Unavailable PostgreSQL read action** is now disabled like Oracle and MySQL, including while its initial report loads.
-- **Spring Initializr WAR, Spring Security 7.1, and H2 2.x advisor compatibility** imports classes cleanly on
-  executable WAR classloaders (`war:` URLs), recognizes Spring Framework 7.1's default `PreFlightRequestFilter` in
-  Security and REST API advisors, and marks H2 `BASE TABLE` inventories complete for `DB-HIB-002`.
+- **Advisor and SQL diagnostics** reduce false positives and handle executable WARs, Spring Security 7.1 and H2 2.x
+  more accurately ([#1884](https://github.com/jdubois/boot-ui/pull/1884), [#1901](https://github.com/jdubois/boot-ui/pull/1901)).
+- **PostgreSQL** disables the read button while the report loads or is unavailable ([#1896](https://github.com/jdubois/boot-ui/pull/1896)).
+
+### Security
+
+- **Security reports** flag exposed AI assistant configuration and incompatible SpotBugs versions
+  ([#1869](https://github.com/jdubois/boot-ui/pull/1869)).
 
 ## [2.7.0] - 2026-12-08
 
@@ -3346,7 +3249,8 @@ First tagged BootUI alpha. Highlights of the harden-all-visible-panels scope:
   request history, distributed tracing, multi-service orchestration, and live
   Docker Compose lifecycle control are intentionally out of scope for the alpha.
 
-[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/jdubois/boot-ui/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/jdubois/boot-ui/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/jdubois/boot-ui/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/jdubois/boot-ui/compare/v2.4.0...v2.5.0

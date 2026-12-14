@@ -71,10 +71,6 @@ localhost: `docker run -p 127.0.0.1:8080:8080 …`.
 
 ### Run an existing Spring Boot JAR without changing its build
 
-> **Unreleased:** `jdubois/bootui-spring-runner` and `Dockerfile-spring-runner` are not yet in the latest release. Until
-> the next release publishes `jdubois/bootui-spring-runner`, build the image locally with
-> `docker build -f Dockerfile-spring-runner -t jdubois/bootui-spring-runner .`.
-
 To try BootUI on an existing Spring Boot 4 application without adding the starter to `pom.xml` or `build.gradle`, mount
 your repackaged `.jar` or `.war` into `jdubois/bootui-spring-runner`:
 

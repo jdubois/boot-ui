@@ -17,10 +17,9 @@ status where they don't.
 ## 2. Current status
 
 The WebFlux adapter serves the large majority of the panel surface — the same 63-panel manifest the servlet adapter
-reports (**Unreleased change**: 62 panels in the latest release), including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
+reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
-the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison (**Unreleased**
-after the latest release), minus the one panel
+the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison, minus the one panel
 (**HTTP Sessions**, §6.7) that stays unavailable for stack reasons. Every available
 action-capable panel behaves identically to the servlet adapter, behind the same shared `LocalhostGuard` write floor.
 
@@ -55,9 +54,9 @@ Connector/J is read but unsupported. See [MySQL](features/database.md#mysql).
 | REST Client          | clear / toggle recording             |
 | PostgreSQL           | read vital signs                      |
 | MySQL                | operational read                     |
-| Oracle               | operational read (**Unreleased**, not in the latest release) |
-| Code Paths           | method probes; baseline pin / clear (**Unreleased**, not in the latest release) |
-| Runtime Insights     | Profile resources JFR start / stop / baseline (**Unreleased**, not in the latest release) |
+| Oracle               | operational read |
+| Code Paths           | method probes; baseline pin / clear |
+| Runtime Insights     | Profile resources JFR start / stop / baseline |
 | Exceptions           | triage                               |
 | Advisor scans        | Architecture, Spring, Hibernate, Database, Pentesting, REST API, Security, Memory, GraalVM, CRaC, Dependencies/OSV |
 
@@ -283,7 +282,7 @@ A reactive app with only R2DBC remains unavailable with a JDBC-specific hint.
 
 ::: details Oracle integration
 
-**Unreleased:** Added after the latest release, the Oracle operational panel (`OracleController`) shares the exact
+The Oracle operational panel (`OracleController`) shares the exact
 same MVC/WebFlux binding pattern: `GET <api-path>/oracle` and `get_oracle_report` read only the sanitized engine cache,
 while `POST <api-path>/oracle/read` and `oracle_read` execute pack-free JDBC queries off the Netty event loop via
 `ReactiveBootUiHandlerAdapter` under the eight `bootui.oracle.*` row caps. R2DBC-only applications remain unavailable.
@@ -625,8 +624,8 @@ observed posture into bounded, deterministic findings across authentication, aut
 method security, Actuator exposure, OAuth2/JWT, configuration, and reactive session policy. BootUI's own permit-all
 chain is excluded from runtime analysis. See `docs/SECURITY-CHECKS.md` for the complete reactive catalogue.
 
-The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check (**Unreleased:**
-and `SEC-STATIC-002` Maven `spotbugs-maven-plugin` Java-release compatibility check). An explicit scan inspects bounded
+The advisor remains available without Spring Security for the shared `SEC-STATIC-001` configuration check
+and the `SEC-STATIC-002` Maven `spotbugs-maven-plugin` Java-release compatibility check. An explicit scan inspects bounded
 local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it never runs an analyzer.
 Missing or indeterminate build files produce no absence finding, and static-only results do not assess
 runtime security or create a score. Cached report reads do not inspect project files.

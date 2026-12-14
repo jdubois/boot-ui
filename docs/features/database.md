@@ -14,19 +14,15 @@ For each pool it shows the identity and library, current active, idle, total, an
 chart over the last 60 samples (polled every ten seconds while auto-refresh is on). Closed and uninitialized pools
 carry an unavailable reason.
 
-**Unreleased change:** Compared with the latest release (which titled the panel **Database Connection Pools** over a
-side-by-side pool list and stacked settings table), the panel is titled **Connection Pools** (keeping the
-`database-connection-pools` ID, `#/database-connection-pools` route, and
-`bootui.panels.database-connection-pools.enabled` property) and uses a full-width workspace: a horizontal pill strip
-switches between pools only when an application configures more than one datasource (and stays hidden for a single
-pool), and tabs below the live chart switch between **Pool sizing** and **Configuration**.
+When more than one datasource is configured, use the switcher above the chart to select a pool. Below the chart,
+switch between **Pool sizing** and **Configuration**.
 
 The **Configuration** tab remains neutral: it lists the masked JDBC URL and username, driver, minimum and maximum
 sizing, and timeout, lifetime, and flag settings without scoring them, while whether the pool's lifetime, keepalive,
 acquisition timeout and size agree with the database server's limits is checked by the
 [Connection pool rules](../DATABASE-ADVISOR-CHECKS.md#connection-pool) of the Database advisor.
 
-**Unreleased:** Added after the latest release, the **Pool sizing** tab
+The **Pool sizing** tab
 (`GET /bootui/api/database-connection-pools/sizing`, MCP `get_database_connection_pool_sizing`, CLI
 `bootui db pool-sizing`) evaluates the same retained checkout evidence as [Runtime Insights](runtime-insights.md)
 (`pool-demand`). It classifies each datasource as `INSUFFICIENT_EVIDENCE`, `NO_RESIZE_NEEDED`,
@@ -39,7 +35,7 @@ the snippet with an explanation. Applying any candidate requires user authorizat
 and re-testing an equivalent workload.
 
 The connections each request held at once are in [Runtime Insights](runtime-insights.md) (`connections-per-request`);
-this panel links to them, and (**Unreleased** — not in the latest release) both the **Sizing** row and **View evidence**
+this panel links to them, and both the **Sizing** row and **View evidence**
 open Runtime Insights on the **Transactions** topic (expanding the datasource's `pool-demand` observation when present)
 when Runtime Insights is enabled and available.
 
@@ -48,10 +44,10 @@ when Runtime Insights is enabled and available.
 The panel is served over **Agroal** instead of HikariCP and looks the same. Pool metrics require
 `quarkus.datasource.jdbc.metrics.enabled=true`; with metrics disabled the configuration still renders but the live
 snapshot is marked unavailable. **Pool library** reads `Agroal`. Settings Agroal does not expose (validation timeout,
-keepalive interval, read-only flag) render as "—"; a maximum lifetime of `0` means no limit. **Unreleased:** JDBC
+keepalive interval, read-only flag) render as "—"; a maximum lifetime of `0` means no limit. JDBC
 checkout capture for **Pool sizing** wraps only the unnamed default Agroal datasource (`quarkus.datasource.jdbc.max-size`);
 named `@DataSource` pools resolve their verified `quarkus.datasource.<name>.jdbc.max-size` key while reporting
-`INSUFFICIENT_EVIDENCE` because checkouts are not captured (not in the latest release).
+`INSUFFICIENT_EVIDENCE` because checkouts are not captured.
 
 :::
 
@@ -343,7 +339,7 @@ absence.
 
 ![BootUI Oracle panel](../images/bootui-oracle.webp)
 
-**Unreleased:** Added after the latest release, the Oracle panel is the operational sibling of the PostgreSQL and MySQL
+The Oracle panel is the operational sibling of the PostgreSQL and MySQL
 panels for Oracle Database 19c and later. It reports pack-free dynamic performance (`V$`) and dictionary (`ALL_*`,
 `USER_*`, `DBA_*`) evidence from the database your application is already connected to, without grades, severities, or
 drop-index recommendations.

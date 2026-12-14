@@ -777,8 +777,8 @@ inconsistent. The dismissal ID remains reserved.
   class-level `@RequestMapping(consumes = ...)` meant for the write methods; that case is reported once per controller,
   listing the affected handlers.
 - **Not reported**: `*/*`, `application/*`, `application/octet-stream`, or negated expressions that admit it;
-  unresolved `${...}` expressions; and content-type dispatch, where another handler for the same path and method has a
-  different (or no) consumes condition and therefore serves requests without `Content-Type`.
+  unresolved `${...}` expressions; and content-type dispatch where another handler for the same path and method
+  accepts a request without `Content-Type`. A different `consumes` condition alone is not enough.
 - **Not evaluated**: JAX-RS selects resource methods with a different algorithm.
 - **Recommendation**: Declare consumes on the methods that read a body (POST/PUT/PATCH) instead of at class level, or
   remove it from GET/HEAD/DELETE handlers.

@@ -49,19 +49,20 @@ reads are intentionally compact; see [compact answers](../AI-AGENTS.md#compact-a
 Tools whose backing panel is absent are not advertised, so the live panel is the authoritative catalog for your stack.
 
 - **Advisor scans, cached reports, and per-rule violations** for each advisor, such as `architecture_scan`,
-  `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` also calls OSV.dev.
+  `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` contacts the configured
+  provider (OSV.dev by default).
 - **Runtime Insights reads**: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
-  `get_runtime_run_comparison`, and (**Unreleased**, not in the latest release) `get_resource_profile`. See
+  `get_runtime_run_comparison`, and `get_resource_profile`. See
   [Runtime Insights](runtime-insights.md).
 - **Diagnostics reads**: `get_live_activity`, `get_request_profile`, `get_exceptions`, `get_exception_detail`,
   `get_security_logs`, `get_sql_traces`, `get_traces`, `get_log_tail`, `get_http_exchanges`, `get_http_routes`, and
   `get_rest_client_traces`.
 - **Runtime and integration reads** for most other panels, such as `get_overview`, `get_health`, `get_config`,
   `get_beans`, `get_metrics`, and `get_threads`.
-- **Java agent reads**: `get_code_inventory`, `get_code_paths`, `compare_code_paths` (**Unreleased**, not in the latest
-  release), `get_side_effects`, `get_agent_status`, and `get_method_probe`.
+- **Java agent reads**: `get_code_inventory`, `get_code_paths`, `compare_code_paths`,
+  `get_side_effects`, `get_agent_status`, and `get_method_probe`.
 - **Bounded controls**: clearing, pausing, and resuming captures, read-only database reads, heap dump analysis, and
-  (**Unreleased**, not in the latest release) Code Paths baseline pin/clear and JFR `Profile resources` start/stop/baseline
+  Code Paths baseline pin/clear and JFR `Profile resources` start/stop/baseline
   controls.
 
 Destructive, database-mutating, arbitrary-command, heap-capture and download, HTTP-probe, and
@@ -101,15 +102,15 @@ stall.
 `get_beans`, `get_mappings`, `get_loggers`, `get_metrics`, `get_threads`, `get_flyway_migrations`, `get_emails`,
 `get_kafka_activity`, and `get_websockets`. The other read tools are `get_ai_overview`,
 `get_cache_stats`, `get_conditions`, `get_crac_report`,
-`get_database_advisor_report`, `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release), `get_dev_services`, `get_devtools_status`,
+`get_database_advisor_report`, `get_database_connection_pools`, `get_database_connection_pool_sizing`, `get_dev_services`, `get_devtools_status`,
 `get_fault_tolerance`, `get_graalvm_report`, `get_heap_dump_report`, `get_hibernate_report`,
-`get_hibernate_statistics`, `get_http_sessions`, `get_jms_activity`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — added after the latest release), `get_liquibase_changesets`,
-`get_live_memory`, `get_low_footprint`, `get_memory_report`, `get_mysql_report`, `get_oracle_report` (**Unreleased** — added after the latest release), `get_pentest_report`, `get_postgresql_report`,
+`get_hibernate_statistics`, `get_http_sessions`, `get_jms_activity`, `get_jvm_tuning`, `get_jvm_tuning_advisor`, `get_liquibase_changesets`,
+`get_live_memory`, `get_low_footprint`, `get_memory_report`, `get_mysql_report`, `get_oracle_report`, `get_pentest_report`, `get_postgresql_report`,
 `get_profile_diff`, `get_rabbitmq_activity`, `get_rest_api_report`, `get_scheduled_tasks`, `get_security_report`,
 `get_spring_data_repositories`, `get_spring_report`, `get_spring_security`,
 `get_startup_check`, `get_startup_timeline`, and `get_vulnerabilities_report`.
 
-**Pentesting (**Unreleased**, added after the latest release)** — `get_pentest_surface` reads the passive attack-surface
+**Pentesting** — `get_pentest_surface` reads the passive attack-surface
 map without sending traffic; `get_pentest_status`, `get_pentest_personas`, `get_pentest_targets`, and
 `get_pentest_findings` read active probing state, test users, opt-in target-learning status, and cached verified proofs;
 `start_pentest_targets`, `stop_pentest_targets`, and `clear_pentest_targets` control live `GET` URL learning; and
@@ -123,7 +124,7 @@ map without sending traffic; `get_pentest_status`, `get_pentest_personas`, `get_
 **Java agent** — `get_code_inventory`, `get_code_paths`, `compare_code_paths`, `pin_code_paths_baseline`,
 `clear_code_paths_baseline`, and `get_side_effects` (see
 [Code Inventory](java-agent.md#code-inventory), [Code Paths](java-agent.md#code-paths), and
-[Side Effects](java-agent.md#side-effects); baseline and comparison tools are **Unreleased**, not in the latest release).
+[Side Effects](java-agent.md#side-effects)).
 `start_method_probe` records one application method's next 20 invocations for at most 60 seconds, metadata only; it
 needs the user's separate approval and read-only policy refuses it, and `get_method_probe` reads the result (see
 [Method probes](java-agent.md#method-probes)). `enable_agent_sensor` and `disable_agent_sensor` apply the panel's
@@ -133,7 +134,7 @@ bounded runtime switches, require an attached, armed agent, and follow the Java 
 
 **Bounded controls** — `clear_*`, `pause_*_recording`, and `resume_*_recording` for exceptions, SQL traces,
 transactions, traces, and REST client traces, plus `enable_low_footprint`, `disable_low_footprint`, `postgresql_read`, `mysql_read`, `analyze_heap_dump`, and
-(**Unreleased**, not in the latest release) `oracle_read`, `start_resource_profile`, `stop_resource_profile`,
+`oracle_read`, `start_resource_profile`, `stop_resource_profile`,
 `pin_resource_profile_baseline`, and `clear_resource_profile_baseline`.
 
 :::
@@ -169,7 +170,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 122 tools against Spring MVC's 137 (**Unreleased change**: 100 against 116 in the latest release), before
+declares 122 tools against Spring MVC's 137, before
 runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
@@ -236,10 +237,6 @@ no response-limit counter, because the command-line facade applies no response b
 ## Spring DevTools
 
 ![BootUI Spring DevTools panel](../images/bootui-devtools.webp)
-
-> **Unreleased change:** Spring DevTools drops Spring Boot's deprecated LiveReload server controls (port 35729 and
-> `trigger_devtools_livereload`, present in the latest release) and adds Spring Boot 4 `Restarter` validation,
-> classpath file-watcher telemetry, and `devtools` development property defaults.
 
 The Spring DevTools panel inspects `spring-boot-devtools` on Spring Boot 4: whether `Restarter` is active with
 initialized restart URLs, the automatic classpath file-watcher settings (`spring.devtools.restart.*` poll interval,

@@ -291,8 +291,8 @@ Operation ids are stable `<panel>.<action>` values. Passive `GET` requests conti
 while an action runs; a rejected duplicate does not mutate cached reports, timestamps, Heap Dump state, GraalVM
 progress, or Memory trend samples. Activation, localhost/Host/cross-site-write safety, panel enabled/read-only policy,
 validation, confirmation, and feature configuration are evaluated before single-flight admission. In particular,
-`bootui.vulnerabilities.osv-enabled=false` still returns its existing `DISABLED` report without claiming admission or
-performing network work. The shared UI treats this conflict as a warning, retains the visible report/Scorecard score,
+disabled dependency lookups return `DISABLED` without claiming admission or contacting a provider.
+The shared UI treats a duplicate action as a warning, retains the visible report/Scorecard score,
 and stops only the duplicate caller's spinner.
 
 ## 5. Functional specification
@@ -301,11 +301,9 @@ and stops only the duplicate caller's spinner.
 
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
-its code**, and **Let your agent help**, each with a short explanation (**Unreleased change** compared with the latest
-release: **Tune its performance** and **Test its security** were added, **Review the code** was renamed **Review its
-code**, Pentesting moved to **Test its security**, optional database, migration, ORM, messaging, service, and
-framework-specific integration panels appear across relevant topics only when available, and panels not applicable to
-the running platform or runtime are omitted along with any resulting empty topic). The five diagnostic guides
+its code**, and **Let your agent help**, each with a short explanation.
+**Test its security** includes Pentesting. Guides show optional integrations only when available and omit panels
+that do not apply to the running platform or runtime, along with any resulting empty topics. The five diagnostic guides
 progressively reveal topics, then destinations, covering every applicable panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
@@ -793,8 +791,7 @@ Features:
   for a repository or DAO method of the application's own, the first method above it that is not one, through the
   repository method.
 - `GET /bootui/api/code-paths` and `/code-paths/route?route=` (paged by `depth`, `offset`, and `limit`, with optional
-  `?compare=true` Baseline vs. Current diffs), `POST /code-paths/baseline` and `DELETE /code-paths/baseline` (**Unreleased**
-  after the latest release: pin/update or clear a baseline snapshot, opening a warm post-pin window and retaining the
+  `?compare=true` Baseline vs. Current diffs), `POST /code-paths/baseline` and `DELETE /code-paths/baseline` (pin/update or clear a baseline snapshot, opening a warm post-pin window and retaining the
   previous run's warm trees across in-JVM reloads, also exposed as MCP/CLI `compare_code_paths`,
   `pin_code_paths_baseline`, and `clear_code_paths_baseline`), `/code-paths/requests/{requestId}`, and `/code-paths/beans`;
   `get_code_paths` and `bootui code paths` take `query` (a route, or part of a route or method) and `limit`.
@@ -1154,7 +1151,7 @@ Features:
   or a recommendation below observed demand.
 - The JVM Tuning panel suggests bare-metal JVM options derived from the calculator output, including `-Xms`/`-Xmx`
   (equal for a fixed modeled heap), `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, and `-Xss`. By default it
-  leaves the running JVM's collector unchanged (**Unreleased change** compared with the latest release: an operator can
+  leaves the running JVM's collector unchanged (an operator can
   optionally apply target-gated collector flags from **GC & target** client-side in the UI) and does not
   synthesize direct-memory, pre-touch, compact-header, string-deduplication, or out-of-memory policy flags from a memory
   snapshot.
@@ -1225,7 +1222,7 @@ Data sources:
   lookup, or external request is performed.
 - Quarkus instead reads coordinates captured from its build-time resolved application model. A missing/blank model, a
   malformed entry, or a coordinate the build step could not encode reports `UNAVAILABLE` coverage, never `COMPLETE`.
-- Explicit on-demand vulnerability provider lookups (`OSV.dev` by default; **Unreleased:** selectable through
+- Explicit on-demand vulnerability provider lookups (`OSV.dev` by default; selectable through
   `bootui.vulnerabilities.provider` or overridden with a custom `io.github.jdubois.bootui.spi.VulnerabilityProvider`
   Spring `@Bean` or Quarkus CDI bean).
 
@@ -1248,7 +1245,7 @@ Features:
   through scans, dismissal, EPSS, and reach copies. Licence data has no effect on vulnerability counts, severity,
   scoring, or Scorecard. MCP/CLI compact reports cap the preview and disclose truncation.
 - Provide an explicit scan action ("Scan dependencies with `<scanner>`", `OSV.dev` by default) that sends Maven package
-  names and versions to the active vulnerability provider (**Unreleased:** non-`osv` and custom providers keep FIRST.org
+  names and versions to the active vulnerability provider (non-`osv` and custom providers keep FIRST.org
   EPSS enrichment disabled unless `bootui.vulnerabilities.epss-enabled=true` is set).
 - Show scan status, vulnerable dependency count, advisory count, severity breakdown, advisory links, aliases, and fixed
   versions when available.
@@ -1386,7 +1383,7 @@ Features:
   overclaims remain deferred below.
 - Report packages dropped by the `bootui.vulnerabilities.max-packages` bound as `scan.packagesSkipped` rather than
   letting `packagesScanned` present a truncated scan as a complete one.
-- Support disabling OSV scans with `bootui.vulnerabilities.osv-enabled=false`.
+- Respect the global dependency lookup setting and the additional OSV-specific setting in [Properties](PROPERTIES.md).
 - Allow explicit vulnerability triage per advisory and dependency. `NOT_AFFECTED`,
   `FALSE_POSITIVE`, and `ACCEPTED_RISK` leave active counts and score; `CONFIRMED` stays counted and is highlighted.
   Clear returns a finding to the active undecided state. Recompute dependency ordering from active severity; keep
@@ -2102,7 +2099,7 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   Each kind's external validation (recorded once in the engine's `ExternalValidation`)
   decides whether its rows enter the unified default selection, and is never exposed: no check, row, limitation, MCP
   or CLI text names it or a plan identifier, which `UserFacingPlanJargonTests` and the UI's `userFacingText.test.js` enforce.
-  (**Unreleased change** compared with the latest release: `PASSED` and `NOT_VALIDATED` diagnostic and per-row-prominence kinds—including `errors-behind-2xx`, `changed-code-not-executed`, `lazy-sql-after-handler`, `exception-hotspots`, `framework-warnings-by-route`, `ai-usage-by-route`, `readonly-candidate-transaction`, `repeated-selects`, `route-latency-outliers`, `connections-per-request`, `safe-method-dml`, `transaction-across-remote-call`, `split-transaction-writes`, `unbatched-write-loop`, `after-commit-writes`, `transactional-listener-skipped`, `proxy-bypass`, `event-loop-blocking`, `anonymous-data-reach`, `anonymous-success-on-restricted-route`, `orm-auto-flush`, `large-persistence-context`, `slow-flush`, `connection-reacquisition`, `pool-demand`, `paged-without-order`, `large-result-set`, and `work-after-response`—are eligible for default selection subject to their own per-row prominence rules; `FAILED` (`route-time-breakdown`), `NOT_LISTED` (`gc-inflated-latency`, `heap-growth-after-gc`), and `NOT_JUDGED` (the M5 panel-row kinds and any unregistered kind) are not listed by default.)
+  `PASSED` and `NOT_VALIDATED` diagnostic and per-row-prominence kinds—including `errors-behind-2xx`, `changed-code-not-executed`, `lazy-sql-after-handler`, `exception-hotspots`, `framework-warnings-by-route`, `ai-usage-by-route`, `readonly-candidate-transaction`, `repeated-selects`, `route-latency-outliers`, `connections-per-request`, `safe-method-dml`, `transaction-across-remote-call`, `split-transaction-writes`, `unbatched-write-loop`, `after-commit-writes`, `transactional-listener-skipped`, `proxy-bypass`, `event-loop-blocking`, `anonymous-data-reach`, `anonymous-success-on-restricted-route`, `orm-auto-flush`, `large-persistence-context`, `slow-flush`, `connection-reacquisition`, `pool-demand`, `paged-without-order`, `large-result-set`, and `work-after-response`—are eligible for default selection subject to their own per-row prominence rules; `FAILED` (`route-time-breakdown`), `NOT_LISTED` (`gc-inflated-latency`, `heap-growth-after-gc`), and `NOT_JUDGED` (the M5 panel-row kinds and any unregistered kind) are not listed by default.
   Every observation carries `listed`, whether default selection shows it, and, when it does
   not, `unlistedReason`: for a kind that is not listed, where its evidence is shown (the panel it is
   folded into, the Memory panel, its own panel, or the full list, a search, or a query naming it), or else the kind's own rule. Within the kinds, a `route-time-breakdown` is prominent with a warm median of 20 ms or more, authorization
@@ -2113,7 +2110,7 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   after the handler returned and the lazy row names each of its call sites, its check's reason counting them, and names the render-time call site of statements run after the handler; and
   `framework-warnings-by-route` leaves out a `WARN` without a specific check and a 4xx-only `Resolved [...]`, and counts
   in one row the framework `ERROR` events that carried no request id.
-  (**Unreleased change** compared with the latest release: the browser's **Observations** tab leads with `listed: true` review candidates by default and exposes unlisted observations via **Show all observations**, active search queries, or `?all=1` / `?insight=<id>` deep links.) Compact groups name and summarize the check or subject and count its observations,
+  The browser's **Observations** tab leads with `listed: true` review candidates by default and exposes unlisted observations via **Show all observations**, active search queries, or `?all=1` / `?insight=<id>` deep links. Compact groups name and summarize the check or subject and count its observations,
   initially collapsed in suggested review order: specific review candidates before broad timing and usage summaries,
   not a severity score. Search, the **Topic** selector, and **Show all observations** narrow or expand the report
   without opening details or loading evidence. Opening a group selects its first matching observation and loads only
@@ -2181,7 +2178,7 @@ network call. Its one action is **Profile resources**, an opt-in JFR session the
   joining a running one, and `POST /bootui/api/runtime-insights/resource-profile/stop` ends it early. The results count
   CPU samples, JFR's estimate of allocated bytes, and `jdk.VirtualThreadPinned` events and durations (at a `1 ms`
   threshold when supported, with a JEP 491 note on JDK 24+) per route, virtual threads included, with each route's five
-  hottest CPU and pinning frames, at most 20 routes. **Unreleased** (added after the latest release): completed sessions
+  hottest CPU and pinning frames, at most 20 routes. Completed sessions
   map routes immediately per application, retain the previous recording or an explicit baseline (`POST` / `DELETE
   /bootui/api/runtime-insights/resource-profile/baseline`), and expose `comparison` with per-route CPU share, allocation,
   virtual-thread pinning, and hot-frame deltas, as well as MCP/CLI `get_resource_profile`, `start_resource_profile`,
@@ -2718,8 +2715,7 @@ Features:
   settings or EOL major versions that remove a safety net or the data the PostgreSQL and MySQL panels need (seven
   `DB-SERVER-*` rules). These rules never run on missing evidence: they are `SKIPPED` with a
   reason, while PostgreSQL and MySQL stay neutral and Connection Pools keeps its configuration table neutral
-  alongside its unscored, evidence-qualified Pool sizing guidance (**Unreleased change:** added after the latest
-  release), since scored rule verdicts belong to the advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
+  alongside its unscored, evidence-qualified Pool sizing guidance, since scored rule verdicts belong to the advisor. `DB-POOL-006` checks disabled pooling or connection validation (formerly `QA-DB-002` in the Quarkus
   application advisor), `DB-POOL-007` checks Quarkus transaction requirement, and `DB-SERVER-009` flags EOL server major
   versions.
 - When a Hibernate metamodel is available, compare only entities with explicit `@Table(name = ...)` (and
@@ -3001,7 +2997,7 @@ Out of scope for the current release surface:
 Acceptance criteria:
 
 - Opening the panel never contacts PostgreSQL; only the explicit read action does.
-- **Unreleased change** compared with the latest release: disable the PostgreSQL read button while initially loading
+- Disable the PostgreSQL read button while initially loading
   or unavailable (manifest or `DISABLED` report), matching Oracle and MySQL.
 - The read action is blocked by global read-only mode and `bootui.panels.postgresql.read-only`, despite being read-only at
   the database.
@@ -3093,7 +3089,7 @@ and pooled connection cleanup. See [MySQL](features/database.md#mysql) and the [
 
 ### 5.17.9 Oracle Panel
 
-**Unreleased** (not in the latest release): Oracle is the pack-free operational sibling to PostgreSQL and MySQL for
+Oracle is the pack-free operational sibling to PostgreSQL and MySQL for
 Oracle Database 19c and later (tested live on Oracle Database Free via JDBC on Spring MVC, Spring WebFlux, and
 Quarkus).
 
@@ -3341,13 +3337,12 @@ Shared modules:
 - `bootui-cli`: the `bootui` command-line interface, generated from the engine's tool catalog and published as a
   runnable JAR (the `all` classifier), together with the dependency-free client for the command-line endpoint, the
   `io.github.jdubois.bootui.client` package — URL and token handling, tool invocation, outcome mapping, and an opaque
-  JSON tree. **Unreleased change:** compared with the latest release, both the client and the command-line package
+  JSON tree. Both the client and the command-line package
   reach nothing outside the JDK (`picocli` is no longer shaded or declared in `bootui-cli`'s POM), so neither artifact
   carries any external dependency.
 - `bootui-agent-bridge`: the JDK-only bootstrap contract, shaded into `bootui-agent` and never published separately.
   The engine locates it through bootstrap-loader method handles, never a production dependency.
-- `bootui-agent`: the optional development-time `-javaagent` jar; **Unreleased change:** compared with the latest
-  release, it shades its bridge and relocated ASM (`asm` and `asm-commons`, stored flat under `inst/**.classdata`)
+- `bootui-agent`: the optional development-time `-javaagent` jar; it shades its bridge and relocated ASM (`asm` and `asm-commons`, stored flat under `inst/**.classdata`)
   instead of Byte Buddy, and remains dormant until an active BootUI application claims it.
 - `bootui-coverage`: the non-published coverage aggregate, built only with the `coverage` profile.
 
@@ -3503,7 +3498,7 @@ omitted, withoutNote, noteRequired}`, each rule result adds `suppressedCount` (i
 describe the active findings), and a detail page adds `suppressed`, aligned with `violations` and empty when no finding on the page is
 dismissed, and `suppressedCount` while its `violationCount` stays the scan's total. Findings are stored in the strict,
 self-encoded `dismissedFindings` section of `.bootui/boot-ui.yml` (at most 1000, notes of at most 200 characters), and
-`/dismissed-findings` is governed by the global read-only policy like `/dismissed-rules`. **Unreleased:** Setting
+`/dismissed-findings` is governed by the global read-only policy like `/dismissed-rules`. Setting
 `bootui.advisors.require-dismissal-note=true` refuses finding dismissals or note updates with a blank note while keeping
 existing unnoted entries active and counted in `withoutNote`. Notes are user text served only
 by `GET /dismissed-findings`; no MCP tool or CLI command dismisses a finding or reads a note.
@@ -3565,9 +3560,9 @@ Initial endpoints:
 | `/bootui/api/metrics/detail`                 | GET    | Meter detail with tag filters and samples paged at 100 by default (1,000 maximum)       |
 | `/bootui/api/database-connection-pools/pools` | GET    | JDBC connection pool metadata                                                          |
 | `/bootui/api/database-connection-pools/pools/{name}/snapshot` | GET | Live connection pool utilization snapshot                                   |
-| `/bootui/api/database-connection-pools/sizing` | GET   | **Unreleased:** Evidence-qualified JDBC pool-sizing report and verified `.properties` mapping (added after the latest release) |
+| `/bootui/api/database-connection-pools/sizing` | GET   | Evidence-qualified JDBC pool-sizing report and verified `.properties` mapping |
 | `/bootui/api/vulnerabilities`                   | GET    | Runtime Maven dependency inventory without external scanning                           |
-| `/bootui/api/vulnerabilities/scan`              | POST   | Explicit on-demand OSV.dev vulnerability scan                                          |
+| `/bootui/api/vulnerabilities/scan`              | POST   | Explicit dependency lookup with the configured provider (OSV.dev by default)            |
 | `/bootui/api/vulnerabilities/triage`            | POST, DELETE | Set or clear one vulnerability triage decision                                   |
 | `/bootui/api/devtools`                       | GET    | Spring Boot 4 DevTools restart, classpath watcher, and development property-default status |
 | `/bootui/api/devtools/restart`               | POST   | Schedule a DevTools restart after explicit confirmation                                |
@@ -3620,8 +3615,8 @@ Initial endpoints:
 | `/bootui/api/postgresql/read`        | POST   | Run an explicit bounded, read-only PostgreSQL statistics read                          |
 | `/bootui/api/mysql`                  | GET    | Latest cached MySQL report; never opens a connection or runs SQL                        |
 | `/bootui/api/mysql/read`             | POST   | Explicit bounded MySQL operational read through application JDBC datasources            |
-| `/bootui/api/oracle`                 | GET    | (**Unreleased**) Latest cached Oracle report; never opens a connection or runs SQL      |
-| `/bootui/api/oracle/read`            | POST   | (**Unreleased**) Explicit bounded pack-free Oracle operational read via JDBC            |
+| `/bootui/api/oracle`                 | GET    | Latest cached Oracle report; never opens a connection or runs SQL      |
+| `/bootui/api/oracle/read`            | POST   | Explicit bounded pack-free Oracle operational read via JDBC            |
 | `/bootui/api/sql-trace`                       | GET    | Retained SQL execution report and aggregate statistics                                |
 | `/bootui/api/sql-trace/insights`              | GET    | Ranked normalized statements and request-route attribution over the retained window   |
 | `/bootui/api/sql-trace/clear`                 | POST   | Clear the retained SQL execution buffer                                                |
@@ -3676,11 +3671,11 @@ Initial endpoints:
 | `/bootui/api/pentesting/abort`                  | POST   | Trip the supervisor abort latch for the current active pentesting run                  |
 | `/bootui/api/pentesting/surface`                | GET    | Passive route-to-sink attack surface inventory (`limit`, `query`)                      |
 | `/bootui/api/pentesting/personas`               | GET    | Configured and simulated local test user roster (no secrets exposed)                   |
-| `/bootui/api/pentesting/targets`                | GET    | Opt-in authorization target-learning status (`localOnly`, `available`, `learning`, `captureAvailable`, `startedAt`), bounds (`maxTargetsPerRoute`, `maxTotalTargets`), `excludedWriteRoutes`, retained `routes`/URL counts, and `limitations` (**Unreleased**, not in the latest release) |
-| `/bootui/api/pentesting/targets/start`          | POST   | Start learning live eligible `2xx` `GET` resource URLs (**Unreleased**, not in the latest release) |
-| `/bootui/api/pentesting/targets/stop`           | POST   | Pause live resource URL learning while retaining learned targets (**Unreleased**, not in the latest release) |
-| `/bootui/api/pentesting/targets/clear`          | POST   | Clear retained traffic-learned resource URLs (**Unreleased**, not in the latest release) |
-| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix (`POST` accepts optional `query`, `limit`, and (**Unreleased**, not in the latest release) `mode=surface\|recorded\|combined`) |
+| `/bootui/api/pentesting/targets`                | GET    | Opt-in authorization target-learning status (`localOnly`, `available`, `learning`, `captureAvailable`, `startedAt`), bounds (`maxTargetsPerRoute`, `maxTotalTargets`), `excludedWriteRoutes`, retained `routes`/URL counts, and `limitations` |
+| `/bootui/api/pentesting/targets/start`          | POST   | Start learning live eligible `2xx` `GET` resource URLs |
+| `/bootui/api/pentesting/targets/stop`           | POST   | Pause live resource URL learning while retaining learned targets |
+| `/bootui/api/pentesting/targets/clear`          | POST   | Clear retained traffic-learned resource URLs |
+| `/bootui/api/pentesting/bola`                   | GET/POST | Cached or newly executed multi-user BOLA/BFLA authorization matrix (`POST` accepts optional `query`, `limit`, and `mode=surface\|recorded\|combined`) |
 | `/bootui/api/pentesting/findings`               | GET    | Replay-verified active Glass-Box findings (`PVF-*`)                                    |
 | `/bootui/api/pentesting/probe`                  | POST   | Run bounded canary sink probes and second-replay verification (`127.0.0.1`)             |
 | `/bootui/api/pentesting/retest`                 | POST   | Re-verify one (`id`) or all active findings after a code change                        |
@@ -3702,8 +3697,8 @@ Initial endpoints:
 | `/bootui/api/code-inventory/methods`         | GET    | Paged application methods by `package`, `class`, and `status`, with package and class counts |
 | `/bootui/api/code-inventory/dependencies`    | GET    | Paged dependency use: declared jars, classes loaded in this run, startup or later, first route |
 | `/bootui/api/code-paths`                     | GET    | Code Paths summary: sensor status, routes ranked by warm median with top methods, excluded methods, baseline metadata, and optional `?compare=true` route diffs |
-| `/bootui/api/code-paths/baseline`            | POST   | Pin or update the Code Paths baseline snapshot and open a post-pin measurement window (**Unreleased**, not in the latest release) |
-| `/bootui/api/code-paths/baseline`            | DELETE | Clear the retained Code Paths baseline snapshot (**Unreleased**, not in the latest release) |
+| `/bootui/api/code-paths/baseline`            | POST   | Pin or update the Code Paths baseline snapshot and open a post-pin measurement window |
+| `/bootui/api/code-paths/baseline`            | DELETE | Clear the retained Code Paths baseline snapshot |
 | `/bootui/api/code-paths/route`               | GET    | One route's call tree, paged by `depth`, `offset`, and `limit`, with callers, reach per method, and optional `?compare=true` node diffs |
 | `/bootui/api/code-paths/requests/{requestId}` | GET   | One request's call tree while the run keeps it                                           |
 | `/bootui/api/code-paths/beans`               | GET    | Beans at runtime: observed calls between beans beside the declared dependencies          |
@@ -3731,7 +3726,7 @@ Initial endpoints:
 | `/bootui/api/activity/request/{id}`          | GET    | Per-request profile correlating SQL, exceptions, auth, REST client calls, cache accesses, and trace for one HTTP exchange |
 | `/bootui/api/activity/request/{id}/journal`  | GET    | One request as the runtime journal recorded it: its work on one timeline, the collections that completed while it ran, its CPU time and allocated bytes, how it compares with its route's p50 and p95, its intra-route baseline comparison (`?compareWith=<requestId>`), and the tables, transactions, caches, messages, hosts, and log templates it touched |
 | `/bootui/api/activity/use-existing-datasource` | POST | Hot-switch Live Activity from in-memory to the existing `DataSource` (confirmation-gated) |
-| `/bootui/api/activity/journal`               | GET    | The runtime journal's status: retained events and bytes against their bounds, events recorded and dropped per source, adaptive whole-request sampling counters (`adaptiveSamplingActive`, `samplingThresholdPerSecond`, `sampledRequests`, `unsampledRequests`; **Unreleased**, not in the latest release), and the previous runs whose summaries are kept |
+| `/bootui/api/activity/journal`               | GET    | The runtime journal's status: retained events and bytes against their bounds, events recorded and dropped per source, adaptive whole-request sampling counters (`adaptiveSamplingActive`, `samplingThresholdPerSecond`, `sampledRequests`, `unsampledRequests`), and the previous runs whose summaries are kept |
 | `/bootui/api/activity/journal/clear`         | POST   | **Clear recording**: drop the run's recorded events and aggregates (confirmation-gated, blocked by read-only policy) |
 | `/bootui/api/activity/resources`             | GET    | The run's resource track and CPU ledger: one point per sweep (process CPU split into requests, thread families, and the JVM's own work; heap; allocation; threads) and the run's totals, or why the sampler does not run |
 | `/bootui/api/runtime-insights`               | GET    | Runtime Insights: the journal's retained events projected into observations, with the window, per-source correlation coverage, each check's status, limitations, and the declared routes not exercised in this run |
@@ -3742,8 +3737,8 @@ Initial endpoints:
 | `/bootui/api/runtime-insights/resource-profile` | GET | The **Profile resources** session's state, the last session's CPU samples, allocation, and hot frames by route, and optional baseline `comparison`; starts nothing |
 | `/bootui/api/runtime-insights/resource-profile` | POST | Start a JFR session bounded by `bootui.resources.jfr.max-duration` |
 | `/bootui/api/runtime-insights/resource-profile/stop` | POST | End the running session now and return its results |
-| `/bootui/api/runtime-insights/resource-profile/baseline` | POST | Pin the latest completed JFR session as baseline (**Unreleased**, not in the latest release) |
-| `/bootui/api/runtime-insights/resource-profile/baseline` | DELETE | Clear the retained JFR baseline session (**Unreleased**, not in the latest release) |
+| `/bootui/api/runtime-insights/resource-profile/baseline` | POST | Pin the latest completed JFR session as baseline |
+| `/bootui/api/runtime-insights/resource-profile/baseline` | DELETE | Clear the retained JFR baseline session |
 | `/bootui/api/email`                          | GET    | Captured outgoing email summaries and content-policy status                             |
 | `/bootui/api/email/{id}`                     | GET    | One captured email with its bodies and attachment metadata                              |
 | `/bootui/api/email/{id}/eml`                 | GET    | Download one captured email as a `.eml` file                                            |
@@ -3777,7 +3772,7 @@ Initial properties:
 | `bootui.expose-values`                       | `MASKED`                                | One of `MASKED`, `METADATA_ONLY`, `FULL`.                                                         |
 | `bootui.read-only`                           | `false`                                 | Disable all browser-triggered actions while keeping read-only panel data visible.                 |
 | `bootui.advisors.max-retained-violations`     | `10000`                                 | Positive per-advisor latest-scan detail budget across rules; frozen at scan start. Samples/counts are unchanged; missing retained details are explicit. |
-| `bootui.advisors.require-dismissal-note`      | `false`                                 | **Unreleased:** Require a non-blank note when dismissing a single finding or updating its note; existing unnoted dismissals remain valid and are counted in `withoutNote`. |
+| `bootui.advisors.require-dismissal-note`      | `false`                                 | Require a non-blank note when dismissing a single finding or updating its note; existing unnoted dismissals remain valid and are counted in `withoutNote`. |
 | `bootui.show-banner`                         | `true`                                  | Print BootUI URL on startup.                                                                      |
 | `bootui.startup.enabled`                     | `true`                                  | Install a `BufferingApplicationStartup` automatically while BootUI is active.                     |
 | `bootui.startup.capacity`                    | `4096`                                  | Maximum startup steps retained by BootUI's auto-installed startup buffer.                         |
@@ -3799,23 +3794,25 @@ Initial properties:
 | `bootui.email.dev-trap`                      | `false`                                 | Capture outgoing email without handing it to the real mail transport (MailDev/GreenMail-style trap). |
 | `bootui.email.mask-content`                  | `false`                                 | Mask captured recipients, subject, and bodies unless `bootui.expose-values=FULL`.                  |
 | `bootui.email.max-body-length`               | `200000`                                | Maximum characters retained per captured text/HTML body.                                           |
-| `bootui.vulnerabilities.osv-enabled`            | `true`                                  | Allow the user-initiated OSV.dev vulnerability scan action.                                       |
-| `bootui.vulnerabilities.request-timeout`        | `10s`                                   | Timeout applied to each OSV request.                                                              |
-| `bootui.vulnerabilities.scan-timeout`           | `60s`                                   | Whole-scan deadline budget across OSV batch queries, advisory-detail fetches, and EPSS enrichment. |
-| `bootui.vulnerabilities.max-packages`           | `500`                                   | Maximum packages sent in one OSV batch query; the excess is reported as `scan.packagesSkipped`.   |
+| `bootui.vulnerabilities.provider`               | `osv`                                   | Built-in provider, unless a custom provider is registered. |
+| `bootui.vulnerabilities.enabled`                | `true`                                  | Allow user-initiated dependency lookups for any provider. |
+| `bootui.vulnerabilities.osv-enabled`            | `true`                                  | Additional gate for OSV.dev only. |
+| `bootui.vulnerabilities.request-timeout`        | `10s`                                   | Timeout applied to each provider request. |
+| `bootui.vulnerabilities.scan-timeout`           | `60s`                                   | Whole-scan deadline across package queries, advisory details, and EPSS enrichment. |
+| `bootui.vulnerabilities.max-packages`           | `500`                                   | Maximum packages per scan; the excess is reported as `scan.packagesSkipped`. |
 | `bootui.vulnerabilities.max-advisories`         | `200`                                   | Maximum advisory detail documents fetched after a query.                                          |
-| `bootui.vulnerabilities.epss-enabled`           | `true`                                  | Allow the batched FIRST.org EPSS exploit-probability lookup during a scan.                        |
+| `bootui.vulnerabilities.epss-enabled`           | `true` for OSV, `false` otherwise       | Allow optional FIRST.org EPSS enrichment. |
 | `bootui.vulnerabilities.epss-base-uri`          | `https://api.first.org`                | Base URI of the FIRST.org EPSS API queried during a scan.                                         |
 | `bootui.vulnerabilities.vex-file`               | `bootui-vex.cdx.json`                   | CycloneDX VEX file storing vulnerability triage decisions, relative to the working directory. |
-| `bootui.pentesting.active`                      | `ON`                                    | **Unreleased:** Arm local Glass-Box active pentesting (`ON`/`OFF`); permanently `DISABLED` in production, native, or non-loopback modes. |
-| `bootui.pentesting.safety-tier`                 | `READ_ONLY`                             | **Unreleased:** Active probe safety tier (`READ_ONLY` or `DISPOSABLE_ENV` when `disposable-attested=true`). |
-| `bootui.pentesting.disposable-attested`         | `false`                                 | **Unreleased:** Attest that the target local environment is disposable for `DISPOSABLE_ENV` probes. |
-| `bootui.pentesting.persona-minting`             | `ON`                                    | **Unreleased:** Allow loopback simulated test-user token minting (`ON`/`OFF`) while armed. |
-| `bootui.pentesting.personas-file`               | `.bootui/personas.properties`           | **Unreleased:** Optional local persona credentials file for Authorization Matrix checks. |
-| `bootui.pentesting.max-rps`                     | `100`                                   | **Unreleased:** Maximum loopback requests per second (`1`–`100`) across active probes. |
-| `bootui.pentesting.max-requests`                | `2500`                                  | **Unreleased:** Maximum loopback requests per active pentesting run (`1`–`5000`). |
-| `bootui.pentesting.request-timeout`             | `2s`                                    | **Unreleased:** Per-probe HTTP timeout (`1ms`–`15s`). |
-| `bootui.pentesting.accessible-ports`            | _(empty)_                               | **Unreleased:** Local ports permitted strictly for persona token acquisition. |
+| `bootui.pentesting.active`                      | `ON`                                    | Arm local Glass-Box active pentesting (`ON`/`OFF`); permanently `DISABLED` in production, native, or non-loopback modes. |
+| `bootui.pentesting.safety-tier`                 | `READ_ONLY`                             | Active probe safety tier (`READ_ONLY` or `DISPOSABLE_ENV` when `disposable-attested=true`). |
+| `bootui.pentesting.disposable-attested`         | `false`                                 | Attest that the target local environment is disposable for `DISPOSABLE_ENV` probes. |
+| `bootui.pentesting.persona-minting`             | `ON`                                    | Allow loopback simulated test-user token minting (`ON`/`OFF`) while armed. |
+| `bootui.pentesting.personas-file`               | `.bootui/personas.properties`           | Optional local persona credentials file for Authorization Matrix checks. |
+| `bootui.pentesting.max-rps`                     | `100`                                   | Maximum loopback requests per second (`1`–`100`) across active probes. |
+| `bootui.pentesting.max-requests`                | `2500`                                  | Maximum loopback requests per active pentesting run (`1`–`5000`). |
+| `bootui.pentesting.request-timeout`             | `2s`                                    | Per-probe HTTP timeout (`1ms`–`15s`). |
+| `bootui.pentesting.accessible-ports`            | _(empty)_                               | Local ports permitted strictly for persona token acquisition. |
 | `bootui.dev-services.restart-enabled`        | `false`                                 | Enables restart controls for bean-backed Testcontainers services.                                 |
 | `bootui.dev-services.log-tail-bytes`         | `65536`                                 | Maximum bytes returned by one Dev Services log request.                                           |
 | `bootui.telemetry.enabled`                   | `true`                                  | Enables local trace capture and the OTLP/HTTP receiver used by the Traces and AI Framework panels. |
@@ -3878,7 +3875,7 @@ Rules:
 - Persist runtime overrides only to BootUI's configured override file.
 - Never forward telemetry off-process by default.
 - Never proxy arbitrary external URLs.
-- Never perform dependency vulnerability lookups until the developer explicitly starts an OSV scan.
+- Never contact the configured dependency advisory provider without an explicit user request.
 
 Production safety:
 
@@ -3946,7 +3943,7 @@ Design rules:
     `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
     `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report`.
   - Runtime Insights: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
-    `get_runtime_run_comparison`, and (**Unreleased**, not in the latest release) `get_resource_profile`.
+    `get_runtime_run_comparison`, and `get_resource_profile`.
   - Diagnostics: `get_live_activity`, `get_request_profile`, `get_exceptions`, `get_exception_detail`,
     `get_security_logs`,
     `get_sql_traces`, `get_transactions`, `get_traces`, `get_log_tail`, `get_http_exchanges`, `get_http_routes`, and
@@ -3958,19 +3955,19 @@ Design rules:
   - Runtime and integration reads: `get_overview`, `get_health`, `get_config`, `get_beans`, `get_mappings`,
     `get_loggers`, `get_conditions`, `get_http_sessions`, `get_scheduled_tasks`, `get_fault_tolerance`,
     `get_cache_stats`,
-    `get_database_connection_pools`, `get_database_connection_pool_sizing` (**Unreleased** — added after the latest release, serving `GET /bootui/api/database-connection-pools/sizing`), `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (**Unreleased** — added after the latest release, serving `GET /bootui/api/jvm-tuning/advisor`), `get_startup_check`, `get_heap_dump_report`,
+    `get_database_connection_pools`, `get_database_connection_pool_sizing` (`GET /bootui/api/database-connection-pools/sizing`), `get_postgresql_report`, `get_mysql_report`, `get_metrics`, `get_live_memory`, `get_jvm_tuning`, `get_jvm_tuning_advisor` (`GET /bootui/api/jvm-tuning/advisor`), `get_startup_check`, `get_heap_dump_report`,
     `get_threads`, `get_thread_snapshots`, `get_thread_analysis`, `get_thread_detail`, `get_thread_observation`,
     `get_startup_timeline`, `get_profile_diff`, `get_spring_data_repositories`,
     `get_flyway_migrations`, `get_liquibase_changesets`, `get_spring_security`, `get_ai_overview`, `get_emails`,
     `get_kafka_activity`, `get_rabbitmq_activity`, `get_jms_activity`, `get_agent_status`, `get_code_inventory`,
-    `get_code_paths`, `compare_code_paths` (**Unreleased**, not in the latest release), `get_method_probe`,
+    `get_code_paths`, `compare_code_paths`, `get_method_probe`,
     `get_side_effects`, `get_devtools_status`,
     `get_dev_services`,
     `get_hibernate_statistics`, and `get_websockets`.
   - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
     `get_security_rule_violations`, and `get_rest_api_rule_violations` (see Advisor violation pages above).
-  - **Unreleased** (added after the latest release) Pentesting surface and active verification:
+  - Pentesting surface and active verification:
     `get_pentest_surface`, `get_pentest_status`, `get_pentest_personas`, `get_pentest_targets`, and
     `get_pentest_findings` (reads), plus `start_pentest_targets`, `stop_pentest_targets`, `clear_pentest_targets`
     (opt-in bounded in-memory learning of live `2xx` `GET` resource URLs), and `pentest_bola_scan`, `pentest_probe`,
@@ -3985,10 +3982,10 @@ Design rules:
   - Bounded actions: `clear_exceptions`, `clear_sql_traces`, `pause_sql_trace_recording`,
     `resume_sql_trace_recording`, `clear_transactions`, `pause_transaction_recording`,
     `resume_transaction_recording`, `clear_traces`, `clear_rest_client_traces`, `pause_rest_client_recording`,
-    `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, (**Unreleased**) `oracle_read`, `analyze_heap_dump`,
+    `resume_rest_client_recording`, `postgresql_read`, `mysql_read`, `oracle_read`, `analyze_heap_dump`,
     `start_method_probe` (which retransforms one application method for at most 20 invocations or 60 seconds and
     needs the user's separate approval; refused by read-only policy, metadata only in every exposure mode), and
-    (**Unreleased**, not in the latest release) `pin_code_paths_baseline`, `clear_code_paths_baseline`,
+    `pin_code_paths_baseline`, `clear_code_paths_baseline`,
     `start_resource_profile`, `stop_resource_profile`, `pin_resource_profile_baseline`, and
     `clear_resource_profile_baseline`.
 
@@ -3998,7 +3995,7 @@ Design rules:
 
   MySQL (§5.17.8) exposes cached read `get_mysql_report` and action `mysql_read`, both
   argument-free, on MVC/WebFlux/Quarkus with a supported JDBC datasource. The generated CLI equivalents are
-  `bootui db mysql report` and `bootui db mysql read`. (**Unreleased**) Oracle (§5.17.9) exposes the matching
+  `bootui db mysql report` and `bootui db mysql read`. Oracle (§5.17.9) exposes the matching
   `get_oracle_report` / `oracle_read` (`bootui db oracle report` / `bootui db oracle read`) pair. Agents must request
   approval before active collection and
   interpret partial evidence and server scope rather than applying advisor-score semantics.
