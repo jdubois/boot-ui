@@ -26,12 +26,12 @@ public final class BootUiNativeActivation {
 
     private BootUiNativeActivation() {}
 
-    static void initialize(boolean compiledIn) {
+    public static void initialize(boolean compiledIn) {
         included = compiledIn;
         active = null;
     }
 
-    static synchronized void freeze() {
+    public static synchronized void freeze() {
         if (active != null) {
             throw new IllegalStateException("BootUI native activation must be frozen exactly once.");
         }

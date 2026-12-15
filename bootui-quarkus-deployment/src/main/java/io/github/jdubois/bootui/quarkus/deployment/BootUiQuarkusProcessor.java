@@ -1583,7 +1583,7 @@ class BootUiQuarkusProcessor {
             }
             String classPath = annotationString(pathAnnotation);
             if (resource.isInterface()) {
-                List<ClassInfo> concreteImpls = index.getAllKnownImplementors(resource.name()).stream()
+                List<ClassInfo> concreteImpls = index.getAllKnownImplementations(resource.name()).stream()
                         .filter(impl ->
                                 !impl.isInterface() && !Modifier.isAbstract(impl.flags()) && !isBootUiClass(impl))
                         .toList();

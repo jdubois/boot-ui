@@ -151,6 +151,7 @@ import io.quarkus.runtime.ImageMode;
 import io.quarkus.runtime.LaunchMode;
 import io.quarkus.runtime.StartupEvent;
 import io.smallrye.config.SmallRyeConfig;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.AmbiguousResolutionException;
@@ -158,6 +159,7 @@ import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Disposes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Reserve;
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.inject.Singleton;
 import java.nio.file.Path;
@@ -290,7 +292,7 @@ public class BootUiEngineProducer {
     }
 
     /**
-     * The Java Agent panel's service ({@code docs/PLAN-v2.md} §5.13), reading the claim {@code BootUiAgentRecorder}
+     * The Java Agent panel's service ({@code docs/PLAN-v2.md} §5.13), reading the claim the startup service
      * made at static init. Production never wires it, so its disabled state is only ever reported defensively.
      */
     @Produces
@@ -2095,7 +2097,8 @@ public class BootUiEngineProducer {
 
     @Produces
     @Singleton
-    @io.quarkus.arc.DefaultBean
+    @Reserve
+    @Priority(0)
     public io.github.jdubois.bootui.spi.VulnerabilityProvider bootUiVulnerabilityProvider(Config config) {
         return QuarkusVulnerabilityProviders.create(config);
     }

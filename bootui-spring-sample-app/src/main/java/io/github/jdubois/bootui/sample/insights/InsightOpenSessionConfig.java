@@ -1,8 +1,9 @@
 package io.github.jdubois.bootui.sample.insights;
 
 import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.ConnectionAcquisitionMode;
+import org.hibernate.ConnectionReleaseMode;
 import org.hibernate.SessionFactory;
-import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.EntityManagerHolder;
@@ -54,8 +55,7 @@ class InsightOpenSessionConfig implements WebMvcConfigurer {
             var session = entityManagerFactory
                     .unwrap(SessionFactory.class)
                     .withOptions()
-                    .connectionHandlingMode(
-                            PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION)
+                    .connectionHandling(ConnectionAcquisitionMode.AS_NEEDED, ConnectionReleaseMode.AFTER_TRANSACTION)
                     .openSession();
             TransactionSynchronizationManager.bindResource(entityManagerFactory, new EntityManagerHolder(session));
             request.setAttribute(OPENED, Boolean.TRUE, WebRequest.SCOPE_REQUEST);

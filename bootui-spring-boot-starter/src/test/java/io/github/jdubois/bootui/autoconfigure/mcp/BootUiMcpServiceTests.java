@@ -39,7 +39,7 @@ class BootUiMcpServiceTests {
         var codec = advisorService(args -> carried);
         var reply = codec.handle(advisorRequest("{\"id\":\"rule\",\"scanId\":\"scan\"}"))
                 .path("result");
-        String text = reply.path("content").get(0).path("text").asText();
+        String text = reply.path("content").get(0).path("text").asString();
         assertThat(reply.path("structuredContent")).isEqualTo(objectMapper.readTree(text));
         assertThat(reply.path("structuredContent").path("capturing").asBoolean())
                 .isFalse();

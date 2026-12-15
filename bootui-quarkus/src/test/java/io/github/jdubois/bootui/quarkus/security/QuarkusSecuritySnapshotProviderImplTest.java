@@ -1020,6 +1020,7 @@ class QuarkusSecuritySnapshotProviderImplTest {
     }
 
     @Test
+    @SuppressWarnings("removal") // Exercise both Dev Services source types supported on the Quarkus 3 line.
     void devServicesProvisionedValuesAreNotDeclarationsAndOnlyIdentityProvisioningLimitsAuthenticationRules() {
         var provisioned = new QuarkusSecuritySnapshotProviderImpl(new SmallRyeConfigBuilder()
                         .withSources(

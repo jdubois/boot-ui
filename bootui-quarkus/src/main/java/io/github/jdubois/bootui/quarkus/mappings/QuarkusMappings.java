@@ -3,8 +3,8 @@ package io.github.jdubois.bootui.quarkus.mappings;
 import java.util.List;
 
 /**
- * Build-time-captured holder for the host application's JAX-RS route mappings, produced by
- * {@code MappingsRecorder} and exposed as a synthetic CDI bean by the deployment processor (in a
+ * Build-time-captured holder for the host application's JAX-RS route mappings,
+ * exposed as a synthetic CDI bean by the deployment processor (in a
  * non-production launch mode; the panel is always available because {@code quarkus-rest} is a hard
  * dependency of the BootUI extension, so the application always has at least BootUI's own JAX-RS resources
  * in the Jandex index).

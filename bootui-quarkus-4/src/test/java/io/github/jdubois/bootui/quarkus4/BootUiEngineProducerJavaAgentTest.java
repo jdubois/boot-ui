@@ -4,11 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.engine.javaagent.AgentBridgeAccess;
-import io.github.jdubois.bootui.quarkus4.javaagent.BootUiAgentRecorder;
 import io.github.jdubois.bootui.quarkus4.javaagent.QuarkusAgentClaim;
 import io.github.jdubois.bootui.quarkus4.javaagent.StubBridge;
 import io.quarkus.runtime.LaunchMode;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,8 +19,7 @@ class BootUiEngineProducerJavaAgentTest {
     void aBuildThatDisabledTheAgentReportsItNotEnabledWhateverTheRuntimeValue() {
         String previous = System.setProperty("bootui.agent.enabled", "true");
         try {
-            QuarkusAgentClaim released =
-                    new BootUiAgentRecorder().release("app", "dev").getValue();
+            QuarkusAgentClaim released = QuarkusAgentClaim.release("app", "dev");
 
             JavaAgentReport report = BootUiEngineProducer.javaAgentService(
                             AgentBridgeAccess.bind(StubBridge.class), released, LaunchMode.DEVELOPMENT)
@@ -44,9 +41,7 @@ class BootUiEngineProducerJavaAgentTest {
     void aBuildThatEnabledTheAgentReportsItEnabledWhateverTheRuntimeValue() {
         String previous = System.setProperty("bootui.agent.enabled", "false");
         try {
-            QuarkusAgentClaim unclaimed = new BootUiAgentRecorder()
-                    .claim("app", "dev", List.of("com.example"))
-                    .getValue();
+            QuarkusAgentClaim unclaimed = QuarkusAgentClaim.none();
 
             JavaAgentReport report = BootUiEngineProducer.javaAgentService(
                             AgentBridgeAccess.bind(StubBridge.class), unclaimed, LaunchMode.DEVELOPMENT)

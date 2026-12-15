@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
 import io.github.jdubois.bootui.agent.bridge.AgentBridge;
 import io.github.jdubois.bootui.agent.bridge.CodeInventory;
@@ -265,7 +266,7 @@ class WorkerSensorLifecycleTests {
             harness.assertApplicationUnverified();
             assertThat(get(harness.application, "transformer")).isNull();
             assertThat(harness.application.inventoryStatus().get("failures"))
-                    .asList()
+                    .asInstanceOf(LIST)
                     .anySatisfy(reason -> assertThat(reason.toString())
                             .contains("application methods:", "Could not install class file transformer"));
         }

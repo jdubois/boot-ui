@@ -147,7 +147,7 @@ class BootUiQuarkusHibernateCacheAdvisorTest {
     }
 
     private static AccessType accessType(SessionFactoryImplementor factory, Class<?> entity) {
-        EntityPersister persister = persister(factory, entity);
-        return persister.hasCache() ? persister.getCacheAccessStrategy().getAccessType() : null;
+        var cache = persister(factory, entity).getCacheAccessStrategy();
+        return cache == null ? null : cache.getAccessType();
     }
 }

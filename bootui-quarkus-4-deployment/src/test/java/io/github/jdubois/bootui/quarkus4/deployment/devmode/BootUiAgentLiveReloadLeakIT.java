@@ -35,7 +35,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /**
  * The BootUI agent across real Quarkus live reloads of a minimal application ({@code docs/PLAN-v2.md} M5-1, §5.13's
  * leak risk): run by failsafe, after the agent jar is packaged, in a JVM started with the agent, so BootUI's static-init
- * recorder claims it again at each of ten reloads of the dev-mode application. A heap walk rooted at the agent (its
+ * service claims it again at each of ten reloads of the dev-mode application. A heap walk rooted at the agent (its
  * classes' statics, its instances, and its threads) must then reach no earlier run's class loader, the first included.
  * A control walk that also starts from a mutation thread, named as the agent's and keeping the first run, proves the
  * walk finds such a hold, and the engine's drain thread, which works for the run still going, is the other control.

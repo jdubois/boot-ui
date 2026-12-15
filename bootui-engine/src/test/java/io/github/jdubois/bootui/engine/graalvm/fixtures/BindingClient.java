@@ -7,6 +7,7 @@ import org.springframework.web.client.RestTemplate;
 /** Triggers GRAAL-REFLECT-006 by binding an application DTO inside a method body. */
 public class BindingClient {
 
+    @SuppressWarnings("removal") // The fixture exercises getForObject binding in existing applications.
     private final RestTemplate restTemplate = new RestTemplate();
 
     public OrderDto order(String url) {

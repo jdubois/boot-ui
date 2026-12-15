@@ -1,12 +1,10 @@
 package io.github.jdubois.bootui.quarkus.errorcontract;
 
-import io.quarkus.runtime.annotations.RecordableConstructor;
 import java.util.List;
 
 /**
  * One declared exception-handling method, captured at <em>build time</em> by the deployment processor from
- * the Jandex index and replayed into the runtime via a {@code @Recorder} (see
- * {@code ErrorContractRecorder}).
+ * the Jandex index and replayed at static initialization.
  *
  * <p>Build-time capture is used because Quarkus exposes no reliable runtime enumeration of resolved
  * Jakarta REST {@code ExceptionMapper} providers and Quarkus REST {@code @ServerExceptionMapper} methods —
@@ -14,9 +12,7 @@ import java.util.List;
  * are already excluded from the captured list, so this carrier only ever holds host-application
  * declarations.</p>
  *
- * <p>This record is serialized into the Quarkus bytecode recorder, so its canonical constructor is
- * annotated {@link RecordableConstructor}; the module compiles with {@code -parameters} so the constructor
- * parameter names match the record components. The components map one-to-one onto the neutral
+ * <p>The components map one-to-one onto the neutral
  * {@code ErrorHandlerDescriptor} SPI contract that the engine consumes.</p>
  *
  * @param source the declaration family ({@code JAKARTA_REST_EXCEPTION_MAPPER} or
@@ -51,7 +47,6 @@ public record RawErrorHandler(
         String bodyTypeName,
         List<String> produces) {
 
-    @RecordableConstructor
     public RawErrorHandler(
             String source,
             String componentClassName,
