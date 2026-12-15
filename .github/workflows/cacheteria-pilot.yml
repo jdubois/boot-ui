@@ -174,7 +174,8 @@ jobs:
       - name: Trim and bound store
         if: env.MODE == 'seed'
         run: |
-          "$CACHETERIA_BIN" gc --max-size 128M
+          # Private store, Maven has exited. Do not retain newly orphaned blobs for ten minutes.
+          "$CACHETERIA_BIN" gc --max-size 128M --grace-secs 0
           du -sb "$CACHETERIA_DIR"/*
           bytes=$(du -sb "$CACHETERIA_DIR" | cut -f1)
           echo "store_bytes=$bytes"
