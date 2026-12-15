@@ -22,6 +22,10 @@ if [[ ! -f "$project/mvnw" ]]; then
     cp "$wrapper_root/mvnw.cmd" "$project/"
   fi
   cp "$wrapper_root/.mvn/wrapper/maven-wrapper.properties" "$project/.mvn/wrapper/"
+  # Source checkouts and candidate CI have the matching jar; published kits are binary-free.
+  if [[ -f "$wrapper_root/.mvn/wrapper/maven-wrapper.jar" ]]; then
+    cp "$wrapper_root/.mvn/wrapper/maven-wrapper.jar" "$project/.mvn/wrapper/"
+  fi
   chmod +x "$project/mvnw"
 fi
 if [[ ! -f "$project/pom.xml" ]]; then

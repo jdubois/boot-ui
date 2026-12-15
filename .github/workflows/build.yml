@@ -478,6 +478,11 @@ jobs:
           -pl bootui-spring-boot-starter,bootui-spring-sample-app,bootui-quarkus-integration-tests/datasource,bootui-quarkus-4-integration-tests/datasource
           test-compile
 
+      # Keep these commands under maven-cache so changing the warm-up invalidates the immutable cache key.
+      - name: Warm the Maven cache for runtime-only test dependencies and release plugins
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: bash .github/actions/maven-cache/warm-jdk21plus.sh
+
       - name: Resolve Docker and release candidate dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
@@ -485,7 +490,6 @@ jobs:
           # Fetch reachability metadata and CRaC without compiling a native image.
           ./mvnw -B -ntp -Pnative,crac -pl bootui-spring-sample-app -DskipTests process-resources
           ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
-          ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
           ./mvnw -B -ntp -pl bootui-quarkus-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
           ./mvnw -B -ntp -pl bootui-quarkus-4-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
           ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
