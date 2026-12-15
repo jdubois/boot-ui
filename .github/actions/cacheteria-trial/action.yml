@@ -101,13 +101,13 @@ runs:
     if: steps.cacheteria.outputs.prefix != ''
     uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
     with:
-      key: "${{ steps.cacheteria.outputs.prefix }}${{ github.sha }}"
+      key: "${{ steps.cacheteria.outputs.prefix }}b210d84ebd34b8b35dbb39e211e0281d115609de"
       path: |
         ${{ runner.temp }}/bootui-cacheteria/store/ac
         ${{ runner.temp }}/bootui-cacheteria/store/cas
         ${{ runner.temp }}/bootui-cacheteria/store/idx
         ${{ runner.temp }}/bootui-cacheteria/store/jar
-      fail-on-cache-miss: "${{ env.PHASE == 'warm' }}"
+      fail-on-cache-miss: true
   - name: Record comparison inputs
     shell: bash
     run: |
