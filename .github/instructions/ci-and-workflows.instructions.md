@@ -110,10 +110,6 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   do not push separate cache tags before smoke tests or use the Actions cache for Docker layers.
   The Dockerfiles, `release.yml`, `cross-platform.yml`, and `dependency-submission.yml` share
   `build.yml`'s Maven Central retry policy.
-- Cacheteria outputs are separate from Maven downloads. Keep the shared action opt-in, checksums pinned, and only
-  one writer on `main` per OS, architecture, Temurin major and Quarkus LTS lane. Keep the 48 MiB blob budget,
-  80 MB whole-store gate and matching prune prefixes together. Never reuse live database or release verification
-  results. See [Maven output caching in CI](../../CONTRIBUTING.md#maven-output-caching-in-ci).
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
 - The sample `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files
   are nightly demonstration surfaces (`docker-publish.yml`). `Dockerfile-spring-runner` is smoke-tested in `build.yml`

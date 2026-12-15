@@ -69,7 +69,6 @@
 # downloads glibc-linked Node.js binaries to build the bundled Vue UI.
 # ---------------------------------------------------------------------------
 FROM scratch AS maven-seed
-FROM scratch AS cacheteria-seed
 FROM eclipse-temurin:21-jdk-noble
 
 WORKDIR /app
@@ -83,8 +82,7 @@ RUN useradd --uid 1001 --create-home --home-dir /home/bootui --shell /usr/sbin/n
 COPY --chown=1001:1001 . .
 
 RUN echo "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1  .mvn/wrapper/maven-wrapper.jar" | sha256sum -c - && \
-    chmod +x mvnw && \
-    java .github/scripts/PrepareMaven.java
+    chmod +x mvnw
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.
@@ -111,10 +109,7 @@ ENV HOME=/home/bootui
 # local repository so augmentation finds it.
 # Unlike the Spring images, quarkus:dev needs a writable repository after the build mount disappears.
 RUN --mount=type=bind,from=maven-seed,target=/mnt/maven-seed \
-    --mount=type=bind,from=cacheteria-seed,target=/mnt/cacheteria \
-    --mount=type=tmpfs,target=/tmp/bootui-cacheteria \
     --mount=type=secret,id=npmrc,target=/home/bootui/.npmrc,uid=1001,gid=1001 \
-    . .github/actions/maven-cache/docker-cacheteria.sh && \
     mkdir -p "$HOME/.m2" && \
     for dir in wrapper repository; do \
       if [ -d "/mnt/maven-seed/$dir" ]; then cp -R "/mnt/maven-seed/$dir" "$HOME/.m2/" || exit 1; fi; \

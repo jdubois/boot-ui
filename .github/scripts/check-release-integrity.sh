@@ -606,17 +606,6 @@ done
 
 require_order '- name: Check release workflow integrity' '- name: Set up JDK 25' \
   'release integrity must be checked before importing signing credentials or preparing a version'
-if ! awk '
-  /uses: actions\/checkout@/ { prepared = 0 }
-  /^        run: java \.github\/scripts\/PrepareMaven\.java$/ { prepared = 1 }
-  /[.]\/mvnw |bash [.]github\/scripts\/stage-release-candidate[.]sh / && !prepared { exit 1 }
-' "$WORKFLOW"; then
-  report_error 'each release checkout must omit Cacheteria before Maven runs'
-fi
-require_order "git add -u -- . ':(exclude).mvn/extensions.xml'" 'git diff --cached --exit-code HEAD -- .mvn/extensions.xml' \
-  'release staging must exclude the developer extension configuration and verify the index'
-require_order 'git diff --cached --exit-code HEAD -- .mvn/extensions.xml' 'git commit -m "Release $TAG"' \
-  'the developer extension configuration must be unchanged in the release commit'
 require_order './mvnw -B -ntp -Prelease clean verify' 'git commit -m "Release $TAG"' \
   'release verification must happen before the release commit'
 require_order './mvnw -B -ntp versions:set' 'plugin.version = process.argv[1];' \
@@ -876,15 +865,11 @@ for pair in \
   fi
   # Inline metadata is published only with the tested image. A registry cache exporter would
   # push layers during the initial build, before the smoke test.
-  if [[ "$(awk 'contexts && /^            / { print; next }
-      { contexts = /^          build-contexts:/ }
-      /^          (build-contexts|cache-from|cache-to):/ { print }' <<<"$first_with")" != \
-    '          build-contexts: |
-            maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+  if [[ "$(grep -E '^          (build-contexts|cache-from|cache-to):' <<<"$first_with" || true)" != \
+    '          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline' ]]; then
-    report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven and Cacheteria seeds and only export inline cache metadata"
+    report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven seed and only export inline cache metadata"
   fi
   if ! grep -Fxq "        id: $first" <<<"$first_block" ||
     ! grep -Fxq '        continue-on-error: true' <<<"$first_block"; then
