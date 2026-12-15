@@ -1,0 +1,7 @@
+<extensions>
+  <extension>
+    <groupId>com.julien-dubois.cacheteria</groupId>
+    <artifactId>cacheteria-maven-extension</artifactId>
+    <version>0.1.0</version>
+  </extension>
+</extensions>
