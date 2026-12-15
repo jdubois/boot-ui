@@ -96,10 +96,11 @@ install the upstream modules with `./mvnw -pl bootui-spring-sample-app -am -Dski
 
 ### GitHub Copilot App
 
-Accept the updated `.github/github-app.yml` configuration in the app, then choose
-**Dev server (Spring + live UI)**. One action prepares the sample, starts Spring and Vite on a stable per-worktree
-port pair, and opens the Vite console after both servers are ready. Stop shuts down both servers.
-Setup prepares the same build automatically when a session is created; Run also works without Setup.
+Accept the updated `.github/github-app.yml` configuration in the app. **Setup** configures the Maven repositories
+when a session is created. Both dev server actions prepare the sample on demand and work without Setup.
+
+Choose **Dev server (Spring + live UI)** to start Spring and Vite on a stable per-worktree port pair.
+The Vite console opens after both servers are ready. Stop shuts down both servers.
 
 UI edits hot-reload through Vite without a production bundle. Java edits take effect on the next launch;
 there is no automatic Java compilation watcher. The backend's `/bootui` still serves the last bundled UI:
