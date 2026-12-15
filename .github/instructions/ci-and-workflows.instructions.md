@@ -93,6 +93,8 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   manual runs on `main`, or scheduled runs: `build.yml`'s `build` (including the parallel Quarkus extension and MySQL
   test dependencies), Java 25 `quarkus-4` (including JDK compatibility, Oracle, Docker and release candidate dependencies),
   `quarkus-lts`, plus `cross-platform.yml`'s Windows and macOS `build` legs and its macOS JDBC `quarkus-4-native` leg.
+  Keep the JDK 25 writer's test-only and release plugin warm-up in `maven-cache/warm-jdk21plus.sh`, part of the
+  cache key. Run the selected Modulith and Quarkus 3 Kafka tests: an empty test selection misses their dependencies.
   The native lanes seed their isolated repository from the restored one. Both `restore` and `save` normalize
   `_remote.repositories` entries (`.github/actions/maven-cache/normalize_tracking.py`)
   and set `-Daether.system.trackingRepositoryKeyFunction=simple` so Quarkus's embedded Maven Resolver 1.9 and Maven
