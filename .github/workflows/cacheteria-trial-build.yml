@@ -1,0 +1,937 @@
+name: Cacheteria trial · build
+'on':
+  push:
+    branches:
+    - jdubois-boot-ui-cacheteria-pilot
+    paths:
+    - ".github/workflows/cacheteria-trial-build.yml"
+permissions:
+  contents: read
+env:
+  MAVEN_OPTS: "-Daether.connector.basic.threads=2 -Daether.transport.http.maxConnectionsPerRoute=4 -Daether.transport.http.connectTimeout=30000 -Daether.transport.http.requestTimeout=120000 -Daether.transport.http.retryHandler.count=3 -Daether.transport.http.retryHandler.interval=5000 -Daether.transport.http.retryHandler.intervalMax=20000 -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false"
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
+  DOCKER_BUILD_SUMMARY: 'false'
+jobs:
+  cold-build:
+    name: cold · Build (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+        - '17'
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Check GitHub Action references
+      run: bash .github/scripts/check-action-references.sh
+    - name: Test GitHub Action reference policy
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_action_references.py'
+    - name: Test Spring sample worktree launchers
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_spring_sample.py'
+    - name: Test CI Healer triage and rerun guards
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_ci_healer.py'
+    - name: Check release workflow integrity
+      run: bash .github/scripts/check-release-integrity.sh
+    - name: Test release version policy and integrity guard
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_release_*.py'
+    - name: Check CI documentation release metadata
+      run: python3 .github/scripts/ci-docs-version.py check
+    - name: Check documentation release-status markers
+      run: |
+        python3 .github/scripts/docs-release-markers.py check
+        python3 -B -m unittest discover -s .github/scripts -p 'test_docs_release_markers.py'
+    - name: Check generated CI documentation and example guards
+      run: |
+        python3 .github/scripts/ci-examples.py check
+        python3 -B -m unittest discover -s .github/scripts -p 'test_ci_examples*.py'
+    - name: Test CI consumer acceptance guards
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_ci_consumer_acceptance.py'
+    - name: Check Docker workflow expressions
+      run: 'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/docker-publish.yml .github/workflows/build.yml .github/workflows/release.yml
+
+        '
+    - name: Test Docker image retention
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_docker_retention*.py'
+    - name: Test Ollama model preparation
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_ollama_model.py'
+    - name: Test MySQL live-evidence gate
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_mysql_live_tests.py'
+    - name: Check the CHANGELOG's [Unreleased] section
+      run: |
+        python3 .github/scripts/check-changelog.py CHANGELOG.md
+        python3 -B -m unittest discover -s .github/scripts -p 'test_changelog.py'
+    - name: Test the agent legs' path list and overhead gate
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_agent_*.py'
+    - name: Test collection of agent overhead reports
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_agent_overhead_reports.py'
+    - name: Test Playwright Chromium setup and Maven cache tracking helpers
+      run: |
+        python3 -B -m unittest discover -s .github/scripts -p 'test_install_playwright_chromium.py'
+        python3 -B -m unittest discover -s .github/scripts -p 'test_maven_cache_tracking.py'
+    - name: Set up JDK ${{ matrix.java }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "${{ matrix.java }}"
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: write
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-477756bfdda6b42505f1153d65fb76403f6bb1b70fc287909e68f2d567f5779d
+    - name: Check Maven formatting
+      run: "./mvnw -B -ntp spotless:check"
+    - name: Build all modules with coverage
+      run: "./mvnw -T 1C -B -ntp -Pcoverage -Dbootui.skipQuarkusExtensionIts -Dbootui.skipAgentIts clean install"
+    - name: Exercise CI consumer acceptance
+      env:
+        MAVEN_OPTS: "${{ env.BOOTUI_RESOLVER_OPTS }}"
+      run: python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository"
+    - name: Exercise documented CI examples against the source candidate
+      timeout-minutes: 30
+      env:
+        MAVEN_OPTS: "${{ env.BOOTUI_RESOLVER_OPTS }}"
+      run: python3 -B .github/scripts/ci-example-acceptance.py --maven-repository "$HOME/.m2/repository"
+    - name: Test packaged ThreadFactory analysis
+      run: "./mvnw -B -ntp -pl bootui-spring-sample-app -Dit.test=ThreadFactoryExecutableJarIT dependency:properties failsafe:integration-test failsafe:verify\n"
+    - name: Require executed MySQL collector, Spring HTTP, and activity store tests
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-spring-boot-starter/target/surefire-reports MySqlExecutionLiveTests MySqlPermissionsLiveTests MySqlCollectorsLiveTests MySqlReplicationLiveTests MySqlDigestOverflowLiveTests MySqlPerformanceSchemaOffLiveTests MySqlInstrumentationLiveTests MySqlIdentifierCaseLiveTests MySqlHttpLiveTests MySqlActivityStoreLiveTests
+
+        '
+    - name: Run MySQL panel live suites on MySQL 9.7 LTS
+      run: |
+        spring=bootui-spring-boot-starter/target
+        mv "$spring/surefire-reports" "$spring/surefire-reports-mysql-8.4"
+        ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dcacheteria.tests=false -Dbootui.mysql.image=mysql:9.7.2 \
+          -Dtest='MySqlExecutionLiveTests,MySqlPermissionsLiveTests,MySqlCollectorsLiveTests,MySqlReplicationLiveTests,MySqlDigestOverflowLiveTests,MySqlPerformanceSchemaOffLiveTests,MySqlInstrumentationLiveTests,MySqlIdentifierCaseLiveTests,MySqlHttpLiveTests'
+        python3 .github/scripts/check-mysql-live-tests.py "$spring/surefire-reports" \
+          MySqlExecutionLiveTests MySqlPermissionsLiveTests MySqlCollectorsLiveTests \
+          MySqlReplicationLiveTests MySqlDigestOverflowLiveTests MySqlPerformanceSchemaOffLiveTests \
+          MySqlInstrumentationLiveTests MySqlIdentifierCaseLiveTests MySqlHttpLiveTests
+        mv "$spring/surefire-reports" "$spring/surefire-reports-mysql-9.7"
+        mv "$spring/surefire-reports-mysql-8.4" "$spring/surefire-reports"
+    - name: Publish coverage summary
+      if: "${{ !cancelled() }}"
+      run: bash .github/scripts/coverage-summary.sh >> "$GITHUB_STEP_SUMMARY"
+    - name: Generate CycloneDX SBOM
+      if: success()
+      run: "./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom"
+    - name: Check frontend formatting
+      working-directory: bootui-ui/src/main/frontend
+      run: npm run format:check
+    - name: Trim and bound the Cacheteria snapshot
+      id: trial_trim
+      if: github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/jdubois-boot-ui-cacheteria-pilot' && github.event_name == 'push' && env.PHASE == 'cold' && steps.maven-cache.outputs.cacheteria-key != ''
+      shell: bash
+      run: |
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B .github/actions/cacheteria-trial/cacheteria.py trim
+        else
+          python -B .github/actions/cacheteria-trial/cacheteria.py trim
+        fi
+    - name: Save Cacheteria outputs
+      if: steps.trial_trim.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: "${{ steps.maven-cache.outputs.cacheteria-key }}"
+        path: |
+          ${{ runner.temp }}/bootui-cacheteria/store/ac
+          ${{ runner.temp }}/bootui-cacheteria/store/cas
+          ${{ runner.temp }}/bootui-cacheteria/store/idx
+          ${{ runner.temp }}/bootui-cacheteria/store/jar
+    env:
+      PHASE: cold
+      TRIAL_GROUP: build
+    timeout-minutes: 90
+  warm-build:
+    name: warm · Build (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+        - '17'
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Check GitHub Action references
+      run: bash .github/scripts/check-action-references.sh
+    - name: Test GitHub Action reference policy
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_action_references.py'
+    - name: Test Spring sample worktree launchers
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_spring_sample.py'
+    - name: Test CI Healer triage and rerun guards
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_ci_healer.py'
+    - name: Check release workflow integrity
+      run: bash .github/scripts/check-release-integrity.sh
+    - name: Test release version policy and integrity guard
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_release_*.py'
+    - name: Check CI documentation release metadata
+      run: python3 .github/scripts/ci-docs-version.py check
+    - name: Check documentation release-status markers
+      run: |
+        python3 .github/scripts/docs-release-markers.py check
+        python3 -B -m unittest discover -s .github/scripts -p 'test_docs_release_markers.py'
+    - name: Check generated CI documentation and example guards
+      run: |
+        python3 .github/scripts/ci-examples.py check
+        python3 -B -m unittest discover -s .github/scripts -p 'test_ci_examples*.py'
+    - name: Test CI consumer acceptance guards
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_ci_consumer_acceptance.py'
+    - name: Check Docker workflow expressions
+      run: 'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/docker-publish.yml .github/workflows/build.yml .github/workflows/release.yml
+
+        '
+    - name: Test Docker image retention
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_docker_retention*.py'
+    - name: Test Ollama model preparation
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_ollama_model.py'
+    - name: Test MySQL live-evidence gate
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_mysql_live_tests.py'
+    - name: Check the CHANGELOG's [Unreleased] section
+      run: |
+        python3 .github/scripts/check-changelog.py CHANGELOG.md
+        python3 -B -m unittest discover -s .github/scripts -p 'test_changelog.py'
+    - name: Test the agent legs' path list and overhead gate
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_agent_*.py'
+    - name: Test collection of agent overhead reports
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_agent_overhead_reports.py'
+    - name: Test Playwright Chromium setup and Maven cache tracking helpers
+      run: |
+        python3 -B -m unittest discover -s .github/scripts -p 'test_install_playwright_chromium.py'
+        python3 -B -m unittest discover -s .github/scripts -p 'test_maven_cache_tracking.py'
+    - name: Set up JDK ${{ matrix.java }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "${{ matrix.java }}"
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: read
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-477756bfdda6b42505f1153d65fb76403f6bb1b70fc287909e68f2d567f5779d
+    - name: Check Maven formatting
+      run: "./mvnw -B -ntp spotless:check"
+    - name: Build all modules with coverage
+      run: "./mvnw -T 1C -B -ntp -Pcoverage -Dbootui.skipQuarkusExtensionIts -Dbootui.skipAgentIts clean install"
+    - name: Exercise CI consumer acceptance
+      env:
+        MAVEN_OPTS: "${{ env.BOOTUI_RESOLVER_OPTS }}"
+      run: python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository"
+    - name: Exercise documented CI examples against the source candidate
+      timeout-minutes: 30
+      env:
+        MAVEN_OPTS: "${{ env.BOOTUI_RESOLVER_OPTS }}"
+      run: python3 -B .github/scripts/ci-example-acceptance.py --maven-repository "$HOME/.m2/repository"
+    - name: Test packaged ThreadFactory analysis
+      run: "./mvnw -B -ntp -pl bootui-spring-sample-app -Dit.test=ThreadFactoryExecutableJarIT dependency:properties failsafe:integration-test failsafe:verify\n"
+    - name: Require executed MySQL collector, Spring HTTP, and activity store tests
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-spring-boot-starter/target/surefire-reports MySqlExecutionLiveTests MySqlPermissionsLiveTests MySqlCollectorsLiveTests MySqlReplicationLiveTests MySqlDigestOverflowLiveTests MySqlPerformanceSchemaOffLiveTests MySqlInstrumentationLiveTests MySqlIdentifierCaseLiveTests MySqlHttpLiveTests MySqlActivityStoreLiveTests
+
+        '
+    - name: Run MySQL panel live suites on MySQL 9.7 LTS
+      run: |
+        spring=bootui-spring-boot-starter/target
+        mv "$spring/surefire-reports" "$spring/surefire-reports-mysql-8.4"
+        ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dcacheteria.tests=false -Dbootui.mysql.image=mysql:9.7.2 \
+          -Dtest='MySqlExecutionLiveTests,MySqlPermissionsLiveTests,MySqlCollectorsLiveTests,MySqlReplicationLiveTests,MySqlDigestOverflowLiveTests,MySqlPerformanceSchemaOffLiveTests,MySqlInstrumentationLiveTests,MySqlIdentifierCaseLiveTests,MySqlHttpLiveTests'
+        python3 .github/scripts/check-mysql-live-tests.py "$spring/surefire-reports" \
+          MySqlExecutionLiveTests MySqlPermissionsLiveTests MySqlCollectorsLiveTests \
+          MySqlReplicationLiveTests MySqlDigestOverflowLiveTests MySqlPerformanceSchemaOffLiveTests \
+          MySqlInstrumentationLiveTests MySqlIdentifierCaseLiveTests MySqlHttpLiveTests
+        mv "$spring/surefire-reports" "$spring/surefire-reports-mysql-9.7"
+        mv "$spring/surefire-reports-mysql-8.4" "$spring/surefire-reports"
+    - name: Publish coverage summary
+      if: "${{ !cancelled() }}"
+      run: bash .github/scripts/coverage-summary.sh >> "$GITHUB_STEP_SUMMARY"
+    - name: Generate CycloneDX SBOM
+      if: success()
+      run: "./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom"
+    - name: Check frontend formatting
+      working-directory: bootui-ui/src/main/frontend
+      run: npm run format:check
+    needs: cold-build
+    env:
+      PHASE: warm
+      TRIAL_GROUP: build
+    timeout-minutes: 90
+  cold-quarkus-4:
+    name: cold · Quarkus 4 JVM contracts (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+        - '21'
+        - '25'
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK ${{ matrix.java }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "${{ matrix.java }}"
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk21plus
+        cacheteria: write
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-d4ce722d2b3a32a4294a830e24143621efa3d5ef4030ca4f8abd94d531afb579
+    - name: Check Quarkus 4 formatting
+      run: "./mvnw -B -ntp spotless:check"
+    - name: Install and test Quarkus 4 with critical coverage
+      run: "./mvnw -T 1C -B -ntp -Pcoverage -pl bootui-quarkus-4-deployment,bootui-quarkus-4-integration-tests/base,bootui-cli -am -Dbootui.skipQuarkus4ExtensionIts -Dbootui.skipAgentModuleIts clean install\n"
+    - name: Require the executed Quarkus 4 agent integration test
+      run: |
+        if ! ls bootui-quarkus-4-deployment/target/failsafe-reports/TEST-*.xml > /dev/null 2>&1; then
+          echo "::error::bootui-quarkus-4-deployment ran no agent integration test"
+          exit 1
+        fi
+    - name: Test all Quarkus 4 optional integration fixtures
+      run: "./mvnw -T 1C -B -ntp -pl 'bootui-quarkus-4-integration-tests,!bootui-quarkus-4-integration-tests/base' -amd verify\n"
+    - name: Run the Quarkus 4 MySQL HTTP contract
+      run: "./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/datasource -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest\n"
+    - name: Require the executed Quarkus 4 MySQL contract
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-4-integration-tests/datasource/target/surefire-reports BootUiQuarkusMySqlLiveTest
+
+        '
+    - name: Run the Quarkus 4 PostgreSQL Hibernate advisor contract
+      run: "./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Ppostgresql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusPostgreSqlLiveTest\n"
+    - name: Require the executed Quarkus 4 PostgreSQL contract
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-4-integration-tests/hibernate-live/target/surefire-reports BootUiQuarkusPostgreSqlLiveTest
+
+        '
+    - name: Run the Quarkus 4 Oracle Hibernate advisor contracts
+      run: "./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test -Dcacheteria.tests=false -Dtest='BootUiQuarkusOracleLiveTest,BootUiQuarkusOracleFetchSizeLiveTest,BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest'\n"
+    - name: Require the executed Quarkus 4 Oracle contracts
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-4-integration-tests/hibernate-live/target/surefire-reports BootUiQuarkusOracleLiveTest BootUiQuarkusOracleFetchSizeLiveTest BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest
+
+        '
+    - name: Exercise Quarkus 4 Action startup and discovery
+      env:
+        MAVEN_OPTS: "${{ env.BOOTUI_RESOLVER_OPTS }}"
+      run: 'python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository" --quarkus-generation 4 --stacks quarkus
+
+        '
+    - name: Trim and bound the Cacheteria snapshot
+      id: trial_trim
+      if: github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/jdubois-boot-ui-cacheteria-pilot' && github.event_name == 'push' && env.PHASE == 'cold' && steps.maven-cache.outputs.cacheteria-key != ''
+      shell: bash
+      run: |
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B .github/actions/cacheteria-trial/cacheteria.py trim
+        else
+          python -B .github/actions/cacheteria-trial/cacheteria.py trim
+        fi
+    - name: Save Cacheteria outputs
+      if: steps.trial_trim.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: "${{ steps.maven-cache.outputs.cacheteria-key }}"
+        path: |
+          ${{ runner.temp }}/bootui-cacheteria/store/ac
+          ${{ runner.temp }}/bootui-cacheteria/store/cas
+          ${{ runner.temp }}/bootui-cacheteria/store/idx
+          ${{ runner.temp }}/bootui-cacheteria/store/jar
+    env:
+      PHASE: cold
+      TRIAL_GROUP: build
+  warm-quarkus-4:
+    name: warm · Quarkus 4 JVM contracts (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+        - '21'
+        - '25'
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK ${{ matrix.java }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "${{ matrix.java }}"
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk21plus
+        cacheteria: read
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-d4ce722d2b3a32a4294a830e24143621efa3d5ef4030ca4f8abd94d531afb579
+    - name: Check Quarkus 4 formatting
+      run: "./mvnw -B -ntp spotless:check"
+    - name: Install and test Quarkus 4 with critical coverage
+      run: "./mvnw -T 1C -B -ntp -Pcoverage -pl bootui-quarkus-4-deployment,bootui-quarkus-4-integration-tests/base,bootui-cli -am -Dbootui.skipQuarkus4ExtensionIts -Dbootui.skipAgentModuleIts clean install\n"
+    - name: Require the executed Quarkus 4 agent integration test
+      run: |
+        if ! ls bootui-quarkus-4-deployment/target/failsafe-reports/TEST-*.xml > /dev/null 2>&1; then
+          echo "::error::bootui-quarkus-4-deployment ran no agent integration test"
+          exit 1
+        fi
+    - name: Test all Quarkus 4 optional integration fixtures
+      run: "./mvnw -T 1C -B -ntp -pl 'bootui-quarkus-4-integration-tests,!bootui-quarkus-4-integration-tests/base' -amd verify\n"
+    - name: Run the Quarkus 4 MySQL HTTP contract
+      run: "./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/datasource -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest\n"
+    - name: Require the executed Quarkus 4 MySQL contract
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-4-integration-tests/datasource/target/surefire-reports BootUiQuarkusMySqlLiveTest
+
+        '
+    - name: Run the Quarkus 4 PostgreSQL Hibernate advisor contract
+      run: "./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Ppostgresql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusPostgreSqlLiveTest\n"
+    - name: Require the executed Quarkus 4 PostgreSQL contract
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-4-integration-tests/hibernate-live/target/surefire-reports BootUiQuarkusPostgreSqlLiveTest
+
+        '
+    - name: Run the Quarkus 4 Oracle Hibernate advisor contracts
+      run: "./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test -Dcacheteria.tests=false -Dtest='BootUiQuarkusOracleLiveTest,BootUiQuarkusOracleFetchSizeLiveTest,BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest'\n"
+    - name: Require the executed Quarkus 4 Oracle contracts
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-4-integration-tests/hibernate-live/target/surefire-reports BootUiQuarkusOracleLiveTest BootUiQuarkusOracleFetchSizeLiveTest BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest
+
+        '
+    - name: Exercise Quarkus 4 Action startup and discovery
+      env:
+        MAVEN_OPTS: "${{ env.BOOTUI_RESOLVER_OPTS }}"
+      run: 'python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository" --quarkus-generation 4 --stacks quarkus
+
+        '
+    needs: cold-quarkus-4
+    env:
+      PHASE: warm
+      TRIAL_GROUP: build
+  cold-quarkus-lts:
+    name: cold · Quarkus ${{ matrix.quarkus }} LTS compatibility (Java 17)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        quarkus:
+        - 3.33.4
+      fail-fast: false
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: quarkus-lts
+        cacheteria: write
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-d4ce722d2b3a32a4294a830e24143621efa3d5ef4030ca4f8abd94d531afb579
+    - name: Check the documented LTS release
+      env:
+        QUARKUS_LTS: "${{ matrix.quarkus }}"
+      run: |
+        if ! grep -qF "Quarkus **${QUARKUS_LTS} LTS**" docs/setup/quarkus.md; then
+          echo "::error::docs/setup/quarkus.md does not name Quarkus ${QUARKUS_LTS} LTS, the release this job tests."
+          exit 1
+        fi
+        range="[${QUARKUS_LTS%.*},)"
+        if ! grep -qF "<requiresQuarkusCore>${range}</requiresQuarkusCore>" bootui-quarkus/pom.xml; then
+          echo "::error::bootui-quarkus/pom.xml must declare requiresQuarkusCore ${range}."
+          exit 1
+        fi
+    - name: Install BootUI on the pinned Quarkus platform
+      run: "./mvnw -T 1C -B -ntp -pl bootui-conformance,bootui-quarkus-deployment,bootui-quarkus-integration-tests -am -DskipTests install\n"
+    - name: Test Quarkus integration modules on Quarkus ${{ matrix.quarkus }}
+      run: "./mvnw -T 1C -B -ntp -Dquarkus.platform.version=${{ matrix.quarkus }} -pl bootui-quarkus-integration-tests -amd verify\n"
+    - name: Test the Quarkus extension compiled against Quarkus ${{ matrix.quarkus }}
+      run: "./mvnw -B -ntp -Dquarkus.platform.version=${{ matrix.quarkus }} -pl bootui-quarkus,bootui-quarkus-deployment verify\n"
+    - name: Trim and bound the Cacheteria snapshot
+      id: trial_trim
+      if: github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/jdubois-boot-ui-cacheteria-pilot' && github.event_name == 'push' && env.PHASE == 'cold' && steps.maven-cache.outputs.cacheteria-key != ''
+      shell: bash
+      run: |
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B .github/actions/cacheteria-trial/cacheteria.py trim
+        else
+          python -B .github/actions/cacheteria-trial/cacheteria.py trim
+        fi
+    - name: Save Cacheteria outputs
+      if: steps.trial_trim.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: "${{ steps.maven-cache.outputs.cacheteria-key }}"
+        path: |
+          ${{ runner.temp }}/bootui-cacheteria/store/ac
+          ${{ runner.temp }}/bootui-cacheteria/store/cas
+          ${{ runner.temp }}/bootui-cacheteria/store/idx
+          ${{ runner.temp }}/bootui-cacheteria/store/jar
+    env:
+      PHASE: cold
+      TRIAL_GROUP: build
+    timeout-minutes: 90
+  warm-quarkus-lts:
+    name: warm · Quarkus ${{ matrix.quarkus }} LTS compatibility (Java 17)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        quarkus:
+        - 3.33.4
+      fail-fast: false
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: quarkus-lts
+        cacheteria: read
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-d4ce722d2b3a32a4294a830e24143621efa3d5ef4030ca4f8abd94d531afb579
+    - name: Check the documented LTS release
+      env:
+        QUARKUS_LTS: "${{ matrix.quarkus }}"
+      run: |
+        if ! grep -qF "Quarkus **${QUARKUS_LTS} LTS**" docs/setup/quarkus.md; then
+          echo "::error::docs/setup/quarkus.md does not name Quarkus ${QUARKUS_LTS} LTS, the release this job tests."
+          exit 1
+        fi
+        range="[${QUARKUS_LTS%.*},)"
+        if ! grep -qF "<requiresQuarkusCore>${range}</requiresQuarkusCore>" bootui-quarkus/pom.xml; then
+          echo "::error::bootui-quarkus/pom.xml must declare requiresQuarkusCore ${range}."
+          exit 1
+        fi
+    - name: Install BootUI on the pinned Quarkus platform
+      run: "./mvnw -T 1C -B -ntp -pl bootui-conformance,bootui-quarkus-deployment,bootui-quarkus-integration-tests -am -DskipTests install\n"
+    - name: Test Quarkus integration modules on Quarkus ${{ matrix.quarkus }}
+      run: "./mvnw -T 1C -B -ntp -Dquarkus.platform.version=${{ matrix.quarkus }} -pl bootui-quarkus-integration-tests -amd verify\n"
+    - name: Test the Quarkus extension compiled against Quarkus ${{ matrix.quarkus }}
+      run: "./mvnw -B -ntp -Dquarkus.platform.version=${{ matrix.quarkus }} -pl bootui-quarkus,bootui-quarkus-deployment verify\n"
+    needs: cold-quarkus-lts
+    env:
+      PHASE: warm
+      TRIAL_GROUP: build
+    timeout-minutes: 90
+  spring-e2e:
+    name: warm · Spring end-to-end (${{ matrix.suite.name }}, Java 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SKIP_LEG: 'false'
+      PHASE: warm
+      TRIAL_GROUP: build
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+        - id: mvc
+          name: MVC
+          script: test
+          report-name: End-to-end tests (Playwright)
+          report-dir: playwright-report
+          results-dir: test-results
+        - id: webflux
+          name: WebFlux
+          script: test:webflux
+          report-name: WebFlux end-to-end tests (Playwright)
+          report-dir: playwright-report-webflux
+          results-dir: test-results-webflux
+        - id: agent
+          name: MVC with the BootUI agent
+          script: test:agent
+          report-name: Agent end-to-end tests (Playwright)
+          report-dir: playwright-report-agent
+          results-dir: test-results-agent
+          agent: true
+    steps:
+    - name: Skip the agent leg when nothing agent-related changed
+      if: env.SKIP_LEG == 'true'
+      run: echo "::notice::No agent-related change in this pull request; label it agent to run this leg."
+    - name: Checkout
+      if: env.SKIP_LEG != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      if: env.SKIP_LEG != 'true'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      if: env.SKIP_LEG != 'true'
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: read
+      id: maven-cache
+    - name: Set up Node.js
+      if: env.SKIP_LEG != 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-cc090f3f598dbb810f961514e97c31ad428182b229307899f085e2c504a4476f
+    - name: Build Spring sample apps
+      if: env.SKIP_LEG != 'true'
+      run: "./mvnw -T 1C -B -ntp -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app -am -DskipTests install\n"
+    - name: Check the BootUI agent jar
+      if: env.SKIP_LEG != 'true' && (matrix.suite.agent)
+      run: |
+        if ! ls bootui-agent/target/bootui-agent-*.jar > /dev/null 2>&1; then
+          echo "::error::bootui-agent/target/bootui-agent-*.jar is missing: the Spring sample build must build bootui-agent (-am)."
+          exit 1
+        fi
+        for jar in opentelemetry-javaagent.jar jacocoagent.jar; do
+          if [ ! -f "bootui-spring-sample-app/target/agent-companions/$jar" ]; then
+            echo "::error::bootui-spring-sample-app/target/agent-companions/$jar is missing: the sample's build copies it."
+            exit 1
+          fi
+        done
+    - name: Install Playwright dependencies
+      if: env.SKIP_LEG != 'true'
+      working-directory: bootui-spring-sample-app/e2e
+      run: npm ci --ignore-scripts
+    - name: Check Playwright formatting
+      if: env.SKIP_LEG != 'true' && (matrix.suite.id == 'mvc')
+      working-directory: bootui-spring-sample-app/e2e
+      run: npm run format:check
+    - name: Read the Playwright version
+      id: playwright
+      if: env.SKIP_LEG != 'true'
+      working-directory: bootui-spring-sample-app/e2e
+      run: |
+        version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")
+        if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+          echo "::error::package-lock.json has no playwright-core version: '$version'."
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        # The runner image (ubuntu24, ...) too: the .deb files a key keeps are the ones its image lacked.
+        echo "image=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright's browsers
+      if: env.SKIP_LEG != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt
+        key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}
+    - name: Install Playwright browsers
+      if: env.SKIP_LEG != 'true'
+      timeout-minutes: 20
+      working-directory: bootui-spring-sample-app/e2e
+      run: bash ../../.github/scripts/install-playwright-chromium.sh
+    - name: Run Playwright end-to-end tests
+      if: env.SKIP_LEG != 'true'
+      working-directory: bootui-spring-sample-app/e2e
+      run: npm run "${{ matrix.suite.script }}"
+    needs: cold-build
+  quarkus-extension-its:
+    name: warm · Quarkus extension integration tests (Java 17)
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: read
+      id: maven-cache
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-d4ce722d2b3a32a4294a830e24143621efa3d5ef4030ca4f8abd94d531afb579
+    - name: Install BootUI Quarkus extension and conformance suite
+      run: "./mvnw -T 1C -B -ntp -pl bootui-conformance,bootui-quarkus-deployment,bootui-quarkus-integration-tests -am -DskipTests install\n"
+    - name: Test Quarkus extension integration modules
+      run: "./mvnw -T 1C -B -ntp -pl 'bootui-quarkus-integration-tests,!bootui-quarkus-integration-tests/base' -amd verify\n"
+    - name: Run MySQL Quarkus HTTP contract
+      run: "./mvnw -B -ntp -pl bootui-quarkus-integration-tests/datasource -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest\n"
+    - name: Require executed MySQL Quarkus HTTP tests
+      run: 'python3 .github/scripts/check-mysql-live-tests.py bootui-quarkus-integration-tests/datasource/target/surefire-reports BootUiQuarkusMySqlLiveTest
+
+        '
+    - name: Run MySQL Quarkus HTTP contract on MySQL 9.7 LTS
+      run: |
+        quarkus=bootui-quarkus-integration-tests/datasource/target
+        mv "$quarkus/surefire-reports" "$quarkus/surefire-reports-mysql-8.4"
+        ./mvnw -B -ntp -pl bootui-quarkus-integration-tests/datasource \
+          -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest -Dbootui.mysql.image=mysql:9.7.2
+        python3 .github/scripts/check-mysql-live-tests.py "$quarkus/surefire-reports" BootUiQuarkusMySqlLiveTest
+        mv "$quarkus/surefire-reports" "$quarkus/surefire-reports-mysql-9.7"
+        mv "$quarkus/surefire-reports-mysql-8.4" "$quarkus/surefire-reports"
+    needs: cold-build
+    env:
+      PHASE: warm
+      TRIAL_GROUP: build
+    timeout-minutes: 90
+  agent-integration-tests:
+    name: warm · Agent integration tests (Java 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: read
+      id: maven-cache
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-d4ce722d2b3a32a4294a830e24143621efa3d5ef4030ca4f8abd94d531afb579
+    - name: Run the agent integration tests
+      run: "./mvnw -T 1C -B -ntp -pl bootui-agent,bootui-spring-sample-app,bootui-quarkus-deployment -am -Dbootui.skipFrontendTests -Dbootui.agent.its.forkCount=2 -Dit.test='*IT,!ThreadFactoryExecutableJarIT' -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false verify\n"
+    - name: Require executed agent integration tests
+      run: |
+        for module in bootui-agent bootui-spring-sample-app bootui-quarkus-deployment; do
+          if ! ls "$module"/target/failsafe-reports/TEST-*.xml > /dev/null 2>&1; then
+            echo "::error::No Failsafe reports in $module: its integration tests did not run"
+            exit 1
+          fi
+        done
+    - name: Publish the park-hook benchmark
+      if: "${{ !cancelled() }}"
+      run: |
+        line=$(grep -h "BENCH park off event loops" bootui-agent/target/failsafe-reports/*BlockingBehaviorsIT-output.txt 2>/dev/null | head -1 || true)
+        if [ -n "$line" ]; then
+          echo "::notice::${line%% (median of pairs*}"
+          printf '\n**%s**\n' "$line" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    needs: cold-build
+    env:
+      PHASE: warm
+      TRIAL_GROUP: build
+  quarkus-e2e:
+    name: warm · Quarkus ${{ matrix.generation.id }} end-to-end (${{ matrix.suite.name }}, Java ${{ matrix.generation.java }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SKIP_LEG: 'false'
+      PHASE: warm
+      TRIAL_GROUP: build
+    strategy:
+      fail-fast: false
+      matrix:
+        generation:
+        - id: '3'
+          java: '17'
+          module: bootui-quarkus-sample-app
+        - id: '4'
+          java: '21'
+          module: bootui-quarkus-4-sample-app
+        - id: '4'
+          java: '25'
+          module: bootui-quarkus-4-sample-app
+        suite:
+        - id: default
+          name: default
+          script: test
+          report-name: Quarkus end-to-end tests (Playwright)
+          report-dir: playwright-report
+          results-dir: test-results
+          artifact: quarkus-playwright-report
+    steps:
+    - name: Skip the agent leg when nothing agent-related changed
+      if: env.SKIP_LEG == 'true'
+      run: echo "::notice::No agent-related change in this pull request; label it agent to run this leg."
+    - name: Checkout
+      if: env.SKIP_LEG != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK ${{ matrix.generation.java }}
+      if: env.SKIP_LEG != 'true'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "${{ matrix.generation.java }}"
+    - name: Restore the Maven repository
+      if: env.SKIP_LEG != 'true'
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: "${{ matrix.generation.java == '17' && 'jdk17' || 'jdk21plus' }}"
+        cacheteria: read
+      id: maven-cache
+    - name: Set up Node.js
+      if: env.SKIP_LEG != 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.16.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-1234fdac83d18bef5504f8c2c3b6ff09a93ce9f0223ee9864ac12be2d677bbb7
+    - name: Build BootUI Quarkus extension and sample app
+      if: env.SKIP_LEG != 'true'
+      env:
+        SAMPLE_MODULE: "${{ matrix.generation.module }}"
+        AGENT_LEG: "${{ matrix.suite.id == 'agent' }}"
+      run: |
+        modules="$SAMPLE_MODULE"
+        if [[ "$AGENT_LEG" == 'true' ]]; then modules="$modules,bootui-agent"; fi
+        ./mvnw -T 1C -B -ntp -pl "$modules" -am -DskipTests install
+        ./mvnw -B -ntp -pl "$SAMPLE_MODULE" io.quarkus:quarkus-maven-plugin:go-offline -Dmode=dev
+    - name: Check the BootUI agent jar
+      if: env.SKIP_LEG != 'true' && (matrix.suite.id == 'agent')
+      run: |
+        if ! ls bootui-agent/target/bootui-agent-*.jar > /dev/null 2>&1; then
+          echo "::error::bootui-agent/target/bootui-agent-*.jar is missing: the agent leg must build bootui-agent."
+          exit 1
+        fi
+    - name: Install Playwright dependencies
+      if: env.SKIP_LEG != 'true'
+      working-directory: bootui-quarkus-sample-app/e2e
+      run: npm ci --ignore-scripts
+    - name: Check Playwright formatting
+      if: env.SKIP_LEG != 'true' && (matrix.suite.id == 'default')
+      working-directory: bootui-quarkus-sample-app/e2e
+      run: |
+        npm run format:check
+        npm run test:fixtures
+    - name: Read the Playwright version
+      id: playwright
+      if: env.SKIP_LEG != 'true'
+      working-directory: bootui-quarkus-sample-app/e2e
+      run: |
+        version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")
+        if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+          echo "::error::package-lock.json has no playwright-core version: '$version'."
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        # The runner image (ubuntu24, ...) too: the .deb files a key keeps are the ones its image lacked.
+        echo "image=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright's browsers
+      if: env.SKIP_LEG != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt
+        key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}
+    - name: Install Playwright browsers
+      if: env.SKIP_LEG != 'true'
+      timeout-minutes: 20
+      working-directory: bootui-quarkus-sample-app/e2e
+      run: bash ../../.github/scripts/install-playwright-chromium.sh
+    - name: Run Quarkus Playwright end-to-end tests
+      if: env.SKIP_LEG != 'true'
+      working-directory: bootui-quarkus-sample-app/e2e
+      env:
+        BOOTUI_QUARKUS_GENERATION: "${{ matrix.generation.id }}"
+      run: npm run "${{ matrix.suite.script }}"
+    needs:
+    - cold-build
+    - cold-quarkus-4

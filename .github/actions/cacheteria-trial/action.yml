@@ -1,0 +1,117 @@
+name: Restore the Maven cache
+description: Scratch trial, restore only
+inputs:
+  cacheteria:
+    description: 'Opt in to build outputs independently of dependency caching: read, write (trusted producers only), or docker-21/docker-25 to prepare a read-only BuildKit input for the specified Temurin builder.'
+    required: false
+    default: 'off'
+  flavor:
+    description: 'The dependency set a job resolves: `jdk17` for the Java 17 reactor, `jdk21plus` when the JDK activates the Quarkus 4 subtree, `quarkus-lts` for the Java 17 reactor on the pinned Quarkus 3 LTS platform. A job prefers its own flavor and falls back to any other on the same operating system.'
+    required: true
+  writer:
+    description: Disabled in experiment
+    required: false
+    default: 'false'
+outputs:
+  cacheteria-key:
+    description: New output snapshot to publish after success, or empty for readers and exact hits.
+    value: "${{ steps.outputs-cache.outputs.cache-hit != 'true' && steps.cacheteria.outputs.writer-key || '' }}"
+  key:
+    description: The exact cache key for this run.
+    value: "${{ steps.keys.outputs.key }}"
+  cache-hit:
+    description: "`true` when the exact key was restored, so there is nothing new to save."
+    value: "${{ steps.restore.outputs.cache-hit }}"
+  save:
+    description: "`true` when this job is the writer and this run may save the cache."
+    value: "${{ steps.keys.outputs.save }}"
+runs:
+  using: composite
+  steps:
+  - name: Omit the developer Cacheteria extension
+    shell: bash
+    run: java .github/scripts/PrepareMaven.java
+  - name: Compute the Maven cache keys
+    id: keys
+    shell: bash
+    env:
+      FLAVOR: "${{ inputs.flavor }}"
+      WRITER: "${{ inputs.writer }}"
+      BUILD_HASH: "${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/actions/maven-cache/**') }}"
+      EVENT_NAME: "${{ github.event_name }}"
+      GIT_REF: "${{ github.ref }}"
+      OS_NAME: "${{ runner.os }}"
+    run: |
+      case "$OS_NAME" in
+        Linux) hash=8a6a5ee99e8e70772489fc9e68568a7ea3ccc59043e6bf7e883abf3d5ec67664 ;;
+        Windows|macOS) hash=db5a07febb883b54145206427ba8d011f225c21780b46d70735e1a88ef5cffe4 ;;
+        *) exit 1 ;;
+      esac
+      echo "key=maven-v2-$OS_NAME-$FLAVOR-202612-$hash" >> "$GITHUB_OUTPUT"
+      echo "save=false" >> "$GITHUB_OUTPUT"
+  - name: Restore the Maven repository
+    id: restore
+    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    with:
+      path: |
+        ~/.m2/repository
+        ~/.m2/wrapper
+      key: "${{ steps.keys.outputs.key }}"
+      fail-on-cache-miss: true
+  - name: Normalize _remote.repositories keys for Resolver 1.x and 2.x
+    shell: bash
+    env:
+      ACTION_DIR: "${{ github.action_path }}"
+    run: |
+      script=".github/actions/maven-cache/normalize_tracking.py"
+      if command -v cygpath >/dev/null 2>&1; then
+        script="$(cygpath -w "$script")"
+      fi
+      if python3 -c "import sys" >/dev/null 2>&1; then
+        python3 -B "$script"
+      else
+        python -B "$script"
+      fi
+  - name: Desynchronize Maven Central retries across parallel jobs
+    shell: bash
+    env:
+      CACHE_HIT: "${{ steps.restore.outputs.cache-hit }}"
+      WRITER_SAVE: "${{ steps.keys.outputs.save }}"
+    run: |
+      interval=$((5000 + RANDOM % 3000))
+      echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }-Daether.system.trackingRepositoryKeyFunction=simple -Daether.transport.http.retryHandler.interval=$interval" >> "$GITHUB_ENV"
+      if [[ "$CACHE_HIT" != true && "$WRITER_SAVE" != true ]]; then
+        sleep $((1 + RANDOM % 30))
+      fi
+  - name: Verify Cacheteria tools and select the output namespace
+    id: cacheteria
+    if: inputs.cacheteria != 'off'
+    shell: bash
+    env:
+      MODE: "${{ inputs.cacheteria }}"
+      FLAVOR: "${{ inputs.flavor }}"
+    run: |
+      if python3 -c "import sys" >/dev/null 2>&1; then
+        python3 -B .github/actions/cacheteria-trial/cacheteria.py setup
+      else
+        python -B .github/actions/cacheteria-trial/cacheteria.py setup
+      fi
+  - name: Restore compatible Cacheteria outputs
+    id: outputs-cache
+    if: steps.cacheteria.outputs.prefix != ''
+    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    with:
+      key: "${{ steps.cacheteria.outputs.prefix }}${{ github.sha }}"
+      path: |
+        ${{ runner.temp }}/bootui-cacheteria/store/ac
+        ${{ runner.temp }}/bootui-cacheteria/store/cas
+        ${{ runner.temp }}/bootui-cacheteria/store/idx
+        ${{ runner.temp }}/bootui-cacheteria/store/jar
+      fail-on-cache-miss: "${{ env.PHASE == 'warm' }}"
+  - name: Record comparison inputs
+    shell: bash
+    run: |
+      echo "SHA=$GITHUB_SHA phase=$PHASE OS=$RUNNER_OS arch=$RUNNER_ARCH image=$ImageVersion"
+      echo "maven=${{ steps.restore.outputs.cache-hit }} outputs=${{ steps.outputs-cache.outputs.cache-hit }} key=${{ steps.cacheteria.outputs.prefix }}"
+      java -version
+      if [[ -n "${CACHETERIA_BIN:-}" ]]; then "$CACHETERIA_BIN" stats; fi

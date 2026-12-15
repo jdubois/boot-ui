@@ -497,6 +497,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
 
     def test_existing_immutability_rules_still_hold(self):
         for old, new, message in (
+            ("git add -u -- . ':(exclude).mvn/extensions.xml'", "git add -u", "release staging must exclude"),
+            ("git diff --cached --exit-code HEAD -- .mvn/extensions.xml", "true", "unchanged in the release commit"),
             ('git tag -s "$TAG"', 'git tag "$TAG"', "signed annotated release tag creation"),
             ('git verify-tag "$TAG"', "true", "new tag signature verification"),
             ("git push --atomic origin", "git push origin", "atomic branch and tag push"),
@@ -504,6 +506,15 @@ class ReleaseIntegrityTests(unittest.TestCase):
         ):
             with self.subTest(old=old):
                 self.assert_rejected(self.mutate(old, new), message)
+
+    def test_every_release_checkout_filters_before_maven(self):
+        command = "        run: java .github/scripts/PrepareMaven.java\n"
+        parts = WORKFLOW.read_text().split(command)
+        self.assertEqual(len(parts), 4)
+        for index in range(1, len(parts)):
+            with self.subTest(checkout=index):
+                content = command.join(parts[:index]) + command.join(parts[index:])
+                self.assert_rejected(content, "omit Cacheteria before Maven runs")
 
     def test_java_agent_is_in_the_publication_reactor(self):
         for modules in (
@@ -1081,6 +1092,10 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 self.assert_rejected(None, f"retry of '{step}' must repeat", docker=mutated)
 
     def test_docker_cache_cannot_publish_untested_layers_even_with_matching_retries(self):
+        self.assert_rejected(
+            None, "Maven and Cacheteria seeds",
+            docker=DOCKER.read_text().replace("cacheteria-seed=${{ runner.temp }}/bootui-cacheteria", "cacheteria-seed=."),
+        )
         export = "cache-to: type=inline"
         unsafe = "cache-to: type=registry,ref=example/untested:cache"
         self.assert_rejected(

@@ -1,0 +1,109 @@
+name: Cacheteria trial · cross-platform
+'on':
+  push:
+    branches:
+    - jdubois-boot-ui-cacheteria-pilot
+    paths:
+    - ".github/workflows/cacheteria-trial-cross-platform.yml"
+permissions:
+  contents: read
+env:
+  MAVEN_OPTS: "-Daether.connector.basic.threads=2 -Daether.transport.http.maxConnectionsPerRoute=4 -Daether.transport.http.connectTimeout=30000 -Daether.transport.http.requestTimeout=120000 -Daether.transport.http.retryHandler.count=3 -Daether.transport.http.retryHandler.interval=5000 -Daether.transport.http.retryHandler.intervalMax=20000 -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false"
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
+  DOCKER_BUILD_SUMMARY: 'false'
+jobs:
+  cold-build:
+    name: cold · Build (${{ matrix.os }})
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        - macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: Disable Git line-ending conversion
+      run: git config --global core.autocrlf false
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: write
+    - name: Build all modules
+      run: bash ./mvnw -B -ntp clean install
+    - name: Trim and bound the Cacheteria snapshot
+      id: trial_trim
+      if: github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/jdubois-boot-ui-cacheteria-pilot' && github.event_name == 'push' && env.PHASE == 'cold' && steps.maven-cache.outputs.cacheteria-key != ''
+      shell: bash
+      run: |
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B .github/actions/cacheteria-trial/cacheteria.py trim
+        else
+          python -B .github/actions/cacheteria-trial/cacheteria.py trim
+        fi
+    - name: Save Cacheteria outputs
+      if: steps.trial_trim.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: "${{ steps.maven-cache.outputs.cacheteria-key }}"
+        path: |
+          ${{ runner.temp }}/bootui-cacheteria/store/ac
+          ${{ runner.temp }}/bootui-cacheteria/store/cas
+          ${{ runner.temp }}/bootui-cacheteria/store/idx
+          ${{ runner.temp }}/bootui-cacheteria/store/jar
+    env:
+      PHASE: cold
+      TRIAL_GROUP: cross-platform
+  warm-build:
+    name: warm · Build (${{ matrix.os }})
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        - macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: Disable Git line-ending conversion
+      run: git config --global core.autocrlf false
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      id: maven-cache
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: read
+    - name: Build all modules
+      run: bash ./mvnw -B -ntp clean install
+    needs: cold-build
+    env:
+      PHASE: warm
+      TRIAL_GROUP: cross-platform

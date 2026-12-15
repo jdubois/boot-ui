@@ -11,13 +11,19 @@ repository="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 entries="$(gh cache list --repo "$repository" --key maven-v2- --sort created_at --order desc --limit 1000 \
   --json id,key,createdAt,sizeInBytes)"
 
-stale="$(jq -r '
-  map(. + {prefix: (.key | sub("-[0-9]{6}-[0-9a-f]+$"; ""))})
+# Only main produces Cacheteria snapshots. Keep the latest commit per platform, JDK and LTS lane.
+outputs="$(gh cache list --repo "$repository" --ref refs/heads/main --key bootui-cacheteria-v1- \
+  --sort created_at --order desc --limit 1000 --json id,key,createdAt,sizeInBytes)"
+
+stale="$(jq -rs '
+  (.[0] | map(. + {prefix: (.key | sub("-[0-9]{6}-[0-9a-f]+$"; ""))})) +
+  (.[1] | map(select(.key | test("^bootui-cacheteria-v1-[0-9.]+-(Linux|macOS|Windows)-(ARM64|X64)-temurin(17|21|25)(-lts)?-[0-9a-f]{40}$"))
+      | . + {prefix: (.key | sub("-[0-9a-f]{40}$"; ""))}))
   | group_by(.prefix)
   | map(sort_by(.createdAt) | reverse | .[1:])
   | flatten
   | .[]
-  | "\(.id)\t\(.key)\t\(.sizeInBytes)"' <<<"$entries")"
+  | "\(.id)\t\(.key)\t\(.sizeInBytes)"' <<<"$entries $outputs")"
 
 if [[ -z "$stale" ]]; then
   echo "No superseded Maven cache entry."

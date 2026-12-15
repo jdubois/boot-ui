@@ -41,7 +41,8 @@ WORKDIR /app
 COPY . .
 
 RUN echo "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1  .mvn/wrapper/maven-wrapper.jar" | sha256sum -c - && \
-    chmod +x mvnw
+    chmod +x mvnw && \
+    java .github/scripts/PrepareMaven.java
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.

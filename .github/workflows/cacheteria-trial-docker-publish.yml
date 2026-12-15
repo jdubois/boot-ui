@@ -1,0 +1,534 @@
+name: Cacheteria trial · docker-publish
+'on':
+  push:
+    branches:
+    - jdubois-boot-ui-cacheteria-pilot
+    paths:
+    - ".github/workflows/cacheteria-trial-docker-publish.yml"
+permissions:
+  contents: read
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
+  DOCKER_BUILD_SUMMARY: 'false'
+jobs:
+  cold-docker-config:
+    name: cold · Validate the Docker-based configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MAVEN_OPTS: "-Daether.connector.basic.threads=2 -Daether.transport.http.maxConnectionsPerRoute=4 -Daether.transport.http.connectTimeout=30000 -Daether.transport.http.requestTimeout=120000 -Daether.transport.http.retryHandler.count=3 -Daether.transport.http.retryHandler.interval=5000 -Daether.transport.http.retryHandler.intervalMax=20000 -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false"
+      PHASE: cold
+      TRIAL_GROUP: docker-publish
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: write
+      id: maven-cache
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-477756bfdda6b42505f1153d65fb76403f6bb1b70fc287909e68f2d567f5779d
+    - name: Build all modules and run the full test suite
+      run: "./mvnw -B -ntp clean install"
+    - name: Install Playwright dependencies
+      working-directory: bootui-spring-sample-app/e2e
+      run: npm ci --ignore-scripts
+    - name: Install Playwright browsers
+      working-directory: bootui-spring-sample-app/e2e
+      run: "./node_modules/.bin/playwright install --with-deps chromium"
+    - name: Pre-pull the Docker Compose images
+      run: bash .github/scripts/retry.sh 2 30 docker compose -f bootui-spring-sample-app/compose.yaml pull
+    - name: Prepare the Ollama model with bounded retries
+      timeout-minutes: 15
+      run: |
+        docker compose -f bootui-spring-sample-app/compose.yaml up -d --wait --wait-timeout 120 ollama
+        bash .github/scripts/retry.sh 3 15 python3 .github/scripts/prepare-ollama-model.py
+        # Keep the downloaded model, but let Spring Boot start the complete stack.
+        docker compose -f bootui-spring-sample-app/compose.yaml stop --timeout 10 ollama
+    - name: Run the end-to-end suite against the Docker profile
+      working-directory: bootui-spring-sample-app/e2e
+      env:
+        BOOTUI_SAMPLE_PROFILES: docker
+        BOOTUI_WEBSERVER_TIMEOUT: '600000'
+      run: npm test
+    - name: Print Docker Compose logs on failure
+      if: failure()
+      run: docker compose -f bootui-spring-sample-app/compose.yaml logs --no-color
+    - name: Tear down any leftover Docker Compose services
+      if: always()
+      run: docker compose -f bootui-spring-sample-app/compose.yaml down --volumes --remove-orphans
+    - name: Trim and bound the Cacheteria snapshot
+      id: trial_trim
+      if: github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/jdubois-boot-ui-cacheteria-pilot' && github.event_name == 'push' && env.PHASE == 'cold' && steps.maven-cache.outputs.cacheteria-key != ''
+      shell: bash
+      run: |
+        if python3 -c "import sys" >/dev/null 2>&1; then
+          python3 -B .github/actions/cacheteria-trial/cacheteria.py trim
+        else
+          python -B .github/actions/cacheteria-trial/cacheteria.py trim
+        fi
+    - name: Save Cacheteria outputs
+      if: steps.trial_trim.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: "${{ steps.maven-cache.outputs.cacheteria-key }}"
+        path: |
+          ${{ runner.temp }}/bootui-cacheteria/store/ac
+          ${{ runner.temp }}/bootui-cacheteria/store/cas
+          ${{ runner.temp }}/bootui-cacheteria/store/idx
+          ${{ runner.temp }}/bootui-cacheteria/store/jar
+  warm-docker-config:
+    name: warm · Validate the Docker-based configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MAVEN_OPTS: "-Daether.connector.basic.threads=2 -Daether.transport.http.maxConnectionsPerRoute=4 -Daether.transport.http.connectTimeout=30000 -Daether.transport.http.requestTimeout=120000 -Daether.transport.http.retryHandler.count=3 -Daether.transport.http.retryHandler.interval=5000 -Daether.transport.http.retryHandler.intervalMax=20000 -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-deprecated-repository=false -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jbossThirdParty=false"
+      PHASE: warm
+      TRIAL_GROUP: docker-publish
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Restore the Maven repository
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: jdk17
+        cacheteria: read
+      id: maven-cache
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.18.0
+        package-manager-cache: false
+    - name: Read-only npm snapshot
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: "/home/runner/.npm"
+        key: node-cache-Linux-x64-npm-477756bfdda6b42505f1153d65fb76403f6bb1b70fc287909e68f2d567f5779d
+    - name: Build all modules and run the full test suite
+      run: "./mvnw -B -ntp clean install"
+    - name: Install Playwright dependencies
+      working-directory: bootui-spring-sample-app/e2e
+      run: npm ci --ignore-scripts
+    - name: Install Playwright browsers
+      working-directory: bootui-spring-sample-app/e2e
+      run: "./node_modules/.bin/playwright install --with-deps chromium"
+    - name: Pre-pull the Docker Compose images
+      run: bash .github/scripts/retry.sh 2 30 docker compose -f bootui-spring-sample-app/compose.yaml pull
+    - name: Prepare the Ollama model with bounded retries
+      timeout-minutes: 15
+      run: |
+        docker compose -f bootui-spring-sample-app/compose.yaml up -d --wait --wait-timeout 120 ollama
+        bash .github/scripts/retry.sh 3 15 python3 .github/scripts/prepare-ollama-model.py
+        # Keep the downloaded model, but let Spring Boot start the complete stack.
+        docker compose -f bootui-spring-sample-app/compose.yaml stop --timeout 10 ollama
+    - name: Run the end-to-end suite against the Docker profile
+      working-directory: bootui-spring-sample-app/e2e
+      env:
+        BOOTUI_SAMPLE_PROFILES: docker
+        BOOTUI_WEBSERVER_TIMEOUT: '600000'
+      run: npm test
+    - name: Print Docker Compose logs on failure
+      if: failure()
+      run: docker compose -f bootui-spring-sample-app/compose.yaml logs --no-color
+    - name: Tear down any leftover Docker Compose services
+      if: always()
+      run: docker compose -f bootui-spring-sample-app/compose.yaml down --volumes --remove-orphans
+    needs: cold-docker-config
+  load-only:
+    name: container · Load and smoke-test ${{ matrix.image }} (${{ matrix.platform }})
+    runs-on: "${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}"
+    timeout-minutes: "${{ matrix.image == 'bootui-sample-app-native' && 60 || 90 }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+        - bootui-sample-app
+        - bootui-sample-app-aot
+        - bootui-sample-app-crac
+        - bootui-sample-app-webflux
+        - bootui-sample-app-quarkus
+        platform:
+        - linux/amd64
+        include:
+        - image: bootui-sample-app
+          dockerfile: Dockerfile
+          cacheteria: docker-25
+          run_args: ''
+          health_timeout: '120'
+          ready_url: "/actuator/health"
+          ready_match: '"status":"UP"'
+          port: '8080'
+        - image: bootui-sample-app-aot
+          dockerfile: Dockerfile-aot
+          cacheteria: docker-25
+          run_args: ''
+          health_timeout: '120'
+          ready_url: "/actuator/health"
+          ready_match: '"status":"UP"'
+          port: '8080'
+        - image: bootui-sample-app-crac
+          dockerfile: Dockerfile-crac
+          cacheteria: docker-21
+          run_args: "--cap-add=CHECKPOINT_RESTORE --cap-add=SYS_PTRACE --cap-add=SYS_ADMIN --cap-add=NET_ADMIN -v bootui-smoke-crac-checkpoint:/opt/crac/checkpoint"
+          health_timeout: '240'
+          ready_url: "/actuator/health"
+          ready_match: '"status":"UP"'
+          port: '8080'
+        - image: bootui-sample-app-webflux
+          dockerfile: Dockerfile-webflux
+          cacheteria: docker-25
+          run_args: ''
+          health_timeout: '120'
+          ready_url: "/actuator/health"
+          ready_match: '"status":"UP"'
+          port: '8081'
+        - image: bootui-sample-app-quarkus
+          dockerfile: Dockerfile-quarkus
+          cacheteria: docker-21
+          run_args: ''
+          health_timeout: '180'
+          ready_url: "/bootui/api/panels"
+          ready_match: '"platform"'
+          port: '8082'
+    steps:
+    - name: Resolve image name and platform tag
+      run: |
+        platform='${{ matrix.platform }}'
+        echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+        echo "REGISTRY_IMAGE=localtrial/${{ matrix.image }}" >> "$GITHUB_ENV"
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Restore the Maven repository
+      uses: ./.github/actions/cacheteria-trial
+      with:
+        flavor: "${{ matrix.dockerfile == 'Dockerfile-quarkus' && 'jdk17' || 'jdk21plus' }}"
+        cacheteria: "${{ matrix.platform == 'linux/amd64' && matrix.cacheteria || 'off' }}"
+      id: maven-cache
+    - name: Prepare Maven seed directory for BuildKit
+      run: |
+        bash .github/actions/maven-cache/docker-seed.sh
+        mkdir -p "$RUNNER_TEMP/bootui-cacheteria"
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        cache-binary: false
+    - name: Extract image labels
+      id: meta
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      with:
+        images: "${{ env.REGISTRY_IMAGE }}"
+    - name: Add swap for the native-image build
+      if: matrix.image == 'bootui-sample-app-native'
+      run: |
+        sudo swapoff -a || true
+        sudo fallocate -l 16G /mnt/native-swap || sudo fallocate -l 8G /mnt/native-swap
+        sudo chmod 600 /mnt/native-swap
+        sudo mkswap /mnt/native-swap
+        sudo swapon /mnt/native-swap
+        free -h
+    - name: Record the build start time
+      run: echo "BUILD_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+    - name: Build the image and load it for the smoke test
+      id: build_first
+      continue-on-error: true
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: "."
+        file: "${{ matrix.dockerfile }}"
+        platforms: "${{ matrix.platform }}"
+        push: false
+        load: true
+        tags: "${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}"
+        labels: "${{ steps.meta.outputs.labels }}"
+        build-contexts: |
+          maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+    - name: Decide whether to retry the image build
+      id: build_wait
+      if: steps.build_first.outcome == 'failure'
+      run: |
+        elapsed=$(( $(date +%s) - BUILD_STARTED ))
+        if [ "$elapsed" -gt 900 ]; then
+          echo "::warning title=Image build not retried::The first build attempt of ${{ matrix.image }} (${{ matrix.platform }}) failed after ${elapsed}s; only a failure within 900s is treated as transient."
+          echo "retry=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning title=Image build retried::The first build attempt of ${{ matrix.image }} (${{ matrix.platform }}) failed after ${elapsed}s; retrying once. Its error is in the previous step's log."
+          echo "retry=true" >> "$GITHUB_OUTPUT"
+          sleep 30
+        fi
+    - name: Build the image and load it for the smoke test (retry)
+      id: build_retry
+      if: steps.build_first.outcome == 'failure' && steps.build_wait.outputs.retry == 'true'
+      timeout-minutes: 60
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: "."
+        file: "${{ matrix.dockerfile }}"
+        platforms: "${{ matrix.platform }}"
+        push: false
+        load: true
+        tags: "${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}"
+        labels: "${{ steps.meta.outputs.labels }}"
+        build-contexts: |
+          maven-seed=${{ env.MAVEN_SEED_DIR }}
+          cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+    - name: Fail when no image build attempt succeeded
+      if: steps.build_first.outcome == 'failure' && steps.build_retry.outcome != 'success'
+      run: |
+        echo "::error::The image build failed and was not recovered by a retry; see the failed step above."
+        exit 1
+    - name: Smoke-test the loaded image
+      env:
+        IMAGE_NAME: "${{ matrix.image }}"
+        IMAGE_REF: "${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}"
+        RUN_ARGS: "${{ matrix.run_args }}"
+        HEALTH_TIMEOUT: "${{ matrix.health_timeout }}"
+        READY_URL: "${{ matrix.ready_url }}"
+        READY_MATCH: "${{ matrix.ready_match }}"
+        PORT: "${{ matrix.port }}"
+      run: |
+        set -euo pipefail
+
+        # Recognise the one CRaC failure that is an upstream defect rather than a
+        # regression in this repository, so it can be tolerated *without* tolerating
+        # anything else.
+        #
+        # Every CRaC JDK (BellSoft Liberica and Azul Zulu alike) bundles the CRaC
+        # project's CRIU fork, 3.17.1-crac. CRIU <= 3.17 passes a fixed-size buffer to
+        # PTRACE_SETREGSET(NT_X86_XSTATE), while a kernel running on an AMX-capable
+        # Intel CPU (Sapphire/Emerald Rapids, e.g. Xeon Platinum 8573C) requires
+        # exactly the AMX-inflated xsave size and returns -EFAULT otherwise. The dump
+        # then aborts with "Can't set FPU registers ...: Bad address"; see
+        # https://github.com/checkpoint-restore/criu/issues/2835 (fixed in CRIU 4.x).
+        # GitHub's hosted amd64 fleet mixes AMD EPYC hosts (no AMX, works) with such
+        # Intel hosts (always fails), so the nightly build was red purely by runner
+        # lottery. arm64 is unaffected and still checkpoints on every run.
+        #
+        # Both conditions must hold to tolerate it: the host really is AMX-capable and
+        # the dump really failed on the FPU registers. Any other CRaC failure - and any
+        # failure of any other image - still fails the build. Once the bundled CRIU is
+        # fixed the checkpoint simply succeeds and the normal path below runs again, so
+        # this needs no follow-up removal. The dump log this greps for is surfaced by
+        # checkpoint-and-run.sh, which prints CRIU's own log on a failed dump.
+        crac_criu_amx_defect() {
+          [ "$IMAGE_NAME" = 'bootui-sample-app-crac' ] || return 1
+          grep -qw amx_tile /proc/cpuinfo || return 1
+          # Write the log to a file rather than piping into `grep -q`: grep exits on the
+          # first match, which SIGPIPEs `docker logs`, and `set -o pipefail` would then
+          # report the whole pipeline as failed even though the pattern did match.
+          docker logs bootui-smoke >/tmp/crac-smoke-logs.txt 2>&1 || return 1
+          grep -q "Can't set FPU registers" /tmp/crac-smoke-logs.txt
+        }
+
+        # Start the freshly built image. The port is published on loopback only, and
+        # BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO lets BootUI trust the Docker bridge
+        # gateway so probes from the runner over the published port are not rejected
+        # by LocalhostOnlyFilter (which otherwise fails closed for non-loopback callers).
+        # The port is matrix-driven (port): 8080 for the classic Spring Boot images
+        # (servlet/AOT/native/CRaC), 8081 for WebFlux, 8082 for Quarkus - each image's own
+        # default port, identical to its local Maven dev run.
+        started_at=$(date +%s)
+        docker run -d --name bootui-smoke \
+          -p "127.0.0.1:${PORT}:${PORT}" \
+          -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO \
+          $RUN_ARGS \
+          "$IMAGE_REF"
+
+        base_url="http://127.0.0.1:${PORT}"
+
+        # 1. App is up: poll the readiness URL until it responds as expected. The URL
+        # and the expected substring are matrix-driven (ready_url / ready_match): the
+        # Spring images poll /actuator/health for "status":"UP", while the Quarkus image
+        # has no Actuator and instead polls the BootUI panel manifest (/bootui/api/panels).
+        # Poll once a second so the elapsed time is measured with usable resolution
+        # (the CRaC restart check below compares start durations).
+        echo "Waiting up to ${HEALTH_TIMEOUT}s for ${READY_URL} to become ready..."
+        deadline=$(( $(date +%s) + $HEALTH_TIMEOUT ))
+        until body=$(curl -fsS "${base_url}${READY_URL}" 2>/dev/null) && \
+              echo "$body" | grep -q "$READY_MATCH"; do
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "ERROR: ${READY_URL} did not become ready within ${HEALTH_TIMEOUT}s." >&2
+            exit 1
+          fi
+          # Fail fast if the container has already exited.
+          if [ "$(docker inspect -f '{{.State.Running}}' bootui-smoke 2>/dev/null)" != 'true' ]; then
+            if crac_criu_amx_defect; then
+              cpu=$(grep -m1 '^model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')
+              echo "::warning title=CRaC checkpoint unsupported on this runner::The bundled CRIU 3.17.1-crac cannot checkpoint a JVM on this AMX-capable CPU (${cpu}) - upstream criu#2835. The image was built and started correctly; its checkpoint/restore behaviour is verified on linux/arm64 in this same run and on non-AMX amd64 runners. Publishing it unchanged."
+              # Print the evidence: the "Print container logs on failure" step below does
+              # not run when the job is allowed to continue.
+              echo "----- container log (CPU: ${cpu}) -----"
+              cat /tmp/crac-smoke-logs.txt
+              echo "----- end of container log -----"
+              echo "CRAC_CRIU_AMX_UNSUPPORTED=true" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "ERROR: container exited before becoming healthy." >&2
+            exit 1
+          fi
+          sleep 1
+        done
+        first_start_seconds=$(( $(date +%s) - started_at ))
+        echo "OK: app is ready (${READY_URL}) in ${first_start_seconds}s."
+        # Export for the CRaC restart-speed check (a no-op for the other variants).
+        echo "FIRST_START_SECONDS=${first_start_seconds}" >> "$GITHUB_ENV"
+
+        # 2. BootUI back end is active: /bootui/api/panels must return HTTP 200. If
+        # BootUI were silently disabled (its fail-closed default) this would 404.
+        echo "Checking the BootUI API (/bootui/api/panels)..."
+        curl -fsS -o /dev/null "${base_url}/bootui/api/panels"
+        echo "OK: BootUI back end is active (/bootui/api/panels -> 200)."
+
+        # 3. BootUI front end is served: /bootui/ must return the Vue SPA shell (HTTP 200).
+        echo "Checking the BootUI front end (/bootui/)..."
+        curl -fsS -o /dev/null "${base_url}/bootui/"
+        echo "OK: BootUI front end is served (/bootui/ -> 200)."
+
+        # The servlet variants share the real three-chain sample. A GET-only smoke test
+        # cannot detect lost private-field metadata in GraalVM's closed world.
+        case "$IMAGE_NAME" in
+          bootui-sample-app|bootui-sample-app-aot|bootui-sample-app-crac|bootui-sample-app-native)
+            python3 .github/scripts/check-sample-security.py "$base_url"
+            ;;
+        esac
+
+        echo "Smoke test passed for ${IMAGE_REF}."
+    - name: Verify AOT portability settings and local advisor scans
+      if: matrix.image == 'bootui-sample-app-aot'
+      env:
+        PORT: "${{ matrix.port }}"
+      run: |
+        set -euo pipefail
+
+        # A same-host smoke test cannot reproduce a CI-to-desktop CPU mismatch.
+        # Pin the JDK-8388703 workaround as well as exercising post-startup code.
+        flags=$(docker exec bootui-smoke /opt/java/bin/java \
+          -XX:+UnlockDiagnosticVMOptions -XX:+PrintFlagsFinal -version)
+        if ! grep -Eq 'bool AOTAdapterCaching[[:space:]]+=[[:space:]]+false' <<< "$flags"; then
+          echo "ERROR: CPU-specific AOT method adapter caching must be disabled." >&2
+          exit 1
+        fi
+
+        base_url="http://127.0.0.1:${PORT}"
+        cookie_jar=$(mktemp)
+        trap 'rm -f "$cookie_jar"' EXIT
+        curl -fsS --max-time 15 --cookie-jar "$cookie_jar" \
+          -o /dev/null "${base_url}/bootui/api/panels"
+        csrf_token=$(awk '$6 == "XSRF-TOKEN" {print $7}' "$cookie_jar")
+        if [ -z "$csrf_token" ]; then
+          echo "ERROR: sample app did not issue a CSRF token." >&2
+          exit 1
+        fi
+
+        # Use the browser's normal CSRF flow; do not weaken the sample's guards.
+        # OSV/EPSS vulnerability lookups are excluded to keep this smoke test local.
+        for advisor in architecture memory rest-api spring database-advisor hibernate security pentesting; do
+          echo "Scanning ${advisor}..."
+          report=$(curl -fsS --max-time 120 --request POST \
+            --cookie "$cookie_jar" \
+            --header "X-XSRF-TOKEN: ${csrf_token}" \
+            --header "Origin: ${base_url}" \
+            "${base_url}/bootui/api/${advisor}/scan")
+          if ! jq -e '.scan.status == "SCANNED" or .scan.status == "PARTIAL"' <<< "$report" >/dev/null; then
+            echo "ERROR: ${advisor} did not return a completed scan." >&2
+            echo "$report" >&2
+            exit 1
+          fi
+        done
+        curl -fsS --max-time 15 "${base_url}/actuator/health" | jq -e '.status == "UP"' >/dev/null
+        echo "OK: AOT local advisor scans completed and the app remains healthy."
+    - name: Verify the CRaC image restarts at least 2x faster from its checkpoint
+      if: matrix.image == 'bootui-sample-app-crac' && env.CRAC_CRIU_AMX_UNSUPPORTED != 'true'
+      env:
+        IMAGE_REF: "${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}"
+        RUN_ARGS: "${{ matrix.run_args }}"
+        HEALTH_TIMEOUT: "${{ matrix.health_timeout }}"
+        PORT: "${{ matrix.port }}"
+      run: |
+        set -euo pipefail
+
+        # Stop and remove the first container but keep the checkpoint volume.
+        echo "Stopping the first CRaC container (keeping the checkpoint volume)..."
+        docker rm -f bootui-smoke
+
+        base_url="http://127.0.0.1:${PORT}"
+
+        # Start again from the same image and checkpoint volume (restore-only path).
+        started_at=$(date +%s)
+        docker run -d --name bootui-smoke-restore \
+          -p "127.0.0.1:${PORT}:${PORT}" \
+          -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO \
+          $RUN_ARGS \
+          "$IMAGE_REF"
+
+        echo "Waiting up to ${HEALTH_TIMEOUT}s for the restored app to report health UP..."
+        deadline=$(( $(date +%s) + $HEALTH_TIMEOUT ))
+        until status=$(curl -fsS "${base_url}/actuator/health" 2>/dev/null) && \
+              echo "$status" | grep -q '"status":"UP"'; do
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "ERROR: restored app did not report health UP within ${HEALTH_TIMEOUT}s." >&2
+            exit 1
+          fi
+          if [ "$(docker inspect -f '{{.State.Running}}' bootui-smoke-restore 2>/dev/null)" != 'true' ]; then
+            echo "ERROR: restored container exited before becoming healthy." >&2
+            exit 1
+          fi
+          sleep 1
+        done
+        second_start_seconds=$(( $(date +%s) - started_at ))
+        echo "OK: app restored and reported health UP in ${second_start_seconds}s (first start: ${FIRST_START_SECONDS}s)."
+
+        # The restored app must still serve BootUI (back end + front end).
+        curl -fsS -o /dev/null "${base_url}/bootui/api/panels"
+        curl -fsS -o /dev/null "${base_url}/bootui/"
+        echo "OK: BootUI back end and front end are served after the restore."
+
+        # The restore must be at least twice as fast as the initial
+        # boot-and-checkpoint start (i.e. take at most half as long). Compare with
+        # multiplication to avoid integer-division rounding.
+        if [ "$(( second_start_seconds * 2 ))" -gt "$FIRST_START_SECONDS" ]; then
+          echo "ERROR: the restored start (${second_start_seconds}s) was not at least 2x faster than the first start (${FIRST_START_SECONDS}s)." >&2
+          exit 1
+        fi
+        echo "OK: CRaC restore (${second_start_seconds}s) is at least 2x faster than the initial start (${FIRST_START_SECONDS}s)."
+    - name: Print container logs on failure
+      if: failure()
+      run: |
+        docker logs bootui-smoke || true
+        docker logs bootui-smoke-restore || true
+    - name: Tear down the smoke-test container
+      if: always()
+      run: |
+        docker rm -f bootui-smoke || true
+        docker rm -f bootui-smoke-restore || true
+        docker volume rm -f bootui-smoke-crac-checkpoint || true
+    needs: cold-docker-config
+    env:
+      PHASE: container
+      TRIAL_GROUP: jdk-compatibility
