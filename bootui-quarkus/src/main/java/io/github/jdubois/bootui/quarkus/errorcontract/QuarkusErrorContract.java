@@ -3,8 +3,8 @@ package io.github.jdubois.bootui.quarkus.errorcontract;
 import java.util.List;
 
 /**
- * Build-time-captured holder for the host application's declared exception handlers, produced by
- * {@code ErrorContractRecorder} and exposed as a synthetic CDI bean by the deployment processor in a
+ * Build-time-captured holder for the host application's declared exception handlers,
+ * exposed as a synthetic CDI bean by the deployment processor in a
  * non-production launch mode.
  *
  * <p>{@code QuarkusErrorContractProvider} injects an {@code Instance<QuarkusErrorContract>}: when the bean

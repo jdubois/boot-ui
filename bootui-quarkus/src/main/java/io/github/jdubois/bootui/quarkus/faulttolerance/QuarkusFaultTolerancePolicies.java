@@ -3,8 +3,8 @@ package io.github.jdubois.bootui.quarkus.faulttolerance;
 import java.util.List;
 
 /**
- * Build-time-captured holder for the host application's MicroProfile Fault Tolerance policies, produced by
- * {@link FaultTolerancePoliciesRecorder} and exposed as a synthetic CDI bean by the deployment processor only when
+ * Build-time-captured holder for the host application's MicroProfile Fault Tolerance policies,
+ * exposed as a synthetic CDI bean by the deployment processor only when
  * the {@code smallrye-fault-tolerance} capability is present and the launch mode is non-production.
  *
  * <p>{@link QuarkusFaultTolerancePolicyProvider} injects an {@code Instance<QuarkusFaultTolerancePolicies>}: an

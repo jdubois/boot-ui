@@ -436,17 +436,17 @@ class DependencyCatalogTests {
 
     private static void assertNativeGradleReport(String body) {
         JsonNode report = new ObjectMapper().readTree(body);
-        assertThat(report.path("scan").path("status").asText()).isEqualTo("NOT_SCANNED");
+        assertThat(report.path("scan").path("status").asString()).isEqualTo("NOT_SCANNED");
         List<JsonNode> matching = new ArrayList<>();
         for (JsonNode dependency : report.path("dependencies")) {
-            if ("com.acme:widget".equals(dependency.path("packageName").asText())) {
+            if ("com.acme:widget".equals(dependency.path("packageName").asString())) {
                 matching.add(dependency);
             }
         }
         assertThat(matching).hasSize(1);
         JsonNode widget = matching.get(0);
-        assertThat(widget.path("source").asText()).isEqualTo("Gradle module cache");
-        assertThat(widget.path("version").asText()).isEqualTo("1.2.3");
+        assertThat(widget.path("source").asString()).isEqualTo("Gradle module cache");
+        assertThat(widget.path("version").asString()).isEqualTo("1.2.3");
         assertThat(widget.path("assessment").path("queryComplete").asBoolean()).isFalse();
         assertThat(widget.path("assessment").path("detailAssessmentComplete").asBoolean())
                 .isFalse();

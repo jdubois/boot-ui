@@ -1061,6 +1061,7 @@ class BootUiAutoConfigurationTests {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void restClientCustomizersAreRegisteredWhenDependenciesArePresent() {
         runner.withPropertyValues("bootui.enabled=ON")
                 .run(context -> assertThat(context)
@@ -1070,6 +1071,7 @@ class BootUiAutoConfigurationTests {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void skipsRestClientAndRestTemplateCustomizersWhenRestClientCustomizerIsMissing() {
         runner.withPropertyValues("bootui.enabled=ON")
                 .withClassLoader(new FilteredClassLoader("org.springframework.boot.restclient.RestClientCustomizer"))
@@ -1086,6 +1088,7 @@ class BootUiAutoConfigurationTests {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void restTemplateCustomizerAttachesInterceptorWhenRecorderIsEnabled() {
         runner.withPropertyValues("bootui.enabled=ON").run(context -> {
             RestTemplateCustomizer customizer = context.getBean(RestTemplateCustomizer.class);
@@ -1100,6 +1103,7 @@ class BootUiAutoConfigurationTests {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void restTemplateCustomizerDoesNotAttachInterceptorWhenDisabled() {
         runner.withPropertyValues("bootui.enabled=ON", "bootui.rest-client-trace.enabled=false")
                 .run(context -> {

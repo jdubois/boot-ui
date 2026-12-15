@@ -115,7 +115,7 @@ import org.eclipse.microprofile.config.Config;
  *
  * <p>The Mappings panel is served on Quarkus by capturing the host application's JAX-RS routes at build
  * time — scanning the {@code BeanArchiveIndexBuildItem} Jandex index for {@code @Path} resources — and
- * replaying them into a synthetic bean via a build step + {@code @Recorder}, since Quarkus exposes no clean
+ * replaying them into a service-backed synthetic bean at static init, since Quarkus exposes no clean
  * <em>runtime</em> route-enumeration API (Vert.x {@code Router.getRoutes()} yields paths but not the
  * per-route method/produces/consumes the {@code MappingDto} contract needs). The pre-resolved
  * {@code ResteasyReactiveResourceMethodEntriesBuildItem} is produced <em>after</em> Arc builds the bean
@@ -572,7 +572,7 @@ public class QuarkusPanelAvailability {
                 .orElse(false);
         this.postgresConfigured = postgresConfigured(config);
         // Not a config key: emitting a runtime default from the Dev Services results would make Dev Services a
-        // bean-container input (see CapturedDevServices). The recorder publishes the snapshot at static init.
+        // bean-container input (see CapturedDevServices). The service publishes the snapshot at static init.
         this.devServicesPresent = CapturedDevServices.current().isPresent();
         this.emailPresent =
                 config.getOptionalValue(EMAIL_PRESENT_KEY, Boolean.class).orElse(false);

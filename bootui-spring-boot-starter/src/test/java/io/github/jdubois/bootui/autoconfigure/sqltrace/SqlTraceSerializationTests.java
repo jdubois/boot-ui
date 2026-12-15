@@ -23,6 +23,6 @@ class SqlTraceSerializationTests {
         assertThat(entry.get("provenance")).isNull();
         assertThat(json.get("totalCaptured").asLong()).isEqualTo(1);
         assertThat(json.get("stats").get("totalQueries").asLong()).isZero();
-        assertThat(json.get("warnings").get(0).asText()).contains("preparation only");
+        assertThat(json.get("warnings").get(0).asString()).contains("preparation only");
     }
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.Map;
+import org.apache.commons.logging.LogFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
@@ -20,14 +21,14 @@ class BootUiCompatibilityListenerTests {
 
     @Test
     void factoriesDiscoverTheEarlyListenerAndFailureAnalyzer() {
-        assertThat(SpringFactoriesLoader.loadFactoryNames(
-                        org.springframework.context.ApplicationListener.class,
-                        getClass().getClassLoader()))
-                .contains(BootUiCompatibilityListener.class.getName());
-        assertThat(SpringFactoriesLoader.loadFactoryNames(
-                        org.springframework.boot.diagnostics.FailureAnalyzer.class,
-                        getClass().getClassLoader()))
-                .contains(BootUiCompatibilityFailureAnalyzer.class.getName());
+        var factories =
+                SpringFactoriesLoader.forDefaultResourceLocation(getClass().getClassLoader());
+        assertThat(factories.load(org.springframework.context.ApplicationListener.class))
+                .hasAtLeastOneElementOfType(BootUiCompatibilityListener.class);
+        // Some unrelated analyzers require a running application's bean factory.
+        var failures = SpringFactoriesLoader.FailureHandler.logging(LogFactory.getLog(getClass()));
+        assertThat(factories.load(org.springframework.boot.diagnostics.FailureAnalyzer.class, failures))
+                .hasAtLeastOneElementOfType(BootUiCompatibilityFailureAnalyzer.class);
     }
 
     @Test

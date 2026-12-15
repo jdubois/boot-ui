@@ -81,7 +81,7 @@ class ReactiveLocalhostOnlyFilterTests {
                 .remoteAddress(new InetSocketAddress("192.0.2.10", 1234))
                 .header("X-Forwarded-For", "127.0.0.1")
                 .build();
-        var transformed = new org.springframework.web.server.adapter.ForwardedHeaderTransformer().apply(request);
+        var transformed = new org.springframework.web.server.adapter.ForwardedHeaderTransformer(false).apply(request);
         assertThat(transformed.getRemoteAddress().getHostString()).isEqualTo("127.0.0.1");
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
 

@@ -95,9 +95,9 @@ class BootUiQuarkusHibernateCacheDisabledTest {
     void annotatedEntitiesAreNeitherCachedNorServedFromTheCache() {
         SessionFactoryImplementor factory = entityManagerFactory.unwrap(SessionFactoryImplementor.class);
         for (Class<?> entity : List.of(Warehouse.class, PriceList.class, CatalogItem.class, StockLevel.class)) {
-            assertThat(factory.getMappingMetamodel().getEntityDescriptor(entity).hasCache())
-                    .as(entity.getSimpleName())
-                    .isFalse();
+            var persister = factory.getMappingMetamodel().getEntityDescriptor(entity);
+            assertThat(persister.canReadFromCache()).as(entity.getSimpleName()).isFalse();
+            assertThat(persister.canWriteToCache()).as(entity.getSimpleName()).isFalse();
         }
 
         long id = QuarkusTransaction.requiringNew().call(() -> {

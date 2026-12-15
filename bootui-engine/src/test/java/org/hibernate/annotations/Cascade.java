@@ -9,5 +9,6 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.METHOD, ElementType.FIELD})
 public @interface Cascade {
+    @SuppressWarnings("removal") // Mirror the deprecated Hibernate annotation's signature.
     CascadeType[] value();
 }

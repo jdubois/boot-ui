@@ -31,6 +31,7 @@ import org.acme.hibcache.Region;
 import org.acme.hibcache.Sku;
 import org.acme.hibcache.StockLevel;
 import org.acme.hibcache.Warehouse;
+import org.hibernate.KeyType;
 import org.hibernate.Session;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.stat.EntityStatistics;
@@ -271,10 +272,7 @@ class BootUiQuarkusHibernateCacheWorkloadTest {
 
     private <T> T loadByNaturalId(Class<T> entity, String code) {
         return QuarkusTransaction.requiringNew()
-                .call(() -> entityManager
-                        .unwrap(Session.class)
-                        .bySimpleNaturalId(entity)
-                        .load(code));
+                .call(() -> entityManager.unwrap(Session.class).find(entity, code, KeyType.NATURAL));
     }
 
     private Object storedValue(String table, String column, long id) throws SQLException {

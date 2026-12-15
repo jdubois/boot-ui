@@ -69,7 +69,7 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.type.AnnotationMetadata;
-import org.springframework.core.type.StandardMethodMetadata;
+import org.springframework.core.type.MethodMetadata;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.access.AccessDeniedException;
@@ -556,7 +556,7 @@ class SecurityScannerTests {
                     factory.removeBeanDefinition("finalProduct");
                     var overloaded = new AnnotatedGenericBeanDefinition(
                             AnnotationMetadata.introspect(OverloadedMethodFactory.class),
-                            new StandardMethodMetadata(OverloadedMethodFactory.class.getDeclaredMethod("product")));
+                            MethodMetadata.introspect(OverloadedMethodFactory.class.getDeclaredMethod("product")));
                     overloaded.setFactoryBeanName("overloadedFactory");
                     overloaded.setFactoryMethodName("product");
                     factory.registerBeanDefinition("finalProduct", overloaded);
@@ -1151,7 +1151,7 @@ class SecurityScannerTests {
             factory.registerSingleton("inheritedMethodFactory", new ChildMethodFactory());
             var definition = new AnnotatedGenericBeanDefinition(
                     AnnotationMetadata.introspect(ChildMethodFactory.class),
-                    new StandardMethodMetadata(ChildMethodFactory.class.getDeclaredMethod("product")));
+                    MethodMetadata.introspect(ChildMethodFactory.class.getDeclaredMethod("product")));
             definition.setFactoryBeanName("inheritedMethodFactory");
             definition.setFactoryMethodName("product");
             definition.getConstructorArgumentValues().addIndexedArgumentValue(0, "native-selected");

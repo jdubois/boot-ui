@@ -476,6 +476,7 @@ class SpringBootProvenanceTests {
     }
 
     @Test
+    @SuppressWarnings("removal") // These are the supertypes under which legacy RestTemplate beans can be declared.
     void lazyBroaderHttpClientDeclarationsRemainUnknown() {
         var creations = new AtomicInteger();
         for (Class<?> declaration : java.util.List.of(

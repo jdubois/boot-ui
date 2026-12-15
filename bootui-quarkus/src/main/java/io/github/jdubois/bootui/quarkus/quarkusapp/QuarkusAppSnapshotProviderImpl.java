@@ -979,6 +979,7 @@ public class QuarkusAppSnapshotProviderImpl implements QuarkusAppSnapshotProvide
 
         private MemorySize parseMemorySize(String ruleId, String value, String errorMessage) {
             try {
+                @SuppressWarnings("removal") // Quarkus 3.33 LTS has no MemorySize.of(String).
                 MemorySize size = new MemorySizeConverter().convert(value.trim());
                 if (size == null) {
                     unavailable(Set.of(ruleId), errorMessage);

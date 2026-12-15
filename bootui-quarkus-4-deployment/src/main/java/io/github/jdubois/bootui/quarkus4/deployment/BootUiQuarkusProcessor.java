@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.quarkus4.deployment;
 import io.github.jdubois.bootui.core.dto.DependencyLicensesDto;
 import io.github.jdubois.bootui.engine.javaagent.AgentClaim;
 import io.github.jdubois.bootui.engine.javaagent.AgentPackages;
+import io.github.jdubois.bootui.engine.javaagent.AgentRequestValues;
 import io.github.jdubois.bootui.engine.javaagent.AgentSensorSettings;
 import io.github.jdubois.bootui.engine.mcp.McpScanSummaries;
 import io.github.jdubois.bootui.engine.vulnerabilities.DependencyLicenseStore;
@@ -30,27 +31,23 @@ import io.github.jdubois.bootui.quarkus4.activity.QuarkusActivityCapture;
 import io.github.jdubois.bootui.quarkus4.beans.QuarkusBeanDependencies;
 import io.github.jdubois.bootui.quarkus4.cli.BootUiCliProducer;
 import io.github.jdubois.bootui.quarkus4.config.QuarkusConfigProvider;
-import io.github.jdubois.bootui.quarkus4.devservices.DevServicesRecorder;
+import io.github.jdubois.bootui.quarkus4.devservices.CapturedDevServices;
 import io.github.jdubois.bootui.quarkus4.devservices.QuarkusDevServicesProvider;
 import io.github.jdubois.bootui.quarkus4.devservices.RawDevService;
-import io.github.jdubois.bootui.quarkus4.errorcontract.ErrorContractRecorder;
 import io.github.jdubois.bootui.quarkus4.errorcontract.QuarkusErrorContract;
 import io.github.jdubois.bootui.quarkus4.errorcontract.QuarkusErrorContractProvider;
 import io.github.jdubois.bootui.quarkus4.errorcontract.RawErrorHandler;
 import io.github.jdubois.bootui.quarkus4.exceptions.QuarkusExceptionCapture;
 import io.github.jdubois.bootui.quarkus4.exceptions.QuarkusPreMappingExceptionCaptureHandler;
-import io.github.jdubois.bootui.quarkus4.faulttolerance.FaultTolerancePoliciesRecorder;
 import io.github.jdubois.bootui.quarkus4.faulttolerance.QuarkusFaultToleranceCapture;
 import io.github.jdubois.bootui.quarkus4.faulttolerance.QuarkusFaultTolerancePolicies;
 import io.github.jdubois.bootui.quarkus4.faulttolerance.QuarkusFaultTolerancePolicyProvider;
 import io.github.jdubois.bootui.quarkus4.faulttolerance.RawFaultTolerancePolicy;
 import io.github.jdubois.bootui.quarkus4.faulttolerance.RawFaultToleranceSetting;
 import io.github.jdubois.bootui.quarkus4.hibernate.QuarkusHibernateFetchDefaults;
-import io.github.jdubois.bootui.quarkus4.javaagent.BootUiAgentRecorder;
 import io.github.jdubois.bootui.quarkus4.javaagent.QuarkusAgentClaim;
 import io.github.jdubois.bootui.quarkus4.javaagent.QuarkusAgentClaimLifecycle;
 import io.github.jdubois.bootui.quarkus4.logging.QuarkusLogTailCapture;
-import io.github.jdubois.bootui.quarkus4.mappings.MappingsRecorder;
 import io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappingProvider;
 import io.github.jdubois.bootui.quarkus4.mappings.QuarkusMappings;
 import io.github.jdubois.bootui.quarkus4.mappings.RawMapping;
@@ -58,12 +55,11 @@ import io.github.jdubois.bootui.quarkus4.mcp.BootUiMcpProducer;
 import io.github.jdubois.bootui.quarkus4.mcp.QuarkusMcpEnvelope;
 import io.github.jdubois.bootui.quarkus4.mcp.QuarkusMcpFailureReporter;
 import io.github.jdubois.bootui.quarkus4.mcp.QuarkusMcpTools;
-import io.github.jdubois.bootui.quarkus4.nativeconsole.BootUiNativeActivationRecorder;
+import io.github.jdubois.bootui.quarkus4.nativeconsole.BootUiNativeActivation;
 import io.github.jdubois.bootui.quarkus4.quarkusapp.QuarkusAppMetadataStore;
 import io.github.jdubois.bootui.quarkus4.scheduled.QuarkusScheduledTaskProvider;
 import io.github.jdubois.bootui.quarkus4.scheduled.QuarkusScheduledTasks;
 import io.github.jdubois.bootui.quarkus4.scheduled.RawScheduledTask;
-import io.github.jdubois.bootui.quarkus4.scheduled.ScheduledTasksRecorder;
 import io.github.jdubois.bootui.quarkus4.web.BootUiCliResource;
 import io.github.jdubois.bootui.quarkus4.web.CodeInventoryResource;
 import io.github.jdubois.bootui.quarkus4.web.CodePathsResource;
@@ -86,7 +82,6 @@ import io.github.jdubois.bootui.quarkus4.web.TransactionsResource;
 import io.github.jdubois.bootui.quarkus4.websocket.QuarkusWebSockets;
 import io.github.jdubois.bootui.quarkus4.websocket.RawWebSocketCallback;
 import io.github.jdubois.bootui.quarkus4.websocket.RawWebSocketEndpoint;
-import io.github.jdubois.bootui.quarkus4.websocket.WebSocketsRecorder;
 import io.github.jdubois.bootui.spi.ErrorHandlerDescriptor;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.AnnotationsTransformerBuildItem;
@@ -99,12 +94,12 @@ import io.quarkus.arc.processor.BuildExtension;
 import io.quarkus.arc.processor.InjectionPointInfo;
 import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
 import io.quarkus.builder.Version;
+import io.quarkus.core.Phase;
+import io.quarkus.core.deployment.service.ServiceRegistrar;
 import io.quarkus.deployment.Capabilities;
 import io.quarkus.deployment.Capability;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
-import io.quarkus.deployment.annotations.ExecutionTime;
-import io.quarkus.deployment.annotations.Record;
 import io.quarkus.deployment.builditem.ApplicationArchivesBuildItem;
 import io.quarkus.deployment.builditem.ApplicationIndexBuildItem;
 import io.quarkus.deployment.builditem.ApplicationInfoBuildItem;
@@ -122,7 +117,6 @@ import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.RuntimeInitializedClassBuildItem;
 import io.quarkus.deployment.pkg.NativeConfig;
 import io.quarkus.deployment.pkg.builditem.CurateOutcomeBuildItem;
-import io.quarkus.deployment.pkg.steps.NativeOrNativeSourcesBuild;
 import io.quarkus.hibernate.orm.deployment.spi.HibernateOrmIntegrationStaticConfiguredBuildItem;
 import io.quarkus.hibernate.orm.deployment.spi.PersistenceUnitDefinedBuildItem;
 import io.quarkus.maven.dependency.ResolvedDependency;
@@ -130,7 +124,6 @@ import io.quarkus.resteasy.reactive.server.deployment.ResteasyReactiveResourceMe
 import io.quarkus.resteasy.reactive.server.deployment.SetupEndpointsResultBuildItem;
 import io.quarkus.resteasy.reactive.server.spi.PreExceptionMapperHandlerBuildItem;
 import io.quarkus.runtime.LaunchMode;
-import io.quarkus.runtime.RuntimeValue;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.lang.reflect.Modifier;
@@ -201,8 +194,12 @@ import org.jboss.jandex.Type;
  */
 class BootUiQuarkusProcessor {
 
-    @BuildStep(onlyIf = NativeOrNativeSourcesBuild.class)
-    void initializeNativeProcessState(BuildProducer<RuntimeInitializedClassBuildItem> initialized) {
+    @BuildStep
+    void initializeNativeProcessState(
+            NativeConfig nativeConfig, BuildProducer<RuntimeInitializedClassBuildItem> initialized) {
+        if (!nativeConfig.enabled()) {
+            return;
+        }
         // Process entropy and VM handles must never be retained from the image builder.
         initialized.produce(
                 new RuntimeInitializedClassBuildItem("io.github.jdubois.bootui.engine.activity.ActivityInstanceIds"));
@@ -219,25 +216,26 @@ class BootUiQuarkusProcessor {
     @BuildStep
     BootUiConsoleBuildItem consoleInclusion(
             LaunchModeBuildItem launchMode, NativeConfig nativeConfig, BootUiNativeConsoleBuildTimeConfig config) {
-        return new BootUiConsoleBuildItem(
-                launchMode.getLaunchMode(),
-                new NativeOrNativeSourcesBuild(nativeConfig).getAsBoolean(),
-                config.enabled());
+        return new BootUiConsoleBuildItem(launchMode.getLaunchMode(), nativeConfig.enabled(), config.enabled());
     }
 
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     BootUiNativeInitializedBuildItem initializeNativeActivation(
-            BootUiConsoleBuildItem console, BootUiNativeActivationRecorder recorder) {
-        recorder.initialize(console.nativeIncluded());
+            BootUiConsoleBuildItem console, ServiceRegistrar services) {
+        boolean included = console.nativeIncluded();
+        services.forService("bootui-native-inclusion")
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> BootUiNativeActivation.initialize(included));
         return new BootUiNativeInitializedBuildItem();
     }
 
     @BuildStep
-    @Record(ExecutionTime.RUNTIME_INIT)
     ServiceStartBuildItem freezeNativeActivation(
-            BootUiNativeInitializedBuildItem initialized, BootUiNativeActivationRecorder recorder) {
-        recorder.freeze();
+            BootUiNativeInitializedBuildItem initialized, ServiceRegistrar services) {
+        services.forService("bootui-native-activation")
+                .atPhase(Phase.CONFIG)
+                .after("bootui-native-inclusion")
+                .onStart(context -> BootUiNativeActivation.freeze());
         return new ServiceStartBuildItem("bootui-native-activation");
     }
 
@@ -951,8 +949,7 @@ class BootUiQuarkusProcessor {
      * config <em>default</em>. The step is gated to non-production launch modes (in {@link LaunchMode#NORMAL}
      * the console is never wired, so the key is never read). For a typical application this is a few KB,
      * well within the generated default config source's string-constant ceiling; a pathological app with
-     * thousands of runtime dependencies could instead use a {@code @Recorder} + {@code SyntheticBeanBuildItem}
-     * channel (the structured-data pattern reserved for the Mappings panel).</p>
+     * thousands of runtime dependencies could instead use a service-backed synthetic bean like the Mappings panel.</p>
      */
     @BuildStep
     void registerDependencyInventory(
@@ -1362,7 +1359,7 @@ class BootUiQuarkusProcessor {
 
     /**
      * Captures the host application's {@code @io.quarkus.scheduler.Scheduled} methods at build time and exposes
-     * them to the runtime as a synthetic {@link QuarkusScheduledTasks} bean (via {@link ScheduledTasksRecorder}),
+     * them to the runtime as a synthetic {@link QuarkusScheduledTasks} bean,
      * plus a {@code bootui.internal.scheduled-present=true} runtime-config default that lights up the Scheduled
      * Tasks panel in the manifest. This is the build-time-capture pattern (like Architecture base packages and
      * the Vulnerabilities dependency inventory), chosen because the {@code ScheduledTaskDto} contract carries
@@ -1381,12 +1378,11 @@ class BootUiQuarkusProcessor {
      * the panel's documented scope.</p>
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void registerScheduledTasks(
             BootUiConsoleBuildItem console,
             Capabilities capabilities,
             BeanArchiveIndexBuildItem beanArchiveIndex,
-            ScheduledTasksRecorder recorder,
+            ServiceRegistrar services,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeans,
             BuildProducer<RunTimeConfigurationDefaultBuildItem> runtimeDefaults) {
         boolean present = console.included() && capabilities.isPresent(Capability.SCHEDULER);
@@ -1394,9 +1390,12 @@ class BootUiQuarkusProcessor {
             return; // no scheduler (or production): the panel stays unavailable (key defaults to false)
         }
         List<RawScheduledTask> tasks = scanScheduledTasks(beanArchiveIndex.getIndex());
+        services.forService(QuarkusScheduledTasks.class)
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> new QuarkusScheduledTasks(tasks));
         syntheticBeans.produce(SyntheticBeanBuildItem.configure(QuarkusScheduledTasks.class)
                 .scope(Singleton.class)
-                .runtimeValue(recorder.create(tasks))
+                .serviceValue(QuarkusScheduledTasks.class)
                 .unremovable()
                 .done());
         runtimeDefaults.produce(
@@ -1409,16 +1408,15 @@ class BootUiQuarkusProcessor {
      * slot. Everything the claim needs is read here, at build time: the application name, the mode (test launch mode
      * claims as {@code test}, which a dev application takes over), the application archive's packages reduced to their
      * common prefixes without BootUI's own modules, and the build-time {@code bootui.agent.*} properties. With
-     * {@code bootui.agent.enabled=false} the recorder releases the agent instead. The synthetic
+     * {@code bootui.agent.enabled=false} the service releases the agent instead. The synthetic
      * {@link QuarkusAgentClaim} bean keeps the claim reachable for the run; production claims nothing.
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void claimJavaAgent(
             LaunchModeBuildItem launchMode,
             ApplicationInfoBuildItem applicationInfo,
             ApplicationArchivesBuildItem archives,
-            BootUiAgentRecorder recorder,
+            ServiceRegistrar services,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeans) {
         if (launchMode.getLaunchMode() == LaunchMode.NORMAL) {
             return; // production: BootUI is dark and never claims the agent
@@ -1434,28 +1432,43 @@ class BootUiQuarkusProcessor {
         List<String> packages = agentPackages(
                 rootIndex,
                 config.getOptionalValues("bootui.agent.packages", String.class).orElse(List.of()));
-        RuntimeValue<QuarkusAgentClaim> claim = enabled
-                ? recorder.claim(
+        var service = services.forService(QuarkusAgentClaim.class).atPhase(Phase.STATIC_INIT);
+        if (enabled) {
+            var sensors = listOrDefaults(config, "bootui.agent.sensors", defaults.sensors());
+            var skipTasks = listOrDefaults(config, "bootui.agent.executors.skip-tasks", defaults.skipTasks());
+            var skipThreads = listOrDefaults(config, "bootui.agent.executors.skip-threads", defaults.skipThreads());
+            long maxHandoff = config.getOptionalValue("bootui.agent.executors.max-handoff", Duration.class)
+                    .orElse(defaults.maxHandoff())
+                    .toMillis();
+            int capacity = config.getOptionalValue("bootui.agent.ring-capacity", Integer.class)
+                    .orElse(defaults.ringCapacity());
+            var beanClasses = agentBeanClasses(rootIndex, packages);
+            boolean requestValues = config.getOptionalValue("bootui.agent.security-sinks.request-values", Boolean.class)
+                    .orElse(false);
+            service.onStart(context -> {
+                var claim = QuarkusAgentClaim.start(
                         application,
                         mode,
                         packages,
-                        listOrDefaults(config, "bootui.agent.sensors", defaults.sensors()),
-                        listOrDefaults(config, "bootui.agent.executors.skip-tasks", defaults.skipTasks()),
-                        listOrDefaults(config, "bootui.agent.executors.skip-threads", defaults.skipThreads()),
-                        config.getOptionalValue("bootui.agent.executors.max-handoff", Duration.class)
-                                .orElse(defaults.maxHandoff())
-                                .toMillis(),
-                        config.getOptionalValue("bootui.agent.ring-capacity", Integer.class)
-                                .orElse(defaults.ringCapacity()),
-                        agentBeanClasses(rootIndex, packages))
-                : recorder.release(application, mode);
-        // Request-value matching is opt-in (docs/PLAN-v2.md M5-6b, D37).
-        recorder.requestValues(enabled
-                && config.getOptionalValue("bootui.agent.security-sinks.request-values", Boolean.class)
-                        .orElse(false));
+                        sensors,
+                        skipTasks,
+                        skipThreads,
+                        maxHandoff,
+                        capacity,
+                        beanClasses);
+                AgentRequestValues.configure(requestValues);
+                return claim;
+            });
+        } else {
+            service.onStart(context -> {
+                var released = QuarkusAgentClaim.release(application, mode);
+                AgentRequestValues.configure(false);
+                return released;
+            });
+        }
         syntheticBeans.produce(SyntheticBeanBuildItem.configure(QuarkusAgentClaim.class)
                 .scope(Singleton.class)
-                .runtimeValue(claim)
+                .serviceValue(QuarkusAgentClaim.class)
                 .unremovable()
                 .done());
     }
@@ -1468,7 +1481,8 @@ class BootUiQuarkusProcessor {
     static List<String> listOrDefaults(Config config, String name, List<String> defaults) {
         Optional<List<String>> values = config.getOptionalValues(name, String.class);
         if (values.isPresent()) {
-            return values.get();
+            // Startup services can only capture immutable collections, not the config provider's mutable lists.
+            return List.copyOf(values.get());
         }
         ConfigValue raw = config.getConfigValue(name);
         return raw != null && raw.getRawValue() != null ? List.of() : defaults;
@@ -1543,7 +1557,7 @@ class BootUiQuarkusProcessor {
                 claimed.add(name.trim());
             }
         }
-        return claimed;
+        return List.copyOf(claimed);
     }
 
     /**
@@ -1572,19 +1586,21 @@ class BootUiQuarkusProcessor {
      * unsatisfied {@code Instance} and the engine renders an empty report.</p>
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void registerMappings(
             BootUiConsoleBuildItem console,
             BeanArchiveIndexBuildItem beanArchiveIndex,
-            MappingsRecorder recorder,
+            ServiceRegistrar services,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeans) {
         if (!console.included()) {
             return; // production: the BootUI API is not wired, so the captured mappings would be unused
         }
         List<RawMapping> mappings = scanMappings(beanArchiveIndex.getIndex());
+        services.forService(QuarkusMappings.class)
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> new QuarkusMappings(mappings));
         syntheticBeans.produce(SyntheticBeanBuildItem.configure(QuarkusMappings.class)
                 .scope(Singleton.class)
-                .runtimeValue(recorder.create(mappings))
+                .serviceValue(QuarkusMappings.class)
                 .unremovable()
                 .done());
     }
@@ -1607,19 +1623,21 @@ class BootUiQuarkusProcessor {
      * misleading empty one.</p>
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void registerErrorContract(
             BootUiConsoleBuildItem console,
             BeanArchiveIndexBuildItem beanArchiveIndex,
-            ErrorContractRecorder recorder,
+            ServiceRegistrar services,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeans) {
         if (!console.included()) {
             return; // production: the BootUI API is not wired, so the captured declarations would be unused
         }
         List<RawErrorHandler> handlers = scanErrorHandlers(beanArchiveIndex.getIndex());
+        services.forService(QuarkusErrorContract.class)
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> new QuarkusErrorContract(handlers));
         syntheticBeans.produce(SyntheticBeanBuildItem.configure(QuarkusErrorContract.class)
                 .scope(Singleton.class)
-                .runtimeValue(recorder.create(handlers))
+                .serviceValue(QuarkusErrorContract.class)
                 .unremovable()
                 .done());
     }
@@ -1691,7 +1709,7 @@ class BootUiQuarkusProcessor {
             }
             String classPath = annotationString(pathAnnotation);
             if (resource.isInterface()) {
-                List<ClassInfo> concreteImpls = index.getAllKnownImplementors(resource.name()).stream()
+                List<ClassInfo> concreteImpls = index.getAllKnownImplementations(resource.name()).stream()
                         .filter(impl ->
                                 !impl.isInterface() && !Modifier.isAbstract(impl.flags()) && !isBootUiClass(impl))
                         .toList();
@@ -1928,7 +1946,7 @@ class BootUiQuarkusProcessor {
                     bodyTypeOf(returnType),
                     produces.isEmpty() ? mediaTypeList(declaringClass.declaredAnnotation(PRODUCES)) : produces));
         }
-        return handlers;
+        return List.copyOf(handlers);
     }
 
     private static boolean isJaxRsResourceClass(ClassInfo classInfo) {
@@ -2251,25 +2269,25 @@ class BootUiQuarkusProcessor {
      * restart without Dev Services does not keep the previous start's services; the panel then reports an
      * honest hint.
      *
-     * <p>This step must produce nothing but recorded bytecode: no {@code SyntheticBeanBuildItem}, no
+     * <p>This step must only register a startup service: no {@code SyntheticBeanBuildItem}, no
      * {@code RunTimeConfigurationDefaultBuildItem}, nothing else the bean container consumes. Dev Services wait
      * for logging setup, and logging setup waits for the bean container when a CDI-backed log handler is
      * installed (OpenTelemetry logs), so feeding Dev Services results into ArC is a build-step cycle that stops
      * the application from starting.</p>
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void captureDevServices(
-            LaunchModeBuildItem launchMode,
-            List<DevServicesResultBuildItem> devServices,
-            DevServicesRecorder recorder) {
+            LaunchModeBuildItem launchMode, List<DevServicesResultBuildItem> devServices, ServiceRegistrar services) {
         if (launchMode.getLaunchMode() == LaunchMode.NORMAL) {
             return; // Dev Services never start in production: the panel stays unavailable
         }
-        recorder.capture(devServices.stream()
+        var captured = devServices.stream()
                 .map(item -> new RawDevService(
                         item.getName(), item.getDescription(), item.getContainerId(), item.getConfig()))
-                .toList());
+                .toList();
+        services.forService("bootui-dev-services")
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> CapturedDevServices.capture(captured));
     }
 
     private static final String CIRCUIT_BREAKER_STATES_CLASS =
@@ -2340,20 +2358,22 @@ class BootUiQuarkusProcessor {
      * additional bean would form a build-chain cycle and fail augmentation.</p>
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void registerFaultTolerancePolicies(
             BootUiConsoleBuildItem console,
             Capabilities capabilities,
             BeanArchiveIndexBuildItem beanArchiveIndex,
-            FaultTolerancePoliciesRecorder recorder,
+            ServiceRegistrar services,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeans) {
         if (!faultTolerancePresent(console, capabilities)) {
             return;
         }
         List<RawFaultTolerancePolicy> policies = scanFaultTolerancePolicies(beanArchiveIndex.getIndex());
+        services.forService(QuarkusFaultTolerancePolicies.class)
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> new QuarkusFaultTolerancePolicies(policies));
         syntheticBeans.produce(SyntheticBeanBuildItem.configure(QuarkusFaultTolerancePolicies.class)
                 .scope(Singleton.class)
-                .runtimeValue(recorder.create(policies))
+                .serviceValue(QuarkusFaultTolerancePolicies.class)
                 .unremovable()
                 .done());
     }
@@ -2383,7 +2403,7 @@ class BootUiQuarkusProcessor {
         collectFaultTolerancePolicies(index, FT_BULKHEAD, "BULKHEAD", policies);
         collectFaultTolerancePolicies(index, FT_TIMEOUT, "TIME_LIMITER", policies);
         collectFaultTolerancePolicies(index, FT_FALLBACK, "FALLBACK", policies);
-        return policies;
+        return List.copyOf(policies);
     }
 
     private static void collectFaultTolerancePolicies(
@@ -2561,7 +2581,7 @@ class BootUiQuarkusProcessor {
      */
     /**
      * Captures the host application's {@code @WebSocket} endpoints at build time and exposes them to the
-     * runtime as a synthetic {@link QuarkusWebSockets} bean (via {@link WebSocketsRecorder}), registers the
+     * runtime as a synthetic {@link QuarkusWebSockets} bean, registers the
      * two {@code io.quarkus.websockets.next}-importing runtime beans, and publishes
      * {@code bootui.internal.websockets-present=true} so the WebSockets panel lights up in the manifest.
      *
@@ -2601,20 +2621,22 @@ class BootUiQuarkusProcessor {
      * from {@link AdditionalBeanBuildItem}s: producing both from one step is a build-chain cycle.
      */
     @BuildStep
-    @Record(ExecutionTime.STATIC_INIT)
     void registerWebSocketEndpoints(
             BootUiConsoleBuildItem console,
             BeanArchiveIndexBuildItem beanArchiveIndex,
-            WebSocketsRecorder recorder,
+            ServiceRegistrar services,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeans,
             BuildProducer<RunTimeConfigurationDefaultBuildItem> runtimeDefaults) {
         if (!webSocketsPresent(console)) {
             return; // no quarkus-websockets-next (or production): the panel stays unavailable
         }
         List<RawWebSocketEndpoint> endpoints = scanWebSocketEndpoints(beanArchiveIndex.getIndex());
+        services.forService(QuarkusWebSockets.class)
+                .atPhase(Phase.STATIC_INIT)
+                .onStart(context -> new QuarkusWebSockets(endpoints));
         syntheticBeans.produce(SyntheticBeanBuildItem.configure(QuarkusWebSockets.class)
                 .scope(Singleton.class)
-                .runtimeValue(recorder.create(endpoints))
+                .serviceValue(QuarkusWebSockets.class)
                 .unremovable()
                 .done());
         if (!endpoints.isEmpty()) {
@@ -2731,7 +2753,7 @@ class BootUiQuarkusProcessor {
         }
         endpoints.sort(Comparator.comparing(
                 endpoint -> endpoint.path() == null ? "" : endpoint.path(), Comparator.naturalOrder()));
-        return endpoints;
+        return List.copyOf(endpoints);
     }
 
     private static List<RawWebSocketCallback> scanWebSocketCallbacks(ClassInfo endpointClass) {
@@ -2793,7 +2815,7 @@ class BootUiQuarkusProcessor {
                 }
             }
         }
-        return tasks;
+        return List.copyOf(tasks);
     }
 
     private static RawScheduledTask toRawScheduledTask(MethodInfo method, AnnotationInstance annotation) {
