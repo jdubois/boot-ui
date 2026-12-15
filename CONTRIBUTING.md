@@ -14,6 +14,8 @@ participating you are expected to uphold this code.
   use **Java 25** for complete mixed-target validation. Building on a newer JDK does not raise the existing Java 17 targets.
 - **Maven Wrapper**. Use the committed `./mvnw` script; no system Maven
   installation is required.
+- Local builds load [Cacheteria](https://github.com/jdubois/cacheteria) from `.mvn/extensions.xml`.
+  [CI builds](#maven-output-caching-in-ci) manage the extension separately.
 - **Node.js 24+** and npm 11+ are downloaded automatically by the
   `frontend-maven-plugin` when you run the build. You do not need to install
   Node manually.
@@ -758,6 +760,19 @@ Before pushing, run the matching checks:
 (cd bootui-spring-sample-app/e2e && npm run format:check)
 (cd bootui-quarkus-sample-app/e2e && npm run format:check)
 ```
+
+## Maven output caching in CI
+
+Build, Cross-platform, JDK compatibility and Publish Docker images use Cacheteria for compatible Maven goals.
+Look for `[cacheteria] HIT` in the Maven log. Restoring a GitHub cache alone does not mean any goals were reused.
+A Surefire hit restores reports without running the tests. Testcontainers uses Auto; Failsafe, live database
+checks, dependency warm-up tests and release verification stay fresh. Use `-Dcacheteria.tests=false` locally
+to rerun tests while reusing compilation.
+
+Only successful designated jobs on `main` save outputs. Pull requests, JDK compatibility and Docker only read.
+BuildKit mounts a separate seed for Linux amd64 Temurin builders; no tools or cache enter the runtime image.
+Native acceptance and release candidates stay isolated. Linux ARM64 image builds, GraalVM and the advisory
+Zulu lane have no matching producer.
 
 ## GitHub Actions dependencies
 

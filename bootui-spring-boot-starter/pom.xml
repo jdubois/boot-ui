@@ -676,6 +676,19 @@
     </build>
 
     <profiles>
+        <!-- The default Surefire execution includes live database contracts, including the MySQL 8.4 gate. -->
+        <profile>
+            <id>ci-fresh-live-tests</id>
+            <activation>
+                <property>
+                    <name>bootui.ci.freshLiveTests</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <cacheteria.tests.default-test>false</cacheteria.tests.default-test>
+            </properties>
+        </profile>
         <profile>
             <id>macos-aarch64-netty-dns-tests</id>
             <activation>

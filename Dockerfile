@@ -58,6 +58,7 @@
 # Node.js binaries (glibc-linked) run while building the bundled Vue UI.
 # ---------------------------------------------------------------------------
 FROM scratch AS maven-seed
+FROM scratch AS cacheteria-seed
 FROM eclipse-temurin:25-jdk-noble AS build
 
 WORKDIR /app
@@ -66,7 +67,8 @@ WORKDIR /app
 COPY . .
 
 RUN echo "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1  .mvn/wrapper/maven-wrapper.jar" | sha256sum -c - && \
-    chmod +x mvnw
+    chmod +x mvnw && \
+    java .github/scripts/PrepareMaven.java
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.
@@ -88,8 +90,11 @@ ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
 # caches live in the builder, not in the image, so they add nothing to the final
 # image size. (Requires BuildKit, the default in modern Docker.)
 RUN --mount=type=cache,from=maven-seed,target=/root/.m2 \
+    --mount=type=bind,from=cacheteria-seed,target=/mnt/cacheteria \
+    --mount=type=tmpfs,target=/tmp/bootui-cacheteria \
     --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \
+    . .github/actions/maven-cache/docker-cacheteria.sh && \
     ./mvnw -B -ntp -DskipTests -pl bootui-spring-sample-app -am clean package
 
 # Explode the repackaged Spring Boot jar into its layers (dependencies,

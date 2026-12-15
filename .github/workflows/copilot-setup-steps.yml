@@ -62,3 +62,10 @@ jobs:
       # augmentation included) into the local Maven repository the agent then reuses.
       - name: Warm the Maven repository
         run: ./mvnw -T 1C -B -ntp -DskipTests install
+
+      - name: Return the original Maven configuration to the agent
+        if: always()
+        run: |
+          if git ls-files --error-unmatch .mvn/extensions.xml >/dev/null 2>&1; then
+            git restore --worktree -- .mvn/extensions.xml
+          fi

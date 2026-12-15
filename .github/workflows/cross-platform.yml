@@ -86,6 +86,7 @@ jobs:
           flavor: jdk17
           # build.yml writes the Linux entry from its fuller build.
           writer: ${{ matrix.os != 'ubuntu-latest' }}
+          cacheteria: ${{ matrix.os == 'ubuntu-latest' && 'read' || 'write' }}
 
       - name: Build all modules
         # clean install builds every module, including the bootui-ui frontend
@@ -115,6 +116,7 @@ jobs:
       - name: Save the Maven repository
         uses: ./.github/actions/maven-cache/save
         with:
+          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
           key: ${{ steps.maven-cache.outputs.key }}
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
@@ -243,6 +245,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          cacheteria: read
 
       - name: Install Oracle contract prerequisites
         run: >
@@ -253,7 +256,7 @@ jobs:
       - name: Run Spring Oracle collector and HTTP live contracts
         run: >
           ./mvnw -B -ntp -pl bootui-spring-boot-starter
-          -Poracle-live test
+          -Poracle-live test -Dcacheteria.tests=false
 
       - name: Require executed Spring Oracle live contracts
         run: >
@@ -264,7 +267,7 @@ jobs:
       - name: Run Spring sample docker-oracle live contract
         run: >
           ./mvnw -B -ntp -pl bootui-spring-sample-app
-          -Poracle-live test -Dtest=DockerOracleProfileLiveTests
+          -Poracle-live test -Dcacheteria.tests=false -Dtest=DockerOracleProfileLiveTests
 
       - name: Require executed Spring sample docker-oracle live contract
         run: >
@@ -275,7 +278,7 @@ jobs:
       - name: Run Quarkus 3 Oracle HTTP live contract
         run: >
           ./mvnw -B -ntp -pl bootui-quarkus-integration-tests/datasource
-          -Poracle-live test -Dtest=BootUiQuarkusOraclePanelLiveTest
+          -Poracle-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusOraclePanelLiveTest
 
       - name: Require executed Quarkus 3 Oracle live contract
         run: >
@@ -286,7 +289,7 @@ jobs:
       - name: Run Quarkus 4 Oracle HTTP live contract
         run: >
           ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/datasource
-          -Poracle-live test -Dtest=BootUiQuarkusOraclePanelLiveTest
+          -Poracle-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusOraclePanelLiveTest
 
       - name: Require executed Quarkus 4 Oracle live contract
         run: >

@@ -107,6 +107,8 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          # Only the two Temurin lanes have matching, blocking producers in Build.
+          cacheteria: ${{ matrix.distribution == 'temurin' && 'read' || 'off' }}
 
       - name: Build and test shared engine + adapters
         # Focused coverage for Java 21/25/27: run the servlet, reactive, Quarkus 3 and
@@ -184,6 +186,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          cacheteria: read
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
