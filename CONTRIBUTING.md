@@ -774,6 +774,11 @@ BuildKit mounts a separate seed for Linux amd64 Temurin builders; no tools or ca
 Native acceptance and release candidates stay isolated. Linux ARM64 image builds, GraalVM and the advisory
 Zulu lane have no matching producer.
 
+The Quarkus LTS writer uses the [public setup action](https://github.com/jdubois/cacheteria/tree/v0.1.0/.github/actions/setup-cacheteria)
+and its post-job save. It builds the locked engine from the action SHA because the release mode runs the binary
+before BootUI can check its pinned digest. Readers and same-commit reruns use verified downloads without saving.
+Update the action SHA, `.mvn/extensions.xml` version and `cacheteria.py` asset pins together.
+
 ## GitHub Actions dependencies
 
 Remote GitHub Actions default to a full 40-character commit SHA with an inline release comment:
