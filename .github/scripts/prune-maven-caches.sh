@@ -17,8 +17,12 @@ outputs="$(gh cache list --repo "$repository" --ref refs/heads/main --key bootui
 
 stale="$(jq -rs '
   (.[0] | map(. + {prefix: (.key | sub("-[0-9]{6}-[0-9a-f]+$"; ""))})) +
-  (.[1] | map(select(.key | test("^bootui-cacheteria-v1-[0-9.]+-(Linux|macOS|Windows)-(ARM64|X64)-temurin(17|21|25)(-lts)?-[0-9a-f]{40}$"))
-      | . + {prefix: (.key | sub("-[0-9a-f]{40}$"; ""))}))
+  (.[1] | map(
+      # Group setup-cacheteria snapshots with the previous LTS format during migration.
+      (.key | sub("^(?<base>bootui-cacheteria-v1-[0-9.]+)-temurin17-lts-(?<platform>[A-Za-z]+-[A-Z0-9]+)-main-(?<sha>[0-9a-f]{40})-[0-9]+-[0-9]+$";
+                  "\(.base)-\(.platform)-temurin17-lts-\(.sha)")) as $key
+      | select($key | test("^bootui-cacheteria-v1-[0-9.]+-(Linux|macOS|Windows)-(ARM64|X64)-temurin(17|21|25)(-lts)?-[0-9a-f]{40}$"))
+      | . + {prefix: ($key | sub("-[0-9a-f]{40}$"; ""))}))
   | group_by(.prefix)
   | map(sort_by(.createdAt) | reverse | .[1:])
   | flatten

@@ -835,7 +835,41 @@ jobs:
         with:
           flavor: quarkus-lts
           writer: true
-          cacheteria: write
+
+      - name: Select the Quarkus LTS output cache
+        id: lts
+        run: python3 -B .github/actions/maven-cache/cacheteria.py plan-lts
+
+      # Match setup-cacheteria's path order exactly: actions/cache hashes it into the archive version.
+      - name: Restore LTS outputs for readers and same-commit reruns
+        id: lts-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.lts.outputs.commit }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.lts.outputs.restore }}
+          path: |
+            ${{ runner.temp }}/bootui-cacheteria/store/cas
+            ${{ runner.temp }}/bootui-cacheteria/store/ac
+            ${{ runner.temp }}/bootui-cacheteria/store/idx
+            ${{ runner.temp }}/bootui-cacheteria/store/jar
+
+      # v0.1.0 runs prebuilt tools before we can verify our digests. Build the locked engine from the pin.
+      - name: Set up Cacheteria for the trusted LTS writer
+        id: cacheteria
+        if: >-
+          github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.lts.outputs.writer == 'true' && steps.lts-restore.outputs.cache-matched-key == ''
+        uses: jdubois/cacheteria/.github/actions/setup-cacheteria@525a55f657831f5b42803ae8a8cdee6d9d38b448 # v0.1.0
+        with:
+          cache-tools: 'false'
+          cache-dir: ${{ runner.temp }}/bootui-cacheteria/store
+          key-prefix: ${{ steps.lts.outputs.key-prefix }}
+
+      - name: Load the verified Cacheteria Maven extension
+        env:
+          ACTION_SETUP: ${{ steps.cacheteria.outcome }}
+        run: python3 -B .github/actions/maven-cache/cacheteria.py lts-tools
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -886,11 +920,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Bound LTS outputs before Cacheteria's post-job save
+        if: steps.cacheteria.outcome == 'success'
+        run: python3 -B .github/actions/maven-cache/cacheteria.py trim-lts
+
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
         uses: ./.github/actions/maven-cache/save
         with:
-          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
           key: ${{ steps.maven-cache.outputs.key }}
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}

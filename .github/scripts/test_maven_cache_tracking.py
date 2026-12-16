@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,59 @@ class MavenExtensionTests(unittest.TestCase):
 
 
 class CacheteriaTests(unittest.TestCase):
+    def test_workflow_and_developer_extension_match_the_verified_assets(self):
+        extension = ET.parse(ROOT / ".mvn/extensions.xml").find(
+            "./extension[artifactId='cacheteria-maven-extension']/version"
+        )
+        self.assertEqual(extension.text, CACHE.VERSION)
+        workflow = (ROOT / ".github/workflows/build.yml").read_text()
+        self.assertEqual(re.findall(r"uses: jdubois/cacheteria/\.github/actions/setup-cacheteria@\w+ # v(\S+)", workflow),
+                         [CACHE.VERSION])
+
+    def lts_plan(self, **overrides):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            (Path(tmp) / "release").write_text('JAVA_VERSION="17.0.17"\n')
+            env = dict(JAVA_HOME=tmp, RUNNER_OS="Linux", RUNNER_ARCH="X64", GITHUB_OUTPUT=str(output),
+                       GITHUB_REPOSITORY="jdubois/boot-ui", GITHUB_REF="refs/heads/main",
+                       GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40)
+            with patch.dict(os.environ, {**env, **overrides}):
+                CACHE.plan_lts()
+            return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+    def test_lts_readers_find_action_archives_but_only_writers_probe_for_same_commit(self):
+        writer = self.lts_plan()
+        saved = f"{writer['key-prefix']}-Linux-X64-main-{'a' * 40}-1234-2"
+        self.assertEqual(writer["writer"], "true")
+        self.assertTrue(saved.startswith(writer["restore"]))
+        self.assertFalse(saved.startswith(self.lts_plan(GITHUB_SHA="b" * 40)["restore"]))
+        for changes in (dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_REPOSITORY="fork/boot-ui"),
+                        dict(GITHUB_REF="refs/heads/v2"),
+                        dict(GITHUB_REF="refs/heads/topic", GITHUB_EVENT_NAME="workflow_dispatch")):
+            with self.subTest(changes=changes):
+                reader = self.lts_plan(GITHUB_SHA="b" * 40, **changes)
+                self.assertEqual(reader["writer"], "false")
+                self.assertTrue(saved.startswith(reader["restore"]))
+                self.assertFalse(saved.replace("X64", "ARM64").startswith(reader["restore"]))
+                self.assertFalse(saved.replace("-main-", "-v2-").startswith(reader["restore"]))
+
+    def test_lts_writer_uses_action_engine_and_only_downloads_the_pinned_extension(self):
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(CACHE, "download") as download,
+              patch.object(subprocess, "run") as run):
+            root = Path(tmp)
+            (root / "store/ac").mkdir(parents=True)
+            run.return_value.stdout = b"source index"
+            with patch.dict(os.environ, CACHETERIA_BIN="/tools/cacheteria", CACHETERIA_DIR=str(root / "store"),
+                            GITHUB_ENV=str(root / "env")):
+                CACHE.prepare_tools(root, "Linux-X64", action=True)
+                download.assert_called_once_with("maven-extension.jar", CACHE.EXTENSION_SHA256, root / "extension.jar")
+                env = (root / "env").read_text()
+                self.assertIn("CACHETERIA_BIN=/tools/cacheteria\n", env)
+                self.assertIn(f"-Dmaven.ext.class.path={root}/extension.jar ", env)
+                self.assertIn("-Dbootui.ci.freshLiveTests=true", env)
+                with self.assertRaisesRegex(ValueError, "action store"):
+                    CACHE.prepare_tools(root / "other", "Linux-X64", action=True)
+
     def test_host_and_buildkit_share_only_compatible_snapshots(self):
         def download(asset, expected, dest):
             dest.touch()
@@ -160,6 +214,23 @@ class CacheteriaTests(unittest.TestCase):
                 CACHE.trim(root)
                 self.assertEqual(out.read_text().strip(), "save=true")
 
+    def test_rejected_lts_store_leaves_no_paths_for_post_job_save(self):
+        for oversized in (False, True):
+            with (self.subTest(oversized=oversized), tempfile.TemporaryDirectory() as tmp,
+                  patch.object(subprocess, "run") as run):
+                root = Path(tmp)
+                store = root / "store"
+                for name in ("ac", "cas", "idx", "jar"):
+                    (store / name).mkdir(parents=True)
+                if oversized:
+                    (store / "ac/entry.json").write_text("{}")
+                    with (store / "jar/metadata").open("wb") as f:
+                        f.truncate(CACHE.MAX_BYTES)
+                with patch.dict(os.environ, CACHETERIA_BIN="cacheteria"), redirect_stdout(io.StringIO()):
+                    CACHE.trim(root, auto_save=True)
+                run.assert_called_once_with(["cacheteria", "gc", "--max-size", "48M", "--grace-secs", "0"], check=True)
+                self.assertFalse(store.exists())
+
     def test_pruning_keeps_newest_of_each_compatible_group_and_ignores_unrelated_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -170,9 +241,13 @@ class CacheteriaTests(unittest.TestCase):
 
             jdk17 = CACHE.namespace("Linux-X64", "17", "jdk17")
             jdk21 = CACHE.namespace("Linux-X64", "21", "jdk21plus")
-            (root / "outputs").write_text(json.dumps([entry(3, jdk17), entry(4, jdk21), entry(5, jdk17),
-                                                       entry(6, "bootui-cacheteria-v1-other-"),
-                                                       entry(7, "bootui-cacheteria-v1-other-")]))
+            lts = self.lts_plan()["restore"]
+            outputs = [entry(3, jdk17), entry(4, jdk21), entry(5, jdk17), entry(6, "bootui-cacheteria-v1-other-"),
+                       entry(7, "bootui-cacheteria-v1-other-"), entry(8, CACHE.namespace("Linux-X64", "17", "quarkus-lts"))]
+            for i, key in ((9, lts + "123-1"), (10, lts + "123-2"), (11, lts + "invalid"),
+                           (12, lts.replace("-main-", "-topic-") + "123-3")):
+                outputs.append({**entry(i, ""), "key": key})
+            (root / "outputs").write_text(json.dumps(outputs))
             (root / "maven").write_text(json.dumps([entry(1, "maven-v2-Linux-jdk17-202611-"),
                                                      entry(2, "maven-v2-Linux-jdk17-202612-")]))
             gh = root / "gh"
@@ -187,7 +262,7 @@ esac
             gh.chmod(0o755)
             subprocess.run(["bash", ROOT / ".github/scripts/prune-maven-caches.sh"], cwd=root, check=True, stdout=subprocess.PIPE,
                            env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/test"})
-            self.assertCountEqual((root / "deleted").read_text().splitlines(), ["1", "3"])
+            self.assertCountEqual((root / "deleted").read_text().splitlines(), ["1", "3", "8", "9"])
 
 
 class DockerSeedTests(unittest.TestCase):

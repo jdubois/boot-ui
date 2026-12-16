@@ -32,40 +32,72 @@ def namespace(platform, jdk, flavor):
     return f"bootui-cacheteria-v1-{VERSION}-{platform}-temurin{jdk}{suffix}-"
 
 
-def setup(root):
-    mode = os.environ["MODE"]
-    if mode == "write" and not (
+def trusted_writer():
+    return (
         os.environ.get("GITHUB_REPOSITORY") == "jdubois/boot-ui"
         and os.environ.get("GITHUB_REF") == "refs/heads/main"
         and os.environ.get("GITHUB_EVENT_NAME") in ("push", "schedule", "workflow_dispatch")
-    ):
+    )
+
+
+def java_major():
+    release = (Path(os.environ["JAVA_HOME"]) / "release").read_text()
+    version = next(line for line in release.splitlines() if line.startswith("JAVA_VERSION="))
+    return version.split("=")[1].strip('"').split(".")[0]
+
+
+def plan_lts():
+    # setup-cacheteria appends OS, arch, ref, SHA, run id and attempt to its input prefix.
+    if java_major() != "17":
+        raise ValueError("The Quarkus LTS cache requires Temurin 17")
+    prefix = f"bootui-cacheteria-v1-{VERSION}-temurin17-lts"
+    main = f"{prefix}-{os.environ['RUNNER_OS']}-{os.environ['RUNNER_ARCH']}-main-"
+    commit = f"{main}{os.environ['GITHUB_SHA']}-"
+    writer = trusted_writer()
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print(f"key-prefix={prefix}", file=out)
+        print(f"commit={commit}", file=out)
+        # For a new commit the writer leaves fallback restore to the action itself.
+        print(f"restore={commit if writer else main}", file=out)
+        print(f"writer={str(writer).lower()}", file=out)
+
+
+def setup(root):
+    mode = os.environ["MODE"]
+    if mode == "write" and not trusted_writer():
         mode = "read"
     platform = f"{os.environ['RUNNER_OS']}-{os.environ['RUNNER_ARCH']}"
     if mode in ("docker-21", "docker-25"):
         jdk = mode.split("-")[1]
     elif mode in ("read", "write"):
-        release = (Path(os.environ["JAVA_HOME"]) / "release").read_text()
-        version = next(line for line in release.splitlines() if line.startswith("JAVA_VERSION="))
-        jdk = version.split("=")[1].strip('"').split(".")[0]
+        jdk = java_major()
     else:
         raise ValueError(f"Unexpected Cacheteria mode: {mode}")
 
     prefix = namespace(platform, jdk, os.environ["FLAVOR"])
-    asset, checksum = ASSETS[platform]
-    root.mkdir()
-    engine = root / ("cacheteria.exe" if platform == "Windows-X64" else "cacheteria")
-    jar = root / "extension.jar"
-    download(asset, checksum, engine)
-    download("maven-extension.jar", EXTENSION_SHA256, jar)
-    engine.chmod(0o755)
-    subprocess.run([engine, "--version"], check=True)
+    prepare_tools(root, platform, docker=mode.startswith("docker-"))
     print(f"Cacheteria outputs: {prefix} (mode: {mode})")
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"prefix={prefix}", file=out)
         if mode == "write":
             print(f"writer-key={prefix}{os.environ['GITHUB_SHA']}", file=out)
 
-    if not mode.startswith("docker-"):
+
+def prepare_tools(root, platform, *, docker=False, action=False):
+    root.mkdir(exist_ok=True)
+    if action:
+        engine = Path(os.environ["CACHETERIA_BIN"])
+        if Path(os.environ["CACHETERIA_DIR"]) != root / "store":
+            raise ValueError("Unexpected Cacheteria action store")
+    else:
+        asset, checksum = ASSETS[platform]
+        engine = root / ("cacheteria.exe" if platform == "Windows-X64" else "cacheteria")
+        download(asset, checksum, engine)
+        engine.chmod(0o755)
+    jar = root / "extension.jar"
+    download("maven-extension.jar", EXTENSION_SHA256, jar)
+    subprocess.run([engine, "--version"], check=True)
+    if not docker:
         # The XML was filtered before Maven startup. Load only this verified JAR, never via the dependency cache.
         opts = os.environ.get("MAVEN_OPTS", "")
         # Some suites also read docs, skills, frontend files and POMs outside their test classpath.
@@ -80,7 +112,7 @@ def setup(root):
                   "-Dcacheteria.checks=false -Dcacheteria.repo=false -Dcacheteria.daemon=false", file=env)
 
 
-def trim(root):
+def trim(root, *, auto_save=False):
     # No other process shares this runner's store. Collect orphaned blobs now, not after the default ten minutes.
     subprocess.run([os.environ["CACHETERIA_BIN"], "gc", "--max-size", "48M", "--grace-secs", "0"], check=True)
     store = root / "store"
@@ -92,10 +124,22 @@ def trim(root):
     print(f"Cacheteria store after GC: {total} bytes (limit {MAX_BYTES})")
     if total > MAX_BYTES or not any((store / "ac").rglob("*.json")) or not (store / "cas").is_dir():
         print("::warning::Skipping oversized or empty Cacheteria snapshot.")
+        # setup-cacheteria auto-saves on success. Leave none of its four archive paths in place.
+        if auto_save and store.exists():
+            store.rename(root / "rejected-store")
         return
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print("save=true", file=out)
 
 
 if __name__ == "__main__":
-    {"setup": setup, "trim": trim}[sys.argv[1]](Path(os.environ["RUNNER_TEMP"]) / "bootui-cacheteria")
+    root = Path(os.environ["RUNNER_TEMP"]) / "bootui-cacheteria"
+    if sys.argv[1] == "plan-lts":
+        plan_lts()
+    elif sys.argv[1] == "lts-tools":
+        prepare_tools(root, f"{os.environ['RUNNER_OS']}-{os.environ['RUNNER_ARCH']}",
+                      action=os.environ["ACTION_SETUP"] == "success")
+    elif sys.argv[1] == "trim-lts":
+        trim(root, auto_save=True)
+    else:
+        {"setup": setup, "trim": trim}[sys.argv[1]](root)
