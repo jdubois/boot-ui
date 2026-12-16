@@ -7,12 +7,18 @@ description: >-
   near-identical copies that evict main's.
 
 inputs:
-  cacheteria:
-    description: >-
-      Opt in to build outputs independently of dependency caching: read, write (trusted producers only),
-      or docker-21/docker-25 to prepare a read-only BuildKit input for the specified Temurin builder.
+  workload:
+    description: Opt in to compatible Cacheteria outputs (reactor, coverage or quarkus-lts).
     required: false
-    default: 'off'
+    default: ''
+  cache-mode:
+    description: Read by default. Only a designated output producer may request write, independently of writer.
+    required: false
+    default: read
+  seed-jdk:
+    description: Prepare a read-only BuildKit seed for this builder JDK instead of activating host Maven.
+    required: false
+    default: ''
   flavor:
     description: >-
       The dependency set a job resolves: `jdk17` for the Java 17 reactor, `jdk21plus` when the JDK activates the
@@ -29,9 +35,9 @@ inputs:
     default: 'false'
 
 outputs:
-  cacheteria-key:
-    description: New output snapshot to publish after success, or empty for readers and exact hits.
-    value: ${{ steps.outputs-cache.outputs.cache-hit != 'true' && steps.cacheteria.outputs.writer-key || '' }}
+  tools-dir:
+    description: Verified Cacheteria tools and store, empty when managed setup did not run.
+    value: ${{ steps.cacheteria.outputs.tools-dir }}
   key:
     description: The exact cache key for this run.
     value: ${{ steps.keys.outputs.key }}
@@ -132,29 +138,35 @@ runs:
           sleep $((1 + RANDOM % 30))
         fi
 
-    - name: Verify Cacheteria tools and select the output namespace
-      id: cacheteria
-      if: inputs.cacheteria != 'off' && (!startsWith(inputs.cacheteria, 'docker-') || github.ref == 'refs/heads/main')
+    - name: Include BootUI test inputs outside the classpath and keep live tests fresh
+      if: inputs.workload != '' && inputs.seed-jdk == ''
       shell: bash
-      env:
-        MODE: ${{ inputs.cacheteria }}
-        FLAVOR: ${{ inputs.flavor }}
       run: |
-        if python3 -c "import sys" >/dev/null 2>&1; then
-          python3 -B .github/actions/maven-cache/cacheteria.py setup
-        else
-          python -B .github/actions/maven-cache/cacheteria.py setup
-        fi
+        set -o pipefail
+        digest=(sha256sum)
+        if ! command -v sha256sum >/dev/null; then digest=(shasum -a 256); fi
+        inputs=$(git ls-files --stage -z -- ':!*.java' ':!*.kt' | "${digest[@]}")
+        {
+          echo "BOOTUI_RESOLVER_OPTS=$MAVEN_OPTS"
+          echo "BOOTUI_TEST_INPUTS=${inputs%% *}"
+          echo "MAVEN_OPTS=$MAVEN_OPTS -Dcacheteria.testEnv=BOOTUI_TEST_INPUTS -Dbootui.ci.freshLiveTests=true -Dcacheteria.checks=false -Dcacheteria.repo=false -Dcacheteria.daemon=false"
+        } >> "$GITHUB_ENV"
 
     - name: Restore compatible Cacheteria outputs
-      id: outputs-cache
-      if: steps.cacheteria.outputs.prefix != ''
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: cacheteria
+      if: inputs.workload != ''
+      uses: jdubois/cacheteria/.github/actions/setup-cacheteria@fe11209ff54ec32f7522ab0b78eb49a1245e20a5 # v0.1.0 tools; managed actions pinned to unreleased commit fe11209
       with:
-        key: ${{ steps.cacheteria.outputs.prefix }}${{ github.sha }}
-        restore-keys: ${{ steps.cacheteria.outputs.prefix }}
-        path: |
-          ${{ runner.temp }}/bootui-cacheteria/store/ac
-          ${{ runner.temp }}/bootui-cacheteria/store/cas
-          ${{ runner.temp }}/bootui-cacheteria/store/idx
-          ${{ runner.temp }}/bootui-cacheteria/store/jar
+        release: v0.1.0
+        key-prefix: bootui-cacheteria
+        workload: ${{ inputs.workload }}
+        cache-mode: ${{ github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/main' && inputs.cache-mode || 'read' }}
+        activation: ${{ inputs.seed-jdk && 'seed' || 'direct' }}
+        seed-jdk: ${{ inputs.seed-jdk }}
+        analyze: ${{ inputs.seed-jdk == '' }}
+        checksums: |
+          5d9e19677d8096235f2ad301e6efca9ba9c532c990481d64c033c0a7d5ed1dbd  cacheteria-linux-x64
+          bb3c1bf8b279b2b9eec5a87e613455b9b07f66965da6d8e3df9f28d5ab509270  cacheteria-macos-arm64
+          d2aa252d70b391d7a2dc7d9dd3c64a8221d57dd657a550ef04dec57d33860695  cacheteria-macos-x64
+          3f265e10cb12a7f9527aa5a42044fc1ca722ca5e689e920b7ee49feb9c13fed8  cacheteria-windows-x64.exe
+          5f6c459464c551f88103e6a9dfe90fa925b78bfdbfb2ca542c937869cce4a3b9  cacheteria-maven-extension.jar

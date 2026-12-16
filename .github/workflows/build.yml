@@ -74,6 +74,11 @@ jobs:
   build:
     name: Build (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
+    env:
+      BOOTUI_CACHE_REPORTS: |
+        target/coverage/cacheteria-analysis.json
+        bootui-spring-sample-app/target/cacheteria-analysis.json
+        bootui-spring-boot-starter/target/cacheteria-analysis.json
     strategy:
       fail-fast: false
       matrix:
@@ -160,7 +165,8 @@ jobs:
         with:
           flavor: jdk17
           writer: true
-          cacheteria: write
+          workload: coverage
+          cache-mode: write
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -187,6 +193,15 @@ jobs:
       # bootui-agent (the Spring sample, the Quarkus deployment) waits for them when they run in this reactor.
       - name: Build all modules with coverage
         run: ./mvnw -T 1C -B -ntp -Pcoverage -Dbootui.skipQuarkusExtensionIts -Dbootui.skipAgentIts clean install
+
+      - &keep-coverage-analysis
+        name: Preserve coverage analysis before later Maven commands replace it
+        if: always() && steps.maven-cache.outcome == 'success'
+        run: |
+          if [[ -f target/cacheteria-analysis.json ]]; then
+            mkdir -p target/coverage
+            mv target/cacheteria-analysis.json target/coverage/
+          fi
 
       - name: Exercise CI consumer acceptance
         env:
@@ -348,11 +363,13 @@ jobs:
           ./mvnw -B -ntp -q -N com.github.ferstl:depgraph-maven-plugin:4.0.3:help >/dev/null
           ./mvnw -B -ntp -pl bootui-quarkus-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
 
-      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
-      - name: Save the Maven repository
+      - &finish-maven
+        name: Finish Maven caching
+        if: always() && steps.maven-cache.outcome == 'success'
         uses: ./.github/actions/maven-cache/save
         with:
-          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
+          cacheteria: true
+          reports: ${{ env.BOOTUI_CACHE_REPORTS || 'target/cacheteria-analysis.json' }}
           key: ${{ steps.maven-cache.outputs.key }}
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
@@ -361,6 +378,12 @@ jobs:
   quarkus-4:
     name: Quarkus 4 JVM contracts (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
+    env:
+      BOOTUI_CACHE_REPORTS: |
+        target/coverage/cacheteria-analysis.json
+        bootui-quarkus-4-integration-tests/target/cacheteria-analysis.json
+        bootui-quarkus-4-integration-tests/datasource/target/cacheteria-analysis.json
+        bootui-quarkus-4-integration-tests/hibernate-live/target/cacheteria-analysis.json
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -383,7 +406,8 @@ jobs:
           flavor: jdk21plus
           writer: ${{ matrix.java == '25' }}
           # Unlike Maven downloads, compiled outputs have a separate writer per JDK.
-          cacheteria: write
+          workload: coverage
+          cache-mode: write
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -403,6 +427,8 @@ jobs:
           ./mvnw -T 1C -B -ntp -Pcoverage
           -pl bootui-quarkus-4-deployment,bootui-quarkus-4-integration-tests/base,bootui-cli
           -am -Dbootui.skipQuarkus4ExtensionIts -Dbootui.skipAgentModuleIts clean install
+
+      - *keep-coverage-analysis
 
       # A skip property leaking in would leave the Quarkus 4 agent coverage green without running a test.
       - name: Require the executed Quarkus 4 agent integration test
@@ -504,14 +530,7 @@ jobs:
           ./mvnw -B -ntp -pl bootui-quarkus-4-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
           ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
 
-      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
-      - name: Save the Maven repository
-        uses: ./.github/actions/maven-cache/save
-        with:
-          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
-          key: ${{ steps.maven-cache.outputs.key }}
-          save: ${{ steps.maven-cache.outputs.save }}
-          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+      - *finish-maven
 
   # Linux ARM64 and macOS ARM64 run the same native acceptance daily in cross-platform.yml: their scarce runners and
   # long native compiles more than doubled this workflow's duration.
@@ -622,6 +641,11 @@ jobs:
   quarkus-extension-its:
     name: Quarkus extension integration tests (Java 17)
     runs-on: ubuntu-latest
+    env:
+      BOOTUI_CACHE_REPORTS: |
+        target/cacheteria-analysis.json
+        bootui-quarkus-integration-tests/target/cacheteria-analysis.json
+        bootui-quarkus-integration-tests/datasource/target/cacheteria-analysis.json
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -633,10 +657,11 @@ jobs:
           java-version: '17'
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
-          cacheteria: read
+          workload: reactor
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -714,6 +739,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - *finish-maven
+
   # The integration tests that run the BootUI agent in forked JVMs (in bootui-agent, the Spring sample, and the Quarkus
   # deployment module) are the slowest tests, so they run here, in parallel with the build job, which skips them
   # (-Dbootui.skipAgentIts). Failsafe runs two forks in bootui-agent, each with its own work directory
@@ -736,10 +763,11 @@ jobs:
           java-version: '17'
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
-          cacheteria: read
+          workload: reactor
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -807,6 +835,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - *finish-maven
+
   # The extension declares the oldest Quarkus LTS line it supports (requiresQuarkusCore in bootui-quarkus/pom.xml)
   # and docs/setup/quarkus.md names its tested release. This job proves the claim: it builds BootUI on the pinned
   # platform, as it is published, then runs every Quarkus integration-test module on the older LTS platform, and
@@ -814,6 +844,11 @@ jobs:
   # Quarkus resolves workspace modules from their target/classes, which must still hold the published build.
   quarkus-lts:
     name: Quarkus ${{ matrix.quarkus }} LTS compatibility (Java 17)
+    env:
+      BOOTUI_CACHE_REPORTS: |
+        target/cacheteria-analysis.json
+        bootui-quarkus-integration-tests/target/cacheteria-analysis.json
+        bootui-quarkus/target/cacheteria-analysis.json
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -835,7 +870,8 @@ jobs:
         with:
           flavor: quarkus-lts
           writer: true
-          cacheteria: write
+          workload: quarkus-lts
+          cache-mode: write
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -886,14 +922,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # Last step: a failed build never saves a partial repository (see the action for the writer policy).
-      - name: Save the Maven repository
-        uses: ./.github/actions/maven-cache/save
-        with:
-          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
-          key: ${{ steps.maven-cache.outputs.key }}
-          save: ${{ steps.maven-cache.outputs.save }}
-          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+      - *finish-maven
 
   # One leg per Playwright suite: each suite boots its own sample app(s), so running them on separate runners
   # instead of back to back roughly divides this job's duration by three.
@@ -988,11 +1017,12 @@ jobs:
           java-version: '17'
 
       - name: Restore the Maven repository
+        id: maven-cache
         if: env.SKIP_LEG != 'true'
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
-          cacheteria: read
+          workload: reactor
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'
@@ -1105,6 +1135,8 @@ jobs:
           path: bootui-spring-sample-app/e2e/${{ matrix.suite.results-dir }}/junit/results.xml
           if-no-files-found: ignore
           retention-days: 7
+
+      - *finish-maven
 
   # Builds the Maven Central bundle a release would upload, without uploading or signing it, checks that it
   # holds exactly the published coordinates with flattened, parentless POMs, and runs the release's consumer
@@ -1494,6 +1526,10 @@ jobs:
   # requests labelled `agent`.
   agent-overhead-legs:
     name: Agent overhead leg, ${{ matrix.leg.name }} (Java 17)
+    env: &overhead-reports
+      BOOTUI_CACHE_REPORTS: |
+        target/cacheteria-analysis.json
+        bootui-spring-sample-app/target/cacheteria-analysis.json
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.overhead == 'true'
@@ -1537,10 +1573,11 @@ jobs:
           java-version: '17'
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
-          cacheteria: read
+          workload: reactor
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -1592,11 +1629,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - *finish-maven
+
   # The measurements that run only on overhead-related pushes, manual runs, and pull requests labelled `agent` (the
   # `extras` output of the changes job), gated here at job level so a run without them starts no
   # runner for them. The legs run the steps of agent-overhead-legs above.
   agent-overhead-extra-legs:
     name: Agent overhead leg, ${{ matrix.leg.name }} (Java 17)
+    env: *overhead-reports
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.overhead == 'true' && needs.changes.outputs.extras == 'true'
@@ -2272,6 +2312,9 @@ jobs:
     timeout-minutes: 45
     needs: changes
     env:
+      BOOTUI_CACHE_REPORTS: |
+        target/cacheteria-analysis.json
+        ${{ matrix.generation.module }}/target/cacheteria-analysis.json
       # An agent leg with nothing agent-related to check passes without starting anything (see the changes job).
       SKIP_LEG: ${{ matrix.suite.id == 'agent' && needs.changes.outputs.agent != 'true' }}
     strategy:
@@ -2324,11 +2367,12 @@ jobs:
           java-version: ${{ matrix.generation.java }}
 
       - name: Restore the Maven repository
+        id: maven-cache
         if: env.SKIP_LEG != 'true'
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: ${{ matrix.generation.java == '17' && 'jdk17' || 'jdk21plus' }}
-          cacheteria: read
+          workload: reactor
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'
@@ -2443,3 +2487,5 @@ jobs:
             bootui-quarkus-sample-app/e2e/${{ matrix.suite.results-dir }}/
           if-no-files-found: ignore
           retention-days: 7
+
+      - *finish-maven

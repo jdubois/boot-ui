@@ -104,11 +104,13 @@ jobs:
           java-version: ${{ matrix.java }}
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
-          # Only the two Temurin lanes have matching, blocking producers in Build.
-          cacheteria: ${{ matrix.distribution == 'temurin' && 'read' || 'off' }}
+          # Only blocking Temurin lanes produce non-coverage outputs for this JDK.
+          workload: ${{ matrix.distribution == 'temurin' && (matrix.java == '21' || matrix.java == '25') && 'reactor' || '' }}
+          cache-mode: write
 
       - name: Build and test shared engine + adapters
         # Focused coverage for Java 21/25/27: run the servlet, reactive, Quarkus 3 and
@@ -119,6 +121,14 @@ jobs:
           ./mvnw -T 1C -B -ntp
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-4-integration-tests/base
           -am test
+
+      - name: Preserve focused test analysis before subsequent builds
+        if: steps.maven-cache.outputs.tools-dir != ''
+        run: |
+          if [[ -f target/cacheteria-analysis.json ]]; then
+            mkdir -p target/focused
+            mv target/cacheteria-analysis.json target/focused/
+          fi
 
       - name: Agent forked-JVM tests
         if: needs.changes.outputs.agent == 'true'
@@ -159,6 +169,18 @@ jobs:
           ./mvnw -T 1C -B -ntp -pl bootui-quarkus-sample-app,bootui-quarkus-4-sample-app
           -am -DskipTests install
 
+      - name: Finish Maven caching
+        if: always() && steps.maven-cache.outcome == 'success' && steps.maven-cache.outputs.tools-dir != ''
+        uses: ./.github/actions/maven-cache/save
+        with:
+          cacheteria: true
+          reports: |
+            target/focused/cacheteria-analysis.json
+            target/cacheteria-analysis.json
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
+
   # The whole Spring MVC browser suite with the BootUI agent attached (PLAN-v2 §5.13, M5-12) on the newer supported JDKs
   # the agent's class-file and JDK hooks must hold on; Java 17 runs it in build.yml, with the companion-agent legs. One
   # MVC leg per JDK keeps the cost reasonable: WebFlux and Quarkus share the engine and the agent.
@@ -183,10 +205,11 @@ jobs:
           java-version: ${{ matrix.java }}
 
       - name: Restore the Maven repository
+        id: maven-cache
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
-          cacheteria: read
+          workload: reactor
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -247,3 +270,12 @@ jobs:
             bootui-spring-sample-app/e2e/test-results-agent/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Finish Maven caching
+        if: always() && steps.maven-cache.outcome == 'success'
+        uses: ./.github/actions/maven-cache/save
+        with:
+          cacheteria: true
+          key: ${{ steps.maven-cache.outputs.key }}
+          save: ${{ steps.maven-cache.outputs.save }}
+          cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}

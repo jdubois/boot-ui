@@ -1094,7 +1094,9 @@ class ReleaseIntegrityTests(unittest.TestCase):
     def test_docker_cache_cannot_publish_untested_layers_even_with_matching_retries(self):
         self.assert_rejected(
             None, "Maven and Cacheteria seeds",
-            docker=DOCKER.read_text().replace("cacheteria-seed=${{ runner.temp }}/bootui-cacheteria", "cacheteria-seed=."),
+            docker=DOCKER.read_text().replace(
+                "cacheteria-seed=${{ steps.maven-cache.outputs.tools-dir || env.EMPTY_SEED }}", "cacheteria-seed=."
+            ),
         )
         export = "cache-to: type=inline"
         unsafe = "cache-to: type=registry,ref=example/untested:cache"

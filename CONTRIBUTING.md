@@ -764,15 +764,23 @@ Before pushing, run the matching checks:
 ## Maven output caching in CI
 
 Build, Cross-platform, JDK compatibility and Publish Docker images use Cacheteria for compatible Maven goals.
-Look for `[cacheteria] HIT` in the Maven log. Restoring a GitHub cache alone does not mean any goals were reused.
+The job summary separates archive matches from Maven goals reused. It counts the latest invocation per report
+path, not the whole job. Build and JDK compatibility keep the coverage or focused test report before later
+commands replace it. For individual goals and other invocations, look for `[cacheteria] HIT` in the Maven log.
 A Surefire hit restores reports without running the tests. Testcontainers uses Auto; Failsafe, live database
 checks, dependency warm-up tests and release verification stay fresh. Use `-Dcacheteria.tests=false` locally
 to rerun tests while reusing compilation.
 
-Only successful designated jobs on `main` save outputs. Pull requests, JDK compatibility and Docker only read.
-BuildKit mounts a separate seed for Linux amd64 Temurin builders; no tools or cache enter the runtime image.
+Only successful designated jobs on `main` save outputs. Build writes coverage and Quarkus LTS snapshots.
+Cross-platform writes ordinary Java 17 snapshots per OS; focused JDK compatibility writes them for Temurin 21
+and 25. Pull requests and Docker only read. Docker validation uses the Linux Java 17 snapshot. BuildKit mounts
+a separate seed for Linux amd64 Temurin builders; no tools or cache enter the runtime image.
 Native acceptance and release candidates stay isolated. Linux ARM64 image builds, GraalVM and the advisory
 Zulu lane have no matching producer.
+
+The managed keys start cold. Pruning keeps the newest snapshot per platform, JDK, workload and tool digest.
+Old namespaces expire normally and temporarily share the 10 GB quota. Keep the setup and finish actions
+on the same reviewed SHA; the tool release and its SHA-256 checksums are pinned separately.
 
 ## GitHub Actions dependencies
 

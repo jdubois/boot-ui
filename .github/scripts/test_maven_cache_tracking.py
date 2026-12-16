@@ -1,16 +1,16 @@
 """Offline tests for the Maven cache and its Docker build context."""
 
-from contextlib import redirect_stdout
+import hashlib
 import importlib.util
-import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
-from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 
@@ -21,9 +21,8 @@ SPEC = importlib.util.spec_from_file_location(
 MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
-OUTPUT_SPEC = importlib.util.spec_from_file_location("cacheteria", ROOT / ".github/actions/maven-cache/cacheteria.py")
-CACHE = importlib.util.module_from_spec(OUTPUT_SPEC)
-OUTPUT_SPEC.loader.exec_module(CACHE)
+RESTORE = ROOT / ".github/actions/maven-cache/restore/action.yml"
+SAVE = ROOT / ".github/actions/maven-cache/save/action.yml"
 
 
 class MavenCacheTrackingTests(unittest.TestCase):
@@ -92,94 +91,90 @@ class MavenExtensionTests(unittest.TestCase):
 
 
 class CacheteriaTests(unittest.TestCase):
-    def test_host_and_buildkit_share_only_compatible_snapshots(self):
-        def download(asset, expected, dest):
-            dest.touch()
-
-        with tempfile.TemporaryDirectory() as tmp, patch.object(CACHE, "download", download), patch.object(subprocess, "run") as run:
-            run.return_value.stdout = b"source index"
+    def test_host_options_track_non_java_sources_and_preserve_resolver_options(self):
+        script = RESTORE.read_text().split("    - name: Include BootUI test inputs", 1)[1]
+        script = textwrap.dedent(script.split("      run: |\n", 1)[1].split("\n    - name:", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "release").write_text('JAVA_VERSION="21.0.13"\n')
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name in ("Test.java", "Test.kt", "input file.md"):
+                (root / name).write_text("fixture")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            opts = "-Daether.test=true -Daether.http.retry=3"
+            env = {**os.environ, "GITHUB_ENV": str(root / "env"), "MAVEN_OPTS": opts}
+            subprocess.run(["bash", "-ec", script], cwd=root, env=env, check=True)
+            values = dict(line.split("=", 1) for line in (root / "env").read_text().splitlines())
+            inputs = subprocess.check_output(["git", "ls-files", "--stage", "-z", "--", "input file.md"], cwd=root)
+            self.assertEqual(hashlib.sha256(inputs).hexdigest(), values["BOOTUI_TEST_INPUTS"])
+            self.assertEqual(opts, values["BOOTUI_RESOLVER_OPTS"])
+            self.assertTrue(values["MAVEN_OPTS"].startswith(opts + " "))
+            self.assertIn("-Dcacheteria.testEnv=BOOTUI_TEST_INPUTS", values["MAVEN_OPTS"])
+            self.assertIn("-Dbootui.ci.freshLiveTests=true", values["MAVEN_OPTS"])
+            self.assertNotRegex(values["MAVEN_OPTS"], r"-Dcacheteria\.(tests|testcontainers|extended)=")
 
-            def setup(mode, platform="Linux", arch="X64", flavor="jdk21plus", event="push", ref="refs/heads/main"):
-                path = Path(tempfile.mkdtemp(dir=root))
-                with patch.dict(os.environ, MODE=mode, JAVA_HOME=tmp, RUNNER_OS=platform, RUNNER_ARCH=arch,
-                                FLAVOR=flavor, GITHUB_OUTPUT=str(path / "output"), GITHUB_ENV=str(path / "env"),
-                                GITHUB_EVENT_NAME=event, GITHUB_REF=ref, GITHUB_REPOSITORY="jdubois/boot-ui",
-                                GITHUB_SHA="a" * 40, MAVEN_OPTS="-Daether.test=true"):
-                    with redirect_stdout(io.StringIO()):
-                        CACHE.setup(path / "tools")
-                if mode.startswith("docker-"):
-                    self.assertFalse((path / "env").exists())
-                else:
-                    env = (path / "env").read_text()
-                    self.assertIn("MAVEN_OPTS=-Daether.test=true -Dmaven.ext.class.path=", env)
-                    self.assertNotIn("-Dcacheteria.tests=", env)
-                    self.assertNotIn("-Dcacheteria.testcontainers=", env)
-                    self.assertNotIn("-Dcacheteria.extended=", env)
-                    self.assertIn("-Dcacheteria.testEnv=BOOTUI_TEST_INPUTS", env)
-                    self.assertIn("-Dbootui.ci.freshLiveTests=true", env)
-                    self.assertIn("-Dcacheteria.checks=false", env)
-                return dict(line.split("=", 1) for line in (path / "output").read_text().splitlines())
+    def test_managed_pair_and_dependency_saves_have_independent_guards(self):
+        restore, save = RESTORE.read_text(), SAVE.read_text()
+        setup = re.search(r"uses: (\S+)/setup-cacheteria(\S*)", restore)
+        finish = re.search(r"uses: (\S+)/finish-cacheteria(\S*)", save)
+        self.assertIsNotNone(setup)
+        self.assertIsNotNone(finish)
+        self.assertEqual(setup.groups(), finish.groups())
+        self.assertIn("github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/main'", restore)
+        self.assertIn("if: always() && inputs.cacheteria == 'true'", save)
+        self.assertIn("max-size: '48'", save)
+        self.assertIn("max-bytes: '80000000'", save)
+        dependency_steps = save.split("    - name: ")[1:-1]
+        self.assertTrue(dependency_steps)
+        for step in dependency_steps:
+            self.assertIn("if: job.status == 'success' && inputs.save == 'true' && inputs.cache-hit != 'true'", step)
 
-            writer = setup("write")
-            self.assertEqual(writer["writer-key"], writer["prefix"] + "a" * 40)
-            reader = {"prefix": writer["prefix"]}
-            self.assertEqual(setup("read"), reader)
-            self.assertEqual(setup("write", event="pull_request"), reader)
-            self.assertEqual(setup("write", event="workflow_dispatch", ref="refs/heads/topic"), reader)
-            self.assertEqual(setup("docker-21", flavor="jdk17"), reader)
-            self.assertNotEqual(setup("docker-25")["prefix"], writer["prefix"])
-            self.assertNotEqual(setup("read", "macOS", "ARM64")["prefix"], writer["prefix"])
-            self.assertNotEqual(CACHE.namespace("Linux-X64", "17", "quarkus-lts"),
-                                CACHE.namespace("Linux-X64", "17", "jdk17"))
-
-    def test_rejects_unverified_tool(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(subprocess, "run"):
-            path = Path(tmp) / "tool"
-            path.write_bytes(b"wrong asset")
-            with self.assertRaisesRegex(SystemExit, "Checksum mismatch"):
-                CACHE.download("maven-extension.jar", CACHE.EXTENSION_SHA256, path)
-
-    def test_limit_covers_metadata_not_just_gc_blobs(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(subprocess, "run"):
-            root = Path(tmp)
-            for name in ("ac", "cas", "jar"):
-                (root / "store" / name).mkdir(parents=True)
-            out = root / "out"
-            with patch.dict(os.environ, CACHETERIA_BIN="cacheteria", GITHUB_OUTPUT=str(out)), redirect_stdout(io.StringIO()):
-                CACHE.trim(root)
-                self.assertFalse(out.exists())
-                (root / "store/ac/entry.json").write_text("{}")
-                metadata = root / "store/jar/metadata"
-                with metadata.open("wb") as f:
-                    f.truncate(CACHE.MAX_BYTES)
-                CACHE.trim(root)
-                self.assertFalse(out.exists())
-                metadata.unlink()
-                CACHE.trim(root)
-                self.assertEqual(out.read_text().strip(), "save=true")
+    def test_output_producers_are_separate_from_dependency_writers_and_docker(self):
+        writers = {}
+        for workflow in ("build", "cross-platform", "jdk-compatibility", "docker-publish"):
+            source = (ROOT / f".github/workflows/{workflow}.yml").read_text().split("\njobs:\n", 1)[1]
+            for job, body in re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", source):
+                if "          cache-mode: write" in body:
+                    writers[workflow, job] = re.search(r"(?m)^          workload: (.+)$", body)[1]
+                if "          workload:" in body:
+                    self.assertIn("id: maven-cache", body)
+                    self.assertRegex(body, r"maven-cache/save|\*finish-maven")
+        self.assertEqual(writers, {
+            ("build", "build"): "coverage",
+            ("build", "quarkus-4"): "coverage",
+            ("build", "quarkus-lts"): "quarkus-lts",
+            ("cross-platform", "build"): "reactor",
+            ("jdk-compatibility", "compatibility"):
+                "${{ matrix.distribution == 'temurin' && (matrix.java == '21' || matrix.java == '25') && 'reactor' || '' }}",
+        })
 
     def test_pruning_keeps_newest_of_each_compatible_group_and_ignores_unrelated_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
 
             def entry(i, prefix):
-                return {"id": i, "createdAt": f"2026-12-{i:02}T00:00:00Z", "key": prefix + str(i) * 40,
+                return {"id": i, "createdAt": f"2026-12-{i:02}T00:00:00Z", "key": prefix + f"{i:040x}",
                         "sizeInBytes": 120}
 
-            jdk17 = CACHE.namespace("Linux-X64", "17", "jdk17")
-            jdk21 = CACHE.namespace("Linux-X64", "21", "jdk21plus")
-            (root / "outputs").write_text(json.dumps([entry(3, jdk17), entry(4, jdk21), entry(5, jdk17),
-                                                       entry(6, "bootui-cacheteria-v1-other-"),
-                                                       entry(7, "bootui-cacheteria-v1-other-")]))
+            jdk17 = "bootui-cacheteria:managed2:Linux:X64:temurin-17:reactor:" + "a" * 64 + ":"
+            coverage = jdk17.replace(":reactor:", ":coverage:")
+            lts = jdk17.replace(":reactor:", ":quarkus-lts:")
+            mac = jdk17.replace("Linux:X64", "macOS:ARM64")
+            jdk21 = jdk17.replace("temurin-17", "temurin-21")
+            outputs = [entry(3, jdk17), entry(4, jdk21), entry(5, jdk17), entry(6, coverage),
+                       entry(7, lts), entry(8, mac), entry(9, mac), entry(10, coverage), entry(11, lts),
+                       entry(12, jdk17.replace("a" * 64, "b" * 64)), entry(13, jdk21)]
+            for i, unrelated in enumerate((jdk17[:-2] + ":", jdk17.replace("reactor", "other"),
+                                           jdk17.replace("Linux:X64", "Linux:ARM64"),
+                                           "bootui-cacheteria-v1-0.1.0-Linux-X64-temurin17-")):
+                outputs.extend([entry(14 + 2 * i, unrelated), entry(15 + 2 * i, unrelated)])
+            (root / "outputs").write_text(json.dumps(outputs))
             (root / "maven").write_text(json.dumps([entry(1, "maven-v2-Linux-jdk17-202611-"),
                                                      entry(2, "maven-v2-Linux-jdk17-202612-")]))
             gh = root / "gh"
             gh.write_text("""#!/bin/sh
 case "$*" in
   *'--key maven-v2-'*) cat maven ;;
-  *'--ref refs/heads/main --key bootui-cacheteria-v1-'*) cat outputs ;;
+  *'--ref refs/heads/main --key bootui-cacheteria:managed2: '*) cat outputs ;;
   'cache delete '*) echo "$3" >> deleted ;;
   *) exit 1 ;;
 esac
@@ -187,7 +182,7 @@ esac
             gh.chmod(0o755)
             subprocess.run(["bash", ROOT / ".github/scripts/prune-maven-caches.sh"], cwd=root, check=True, stdout=subprocess.PIPE,
                            env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/test"})
-            self.assertCountEqual((root / "deleted").read_text().splitlines(), ["1", "3"])
+            self.assertCountEqual((root / "deleted").read_text().splitlines(), ["1", "3", "4", "6", "7", "8"])
 
 
 class DockerSeedTests(unittest.TestCase):

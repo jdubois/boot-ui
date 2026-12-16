@@ -11,14 +11,17 @@ repository="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 entries="$(gh cache list --repo "$repository" --key maven-v2- --sort created_at --order desc --limit 1000 \
   --json id,key,createdAt,sizeInBytes)"
 
-# Only main produces Cacheteria snapshots. Keep the latest commit per platform, JDK and LTS lane.
-outputs="$(gh cache list --repo "$repository" --ref refs/heads/main --key bootui-cacheteria-v1- \
+# Only main produces managed outputs. Keep each workload and verified tool digest separate.
+outputs="$(gh cache list --repo "$repository" --ref refs/heads/main --key bootui-cacheteria:managed2: \
   --sort created_at --order desc --limit 1000 --json id,key,createdAt,sizeInBytes)"
 
 stale="$(jq -rs '
   (.[0] | map(. + {prefix: (.key | sub("-[0-9]{6}-[0-9a-f]+$"; ""))})) +
-  (.[1] | map(select(.key | test("^bootui-cacheteria-v1-[0-9.]+-(Linux|macOS|Windows)-(ARM64|X64)-temurin(17|21|25)(-lts)?-[0-9a-f]{40}$"))
-      | . + {prefix: (.key | sub("-[0-9a-f]{40}$"; ""))}))
+  (.[1] | map(select(.key | test("^bootui-cacheteria:managed2:(" +
+      "Linux:X64:temurin-((17|21|25):(coverage|reactor)|17:quarkus-lts)|" +
+      "(macOS:(ARM64|X64)|Windows:X64):temurin-17:reactor" +
+      "):[0-9a-f]{64}:[0-9a-f]{40}$"))
+      | . + {prefix: (.key | sub(":[0-9a-f]{40}$"; ""))}))
   | group_by(.prefix)
   | map(sort_by(.createdAt) | reverse | .[1:])
   | flatten

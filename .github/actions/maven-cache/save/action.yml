@@ -1,15 +1,18 @@
 name: Save the Maven cache
 description: >-
   Saves the local Maven repository restored by ../restore/action.yml, only when that step marked this run as the
-  writer and its exact key was not already cached. Use it as the writer job's last step, so a job that failed, for
-  example on a rate-limited download, never stores an incomplete repository under a key no later run would refresh.
-  BootUI's own snapshot artifacts are removed first: every build rebuilds them.
+  writer and its exact key was not already cached. Run last, even for readers and failures, for Cacheteria's
+  summary. Only successful writers can save. BootUI's own snapshot artifacts never enter the dependency cache.
 
 inputs:
-  cacheteria-key:
-    description: Optional output key returned by restore for a designated writer. Independent of the Maven dependency key.
+  cacheteria:
+    description: Finish a successful managed setup in this job, including read-only restores.
     required: false
-    default: ''
+    default: 'false'
+  reports:
+    description: Current analysis paths, one per line. Only the last invocation per path is available.
+    required: false
+    default: target/cacheteria-analysis.json
   key:
     description: The `key` output of the restore step.
     required: true
@@ -24,12 +27,12 @@ runs:
   using: composite
   steps:
     - name: Remove BootUI's own artifacts
-      if: inputs.save == 'true' && inputs.cache-hit != 'true'
+      if: job.status == 'success' && inputs.save == 'true' && inputs.cache-hit != 'true'
       shell: bash
       run: rm -rf ~/.m2/repository/com/julien-dubois
 
     - name: Normalize _remote.repositories keys before saving
-      if: inputs.save == 'true' && inputs.cache-hit != 'true'
+      if: job.status == 'success' && inputs.save == 'true' && inputs.cache-hit != 'true'
       shell: bash
       env:
         ACTION_DIR: ${{ github.action_path }}
@@ -45,7 +48,7 @@ runs:
         fi
 
     - name: Save the Maven repository
-      if: inputs.save == 'true' && inputs.cache-hit != 'true'
+      if: job.status == 'success' && inputs.save == 'true' && inputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -53,26 +56,10 @@ runs:
           ~/.m2/wrapper
         key: ${{ inputs.key }}
 
-    - name: Trim and bound the Cacheteria snapshot
-      id: trim
-      if: >-
-        inputs.cacheteria-key != '' && github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/main' &&
-        (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
-      shell: bash
-      run: |
-        if python3 -c "import sys" >/dev/null 2>&1; then
-          python3 -B .github/actions/maven-cache/cacheteria.py trim
-        else
-          python -B .github/actions/maven-cache/cacheteria.py trim
-        fi
-
-    - name: Save Cacheteria outputs
-      if: steps.trim.outputs.save == 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Report Cacheteria reuse and finish managed caching
+      if: always() && inputs.cacheteria == 'true'
+      uses: jdubois/cacheteria/.github/actions/finish-cacheteria@fe11209ff54ec32f7522ab0b78eb49a1245e20a5 # v0.1.0 tools; managed actions pinned to unreleased commit fe11209
       with:
-        key: ${{ inputs.cacheteria-key }}
-        path: |
-          ${{ runner.temp }}/bootui-cacheteria/store/ac
-          ${{ runner.temp }}/bootui-cacheteria/store/cas
-          ${{ runner.temp }}/bootui-cacheteria/store/idx
-          ${{ runner.temp }}/bootui-cacheteria/store/jar
+        reports: ${{ inputs.reports }}
+        max-size: '48'
+        max-bytes: '80000000'

@@ -881,7 +881,7 @@ for pair in \
       /^          (build-contexts|cache-from|cache-to):/ { print }' <<<"$first_with")" != \
     '          build-contexts: |
             maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+            cacheteria-seed=${{ steps.maven-cache.outputs.tools-dir || env.EMPTY_SEED }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline' ]]; then
     report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven and Cacheteria seeds and only export inline cache metadata"
