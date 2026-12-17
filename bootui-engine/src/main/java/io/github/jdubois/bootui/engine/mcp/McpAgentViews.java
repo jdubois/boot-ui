@@ -96,6 +96,7 @@ public final class McpAgentViews {
             "EXCEPTION",
             "FALLBACK",
             "FAULT_TOLERANCE",
+            "HYPERSISTENCE_OPTIMIZER",
             "LOG",
             "MAIL",
             "MARKER",

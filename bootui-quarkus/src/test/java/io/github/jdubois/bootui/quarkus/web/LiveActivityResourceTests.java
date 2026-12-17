@@ -34,6 +34,7 @@ import io.github.jdubois.bootui.engine.email.EmailStore;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionsService;
 import io.github.jdubois.bootui.engine.faulttolerance.FaultToleranceEventRecorder;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerSource;
 import io.github.jdubois.bootui.engine.insights.InsightsStack;
 import io.github.jdubois.bootui.engine.journal.DurableJournalCapture;
 import io.github.jdubois.bootui.engine.journal.DurableJournalIdentity;
@@ -63,8 +64,10 @@ import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.web.CapturedHttpExchange;
 import io.github.jdubois.bootui.engine.web.HttpExchangeBuffer;
 import io.github.jdubois.bootui.quarkus.QuarkusExposurePolicy;
+import io.github.jdubois.bootui.quarkus.QuarkusHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.spi.CorrelationContext;
+import io.hypersistence.optimizer.core.event.Event;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
@@ -377,6 +380,60 @@ class LiveActivityResourceTests {
 
         assertThat(report).isNotNull();
         assertThat(report.pageInfo()).isNull();
+    }
+
+    @Test
+    void mergedReportIncludesOnlyNewOptimizerRuntimeEventsInTheCappedBufferFeed() {
+        Map<String, String> properties = Map.of(
+                QuarkusPanelAvailability.HIBERNATE_PRESENT_KEY,
+                "true",
+                "bootui.hypersistence-optimizer.enabled",
+                "true");
+        QuarkusHypersistenceOptimizerIntegration integration = new QuarkusHypersistenceOptimizerIntegration(
+                new QuarkusPanelAvailability(config(properties)),
+                new QuarkusExposurePolicy(config(properties)),
+                config(properties));
+        io.hypersistence.optimizer.HypersistenceOptimizer optimizer =
+                new io.hypersistence.optimizer.HypersistenceOptimizer();
+        integration.attach(optimizer);
+        optimizer.publish(new QuarkusRuntimeEvent());
+
+        LiveActivityResource resource = resourceWith(
+                new SwitchableActivityStore(new InMemoryActivityStore(10)),
+                disabledSettings(),
+                unsatisfiedDataSource(),
+                new HttpExchangeBuffer(50),
+                unsatisfiedEmailCaptureService(),
+                new KafkaActivityRecorder(true, true, 200, 16),
+                new RabbitActivityRecorder(true, false, 200, 16),
+                config(properties),
+                restClientRecorder(true),
+                new SatisfiedInstance<>(integration));
+
+        LiveActivityReport report = resource.mergedReport(1);
+
+        assertThat(report.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.type()).isEqualTo("HYPERSISTENCE_OPTIMIZER");
+            assertThat(entry.summary()).contains("QuarkusRuntimeEvent");
+            assertThat(entry.detail())
+                    .isEqualTo("MAJOR · unit-1 — The [SELECT b FROM Book b WHERE b.id = ?] query returned [2] rows.");
+        });
+        assertThat(report.typeCounts()).containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
+        assertThat(report.sources()).contains("Hypersistence Optimizer");
+        integration.close();
+    }
+
+    private static final class QuarkusRuntimeEvent implements Event {
+
+        @Override
+        public Priority getPriority() {
+            return Priority.MAJOR;
+        }
+
+        @Override
+        public String getDescription() {
+            return "The [SELECT b FROM Book b WHERE b.id = 42] query returned [2] rows.";
+        }
     }
 
     @Test
@@ -1364,6 +1421,30 @@ class LiveActivityResourceTests {
             RabbitActivityRecorder rabbitRecorder,
             SmallRyeConfig config,
             RestClientTraceRecorder restClientTraceRecorder) {
+        return resourceWith(
+                activityStore,
+                settings,
+                dataSources,
+                buffer,
+                emailCaptureService,
+                kafkaRecorder,
+                rabbitRecorder,
+                config,
+                restClientTraceRecorder,
+                new UnsatisfiedInstance<>());
+    }
+
+    private static LiveActivityResource resourceWith(
+            SwitchableActivityStore activityStore,
+            ActivityPersistenceSettings settings,
+            Instance<DataSource> dataSources,
+            HttpExchangeBuffer buffer,
+            Instance<EmailCaptureService> emailCaptureService,
+            KafkaActivityRecorder kafkaRecorder,
+            RabbitActivityRecorder rabbitRecorder,
+            SmallRyeConfig config,
+            RestClientTraceRecorder restClientTraceRecorder,
+            Instance<OptimizerSource> optimizerIntegration) {
         return new LiveActivityResource(
                 buffer,
                 new QuarkusExposurePolicy(config),
@@ -1381,7 +1462,8 @@ class LiveActivityResourceTests {
                 kafkaRecorder,
                 rabbitRecorder,
                 new FaultToleranceEventRecorder(true, 200),
-                restClientTraceRecorder);
+                restClientTraceRecorder,
+                optimizerIntegration);
     }
 
     private static RestClientTraceRecorder restClientRecorder(boolean enabled) {

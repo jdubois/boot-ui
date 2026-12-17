@@ -222,6 +222,14 @@ Their detail pages add `identities` (a stable key such as `v1:unit=orders|entity
 `changes` (`NEW`, `UNCHANGED`, or `null`), aligned with `violations`; follow one finding across scans by identity,
 never by message.
 
+**Unreleased:** when the application runs Hypersistence Optimizer and sets
+`bootui.hypersistence-optimizer.enabled=true`, the Hibernate and Database reports' separate `optimizer` sections list
+its retained findings by unit, event type, category, and priority, with bounded `samples` and an `infoUrl` to read:
+database server, JDBC Driver, and connection pool findings in the Database report, the rest in the Hibernate report.
+Each is `null` without an attached Optimizer, never changes BootUI rule scores, and has no violation pages;
+`complete: false` means the read was partial or failed. New Optimizer runtime events appear in Live Activity as
+`HYPERSISTENCE_OPTIMIZER` rows.
+
 A developer can dismiss single Hibernate or Database findings in the console. A result's `violationCount` and the
 report's totals then count active findings only, with `suppressedCount` for those dismissed one by one; a detail
 page's `violationCount` stays the scan's total and its `suppressed` list flags the dismissed ones. Treat a flagged

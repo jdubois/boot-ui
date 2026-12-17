@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
+import io.hypersistence.optimizer.HypersistenceOptimizer;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -45,6 +46,9 @@ class BootUiQuarkusHibernateAdvisorTest {
 
     @Inject
     io.github.jdubois.bootui.engine.hibernate.HibernateAdvisorObservationSource observationSource;
+
+    @Inject
+    HypersistenceOptimizer optimizer;
 
     private BootUiHttpProbe probe() {
         return new BootUiHttpProbe(baseUrl.toExternalForm());
@@ -171,6 +175,7 @@ class BootUiQuarkusHibernateAdvisorTest {
             for (JsonNode sample : result.path("sampleViolations"))
                 assertThat(sample.asText()).startsWith("[");
         }
+
         assertThat(violationIds)
                 .as("the eager @ManyToOne on Product triggers the eager-fetch advisory")
                 .contains("HIB-FETCH-001");
@@ -273,6 +278,19 @@ class BootUiQuarkusHibernateAdvisorTest {
         } finally {
             liveStatistics.setStatisticsEnabled(true);
         }
+    }
+
+    @Test
+    void leavesTheApplicationOptimizerAloneUnlessTheIntegrationIsEnabled() {
+        optimizer.getEvents();
+
+        JsonNode hibernate = probe().get("/bootui/api/hibernate").json();
+
+        assertThat(hibernate.has("optimizer")).isTrue();
+        assertThat(hibernate.get("optimizer").isNull())
+                .as("capture is opt-in, so an application-managed Optimizer is not attached by default")
+                .isTrue();
+        assertThat(optimizer.config().getEventHandlers()).hasSize(1);
     }
 
     private static List<String> ruleIds(JsonNode resultsNode) {

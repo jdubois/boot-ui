@@ -1,10 +1,13 @@
 package io.github.jdubois.bootui.autoconfigure.databaseadvisor;
 
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.autoconfigure.web.AdvisorViolationsEndpoint;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.DatabaseAdvisorReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,9 +31,20 @@ public class DatabaseAdvisorController implements AdvisorViolationsEndpoint {
 
     private final DismissedRulesStore dismissedRules;
 
+    private volatile SpringHypersistenceOptimizerIntegration optimizerIntegration;
+
     public DatabaseAdvisorController(DatabaseAdvisorScanner scanner, DismissedRulesStore dismissedRules) {
         this.scanner = scanner;
         this.dismissedRules = dismissedRules;
+    }
+
+    /**
+     * The Hypersistence Optimizer integration, present only with Hibernate ORM. Its database server, JDBC Driver, and
+     * connection pool findings join this report at read time, outside the cached scan.
+     */
+    @Autowired(required = false)
+    void setOptimizerIntegration(SpringHypersistenceOptimizerIntegration optimizerIntegration) {
+        this.optimizerIntegration = optimizerIntegration;
     }
 
     @GetMapping
@@ -52,8 +66,10 @@ public class DatabaseAdvisorController implements AdvisorViolationsEndpoint {
 
     private DatabaseAdvisorReport dismissedReport() {
         DismissedRulesStore.Snapshot dismissed = dismissedRules.snapshot();
-        return dismissed.noteRequired()
+        DatabaseAdvisorReport report = dismissed.noteRequired()
                 ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
                 : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+        SpringHypersistenceOptimizerIntegration optimizer = optimizerIntegration;
+        return optimizer == null ? report : report.withOptimizer(optimizer.report(OptimizerScope.DATABASE));
     }
 }

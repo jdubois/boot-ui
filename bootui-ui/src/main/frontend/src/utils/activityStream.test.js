@@ -270,6 +270,13 @@ describe('deepLink', () => {
     })
   })
 
+  it('links Optimizer findings to the Hibernate Advisor', () => {
+    expect(deepLink({type: 'HYPERSISTENCE_OPTIMIZER', summary: 'Hypersistence Optimizer: QueryTimeoutEvent'})).toEqual({
+      path: '/hibernate',
+      label: 'Open in Hibernate Advisor'
+    })
+  })
+
   it('links a WebSocket message row from the runtime journal to the WebSockets panel', () => {
     expect(deepLink({type: 'WEBSOCKET', summary: '← /app/chat/{room}', detail: 'websocket stomp:/ws'})).toEqual({
       path: '/websockets',

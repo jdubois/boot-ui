@@ -75,8 +75,10 @@ const TYPES = [
   'APP_EVENT',
   'WEBSOCKET',
   'ORM',
-  'ASYNC'
+  'ASYNC',
+  'HYPERSISTENCE_OPTIMIZER'
 ]
+const OPTIMIZER_ACTIVITY_TYPE = 'HYPERSISTENCE_OPTIMIZER'
 const SEVERITIES = ['OK', 'SLOW', 'WARN', 'ERROR']
 const FILTERS_STORAGE_KEY = 'bootui.activity.filters'
 const FLOW_COLLAPSED_STORAGE_KEY = 'bootui.activity.flowCollapsed'
@@ -676,6 +678,13 @@ function togglePause() {
   autoRefresh.value = !autoRefresh.value
 }
 
+// Display names for types whose stable API value is too wide for the Type column; filters keep the API value.
+const TYPE_LABELS = {HYPERSISTENCE_OPTIMIZER: 'OPTIMIZER'}
+
+function typeLabel(type) {
+  return TYPE_LABELS[type] || type
+}
+
 function typeIcon(type) {
   return (
     {
@@ -696,7 +705,8 @@ function typeIcon(type) {
       APP_EVENT: 'bi-broadcast',
       WEBSOCKET: 'bi-plug',
       ORM: 'bi-layers',
-      ASYNC: 'bi-signpost-split'
+      ASYNC: 'bi-signpost-split',
+      HYPERSISTENCE_OPTIMIZER: 'bi-lightning-charge'
     }[type] || 'bi-dot'
   )
 }
@@ -1082,6 +1092,12 @@ const hasJournalFilters = computed(
 const hasScopeFilters = computed(
   () => !!namespaceFilter.value.trim() || !!applicationFilter.value.trim() || !!runFilter.value.trim()
 )
+const typeOptions = computed(() => {
+  const optimizerAvailable =
+    report.value?.sources?.includes('Hypersistence Optimizer') ||
+    (report.value?.typeCounts?.[OPTIMIZER_ACTIVITY_TYPE] ?? 0) > 0
+  return optimizerAvailable ? TYPES : TYPES.filter((type) => type !== OPTIMIZER_ACTIVITY_TYPE)
+})
 
 const activeTypePills = computed(() => {
   const counts = report.value?.typeCounts ?? {}
@@ -1091,6 +1107,16 @@ const activeTypePills = computed(() => {
     count: counts[t] ?? 0
   }))
   return items
+})
+
+watch(report, (latest) => {
+  if (
+    typeFilter.value === OPTIMIZER_ACTIVITY_TYPE &&
+    !latest?.sources?.includes('Hypersistence Optimizer') &&
+    !(latest?.typeCounts?.[OPTIMIZER_ACTIVITY_TYPE] > 0)
+  ) {
+    typeFilter.value = ''
+  }
 })
 
 watch(
@@ -1555,7 +1581,7 @@ function toggleFlow() {
             <label class="form-label small mb-1" for="activity-type-filter">Type</label>
             <select id="activity-type-filter" v-model="typeFilter" class="form-select form-select-sm">
               <option value="">All types</option>
-              <option v-for="type in TYPES" :key="type" :value="type">{{ type }}</option>
+              <option v-for="type in typeOptions" :key="type" :value="type">{{ typeLabel(type) }}</option>
             </select>
           </div>
           <div>
@@ -1709,7 +1735,7 @@ function toggleFlow() {
             :class="typeFilter === pill.type ? 'btn-primary' : 'btn-outline-secondary'"
             @click="typeFilter = pill.type"
           >
-            <i :class="['bi', pill.icon, 'me-1']"></i>{{ pill.type }}
+            <i :class="['bi', pill.icon, 'me-1']"></i>{{ typeLabel(pill.type) }}
             <span class="activity-type-pill__count ms-1">{{ formatNumber(pill.count) }}</span>
           </button>
         </div>
@@ -1786,7 +1812,9 @@ function toggleFlow() {
                     @click="onRowClick(entry, $event)"
                   >
                     <td class="text-nowrap small">{{ formatClockTime(entry.timestamp) }}</td>
-                    <td class="text-nowrap"><i :class="['bi', typeIcon(entry.type), 'me-1']"></i>{{ entry.type }}</td>
+                    <td class="text-nowrap" :title="entry.type">
+                      <i :class="['bi', typeIcon(entry.type), 'me-1']"></i>{{ typeLabel(entry.type) }}
+                    </td>
                     <td>
                       <span :class="['badge', severityBadgeClass(entry.severity)]">{{ entry.severity }}</span>
                     </td>
@@ -1841,7 +1869,15 @@ function toggleFlow() {
                         :title="badge.title"
                         >{{ badge.label }}</span
                       >
-                      <span v-if="entry.detail" class="d-block text-muted small">{{ entry.detail }}</span>
+                      <span
+                        v-if="entry.detail"
+                        :class="[
+                          'd-block text-muted small',
+                          {'activity-detail--clamped': entry.type === 'HYPERSISTENCE_OPTIMIZER'}
+                        ]"
+                        :title="entry.type === 'HYPERSISTENCE_OPTIMIZER' ? entry.detail : undefined"
+                        >{{ entry.detail }}</span
+                      >
                       <span v-if="originBadges(entry).length" class="activity-origin-meta d-flex flex-wrap gap-1 mt-1">
                         <span
                           v-for="badge in originBadges(entry)"
@@ -1884,8 +1920,8 @@ function toggleFlow() {
                     :class="['activity-child-row']"
                   >
                     <td class="text-nowrap small">{{ formatClockTime(child.timestamp) }}</td>
-                    <td class="text-nowrap activity-child-type">
-                      <i :class="['bi', typeIcon(child.type), 'me-1']"></i>{{ child.type }}
+                    <td class="text-nowrap activity-child-type" :title="child.type">
+                      <i :class="['bi', typeIcon(child.type), 'me-1']"></i>{{ typeLabel(child.type) }}
                     </td>
                     <td>
                       <span :class="['badge', severityBadgeClass(child.severity)]">{{ child.severity }}</span>
@@ -2513,6 +2549,15 @@ function toggleFlow() {
 </template>
 
 <style scoped>
+.activity-detail--clamped {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .activity-flow {
   border-top: 1px solid var(--bootui-border);
   padding-top: 1rem;

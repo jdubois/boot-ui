@@ -10,6 +10,7 @@ BootUiPathRewriteFilter.java
 BootUiProdShellGuardFilter.java
 QuarkusBasePackageProvider.java
 QuarkusBootUiPaths.java
+QuarkusCreatedBeans.java
 QuarkusDependencyProvider.java
 QuarkusExposurePolicy.java
 QuarkusMemoryOffloadCandidates.java

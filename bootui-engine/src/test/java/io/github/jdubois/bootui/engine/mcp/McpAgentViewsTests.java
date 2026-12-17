@@ -500,6 +500,8 @@ class McpAgentViewsTests {
                 .isEqualTo(new McpAgentViews.ActivityFilter("SQL", null, null));
         assertThat(McpAgentViews.ActivityFilter.of("rest-client"))
                 .isEqualTo(new McpAgentViews.ActivityFilter("REST_CLIENT", null, null));
+        assertThat(McpAgentViews.ActivityFilter.of("HYPERSISTENCE_OPTIMIZER"))
+                .isEqualTo(new McpAgentViews.ActivityFilter("HYPERSISTENCE_OPTIMIZER", null, null));
         assertThat(McpAgentViews.ActivityFilter.of("Slow"))
                 .isEqualTo(new McpAgentViews.ActivityFilter(null, "SLOW", null));
         assertThat(McpAgentViews.ActivityFilter.of(" /orders "))

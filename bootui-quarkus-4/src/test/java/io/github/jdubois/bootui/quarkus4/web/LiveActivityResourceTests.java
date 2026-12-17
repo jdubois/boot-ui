@@ -1381,7 +1381,9 @@ class LiveActivityResourceTests {
                 kafkaRecorder,
                 rabbitRecorder,
                 new FaultToleranceEventRecorder(true, 200),
-                restClientTraceRecorder);
+                restClientTraceRecorder,
+                // Quarkus 4 has no Hypersistence Optimizer integration.
+                new UnsatisfiedInstance<>());
     }
 
     private static RestClientTraceRecorder restClientRecorder(boolean enabled) {

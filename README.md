@@ -60,6 +60,27 @@ locations where available, and previewed Markdown to copy into an editor or agen
 | Repository docs          | <https://www.julien-dubois.com/boot-ui/repository>     |
 | Known limitations        | [Known limitations](docs/KNOWN-LIMITATIONS.md)         |
 
+## Use with Hypersistence Optimizer
+
+**Unreleased:** If your application already runs
+[Hypersistence Optimizer](https://vladmihalcea.com/hypersistence-optimizer/), BootUI can show its findings next to its
+own. Expose the Optimizer as a bean, as you already do, and turn the integration on:
+
+```java
+@Bean
+HypersistenceOptimizer hypersistenceOptimizer(EntityManagerFactory entityManagerFactory) {
+    return new HypersistenceOptimizer(new JpaConfig(entityManagerFactory));
+}
+```
+
+```properties
+bootui.hypersistence-optimizer.enabled=true
+```
+
+Hibernate findings appear in the **Hibernate** panel, database server, JDBC Driver, and connection pool findings in the
+**Database** panel, and new runtime findings as `OPTIMIZER` rows in **Live Activity**. BootUI attaches to your instance
+and never creates one. See the [advisor guide](docs/features/advisors.md#hibernate) for details and limits.
+
 ## Use with AI agents
 
 BootUI exposes a local, opt-in [Model Context Protocol](https://modelcontextprotocol.io) server so AI coding agents
