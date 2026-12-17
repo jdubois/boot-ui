@@ -17,3 +17,5 @@
 .env
 .env.*
 .mvn/timing.properties
+.mvn/maven.config
+.m2

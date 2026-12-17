@@ -2,13 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parse as parseSfc} from '@vue/compiler-sfc'
-import {flushPromises, mount} from '@vue/test-utils'
+import {config, flushPromises, mount, RouterLinkStub} from '@vue/test-utils'
 import {ref} from 'vue'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resetLowFootprintForTests} from '../utils/useLowFootprint.js'
 import Ai from './Ai.vue'
 import FlashBanner from './components/FlashBanner.vue'
+
+config.global.stubs.RouterLink = RouterLinkStub
 
 const viewsRoot = path.dirname(fileURLToPath(import.meta.url))
 const appSource = fs.readFileSync(path.join(viewsRoot, '../App.vue'), 'utf8')

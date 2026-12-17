@@ -1,12 +1,10 @@
 package io.github.jdubois.bootui.quarkus.faulttolerance;
 
-import io.quarkus.runtime.annotations.RecordableConstructor;
 import java.util.List;
 
 /**
  * One declared SmallRye / MicroProfile Fault Tolerance policy, captured at <em>build time</em> by the
- * deployment processor's Jandex scan of the application's fault-tolerance annotations and replayed into the
- * runtime via a {@code @Recorder} (see {@link FaultTolerancePoliciesRecorder}).
+ * deployment processor's Jandex scan of the application's fault-tolerance annotations and replayed at static init.
  *
  * <p>Capture happens at build time because SmallRye keeps no runtime registry of guarded methods: the only
  * runtime API it exposes is {@code CircuitBreakerMaintenance}, and even that can answer for a circuit breaker
@@ -19,10 +17,6 @@ import java.util.List;
  * {@code <annotation>/<member>}. {@link QuarkusFaultTolerancePolicyProvider} resolves those at request time, so a
  * value overridden in {@code application.properties} is reported as {@code CONFIGURED} rather than the
  * annotation's stale literal.</p>
- *
- * <p>Serialized into the Quarkus bytecode recorder, so the canonical constructor is
- * {@link RecordableConstructor}; the module compiles with {@code -parameters} so parameter names match the
- * record components.</p>
  *
  * @param name display name of the policy, normally {@code SimpleClass#method}
  * @param type the neutral policy type, e.g. {@code CIRCUIT_BREAKER}
@@ -42,7 +36,6 @@ public record RawFaultTolerancePolicy(
         String circuitBreakerName,
         List<RawFaultToleranceSetting> settings) {
 
-    @RecordableConstructor
     public RawFaultTolerancePolicy(
             String name,
             String type,

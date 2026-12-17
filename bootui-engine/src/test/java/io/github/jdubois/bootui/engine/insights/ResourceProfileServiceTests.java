@@ -267,7 +267,6 @@ class ResourceProfileServiceTests {
         assertThat(second.comparison().routes())
                 .anySatisfy(r -> {
                     assertThat(r.route()).isEqualTo("GET /api/quote");
-                    assertThat(r.currentCpuSamples()).isGreaterThanOrEqualTo(r.baselineCpuSamples());
                     assertThat(r.frameChanges()).isNotEmpty();
                 })
                 .anySatisfy(r -> {

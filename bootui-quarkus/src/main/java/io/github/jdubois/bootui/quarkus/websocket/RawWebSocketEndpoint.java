@@ -1,12 +1,10 @@
 package io.github.jdubois.bootui.quarkus.websocket;
 
-import io.quarkus.runtime.annotations.RecordableConstructor;
 import java.util.List;
 
 /**
  * One {@code @WebSocket} endpoint declared by the application, captured at <em>build time</em> by the
- * deployment processor from the Jandex index and replayed into the runtime through
- * {@link WebSocketsRecorder}.
+ * deployment processor from the Jandex index and replayed at static initialization.
  *
  * <p>Build-time capture is used for the same reason the Mappings and Scheduled Tasks panels use it:
  * WebSockets Next has no runtime API that enumerates declared endpoints with their callbacks, and reading
@@ -26,7 +24,6 @@ public record RawWebSocketEndpoint(
         String inboundProcessingMode,
         List<RawWebSocketCallback> callbacks) {
 
-    @RecordableConstructor
     public RawWebSocketEndpoint(
             String id,
             String path,

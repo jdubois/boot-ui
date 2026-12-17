@@ -453,7 +453,7 @@ database connections, and application `WARN` and `ERROR` log events, each with t
 Aggregates per route, statement, exception group, and thread family count every event even after the journal evicts it.
 
 The journal is enabled by default and sized by the `bootui.runtime-journal.*` [properties](../PROPERTIES.md#runtime-journal).
-**Unreleased change** compared with the latest release: above `bootui.runtime-journal.sampling.threshold-per-second`
+Above `bootui.runtime-journal.sampling.threshold-per-second`
 (100 requests/s by default), rate-adaptive whole-request sampling paces routine per-request capture while keeping full
 child trees on sampled requests, exact route counts and latency percentiles across all traffic, and automatic rescue of
 exceptions, `5xx` responses, and slow requests or statements.

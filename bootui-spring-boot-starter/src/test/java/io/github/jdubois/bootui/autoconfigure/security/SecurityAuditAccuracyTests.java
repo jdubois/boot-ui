@@ -503,6 +503,7 @@ class SecurityAuditAccuracyTests {
     @SuppressWarnings("unchecked")
     void nativeJwtProvidersAndBootAudienceBindingAreObservedWithoutFetchingKeys() {
         AtomicInteger requests = new AtomicInteger();
+        @SuppressWarnings("removal") // Nimbus's restOperations hook requires a RestOperations implementation.
         var rest = new RestTemplate((uri, method) -> {
             requests.incrementAndGet();
             throw new AssertionError("Advisor must not fetch signing keys");

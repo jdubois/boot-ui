@@ -1,7 +1,7 @@
 {
   "name": "bootui-site",
   "private": true,
-  "version": "2.7.0",
+  "version": "2.8.0",
   "type": "module",
   "scripts": {
     "docs:dev": "python3 -B .github/scripts/ci-examples.py check && python3 -B .github/scripts/ci-examples.py assets && vuepress dev docs --host 127.0.0.1 --port 8090",
@@ -15,7 +15,7 @@
     "@vuepress/theme-classic": "2.0.0-rc.142",
     "sass-embedded": "1.108.2",
     "serve": "14.2.8",
-    "vue": "3.5.46",
+    "vue": "3.5.47",
     "vuepress": "2.0.0-rc.33"
   }
 }

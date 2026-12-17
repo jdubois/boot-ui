@@ -32,9 +32,9 @@ env:
     -Daether.transport.http.maxConnectionsPerRoute=8
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
-    -Daether.transport.http.retryHandler.count=10
-    -Daether.transport.http.retryHandler.interval=10000
-    -Daether.transport.http.retryHandler.intervalMax=90000
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=5000
+    -Daether.transport.http.retryHandler.intervalMax=20000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
@@ -84,6 +84,9 @@ jobs:
 
       - name: Preserve the legacy consumer JDK
         run: echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Omit the developer Cacheteria extension
+        run: java .github/scripts/PrepareMaven.java
 
       - name: Set up Quarkus 4 consumer JDK 21
         uses: actions/setup-java@v6
@@ -193,6 +196,13 @@ jobs:
           perl -0pi -e 's{(com\.julien-dubois\.bootui:bootui-spring-boot-starter:)[0-9][0-9A-Za-z.\-]*}{$1$ENV{VERSION}}g' docs/SETUP.md docs/setup/activation.md docs/setup/webflux.md
           perl -0pi -e 's{(<artifactId>bootui-quarkus</artifactId>\s*<version>)[^<]*(</version>)}{$1$ENV{VERSION}$2}g' README.md docs/setup/quarkus.md
           perl -0pi -e 's{(com\.julien-dubois\.bootui:bootui-quarkus:)[0-9][0-9A-Za-z.\-]*}{$1$ENV{VERSION}}g' docs/setup/quarkus.md
+          perl -0pi -e '
+            my $version = $ENV{VERSION};
+            my $paths = s{bootui-agent/\d+\.\d+\.\d+/bootui-agent-\d+\.\d+\.\d+\.jar}{bootui-agent/$version/bootui-agent-$version.jar}g;
+            die "Expected the curl destination, URL and both Java agent launch paths\n" unless $paths == 4;
+            s{(com\.julien-dubois\.bootui:bootui-agent:)\d+\.\d+\.\d+}{$1$version}g
+              or die "Missing Java agent Maven coordinate\n";
+          ' docs/setup/java-agent.md
           perl -0pi -e 's{(com\.julien-dubois\.bootui:bootui-cli:)[0-9][0-9A-Za-z.\-]*}{$1$ENV{VERSION}}g' jbang-catalog.json README.md docs/CLI.md
           # The download snippet pins the jar through a shell variable rather than a coordinate, so the
           # substitution above does not reach it.
@@ -292,9 +302,10 @@ jobs:
             exit 1
           fi
 
-          if [[ -n "$(git status --porcelain)" ]]; then
-            # Stage every tracked file touched by the version bump, including nested poms.
-            git add -u
+          # The CI-only extension filter must never become part of the signed release.
+          git add -u -- . ':(exclude).mvn/extensions.xml'
+          git diff --cached --exit-code HEAD -- .mvn/extensions.xml
+          if ! git diff --cached --quiet; then
             git commit -m "Release $TAG"
           else
             echo "Project files already declare the released version; sealing current HEAD."
@@ -429,6 +440,9 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ env.RELEASE_SHA }}
+
+      - name: Omit the developer Cacheteria extension
+        run: java .github/scripts/PrepareMaven.java
 
       - name: Verify release version
         run: |
@@ -788,17 +802,18 @@ jobs:
     steps:
       - name: Resolve image name and platform tag
         run: |
-          mkdir -p "$HOME/.m2"
           platform='${{ matrix.platform }}'
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
           echo "REGISTRY_IMAGE=${{ secrets.DOCKERHUB_USERNAME }}/bootui-spring-runner" >> "$GITHUB_ENV"
-          echo "MAVEN_SEED_DIR=$HOME/.m2" >> "$GITHUB_ENV"
 
       - name: Checkout immutable release
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ needs.maven-central.outputs.release_sha }}
+
+      - name: Omit the developer Cacheteria extension
+        run: java .github/scripts/PrepareMaven.java
 
       - name: Verify immutable release checkout
         env:
@@ -828,6 +843,9 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
+
+      - name: Prepare Maven seed directory for BuildKit
+        run: bash .github/actions/maven-cache/docker-seed.sh
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -859,8 +877,8 @@ jobs:
           load: true
           tags: ${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=bootui-spring-runner-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=min,scope=bootui-spring-runner-${{ env.PLATFORM_PAIR }}
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline
           provenance: false
           sbom: false
 

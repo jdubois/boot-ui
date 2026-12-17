@@ -673,8 +673,9 @@ public final class McpToolDescriptions {
                             + "objective:<latency|throughput|footprint|balanced|development>, slo:<ms>) evaluate a target "
                             + "deployment; omitted qualifiers stay null rather than assumed. Candidate flags are "
                             + "hypotheses that require a JVM restart and controlled before/after run comparison; "
-                            + "recommendedWinner is non-null only when comparable runs with at least 30 HTTP requests "
-                            + "demonstrate a clear improvement without regressions."),
+                            + "recommendedWinner requires a clear improvement without material regressions. Development "
+                            + "compares two cold starts without traffic minimums; other objectives require at least "
+                            + "30 HTTP requests and 20 warm latency samples per run."),
             Map.entry(
                     "get_startup_check",
                     "Return launch-level signals of this JVM that affect start-up time, as derived values only: the "

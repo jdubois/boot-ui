@@ -22,15 +22,14 @@ class QuarkusAgentClaimTest {
     }
 
     @Test
-    void theRecorderClaimsNothingWithoutTheAgent() {
-        BootUiAgentRecorder recorder = new BootUiAgentRecorder();
-
-        assertThat(recorder.claim("app", "dev", List.of("com.example"))
-                        .getValue()
-                        .claim())
+    void startupClaimsNothingWithoutTheAgent() {
+        var unclaimed = QuarkusAgentClaim.start(
+                "app", "dev", List.of("com.example"), List.of(), List.of(), List.of(), 1000, 1024, List.of());
+        assertThat(unclaimed.enabled()).isTrue();
+        assertThat(unclaimed.claim())
                 .as("the bridge is not on this test JVM's bootstrap class path")
                 .isNull();
-        assertThat(recorder.release("app", "dev").getValue().claim()).isNull();
+        assertThat(QuarkusAgentClaim.release("app", "dev").claim()).isNull();
     }
 
     @Test

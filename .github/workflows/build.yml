@@ -15,11 +15,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Maven Central sometimes answers 429 or 5xx for a moment: Maven's resolver (2.0.x, Maven 3.10) retries such an answer
-# ten times, waiting 10 s more each time (at most 90 s, jittered per runner by maven-cache/restore), while capping
-# concurrent connections per JVM so parallel CI legs do not trip Central's rate limiter or retry in lockstep. Only those
-# answers are retried: a 404, a refused connection, and a timeout are not (the HTTP client never retries an interrupted
-# transfer), and a transfer that sends nothing for two minutes now fails then instead of hanging for the default thirty.
+# Maven Resolver uses the same HTTP retry policy for artifacts and optional .meta/prefixes.txt requests.
+# Limit each to three retries (5-8 s base jittered by maven-cache/restore, capped at 20 s per wait) so a
+# throttled metadata lookup under several Central aliases cannot consume the job timeout. Retry only
+# 429 and selected 5xx responses; a stalled transfer fails after two minutes.
 # The repository's mvnw passes MAVEN_OPTS to the JVM that runs Maven, whose resolver reads these as system properties
 # (MAVEN_ARGS is not read by it).
 # JBoss's optional prefix metadata can return persistent 503s. Skip only its auto-discovery, keeping configured prefix
@@ -30,9 +29,9 @@ env:
     -Daether.transport.http.maxConnectionsPerRoute=4
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
-    -Daether.transport.http.retryHandler.count=10
-    -Daether.transport.http.retryHandler.interval=10000
-    -Daether.transport.http.retryHandler.intervalMax=90000
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=5000
+    -Daether.transport.http.retryHandler.intervalMax=20000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
@@ -161,6 +160,7 @@ jobs:
         with:
           flavor: jdk17
           writer: true
+          cacheteria: write
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -189,10 +189,14 @@ jobs:
         run: ./mvnw -T 1C -B -ntp -Pcoverage -Dbootui.skipQuarkusExtensionIts -Dbootui.skipAgentIts clean install
 
       - name: Exercise CI consumer acceptance
+        env:
+          MAVEN_OPTS: ${{ env.BOOTUI_RESOLVER_OPTS }}
         run: python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository"
 
       - name: Exercise documented CI examples against the source candidate
         timeout-minutes: 30
+        env:
+          MAVEN_OPTS: ${{ env.BOOTUI_RESOLVER_OPTS }}
         run: python3 -B .github/scripts/ci-example-acceptance.py --maven-repository "$HOME/.m2/repository"
 
       # This packaged-runtime regression shares the sample's Failsafe setup but does not use the agent.
@@ -220,7 +224,7 @@ jobs:
         run: |
           spring=bootui-spring-boot-starter/target
           mv "$spring/surefire-reports" "$spring/surefire-reports-mysql-8.4"
-          ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dbootui.mysql.image=mysql:9.7.2 \
+          ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dcacheteria.tests=false -Dbootui.mysql.image=mysql:9.7.2 \
             -Dtest='MySqlExecutionLiveTests,MySqlPermissionsLiveTests,MySqlCollectorsLiveTests,MySqlReplicationLiveTests,MySqlDigestOverflowLiveTests,MySqlPerformanceSchemaOffLiveTests,MySqlInstrumentationLiveTests,MySqlIdentifierCaseLiveTests,MySqlHttpLiveTests'
           python3 .github/scripts/check-mysql-live-tests.py "$spring/surefire-reports" \
             MySqlExecutionLiveTests MySqlPermissionsLiveTests MySqlCollectorsLiveTests \
@@ -255,7 +259,7 @@ jobs:
 
       - name: Publish Java test report
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Java tests (Surefire)
           path: '**/target/surefire-reports/TEST-*.xml'
@@ -265,7 +269,7 @@ jobs:
 
       - name: Publish frontend unit test report
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Frontend unit tests (Vitest)
           path: bootui-ui/src/main/frontend/test-results/vitest-junit.xml
@@ -328,6 +332,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Match the parallel job's reactor selection, including JDK-gated modules, without rerunning its tests.
+      - name: Warm the Maven cache for Quarkus extension and MySQL tests
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: >
+          ./mvnw -T 1C -B -ntp -Pmysql-live
+          -pl 'bootui-quarkus-integration-tests,!bootui-quarkus-integration-tests/base'
+          -amd test-compile
+
       - name: Resolve maven-help-plugin, depgraph-maven-plugin, and Quarkus dev dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
@@ -340,6 +352,7 @@ jobs:
       - name: Save the Maven repository
         uses: ./.github/actions/maven-cache/save
         with:
+          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
           key: ${{ steps.maven-cache.outputs.key }}
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
@@ -369,6 +382,8 @@ jobs:
         with:
           flavor: jdk21plus
           writer: ${{ matrix.java == '25' }}
+          # Unlike Maven downloads, compiled outputs have a separate writer per JDK.
+          cacheteria: write
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -406,7 +421,7 @@ jobs:
       - name: Run the Quarkus 4 MySQL HTTP contract
         run: >
           ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/datasource
-          -Pmysql-live test -Dtest=BootUiQuarkusMySqlLiveTest
+          -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest
 
       - name: Require the executed Quarkus 4 MySQL contract
         run: >
@@ -417,7 +432,7 @@ jobs:
       - name: Run the Quarkus 4 PostgreSQL Hibernate advisor contract
         run: >
           ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live
-          -Ppostgresql-live test -Dtest=BootUiQuarkusPostgreSqlLiveTest
+          -Ppostgresql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusPostgreSqlLiveTest
 
       - name: Require the executed Quarkus 4 PostgreSQL contract
         run: >
@@ -427,7 +442,7 @@ jobs:
 
       - name: Run the Quarkus 4 Oracle Hibernate advisor contracts
         run: >
-          ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test
+          ./mvnw -B -ntp -pl bootui-quarkus-4-integration-tests/hibernate-live -Poracle-live test -Dcacheteria.tests=false
           -Dtest='BootUiQuarkusOracleLiveTest,BootUiQuarkusOracleFetchSizeLiveTest,BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest'
 
       - name: Require the executed Quarkus 4 Oracle contracts
@@ -438,6 +453,8 @@ jobs:
           BootUiQuarkusOracleDriverDefaultFetchSizeLiveTest
 
       - name: Exercise Quarkus 4 Action startup and discovery
+        env:
+          MAVEN_OPTS: ${{ env.BOOTUI_RESOLVER_OPTS }}
         run: >
           python3 -B .github/scripts/ci-consumer-acceptance.py
           --maven-repository "$HOME/.m2/repository" --quarkus-generation 4 --stacks quarkus
@@ -464,12 +481,25 @@ jobs:
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-sample-app,bootui-quarkus-4-sample-app,bootui-agent
           -am -DskipTests install
 
-      - name: Resolve the release candidate's Spring AOT, Modulith, Quarkus dev, and help-plugin dependencies for the Maven cache
+      - name: Warm the Maven cache for the daily Oracle contracts
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: >
+          ./mvnw -T 1C -B -ntp -Poracle-live
+          -pl bootui-spring-boot-starter,bootui-spring-sample-app,bootui-quarkus-integration-tests/datasource,bootui-quarkus-4-integration-tests/datasource
+          test-compile
+
+      # Keep these commands under maven-cache so changing the warm-up invalidates the immutable cache key.
+      - name: Warm the Maven cache for runtime-only test dependencies and release plugins
+        if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: bash .github/actions/maven-cache/warm-jdk21plus.sh
+
+      - name: Resolve Docker and release candidate dependencies for the Maven cache
         if: steps.maven-cache.outputs.save == 'true' && steps.maven-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
+          # Fetch reachability metadata and CRaC without compiling a native image.
+          ./mvnw -B -ntp -Pnative,crac -pl bootui-spring-sample-app -DskipTests process-resources
           ./mvnw -B -ntp -Paot -pl bootui-spring-sample-app -am -DskipTests package
-          ./mvnw -B -ntp -pl bootui-spring-boot-starter test -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
           ./mvnw -B -ntp -pl bootui-quarkus-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
           ./mvnw -B -ntp -pl bootui-quarkus-4-sample-app io.quarkus:quarkus-maven-plugin:go-offline -Dmode=all
           ./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version >/dev/null
@@ -478,6 +508,7 @@ jobs:
       - name: Save the Maven repository
         uses: ./.github/actions/maven-cache/save
         with:
+          cacheteria-key: ${{ steps.maven-cache.outputs.cacheteria-key }}
           key: ${{ steps.maven-cache.outputs.key }}
           save: ${{ steps.maven-cache.outputs.save }}
           cache-hit: ${{ steps.maven-cache.outputs.cache-hit }}
@@ -605,6 +636,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
+          cacheteria: read
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -634,7 +666,7 @@ jobs:
       - name: Run MySQL Quarkus HTTP contract
         run: >
           ./mvnw -B -ntp -pl bootui-quarkus-integration-tests/datasource
-          -Pmysql-live test -Dtest=BootUiQuarkusMySqlLiveTest
+          -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest
 
       - name: Require executed MySQL Quarkus HTTP tests
         run: >
@@ -649,14 +681,14 @@ jobs:
           quarkus=bootui-quarkus-integration-tests/datasource/target
           mv "$quarkus/surefire-reports" "$quarkus/surefire-reports-mysql-8.4"
           ./mvnw -B -ntp -pl bootui-quarkus-integration-tests/datasource \
-            -Pmysql-live test -Dtest=BootUiQuarkusMySqlLiveTest -Dbootui.mysql.image=mysql:9.7.2
+            -Pmysql-live test -Dcacheteria.tests=false -Dtest=BootUiQuarkusMySqlLiveTest -Dbootui.mysql.image=mysql:9.7.2
           python3 .github/scripts/check-mysql-live-tests.py "$quarkus/surefire-reports" BootUiQuarkusMySqlLiveTest
           mv "$quarkus/surefire-reports" "$quarkus/surefire-reports-mysql-9.7"
           mv "$quarkus/surefire-reports-mysql-8.4" "$quarkus/surefire-reports"
 
       - name: Publish Java test report
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Quarkus extension integration tests (Surefire)
           path: 'bootui-quarkus-integration-tests/*/target/surefire-reports/TEST-*.xml'
@@ -707,6 +739,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
+          cacheteria: read
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -748,7 +781,7 @@ jobs:
 
       - name: Publish Java test report
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Agent integration tests (Failsafe)
           path: '**/target/failsafe-reports/TEST-*.xml'
@@ -803,6 +836,41 @@ jobs:
           flavor: quarkus-lts
           writer: true
 
+      - name: Select the Quarkus LTS output cache
+        id: lts
+        run: python3 -B .github/actions/maven-cache/cacheteria.py plan-lts
+
+      # Match setup-cacheteria's path order exactly: actions/cache hashes it into the archive version.
+      - name: Restore LTS outputs for readers and same-commit reruns
+        id: lts-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.lts.outputs.commit }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.lts.outputs.restore }}
+          path: |
+            ${{ runner.temp }}/bootui-cacheteria/store/cas
+            ${{ runner.temp }}/bootui-cacheteria/store/ac
+            ${{ runner.temp }}/bootui-cacheteria/store/idx
+            ${{ runner.temp }}/bootui-cacheteria/store/jar
+
+      # v0.1.0 runs prebuilt tools before we can verify our digests. Build the locked engine from the pin.
+      - name: Set up Cacheteria for the trusted LTS writer
+        id: cacheteria
+        if: >-
+          github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.lts.outputs.writer == 'true' && steps.lts-restore.outputs.cache-matched-key == ''
+        uses: jdubois/cacheteria/.github/actions/setup-cacheteria@525a55f657831f5b42803ae8a8cdee6d9d38b448 # v0.1.0
+        with:
+          cache-tools: 'false'
+          cache-dir: ${{ runner.temp }}/bootui-cacheteria/store
+          key-prefix: ${{ steps.lts.outputs.key-prefix }}
+
+      - name: Load the verified Cacheteria Maven extension
+        env:
+          ACTION_SETUP: ${{ steps.cacheteria.outcome }}
+        run: python3 -B .github/actions/maven-cache/cacheteria.py lts-tools
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -851,6 +919,10 @@ jobs:
             bootui-quarkus-integration-tests/*/target/surefire-reports/TEST-*.xml
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Bound LTS outputs before Cacheteria's post-job save
+        if: steps.cacheteria.outcome == 'success'
+        run: python3 -B .github/actions/maven-cache/cacheteria.py trim-lts
 
       # Last step: a failed build never saves a partial repository (see the action for the writer policy).
       - name: Save the Maven repository
@@ -957,6 +1029,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
+          cacheteria: read
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'
@@ -1042,7 +1115,7 @@ jobs:
 
       - name: Publish end-to-end test report
         if: env.SKIP_LEG != 'true' && (!cancelled())
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: ${{ matrix.suite.report-name }}
           path: bootui-spring-sample-app/e2e/${{ matrix.suite.results-dir }}/junit/results.xml
@@ -1282,10 +1355,7 @@ jobs:
           flavor: jdk17
 
       - name: Prepare Maven seed directory for BuildKit
-        id: maven_seed
-        run: |
-          mkdir -p "$HOME/.m2"
-          echo "path=$HOME/.m2" >> "$GITHUB_OUTPUT"
+        run: bash .github/actions/maven-cache/docker-seed.sh
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -1296,7 +1366,7 @@ jobs:
           context: .
           file: Dockerfile-spring-runner
           build-contexts: |
-            maven-seed=${{ steps.maven_seed.outputs.path }}
+            maven-seed=${{ env.MAVEN_SEED_DIR }}
           push: false
           load: true
           tags: bootui-spring-runner:ci-smoke
@@ -1507,6 +1577,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
+          cacheteria: read
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -2294,6 +2365,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: ${{ matrix.generation.java == '17' && 'jdk17' || 'jdk21plus' }}
+          cacheteria: read
 
       - name: Set up Node.js
         if: env.SKIP_LEG != 'true'
@@ -2390,7 +2462,7 @@ jobs:
 
       - name: Publish Quarkus end-to-end test report
         if: env.SKIP_LEG != 'true' && (!cancelled())
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: ${{ matrix.suite.report-name }} (Quarkus ${{ matrix.generation.id }}, Java ${{ matrix.generation.java }})
           path: bootui-quarkus-sample-app/e2e/${{ matrix.suite.results-dir }}/junit/results.xml

@@ -67,21 +67,34 @@ class QuarkusAiCallListenerTest {
                 .modelName("llama3")
                 .build();
         Map<Object, Object> attributes = new HashMap<>();
-        listener.onRequest(new ChatModelRequestContext(request, ModelProvider.OLLAMA, attributes));
-        listener.onResponse(new ChatModelResponseContext(
-                ChatResponse.builder()
+        listener.onRequest(ChatModelRequestContext.builder()
+                .chatRequest(request)
+                .modelProvider(ModelProvider.OLLAMA)
+                .attributes(attributes)
+                .build());
+        listener.onResponse(ChatModelResponseContext.builder()
+                .chatResponse(ChatResponse.builder()
                         .aiMessage(AiMessage.from("Paris."))
                         .modelName("llama3:8b")
                         .tokenUsage(new TokenUsage(14, 3))
                         .finishReason(FinishReason.LENGTH)
-                        .build(),
-                request,
-                ModelProvider.OLLAMA,
-                attributes));
+                        .build())
+                .chatRequest(request)
+                .modelProvider(ModelProvider.OLLAMA)
+                .attributes(attributes)
+                .build());
         Map<Object, Object> failing = new HashMap<>();
-        listener.onRequest(new ChatModelRequestContext(request, ModelProvider.OPEN_AI, failing));
-        listener.onError(new ChatModelErrorContext(
-                new IllegalStateException("refused"), request, ModelProvider.OPEN_AI, failing));
+        listener.onRequest(ChatModelRequestContext.builder()
+                .chatRequest(request)
+                .modelProvider(ModelProvider.OPEN_AI)
+                .attributes(failing)
+                .build());
+        listener.onError(ChatModelErrorContext.builder()
+                .error(new IllegalStateException("refused"))
+                .chatRequest(request)
+                .modelProvider(ModelProvider.OPEN_AI)
+                .attributes(failing)
+                .build());
         assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
 
         List<RuntimeEvent> events =

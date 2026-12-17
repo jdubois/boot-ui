@@ -32,6 +32,7 @@
 # Without it, npm keeps its default registry configuration.
 
 # Build stage with GraalVM 25 (includes the native-image toolchain, JDK 25)
+FROM scratch AS maven-seed
 FROM ghcr.io/graalvm/graalvm-community:25 AS build
 
 WORKDIR /app
@@ -39,24 +40,21 @@ WORKDIR /app
 # Copy the whole multi-module project (see .dockerignore for exclusions).
 COPY . .
 
-# The wrapper jar is intentionally not committed. Fetch the pinned artifact through BuildKit
-# instead of relying on architecture-specific downloader availability in the GraalVM image.
-ADD --checksum=sha256:4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1 \
-    https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar \
-    .mvn/wrapper/maven-wrapper.jar
-
-RUN chmod +x mvnw
+RUN echo "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1  .mvn/wrapper/maven-wrapper.jar" | sha256sum -c - && \
+    chmod +x mvnw && \
+    java .github/scripts/PrepareMaven.java
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.
 ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
-    -Daether.transport.http.maxConnectionsPerRoute=8 \
+    -Daether.transport.http.maxConnectionsPerRoute=4 \
     -Daether.transport.http.connectTimeout=30000 \
     -Daether.transport.http.requestTimeout=120000 \
-    -Daether.transport.http.retryHandler.count=10 \
-    -Daether.transport.http.retryHandler.interval=10000 \
-    -Daether.transport.http.retryHandler.intervalMax=90000 \
-    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504"
+    -Daether.transport.http.retryHandler.count=3 \
+    -Daether.transport.http.retryHandler.interval=5000 \
+    -Daether.transport.http.retryHandler.intervalMax=20000 \
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 \
+    -Daether.system.trackingRepositoryKeyFunction=simple"
 
 # Build a "mostly static" native image: statically link everything (including zlib) except glibc,
 # so the runtime image only needs a glibc base and no extra shared libraries. The native-image tool
@@ -83,7 +81,7 @@ ENV NATIVE_IMAGE_OPTIONS="-H:+StaticExecutableWithDynamicLibC -O1 --parallelism=
 # itself is not cached.) These caches live in the builder, not in the image, and
 # require BuildKit, the default in modern Docker. The GraalVM build image runs as
 # root, so the Maven/npm home is /root.
-RUN --mount=type=cache,target=/root/.m2 \
+RUN --mount=type=cache,from=maven-seed,target=/root/.m2 \
     --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \
     { ./mvnw -B -ntp -Pnative -DskipTests -pl bootui-spring-sample-app -am clean package > /tmp/native-build.log 2>&1 \

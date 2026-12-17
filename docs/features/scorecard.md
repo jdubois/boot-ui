@@ -93,9 +93,6 @@ genuinely empty retained advisory list. See [score eligibility](advisors.md#scor
 Dismissals remove penalties, not safety concerns or evidence gaps. No coverage percentage or application-wide
 completeness claim is inferred.
 
-> **Unreleased change:** the GitHub card was removed with the GitHub panel; the latest release includes an optional
-> GitHub security-alert card on Scorecard.
-
 ## Refresh behavior
 
 Disabled and unavailable panels are excluded, and automatic reads wait for the panel manifest and use only supported,

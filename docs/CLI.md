@@ -30,8 +30,8 @@ bootui docs properties                   # configuration reference
 bootui docs --search "blocking sensor"   # matching source lines
 ```
 
-Topics include setup (and (**Unreleased**, added after the latest release) its `setup-*` platform, agent, container,
-and troubleshooting guides), agent and CI usage (including (**Unreleased**) `ci-framework-tests` and `ci-reference`),
+Topics include setup (and its `setup-*` platform, agent, container,
+and troubleshooting guides), agent and CI usage (including `ci-framework-tests` and `ci-reference`),
 framework availability, feature guides, and check references.
 Output is UTF-8, independently of the JVM's default charset.
 `bootui docs` lists their stable IDs. Contributor plans, workshop material, and images are not bundled.
@@ -117,7 +117,7 @@ Install it as a real command with `jbang app install bootui@jdubois/boot-ui`, an
 **Or download the jar and run it directly:**
 
 ```bash
-VERSION=2.7.0
+VERSION=2.8.0
 BASE=https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-cli
 curl -fLO "${BASE}/${VERSION}/bootui-cli-${VERSION}-all.jar"
 java -jar "bootui-cli-${VERSION}-all.jar" beans
@@ -548,7 +548,7 @@ reasons, timestamps, and limitations. Row-cap truncation, server digest overflow
 
 ### Oracle reads
 
-**Unreleased:** Added after the latest release, `bootui db oracle report` (`get_oracle_report`) and
+`bootui db oracle report` (`get_oracle_report`) and
 `bootui db oracle read` (`oracle_read`) mirror the MySQL command pair for Oracle Database 19c+ JDBC datasources on
 Spring MVC, WebFlux with JDBC, and Quarkus with JDBC, using strictly pack-free `V$` and dictionary views:
 
@@ -746,7 +746,7 @@ messages under `METADATA_ONLY`.
 ### Strict CI assessments
 
 <!-- bootui-ci:release:start -->
-> **Example release: BootUI 2.7.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.7.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
+> **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
 
 For the simple GitHub Action and complete examples, see [BootUI in CI](CI.md).
@@ -911,7 +911,7 @@ bootui ci sarif \
   --output "$assessment_root/assessment/bootui.sarif.json"
 ```
 
-**Unreleased:** Pass `--baseline <file>` (and optionally `--write-baseline <file>`) to `bootui ci assess`, and
+Pass `--baseline <file>` (and optionally `--write-baseline <file>`) to `bootui ci assess`, and
 `--baseline <file>` to `bootui ci check`, to classify findings across runs as `new`, `present`, `fixed`, or
 `inconclusive`. Runtime findings absent from a run are marked `fixed` only when their owner (route or method) was
 exercised in a complete window, and static advisor findings only when that advisor assessed the whole application;
@@ -952,9 +952,9 @@ exposes a tool is still what `bootui tools` says.
 | `bootui architecture report` | `get_architecture_report` | — | read | all |
 | `bootui architecture violations` | `get_architecture_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui architecture scan` | `architecture_scan` | — | action | all |
-| `bootui code baseline clear` | `clear_code_paths_baseline` | — (**Unreleased**, not in the latest release) | action | all |
-| `bootui code baseline pin` | `pin_code_paths_baseline` | — (**Unreleased**, not in the latest release) | action | all |
-| `bootui code compare` | `compare_code_paths` | `[--query Q] [--limit N]` (**Unreleased**, not in the latest release) | read | all |
+| `bootui code baseline clear` | `clear_code_paths_baseline` | — | action | all |
+| `bootui code baseline pin` | `pin_code_paths_baseline` | — | action | all |
+| `bootui code compare` | `compare_code_paths` | `[--query Q] [--limit N]` | read | all |
 | `bootui code inventory` | `get_code_inventory` | `[--query Q] [--limit N]` | read | all |
 | `bootui code paths` | `get_code_paths` | `[--query Q] [--limit N]` | read | all |
 | `bootui side-effects` | `get_side_effects` | `[--query Q] [--limit N]` | read | all |
@@ -968,9 +968,9 @@ exposes a tool is still what `bootui tools` says.
 | `bootui db liquibase` | `get_liquibase_changesets` | — | read | all |
 | `bootui db mysql read` | `mysql_read` | — | action | all with MySQL JDBC |
 | `bootui db mysql report` | `get_mysql_report` | — | read | all with MySQL JDBC |
-| `bootui db oracle read` | `oracle_read` | — | action | all with Oracle JDBC (**Unreleased**) |
-| `bootui db oracle report` | `get_oracle_report` | — | read | all with Oracle JDBC (**Unreleased**) |
-| `bootui db pool-sizing` | `get_database_connection_pool_sizing` | — | read | all (**Unreleased**) |
+| `bootui db oracle read` | `oracle_read` | — | action | all with Oracle JDBC |
+| `bootui db oracle report` | `get_oracle_report` | — | read | all with Oracle JDBC |
+| `bootui db pool-sizing` | `get_database_connection_pool_sizing` | — | read | all |
 | `bootui db pools` | `get_database_connection_pools` | — | read | all |
 | `bootui db postgres read` | `postgresql_read` | — | action | all |
 | `bootui db postgres report` | `get_postgresql_report` | — | read | all |
@@ -998,7 +998,7 @@ exposes a tool is still what `bootui tools` says.
 | `bootui insights list` | `get_runtime_insights` | `--query` (`all` adds the rows the default list leaves out), `--limit` | read | all |
 | `bootui insights show` | `get_runtime_insight` | `<id>` | read | all |
 | `bootui jms` | `get_jms_activity` | — | read | Spring MVC, WebFlux |
-| `bootui jvm advisor` | `get_jvm_tuning_advisor` | `--query` (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`, `objective:<latency\|throughput\|footprint\|balanced\|development>`, `slo:<ms>`) | read | all (**Unreleased**) |
+| `bootui jvm advisor` | `get_jvm_tuning_advisor` | `--query` (`jdk:<version>`, `vendor:<name>`, `cores:<count>`, `memory:<mib>`, `objective:<latency\|throughput\|footprint\|balanced\|development>`, `slo:<ms>`) | read | all |
 | `bootui jvm startup` | `get_startup_check` | — | read | all |
 | `bootui jvm tuning` | `get_jvm_tuning` | — | read | all |
 | `bootui kafka` | `get_kafka_activity` | — | read | all |
@@ -1027,21 +1027,21 @@ exposes a tool is still what `bootui tools` says.
 | `bootui pentest scan` | `pentest_scan` | — | action | all |
 | `bootui pentest status` | `get_pentest_status` | — | read | all |
 | `bootui pentest surface` | `get_pentest_surface` | `--query`, `--limit` | read | all |
-| `bootui pentest targets clear` | `clear_pentest_targets` | — (**Unreleased**, not in the latest release) | action | all |
-| `bootui pentest targets start` | `start_pentest_targets` | — (**Unreleased**, not in the latest release) | action | all |
-| `bootui pentest targets status` | `get_pentest_targets` | — (**Unreleased**, not in the latest release) | read | all |
-| `bootui pentest targets stop` | `stop_pentest_targets` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui pentest targets clear` | `clear_pentest_targets` | — | action | all |
+| `bootui pentest targets start` | `start_pentest_targets` | — | action | all |
+| `bootui pentest targets status` | `get_pentest_targets` | — | read | all |
+| `bootui pentest targets stop` | `stop_pentest_targets` | — | action | all |
 | `bootui probe show` | `get_method_probe` | `<id>` | read | all |
 | `bootui probe start` | `start_method_probe` | `<id>` (the method, `binary.Class#name`); ask the user for separate approval first | action | all |
 | `bootui profile diff` | `get_profile_diff` | — | read | all |
 | `bootui rabbitmq` | `get_rabbitmq_activity` | — | read | all |
 | `bootui repositories` | `get_spring_data_repositories` | — | read | Spring MVC, WebFlux |
 | `bootui request-profile` | `get_request_profile` | `<id>` | read | all |
-| `bootui resource-profile baseline clear` | `clear_resource_profile_baseline` | — (**Unreleased**, not in the latest release) | action | all |
-| `bootui resource-profile baseline pin` | `pin_resource_profile_baseline` | — (**Unreleased**, not in the latest release) | action | all |
-| `bootui resource-profile start` | `start_resource_profile` | —; ask the user for approval first (**Unreleased**, not in the latest release) | action | all |
-| `bootui resource-profile status` | `get_resource_profile` | `[--query Q]` (**Unreleased**, not in the latest release) | read | all |
-| `bootui resource-profile stop` | `stop_resource_profile` | — (**Unreleased**, not in the latest release) | action | all |
+| `bootui resource-profile baseline clear` | `clear_resource_profile_baseline` | — | action | all |
+| `bootui resource-profile baseline pin` | `pin_resource_profile_baseline` | — | action | all |
+| `bootui resource-profile start` | `start_resource_profile` | —; ask the user for approval first | action | all |
+| `bootui resource-profile status` | `get_resource_profile` | `[--query Q]` | read | all |
+| `bootui resource-profile stop` | `stop_resource_profile` | — | action | all |
 | `bootui rest-api report` | `get_rest_api_report` | — | read | all |
 | `bootui rest-api violations` | `get_rest_api_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui rest-api scan` | `rest_api_scan` | — | action | all |
@@ -1096,5 +1096,4 @@ classes, tool manifest, and offline documentation are bundled only in that runna
 sources JARs carry `io.github.jdubois.bootui.client` and `io.github.jdubois.bootui.cli.ci`. Before BootUI 2.0, the
 client was its own `bootui-client` artifact.
 
-**Unreleased change:** Compared with the latest release, `bootui-cli` no longer shades or declares an optional
-`picocli` dependency; both the client and the runnable CLI run directly on the JDK.
+Both the client and the runnable CLI use only the JDK.

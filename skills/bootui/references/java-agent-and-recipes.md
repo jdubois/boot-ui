@@ -66,7 +66,7 @@ asynchronous result, or BootUI could not tell where its work ran: its tree times
 optimize from it. A class or method as `--query` lists the routes whose requests ran it, including a route sent only
 once, which has no method times until it is sent again.
 
-**Unreleased** (not in the latest release): to localize before/after handler changes, pin warm trees with
+To localize before/after handler changes, pin warm trees with
 `bootui code baseline pin --json` (`pin_code_paths_baseline`, an action) before editing or replaying — or rely on the
 automatic `PREVIOUS_RUN` baseline retained across one DevTools restart or Quarkus live reload — then read
 `bootui code compare --query "<route>" --json` (`compare_code_paths`). In the same run, pinning opens a post-pin warm
@@ -170,7 +170,7 @@ capability-specific permissions, tested driver/pool combinations, and execution 
 
 ## Read Oracle operational evidence
 
-**Unreleased:** Added after the latest release, the Oracle operational panel supports Oracle Database 19c and later
+The Oracle operational panel supports Oracle Database 19c and later
 (tested live against Oracle Database Free) over JDBC on Spring MVC, WebFlux, and Quarkus. It strictly avoids paid
 Oracle Diagnostics Pack (`DBA_HIST_*`, `V$ACTIVE_SESSION_HISTORY`), Tuning Pack (`V$SQL_MONITOR`), cross-instance
 `GV$`, `V$OPEN_CURSOR`, and `DBA_FREE_SPACE` queries.

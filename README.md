@@ -51,7 +51,7 @@ locations where available, and previewed Markdown to copy into an editor or agen
 | Setup                    | <https://www.julien-dubois.com/boot-ui/setup>          |
 | Features                 | <https://www.julien-dubois.com/boot-ui/features>       |
 | MySQL operational view   | [Feature guide](docs/features/database.md#mysql)       |
-| Oracle operational view  | [Feature guide](docs/features/database.md#oracle) (**Unreleased**) |
+| Oracle operational view  | [Feature guide](docs/features/database.md#oracle) |
 | Properties               | <https://www.julien-dubois.com/boot-ui/properties>     |
 | AI agents                | <https://www.julien-dubois.com/boot-ui/ai-agents>      |
 | Command line             | <https://www.julien-dubois.com/boot-ui/cli>            |
@@ -137,7 +137,7 @@ bound to loopback; BootUI is not a remote or production scanner. Start with the
 [GitHub Actions quick start](docs/CI.md).
 
 <!-- bootui-ci:release:start -->
-> **Example release: BootUI 2.7.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.7.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
+> **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
 
 ## Project resources

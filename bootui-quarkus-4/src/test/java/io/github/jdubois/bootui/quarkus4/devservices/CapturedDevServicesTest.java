@@ -7,20 +7,18 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-class DevServicesRecorderTest {
-
-    private final DevServicesRecorder recorder = new DevServicesRecorder();
+class CapturedDevServicesTest {
 
     @AfterEach
     void clearSnapshot() {
-        recorder.capture(List.of());
+        CapturedDevServices.capture(List.of());
     }
 
     @Test
     void capturePublishesTheStartedDevServices() {
         RawDevService postgres = new RawDevService("default", "postgres:17", "abc123", Map.of());
 
-        recorder.capture(List.of(postgres));
+        CapturedDevServices.capture(List.of(postgres));
 
         assertThat(CapturedDevServices.current())
                 .hasValueSatisfying(snapshot -> assertThat(snapshot.services()).containsExactly(postgres));
@@ -28,9 +26,9 @@ class DevServicesRecorderTest {
 
     @Test
     void anEmptyCaptureClearsTheSnapshotOfAPreviousStart() {
-        recorder.capture(List.of(new RawDevService("default", "postgres:17", "abc123", Map.of())));
+        CapturedDevServices.capture(List.of(new RawDevService("default", "postgres:17", "abc123", Map.of())));
 
-        recorder.capture(List.of());
+        CapturedDevServices.capture(List.of());
 
         assertThat(CapturedDevServices.current()).isEmpty();
     }

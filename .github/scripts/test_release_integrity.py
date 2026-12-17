@@ -252,6 +252,27 @@ class ReleaseIntegrityTests(unittest.TestCase):
             with self.subTest(old=old):
                 self.assert_rejected(self.mutate(old, new), message)
 
+    def test_java_agent_setup_tracks_each_release(self):
+        page = "docs/setup/java-agent.md"
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        end = workflow.index("' " + page) + len("' " + page)
+        command = workflow[workflow.rindex("perl -0pi -e '", 0, end):end]
+        current = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        with tempfile.TemporaryDirectory() as directory:
+            guide = Path(directory) / page
+            guide.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / page, guide)
+            for version in (current, "7.8.9", "8.0.0"):
+                if version != current:
+                    subprocess.run(["bash", "-c", command], cwd=directory, check=True,
+                                   env={**os.environ, "VERSION": version})
+                text = guide.read_text(encoding="utf-8")
+                jar = f"com/julien-dubois/bootui/bootui-agent/{version}/bootui-agent-{version}.jar"
+                self.assertIn("https://repo1.maven.org/maven2/" + jar, text)
+                self.assertIn('-o "$HOME/.m2/repository/' + jar + '"', text)
+                self.assertEqual(text.count("-javaagent:$HOME/.m2/repository/" + jar), 2)
+                self.assertIn(f"-Dartifact=com.julien-dubois.bootui:bootui-agent:{version}\n", text)
+
     def test_workshop_version_update_and_verification_are_required(self):
         for mode, message in (
             ("update", "workshop release version update"),
@@ -476,6 +497,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
 
     def test_existing_immutability_rules_still_hold(self):
         for old, new, message in (
+            ("git add -u -- . ':(exclude).mvn/extensions.xml'", "git add -u", "release staging must exclude"),
+            ("git diff --cached --exit-code HEAD -- .mvn/extensions.xml", "true", "unchanged in the release commit"),
             ('git tag -s "$TAG"', 'git tag "$TAG"', "signed annotated release tag creation"),
             ('git verify-tag "$TAG"', "true", "new tag signature verification"),
             ("git push --atomic origin", "git push origin", "atomic branch and tag push"),
@@ -483,6 +506,15 @@ class ReleaseIntegrityTests(unittest.TestCase):
         ):
             with self.subTest(old=old):
                 self.assert_rejected(self.mutate(old, new), message)
+
+    def test_every_release_checkout_filters_before_maven(self):
+        command = "        run: java .github/scripts/PrepareMaven.java\n"
+        parts = WORKFLOW.read_text().split(command)
+        self.assertEqual(len(parts), 4)
+        for index in range(1, len(parts)):
+            with self.subTest(checkout=index):
+                content = command.join(parts[:index]) + command.join(parts[index:])
+                self.assert_rejected(content, "omit Cacheteria before Maven runs")
 
     def test_java_agent_is_in_the_publication_reactor(self):
         for modules in (
@@ -1058,6 +1090,19 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 end = docker.index("          labels:", start)
                 mutated = docker[:end] + "          build-args: DRIFT=1\n" + docker[end:]
                 self.assert_rejected(None, f"retry of '{step}' must repeat", docker=mutated)
+
+    def test_docker_cache_cannot_publish_untested_layers_even_with_matching_retries(self):
+        self.assert_rejected(
+            None, "Maven and Cacheteria seeds",
+            docker=DOCKER.read_text().replace("cacheteria-seed=${{ runner.temp }}/bootui-cacheteria", "cacheteria-seed=."),
+        )
+        export = "cache-to: type=inline"
+        unsafe = "cache-to: type=registry,ref=example/untested:cache"
+        self.assert_rejected(
+            None, "only export inline cache metadata",
+            docker=DOCKER.read_text().replace(export, unsafe),
+        )
+        self.assert_rejected(self.mutate(export, unsafe), "only export inline cache metadata")
 
     def test_docker_digest_must_come_from_the_successful_push_attempt(self):
         self.assert_rejected(

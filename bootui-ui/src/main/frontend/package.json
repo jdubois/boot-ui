@@ -1,7 +1,7 @@
 {
   "name": "bootui-frontend",
   "private": true,
-  "version": "2.7.0",
+  "version": "2.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,8 +16,8 @@
   "dependencies": {
     "bootstrap": "5.3.9",
     "bootstrap-icons": "1.13.2",
-    "vue": "3.5.46",
-    "vue-router": "5.6.0"
+    "vue": "3.5.47",
+    "vue-router": "5.6.1"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.1",
@@ -25,12 +25,12 @@
     "@vue/test-utils": "2.6.0",
     "fonteditor-core": "2.6.3",
     "jsdom": "31.0.1",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "typescript": "^6.0.3",
     "vite": "8.4.1",
     "vite-plugin-checker": "^1.1.0",
     "vitest": "5.1.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   },
   "overrides": {
     "@xmldom/xmldom": "0.8.13",

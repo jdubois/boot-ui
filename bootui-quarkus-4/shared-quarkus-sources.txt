@@ -30,18 +30,15 @@ databaseadvisor/QuarkusDatabaseAdvisorDataSourceProvider.java
 databaseadvisor/QuarkusDatabaseAdvisorEvidenceProvider.java
 datasource/QuarkusAgroalConnectionPoolProvider.java
 devservices/CapturedDevServices.java
-devservices/DevServicesRecorder.java
 devservices/QuarkusDevServices.java
 devservices/QuarkusDevServicesProvider.java
 devservices/RawDevService.java
-errorcontract/ErrorContractRecorder.java
 errorcontract/QuarkusErrorContract.java
 errorcontract/QuarkusErrorContractProvider.java
 errorcontract/RawErrorHandler.java
 exceptions/QuarkusExceptionLogHandler.java
 exceptions/QuarkusPreMappingExceptionCaptureHandler.java
 exceptions/QuarkusResourceHandlers.java
-faulttolerance/FaultTolerancePoliciesRecorder.java
 faulttolerance/QuarkusCircuitBreakerStates.java
 faulttolerance/QuarkusFaultTolerancePolicies.java
 faulttolerance/QuarkusFaultTolerancePolicyProvider.java
@@ -54,13 +51,11 @@ health/QuarkusHealthProvider.java
 hibernate/QuarkusEntityDiscovery.java
 hibernate/QuarkusHibernateAdvisorObservationSource.java
 hibernate/QuarkusHibernateStatisticsProvider.java
-javaagent/BootUiAgentRecorder.java
 javaagent/QuarkusAgentClaim.java
 liquibase/QuarkusLiquibaseProvider.java
 logging/QuarkusLogCoverage.java
 logging/QuarkusLogTailHandler.java
 logging/QuarkusLoggerProvider.java
-mappings/MappingsRecorder.java
 mappings/QuarkusMappingProvider.java
 mappings/QuarkusMappings.java
 mappings/RawMapping.java
@@ -76,7 +71,6 @@ scheduled/BootUiScheduledExecution.java
 scheduled/QuarkusScheduledTaskProvider.java
 scheduled/QuarkusScheduledTasks.java
 scheduled/RawScheduledTask.java
-scheduled/ScheduledTasksRecorder.java
 web/ActionBusyExceptionMapper.java
 web/AdvisorViolationExceptionMapper.java
 web/AdvisorViolationsEndpoint.java
@@ -144,4 +138,3 @@ websocket/QuarkusWebSocketSessionProvider.java
 websocket/QuarkusWebSockets.java
 websocket/RawWebSocketCallback.java
 websocket/RawWebSocketEndpoint.java
-websocket/WebSocketsRecorder.java

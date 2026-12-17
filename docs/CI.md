@@ -3,7 +3,7 @@
 **One Action step. A live application assessment in your job Summary.**
 
 <!-- bootui-ci:release:start -->
-> **Example release: BootUI 2.7.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.7.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
+> **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
 
 ## Add BootUI to GitHub Actions <span id="quick-start-github-actions"></span>
@@ -14,7 +14,7 @@ then add this step after your usual checkout and Java setup:
 <!-- bootui-ci:source:snippets/action.yml.template:start -->
 ```yaml
 - name: BootUI diagnostics
-  uses: jdubois/boot-ui@v2.7.0
+  uses: jdubois/boot-ui@v2.8.0
 ```
 <!-- bootui-ci:source:snippets/action.yml.template:end -->
 
@@ -55,7 +55,7 @@ The Action also uploads these files for seven days:
 - `summary.md` — the Summary shown above.
 - `bundle.json` — bounded sanitized machine-readable evidence.
 - `junit.xml` — standard JUnit XML for CI test reporters.
-- `sarif.json` (**Unreleased**) — location-independent SARIF 2.1.0 rule summaries ([details](ci/reference.md#reports-and-failures)).
+- `sarif.json` — location-independent SARIF 2.1.0 rule summaries ([details](ci/reference.md#reports-and-failures)).
 
 ::: details Display BootUI as a JUnit test/check
 
@@ -107,7 +107,7 @@ the process group it created.
 
 | Input | When to set it |
 | --- | --- |
-| `mode` | (**Unreleased**) `jar` (default, runs on the runner JVM without Docker), `docker` (runs a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner` with zero `pom.xml` changes), or `auto` ([Docker mode](ci/reference.md#docker-jar-mode)). |
+| `mode` | `jar` (default, runs on the runner JVM without Docker), `docker` (runs a built Spring Boot 4 `.jar`/`.war` in `jdubois/bootui-spring-runner` with zero `pom.xml` changes), or `auto` ([Docker mode](ci/reference.md#docker-jar-mode)). |
 | `bootui-version` | Pin a version explicitly when the project uses dependency indirection that auto-detection cannot resolve, or when several BootUI versions are present. |
 | `app-command` | Set the foreground command for a custom or multi-module start, or use `none` for an application that another step already started and will stop. |
 | `test-command` | Run a finite command before assessment, such as `./mvnw verify`; it must exercise the running application when runtime evidence is the goal. Use `auto` for Maven `verify` or Gradle `check`. |

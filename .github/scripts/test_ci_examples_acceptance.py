@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -35,6 +36,14 @@ class ExampleAcceptanceTests(unittest.TestCase):
         self.assertFalse((self.root / "ci-release.json").exists())
         self.assertTrue((self.root / ".mvn/wrapper/maven-wrapper.properties").is_file())
         self.assertTrue((self.root / ".mvn/wrapper/maven-wrapper.jar").is_file())
+
+    def test_candidate_project_launchers_use_the_checked_in_wrapper_jar(self):
+        acceptance.materialize(self.root, "9.9.9")
+        wrapper = Path(".mvn/wrapper/maven-wrapper.jar")
+        for project in ("spring", "quarkus"):
+            with self.subTest(project=project):
+                subprocess.run(["bash", "bootstrap.sh", project], cwd=self.root, check=True, timeout=10)
+                self.assertEqual((self.root / project / wrapper).read_bytes(), (acceptance.ROOT / wrapper).read_bytes())
 
     def test_accepts_complete_reports_and_preserves_a_failed_workload(self):
         self.write_reports(workload=1)

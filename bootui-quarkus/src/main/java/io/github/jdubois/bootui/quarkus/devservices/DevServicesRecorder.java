@@ -20,6 +20,6 @@ public class DevServicesRecorder {
 
     /** Publishes the captured rows as this application's Dev Services snapshot; an empty list clears it. */
     public void capture(List<RawDevService> services) {
-        CapturedDevServices.publish(services == null || services.isEmpty() ? null : new QuarkusDevServices(services));
+        CapturedDevServices.capture(services);
     }
 }

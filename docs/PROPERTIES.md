@@ -88,9 +88,9 @@ does not add a missing integration. These include the safety keys (`bootui.allow
 `1000`),
 `bootui.log-tail.max-bytes` (default `0`, meaning unbounded), and the
 `bootui.vulnerabilities.*` (including `osv-base-uri`, default `https://api.osv.dev`),
-`bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, (**Unreleased**) `bootui.oracle.*`, `bootui.runtime-insights.*`,
+`bootui.sql-trace.*`, `bootui.runtime-journal.*`, `bootui.postgresql.*`, `bootui.mysql.*`, `bootui.oracle.*`, `bootui.runtime-insights.*`,
 `bootui.code-inventory.*`, `bootui.resources.*`, `bootui.telemetry.*` (except `max-request-bytes`), `bootui.heap-dump.*`,
-`bootui.exceptions.*`, `bootui.security-logs.*`, (**Unreleased**) `bootui.pentesting.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
+`bootui.exceptions.*`, `bootui.security-logs.*`, `bootui.pentesting.*`, `bootui.cache.*` (except `.activity-capture-enabled` and
 `.activity-max-events`, Spring only — see above), `bootui.mcp.*`, `bootui.cli.*`, and `bootui.ai.*`
 families. It also includes the per-panel access keys —
 `bootui.panels.<id>.enabled` / `.read-only` and the global `bootui.read-only` — which are enforced on
@@ -243,9 +243,6 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Developer tools | Spring DevTools           | `devtools`                  | `bootui.panels.devtools.enabled`                  | `bootui.panels.devtools.read-only`        |
 | Developer tools | Dev Services              | `dev-services`              | `bootui.panels.dev-services.enabled`              | `bootui.panels.dev-services.read-only`    |
 
-> **Unreleased change:** the `copilot`, `claude-code`, and `github` panels were removed; they are still present in the
-> latest release.
-
 ## Per-panel action details
 
 ### Advisor violation retention
@@ -253,7 +250,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Property | Default | Description |
 | --- | --- | --- |
 | `bootui.advisors.max-retained-violations` | `10000` | Positive maximum sanitized violation details retained across all rules in each advisor's latest scan. |
-| `bootui.advisors.require-dismissal-note` | `false` | **Unreleased:** Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
+| `bootui.advisors.require-dismissal-note` | `false` | Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
 
 Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, and Database Advisor on
 their supported stacks. The limit is captured when a scan starts, including across Hibernate persistence units;
@@ -344,15 +341,15 @@ remain gated. Retrieval completeness does not affect evidence coverage or scores
 | ----------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `bootui.panels.pentesting.enabled`        | `true`                        | Show the local Glass-Box Pentesting panel and its cached surface, matrix, and proof reports.                                                                             |
 | `bootui.panels.pentesting.read-only`      | `false`                       | Disable active loopback pentesting scans, target learning, BOLA matrix runs, probes, and retests while keeping cached reports readable.                                  |
-| `bootui.pentesting.active`                | `ON`                          | **Unreleased:** Arm the active loopback Glass-Box Pentesting supervisor in local dev/test (`ON` or `OFF`); permanently `DISABLED` in production, native, or non-loopback modes (added after the latest release). |
-| `bootui.pentesting.safety-tier`           | `READ_ONLY`                   | **Unreleased:** Effective probe tier (`READ_ONLY` or `DISPOSABLE_ENV`; unknown values fall back to `READ_ONLY`, and `DISPOSABLE_ENV` also requires `disposable-attested=true`). |
-| `bootui.pentesting.disposable-attested`   | `false`                       | **Unreleased:** Explicit attestation that the target local environment and database are disposable before `DISPOSABLE_ENV` probes can arm.                               |
-| `bootui.pentesting.persona-minting`       | `ON`                          | **Unreleased:** Allow loopback dev/test simulated test-user token minting (`ON` or `OFF`) while active pentesting is armed; permanently disabled in production or native builds. |
-| `bootui.pentesting.personas-file`         | `.bootui/personas.properties` | **Unreleased:** Path to optional local multi-user persona credentials used by Authorization Matrix checks (never exposed in responses).                                  |
-| `bootui.pentesting.max-rps`               | `100`                         | **Unreleased:** Maximum requests per second across active loopback probes (`1`–`100`).                                                                                   |
-| `bootui.pentesting.max-requests`          | `2500`                        | **Unreleased:** Maximum total loopback requests per active pentesting run (`1`–`5000`).                                                                                  |
-| `bootui.pentesting.request-timeout`       | `2s`                          | **Unreleased:** Per-probe HTTP timeout (`1ms`–`15s`).                                                                                                                    |
-| `bootui.pentesting.accessible-ports`      | _(empty)_                     | **Unreleased:** Local loopback ports permitted strictly for persona token acquisition and never targeted by probes.                                                      |
+| `bootui.pentesting.active`                | `ON`                          | Arm the active loopback Glass-Box Pentesting supervisor in local dev/test (`ON` or `OFF`); permanently `DISABLED` in production, native, or non-loopback modes. |
+| `bootui.pentesting.safety-tier`           | `READ_ONLY`                   | Effective probe tier (`READ_ONLY` or `DISPOSABLE_ENV`; unknown values fall back to `READ_ONLY`, and `DISPOSABLE_ENV` also requires `disposable-attested=true`). |
+| `bootui.pentesting.disposable-attested`   | `false`                       | Explicit attestation that the target local environment and database are disposable before `DISPOSABLE_ENV` probes can arm.                               |
+| `bootui.pentesting.persona-minting`       | `ON`                          | Allow loopback dev/test simulated test-user token minting (`ON` or `OFF`) while active pentesting is armed; permanently disabled in production or native builds. |
+| `bootui.pentesting.personas-file`         | `.bootui/personas.properties` | Path to optional local multi-user persona credentials used by Authorization Matrix checks (never exposed in responses).                                  |
+| `bootui.pentesting.max-rps`               | `100`                         | Maximum requests per second across active loopback probes (`1`–`100`).                                                                                   |
+| `bootui.pentesting.max-requests`          | `2500`                        | Maximum total loopback requests per active pentesting run (`1`–`5000`).                                                                                  |
+| `bootui.pentesting.request-timeout`       | `2s`                          | Per-probe HTTP timeout (`1ms`–`15s`).                                                                                                                    |
+| `bootui.pentesting.accessible-ports`      | _(empty)_                     | Local loopback ports permitted strictly for persona token acquisition and never targeted by probes.                                                      |
 
 All `bootui.pentesting.*` supervisor settings are read live on Spring Boot and Quarkus; invalid rate, budget, timeout, or
 toggle values fail closed.
@@ -470,7 +467,7 @@ See [MySQL](features/database.md#mysql) for permissions, evidence scopes, and sa
 
 ### Oracle
 
-**Unreleased:** Added after the latest release, these startup row caps govern the [Oracle](features/database.md#oracle)
+These startup row caps govern the [Oracle](features/database.md#oracle)
 panel across Spring MVC, Spring WebFlux, and Quarkus. Every value must be an integer from `1` to `2147483646`,
 inclusive; restart after changing any cap.
 
@@ -737,7 +734,7 @@ opt-in [durable activity persistence](#live-activity-durable-persistence), the j
 nothing to disk unless `bootui.runtime-journal.baseline-file` is set, and that file holds a run
 summary only: route templates, statement fingerprints, call sites, exception-group ids, thread families, observed
 edges, counts, histograms, derived JVM collector/heap/container sizing facts with allowlisted collector and heap-sizing
-flags (**Unreleased change** compared with the latest release; `-D` system properties, `-javaagent` paths, and
+flags (`-D` system properties, `-javaagent` paths, and
 unrecognized VM options are omitted), and, with the BootUI agent, the run's side-effect keys (hosts and ports, masked
 file patterns, process file names, and variable names), never principals, literals, SQL text, property values, free-form
 arguments, or file contents. The same keys and defaults apply on
@@ -753,11 +750,11 @@ each read; Runtime Insights always quotes a statement's literal-free shape.
 | `bootui.runtime-journal.agent-evidence-max-bytes` | About 68 MB, the sum of the stores' fixed caps | Maximum memory the [BootUI agent](features/java-agent.md)'s evidence kept outside the journal may use, estimated: Code Paths' request and route trees and method probes, Code Inventory's first calls, and Side Effects rows and waiting records, reported beside the journal's bytes in its status. A smaller value, such as `16MB`, shrinks Code Paths' trees and Side Effects' rows and waiting records in proportion, never below 5 % of their caps, so the status reports the bound the stores actually hold to, which a very small value cannot go below; Code Inventory's first calls, bounded by the agent's method limit (about 9 MB with their loads and routes), are only counted. Side Effects contributes `sideEffectRows` and `sideEffectsWaiting`, about 5.3 MB at the default cap. The method names each store keeps beside its evidence are reported apart and kept through a clear. |
 | `bootui.runtime-journal.queue-capacity` | `10000`                                 | Maximum number of events waiting to be recorded. The last 10 % admits only failed or slow events, so a burst drops routine events first. |
 | `bootui.runtime-journal.sources`       | Every source                             | Comma-separated sources to record: `http`, `sql`, `transaction`, `connection`, `exception`, `security`, `authorization`, `rest-client`, `cache`, `messaging`, `scheduled`, `log`, `mail`, `fault-tolerance`, `ai`, `lifecycle`, `gc`, `resources`, `app-event`, `websocket`, `orm`, `agent.executors` (the tasks the BootUI agent propagated, recorded only when it is attached), and `agent.caught-exceptions` (the exceptions application code caught, recorded only by the agent's opt-in `caught-exceptions` sensor). An unset or blank property selects every source consistently on all stacks; use `bootui.runtime-journal.enabled=false` to disable capture. An unknown name fails startup. |
-| `bootui.runtime-journal.sampling.enabled` | `true`                                | **Unreleased** (not in the latest release). Enable rate-adaptive whole-request sampling above `threshold-per-second` on Spring MVC, Spring WebFlux, and Quarkus. At or below the threshold, 100 % of requests are recorded unchanged; above it, routine per-request capture, panel-buffer writes, call-tree recording, and BootUI-owned OpenTelemetry root spans are paced while whole-run route counts, latency percentiles, and failed or slow anomalies still cover all traffic. |
-| `bootui.runtime-journal.sampling.threshold-per-second` | `100`                    | **Unreleased** (not in the latest release). Rolling 1-second inbound request rate at or below which 100 % of requests are sampled. |
-| `bootui.runtime-journal.sampling.target-per-second` | `50`                        | **Unreleased** (not in the latest release). Target sampled routine requests per second once traffic exceeds `threshold-per-second`. Clamped to `1..threshold-per-second`. |
-| `bootui.runtime-journal.sampling.per-route-floor-per-second` | `5`                | **Unreleased** (not in the latest release). Minimum sampled routine requests per second reserved per normalized route slot under load so quiet endpoints are not starved by a single flooded route. Clamped to `0..target-per-second`. |
-| `bootui.runtime-journal.baseline-file` | Unset                                    | File that keeps the last run's summary across a full JVM restart, such as `target/bootui-baseline.bin` or `build/bootui-baseline.bin`. Written atomically when a run ends, and read back at the next start as the previous run when the JVM keeps none; a file from another BootUI version, format, or application is ignored and the reason logged. **Unreleased change** compared with the latest release: version-16 summaries also keep derived JVM collector, heap, processor, container-limit, and allowlisted collector/heap-sizing flags for run comparison, without `-D` properties, paths, or secret-bearing arguments. With the BootUI agent, it also holds the run's side-effect keys for the comparison: host and port, masked file pattern, process file name, or variable name, with its route, job, or startup, never a value, a free-form argument, or a file's contents. Relative to the working directory; its directory must exist, as it is never created. Unset writes and reads nothing. |
+| `bootui.runtime-journal.sampling.enabled` | `true`                                | Enable rate-adaptive whole-request sampling above `threshold-per-second` on Spring MVC, Spring WebFlux, and Quarkus. At or below the threshold, 100 % of requests are recorded unchanged; above it, routine per-request capture, panel-buffer writes, call-tree recording, and BootUI-owned OpenTelemetry root spans are paced while whole-run route counts, latency percentiles, and failed or slow anomalies still cover all traffic. |
+| `bootui.runtime-journal.sampling.threshold-per-second` | `100`                    | Rolling 1-second inbound request rate at or below which 100 % of requests are sampled. |
+| `bootui.runtime-journal.sampling.target-per-second` | `50`                        | Target sampled routine requests per second once traffic exceeds `threshold-per-second`. Clamped to `1..threshold-per-second`. |
+| `bootui.runtime-journal.sampling.per-route-floor-per-second` | `5`                | Minimum sampled routine requests per second reserved per normalized route slot under load so quiet endpoints are not starved by a single flooded route. Clamped to `0..target-per-second`. |
+| `bootui.runtime-journal.baseline-file` | Unset                                    | File that keeps the last run's summary across a full JVM restart, such as `target/bootui-baseline.bin` or `build/bootui-baseline.bin`. Written atomically when a run ends, and read back at the next start as the previous run when the JVM keeps none; a file from another BootUI version, format, or application is ignored and the reason logged. Version-16 summaries also keep derived JVM collector, heap, processor, container-limit, and allowlisted collector/heap-sizing flags for run comparison, without `-D` properties, paths, or secret-bearing arguments. With the BootUI agent, it also holds the run's side-effect keys for the comparison: host and port, masked file pattern, process file name, or variable name, with its route, job, or startup, never a value, a free-form argument, or a file's contents. Relative to the working directory; its directory must exist, as it is never created. Unset writes and reads nothing. |
 | `bootui.runtime-insights.ai-token-threshold` | `8000`                                | Tokens of one model call above which Runtime Insights' AI usage by route reports the route from that call alone, rather than from three AI operations. Must be positive. |
 
 The journal is enabled by default. One Spring MVC sample-route benchmark measured 14.1 % lower median throughput
@@ -901,21 +898,21 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 | ----------------------------------------- | ------- | ------------------------------------------------------- |
 | `bootui.panels.vulnerabilities.enabled`   | `true`  | Show dependency inventory and local scan results.       |
 | `bootui.panels.vulnerabilities.read-only` | `false` | Disable on-demand vulnerability scan requests and vulnerability triage changes. |
-| `bootui.vulnerabilities.provider`            | `osv`   | **Unreleased:** Built-in vulnerability scanning provider (`osv`, `nexus-iq`, `dependency-track`, or `snyk`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
-| `bootui.vulnerabilities.enabled`             | `true`  | **Unreleased:** Provider-neutral action gate for on-demand vulnerability scans. |
+| `bootui.vulnerabilities.provider`            | `osv`   | Built-in vulnerability scanning provider (`osv`, `nexus-iq`, `dependency-track`, or `snyk`). Ignored when a custom `VulnerabilityProvider` bean is registered. |
+| `bootui.vulnerabilities.enabled`             | `true`  | Provider-neutral action gate for on-demand vulnerability scans. |
 | `bootui.vulnerabilities.osv-enabled`         | `true`  | Additional action gate for OSV.dev scans when `provider=osv`. |
 | `bootui.vulnerabilities.request-timeout`     | `10s`   | Timeout for each vulnerability provider HTTP request.   |
 | `bootui.vulnerabilities.scan-timeout`        | `60s`   | Whole-scan deadline budget across package queries, advisory-detail fetches, and EPSS enrichment; when exceeded, the scan degrades to `PARTIAL` while retaining advisories fetched so far. |
 | `bootui.vulnerabilities.max-packages`        | `500`   | Maximum packages included in one scan; the excess is reported as `scan.packagesSkipped`. |
 | `bootui.vulnerabilities.max-advisories`      | `200`   | Maximum advisory details or remediations fetched after a package query. |
 | `bootui.vulnerabilities.osv-base-uri`        | `https://api.osv.dev` | Base URI of the OSV.dev API queried during an `osv` scan. Mainly useful for pointing scans at a local stub in tests. |
-| `bootui.vulnerabilities.epss-enabled`        | `true` (`osv`), `false` (others) | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. **Unreleased change:** Compared with the latest release, non-`osv` and custom providers default to `false` unless explicitly set to `true`, so private scans do not send matched CVE IDs to FIRST.org unprompted. |
+| `bootui.vulnerabilities.epss-enabled`        | `true` (`osv`), `false` (others) | Enrich CVE-aliased advisories with FIRST.org EPSS probability and percentile data during the user-initiated scan. Non-`osv` and custom providers default to `false` unless explicitly set to `true`, so private scans do not send matched CVE IDs to FIRST.org unprompted. |
 | `bootui.vulnerabilities.epss-base-uri`       | `https://api.first.org` | Base URI of the FIRST.org EPSS API queried during a scan. Mainly useful for pointing scans at a local stub in tests. |
 | `bootui.vulnerabilities.vex-file`            | `bootui-vex.cdx.json` | CycloneDX VEX file where vulnerability triage decisions are stored, relative to the working directory. Commit it to share decisions. |
 
 #### Sonatype Nexus IQ (`bootui.vulnerabilities.provider=nexus-iq`)
 
-**Unreleased:** Queries Sonatype Nexus IQ (Sonatype Lifecycle) using HTTP Basic authentication.
+Queries Sonatype Nexus IQ (Sonatype Lifecycle) using HTTP Basic authentication.
 
 | Property                                             | Default | Description                                                                                                       |
 | ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -927,7 +924,7 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 
 #### OWASP Dependency-Track (`bootui.vulnerabilities.provider=dependency-track`)
 
-**Unreleased:** Reads findings from an OWASP Dependency-Track project using an `X-Api-Key` header, with optional CycloneDX BOM upload.
+Reads findings from an OWASP Dependency-Track project using an `X-Api-Key` header, with optional CycloneDX BOM upload.
 
 | Property                                                        | Default | Description                                                                                                                |
 | --------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -942,7 +939,7 @@ The Dependencies panel retains the `vulnerabilities` property prefix for compati
 
 #### Snyk (`bootui.vulnerabilities.provider=snyk`)
 
-**Unreleased:** Queries Snyk's REST package issues API (`GET /rest/orgs/{org_id}/packages/{purl}/issues`). Note that Snyk restricts REST API access to Snyk Enterprise plans.
+Queries Snyk's REST package issues API (`GET /rest/orgs/{org_id}/packages/{purl}/issues`). Note that Snyk restricts REST API access to Snyk Enterprise plans.
 
 | Property                                      | Default                   | Description                                                                                                                |
 | --------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -1039,7 +1036,7 @@ outside the journal is bounded by [`bootui.runtime-journal.agent-evidence-max-by
 | `bootui.agent.sensors`    | `executors`, `inventory`, `code-paths`, `processes`, `network`, `files`, `blocking`, `resources` | The agent sensors this application asks for. `executors` propagates a request's correlation through the JDK's executors, so work handed to a raw thread pool or `CompletableFuture` is owned by its request. `inventory` records which application methods ran in this run and which jars and class directories loaded classes. `code-paths` times the application's bean methods per request, as call trees. `processes` records process starts for Side Effects: sanitized command name only, never arguments or environment. `network` records connects, datagram sends, and the names the JVM resolves for Side Effects: a host and port and the recognized client, never a byte sent or received. `blocking` records `Thread.sleep`, `Object.wait`, `LockSupport.park`, and the network and files sensors' blocking operations started on an event loop, for Side Effects. `files` records the files application code opens, deletes, moves, and copies for Side Effects, as path patterns, never contents. `threads`, opt-in, also propagates a request's correlation into threads started from application code and into virtual threads. `environment`, opt-in, records the names of the environment variables and system properties application code reads directly, never their values; it advises `System.getProperty`, about 23–28 ns per read instead of 5–6 ns. `thread-activity`, opt-in, records the threads application code starts and the executors it creates per route, and those a request left running when it ended, never what a thread holds; it is distinct from `threads`. `thread-locals`, opt-in, reports the thread locals a request or a job left set on its pooled platform thread, found by scanning the thread's thread-local maps when its scope closes, named by the static field that holds them, never their values. `resources`, on by default, records the sockets, file streams, and channels a request or a job left open past the request, or never closed before the collector reclaimed them, among those `network` and `files` record, never contents. `threads`, `files`, `environment`, `thread-activity`, `thread-locals`, and `security-sinks` can also be switched on and off at run time from the Java Agent and Side Effects panels (`POST {api}/java-agent/sensors/{id}`), MCP (`enable_agent_sensor` / `disable_agent_sensor`), or CLI (`bootui agent sensor enable|disable <id>`): an approved runtime override, never written to a file, kept across DevTools restarts and Quarkus live reloads, forgotten when the JVM ends, and dropped once this property agrees with it. An empty list asks for none. `security-sinks`, opt-in and switchable at run time, records deserialization without an `ObjectInputFilter`, weak `MessageDigest` and `Cipher` algorithms, and the application's trust managers, known library trust-all trust managers, and default hostname verifiers and SSL socket factories, and checks with `bootui.agent.security-sinks.request-values` whether request input reaches SQL text, a command, a file path, or an outbound URL unchanged; request-value matching still requires this property, read at startup. Any other id fails the application's start, on Spring and Quarkus alike, while the BootUI agent is attached, with a message naming the accepted ids. `caught-exceptions`, opt-in, reports the exceptions application code catches and which of them are thrown again, with their handler and owner, never their message, to the runtime journal's `agent.caught-exceptions` source. |
 | `bootui.agent.executors.skip-tasks` | `io.github.jdubois.bootui.engine.correlation.ManagedTasks`, `io.micrometer.context.`, `org.springframework.core.task.support.ContextPropagatingTaskDecorator`, `jdk.internal.`, `sun.`, `java.lang.ProcessHandleImpl`, `com.zaxxer.hikari.`, `com.github.benmanes.caffeine.` | Task class-name prefixes the executors sensor never propagates, because they already carry their context or belong to the JDK (its process reaper included), the connection pool, or the cache. Setting it replaces the defaults. |
 | `bootui.agent.executors.skip-threads` | `vert.x-`, `bootui-` | Worker thread-name prefixes the executors sensor never propagates to. On Spring, Reactor's `parallel-`, `boundedElastic-`, and `single-` are added when Reactor's automatic context propagation is on (`spring.reactor.context-propagation=auto`), since it carries BootUI's context itself. Setting it replaces the defaults. |
-| `bootui.agent.security-sinks.request-values` | `false` | With the `security-sinks` sensor, holds query, path, and (**Unreleased:** Spring MVC) form parameter values transiently in memory: at most 128 requests, at most 32 values of 4 to 256 characters each per request (**Unreleased:** from 1 character on a request tagged with `X-BootUI-Assessment-Id`). A Security sinks row names the parameter and redacted sink, never the value. Values are never persisted, logged, or displayed; they are removed when the response completes, after a 60-second sweep for a missed end, on a new claim/release, or when the sensor is switched off. Form values are read only for a Spring MVC handler that binds them as parameters; `X-BootUI-Assessment-Id`'s own value is never read. Read at startup: the runtime switch cannot enable matching by itself. Opt-in. |
+| `bootui.agent.security-sinks.request-values` | `false` | With the `security-sinks` sensor, holds query, path, and Spring MVC form parameter values transiently in memory: at most 128 requests, at most 32 values of 4 to 256 characters each per request (from 1 character on a request tagged with `X-BootUI-Assessment-Id`). A Security sinks row names the parameter and redacted sink, never the value. Values are never persisted, logged, or displayed; they are removed when the response completes, after a 60-second sweep for a missed end, on a new claim/release, or when the sensor is switched off. Form values are read only for a Spring MVC handler that binds them as parameters; `X-BootUI-Assessment-Id`'s own value is never read. Read at startup: the runtime switch cannot enable matching by itself. Opt-in. |
 | `bootui.agent.ring-capacity` | `65536` | The records the agent's transport ring holds before it drops new ones (64 bytes each), clamped to 1,024–4,194,304 and rounded up to a power of two. The first claim in a JVM sizes the ring, which then lasts for the JVM's life. |
 | `bootui.agent.executors.max-handoff` | `5m` | The handoff window of a propagated task, counted from its start: a task belongs to the request that handed it over when it starts no later than this after the request ended (a later one is only counted in the request profile), its work recorded more than this after it started is not attributed, and a task running longer is published `capped`. |
 
@@ -1059,7 +1056,7 @@ that scan. On Spring they are read when the context starts, on Quarkus at runtim
 The Code Paths panel needs the BootUI agent's `code-paths` sensor (`bootui.agent.sensors`) and has no property of its
 own: its route trees are bounded in code, at 2,000 nodes a route, 100,000 nodes and 500 routes a run, and its method
 probes at 20 invocations, 60 seconds, and five probes at once; a smaller agent-evidence byte bound shrinks tree limits.
-Method probes and baseline pin/clear controls (**Unreleased** after the latest release) are its actions:
+Method probes and baseline pin/clear controls are its actions:
 `bootui.panels.code-paths.read-only=true`, or the global `bootui.read-only=true`, refuses starting and stopping probes
 and pinning or clearing baselines in the browser/API, and starting probes or pinning/clearing baselines
 (`pin_code_paths_baseline` / `clear_code_paths_baseline`) through MCP/CLI. Stopping a method probe has no MCP tool or CLI

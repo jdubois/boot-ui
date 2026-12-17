@@ -99,6 +99,7 @@ class ReactiveThreadEvidenceTests {
     }
 
     @Test
+    @SuppressWarnings("removal") // Exercise both blocking clients, including RestTemplate.
     void realBlockingClientsOnANettyLoopDifferFromOffloadsAndReactiveCompletions() throws Exception {
         AtomicInteger remoteCalls = new AtomicInteger();
         HttpServer remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

@@ -68,6 +68,8 @@
 # only on JDK 17/21 (the root pom's quarkus-sample-app profile), and (b) the frontend-maven-plugin
 # downloads glibc-linked Node.js binaries to build the bundled Vue UI.
 # ---------------------------------------------------------------------------
+FROM scratch AS maven-seed
+FROM scratch AS cacheteria-seed
 FROM eclipse-temurin:21-jdk-noble
 
 WORKDIR /app
@@ -80,25 +82,21 @@ RUN useradd --uid 1001 --create-home --home-dir /home/bootui --shell /usr/sbin/n
 # Copy the whole multi-module project (see .dockerignore for exclusions).
 COPY --chown=1001:1001 . .
 
-# The wrapper jar is intentionally not committed. Fetch and verify it through BuildKit
-# before Maven starts instead of relying on the wrapper's unchecked runtime download.
-ADD --chown=1001:1001 \
-    --checksum=sha256:4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1 \
-    https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar \
-    .mvn/wrapper/maven-wrapper.jar
-
-RUN chmod +x mvnw
+RUN echo "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1  .mvn/wrapper/maven-wrapper.jar" | sha256sum -c - && \
+    chmod +x mvnw && \
+    java .github/scripts/PrepareMaven.java
 
 # Retry Maven Central 429 and 5xx answers like the CI workflows (.github/workflows/build.yml explains the policy). An
 # ARG, unlike an ENV, is visible to RUN but not kept in the image.
 ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
-    -Daether.transport.http.maxConnectionsPerRoute=8 \
+    -Daether.transport.http.maxConnectionsPerRoute=4 \
     -Daether.transport.http.connectTimeout=30000 \
     -Daether.transport.http.requestTimeout=120000 \
-    -Daether.transport.http.retryHandler.count=10 \
-    -Daether.transport.http.retryHandler.interval=10000 \
-    -Daether.transport.http.retryHandler.intervalMax=90000 \
-    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504"
+    -Daether.transport.http.retryHandler.count=3 \
+    -Daether.transport.http.retryHandler.interval=5000 \
+    -Daether.transport.http.retryHandler.intervalMax=20000 \
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504 \
+    -Daether.system.trackingRepositoryKeyFunction=simple"
 
 USER 1001
 ENV HOME=/home/bootui
@@ -111,7 +109,16 @@ ENV HOME=/home/bootui
 # time, not as a Maven dependency. Without it, the runtime extension-descriptor check fails and the
 # sample's augmentation can't resolve the deployment artifact. `install` publishes it to the (cached)
 # local repository so augmentation finds it.
-RUN --mount=type=secret,id=npmrc,target=/home/bootui/.npmrc,uid=1001,gid=1001 \
+# Unlike the Spring images, quarkus:dev needs a writable repository after the build mount disappears.
+RUN --mount=type=bind,from=maven-seed,target=/mnt/maven-seed \
+    --mount=type=bind,from=cacheteria-seed,target=/mnt/cacheteria \
+    --mount=type=tmpfs,target=/tmp/bootui-cacheteria \
+    --mount=type=secret,id=npmrc,target=/home/bootui/.npmrc,uid=1001,gid=1001 \
+    . .github/actions/maven-cache/docker-cacheteria.sh && \
+    mkdir -p "$HOME/.m2" && \
+    for dir in wrapper repository; do \
+      if [ -d "/mnt/maven-seed/$dir" ]; then cp -R "/mnt/maven-seed/$dir" "$HOME/.m2/" || exit 1; fi; \
+    done && \
     ./mvnw -B -ntp -DskipTests -pl bootui-quarkus-deployment,bootui-quarkus-sample-app -am clean install
 
 # Bind all interfaces so the published port is reachable from the host. 8082 matches the Quarkus

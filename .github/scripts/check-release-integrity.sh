@@ -606,6 +606,17 @@ done
 
 require_order '- name: Check release workflow integrity' '- name: Set up JDK 25' \
   'release integrity must be checked before importing signing credentials or preparing a version'
+if ! awk '
+  /uses: actions\/checkout@/ { prepared = 0 }
+  /^        run: java \.github\/scripts\/PrepareMaven\.java$/ { prepared = 1 }
+  /[.]\/mvnw |bash [.]github\/scripts\/stage-release-candidate[.]sh / && !prepared { exit 1 }
+' "$WORKFLOW"; then
+  report_error 'each release checkout must omit Cacheteria before Maven runs'
+fi
+require_order "git add -u -- . ':(exclude).mvn/extensions.xml'" 'git diff --cached --exit-code HEAD -- .mvn/extensions.xml' \
+  'release staging must exclude the developer extension configuration and verify the index'
+require_order 'git diff --cached --exit-code HEAD -- .mvn/extensions.xml' 'git commit -m "Release $TAG"' \
+  'the developer extension configuration must be unchanged in the release commit'
 require_order './mvnw -B -ntp -Prelease clean verify' 'git commit -m "Release $TAG"' \
   'release verification must happen before the release commit'
 require_order './mvnw -B -ntp versions:set' 'plugin.version = process.argv[1];' \
@@ -616,6 +627,10 @@ require_order '- name: Checkout immutable release' 'if (plugin.version !== proce
   'the portable plugin version must be read from the immutable release checkout'
 require_order 'if (plugin.version !== process.argv[1]) {' '- name: Publish to Maven Central' \
   'the portable plugin version must be verified before publication'
+require_order 'export VERSION' "' docs/setup/java-agent.md" \
+  'Java agent setup commands must use the exported release version'
+require_order "' docs/setup/java-agent.md" 'if [[ "$SKIP_BUILD" != "true" ]]; then' \
+  'Java agent setup commands must be updated before release verification and sealing'
 require_order './mvnw -B -ntp versions:set' 'python3 .github/scripts/workshop-version.py update "$VERSION"' \
   'the workshop version must be updated after release version validation'
 require_order 'python3 .github/scripts/workshop-version.py update "$VERSION"' './mvnw -B -ntp -Prelease clean verify' \
@@ -859,6 +874,18 @@ for pair in \
   if [[ -z "$first_with" || "$first_with" != "$retry_with" ]]; then
     report_workflow_error "$DOCKER_WORKFLOW" "the retry of '$step' must repeat the first attempt's inputs exactly"
   fi
+  # Inline metadata is published only with the tested image. A registry cache exporter would
+  # push layers during the initial build, before the smoke test.
+  if [[ "$(awk 'contexts && /^            / { print; next }
+      { contexts = /^          build-contexts:/ }
+      /^          (build-contexts|cache-from|cache-to):/ { print }' <<<"$first_with")" != \
+    '          build-contexts: |
+            maven-seed=${{ env.MAVEN_SEED_DIR }}
+            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+          cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
+          cache-to: type=inline' ]]; then
+    report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven and Cacheteria seeds and only export inline cache metadata"
+  fi
   if ! grep -Fxq "        id: $first" <<<"$first_block" ||
     ! grep -Fxq '        continue-on-error: true' <<<"$first_block"; then
     report_workflow_error "$DOCKER_WORKFLOW" "the first attempt of '$step' must have id $first and continue on error"
@@ -933,6 +960,9 @@ if ! grep -Fxq '    needs: maven-central' <<<"$runner_build" ||
   [[ "$(grep -Fc 'docker/build-push-action' <<<"$runner_build" || true)" -ne 1 ]] ||
   ! grep -Fxq "$RUNNER_REF" <<<"$runner_build"; then
   report_error 'docker-runner-build must build once per platform from the verified immutable release_sha only after maven-central published'
+fi
+if [[ "$(grep -E '^          cache-to:' <<<"$runner_build" || true)" != '          cache-to: type=inline' ]]; then
+  report_error 'docker-runner-build must only export inline cache metadata before the smoke test'
 fi
 runner_smoke_line="$(line_number_of '        run: bash .github/scripts/smoke-test-spring-runner.sh "${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}"' "$runner_build")"
 runner_push_line="$(line_number_of '          bash .github/scripts/retry.sh 2 30 docker push "$image_tag"' "$runner_build")"

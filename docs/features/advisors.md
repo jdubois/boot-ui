@@ -275,7 +275,7 @@ the last scan says about it: still reported (**Restore**), no longer reported by
 retention limit), or a rule this advisor no longer has. Each entry can carry a short note (up to 200 characters) that
 stays on your machine.
 
-**Unreleased:** Set `bootui.advisors.require-dismissal-note=true` (off by default) to refuse a finding dismissal or note
+Set `bootui.advisors.require-dismissal-note=true` (off by default) to refuse a finding dismissal or note
 edit with a blank note, prompting for the control or constraint that makes the finding acceptable and where it is
 enforced. Existing dismissals without a note stay valid and are counted in `withoutNote` so a team can review them.
 
@@ -786,15 +786,15 @@ The Dependencies advisor (`/#/dependencies`; the former `/#/vulnerabilities` rou
 endpoint, MCP tools, and `bootui.vulnerabilities.*` settings keep their names) shows the locally discovered dependency
 inventory and explicit vulnerability scan results ([OSV.dev](https://osv.dev/) by default), to identify known-vulnerable
 dependencies in the running project. Findings are ordered by severity (dismissed findings sink to the bottom), then
-alphabetically. External providers are contacted only on the user-initiated scan. **Unreleased:** Set
+alphabetically. External providers are contacted only on the user-initiated scan. Set
 `bootui.vulnerabilities.provider` (or register a custom vulnerability provider bean on Spring Boot or Quarkus) to scan
 against an internal or enterprise SCA service instead of OSV.dev (providers are mutually exclusive, and the panel's
 **Configure scanning provider** disclosure offers copyable `application.properties` and custom-bean templates);
 `bootui.vulnerabilities.enabled=false` (and `bootui.vulnerabilities.osv-enabled=false` for `osv`) disables scanning, and
-compared with the latest release, `bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so
+`bootui.vulnerabilities.epss-enabled` defaults to `false` for non-`osv` providers so
 matched CVE IDs are not sent to FIRST.org unless explicitly enabled.
 
-#### Sonatype Nexus IQ (**Unreleased**)
+#### Sonatype Nexus IQ
 
 Set `bootui.vulnerabilities.provider=nexus-iq` along with `bootui.vulnerabilities.nexus-iq.base-uri`, `username`, and
 `token` to scan Maven coordinates statelessly through Nexus IQ's Component Details and Vulnerability Details REST APIs
@@ -802,14 +802,14 @@ without registering an application. Optionally set `bootui.vulnerabilities.nexus
 enrich vulnerable components with policy-aware remediation versions. Unrecognized components (`matchState: "unknown"`)
 remain incomplete rather than clean.
 
-#### OWASP Dependency-Track (**Unreleased**)
+#### OWASP Dependency-Track
 
 Set `bootui.vulnerabilities.provider=dependency-track` with `base-uri`, `api-key`, and either `project-uuid` or
 `project-name` + `project-version` to read project findings without mutating the portfolio (`upload-bom=false` by
 default). Local dependencies missing from the Dependency-Track project BOM are reported as incomplete rather than clean;
 set `upload-bom=true` (and optionally `auto-create=true`) to upload a CycloneDX BOM on scan and await analysis.
 
-#### Snyk (**Unreleased**)
+#### Snyk
 
 Set `bootui.vulnerabilities.provider=snyk` with `bootui.vulnerabilities.snyk.token`, `org-id`, and your account's
 regional `base-uri` (`https://api.snyk.io/rest` by default, or `api.us.snyk.io`, `api.eu.snyk.io`, `api.au.snyk.io`) to
@@ -896,11 +896,11 @@ Responses are validated, and malformed results fail visibly instead of reading a
 
 ### EPSS enrichment
 
-Each advisory whose id or `aliases` include a `CVE-*` id is enriched with [EPSS](https://www.first.org/epss/) data from
+When enabled, [EPSS](https://www.first.org/epss/) enrichment looks up advisory IDs and aliases matching `CVE-*` using
 FIRST.org's free API: the modeled probability of exploitation in the next 30 days and its percentile. It renders as a
 secondary badge next to the severity badge (for example "2.3% EPSS"), using the highest available per-CVE probability.
 This is a prioritization heuristic, not a combined exploit likelihood. A failed or unreachable EPSS request never fails
-the scan or discards OSV results.
+the scan or discards the provider's results.
 
 ### Fix availability
 

@@ -26,7 +26,7 @@ console (while passive `PT-*` HTTP header, cookie, CORS, and configuration rules
   (`.bootui/personas.properties`) or simulated local test users (`test-user`, `test-peer`, `test-admin`), floating
   confirmed cross-tenant or missing-role outliers to the top with plain-English tooltips, inline per-row **Proof**
   drawers, and passive route focus from Runtime Insights (`?tab=matrix&route=<route>`) with single-route replay that
-  merges cleanly into retained matrix results. (**Unreleased**, not in the latest release) Two checkable input sources
+  merges cleanly into retained matrix results. Two checkable input sources
   (**Attack Surface routes** using synthetic `/1` placeholders and **Recorded live URLs** using **Record live URLs** /
   **Pause recording** / **Resume recording** / **Clear URLs**, auto-refreshed with an inline masked `samplePath →
   routeTemplate` preview and cleared by **Clear recording**) let **Run authorization matrix** test Attack Surface only,

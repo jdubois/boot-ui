@@ -17,9 +17,10 @@ import io.opentelemetry.sdk.trace.ReadableSpan;
 import io.opentelemetry.sdk.trace.SpanProcessor;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
-import io.quarkus.arc.DefaultBean;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Reserve;
 import jakarta.inject.Singleton;
 import java.util.Locale;
 import java.util.Optional;
@@ -123,13 +124,14 @@ public class BootUiOtelProducer {
     }
 
     /**
-     * Produces a {@link DefaultBean} OpenTelemetry {@link Sampler} that aligns root {@code SERVER} span sampling with
+     * Produces a {@link Reserve} OpenTelemetry {@link Sampler} that aligns root {@code SERVER} span sampling with
      * BootUI's rate-adaptive whole-request sampler when Quarkus is using its default sampler configuration and no
      * application {@link Sampler} bean is defined. Leaves native-inactive runs completely dormant.
      */
     @Produces
     @Singleton
-    @DefaultBean
+    @Reserve
+    @Priority(0)
     public Sampler bootUiOtelSampler(
             Config config, Instance<RuntimeJournal> journal, QuarkusTelemetrySettings settings) {
         String configured = config.getOptionalValue("quarkus.otel.traces.sampler", String.class)

@@ -1,4 +1,4 @@
-import {flushPromises, mount} from '@vue/test-utils'
+import {config, flushPromises, mount, RouterLinkStub} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import Architecture from './Architecture.vue'
 import Hibernate from './Hibernate.vue'
@@ -9,6 +9,7 @@ import Security from './Security.vue'
 import DatabaseAdvisor from './DatabaseAdvisor.vue'
 
 vi.mock('vue-router', () => ({useRoute: () => ({query: {}})}))
+config.global.stubs.RouterLink = RouterLinkStub
 
 const cases = [
   ['architecture', Architecture],

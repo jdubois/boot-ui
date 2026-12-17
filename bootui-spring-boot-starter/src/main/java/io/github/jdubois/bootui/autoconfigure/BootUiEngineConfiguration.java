@@ -1811,6 +1811,7 @@ public class BootUiEngineConfiguration {
             }
 
             @Bean
+            @SuppressWarnings("removal") // Keep tracing applications that still use Boot's RestTemplateBuilder.
             RestTemplateCustomizer bootUiRestTemplateCustomizer(RestClientTraceRecorder recorder) {
                 return (RestTemplate restTemplate) -> {
                     if (recorder.isEnabled()) {

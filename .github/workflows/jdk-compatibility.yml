@@ -22,11 +22,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Maven Central sometimes answers 429 or 5xx for a moment: Maven's resolver (2.0.x, Maven 3.10) retries such an answer
-# ten times, waiting 10 s more each time (at most 90 s, jittered per runner by maven-cache/restore), while capping
-# concurrent connections per JVM so parallel CI legs do not trip Central's rate limiter or retry in lockstep. Only those
-# answers are retried: a 404, a refused connection, and a timeout are not (the HTTP client never retries an interrupted
-# transfer), and a transfer that sends nothing for two minutes now fails then instead of hanging for the default thirty.
+# Same bounded Maven Central retry policy as build.yml, including optional prefix metadata.
 # The repository's mvnw passes MAVEN_OPTS to the JVM that runs Maven, whose resolver reads these as system properties
 # (MAVEN_ARGS is not read by it).
 # JBoss's optional prefix metadata can return persistent 503s. Skip only its auto-discovery, keeping configured prefix
@@ -37,9 +33,9 @@ env:
     -Daether.transport.http.maxConnectionsPerRoute=4
     -Daether.transport.http.connectTimeout=30000
     -Daether.transport.http.requestTimeout=120000
-    -Daether.transport.http.retryHandler.count=10
-    -Daether.transport.http.retryHandler.interval=10000
-    -Daether.transport.http.retryHandler.intervalMax=90000
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=5000
+    -Daether.transport.http.retryHandler.intervalMax=20000
     -Daether.transport.http.retryHandler.serviceUnavailable=429,500,502,503,504
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository=false
     -Daether.remoteRepositoryFilter.prefixes.resolvePrefixFiles.jboss-public-repository-group=false
@@ -111,6 +107,8 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          # Only the two Temurin lanes have matching, blocking producers in Build.
+          cacheteria: ${{ matrix.distribution == 'temurin' && 'read' || 'off' }}
 
       - name: Build and test shared engine + adapters
         # Focused coverage for Java 21/25/27: run the servlet, reactive, Quarkus 3 and
@@ -188,6 +186,7 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk21plus
+          cacheteria: read
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

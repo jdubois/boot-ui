@@ -19,22 +19,10 @@ diagnosis comes first and the setup snippets close the panel.
 
 ## Attaching the agent
 
-Add the published `bootui-agent` jar to the JVM with an explicit `-javaagent:` option. The setup card points at the
-expected local Maven repository path:
-
-```text
-~/.m2/repository/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar
-```
-
-When the jar is missing, the first tab, **Download the agent (curl)**, fetches it from Maven Central and needs no Maven:
-
-```bash
-curl -fL --create-dirs -o ~/.m2/repository/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar \
-  https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-agent/<version>/bootui-agent-<version>.jar
-```
-
-**Download the agent** does the same with `mvn dependency:get -Dartifact=com.julien-dubois.bootui:bootui-agent:<version>`,
-and two Gradle tabs add a `downloadBootuiAgent` task. These resolve through your own proxy and mirror settings.
+Follow the [Java agent setup guide](../setup/java-agent.md) to download the jar and add `-javaagent:` to your JVM.
+The setup card shows the expected path in your local Maven repository. If the jar is missing, **Download the agent
+(curl)** fetches it from Maven Central without Maven. The Maven and Gradle alternatives use your proxy and mirror
+settings. Both Gradle tabs add a `downloadBootuiAgent` task.
 
 The panel detects `pom.xml`, `build.gradle`, or `build.gradle.kts` and lists the matching snippets first:
 
@@ -505,13 +493,13 @@ the framework. Held values live in memory only while a request runs, are removed
 wiped on a new claim, a restart, a release, or when the sensor is switched off. They are never persisted, logged, or
 displayed.
 
-- The holder keeps at most 128 requests and 32 values of 4 to 256 characters each (**Unreleased:** from 1 character on
+- The holder keeps at most 128 requests and 32 values of 4 to 256 characters each (from 1 character on
   an [assessment request](#driving-it-from-a-dast-tool-or-active-probes)). A missed end is swept after 60 seconds.
-- **Unreleased:** Form values are held on Spring MVC only, for an `application/x-www-form-urlencoded` request whose
+- Form values are held on Spring MVC only, for an `application/x-www-form-urlencoded` request whose
   handler method binds them as parameters rather than reading the raw stream.
 - Matching is bounded per request. After the budget, later sinks are not checked and a `files` or `processes` row says
   `(not kept: not checked for request input)`.
-- A value that is a number, `true`/`false`, outside an SQL literal, or (**Unreleased**) from an assessment request may
+- A value that is a number, `true`/`false`, outside an SQL literal, or from an assessment request may
   be a word the text always holds. Such a match is shown only once a second request produced a different raw text with
   the same redacted text.
 - A JDK `HttpClient` call is checked only when it goes through a REST client BootUI records.
@@ -521,7 +509,7 @@ displayed.
 
 ### Driving it from a DAST tool or active probes
 
-**Unreleased:** An external scanner (such as OWASP ZAP) or BootUI's own loopback `PentestSupervisor` tags requests with
+An external scanner (such as OWASP ZAP) or BootUI's own loopback `PentestSupervisor` tags requests with
 the `X-BootUI-Assessment-Id` header (any non-blank value; only presence is read and the header value is never held):
 
 ```yaml
@@ -805,7 +793,7 @@ are refused by the panel's read-only policy.
 - **The route's tree** shows each method under its caller: calls, total and self time per request, an approximate median
   (≈), and its share of the handler's time. The **hot path** is marked, and **Collapse to the hot path** folds every other
   branch. Work an executor ran for the request is marked **async**.
-- **Baseline comparison**: **Unreleased** (added after the latest release). **Pin baseline**, **Update baseline**, and
+- **Baseline comparison**: **Pin baseline**, **Update baseline**, and
   **Clear baseline** capture or reset a route-tree baseline and open a fresh post-pin measurement window; in-JVM
   restarts and live reloads also retain the previous run's warm trees automatically. Enabling **Compare with baseline**
   adds **Largest regression** sorting, **Only changed paths** filtering, grafted **Removed** branches, and per-node
@@ -831,8 +819,8 @@ Two Runtime Insights observations use it: `route-time-breakdown` splits a route'
 | Path | Returns |
 | --- | --- |
 | `GET /bootui/api/code-paths` | The sensor's status, the routes with a tree and their top methods, the excluded methods, the limitations, and optional `?compare=true` route diffs |
-| `POST /bootui/api/code-paths/baseline` | Pin or update the route-tree baseline and start a post-pin measurement window (**Unreleased**, not in the latest release) |
-| `DELETE /bootui/api/code-paths/baseline` | Clear the retained baseline and stop any post-pin window (**Unreleased**, not in the latest release) |
+| `POST /bootui/api/code-paths/baseline` | Pin or update the route-tree baseline and start a post-pin measurement window |
+| `DELETE /bootui/api/code-paths/baseline` | Clear the retained baseline and stop any post-pin window |
 | `GET /bootui/api/code-paths/route?route=` | One route's tree, paged by `depth`, `offset`, and `limit`, with optional `?compare=true` node diffs |
 | `GET /bootui/api/code-paths/requests/{requestId}` | One request's tree while the run keeps it |
 | `GET /bootui/api/code-paths/beans` | The observed calls between beans and the declared dependencies |

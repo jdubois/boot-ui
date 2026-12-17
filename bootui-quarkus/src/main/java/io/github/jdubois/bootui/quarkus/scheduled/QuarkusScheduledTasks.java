@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Build-time-captured holder for the host application's {@code @io.quarkus.scheduler.Scheduled} methods,
- * produced by {@code ScheduledTasksRecorder} and exposed as a synthetic CDI bean by the deployment processor
+ * exposed as a synthetic CDI bean by the deployment processor
  * only when the {@code quarkus-scheduler} capability is present (and the launch mode is non-production).
  *
  * <p>{@code QuarkusScheduledTaskProvider} injects an {@code Instance<QuarkusScheduledTasks>}: when the bean is

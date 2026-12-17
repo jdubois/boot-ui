@@ -34,7 +34,7 @@ the same starter binds to WebFlux. An application with neither starts no web ser
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-spring-boot-starter</artifactId>
-  <version>2.7.0</version>
+  <version>2.8.0</version>
 </dependency>
 ```
 
@@ -42,12 +42,12 @@ the same starter binds to WebFlux. An application with neither starts no web ser
 
 ```groovy
 // Groovy DSL (build.gradle)
-runtimeOnly 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0'
+runtimeOnly 'com.julien-dubois.bootui:bootui-spring-boot-starter:2.8.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-runtimeOnly("com.julien-dubois.bootui:bootui-spring-boot-starter:2.7.0")
+runtimeOnly("com.julien-dubois.bootui:bootui-spring-boot-starter:2.8.0")
 ```
 
 :::
@@ -190,7 +190,7 @@ Everything below is optional.
 | Run BootUI on WebFlux or Quarkus                                   | [Spring WebFlux](setup/webflux.md) · [Quarkus](setup/quarkus.md) |
 | Query your running application from a terminal                    | [Command line](CLI.md)                                          |
 | Run inside Docker, or in a command-line app                        | [Non-standard runtimes](setup/environments.md)                   |
-| Try BootUI on a built Spring Boot JAR in Docker (**Unreleased**)   | [Run an existing JAR](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build) |
+| Try BootUI on a built Spring Boot JAR in Docker   | [Run an existing JAR](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build) |
 | See which methods ran, and whether your change did                 | [Java agent](setup/java-agent.md)                                |
 | Fix something that is not working                                  | [Troubleshooting](setup/troubleshooting.md)                      |
 | Look up a property                                                 | [Property reference](PROPERTIES.md)                              |
