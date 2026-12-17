@@ -32,15 +32,15 @@ bootui:
       export BOOTUI_FRAMEWORK='$[[ inputs.framework ]]'
       policy='$[[ inputs.policy ]]'
       helpers="$work"
-      base="https://raw.githubusercontent.com/jdubois/boot-ui/13cc671d654acd87717846fcd7fad15b117d06ca"
+      base="https://raw.githubusercontent.com/jdubois/boot-ui/a247dc21e4c795f23cfd6e1712d6edfaaaff1a06"
       fetch() {
         curl -fsS --retry 2 --max-time 60 "$base/$1" -o "$helpers/${1##*/}"
         printf '%s  %s\n' "$2" "$helpers/${1##*/}" | sha256sum -c -
       }
       fetch docs/.vuepress/public/install.sh a7b668075aa3206c79fe15fcd8efd55b94f1978d4159970e70481f90f0e23497
-      fetch examples/ci/ci_support.py 4f40012a4a161ab6073556ffe3cb98db8e02df795daec62fc8d38f5a7b907e49
+      fetch examples/ci/ci_support.py d0ae04c40421664b250bce9b9c88a5b3825cc2fc10c807637a0c6f1b6d0ad141
       fetch examples/ci/bootui-policy.json fa8f73a893a7f8b4ea7e784e82ae1786760b93c2a4ed7dd27e032cfdf22c9be0
-      fetch examples/ci/run-app.py aef611821bb8b5e88ab7e061949ea7b1ce1919ee3539b98e0759307e19ec8c94
+      fetch examples/ci/run-app.py b9534be136b1f4916162c4374061e4a48c358a774fb66d0f5b8e4e279e71f3df
       sh "$helpers/install.sh" --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
       export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
       export BOOTUI_CI_ROOT="$work/run"

@@ -26,7 +26,7 @@ GITLAB = "gitlab-ci.yml"
 GITLAB_INCLUDE = "gitlab-include.yml.template"
 GITLAB_JOB = "snippets/gitlab-job.yml.template"
 # The preview predates the first signed tag with a GitLab include. Pin both snapshots, never main.
-GITLAB_PREVIEW_HELPERS = "13cc671d654acd87717846fcd7fad15b117d06ca"
+GITLAB_PREVIEW_HELPERS = "a247dc21e4c795f23cfd6e1712d6edfaaaff1a06"
 GITLAB_PREVIEW_REF = "4501f8248d709d14674189262417e812f393afde"
 GITLAB_PREVIEW_INTEGRITY = "sha256-YBnxHawrVo/wq69zaukatWV2/0Wkf1ypb2RQeDsJ/Ek="
 INSTALLER = "docs/.vuepress/public/install.sh"
