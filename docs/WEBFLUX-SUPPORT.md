@@ -382,7 +382,7 @@ not log lines.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | SQL Trace     | `ReactiveSqlTraceController` over the new shared `ReactiveBootUiChangeStream` SSE primitive (`Flux<ServerSentEvent<T>>`), feeding the same `SqlTraceRecorder`. See the fidelity note below. |
 | Transactions  | `ReactiveTransactionsController` over `ReactiveBootUiChangeStream`, feeding the same `TransactionRecorder`. See the fidelity note below. |
-| Log Tail      | `ReactiveLogTailController` — same `LogTailBuffer`/Logback appender, with a separate SSE stream of log lines.                |
+| Log Tail      | `ReactiveLogTailController` streams the Logback backlog and then live lines. **Unreleased:** fixes an intermittent replay stall on Reactor Netty in the latest release. |
 | Security Logs | `ReactiveSecurityLogsController` over a fallback `InMemoryAuditEventRepository` (Spring's audit-event bus is framework-neutral, so no reactive-specific capture code was needed). |
 | Exceptions    | `ReactiveExceptionsController` + new `ReactiveBootUiExceptionHandler` (a `WebExceptionHandler` at `HIGHEST_PRECEDENCE`, replacing the servlet `HandlerExceptionResolver`); see the fidelity note below. The **Caught in application code** section (`GET /exceptions/caught`) is shared; a cancelled request, published with status 0 before the error handlers run, keeps its caught exceptions unknown, and a log written on a Reactor thread without a request id counts only on the catching thread. |
 | REST Client   | `ReactiveRestClientTraceController` — same `RestClientTraceRecorder`, SSE via `ReactiveBootUiChangeStream`. See the fidelity note below. |

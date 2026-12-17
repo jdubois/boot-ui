@@ -16,6 +16,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
 - **GitHub Copilot App setup** now builds the Spring sample only when you start a dev server, avoiding conflicts
   with Maven builds at session creation.
 - **Java agent setup** now includes copyable download and launch commands for the latest release
