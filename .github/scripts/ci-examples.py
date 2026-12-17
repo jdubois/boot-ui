@@ -237,6 +237,9 @@ def kit_entries(root, values):
             continue
         if source.is_symlink() or source.suffix in {".jar", ".class", ".log", ".pyc"}:
             raise ValueError(f"Unexpected file in CI starter sources: {relative}")
+        # Only the standalone job uses the kit's helpers. The remote include belongs to its pinned revision.
+        if relative.as_posix() == GITLAB_INCLUDE:
+            continue
         if source.with_name(source.name + ".template").is_file():
             continue
         target = str(relative).removesuffix(".template")

@@ -116,8 +116,7 @@ class CiExampleDocumentationTests(unittest.TestCase):
                 self.assertIn(job, reference)
                 self.assertNotIn("raw.githubusercontent.com", job)
                 self.assertNotIn("$[[", job)
-                include = (self.root / examples.GITLAB).read_bytes()
-                self.assertEqual(kit.read("bootui-ci-examples/gitlab-include.yml"), include)
+                self.assertNotIn("bootui-ci-examples/gitlab-include.yml", kit.namelist())
                 self.assertIn("**Unreleased**", guide)
                 self.assertRegex(guide, r"/[0-9a-f]{40}/gitlab-ci\.yml")
                 self.assertIn(examples.GITLAB_PREVIEW_INTEGRITY, guide)
@@ -162,6 +161,10 @@ class CiExampleDocumentationTests(unittest.TestCase):
         examples.synchronize(self.root, check=False)
         self.assertNotEqual(examples.gitlab_integrity(include.read_bytes()), integrity)
         self.assertEqual((self.root / "docs/CI.md").read_text(), guide)
+        with zipfile.ZipFile(io.BytesIO(examples.kit_bytes(self.root))) as kit:
+            self.assertNotIn("bootui-ci-examples/gitlab-include.yml", kit.namelist())
+            self.assertIn(b"helpers=ci", kit.read("bootui-ci-examples/snippets/gitlab-job.yml"))
+            self.assertEqual(kit.read("bootui-ci-examples/ci_support.py"), b"# changed after release\n")
 
     def test_primary_guide_starts_with_the_simple_action_not_a_policy_or_sample_project(self):
         guide = (SOURCE_ROOT / "docs/CI.md").read_text(encoding="utf-8")
