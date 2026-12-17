@@ -112,11 +112,11 @@ on failure, but not the application log or identity witness. An early setup fail
 ::: details Standalone job for older GitLab versions or runners without GitHub access
 
 From the [starter kit](../CI.md#try-a-complete-sample), copy `install.sh`, `run-app.py`, `ci_support.py` and
-`bootui-policy.json` into `ci/` and commit them. Paste `snippets/gitlab-ci.yml` below into `.gitlab-ci.yml`.
+`bootui-policy.json` into `ci/` and commit them. Paste `snippets/gitlab-job.yml` below into `.gitlab-ci.yml`.
 Set `BOOTUI_FRAMEWORK` to `quarkus` for Quarkus. The job still needs package repositories, Maven Central
 or a mirror, and the BootUI site for the signing key.
 
-<!-- bootui-ci:source:snippets/gitlab-ci.yml.template:start -->
+<!-- bootui-ci:source:snippets/gitlab-job.yml.template:start -->
 ```yaml
 bootui:
   image: maven:3.10.2-eclipse-temurin-21
@@ -164,7 +164,7 @@ bootui:
       - "bootui-$CI_JOB_ID/*/bundle.json"
       - "bootui-$CI_JOB_ID/*/sarif.json"
 ```
-<!-- bootui-ci:source:snippets/gitlab-ci.yml.template:end -->
+<!-- bootui-ci:source:snippets/gitlab-job.yml.template:end -->
 
 :::
 

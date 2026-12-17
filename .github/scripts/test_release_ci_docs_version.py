@@ -34,7 +34,7 @@ class CiDocsVersionTests(unittest.TestCase):
         action.mkdir(parents=True)
         (action / "invoke.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         (action / "invoke.sh").chmod(0o755)
-        for name in ("examples/ci/gitlab-ci.yml.template", "examples/ci/snippets/gitlab-ci.yml.template",
+        for name in ("examples/ci/gitlab-include.yml.template", "examples/ci/snippets/gitlab-job.yml.template",
                      "examples/ci/ci_support.py", "examples/ci/run-app.py", "examples/ci/bootui-policy.json",
                      "docs/.vuepress/public/install.sh"):
             path = self.root / name
@@ -98,7 +98,7 @@ class CiDocsVersionTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("ci_examples", ROOT / ".github/scripts/ci-examples.py")
         examples = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(examples)
-        include = examples.render_source(self.root, "gitlab-ci.yml.template", {"@BOOTUI_VERSION@": version})
+        include = examples.render_source(self.root, examples.GITLAB_INCLUDE, {"@BOOTUI_VERSION@": version})
         (self.root / "gitlab-ci.yml").write_bytes(include.encode())
 
     def test_signed_gitlab_include_must_match_the_release_digest(self):

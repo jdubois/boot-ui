@@ -23,6 +23,8 @@ REGION = re.compile(
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 ASSET = "docs/.vuepress/public/ci/bootui-ci-examples.zip"
 GITLAB = "gitlab-ci.yml"
+GITLAB_INCLUDE = "gitlab-include.yml.template"
+GITLAB_JOB = "snippets/gitlab-job.yml.template"
 INSTALLER = "docs/.vuepress/public/install.sh"
 EXCLUDED = {"target", ".m2", ".git", "node_modules", "__pycache__"}
 SOURCE_SUFFIXES = {".template", ".java", ".json", ".md", ".xml", ".yml", ".yaml", ".properties", ".sh", ".py"}
@@ -69,8 +71,8 @@ def render_source(root, relative, values):
     if not source.resolve().is_relative_to(source_root) or source.is_symlink() or not source.is_file():
         raise ValueError(f"Invalid or missing CI example source: {relative}")
     content = source.read_text(encoding="utf-8")
-    if relative == GITLAB + ".template":
-        job = render_source(root, "snippets/gitlab-ci.yml.template", {
+    if relative == GITLAB_INCLUDE:
+        job = render_source(root, GITLAB_JOB, {
             **values,
             "@GITLAB_FRAMEWORK@": "$[[ inputs.framework ]]",
             "@GITLAB_POLICY@": "$[[ inputs.policy ]]",
@@ -78,7 +80,7 @@ def render_source(root, relative, values):
             "@GITLAB_SETUP@": gitlab_setup(root, values),
         })
         content = content.replace("@GITLAB_JOB@", job.rstrip())
-    elif relative == "snippets/gitlab-ci.yml.template":
+    elif relative == GITLAB_JOB:
         values = {
             "@GITLAB_FRAMEWORK@": "spring-boot",
             "@GITLAB_POLICY@": "",
@@ -142,7 +144,7 @@ def render_region(root, key, record, values):
         notice = ""
         if not digest:
             ref = "main"
-            digest = gitlab_integrity(render_source(root, GITLAB + ".template", values).encode("utf-8"))
+            digest = gitlab_integrity(render_source(root, GITLAB_INCLUDE, values).encode("utf-8"))
             notice = (
                 "**Unreleased**: the latest release has no GitLab include. This preview pins the content on `main` "
                 "by its SHA-256 digest.\n\n"
@@ -182,7 +184,7 @@ def synchronize(root, *, check):
     gitlab = root / GITLAB
     if gitlab.is_symlink():
         raise ValueError("Invalid GitLab include destination")
-    template = render_source(root, GITLAB + ".template", values)
+    template = render_source(root, GITLAB_INCLUDE, values)
     if not gitlab.exists() or gitlab.read_bytes() != template.encode("utf-8"):
         changes[gitlab] = template
     for relative in DOCUMENTS:

@@ -34,7 +34,7 @@ class CiExampleDocumentationTests(unittest.TestCase):
         self.write("mvnw", "#!/bin/sh\nexit 0\n")
         self.write(".mvn/wrapper/maven-wrapper.properties", "distributionUrl=https://example.invalid/maven.zip\n")
         self.write("docs/.vuepress/public/install.sh", "#!/bin/sh\nexit 0\n")
-        for name in ("gitlab-ci.yml.template", "snippets/gitlab-ci.yml.template", "ci_support.py",
+        for name in (examples.GITLAB_INCLUDE, examples.GITLAB_JOB, "ci_support.py",
                      "run-app.py", "bootui-policy.json"):
             path = "examples/ci/" + name
             self.write(path, (SOURCE_ROOT / path).read_text(encoding="utf-8"))
@@ -95,6 +95,12 @@ class CiExampleDocumentationTests(unittest.TestCase):
                 with self.subTest(version=version, path=path):
                     self.assertNotIn("UNRELEASED", (self.root / path).read_text(encoding="utf-8"))
             guide = (self.root / "docs/CI.md").read_text(encoding="utf-8")
+            readme = (self.root / "README.md").read_text(encoding="utf-8")
+            for key in ("source:snippets/action.yml.template", "gitlab"):
+                start = f"<!-- bootui-ci:{key}:start -->"
+                end = f"<!-- bootui-ci:{key}:end -->"
+                snippet = guide.split(start, 1)[1].split(end, 1)[0]
+                self.assertIn(start + snippet + end, readme)
             self.assertIn(f"uses: jdubois/boot-ui@v{version}", guide)
             self.assertNotIn(f"uses: jdubois/boot-ui@{action_ref}", guide)
             if version == "2.4.0":
@@ -105,13 +111,13 @@ class CiExampleDocumentationTests(unittest.TestCase):
             self.assertIn("exactly one stable `bootui-version`", guide)
             reference = (self.root / "docs/ci/reference.md").read_text(encoding="utf-8")
             with zipfile.ZipFile(io.BytesIO(examples.kit_bytes(self.root))) as kit:
-                job = kit.read("bootui-ci-examples/snippets/gitlab-ci.yml").decode()
+                job = kit.read("bootui-ci-examples/snippets/gitlab-job.yml").decode()
                 self.assertIn(f"export BOOTUI_VERSION='{version}'", job)
                 self.assertIn(job, reference)
                 self.assertNotIn("raw.githubusercontent.com", job)
                 self.assertNotIn("$[[", job)
                 include = (self.root / examples.GITLAB).read_bytes()
-                self.assertEqual(kit.read("bootui-ci-examples/gitlab-ci.yml"), include)
+                self.assertEqual(kit.read("bootui-ci-examples/gitlab-include.yml"), include)
                 self.assertIn("**Unreleased**", guide)
                 self.assertIn("/main/gitlab-ci.yml", guide)
                 self.assertIn("sha256-" + base64.b64encode(hashlib.sha256(include).digest()).decode(), guide)

@@ -140,7 +140,7 @@ def synchronize(root, version=None, *, check):
                 raise ValueError("GitLab include differs from the signed CI manifest")
         else:
             # Freeze the tag's digest, not that of a later development copy deployed from main.
-            template = examples.render_source(root, examples.GITLAB + ".template", {"@BOOTUI_VERSION@": version})
+            template = examples.render_source(root, examples.GITLAB_INCLUDE, {"@BOOTUI_VERSION@": version})
             data["gitlabIntegrity"] = examples.gitlab_integrity(template.encode("utf-8"))
     if check:
         verify_action(root, data["actionRef"])
