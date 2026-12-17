@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.core.dto.LogLineDto;
 import io.github.jdubois.bootui.engine.logtail.LogTailBuffer;
 import io.github.jdubois.bootui.engine.logtail.LogTailReader;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -14,6 +15,7 @@ import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -80,7 +82,6 @@ public class ReactiveLogTailController implements DisposableBean {
      * servlet stream, a client that falls {@link LogTailReader#MAX_PENDING_LINES} lines behind is
      * disconnected rather than buffering without bound.
      */
-    @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> stream() {
         return Flux.defer(() -> {
             if (subscriberCount.incrementAndGet() > MAX_CONCURRENT_STREAMS) {
@@ -108,6 +109,14 @@ public class ReactiveLogTailController implements DisposableBean {
                             .build())
                     .doFinally(signalType -> subscriberCount.decrementAndGet());
         });
+    }
+
+    @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> stream(ServerHttpRequest request) {
+        Executor loop = ReactivePeerAddress.nettyEventLoop(request);
+        // Netty replenishes write demand on its event loop. Hand off one serialized event at a time so
+        // replay cannot race that demand, keeping policy resolution and JSON encoding off the event loop.
+        return loop == null ? stream() : stream().publishOn(Schedulers.fromExecutor(loop), false, 1);
     }
 
     int activeStreamCount() {

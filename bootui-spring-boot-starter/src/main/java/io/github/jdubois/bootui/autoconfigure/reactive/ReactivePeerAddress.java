@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.safety.NativeForwarding;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.boot.SpringBootVersion;
 import org.springframework.http.server.reactive.AbstractServerHttpRequest;
@@ -56,6 +57,11 @@ public final class ReactivePeerAddress {
         return nativeRequest == null ? current.getHeaders().getFirst("Host") : NettyPeer.host(nativeRequest);
     }
 
+    static Executor nettyEventLoop(ServerHttpRequest request) {
+        Object transport = nettyRequest(rawRequest(request));
+        return transport == null ? null : NettyPeer.eventLoop(transport);
+    }
+
     private static Object nettyRequest(ServerHttpRequest request) {
         if (NETTY_PRESENT && request instanceof AbstractServerHttpRequest nativeRequest) {
             try {
@@ -84,6 +90,13 @@ public final class ReactivePeerAddress {
     private static final class NettyPeer {
         static boolean supports(Object request) {
             return request instanceof reactor.netty.http.server.HttpServerRequest;
+        }
+
+        static Executor eventLoop(Object nativeRequest) {
+            var request = (reactor.netty.http.server.HttpServerRequest) nativeRequest;
+            AtomicReference<Executor> loop = new AtomicReference<>();
+            request.withConnection(connection -> loop.set(connection.channel().eventLoop()));
+            return loop.get();
         }
 
         static String address(Object nativeRequest) {

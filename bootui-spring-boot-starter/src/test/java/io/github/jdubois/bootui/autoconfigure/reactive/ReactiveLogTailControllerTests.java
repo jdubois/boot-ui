@@ -12,20 +12,30 @@ import io.github.jdubois.bootui.autoconfigure.config.BootUiExposure;
 import io.github.jdubois.bootui.autoconfigure.web.BootUiLogAppender;
 import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.LogLineDto;
+import io.github.jdubois.bootui.engine.logtail.LogTailBuffer;
 import io.github.jdubois.bootui.engine.logtail.LogTailReader;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.ResolvableType;
+import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.http.codec.ServerSentEventHttpMessageWriter;
+import org.springframework.http.server.reactive.ReactorHttpHandlerAdapter;
+import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import reactor.core.Disposable;
 import reactor.core.Exceptions;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.http.server.HttpServer;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -85,7 +95,8 @@ class ReactiveLogTailControllerTests {
 
         String liveMsg = "live-" + System.nanoTime();
 
-        StepVerifier.create(controller.stream())
+        StepVerifier.create(
+                        controller.stream(MockServerHttpRequest.get("/stream").build()))
                 .assertNext(sse -> {
                     assertThat(sse.event()).isEqualTo("log");
                     assertThat(line(sse).message()).isEqualTo(backlogMsg);
@@ -98,6 +109,52 @@ class ReactiveLogTailControllerTests {
                 })
                 .thenCancel()
                 .verify(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void replaysAFullBacklogToTheSseWriterOnTheConnectionEventLoop() {
+        BootUiProperties properties = new BootUiProperties();
+        properties.setExposeValues(ValueExposure.METADATA_ONLY);
+        ReactiveLogTailController controller = controller(properties, new BootUiExposure(properties));
+        LogTailBuffer buffer = BootUiLogAppender.find().buffer();
+        var server = HttpServer.create()
+                .host("127.0.0.1")
+                .port(0)
+                .handle(new ReactorHttpHandlerAdapter((request, response) -> {
+                    Thread eventLoop = Thread.currentThread();
+                    for (int i = 0; i < LogTailBuffer.DEFAULT_MAX_LINES; i++) {
+                        buffer.add(new LogLineDto(i, "INFO", "backlog." + i, "private text", "main"));
+                    }
+                    var events = controller.stream(new ServerHttpRequestDecorator(request))
+                            .take(LogTailBuffer.DEFAULT_MAX_LINES)
+                            .doOnNext(
+                                    event -> assertThat(Thread.currentThread()).isSameAs(eventLoop));
+                    return new ServerSentEventHttpMessageWriter()
+                            .write(
+                                    events,
+                                    ResolvableType.forClassWithGenerics(ServerSentEvent.class, String.class),
+                                    MediaType.TEXT_EVENT_STREAM,
+                                    response,
+                                    Map.of());
+                }))
+                .bindNow();
+        try {
+            String body = HttpClient.create()
+                    .host("127.0.0.1")
+                    .port(server.port())
+                    .get()
+                    .uri("/stream")
+                    .responseSingle((response, content) -> content.asString())
+                    .block(Duration.ofSeconds(10));
+            assertThat(body).doesNotContain("private text").contains("\"messageOmitted\":true");
+            assertThat(body.lines().filter(row -> row.startsWith("data:")))
+                    .hasSize(LogTailBuffer.DEFAULT_MAX_LINES)
+                    .last()
+                    .asString()
+                    .contains("\"logger\":\"backlog." + (LogTailBuffer.DEFAULT_MAX_LINES - 1) + "\"");
+        } finally {
+            server.disposeNow();
+        }
     }
 
     @Test
