@@ -107,8 +107,9 @@ checksum and OpenPGP signature. It starts the app on `127.0.0.1:18080`, waits fo
 
 [GitLab's JUnit report](https://docs.gitlab.com/ci/testing/unit_test_reports/) shows advisor results in the merge
 request. The CLI exit code gates the job: `0` passes, `3` means a policy violation and `1` means an error or
-incomplete assessment. Download `summary.md` for rule IDs and counts. GitLab keeps the four sanitized reports even
-on failure, but not the application log or identity witness. An early setup failure can leave no report.
+incomplete assessment. A missing policy fails before Maven starts. For `ATTACH_FAILED`, check the job log or
+`summary.md` for the [failure code](../CI.md#troubleshooting). GitLab keeps the four sanitized reports even on
+failure, but not the application log or identity witness. An early setup failure can leave no report.
 
 ::: details Standalone job for older GitLab versions or runners without GitHub access
 

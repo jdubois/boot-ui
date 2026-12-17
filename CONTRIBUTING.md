@@ -932,8 +932,9 @@ the release record and generated examples, and then signs the release; tagged an
 rewriting them. The docs build generates the ignored starter-kit ZIP only for release-ready metadata, and the
 publication workflow separately checks exact release availability, including the CLI signature, before deploying it.
 The GitHub Actions entry point is `action.yml`; implementation scripts stay in `.github/actions/bootui/`.
-The same command builds the root `gitlab-ci.yml` from `examples/ci/gitlab-include.yml.template` (inputs),
-`examples/ci/snippets/gitlab-job.yml.template` (shared job) and `examples/ci/run-app.py` (launcher).
+The same command builds the root `gitlab-ci.yml` from `examples/ci/gitlab-include.yml.template` (inputs) and
+`examples/ci/snippets/gitlab-job.yml.template` (shared job). The include pins the SHA-256 of each helper it downloads:
+`docs/.vuepress/public/install.sh` plus `ci_support.py`, `bootui-policy.json` and `run-app.py` from `examples/ci/`.
 Until the first GitLab release, the preview pins a helper commit, then the generated include's commit and digest.
 When refreshing it, verify both raw snapshots before changing `GITLAB_PREVIEW_*` in `ci-examples.py`.
 Release preparation switches to the signed tag and records its include digest in `docs/ci/release.json`.

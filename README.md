@@ -138,8 +138,8 @@ BootUI dependency version. Add this to `.gitlab-ci.yml`:
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/4501f8248d709d14674189262417e812f393afde/gitlab-ci.yml'
-    integrity: 'sha256-YBnxHawrVo/wq69zaukatWV2/0Wkf1ypb2RQeDsJ/Ek='
+  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/3e967b0bd843112bc39b97c62bd22a5d21d4275f/gitlab-ci.yml'
+    integrity: 'sha256-5/lDbk1M68DUMoiPGli1OWG3z+croCuqakhZSR3H7t8='
 ```
 <!-- bootui-ci:gitlab:end -->
 

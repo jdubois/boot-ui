@@ -33,8 +33,8 @@ On GitLab 17.9 or later, with the Maven Wrapper and BootUI in a `bootui-ci` prof
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/4501f8248d709d14674189262417e812f393afde/gitlab-ci.yml'
-    integrity: 'sha256-YBnxHawrVo/wq69zaukatWV2/0Wkf1ypb2RQeDsJ/Ek='
+  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/3e967b0bd843112bc39b97c62bd22a5d21d4275f/gitlab-ci.yml'
+    integrity: 'sha256-5/lDbk1M68DUMoiPGli1OWG3z+croCuqakhZSR3H7t8='
 ```
 <!-- bootui-ci:gitlab:end -->
 
@@ -136,7 +136,8 @@ The starter kit includes runnable Spring MVC, WebFlux, and Quarkus examples. It 
 
 | Symptom | First thing to check |
 | --- | --- |
-| `NOT_ASSESSED` or `ATTACH_FAILED` | The application is ready, bound to loopback, and has BootUI and its CLI endpoint enabled. |
+| `POLICY_READ_FAILED` or `INVALID_POLICY` | Check the policy path, file permissions, JSON and [advisor keys](ci/reference.md#policy). |
+| `NOT_ASSESSED` or `ATTACH_FAILED` | Check the failure code in the job log or summary, then confirm the app is ready on loopback with its BootUI CLI endpoint enabled. |
 | Tests pass but BootUI fails | Open the summary for the failing rule or incomplete required check. |
 | The CLI does not recognize `ci` | Use a published CI-capable release, not the older 2.3.0 CLI. |
 | The app starts but BootUI never becomes ready | Check the started build's dependency/profile and API path; see [profile setup](ci/reference.md#maven-and-gradle-profiles). |
