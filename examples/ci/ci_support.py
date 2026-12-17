@@ -51,10 +51,10 @@ def terminate(process):
         pass
 
 
-def run(command, *, cwd, env, timeout, log=None):
+def run(command, *, cwd, env, timeout, log=None, stdout_only=False):
     output = subprocess.PIPE if log is None else log
     process = subprocess.Popen(
-        command, cwd=cwd, env=env, stdout=output, stderr=subprocess.STDOUT,
+        command, cwd=cwd, env=env, stdout=output, stderr=subprocess.PIPE if stdout_only else subprocess.STDOUT,
         text=True, start_new_session=True,
     )
     try:
@@ -79,9 +79,10 @@ class Recipe:
         self.cli = [str(Path(os.environ["JAVA_HOME"]) / "bin/java") if "JAVA_HOME" in os.environ else "java",
                     "-jar", str(jar)]
         cli_env = dict(os.environ, BOOTUI_NO_UPDATE_CHECK="1")
-        code, output = run(self.cli + ["--version"], cwd=EXAMPLES, env=cli_env, timeout=30)
+        # JVM startup diagnostics (including JAVA_TOOL_OPTIONS) are not part of the CLI's version.
+        code, output = run(self.cli + ["--version"], cwd=EXAMPLES, env=cli_env, timeout=30, stdout_only=True)
         require(code == 0 and output.strip() == "bootui " + self.version, "CLI and Maven BootUI versions must match")
-        code, help_output = run(self.cli + ["ci", "--help"], cwd=EXAMPLES, env=cli_env, timeout=30)
+        code, help_output = run(self.cli + ["ci", "--help"], cwd=EXAMPLES, env=cli_env, timeout=30, stdout_only=True)
         require(code == 0 and re.search(r"(?m)^Usage: bootui ci(?:\s|$)", help_output),
                 "This CLI has no CI commands; published 2.3.0 is not CI-capable")
 
@@ -134,7 +135,8 @@ class Recipe:
         return command + list(goals)
 
     def cli_run(self, args, timeout=240):
-        return run(self.cli + ["ci"] + args, cwd=EXAMPLES, env=self.env, timeout=timeout)
+        return run(self.cli + ["ci"] + args, cwd=EXAMPLES, env=self.env, timeout=timeout,
+                   stdout_only=args[0] == "prepare-contexts")
 
     def stage(self, reports, name):
         """Copy only CLI-produced sanitized report files, never logs, witnesses, or arbitrary directories."""

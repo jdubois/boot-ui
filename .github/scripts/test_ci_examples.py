@@ -2,6 +2,7 @@
 
 import importlib.util
 from http.client import IncompleteRead
+import io
 import json
 import os
 from pathlib import Path
@@ -69,12 +70,25 @@ class CiExampleTests(unittest.TestCase):
         self.assertFalse((recipe.root / "boot-ui.yml").exists())
         self.assertTrue((recipe.root / "result.json").exists())
 
-    def test_cli_version_mismatch_is_rejected_before_state_creation(self):
-        with patch.dict(os.environ, self.environment, clear=True):
-            with patch.object(support, "run", return_value=(0, "bootui 2.3.0\n")):
-                with self.assertRaisesRegex(ValueError, "must match"):
+    def test_cli_preflight_compares_stdout_only_and_requires_success(self):
+        java = self.root / "bin/java"
+        java.parent.mkdir()
+        java.write_text(
+            "#!/bin/sh\n"
+            'echo "Picked up JAVA_TOOL_OPTIONS: -Xmx512m" >&2\n'
+            'if [ "$3" = "--version" ]; then echo "bootui $VERSION"; exit "$STATUS"; fi\n'
+            'echo "Usage: bootui ci [-hV] [COMMAND]"\n'
+        )
+        java.chmod(0o755)
+        for version, status in (("2.3.0", "0"), ("2.4.0", "1"), ("2.4.0", "0")):
+            env = dict(self.environment, JAVA_HOME=str(self.root), VERSION=version, STATUS=status)
+            with self.subTest(version=version, status=status), patch.dict(os.environ, env, clear=True):
+                if version != self.environment["BOOTUI_VERSION"] or status != "0":
+                    with self.assertRaisesRegex(ValueError, "must match"):
+                        support.Recipe("spring")
+                    self.assertFalse((self.root / "state").exists())
+                else:
                     support.Recipe("spring")
-        self.assertFalse((self.root / "state").exists())
 
     def test_old_cli_without_ci_commands_is_not_a_fallback(self):
         for help_result in ((2, "unknown command"), (0, "Usage: bootui [-hV] [COMMAND]\n")):
@@ -283,8 +297,9 @@ class CiExampleTests(unittest.TestCase):
         for filename in support.REPORT_LIMITS:
             (reports / filename).write_text("report")
         (recipe.root / "witness.json").write_text("private")
-        recipe.cli_run = Mock(side_effect=[(0, "attached\n"), (3, "violation\n")])
+        recipe.cli_run = Mock(side_effect=[(0, "Picked up JAVA_TOOL_OPTIONS: private\n"), (3, "private\n")])
         with (
+            patch.object(sys, "stdout", new_callable=io.StringIO) as output,
             patch.object(app, "Recipe", return_value=recipe),
             patch.object(app.socket, "socket"),
             patch.object(app.subprocess, "Popen") as process,
@@ -293,6 +308,7 @@ class CiExampleTests(unittest.TestCase):
             patch.object(app, "terminate") as cleanup,
         ):
             self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 3)
+        self.assertNotIn("private", output.getvalue())
         ready.assert_called_once_with(process.return_value, 180)
         attach, assess = (call.args[0] for call in recipe.cli_run.call_args_list)
         self.assertEqual(attach[0], "attach")

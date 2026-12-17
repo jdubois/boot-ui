@@ -62,14 +62,14 @@ def main(command):
                       "--policy", str(recipe.policy)]
             witness = recipe.root / "witness.json"
             failure = "ATTACH_FAILED"
-            code, output = recipe.cli_run(["attach", *target, "--output", str(witness)])
-            print(output, end="")
+            # JVM diagnostics can echo the runner's environment. Publish only the result and staged reports.
+            code, _ = recipe.cli_run(["attach", *target, "--output", str(witness)])
             require(code == 0, "Could not attach to the running application")
             failure = "ASSESSMENT_INCOMPLETE"
             reports = recipe.root / "reports"
-            code, output = recipe.cli_run(["assess", *target, "--witness", str(witness), "--output-dir", str(reports)])
-            print(output, end="")
+            code, _ = recipe.cli_run(["assess", *target, "--witness", str(witness), "--output-dir", str(reports)])
             recipe.stage(reports, "assessment")
+            print(f"BootUI assessment exited with {code}. See summary.md in the job artifacts.")
             return code
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"{failure}: {error}", file=sys.stderr)
