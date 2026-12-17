@@ -55,7 +55,7 @@ locations where available, and previewed Markdown to copy into an editor or agen
 | Properties               | <https://www.julien-dubois.com/boot-ui/properties>     |
 | AI agents                | <https://www.julien-dubois.com/boot-ui/ai-agents>      |
 | Command line             | <https://www.julien-dubois.com/boot-ui/cli>            |
-| CI/CD and GitHub Actions | [CI setup guide](docs/CI.md)                          |
+| CI/CD                    | [GitHub Actions](#github-actions) · [GitLab CI](#gitlab-ci) |
 | Sample app               | <https://www.julien-dubois.com/boot-ui/try-sample-app> |
 | Repository docs          | <https://www.julien-dubois.com/boot-ui/repository>     |
 | Known limitations        | [Known limitations](docs/KNOWN-LIMITATIONS.md)         |
@@ -130,15 +130,42 @@ installer, and JBang works too — see the
 
 ## Use in CI
 
-Add the BootUI Action to a job and it automatically starts the conventional Spring Boot or Quarkus development process,
-runs every available local CI advisor, reports findings in the job summary, and fails on HIGH or CRITICAL findings.
-An optional workload can exercise that same process before assessment. The application stays on the same runner,
-bound to loopback; BootUI is not a remote or production scanner. Start with the
-[GitHub Actions quick start](docs/CI.md).
+Both integrations start your Spring Boot or Quarkus app on the runner's loopback interface, run the available
+local CI advisors, upload reports and stop the app. By default, HIGH or CRITICAL findings fail the job.
+
+### GitHub Actions
+
+With BootUI in the diagnostic build, add this step after checkout and Java setup on Linux.
+The [GitHub Actions guide](docs/CI.md) covers startup and optional test workloads.
+
+<!-- bootui-ci:source:snippets/action.yml.template:start -->
+```yaml
+- name: BootUI diagnostics
+  uses: jdubois/boot-ui@v2.8.0
+```
+<!-- bootui-ci:source:snippets/action.yml.template:end -->
 
 <!-- bootui-ci:release:start -->
 > **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
+
+### GitLab CI
+
+For GitLab 17.9 or later, use the Maven Wrapper and a `bootui-ci` profile with `${bootui.version}` as the
+BootUI dependency version. Add this to `.gitlab-ci.yml`:
+
+<!-- bootui-ci:gitlab:start -->
+**Unreleased**: the latest release has no GitLab include. This preview pins a specific commit and its SHA-256 digest.
+
+```yaml
+include:
+  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/3e967b0bd843112bc39b97c62bd22a5d21d4275f/gitlab-ci.yml'
+    integrity: 'sha256-5/lDbk1M68DUMoiPGli1OWG3z+croCuqakhZSR3H7t8='
+```
+<!-- bootui-ci:gitlab:end -->
+
+Spring Boot is the default. For Quarkus, add `inputs: { framework: quarkus }` alongside `remote`.
+See [GitLab CI setup](docs/ci/reference.md#gitlab-ci) for merge request pipelines and the standalone job.
 
 ## Project resources
 

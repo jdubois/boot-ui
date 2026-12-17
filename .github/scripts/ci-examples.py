@@ -2,6 +2,8 @@
 """Render CI documentation from the example sources and prepare the released starter kit."""
 
 import argparse
+import base64
+import hashlib
 import io
 import json
 import os
@@ -9,16 +11,25 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import textwrap
 import xml.etree.ElementTree as ET
 import zipfile
 
 DOCUMENTS = ("README.md", "docs/CI.md", "docs/CLI.md", "docs/ci/framework-tests.md", "docs/ci/reference.md")
 REGION = re.compile(
-    r"<!-- bootui-ci:(release|kit|source:[A-Za-z0-9_./-]+):start -->\n"
+    r"<!-- bootui-ci:(release|kit|gitlab|source:[A-Za-z0-9_./-]+):start -->\n"
     r"[\s\S]*?<!-- bootui-ci:\1:end -->"
 )
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 ASSET = "docs/.vuepress/public/ci/bootui-ci-examples.zip"
+GITLAB = "gitlab-ci.yml"
+GITLAB_INCLUDE = "gitlab-include.yml.template"
+GITLAB_JOB = "snippets/gitlab-job.yml.template"
+# The preview predates the first signed tag with a GitLab include. Pin both snapshots, never main.
+GITLAB_PREVIEW_HELPERS = "a247dc21e4c795f23cfd6e1712d6edfaaaff1a06"
+GITLAB_PREVIEW_REF = "3e967b0bd843112bc39b97c62bd22a5d21d4275f"
+GITLAB_PREVIEW_INTEGRITY = "sha256-5/lDbk1M68DUMoiPGli1OWG3z+croCuqakhZSR3H7t8="
+INSTALLER = "docs/.vuepress/public/install.sh"
 EXCLUDED = {"target", ".m2", ".git", "node_modules", "__pycache__"}
 SOURCE_SUFFIXES = {".template", ".java", ".json", ".md", ".xml", ".yml", ".yaml", ".properties", ".sh", ".py"}
 
@@ -47,6 +58,8 @@ def substitutions(root, record):
         "@BOOTUI_VERSION@": record["version"] if record["available"] else "UNRELEASED",
         "@BOOTUI_ACTION_REF@": f"v{record['version']}" if record["available"] else "vUNRELEASED",
     }
+    if not record.get("gitlabIntegrity"):
+        values["@GITLAB_HELPERS_REF@"] = GITLAB_PREVIEW_HELPERS
     for token, property_name in (
         ("@SPRING_BOOT_VERSION@", "spring-boot.version"),
         ("@QUARKUS_VERSION@", "quarkus.platform.version"),
@@ -64,11 +77,52 @@ def render_source(root, relative, values):
     if not source.resolve().is_relative_to(source_root) or source.is_symlink() or not source.is_file():
         raise ValueError(f"Invalid or missing CI example source: {relative}")
     content = source.read_text(encoding="utf-8")
+    if relative == GITLAB_INCLUDE:
+        job = render_source(root, GITLAB_JOB, {
+            **values,
+            "@GITLAB_FRAMEWORK@": "$[[ inputs.framework ]]",
+            "@GITLAB_POLICY@": "$[[ inputs.policy ]]",
+            "@GITLAB_TIMEOUT@": "$[[ inputs.startup-timeout ]]",
+            "@GITLAB_SETUP@": gitlab_setup(root, values),
+        })
+        content = content.replace("@GITLAB_JOB@", job.rstrip())
+    elif relative == GITLAB_JOB:
+        values = {
+            "@GITLAB_FRAMEWORK@": "spring-boot",
+            "@GITLAB_POLICY@": "",
+            "@GITLAB_TIMEOUT@": "120",
+            "@GITLAB_SETUP@": "helpers=ci",
+            **values,
+        }
     for token, value in values.items():
         content = content.replace(token, value)
     if re.search(r"@[A-Z][A-Z0-9_]*@", content):
         raise ValueError(f"Unknown version token in {relative}")
     return content
+
+
+def gitlab_integrity(content):
+    return "sha256-" + base64.b64encode(hashlib.sha256(content).digest()).decode("ascii")
+
+
+def gitlab_setup(root, values):
+    # A remote include only transfers YAML. Pin the helper bytes as well as the CLI release.
+    ref = values.get("@GITLAB_HELPERS_REF@", "v$BOOTUI_VERSION")
+    lines = [
+        'helpers="$work"',
+        f'base="https://raw.githubusercontent.com/jdubois/boot-ui/{ref}"',
+        r'''fetch() {
+  curl -fsS --retry 2 --max-time 60 "$base/$1" -o "$helpers/${1##*/}"
+  printf '%s  %s\n' "$2" "$helpers/${1##*/}" | sha256sum -c -
+}''',
+    ]
+    for path in (INSTALLER, "examples/ci/ci_support.py", "examples/ci/bootui-policy.json", "examples/ci/run-app.py"):
+        source = root / path
+        if source.is_symlink() or not source.resolve().is_relative_to(root.resolve()):
+            raise ValueError(f"Invalid GitLab helper: {path}")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        lines.append(f"fetch {path} {digest}")
+    return textwrap.indent("\n".join(lines), " " * 6).lstrip()
 
 
 def release_notice(record):
@@ -89,6 +143,24 @@ def release_notice(record):
 def render_region(root, key, record, values):
     if key == "release":
         return release_notice(record)
+    if key == "gitlab":
+        if not record["available"]:
+            return "The GitLab include requires a published CI release.\n"
+        ref = values["@BOOTUI_ACTION_REF@"]
+        digest = record.get("gitlabIntegrity")
+        notice = ""
+        if not digest:
+            ref = GITLAB_PREVIEW_REF
+            digest = GITLAB_PREVIEW_INTEGRITY
+            notice = (
+                "**Unreleased**: the latest release has no GitLab include. This preview pins a specific commit "
+                "and its SHA-256 digest.\n\n"
+            )
+        return (
+            f"{notice}```yaml\ninclude:\n"
+            f"  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/{ref}/{GITLAB}'\n"
+            f"    integrity: '{digest}'\n```\n"
+        )
     if key == "kit":
         if not record["available"]:
             return (
@@ -116,6 +188,12 @@ def synchronize(root, *, check):
     record = release_record(root)
     values = substitutions(root, record)
     changes = {}
+    gitlab = root / GITLAB
+    if gitlab.is_symlink():
+        raise ValueError("Invalid GitLab include destination")
+    template = render_source(root, GITLAB_INCLUDE, values)
+    if not gitlab.exists() or gitlab.read_bytes() != template.encode("utf-8"):
+        changes[gitlab] = template
     for relative in DOCUMENTS:
         path = root / relative
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
@@ -159,6 +237,9 @@ def kit_entries(root, values):
             continue
         if source.is_symlink() or source.suffix in {".jar", ".class", ".log", ".pyc"}:
             raise ValueError(f"Unexpected file in CI starter sources: {relative}")
+        # Only the standalone job uses the kit's helpers. The remote include belongs to its pinned revision.
+        if relative.as_posix() == GITLAB_INCLUDE:
+            continue
         if source.with_name(source.name + ".template").is_file():
             continue
         target = str(relative).removesuffix(".template")
@@ -169,6 +250,7 @@ def kit_entries(root, values):
         raise ValueError("CI starter-kit sources are missing")
     for name in ("mvnw", ".mvn/wrapper/maven-wrapper.properties"):
         entries[name] = (root / name).read_bytes()
+    entries["install.sh"] = (root / INSTALLER).read_bytes()
     return entries
 
 

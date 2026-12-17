@@ -40,7 +40,7 @@ const sidebarLabels = {
   'REPOSITORY.md': 'Repository',
   'WORKS-WITH.md': 'BootUI family',
   'CLI.md': 'Command line',
-  'CI.md': 'CI/CD and GitHub Actions',
+  'CI.md': 'GitHub Actions and GitLab CI',
   'ci/framework-tests.md': 'Framework-managed CI tests',
   'ci/reference.md': 'CI reference',
   'V2-EARLY-ADOPTERS.md': '2.0 early-adopter record',

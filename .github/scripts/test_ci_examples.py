@@ -2,18 +2,21 @@
 
 import importlib.util
 from http.client import IncompleteRead
+import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
 import unittest
 from unittest.mock import Mock, patch
 import uuid
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +32,7 @@ def load(name, filename):
 
 
 support = load("example_support_tests", "ci_support.py")
+app = load("example_app_tests", "run-app.py")
 external = load("example_external_tests", "run-external.py")
 framework = load("example_framework_tests", "run-framework.py")
 gate = load("example_gate_tests", "check-result.py")
@@ -67,12 +71,28 @@ class CiExampleTests(unittest.TestCase):
         self.assertFalse((recipe.root / "boot-ui.yml").exists())
         self.assertTrue((recipe.root / "result.json").exists())
 
-    def test_cli_version_mismatch_is_rejected_before_state_creation(self):
-        with patch.dict(os.environ, self.environment, clear=True):
-            with patch.object(support, "run", return_value=(0, "bootui 2.3.0\n")):
-                with self.assertRaisesRegex(ValueError, "must match"):
+    def test_cli_preflight_compares_stdout_only_and_requires_success(self):
+        java = self.root / "bin/java"
+        java.parent.mkdir()
+        java.write_text(
+            "#!/bin/sh\n"
+            'echo "Picked up JAVA_TOOL_OPTIONS: -Xmx512m" >&2\n'
+            'warning="[0.001s][warning][pagesize] UseLargePages disabled"\n'
+            'if [ "$1" = "-Xlog:all=off:stdout" ]; then shift; else echo "$warning"; fi\n'
+            'if [ "$1" = "-Xlog:all=warning:stderr" ]; then shift; echo "$warning" >&2; fi\n'
+            'if [ "$3" = "--version" ]; then echo "bootui $VERSION"; exit "$STATUS"; fi\n'
+            'echo "Usage: bootui ci [-hV] [COMMAND]"\n'
+        )
+        java.chmod(0o755)
+        for version, status in (("2.3.0", "0"), ("2.4.0", "1"), ("2.4.0", "0")):
+            env = dict(self.environment, JAVA_HOME=str(self.root), VERSION=version, STATUS=status)
+            with self.subTest(version=version, status=status), patch.dict(os.environ, env, clear=True):
+                if version != self.environment["BOOTUI_VERSION"] or status != "0":
+                    with self.assertRaisesRegex(ValueError, "must match"):
+                        support.Recipe("spring")
+                    self.assertFalse((self.root / "state").exists())
+                else:
                     support.Recipe("spring")
-        self.assertFalse((self.root / "state").exists())
 
     def test_old_cli_without_ci_commands_is_not_a_fallback(self):
         for help_result in ((2, "unknown command"), (0, "Usage: bootui [-hV] [COMMAND]\n")):
@@ -229,6 +249,153 @@ class CiExampleTests(unittest.TestCase):
             recipe.result["workloadExit"] = 1
             recipe.persist()
             self.assertEqual(gate.main(), 1)
+
+    def gitlab_script(self):
+        job = (ROOT / "gitlab-ci.yml").read_text(encoding="utf-8")
+        script = textwrap.dedent(job.split("    - |\n", 1)[1].split("  artifacts:", 1)[0])
+        fixtures = self.root / "fixtures"
+        fixtures.mkdir()
+        for source in (ROOT / "docs/.vuepress/public/install.sh", EXAMPLES / "ci_support.py",
+                       EXAMPLES / "bootui-policy.json", EXAMPLES / "run-app.py"):
+            shutil.copy(source, fixtures)
+        stubs = """
+            gpg() { return 1; }
+            curl() {
+              while [ "$1" != "-o" ]; do shift; done
+              cp "$fixtures/${2##*/}" "$2"
+            }
+            sh() { echo 'installer invoked'; }
+            python3() {
+              printf '%s\\n' "$BOOTUI_POLICY" "$BOOTUI_STARTUP_TIMEOUT" "$*"
+              return 3
+            }
+            mv() { :; }
+        """
+        return stubs + script, dict(os.environ, TMPDIR=str(self.root), CI_JOB_ID="42", fixtures=str(fixtures))
+
+    def test_gitlab_inputs_win_over_inherited_variables(self):
+        script, env = self.gitlab_script()
+        env.update(BOOTUI_POLICY="other.json", BOOTUI_FRAMEWORK="other", BOOTUI_STARTUP_TIMEOUT="1")
+        for framework, policy, goal in (("quarkus", "ci/strict.json", "quarkus:dev -Ddebug=false"),
+                                        ("spring-boot", "", "spring-boot:run")):
+            with self.subTest(framework=framework):
+                rendered = script.replace("$[[ inputs.framework ]]", framework).replace(
+                    "$[[ inputs.policy ]]", policy).replace("$[[ inputs.startup-timeout ]]", "180")
+                result = subprocess.run(["bash", "-c", rendered], cwd=self.root, env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                effective, timeout, command = result.stdout.splitlines()[-3:]
+                self.assertEqual(effective, policy or str(Path(command.split()[0]).with_name("bootui-policy.json")))
+                self.assertEqual(timeout, "180")
+                self.assertTrue(command.endswith(" " + goal), command)
+
+    def test_gitlab_include_checks_helpers_before_installing_or_running_them(self):
+        script, env = self.gitlab_script()
+        for source in Path(env["fixtures"]).iterdir():
+            with self.subTest(altered=source.name):
+                original = source.read_bytes()
+                source.write_text("unexpected download")
+                result = subprocess.run(["bash", "-c", script], cwd=self.root, env=env,
+                                        timeout=10, capture_output=True, text=True)
+                source.write_bytes(original)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("installer invoked", result.stdout)
+
+    def test_gitlab_job_refuses_an_existing_listener_before_launch_or_attach(self):
+        recipe = self.recipe()
+        recipe.cli_run = Mock()
+        with (
+            socket.create_server((app.HOST, 0)) as listener,
+            patch.object(app, "PORT", listener.getsockname()[1]),
+            patch.object(app, "Recipe", return_value=recipe),
+            patch.object(app.subprocess, "Popen") as process,
+        ):
+            self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 1)
+        process.assert_not_called()
+        recipe.cli_run.assert_not_called()
+
+    def test_gitlab_job_preserves_violation_and_stages_only_reports_before_stopping(self):
+        recipe = self.recipe()
+        reports = recipe.root / "reports"
+        reports.mkdir()
+        for filename in support.REPORT_LIMITS:
+            (reports / filename).write_text("report")
+        (recipe.root / "witness.json").write_text("private")
+        recipe.cli_run = Mock(side_effect=[(0, "Picked up JAVA_TOOL_OPTIONS: private\n"), (3, "private\n")])
+        with (
+            patch.object(sys, "stdout", new_callable=io.StringIO) as output,
+            patch.object(app, "Recipe", return_value=recipe),
+            patch.object(app.socket, "socket"),
+            patch.object(app.subprocess, "Popen") as process,
+            patch.object(app, "wait_for_cli") as ready,
+            patch.dict(os.environ, BOOTUI_STARTUP_TIMEOUT="180"),
+            patch.object(app, "terminate") as cleanup,
+        ):
+            self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 3)
+        self.assertNotIn("private", output.getvalue())
+        ready.assert_called_once_with(process.return_value, 180)
+        attach, assess = (call.args[0] for call in recipe.cli_run.call_args_list)
+        self.assertEqual(attach[0], "attach")
+        self.assertEqual(assess, ["assess", *attach[1:-2], "--witness", attach[-1], "--output-dir", str(reports)])
+        self.assertEqual({p.name for p in (recipe.artifacts / "assessment").iterdir()}, set(support.REPORT_LIMITS))
+        cleanup.assert_called_once_with(process.return_value)
+
+    def test_gitlab_invalid_timeout_never_starts_the_application(self):
+        for value in ("0", "1.5", "601"):
+            with self.subTest(value=value):
+                recipe = self.recipe(BOOTUI_CI_ROOT=str(self.root / value))
+                with (
+                    patch.dict(os.environ, BOOTUI_STARTUP_TIMEOUT=value),
+                    patch.object(app, "Recipe", return_value=recipe),
+                    patch.object(app.subprocess, "Popen") as process,
+                ):
+                    self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 1)
+                process.assert_not_called()
+                self.assertIn("SETUP_FAILED", (recipe.artifacts / "not-assessed/summary.md").read_text())
+
+    def test_gitlab_missing_policy_reports_the_problem_before_maven_starts(self):
+        recipe = self.recipe(BOOTUI_POLICY=str(self.root / "private-missing.json"))
+        recipe.cli_run = Mock()
+        with (
+            patch.object(app, "Recipe", return_value=recipe),
+            patch.object(app.subprocess, "Popen") as process,
+            patch.object(sys, "stderr", new_callable=io.StringIO) as error,
+        ):
+            self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 1)
+        process.assert_not_called()
+        recipe.cli_run.assert_not_called()
+        self.assertIn("POLICY_READ_FAILED", error.getvalue())
+        self.assertNotIn("private-missing", error.getvalue())
+        self.assertIn("POLICY_READ_FAILED", (recipe.artifacts / "not-assessed/summary.md").read_text())
+
+    def test_gitlab_attach_failure_stops_the_app_without_scanning_and_reports_not_assessed(self):
+        for reason, expected in (("INVALID_POLICY", "ATTACH_FAILED: INVALID_POLICY"), ("PRIVATE_VALUE", "ATTACH_FAILED")):
+            with self.subTest(reason=reason):
+                recipe = self.recipe(BOOTUI_CI_ROOT=str(self.root / reason), BOOTUI_ASSESSMENT_ID="gitlab-42")
+                output = f"Picked up JAVA_TOOL_OPTIONS: private\nBootUI attach failed: {reason}; private details\n"
+                recipe.cli_run = Mock(return_value=(1, output))
+                with (
+                    patch.object(app, "Recipe", return_value=recipe),
+                    patch.object(app.socket, "socket"),
+                    patch.object(app.subprocess, "Popen") as process,
+                    patch.object(app, "wait_for_cli"),
+                    patch.object(app, "terminate") as cleanup,
+                    patch.object(sys, "stderr", new_callable=io.StringIO) as error,
+                ):
+                    self.assertEqual(app.main(["./mvnw", "quarkus:dev"]), 1)
+                recipe.cli_run.assert_called_once()
+                self.assertEqual(recipe.cli_run.call_args.args[0][0], "attach")
+                cleanup.assert_called_once_with(process.return_value)
+                reports = recipe.artifacts / "not-assessed"
+                self.assertEqual({p.name for p in reports.iterdir()}, set(support.REPORT_LIMITS))
+                self.assertEqual(json.loads((reports / "bundle.json").read_text())["errors"], [{"code": "ATTACH_FAILED"}])
+                self.assertIn(expected, error.getvalue())
+                self.assertIn(expected, (reports / "summary.md").read_text())
+                self.assertEqual(expected, ET.parse(reports / "junit.xml").findtext("testcase/error"))
+                self.assertIn(expected, (reports / "sarif.json").read_text())
+                self.assertNotIn("private", error.getvalue().lower())
+                for path in reports.iterdir():
+                    self.assertNotIn("private", path.read_text().lower())
 
     def test_attach_refusal_still_runs_workload_and_never_assesses(self):
         recipe = self.recipe()

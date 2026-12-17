@@ -1,15 +1,14 @@
 # CI reference
 
-Start with the [GitHub Actions quick start](../CI.md), or use the
-[framework-managed test recipe](framework-tests.md) when the test framework owns the application.
-This page explains the policy and failure behavior; it is not an additional setup checklist.
+Start with [GitHub Actions](../CI.md) or [GitLab CI](#gitlab-ci). When the test framework owns the application,
+use the [framework-managed test recipe](framework-tests.md).
 
 ## Policy
 
-The default Action runs every CI-capable local advisor—Architecture, Hibernate, Spring, REST API, Security, and
+The default policy runs every CI-capable local advisor—Architecture, Hibernate, Spring, REST API, Security, and
 Database—and fails on HIGH or CRITICAL findings. Architecture is required; the other advisors run when available and
-can be skipped explicitly when the target cannot produce complete evidence. You do not need a policy file for this
-setup. To select a narrower set or other thresholds, commit a strict JSON policy and pass its path as `policy`:
+can be skipped explicitly when the target cannot produce complete evidence. To change advisors or thresholds,
+pass a JSON file to the `policy` input in GitHub Actions or GitLab CI:
 
 ```json
 {
@@ -64,11 +63,8 @@ and the assessment still exits with `1`. Inspect the cached advisor report local
 
 ::: details Advisor selection and framework differences
 
-The live CI allow-list deliberately excludes Memory because it may trigger a full garbage collection. Vulnerability
-queries are excluded because they call an external advisory service, and the GitHub advisor is excluded because it
-reads repository security signals with repository credentials. Neither source belongs in the local runtime scan.
-The browser's Overall score can average those remote signals with local known-findings scores, but CI does not use that
-client-side aggregate: it applies each selected advisor's severity threshold deterministically.
+CI skips Memory because it may trigger a full garbage collection. It also skips vulnerability queries because they
+call an external advisory service. CI applies each advisor's severity threshold rather than the browser's Overall score.
 Database Advisor uses the policy key `database-advisor`.
 
 Hibernate and Security can report partial coverage on real applications. Database Advisor needs applicable integration
@@ -77,6 +73,99 @@ and usable metadata. An advertised scan is not a promise that every application 
 On Quarkus, application-advisor key `spring` is rejected for an external dev-mode target: that evidence cannot
 establish effective production configuration. REST API and Security observations can also be incomplete.
 Choose advisors from the actual application's capabilities, not from assumed cross-framework parity.
+
+:::
+
+## GitLab CI
+
+Use the [remote include](../CI.md#add-bootui-to-gitlab-ci) with an isolated Linux container runner and a Maven
+Wrapper at the project root. Put the [Spring Boot starter](../SETUP.md) or [Quarkus extension](../setup/quarkus.md)
+in a `bootui-ci` profile with version `${bootui.version}`. The job sets that property to the verified CLI release.
+No helper files or GitLab token are needed in your project.
+
+The `bootui` job runs in the `test` stage on the default branch and in merge request pipelines. To enable
+[merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/), your root `.gitlab-ci.yml`
+must already have a job or workflow rule matching `$CI_PIPELINE_SOURCE == "merge_request_event"`.
+GitLab does not count rules from an include.
+
+The include defaults to `spring-boot` (MVC or WebFlux), a 120-second startup timeout and the [default policy](#policy).
+The job uses these inputs, not `BOOTUI_FRAMEWORK` or `BOOTUI_POLICY` variables from the project or group.
+To override any of these, add `inputs` alongside `remote` (timeout range: 1–600 seconds; policy paths are relative
+to the repository root):
+
+```yaml
+    inputs:
+      framework: quarkus
+      startup-timeout: 180
+      policy: ci/my-policy.json
+```
+
+GitLab checks the [integrity digest](https://docs.gitlab.com/ci/yaml/#includeintegrity) before loading the job.
+Update the URL and digest together. The job verifies the downloaded helpers with SHA-256 and the CLI with its
+checksum and OpenPGP signature. It starts the app on `127.0.0.1:18080`, waits for `/bootui/api/cli`, runs
+`ci attach` then `ci assess`, and stops its process group. Keep your normal test job: the include does not run tests.
+
+[GitLab's JUnit report](https://docs.gitlab.com/ci/testing/unit_test_reports/) shows advisor results in the merge
+request. The CLI exit code gates the job: `0` passes, `3` means a policy violation and `1` means an error or
+incomplete assessment. A missing policy fails before Maven starts. For `ATTACH_FAILED`, check the job log or
+`summary.md` for the [failure code](../CI.md#troubleshooting). GitLab keeps the four sanitized reports even on
+failure, but not the application log or identity witness. An early setup failure can leave no report.
+
+::: details Standalone job for older GitLab versions or runners without GitHub access
+
+From the [starter kit](../CI.md#try-a-complete-sample), copy `install.sh`, `run-app.py`, `ci_support.py` and
+`bootui-policy.json` into `ci/` and commit them. Paste `snippets/gitlab-job.yml` below into `.gitlab-ci.yml`.
+For Quarkus, change the script's `BOOTUI_FRAMEWORK` assignment to `quarkus`. The job still needs package repositories, Maven Central
+or a mirror, and the BootUI site for the signing key.
+
+<!-- bootui-ci:source:snippets/gitlab-job.yml.template:start -->
+```yaml
+bootui:
+  image: maven:3.10.2-eclipse-temurin-21
+  stage: test
+  timeout: 20 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends python3 >/dev/null
+    - |
+      set -eu
+      command -v gpg
+      work=$(mktemp -d)
+      export BOOTUI_VERSION='2.8.0'
+      export BOOTUI_STARTUP_TIMEOUT='120'
+      export BOOTUI_FRAMEWORK='spring-boot'
+      policy=''
+      helpers=ci
+      sh "$helpers/install.sh" --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
+      export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
+      export BOOTUI_CI_ROOT="$work/run"
+      export BOOTUI_ASSESSMENT_ID="gitlab-$CI_JOB_ID"
+      export BOOTUI_POLICY="${policy:-$helpers/bootui-policy.json}"
+      case "$BOOTUI_FRAMEWORK" in
+        spring-boot) set -- spring-boot:run ;;
+        quarkus) set -- quarkus:dev -Ddebug=false ;;
+        *) echo "Expected spring-boot or quarkus" >&2; exit 1 ;;
+      esac
+      status=0
+      python3 "$helpers/run-app.py" ./mvnw -B -ntp -Pbootui-ci \
+        -Dbootui.version="$BOOTUI_VERSION" "$@" || status=$?
+      mv -T "$BOOTUI_CI_ROOT/artifacts" "bootui-$CI_JOB_ID"
+      exit "$status"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      junit: "bootui-$CI_JOB_ID/*/junit.xml"
+    paths:
+      - "bootui-$CI_JOB_ID/*/junit.xml"
+      - "bootui-$CI_JOB_ID/*/summary.md"
+      - "bootui-$CI_JOB_ID/*/bundle.json"
+      - "bootui-$CI_JOB_ID/*/sarif.json"
+```
+<!-- bootui-ci:source:snippets/gitlab-job.yml.template:end -->
 
 :::
 
@@ -222,6 +311,15 @@ Gradle behavior is unchanged: for a Gradle build using the documented `dev` proj
 
 When automatic selection is not possible, pass the command explicitly, for example
 `app-command: ./mvnw -B -Pdev spring-boot:run` (`quarkus:dev` for Quarkus).
+
+For example, a multi-module project can set a custom startup and workload explicitly:
+
+```yaml
+with:
+  app-command: ./mvnw -pl service spring-boot:run
+  test-command: ./mvnw -pl integration-tests verify
+```
+
 A dedicated Maven `bootui-ci` profile containing the dependency is the predictable CI alternative; it does not replace
 your local development profile. Maven `-Pdev` selects build dependencies, not Spring's runtime profile.
 The Action enables BootUI and its CLI endpoint through environment settings, but cannot load an absent dependency.
@@ -390,5 +488,4 @@ root. A missing, filtered, crashed, duplicate, or unfinished expected window mus
 Secure path handling is not a defense against a hostile shared filesystem. Protect the evidence directory, runner,
 job permissions, and artifacts. No plan, witness, or report hash proves workload attribution.
 
-Baselines, SARIF, PR annotations, automatic test-framework hook registration, and automatic app provisioning are not
-part of this release.
+The reports do not provide source-line annotations or register test-framework hooks automatically.

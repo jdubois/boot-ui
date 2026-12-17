@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import importlib.util
 import io
 import json
@@ -31,6 +33,11 @@ class CiExampleDocumentationTests(unittest.TestCase):
         )
         self.write("mvnw", "#!/bin/sh\nexit 0\n")
         self.write(".mvn/wrapper/maven-wrapper.properties", "distributionUrl=https://example.invalid/maven.zip\n")
+        self.write("docs/.vuepress/public/install.sh", "#!/bin/sh\nexit 0\n")
+        for name in (examples.GITLAB_INCLUDE, examples.GITLAB_JOB, "ci_support.py",
+                     "run-app.py", "bootui-policy.json"):
+            path = "examples/ci/" + name
+            self.write(path, (SOURCE_ROOT / path).read_text(encoding="utf-8"))
         self.write(
             "examples/ci/workflows/live.yml.template",
             "uses: jdubois/boot-ui@@BOOTUI_ACTION_REF@\n"
@@ -88,6 +95,12 @@ class CiExampleDocumentationTests(unittest.TestCase):
                 with self.subTest(version=version, path=path):
                     self.assertNotIn("UNRELEASED", (self.root / path).read_text(encoding="utf-8"))
             guide = (self.root / "docs/CI.md").read_text(encoding="utf-8")
+            readme = (self.root / "README.md").read_text(encoding="utf-8")
+            for key in ("source:snippets/action.yml.template", "gitlab"):
+                start = f"<!-- bootui-ci:{key}:start -->"
+                end = f"<!-- bootui-ci:{key}:end -->"
+                snippet = guide.split(start, 1)[1].split(end, 1)[0]
+                self.assertIn(start + snippet + end, readme)
             self.assertIn(f"uses: jdubois/boot-ui@v{version}", guide)
             self.assertNotIn(f"uses: jdubois/boot-ui@{action_ref}", guide)
             if version == "2.4.0":
@@ -96,6 +109,62 @@ class CiExampleDocumentationTests(unittest.TestCase):
                     guide,
                 )
             self.assertIn("exactly one stable `bootui-version`", guide)
+            reference = (self.root / "docs/ci/reference.md").read_text(encoding="utf-8")
+            with zipfile.ZipFile(io.BytesIO(examples.kit_bytes(self.root))) as kit:
+                job = kit.read("bootui-ci-examples/snippets/gitlab-job.yml").decode()
+                self.assertIn(f"export BOOTUI_VERSION='{version}'", job)
+                self.assertIn(job, reference)
+                self.assertNotIn("raw.githubusercontent.com", job)
+                self.assertNotIn("$[[", job)
+                self.assertNotIn("bootui-ci-examples/gitlab-include.yml", kit.namelist())
+                self.assertIn("**Unreleased**", guide)
+                self.assertRegex(guide, r"/[0-9a-f]{40}/gitlab-ci\.yml")
+                self.assertIn(examples.GITLAB_PREVIEW_INTEGRITY, guide)
+                for name in ("install.sh", "ci_support.py", "run-app.py", "bootui-policy.json"):
+                    self.assertTrue(kit.read("bootui-ci-examples/" + name))
+
+    def test_gitlab_preview_pins_a_matching_snapshot_until_the_first_tag(self):
+        record = examples.release_record(SOURCE_ROOT)
+        if record.get("gitlabIntegrity"):
+            self.skipTest("The published tag has replaced the GitLab preview")
+        include = (SOURCE_ROOT / examples.GITLAB).read_bytes()
+        digest = "sha256-" + base64.b64encode(hashlib.sha256(include).digest()).decode()
+        self.assertEqual(examples.GITLAB_PREVIEW_INTEGRITY, digest)
+        self.assertIn(f"jdubois/boot-ui/{examples.GITLAB_PREVIEW_HELPERS}", include.decode())
+        self.write("docs/CI.md", "<!-- bootui-ci:gitlab:start -->\n<!-- bootui-ci:gitlab:end -->\n")
+        self.record(available=True, version=record["version"])
+        examples.synchronize(self.root, check=False)
+        preview = (self.root / "docs/CI.md").read_text()
+        self.assertIn(f"/{examples.GITLAB_PREVIEW_REF}/gitlab-ci.yml", preview)
+        self.assertIn(digest, preview)
+        self.write("examples/ci/ci_support.py", "# unpublished helper edit\n")
+        examples.synchronize(self.root, check=False)
+        self.assertEqual((self.root / "docs/CI.md").read_text(), preview)
+
+    def test_gitlab_tag_integrity_is_not_recomputed_from_later_development_sources(self):
+        self.write("docs/CI.md", "<!-- bootui-ci:gitlab:start -->\n<!-- bootui-ci:gitlab:end -->\n")
+        version = "3.0.0"
+        include = self.root / examples.GITLAB
+        tagged = examples.render_source(self.root, examples.GITLAB_INCLUDE, {"@BOOTUI_VERSION@": version})
+        integrity = examples.gitlab_integrity(tagged.encode())
+        self.record(available=True, version=version, gitlabIntegrity=integrity)
+        examples.synchronize(self.root, check=False)
+        self.assertEqual(include.read_text(), tagged)
+        self.assertIn("jdubois/boot-ui/v$BOOTUI_VERSION", tagged)
+        guide = (self.root / "docs/CI.md").read_text()
+        self.assertIn("/v3.0.0/gitlab-ci.yml", guide)
+        self.assertIn(integrity, guide)
+        self.assertNotIn("**Unreleased**", guide)
+        self.write("examples/ci/ci_support.py", "# changed after release\n")
+        with self.assertRaisesRegex(ValueError, "gitlab-ci.yml"):
+            examples.synchronize(self.root, check=True)
+        examples.synchronize(self.root, check=False)
+        self.assertNotEqual(examples.gitlab_integrity(include.read_bytes()), integrity)
+        self.assertEqual((self.root / "docs/CI.md").read_text(), guide)
+        with zipfile.ZipFile(io.BytesIO(examples.kit_bytes(self.root))) as kit:
+            self.assertNotIn("bootui-ci-examples/gitlab-include.yml", kit.namelist())
+            self.assertIn(b"helpers=ci", kit.read("bootui-ci-examples/snippets/gitlab-job.yml"))
+            self.assertEqual(kit.read("bootui-ci-examples/ci_support.py"), b"# changed after release\n")
 
     def test_primary_guide_starts_with_the_simple_action_not_a_policy_or_sample_project(self):
         guide = (SOURCE_ROOT / "docs/CI.md").read_text(encoding="utf-8")
@@ -108,7 +177,8 @@ class CiExampleDocumentationTests(unittest.TestCase):
         self.assertIn("Detects and starts your Spring Boot or Quarkus app", quick_start)
         self.assertIn("does not run it by default", guide)
         self.assertIn("six CI-capable local advisors", guide)
-        self.assertIn("policy excludes the GitHub advisor", guide)
+        self.assertIn("policy excludes external vulnerability queries", guide)
+        self.assertIn("[GitLab CI setup](ci/reference.md#gitlab-ci)", guide)
         self.assertIn("does not turn uploaded `junit.xml` into a Tests view", guide)
         self.assertIn("steps.bootui.outputs.report-dir", guide)
         self.assertIn("add `id: bootui`", guide)
@@ -230,7 +300,6 @@ class CiExampleDocumentationTests(unittest.TestCase):
             "https://www.julien-dubois.com/boot-ui/install.sh\n"
             "https://www.julien-dubois.com/boot-ui/ci/bootui-ci-examples.zip\n",
         )
-        self.write("docs/.vuepress/public/install.sh", "#!/bin/sh\nexit 0\n")
         self.write("docs/.vuepress/dist/install.sh", "#!/bin/sh\nexit 0\n")
         self.record(available=True, version="2.3.1")
         examples.write_asset(self.root)
