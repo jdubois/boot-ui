@@ -1,15 +1,14 @@
 # CI reference
 
-Start with the [GitHub Actions quick start](../CI.md), or use the
-[framework-managed test recipe](framework-tests.md) when the test framework owns the application.
-This page explains the policy and failure behavior; it is not an additional setup checklist.
+Start with [GitHub Actions](../CI.md) or [GitLab CI](#gitlab-ci). When the test framework owns the application,
+use the [framework-managed test recipe](framework-tests.md).
 
 ## Policy
 
-The default Action runs every CI-capable local advisor—Architecture, Hibernate, Spring, REST API, Security, and
+The default policy runs every CI-capable local advisor—Architecture, Hibernate, Spring, REST API, Security, and
 Database—and fails on HIGH or CRITICAL findings. Architecture is required; the other advisors run when available and
-can be skipped explicitly when the target cannot produce complete evidence. You do not need a policy file for this
-setup. To select a narrower set or other thresholds, commit a strict JSON policy and pass its path as `policy`:
+can be skipped explicitly when the target cannot produce complete evidence. To change advisors or thresholds,
+pass a policy file to the GitHub Action's `policy` input or edit `ci/bootui-policy.json` for GitLab:
 
 ```json
 {
@@ -64,11 +63,8 @@ and the assessment still exits with `1`. Inspect the cached advisor report local
 
 ::: details Advisor selection and framework differences
 
-The live CI allow-list deliberately excludes Memory because it may trigger a full garbage collection. Vulnerability
-queries are excluded because they call an external advisory service, and the GitHub advisor is excluded because it
-reads repository security signals with repository credentials. Neither source belongs in the local runtime scan.
-The browser's Overall score can average those remote signals with local known-findings scores, but CI does not use that
-client-side aggregate: it applies each selected advisor's severity threshold deterministically.
+CI skips Memory because it may trigger a full garbage collection. It also skips vulnerability queries because they
+call an external advisory service. CI applies each advisor's severity threshold rather than the browser's Overall score.
 Database Advisor uses the policy key `database-advisor`.
 
 Hibernate and Security can report partial coverage on real applications. Database Advisor needs applicable integration
@@ -79,6 +75,68 @@ establish effective production configuration. REST API and Security observations
 Choose advisors from the actual application's capabilities, not from assumed cross-framework parity.
 
 :::
+
+## GitLab CI
+
+Run this job in an isolated Linux container on merge requests and the default branch. It uses the published CLI,
+not the GitHub Action, and needs no GitLab token.
+
+1. In a project with the Maven Wrapper, add the [Spring Boot starter](../SETUP.md) or
+   [Quarkus extension](../setup/quarkus.md) to a `bootui-ci` profile. Set its version to `${bootui.version}`
+   so the job uses the same BootUI release for the application and CLI.
+2. From the [starter kit](../CI.md#try-a-complete-sample), copy `install.sh`, `run-app.py`, `ci_support.py`
+   and `bootui-policy.json` into your project's `ci/` directory and commit them.
+3. Copy the job below (`snippets/gitlab-ci.yml` in the kit) into `.gitlab-ci.yml`. For Quarkus, replace `spring-boot:run` with
+   `quarkus:dev -Ddebug=false`. Spring MVC and WebFlux use the same command.
+
+<!-- bootui-ci:source:snippets/gitlab-ci.yml.template:start -->
+```yaml
+bootui:
+  image: maven:3.10.2-eclipse-temurin-21
+  stage: test
+  timeout: 10 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  variables:
+    BOOTUI_VERSION: '2.8.0'
+  script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends python3 >/dev/null
+    - |
+      set -eu
+      command -v gpg
+      work=$(mktemp -d)
+      sh ci/install.sh --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
+      export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
+      export BOOTUI_CI_ROOT="$work/run"
+      export BOOTUI_ASSESSMENT_ID="gitlab-$CI_JOB_ID"
+      status=0
+      python3 ci/run-app.py ./mvnw -B -ntp -Pbootui-ci \
+        -Dbootui.version="$BOOTUI_VERSION" spring-boot:run || status=$?
+      mv -T "$BOOTUI_CI_ROOT/artifacts" "bootui-$CI_JOB_ID"
+      exit "$status"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      junit: "bootui-$CI_JOB_ID/*/junit.xml"
+    paths:
+      - "bootui-$CI_JOB_ID/*/junit.xml"
+      - "bootui-$CI_JOB_ID/*/summary.md"
+      - "bootui-$CI_JOB_ID/*/bundle.json"
+      - "bootui-$CI_JOB_ID/*/sarif.json"
+```
+<!-- bootui-ci:source:snippets/gitlab-ci.yml.template:end -->
+
+The installer checks the CLI checksum and OpenPGP signature. The helper starts the app on `127.0.0.1:18080`,
+waits up to two minutes for `/bootui/api/cli`, runs `ci attach` then `ci assess`, and stops its process group.
+It does not run your tests. Keep your normal test job.
+
+[GitLab's JUnit report](https://docs.gitlab.com/ci/testing/unit_test_reports/) shows advisor results in the merge
+request. The CLI exit code gates the job: `0` passes, `3` means a policy violation and `1` means an error or
+incomplete assessment. Download `summary.md` for rule IDs and counts. GitLab keeps the four sanitized reports even
+on failure, but not the application log or identity witness. An early setup failure can leave no report.
 
 ## Action phases and outputs
 
@@ -390,5 +448,4 @@ root. A missing, filtered, crashed, duplicate, or unfinished expected window mus
 Secure path handling is not a defense against a hostile shared filesystem. Protect the evidence directory, runner,
 job permissions, and artifacts. No plan, witness, or report hash proves workload attribution.
 
-Baselines, SARIF, PR annotations, automatic test-framework hook registration, and automatic app provisioning are not
-part of this release.
+The reports do not provide source-line annotations or register test-framework hooks automatically.

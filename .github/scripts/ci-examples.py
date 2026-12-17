@@ -169,6 +169,7 @@ def kit_entries(root, values):
         raise ValueError("CI starter-kit sources are missing")
     for name in ("mvnw", ".mvn/wrapper/maven-wrapper.properties"):
         entries[name] = (root / name).read_bytes()
+    entries["install.sh"] = (root / "docs/.vuepress/public/install.sh").read_bytes()
     return entries
 
 

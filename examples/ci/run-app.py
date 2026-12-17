@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Run a foreground application command and assess it with the adjacent BootUI policy."""
+
+from http.client import HTTPConnection, HTTPException
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
+
+from ci_support import Recipe, require, terminate
+
+
+HOST, PORT = "127.0.0.1", 18080
+
+
+def wait_for_cli(process):
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        require(process.poll() is None, "Application exited before BootUI was ready")
+        connection = HTTPConnection(HOST, PORT, timeout=2)
+        try:
+            connection.request("GET", "/bootui/api/cli")
+            response = connection.getresponse()
+            if response.status == 200:
+                document = json.loads(response.read(1024 * 1024))
+                require(isinstance(document, dict) and document.get("enabled") is True,
+                        "Enable the BootUI CLI endpoint in the diagnostic build")
+                return
+        except (OSError, HTTPException):
+            pass  # The application may not be listening yet.
+        finally:
+            connection.close()
+        time.sleep(1)
+    raise ValueError(f"BootUI was not ready on {HOST}:{PORT} within 120 seconds")
+
+
+def main(command):
+    recipe = Recipe(Path.cwd())
+    recipe.env.update(
+        SERVER_ADDRESS=HOST, SERVER_PORT=str(PORT), QUARKUS_HTTP_HOST=HOST, QUARKUS_HTTP_PORT=str(PORT),
+        QUARKUS_ANALYTICS_DISABLED="true", QUARKUS_CONSOLE_ENABLED="false", QUARKUS_TEST_CONTINUOUS_TESTING="disabled",
+    )
+    process = None
+    failure = "SETUP_FAILED"
+    try:
+        # Reject a live listener, not TIME_WAIT connections left by a previous run.
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind((HOST, PORT))
+        with (recipe.root / "application.log").open("w", encoding="utf-8") as log:
+            process = subprocess.Popen(
+                command, cwd=recipe.project, env=recipe.env, stdin=subprocess.DEVNULL,
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+            wait_for_cli(process)
+            target = ["--url", f"http://{HOST}:{PORT}", "--assessment-id", recipe.assessment_id,
+                      "--policy", str(recipe.policy)]
+            witness = recipe.root / "witness.json"
+            failure = "ATTACH_FAILED"
+            code, output = recipe.cli_run(["attach", *target, "--output", str(witness)])
+            print(output, end="")
+            require(code == 0, "Could not attach to the running application")
+            failure = "ASSESSMENT_INCOMPLETE"
+            reports = recipe.root / "reports"
+            code, output = recipe.cli_run(["assess", *target, "--witness", str(witness), "--output-dir", str(reports)])
+            print(output, end="")
+            recipe.stage(reports, "assessment")
+            return code
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"{failure}: {error}", file=sys.stderr)
+        recipe.failure_reports(failure)
+        return 1
+    finally:
+        if process is not None:
+            terminate(process)
+        recipe.cleanup()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("Usage: run-app.py COMMAND [ARG ...]")
+    sys.exit(main(sys.argv[1:]))

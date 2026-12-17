@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -29,6 +30,7 @@ def load(name, filename):
 
 
 support = load("example_support_tests", "ci_support.py")
+app = load("example_app_tests", "run-app.py")
 external = load("example_external_tests", "run-external.py")
 framework = load("example_framework_tests", "run-framework.py")
 gate = load("example_gate_tests", "check-result.py")
@@ -229,6 +231,59 @@ class CiExampleTests(unittest.TestCase):
             recipe.result["workloadExit"] = 1
             recipe.persist()
             self.assertEqual(gate.main(), 1)
+
+    def test_gitlab_job_refuses_an_existing_listener_before_launch_or_attach(self):
+        recipe = self.recipe()
+        recipe.cli_run = Mock()
+        with (
+            socket.create_server((app.HOST, 0)) as listener,
+            patch.object(app, "PORT", listener.getsockname()[1]),
+            patch.object(app, "Recipe", return_value=recipe),
+            patch.object(app.subprocess, "Popen") as process,
+        ):
+            self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 1)
+        process.assert_not_called()
+        recipe.cli_run.assert_not_called()
+
+    def test_gitlab_job_preserves_violation_and_stages_only_reports_before_stopping(self):
+        recipe = self.recipe()
+        reports = recipe.root / "reports"
+        reports.mkdir()
+        for filename in support.REPORT_LIMITS:
+            (reports / filename).write_text("report")
+        (recipe.root / "witness.json").write_text("private")
+        recipe.cli_run = Mock(side_effect=[(0, "attached\n"), (3, "violation\n")])
+        with (
+            patch.object(app, "Recipe", return_value=recipe),
+            patch.object(app.socket, "socket"),
+            patch.object(app.subprocess, "Popen") as process,
+            patch.object(app, "wait_for_cli"),
+            patch.object(app, "terminate") as cleanup,
+        ):
+            self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 3)
+        attach, assess = (call.args[0] for call in recipe.cli_run.call_args_list)
+        self.assertEqual(attach[0], "attach")
+        self.assertEqual(assess, ["assess", *attach[1:-2], "--witness", attach[-1], "--output-dir", str(reports)])
+        self.assertEqual({p.name for p in (recipe.artifacts / "assessment").iterdir()}, set(support.REPORT_LIMITS))
+        cleanup.assert_called_once_with(process.return_value)
+
+    def test_gitlab_attach_failure_stops_the_app_without_scanning_and_reports_not_assessed(self):
+        recipe = self.recipe()
+        recipe.cli_run = Mock(return_value=(1, "attach refused\n"))
+        with (
+            patch.object(app, "Recipe", return_value=recipe),
+            patch.object(app.socket, "socket"),
+            patch.object(app.subprocess, "Popen") as process,
+            patch.object(app, "wait_for_cli"),
+            patch.object(app, "terminate") as cleanup,
+        ):
+            self.assertEqual(app.main(["./mvnw", "quarkus:dev"]), 1)
+        recipe.cli_run.assert_called_once()
+        self.assertEqual(recipe.cli_run.call_args.args[0][0], "attach")
+        cleanup.assert_called_once_with(process.return_value)
+        reports = recipe.artifacts / "not-assessed"
+        self.assertEqual({p.name for p in reports.iterdir()}, set(support.REPORT_LIMITS))
+        self.assertEqual(json.loads((reports / "bundle.json").read_text())["errors"], [{"code": "ATTACH_FAILED"}])
 
     def test_attach_refusal_still_runs_workload_and_never_assesses(self):
         recipe = self.recipe()

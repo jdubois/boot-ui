@@ -16,9 +16,15 @@ source artifacts is different from using a published release.
 - `run-framework.py`: fixes the expected `orders,catalog` windows before Maven starts. The actual framework-injected
   ports reach `CiCollection.begin()`. Each window finishes in `finally` **before** application teardown. The offline
   `check-contexts` runs after Maven and its forked processes exit.
-- `workflows/*.yml.template`: end-user workflows; the release kit renders the explicit version and immutable Action
+- `workflows/*.yml.template`: GitHub Actions workflows; the release kit renders the explicit version and immutable Action
   reference. Put the chosen rendered workflow under your repository's `.github/workflows/`. Keep these example files
   under `examples/ci/` in a source checkout, or at the extracted kit root. The workflows detect both layouts.
+
+## Use GitLab CI with your own application
+
+Copy `snippets/gitlab-ci.yml` into `.gitlab-ci.yml` and put `install.sh`, `run-app.py`, `ci_support.py` and
+`bootui-policy.json` in `ci/`. Follow the [GitLab CI setup](https://www.julien-dubois.com/boot-ui/ci/reference#gitlab-ci)
+for the Maven profile and Quarkus launch command. This job assesses your running app without the sample workload.
 
 ## Try the complete kit in GitHub Actions
 
@@ -144,7 +150,7 @@ timeouts, and handled interrupts; SIGKILL or runner loss can still prevent clean
 attach to an unrelated developer process.
 
 Upload only `BOOTUI_CI_ROOT/artifacts/`. Once the fresh state root exists, it contains explicitly selected bounded
-sanitized JSON, Markdown, and JUnit reports, or a minimal `NOT_ASSESSED` failure report. An earlier setup failure can
+sanitized JSON, Markdown, JUnit and SARIF reports, or a minimal `NOT_ASSESSED` failure report. An earlier setup failure can
 prevent any artifact from being created. Never upload the entire state root, raw Maven/application logs, witnesses,
 or developer configuration. Framework report uploads are not the complete evidence archive required to repeat
 `check-contexts` elsewhere. Retention and access control remain your responsibility. Consistent identities and hashes

@@ -31,6 +31,7 @@ class CiExampleDocumentationTests(unittest.TestCase):
         )
         self.write("mvnw", "#!/bin/sh\nexit 0\n")
         self.write(".mvn/wrapper/maven-wrapper.properties", "distributionUrl=https://example.invalid/maven.zip\n")
+        self.write("docs/.vuepress/public/install.sh", "#!/bin/sh\nexit 0\n")
         self.write(
             "examples/ci/workflows/live.yml.template",
             "uses: jdubois/boot-ui@@BOOTUI_ACTION_REF@\n"
@@ -96,6 +97,13 @@ class CiExampleDocumentationTests(unittest.TestCase):
                     guide,
                 )
             self.assertIn("exactly one stable `bootui-version`", guide)
+            reference = (self.root / "docs/ci/reference.md").read_text(encoding="utf-8")
+            with zipfile.ZipFile(io.BytesIO(examples.kit_bytes(self.root))) as kit:
+                job = kit.read("bootui-ci-examples/snippets/gitlab-ci.yml").decode()
+                self.assertIn(f"BOOTUI_VERSION: '{version}'", job)
+                self.assertIn(job, reference)
+                for name in ("install.sh", "ci_support.py", "run-app.py", "bootui-policy.json"):
+                    self.assertTrue(kit.read("bootui-ci-examples/" + name))
 
     def test_primary_guide_starts_with_the_simple_action_not_a_policy_or_sample_project(self):
         guide = (SOURCE_ROOT / "docs/CI.md").read_text(encoding="utf-8")
@@ -108,7 +116,8 @@ class CiExampleDocumentationTests(unittest.TestCase):
         self.assertIn("Detects and starts your Spring Boot or Quarkus app", quick_start)
         self.assertIn("does not run it by default", guide)
         self.assertIn("six CI-capable local advisors", guide)
-        self.assertIn("policy excludes the GitHub advisor", guide)
+        self.assertIn("policy excludes external vulnerability queries", guide)
+        self.assertIn("[GitLab CI job](ci/reference.md#gitlab-ci)", guide)
         self.assertIn("does not turn uploaded `junit.xml` into a Tests view", guide)
         self.assertIn("steps.bootui.outputs.report-dir", guide)
         self.assertIn("add `id: bootui`", guide)
@@ -230,7 +239,6 @@ class CiExampleDocumentationTests(unittest.TestCase):
             "https://www.julien-dubois.com/boot-ui/install.sh\n"
             "https://www.julien-dubois.com/boot-ui/ci/bootui-ci-examples.zip\n",
         )
-        self.write("docs/.vuepress/public/install.sh", "#!/bin/sh\nexit 0\n")
         self.write("docs/.vuepress/dist/install.sh", "#!/bin/sh\nexit 0\n")
         self.record(available=True, version="2.3.1")
         examples.write_asset(self.root)

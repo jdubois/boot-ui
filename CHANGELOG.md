@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **GitLab CI example** gates merge requests on live Spring Boot and Quarkus assessments and shows advisor results
+  in GitLab's test report ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
+
 ### Fixed
 
 - **GitHub Copilot App setup** now builds the Spring sample only when you start a dev server, avoiding conflicts

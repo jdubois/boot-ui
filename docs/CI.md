@@ -2,6 +2,8 @@
 
 **One Action step. A live application assessment in your job Summary.**
 
+Using GitLab? Copy the [GitLab CI job](ci/reference.md#gitlab-ci) to show advisor results in merge requests.
+
 <!-- bootui-ci:release:start -->
 > **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
@@ -78,8 +80,7 @@ For example, with `dorny/test-reporter`:
 The Action runs six CI-capable local advisors: Architecture, Hibernate, Spring, REST API, Security, and Database.
 Architecture is required; stack-specific advisors can be `SKIPPED`. HIGH or CRITICAL findings fail the job.
 
-The policy excludes the GitHub advisor and vulnerability-service queries, which need credentials or external services;
-CI gates advisor findings directly, not the browser's aggregate score.
+The policy excludes external vulnerability queries. CI gates advisor findings directly, not the browser's aggregate score.
 
 ::: details How startup and `verify` are handled <a id="spring-boot-add-bootui-only-to-the-diagnostic-build"></a><a id="quarkus-development-mode-target"></a><a id="attach-run-assess-and-publish"></a>
 

@@ -1,0 +1,35 @@
+bootui:
+  image: maven:3.10.2-eclipse-temurin-21
+  stage: test
+  timeout: 10 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  variables:
+    BOOTUI_VERSION: '@BOOTUI_VERSION@'
+  script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends python3 >/dev/null
+    - |
+      set -eu
+      command -v gpg
+      work=$(mktemp -d)
+      sh ci/install.sh --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
+      export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
+      export BOOTUI_CI_ROOT="$work/run"
+      export BOOTUI_ASSESSMENT_ID="gitlab-$CI_JOB_ID"
+      status=0
+      python3 ci/run-app.py ./mvnw -B -ntp -Pbootui-ci \
+        -Dbootui.version="$BOOTUI_VERSION" spring-boot:run || status=$?
+      mv -T "$BOOTUI_CI_ROOT/artifacts" "bootui-$CI_JOB_ID"
+      exit "$status"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      junit: "bootui-$CI_JOB_ID/*/junit.xml"
+    paths:
+      - "bootui-$CI_JOB_ID/*/junit.xml"
+      - "bootui-$CI_JOB_ID/*/summary.md"
+      - "bootui-$CI_JOB_ID/*/bundle.json"
+      - "bootui-$CI_JOB_ID/*/sarif.json"
