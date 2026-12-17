@@ -25,6 +25,7 @@ ASSET = "docs/.vuepress/public/ci/bootui-ci-examples.zip"
 GITLAB = "gitlab-ci.yml"
 GITLAB_INCLUDE = "gitlab-include.yml.template"
 GITLAB_JOB = "snippets/gitlab-job.yml.template"
+GITLAB_PREVIEW_HELPERS = "13cc671d654acd87717846fcd7fad15b117d06ca"
 INSTALLER = "docs/.vuepress/public/install.sh"
 EXCLUDED = {"target", ".m2", ".git", "node_modules", "__pycache__"}
 SOURCE_SUFFIXES = {".template", ".java", ".json", ".md", ".xml", ".yml", ".yaml", ".properties", ".sh", ".py"}
@@ -54,6 +55,8 @@ def substitutions(root, record):
         "@BOOTUI_VERSION@": record["version"] if record["available"] else "UNRELEASED",
         "@BOOTUI_ACTION_REF@": f"v{record['version']}" if record["available"] else "vUNRELEASED",
     }
+    if not record.get("gitlabIntegrity"):
+        values["@GITLAB_HELPERS_REF@"] = GITLAB_PREVIEW_HELPERS
     for token, property_name in (
         ("@SPRING_BOOT_VERSION@", "spring-boot.version"),
         ("@QUARKUS_VERSION@", "quarkus.platform.version"),
@@ -101,20 +104,21 @@ def gitlab_integrity(content):
 
 def gitlab_setup(root, values):
     # A remote include only transfers YAML. Pin the helper bytes as well as the CLI release.
-    lines = [r'''helpers="$work"
-base="https://raw.githubusercontent.com/jdubois/boot-ui/v$BOOTUI_VERSION"
-fetch() {
+    ref = values.get("@GITLAB_HELPERS_REF@", "v$BOOTUI_VERSION")
+    lines = [
+        'helpers="$work"',
+        f'base="https://raw.githubusercontent.com/jdubois/boot-ui/{ref}"',
+        r'''fetch() {
   curl -fsS --retry 2 --max-time 60 "$base/$1" -o "$helpers/${1##*/}"
   printf '%s  %s\n' "$2" "$helpers/${1##*/}" | sha256sum -c -
-}''']
-    for path in (INSTALLER, "examples/ci/ci_support.py", "examples/ci/bootui-policy.json"):
+}''',
+    ]
+    for path in (INSTALLER, "examples/ci/ci_support.py", "examples/ci/bootui-policy.json", "examples/ci/run-app.py"):
         source = root / path
         if source.is_symlink() or not source.resolve().is_relative_to(root.resolve()):
             raise ValueError(f"Invalid GitLab helper: {path}")
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
         lines.append(f"fetch {path} {digest}")
-    # The first include can run against the current CLI tag, which predates run-app.py.
-    lines.extend(["cat > \"$helpers/run-app.py\" <<'PY'", render_source(root, "run-app.py", values).rstrip(), "PY"])
     return textwrap.indent("\n".join(lines), " " * 6).lstrip()
 
 

@@ -20,9 +20,6 @@ bootui:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-  variables:
-    BOOTUI_FRAMEWORK: '$[[ inputs.framework ]]'
-    BOOTUI_POLICY: '$[[ inputs.policy ]]'
   script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends python3 >/dev/null
@@ -32,109 +29,23 @@ bootui:
       work=$(mktemp -d)
       export BOOTUI_VERSION='2.8.0'
       export BOOTUI_STARTUP_TIMEOUT='$[[ inputs.startup-timeout ]]'
+      export BOOTUI_FRAMEWORK='$[[ inputs.framework ]]'
+      policy='$[[ inputs.policy ]]'
       helpers="$work"
-      base="https://raw.githubusercontent.com/jdubois/boot-ui/v$BOOTUI_VERSION"
+      base="https://raw.githubusercontent.com/jdubois/boot-ui/13cc671d654acd87717846fcd7fad15b117d06ca"
       fetch() {
         curl -fsS --retry 2 --max-time 60 "$base/$1" -o "$helpers/${1##*/}"
         printf '%s  %s\n' "$2" "$helpers/${1##*/}" | sha256sum -c -
       }
       fetch docs/.vuepress/public/install.sh a7b668075aa3206c79fe15fcd8efd55b94f1978d4159970e70481f90f0e23497
-      fetch examples/ci/ci_support.py fac8220c8c53ce279a9d221d46ad107691d7b6ed1df17d5b898ace0f8483ab18
+      fetch examples/ci/ci_support.py 4f40012a4a161ab6073556ffe3cb98db8e02df795daec62fc8d38f5a7b907e49
       fetch examples/ci/bootui-policy.json fa8f73a893a7f8b4ea7e784e82ae1786760b93c2a4ed7dd27e032cfdf22c9be0
-      cat > "$helpers/run-app.py" <<'PY'
-      #!/usr/bin/env python3
-      """Run a foreground application command and assess it with the adjacent BootUI policy."""
-
-      from http.client import HTTPConnection, HTTPException
-      import json
-      import os
-      from pathlib import Path
-      import socket
-      import subprocess
-      import sys
-      import time
-
-      from ci_support import Recipe, require, terminate
-
-
-      HOST, PORT = "127.0.0.1", 18080
-
-
-      def wait_for_cli(process, timeout):
-          deadline = time.monotonic() + timeout
-          while time.monotonic() < deadline:
-              require(process.poll() is None, "Application exited before BootUI was ready")
-              connection = HTTPConnection(HOST, PORT, timeout=2)
-              try:
-                  connection.request("GET", "/bootui/api/cli")
-                  response = connection.getresponse()
-                  if response.status == 200:
-                      document = json.loads(response.read(1024 * 1024))
-                      require(isinstance(document, dict) and document.get("enabled") is True,
-                              "Enable the BootUI CLI endpoint in the diagnostic build")
-                      return
-              except (OSError, HTTPException):
-                  pass  # The application may not be listening yet.
-              finally:
-                  connection.close()
-              time.sleep(1)
-          raise ValueError(f"BootUI was not ready on {HOST}:{PORT} within {timeout} seconds")
-
-
-      def main(command):
-          recipe = Recipe(Path.cwd())
-          recipe.env.update(
-              SERVER_ADDRESS=HOST, SERVER_PORT=str(PORT), QUARKUS_HTTP_HOST=HOST, QUARKUS_HTTP_PORT=str(PORT),
-              QUARKUS_ANALYTICS_DISABLED="true", QUARKUS_CONSOLE_ENABLED="false", QUARKUS_TEST_CONTINUOUS_TESTING="disabled",
-          )
-          process = None
-          failure = "SETUP_FAILED"
-          try:
-              timeout = int(os.environ.get("BOOTUI_STARTUP_TIMEOUT", "120"))
-              require(1 <= timeout <= 600, "startup-timeout must be between 1 and 600 seconds")
-              # Reject a live listener, not TIME_WAIT connections left by a previous run.
-              with socket.socket() as probe:
-                  probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                  probe.bind((HOST, PORT))
-              with (recipe.root / "application.log").open("w", encoding="utf-8") as log:
-                  process = subprocess.Popen(
-                      command, cwd=recipe.project, env=recipe.env, stdin=subprocess.DEVNULL,
-                      stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-                  )
-                  wait_for_cli(process, timeout)
-                  target = ["--url", f"http://{HOST}:{PORT}", "--assessment-id", recipe.assessment_id,
-                            "--policy", str(recipe.policy)]
-                  witness = recipe.root / "witness.json"
-                  failure = "ATTACH_FAILED"
-                  code, output = recipe.cli_run(["attach", *target, "--output", str(witness)])
-                  print(output, end="")
-                  require(code == 0, "Could not attach to the running application")
-                  failure = "ASSESSMENT_INCOMPLETE"
-                  reports = recipe.root / "reports"
-                  code, output = recipe.cli_run(["assess", *target, "--witness", str(witness), "--output-dir", str(reports)])
-                  print(output, end="")
-                  recipe.stage(reports, "assessment")
-                  return code
-          except (OSError, ValueError, subprocess.SubprocessError) as error:
-              print(f"{failure}: {error}", file=sys.stderr)
-              recipe.failure_reports(failure)
-              return 1
-          finally:
-              if process is not None:
-                  terminate(process)
-              recipe.cleanup()
-
-
-      if __name__ == "__main__":
-          if len(sys.argv) < 2:
-              sys.exit("Usage: run-app.py COMMAND [ARG ...]")
-          sys.exit(main(sys.argv[1:]))
-      PY
+      fetch examples/ci/run-app.py aef611821bb8b5e88ab7e061949ea7b1ce1919ee3539b98e0759307e19ec8c94
       sh "$helpers/install.sh" --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
       export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
       export BOOTUI_CI_ROOT="$work/run"
       export BOOTUI_ASSESSMENT_ID="gitlab-$CI_JOB_ID"
-      export BOOTUI_POLICY="${BOOTUI_POLICY:-$helpers/bootui-policy.json}"
+      export BOOTUI_POLICY="${policy:-$helpers/bootui-policy.json}"
       case "$BOOTUI_FRAMEWORK" in
         spring-boot) set -- spring-boot:run ;;
         quarkus) set -- quarkus:dev -Ddebug=false ;;

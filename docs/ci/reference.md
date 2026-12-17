@@ -89,6 +89,7 @@ must already have a job or workflow rule matching `$CI_PIPELINE_SOURCE == "merge
 GitLab does not count rules from an include.
 
 The include defaults to `spring-boot` (MVC or WebFlux), a 120-second startup timeout and the [default policy](#policy).
+The job uses these inputs, not `BOOTUI_FRAMEWORK` or `BOOTUI_POLICY` variables from the project or group.
 To override any of these, add `inputs` alongside `remote` (timeout range: 1–600 seconds; policy paths are relative
 to the repository root):
 
@@ -113,7 +114,7 @@ on failure, but not the application log or identity witness. An early setup fail
 
 From the [starter kit](../CI.md#try-a-complete-sample), copy `install.sh`, `run-app.py`, `ci_support.py` and
 `bootui-policy.json` into `ci/` and commit them. Paste `snippets/gitlab-job.yml` below into `.gitlab-ci.yml`.
-Set `BOOTUI_FRAMEWORK` to `quarkus` for Quarkus. The job still needs package repositories, Maven Central
+For Quarkus, change the script's `BOOTUI_FRAMEWORK` assignment to `quarkus`. The job still needs package repositories, Maven Central
 or a mirror, and the BootUI site for the signing key.
 
 <!-- bootui-ci:source:snippets/gitlab-job.yml.template:start -->
@@ -125,9 +126,6 @@ bootui:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-  variables:
-    BOOTUI_FRAMEWORK: 'spring-boot'
-    BOOTUI_POLICY: ''
   script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends python3 >/dev/null
@@ -137,12 +135,14 @@ bootui:
       work=$(mktemp -d)
       export BOOTUI_VERSION='2.8.0'
       export BOOTUI_STARTUP_TIMEOUT='120'
+      export BOOTUI_FRAMEWORK='spring-boot'
+      policy=''
       helpers=ci
       sh "$helpers/install.sh" --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
       export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
       export BOOTUI_CI_ROOT="$work/run"
       export BOOTUI_ASSESSMENT_ID="gitlab-$CI_JOB_ID"
-      export BOOTUI_POLICY="${BOOTUI_POLICY:-$helpers/bootui-policy.json}"
+      export BOOTUI_POLICY="${policy:-$helpers/bootui-policy.json}"
       case "$BOOTUI_FRAMEWORK" in
         spring-boot) set -- spring-boot:run ;;
         quarkus) set -- quarkus:dev -Ddebug=false ;;

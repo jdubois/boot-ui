@@ -127,12 +127,13 @@ class CiExampleDocumentationTests(unittest.TestCase):
     def test_gitlab_tag_integrity_is_not_recomputed_from_later_development_sources(self):
         self.write("docs/CI.md", "<!-- bootui-ci:gitlab:start -->\n<!-- bootui-ci:gitlab:end -->\n")
         version = "3.0.0"
-        self.record(available=True, version=version)
-        examples.synchronize(self.root, check=False)
         include = self.root / examples.GITLAB
-        integrity = examples.gitlab_integrity(include.read_bytes())
+        tagged = examples.render_source(self.root, examples.GITLAB_INCLUDE, {"@BOOTUI_VERSION@": version})
+        integrity = examples.gitlab_integrity(tagged.encode())
         self.record(available=True, version=version, gitlabIntegrity=integrity)
         examples.synchronize(self.root, check=False)
+        self.assertEqual(include.read_text(), tagged)
+        self.assertIn("jdubois/boot-ui/v$BOOTUI_VERSION", tagged)
         guide = (self.root / "docs/CI.md").read_text()
         self.assertIn("/v3.0.0/gitlab-ci.yml", guide)
         self.assertIn(integrity, guide)

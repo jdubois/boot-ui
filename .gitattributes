@@ -13,4 +13,5 @@ mvnw.cmd -text !eol
 # GitLab verifies the included file and downloaded helpers byte for byte.
 gitlab-ci.yml text eol=lf linguist-generated=true
 examples/ci/ci_support.py text eol=lf
+examples/ci/run-app.py text eol=lf
 examples/ci/bootui-policy.json text eol=lf

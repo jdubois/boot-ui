@@ -246,36 +246,56 @@ class CiExampleTests(unittest.TestCase):
             recipe.persist()
             self.assertEqual(gate.main(), 1)
 
-    def test_gitlab_include_checks_helpers_before_installing_or_running_them(self):
+    def gitlab_script(self):
         job = (ROOT / "gitlab-ci.yml").read_text(encoding="utf-8")
-        setup = job.split("      work=$(mktemp -d)\n", 1)[1].split('      sh "$helpers/install.sh"', 1)[0]
-        script = """
+        script = textwrap.dedent(job.split("    - |\n", 1)[1].split("  artifacts:", 1)[0])
+        fixtures = self.root / "fixtures"
+        fixtures.mkdir()
+        for source in (ROOT / "docs/.vuepress/public/install.sh", EXAMPLES / "ci_support.py",
+                       EXAMPLES / "bootui-policy.json", EXAMPLES / "run-app.py"):
+            shutil.copy(source, fixtures)
+        stubs = """
+            gpg() { return 1; }
             curl() {
               while [ "$1" != "-o" ]; do shift; done
               cp "$fixtures/${2##*/}" "$2"
             }
+            sh() { echo 'installer invoked'; }
+            python3() {
+              printf '%s\\n' "$BOOTUI_POLICY" "$BOOTUI_STARTUP_TIMEOUT" "$*"
+              return 3
+            }
+            mv() { :; }
         """
-        fixtures = self.root / "fixtures"
-        fixtures.mkdir()
-        for source in (ROOT / "docs/.vuepress/public/install.sh", EXAMPLES / "ci_support.py", EXAMPLES / "bootui-policy.json"):
-            shutil.copy(source, fixtures)
-        for altered in (None, "ci_support.py"):
-            with self.subTest(altered=altered):
-                work = self.root / (altered or "valid")
-                work.mkdir()
-                if altered:
-                    (fixtures / altered).write_text("unexpected download")
-                result = subprocess.run(
-                    ["bash", "-euo", "pipefail", "-c", script + textwrap.dedent(setup)],
-                    env=os.environ | {"work": str(work), "fixtures": str(fixtures)},
-                    timeout=10, capture_output=True, text=True,
-                )
-                if altered:
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertFalse((work / "run-app.py").exists())
-                else:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual((work / "run-app.py").read_text(), (EXAMPLES / "run-app.py").read_text())
+        return stubs + script, dict(os.environ, TMPDIR=str(self.root), CI_JOB_ID="42", fixtures=str(fixtures))
+
+    def test_gitlab_inputs_win_over_inherited_variables(self):
+        script, env = self.gitlab_script()
+        env.update(BOOTUI_POLICY="other.json", BOOTUI_FRAMEWORK="other", BOOTUI_STARTUP_TIMEOUT="1")
+        for framework, policy, goal in (("quarkus", "ci/strict.json", "quarkus:dev -Ddebug=false"),
+                                        ("spring-boot", "", "spring-boot:run")):
+            with self.subTest(framework=framework):
+                rendered = script.replace("$[[ inputs.framework ]]", framework).replace(
+                    "$[[ inputs.policy ]]", policy).replace("$[[ inputs.startup-timeout ]]", "180")
+                result = subprocess.run(["bash", "-c", rendered], cwd=self.root, env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                effective, timeout, command = result.stdout.splitlines()[-3:]
+                self.assertEqual(effective, policy or str(Path(command.split()[0]).with_name("bootui-policy.json")))
+                self.assertEqual(timeout, "180")
+                self.assertTrue(command.endswith(" " + goal), command)
+
+    def test_gitlab_include_checks_helpers_before_installing_or_running_them(self):
+        script, env = self.gitlab_script()
+        for source in Path(env["fixtures"]).iterdir():
+            with self.subTest(altered=source.name):
+                original = source.read_bytes()
+                source.write_text("unexpected download")
+                result = subprocess.run(["bash", "-c", script], cwd=self.root, env=env,
+                                        timeout=10, capture_output=True, text=True)
+                source.write_bytes(original)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("installer invoked", result.stdout)
 
     def test_gitlab_job_refuses_an_existing_listener_before_launch_or_attach(self):
         recipe = self.recipe()
