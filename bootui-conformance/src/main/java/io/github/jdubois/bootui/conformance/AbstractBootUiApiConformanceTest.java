@@ -1804,6 +1804,17 @@ public abstract class AbstractBootUiApiConformanceTest {
             Response response = probe().get(api("/" + panel));
             assertThat(response.status()).as(panel).isEqualTo(200);
             assertAdvisorEvidence(response.json());
+            if ("hibernate".equals(panel) || "database-advisor".equals(panel)) {
+                // Every adapter serializes the Hypersistence Optimizer member, as JSON null while no instance is
+                // attached (the sample apps have none), so the shared UI never sees a missing member.
+                JsonNode optimizer = response.json().get("optimizer");
+                assertThat(optimizer).as(panel + " optimizer member").isNotNull();
+                assertThat(optimizer.isNull()
+                                || (optimizer.path("complete").isBoolean()
+                                        && optimizer.path("findings").isArray()))
+                        .as(panel + " optimizer is null or a findings report")
+                        .isTrue();
+            }
             if ("hibernate".equals(panel)) {
                 assertThat(response.json().path("diagnostics").isArray())
                         .as("hibernate diagnostics")

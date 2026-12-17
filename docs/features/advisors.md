@@ -608,6 +608,12 @@ and de-duplicated by the physical pool behind BootUI's SQL Trace wrapper. Dataso
 positional names (`default`, `datasource-2`). The Hibernate cross-reference needs `quarkus-hibernate-orm`.
 :::
 
+### Database Optimizer findings
+
+**Unreleased:** With the [Hypersistence Optimizer integration](#hibernate) on, the Database panel shows the Optimizer's
+database server settings (such as PostgreSQL's `statement_timeout`), JDBC Driver properties, and connection pool
+findings in a separate **Hypersistence Optimizer** section.
+
 ## Hibernate
 
 ![BootUI Hibernate panel](../images/bootui-hibernate.webp)
@@ -631,6 +637,21 @@ Eager to-one mappings are MEDIUM review guidance under HIB-FETCH-001, not proof 
 remain HIGH under the separate HIB-FETCH-010. Existing HIB-FETCH-001 dismissals are not copied to the collection rule,
 so previously dismissed collection findings reappear on the next scan. See the
 [dismissal migration](../HIBERNATE-CHECKS.md#hib-fetch-001-review-eager-to-one-fetch-plans).
+
+**Unreleased:** If the application already creates a Hypersistence Optimizer as a Spring bean or a Quarkus
+`@Singleton` or `@ApplicationScoped` bean, set `bootui.hypersistence-optimizer.enabled=true` to show its retained
+findings in a separate **Hypersistence Optimizer** section; database server, JDBC Driver, and connection pool findings
+go to the [Database](#database-optimizer-findings) panel instead. Findings are sorted by priority, expand to up to five
+sample descriptions with a **Learn more** link, and never affect BootUI scores or dismissals. BootUI never creates or
+closes the Optimizer and does not check its license. It reads at most 2,000 retained events per Optimizer and marks the
+section incomplete when it reads only part of them. On Quarkus, the integration works in dev and test mode on Quarkus
+3 only, and Live Activity gets no Optimizer rows: released Quarkus builds its own `SessionFactory`, which the Optimizer
+cannot decorate.
+
+BootUI normalizes recognized SQL statements in brackets and replaces single-quoted values that start at a word
+boundary with `?`, even across lines or when truncated. Other text, including setting values, can remain. Descriptions
+follow `bootui.expose-values` (omitted under `METADATA_ONLY`) and are capped at 1,000 characters. Only HTTPS
+documentation links are kept, and BootUI never fetches them. Live Activity keeps Optimizer rows in memory only.
 
 HIB-CONFIG-008 and the high-severity HIB-CONFIG-021 compare Hibernate's effective
 `hibernate.connection.provider_disables_autocommit` with the auto-commit default of the HikariCP or Agroal pool behind a

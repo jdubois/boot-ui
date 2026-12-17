@@ -224,6 +224,8 @@ export function deepLink(entry) {
       return {path: '/websockets', label: 'Open in WebSockets'}
     case 'ORM':
       return {path: '/hibernate-statistics', label: 'Open in Hibernate Statistics'}
+    case 'HYPERSISTENCE_OPTIMIZER':
+      return {path: '/hibernate', label: 'Open in Hibernate Advisor'}
     case 'MESSAGING': {
       // Rows rendered from the runtime journal name their broker in the detail line instead of an id prefix.
       if ((entry.id || '').startsWith('jms-') || entry.detail === 'jms') {

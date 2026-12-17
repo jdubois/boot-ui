@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.autoconfigure.databaseadvisor;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -11,12 +12,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.DatabaseAdvisorDataSourceDto;
 import io.github.jdubois.bootui.core.dto.DatabaseAdvisorReport;
 import io.github.jdubois.bootui.core.dto.DatabaseAdvisorScanStatusDto;
+import io.github.jdubois.bootui.core.dto.OptimizerFindingDto;
+import io.github.jdubois.bootui.core.dto.OptimizerReportDto;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.databaseadvisor.DatabaseAdvisorScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -51,6 +56,37 @@ class DatabaseAdvisorControllerTests {
                 List.of(),
                 List.of(),
                 AdvisorEvidenceDto.unknown());
+    }
+
+    @Test
+    void getComposesDatabaseOptimizerFindingsSeparatelyFromBootUiRules() throws Exception {
+        DatabaseAdvisorScanner scanner = mock(DatabaseAdvisorScanner.class);
+        DismissedRulesStore dismissedRules = mock(DismissedRulesStore.class);
+        when(dismissedRules.snapshot()).thenReturn(new DismissedRulesStore.Snapshot(Set.of(), List.of(), 0));
+        when(scanner.dismissedReport(Set.of(), List.of())).thenReturn(report("NOT_SCANNED", 0));
+        SpringHypersistenceOptimizerIntegration optimizer = mock(SpringHypersistenceOptimizerIntegration.class);
+        when(optimizer.report(OptimizerScope.DATABASE))
+                .thenReturn(new OptimizerReportDto(
+                        true,
+                        List.of(new OptimizerFindingDto(
+                                "primary", "PostgreSQLStatementTimeoutEvent", "CONFIGURATION", "CRITICAL", 1)),
+                        0));
+        DatabaseAdvisorController controller = new DatabaseAdvisorController(scanner, dismissedRules);
+
+        MockMvc withoutOptimizer = standaloneSetup(controller).build();
+        withoutOptimizer
+                .perform(get("/bootui/api/database-advisor"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.optimizer").value(nullValue()));
+
+        controller.setOptimizerIntegration(optimizer);
+        standaloneSetup(controller)
+                .build()
+                .perform(get("/bootui/api/database-advisor"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.violationsFound").value(0))
+                .andExpect(jsonPath("$.optimizer.findings[0].eventType").value("PostgreSQLStatementTimeoutEvent"))
+                .andExpect(jsonPath("$.optimizer.findings[0].category").value("CONFIGURATION"));
     }
 
     @Test

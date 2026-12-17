@@ -5,6 +5,8 @@ import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.HibernateReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.hibernate.HibernateScanner;
+import io.github.jdubois.bootui.engine.hypersistence.OptimizerScope;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,9 +33,20 @@ public class HibernateController implements AdvisorViolationsEndpoint {
 
     private final DismissedRulesStore dismissedRules;
 
+    private volatile SpringHypersistenceOptimizerIntegration optimizerIntegration;
+
     public HibernateController(HibernateScanner scanner, DismissedRulesStore dismissedRules) {
         this.scanner = scanner;
         this.dismissedRules = dismissedRules;
+    }
+
+    /**
+     * The opt-in Hypersistence Optimizer integration, present only when the Optimizer is on the classpath and
+     * {@code bootui.hypersistence-optimizer.enabled} is {@code true}. Its findings join the report at read time.
+     */
+    @Autowired(required = false)
+    void setOptimizerIntegration(SpringHypersistenceOptimizerIntegration optimizerIntegration) {
+        this.optimizerIntegration = optimizerIntegration;
     }
 
     @GetMapping
@@ -55,8 +68,10 @@ public class HibernateController implements AdvisorViolationsEndpoint {
 
     private HibernateReport dismissedReport() {
         DismissedRulesStore.Snapshot dismissed = dismissedRules.snapshot();
-        return dismissed.noteRequired()
+        HibernateReport report = dismissed.noteRequired()
                 ? scanner.dismissedReport(dismissed.rules(), dismissed.findings(), true)
                 : scanner.dismissedReport(dismissed.rules(), dismissed.findings());
+        SpringHypersistenceOptimizerIntegration optimizer = optimizerIntegration;
+        return optimizer == null ? report : report.withOptimizer(optimizer.report(OptimizerScope.HIBERNATE));
     }
 }

@@ -697,6 +697,62 @@ describe('LiveActivity', () => {
     }
   })
 
+  it('only offers the Optimizer activity filter when Optimizer rows are available', async () => {
+    vi.stubGlobal('fetch', stubFetch(activityReport(), requestProfile()))
+    wrapper = mountLiveActivity()
+    await flushPromises()
+
+    expect(
+      wrapper
+        .get('#activity-type-filter')
+        .findAll('option')
+        .map((option) => option.element.value)
+    ).not.toContain('HYPERSISTENCE_OPTIMIZER')
+
+    wrapper.unmount()
+    wrapper = null
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        activityReport({
+          sources: ['http', 'Hypersistence Optimizer'],
+          typeCounts: {REQUEST: 1, SQL: 0, EXCEPTION: 0, SECURITY: 0, HYPERSISTENCE_OPTIMIZER: 1},
+          entries: [
+            requestEntry(),
+            requestEntry({
+              id: 'optimizer-1',
+              type: 'HYPERSISTENCE_OPTIMIZER',
+              severity: 'WARN',
+              summary: 'Hypersistence Optimizer: QueryTimeoutEvent',
+              detail: 'CRITICAL · unit-1 — The [SELECT p FROM Post p WHERE p.id = ?] query has no timeout.',
+              method: null,
+              path: null,
+              status: null,
+              profileable: false
+            })
+          ]
+        }),
+        requestProfile()
+      )
+    )
+    wrapper = mountLiveActivity()
+    await flushPromises()
+
+    const optimizerOption = wrapper
+      .get('#activity-type-filter')
+      .findAll('option')
+      .find((option) => option.element.value === 'HYPERSISTENCE_OPTIMIZER')
+    expect(optimizerOption).toBeDefined()
+    expect(optimizerOption.text()).toBe('OPTIMIZER')
+
+    const clamped = wrapper.findAll('.activity-detail--clamped')
+    expect(clamped).toHaveLength(1)
+    expect(clamped[0].text()).toContain('query has no timeout.')
+    expect(clamped[0].attributes('title')).toBe(
+      'CRITICAL · unit-1 — The [SELECT p FROM Post p WHERE p.id = ?] query has no timeout.'
+    )
+  })
+
   it('sends persistent scope filters and keeps them when loading older history', async () => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
     try {

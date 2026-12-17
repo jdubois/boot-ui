@@ -22,6 +22,11 @@ test.describe('Hibernate advisor (Quarkus)', () => {
     expect(response.ok()).toBeTruthy()
     const report = await response.json()
     await testInfo.attach('hibernate-report', {body: JSON.stringify(report), contentType: 'application/json'})
+    // Without an application-managed Hypersistence Optimizer the shared member is null and its section stays hidden.
+    if (process.env.BOOTUI_E2E_HYPERSISTENCE_OPTIMIZER !== '1') {
+      expect(report).toHaveProperty('optimizer', null)
+      await expect(page.getByRole('heading', {name: 'Hypersistence Optimizer'})).toHaveCount(0)
+    }
     expect(report.rulesEvaluated).toBe(80)
     expect(report.results.find((result) => result.id === 'HIB-FETCH-001')?.severity).toBe('MEDIUM')
     expect(report.results.find((result) => result.id === 'HIB-FETCH-010')?.severity).toBe('HIGH')

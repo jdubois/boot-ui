@@ -96,6 +96,44 @@ describe('DatabaseAdvisor', () => {
     expect(wrapper.text()).toContain('Read')
   })
 
+  it('shows database Optimizer findings separately from the schema rules', async () => {
+    const report = advisorReport([])
+    report.optimizer = {
+      complete: true,
+      omitted: 0,
+      findings: [
+        {
+          unit: 'hypersistenceOptimizer',
+          eventType: 'PostgreSQLStatementTimeoutEvent',
+          category: 'CONFIGURATION',
+          priority: 'CRITICAL',
+          occurrences: 1,
+          infoUrl: 'https://vladmihalcea.com/hypersistence-optimizer/docs/user-guide/#PostgreSQLStatementTimeoutEvent',
+          samples: ['The PostgreSQL [statement_timeout] setting is [0].']
+        }
+      ]
+    }
+    const wrapper = await mountWithReport(report)
+
+    const section = wrapper.get('.optimizer-findings')
+    expect(section.text()).toContain('Hypersistence Optimizer')
+    expect(section.text()).toContain('PostgreSQLStatementTimeoutEvent')
+    expect(section.text()).toContain('CRITICAL')
+    await section.get('.optimizer-finding-toggle').trigger('click')
+    expect(section.text()).toContain('The PostgreSQL [statement_timeout] setting is [0].')
+    expect(section.get('a').attributes('href')).toBe(
+      'https://vladmihalcea.com/hypersistence-optimizer/docs/user-guide/#PostgreSQLStatementTimeoutEvent'
+    )
+  })
+
+  it('hides the Optimizer section when no Optimizer is attached', async () => {
+    const report = advisorReport([])
+    report.optimizer = null
+    const wrapper = await mountWithReport(report)
+
+    expect(wrapper.find('.optimizer-findings').exists()).toBe(false)
+  })
+
   it('shows only advisor findings sorted by importance', async () => {
     const wrapper = await mountWithReport(
       advisorReport([

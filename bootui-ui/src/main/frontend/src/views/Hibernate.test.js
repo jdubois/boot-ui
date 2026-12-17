@@ -158,6 +158,95 @@ describe('Hibernate', () => {
     ])
   })
 
+  it('shows retained Optimizer findings separately from BootUI checks', async () => {
+    const report = advisorReport([])
+    report.optimizer = {
+      active: true,
+      complete: true,
+      findings: [
+        {
+          unit: 'unit-1',
+          eventType: 'QueryTimeoutEvent',
+          category: 'RUNTIME',
+          priority: 'CRITICAL',
+          occurrences: 2,
+          infoUrl: 'https://vladmihalcea.com/hypersistence-optimizer/docs/user-guide/#QueryTimeoutEvent',
+          samples: ['The [SELECT p FROM Post p WHERE p.id = ?] query has no timeout.']
+        },
+        {
+          unit: 'unit-1',
+          eventType: 'AutoCommittingConnectionEvent',
+          category: 'RUNTIME',
+          priority: 'MINOR',
+          occurrences: 1,
+          infoUrl: null,
+          samples: []
+        }
+      ],
+      omitted: 0
+    }
+    const wrapper = await mountWithReport(report)
+
+    expect(wrapper.text()).toContain('Hypersistence Optimizer')
+    expect(wrapper.text()).toContain('2 finding types, sorted by importance')
+    expect(wrapper.text()).toContain('3 occurrences')
+    expect(wrapper.text()).toContain('BootUI does not verify Optimizer license status.')
+    expect(wrapper.text()).toContain('No Hibernate Advisor findings')
+    expect(wrapper.get('.advisor-summary__value').text()).toBe('100')
+    const rows = wrapper.findAll('.optimizer-finding')
+    expect(rows.map((row) => row.attributes('data-event-type'))).toEqual([
+      'QueryTimeoutEvent',
+      'AutoCommittingConnectionEvent'
+    ])
+    expect(rows[0].text()).toContain('CRITICAL')
+    expect(rows[0].text()).toContain('2 occurrences')
+
+    const toggle = rows[0].get('.optimizer-finding-toggle')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(rows[0].text()).toContain('The [SELECT p FROM Post p WHERE p.id = ?] query has no timeout.')
+    const link = rows[0].get('a')
+    expect(link.text()).toBe('Learn more')
+    expect(link.attributes('href')).toBe(
+      'https://vladmihalcea.com/hypersistence-optimizer/docs/user-guide/#QueryTimeoutEvent'
+    )
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+
+    await rows[1].get('.optimizer-finding-toggle').trigger('click')
+    expect(rows[1].text()).toContain('Descriptions are withheld by bootui.expose-values')
+    expect(rows[1].find('a').exists()).toBe(false)
+  })
+
+  it('reports omitted events even when the Optimizer snapshot is complete', async () => {
+    const report = advisorReport([])
+    report.optimizer = {complete: true, findings: [], omitted: 3}
+    const wrapper = await mountWithReport(report)
+
+    const warning = wrapper.get('.optimizer-findings [role="status"]')
+    expect(warning.text()).toContain('3 events')
+    expect(warning.text()).not.toContain('incomplete')
+  })
+
+  it('describes incomplete Optimizer snapshots without guessing the cause', async () => {
+    const report = advisorReport([])
+    report.optimizer = {complete: false, findings: [], omitted: 0}
+    const wrapper = await mountWithReport(report)
+
+    expect(wrapper.get('.optimizer-findings [role="status"]').text()).toBe('The event snapshot is incomplete.')
+  })
+
+  it('announces snapshot and grouping limits together', async () => {
+    const report = advisorReport([])
+    report.optimizer = {complete: false, findings: [], omitted: 1}
+    const wrapper = await mountWithReport(report)
+
+    const warnings = wrapper.findAll('.optimizer-findings [role="status"]')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].text()).toContain('incomplete')
+    expect(warnings[0].text()).toContain('omitted 1 event because')
+  })
+
   it('shows an empty findings state when every evaluated rule passes', async () => {
     const wrapper = await mountWithReport(
       advisorReport([ruleResult('HIB-MAP-004', 'Passing mapping rule', 'MEDIUM', 'PASS')], 0)

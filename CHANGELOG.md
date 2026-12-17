@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
+  and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
+
 ### Fixed
 
 - **GitHub Copilot App setup** now builds the Spring sample only when you start a dev server, avoiding conflicts

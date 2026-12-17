@@ -451,7 +451,7 @@ public final class SqlStatementNormalizer {
      * escape every SQL dialect uses ({@code 'it''s'}). An unterminated quote — which a truncated captured
      * statement can easily produce — consumes the remainder rather than throwing.
      */
-    private static int skipQuoted(String sql, int index, char closing) {
+    public static int skipQuoted(String sql, int index, char closing) {
         int cursor = index + 1;
         while (cursor < sql.length()) {
             char c = sql.charAt(cursor);

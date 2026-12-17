@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.exceptions.ExceptionsController;
+import io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.restclienttrace.RestClientTraceController;
 import io.github.jdubois.bootui.autoconfigure.sqltrace.SqlTraceController;
@@ -28,6 +29,7 @@ import io.github.jdubois.bootui.core.dto.HttpExchangeDto;
 import io.github.jdubois.bootui.core.dto.HttpExchangesReport;
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
 import io.github.jdubois.bootui.core.dto.PageMetadata;
+import io.github.jdubois.bootui.core.dto.RuntimeJournalClearRequest;
 import io.github.jdubois.bootui.engine.activity.ActivityPage;
 import io.github.jdubois.bootui.engine.activity.ActivityPersistenceSettings;
 import io.github.jdubois.bootui.engine.activity.ActivityQuery;
@@ -54,6 +56,8 @@ import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.spi.CorrelationContext;
+import io.hypersistence.optimizer.HypersistenceOptimizer;
+import io.hypersistence.optimizer.core.event.Event;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -67,9 +71,11 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.datasource.AbstractDataSource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -762,6 +768,94 @@ class LiveActivityControllerTests {
             controller.shutdown();
             journal.close();
             legacyStore.close();
+        }
+    }
+
+    @Test
+    void optimizerRowsJoinTheDefaultJournalFeedWhileTheDurableSettingsBeanIsInactive() throws Exception {
+        LiveActivityController controller = controller(new BootUiProperties());
+        RunIdentity run = RunIdentity.start();
+        // The autoconfiguration always registers the settings bean; only a started capture persists the feed.
+        ReflectionTestUtils.setField(controller, "durableJournalSettings", durableSettings(run, "namespace-test"));
+        HypersistenceOptimizer optimizer = new HypersistenceOptimizer();
+        SpringHypersistenceOptimizerIntegration integration = new SpringHypersistenceOptimizerIntegration();
+        integration.setEnvironment(new MockEnvironment());
+        integration.setBeanFactory(new DefaultListableBeanFactory());
+        integration.postProcessAfterInitialization(optimizer, "optimizer");
+        controller.optimizerIntegration(integration);
+        RuntimeJournal journal = new RuntimeJournal(RuntimeJournalSettings.defaults(), run);
+        try {
+            controller.setRuntimeJournal(journal, new JournalAggregates());
+            journal.offer(RuntimeEvent.of(
+                    JournalSource.HTTP,
+                    System.currentTimeMillis() - 1_000,
+                    2_000_000,
+                    CorrelationContext.forRequest("journal-request"),
+                    "t",
+                    null,
+                    false,
+                    new HttpPayload("GET", "/owners", "/owners", null, 200)));
+            assertThat(journal.awaitDrained(Duration.ofSeconds(5))).isTrue();
+            optimizer.publish(new OptimizerRuntimeEvent());
+
+            LiveActivityReport journalFeed = controller.activity(null, null, 0, 0, null, null, null, 0);
+            assertThat(journalFeed.sources()).contains("Runtime journal", "Hypersistence Optimizer");
+            assertThat(journalFeed.typeCounts()).containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
+            assertThat(journalFeed.entries())
+                    .extracting(ActivityEntryDto::type)
+                    .containsExactly("HYPERSISTENCE_OPTIMIZER", "REQUEST");
+            assertThat(controller
+                            .activity("HYPERSISTENCE_OPTIMIZER", null, 0, 0, null, null, null, 0)
+                            .entries())
+                    .singleElement()
+                    .satisfies(entry -> assertThat(entry.detail())
+                            .contains("CRITICAL")
+                            .contains("p.title = ?")
+                            .doesNotContain("secret title"));
+            assertThat(controller
+                            .activity(null, null, 0, 0, null, null, null, 0, null, null, null, "journal-request", false)
+                            .entries())
+                    .extracting(ActivityEntryDto::type)
+                    .doesNotContain("HYPERSISTENCE_OPTIMIZER");
+            assertThat(controller
+                            .activity(null, null, 0, 0, null, null, null, 0, "buffers", null, null, null, false)
+                            .typeCounts())
+                    .containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
+            // Optimizer rows belong to no request, so the no-request filter keeps them.
+            assertThat(controller
+                            .activity(null, null, 0, 0, null, null, null, 0, null, null, null, null, true)
+                            .entries())
+                    .extracting(ActivityEntryDto::type)
+                    .contains("HYPERSISTENCE_OPTIMIZER");
+
+            // Clear recording also clears the memory-only Optimizer rows merged into the recorded feed.
+            assertThat(controller
+                            .clearJournal(new RuntimeJournalClearRequest(true))
+                            .getStatusCode()
+                            .value())
+                    .isEqualTo(200);
+            assertThat(controller
+                            .activity(null, null, 0, 0, null, null, null, 0)
+                            .entries())
+                    .extracting(ActivityEntryDto::type)
+                    .doesNotContain("HYPERSISTENCE_OPTIMIZER");
+            assertThat(optimizer.getEvents()).hasSize(1);
+        } finally {
+            controller.shutdown();
+            journal.close();
+            integration.destroy();
+        }
+    }
+
+    private static final class OptimizerRuntimeEvent implements Event {
+        @Override
+        public Priority getPriority() {
+            return Priority.CRITICAL;
+        }
+
+        @Override
+        public String getDescription() {
+            return "The [SELECT p FROM Post p WHERE p.title = 'secret title'] query was slow.";
         }
     }
 

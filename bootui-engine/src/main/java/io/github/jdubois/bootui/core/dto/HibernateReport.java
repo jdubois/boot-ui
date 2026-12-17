@@ -9,6 +9,8 @@ import java.util.List;
  * 200 entries; when capped, every affected rule keeps an entry and a final {@code diagnostics} entry counts the rest.
  *
  * @param suppression what findings dismissed one by one do to this report; empty until the developer dismisses one
+ * @param optimizer findings from an existing Hypersistence Optimizer instance, or {@code null} when not attached; the
+ *     JSON member remains present with a {@code null} value across adapters
  */
 public record HibernateReport(
         boolean localOnly,
@@ -23,7 +25,8 @@ public record HibernateReport(
         List<HibernateDiagnosticDto> diagnostics,
         AdvisorEvidenceDto evidence,
         AdvisorViolationDetailsDto violationDetails,
-        AdvisorSuppressionDto suppression) {
+        AdvisorSuppressionDto suppression,
+        OptimizerReportDto optimizer) {
 
     public HibernateReport {
         evidence = evidence == null ? AdvisorEvidenceDto.unknown() : evidence;
@@ -33,6 +36,37 @@ public record HibernateReport(
         severityCounts = DtoCollections.immutableCopy(severityCounts);
         results = DtoCollections.immutableCopy(results);
         diagnostics = DtoCollections.immutableCopy(diagnostics);
+    }
+
+    public HibernateReport(
+            boolean localOnly,
+            String disclaimer,
+            List<String> entityPackages,
+            int entitiesAnalyzed,
+            int rulesEvaluated,
+            int violationsFound,
+            List<HibernateSeverityCountDto> severityCounts,
+            HibernateScanStatusDto scan,
+            List<HibernateRuleResultDto> results,
+            List<HibernateDiagnosticDto> diagnostics,
+            AdvisorEvidenceDto evidence,
+            AdvisorViolationDetailsDto violationDetails,
+            AdvisorSuppressionDto suppression) {
+        this(
+                localOnly,
+                disclaimer,
+                entityPackages,
+                entitiesAnalyzed,
+                rulesEvaluated,
+                violationsFound,
+                severityCounts,
+                scan,
+                results,
+                diagnostics,
+                evidence,
+                violationDetails,
+                suppression,
+                null);
     }
 
     public HibernateReport(
@@ -61,6 +95,7 @@ public record HibernateReport(
                 diagnostics,
                 evidence,
                 violationDetails,
+                null,
                 null);
     }
 
@@ -131,7 +166,8 @@ public record HibernateReport(
                 diagnostics,
                 evidence,
                 violationDetails,
-                suppression);
+                suppression,
+                optimizer);
     }
 
     public HibernateReport withSuppression(
@@ -153,6 +189,25 @@ public record HibernateReport(
                 diagnostics,
                 evidence,
                 violationDetails,
-                suppression);
+                suppression,
+                optimizer);
+    }
+
+    public HibernateReport withOptimizer(OptimizerReportDto optimizer) {
+        return new HibernateReport(
+                localOnly,
+                disclaimer,
+                entityPackages,
+                entitiesAnalyzed,
+                rulesEvaluated,
+                violationsFound,
+                severityCounts,
+                scan,
+                results,
+                diagnostics,
+                evidence,
+                violationDetails,
+                suppression,
+                optimizer);
     }
 }

@@ -10,7 +10,7 @@ remain masked, self-filtered, and bounded exactly as they are in their dedicated
 
 ## Feed types
 
-The type filter exposes these 17 kinds. Availability depends on the stack, the enabled panels, and the installed
+The type filter exposes these 18 kinds. Availability depends on the stack, the enabled panels, and the installed
 integrations.
 
 | Signal             | Type              | Captured from                                           |
@@ -32,6 +32,7 @@ integrations.
 | WebSockets         | `WEBSOCKET`       | Inbound WebSocket handlers                              |
 | ORM                | `ORM`             | Hibernate sessions                                      |
 | Async handoffs     | `ASYNC`           | BootUI agent executor propagation                       |
+| Hypersistence Optimizer | `HYPERSISTENCE_OPTIMIZER` | **Unreleased:** New runtime findings of an existing Hypersistence Optimizer when `bootui.hypersistence-optimizer.enabled=true`, shown as `OPTIMIZER`. Kept in memory, cleared by **Clear recording**, and hidden while persistence is enabled. Not on Quarkus ([details](advisors.md#hibernate)) |
 
 Each `@Scheduled` execution is recorded with start, success, failure, and duration, without extra proxying. A run gets
 its own BootUI execution id, so the SQL, exceptions, and REST client calls it makes nest under it, even on another

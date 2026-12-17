@@ -8,6 +8,7 @@ import AdvisorDismissedFindings from './components/AdvisorDismissedFindings.vue'
 import AdvisorRuleViolations from './components/AdvisorRuleViolations.vue'
 import AdvisorRuleResults from './components/AdvisorRuleResults.vue'
 import AdvisorSuppressedRules from './components/AdvisorSuppressedRules.vue'
+import OptimizerFindings from './components/OptimizerFindings.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
@@ -128,6 +129,12 @@ function dataSourceStatusLabel(status) {
         {{ panel.report.disclaimer }}
         <span v-if="panel.readOnly">Scanning is read-only. {{ panel.readOnlyReason }}</span>
       </div>
+
+      <OptimizerFindings
+        v-if="panel.report.optimizer"
+        :optimizer="panel.report.optimizer"
+        :severity-class="panel.severityClass"
+      />
 
       <div v-if="incompleteScanMessage" class="alert alert-warning" role="status">
         <i class="bi bi-exclamation-triangle me-1"></i>

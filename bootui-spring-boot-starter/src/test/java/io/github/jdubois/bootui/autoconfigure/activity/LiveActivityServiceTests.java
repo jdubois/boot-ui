@@ -55,6 +55,42 @@ class LiveActivityServiceTests {
     private static final Instant BASE = Instant.parse("2026-06-14T10:00:00Z");
 
     @Test
+    void includesOnlyNewOptimizerRuntimeEventsInTheLiveBufferFeed() {
+        io.hypersistence.optimizer.HypersistenceOptimizer optimizer =
+                new io.hypersistence.optimizer.HypersistenceOptimizer();
+        io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration integration =
+                new io.github.jdubois.bootui.autoconfigure.hibernate.SpringHypersistenceOptimizerIntegration();
+        integration.setEnvironment(new MockEnvironment());
+        integration.setBeanFactory(new org.springframework.beans.factory.support.DefaultListableBeanFactory());
+        integration.postProcessAfterInitialization(optimizer, "optimizer");
+        optimizer.publish(new LiveActivityOptimizerEvent());
+
+        BootUiProperties properties = new BootUiProperties();
+        LiveActivityService service =
+                service(null, null, null, null, null, (RequestCorrelationRegistry) null, null, null, properties);
+        service.setOptimizerIntegration(integration);
+
+        LiveActivityReport report = service.report("HYPERSISTENCE_OPTIMIZER", "ERROR", 0, 10);
+
+        assertThat(report.available()).isTrue();
+        assertThat(report.sources()).contains("Hypersistence Optimizer");
+        assertThat(report.typeCounts()).containsEntry("HYPERSISTENCE_OPTIMIZER", 1);
+        assertThat(report.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.id()).startsWith("optimizer-");
+            assertThat(entry.severity()).isEqualTo("ERROR");
+            assertThat(entry.summary()).contains("LiveActivityOptimizerEvent");
+            assertThat(entry.detail())
+                    .startsWith("CRITICAL · ")
+                    .contains("p.title = ?")
+                    .doesNotContain("secret title");
+        });
+        assertThat(service.report(null, null, 0, 10, false).entries()).isEmpty();
+        properties.panel(BootUiPanels.HIBERNATE).setEnabled(false);
+        assertThat(service.report(null, null, 0, 10).entries()).isEmpty();
+        integration.destroy();
+    }
+
+    @Test
     void mergesKafkaCapturedMessagesAsMessagingEntries() {
         io.github.jdubois.bootui.engine.kafka.KafkaActivityRecorder recorder =
                 new io.github.jdubois.bootui.engine.kafka.KafkaActivityRecorder(true, true, 10, 16);
@@ -1568,6 +1604,24 @@ class LiveActivityServiceTests {
         ObjectProvider<T> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(value);
         return provider;
+    }
+
+    private static final class LiveActivityOptimizerEvent
+            implements io.hypersistence.optimizer.core.event.DurationAwareEvent {
+        @Override
+        public Priority getPriority() {
+            return Priority.CRITICAL;
+        }
+
+        @Override
+        public String getDescription() {
+            return "The [SELECT p FROM Post p WHERE p.title = 'secret title'] query was slow.";
+        }
+
+        @Override
+        public long getDurationMillis() {
+            return 15;
+        }
     }
 
     private static HttpExchangesController requests(HttpExchangeDto... exchanges) {
