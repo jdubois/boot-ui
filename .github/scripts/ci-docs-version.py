@@ -28,6 +28,7 @@ ACTION = ".github/actions/bootui"
 ACTION_METADATA = "action.yml"
 # Published 2.3.0 predates the ci commands. Never advertise it as a CI-capable release.
 LAST_WITHOUT_CI = (2, 3, 0)
+LAST_WITHOUT_GITLAB = (2, 8, 0)
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 
 
@@ -53,8 +54,9 @@ def unique_keys(pairs):
 
 def read_manifest(root):
     data = json.loads((root / MANIFEST).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
-    if not isinstance(data, dict) or set(data) != {"schemaVersion", "available", "version", "actionRef"}:
-        raise ValueError("CI manifest must contain exactly schemaVersion, available, version and actionRef")
+    fields = {"schemaVersion", "available", "version", "actionRef"}
+    if not isinstance(data, dict) or set(data) not in (fields, fields | {"gitlabIntegrity"}):
+        raise ValueError("Invalid CI manifest fields")
     if type(data["schemaVersion"]) is not int or data["schemaVersion"] != 1:
         raise ValueError("CI manifest schemaVersion must be 1")
     if type(data["available"]) is not bool:
@@ -66,6 +68,12 @@ def read_manifest(root):
             raise ValueError("Published 2.3.0 and earlier do not support the CI commands")
     elif data["version"] is not None:
         raise ValueError("Unavailable CI manifest must have version null")
+    if data["available"] and version_tuple(data["version"]) > LAST_WITHOUT_GITLAB:
+        digest = data.get("gitlabIntegrity")
+        if not isinstance(digest, str) or not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", digest):
+            raise ValueError("CI manifest requires a GitLab include SHA-256 integrity pin")
+    elif "gitlabIntegrity" in data:
+        raise ValueError("This release predates the GitLab include")
     return data
 
 
@@ -123,6 +131,17 @@ def synchronize(root, version=None, *, check):
         raise ValueError("Published 2.3.0 and earlier do not support the CI commands")
     if version != source:
         raise ValueError(f"CI release version {version} does not match project version {source}")
+    if target > LAST_WITHOUT_GITLAB:
+        spec = importlib.util.spec_from_file_location("ci_examples", Path(__file__).with_name("ci-examples.py"))
+        examples = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(examples)
+        if check:
+            if examples.gitlab_integrity((root / examples.GITLAB).read_bytes()) != data.get("gitlabIntegrity"):
+                raise ValueError("GitLab include differs from the signed CI manifest")
+        else:
+            # Freeze the tag's digest, not that of a later development copy deployed from main.
+            template = examples.render_source(root, examples.GITLAB + ".template", {"@BOOTUI_VERSION@": version})
+            data["gitlabIntegrity"] = examples.gitlab_integrity(template.encode("utf-8"))
     if check:
         verify_action(root, data["actionRef"])
         if not data["available"] or data["version"] != version:

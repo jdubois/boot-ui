@@ -1,8 +1,6 @@
 # BootUI in CI/CD
 
-**One Action step. A live application assessment in your job Summary.**
-
-Using GitLab? Copy the [GitLab CI job](ci/reference.md#gitlab-ci) to show advisor results in merge requests.
+**One Action step** for GitHub Actions or [one include for GitLab CI](#add-bootui-to-gitlab-ci).
 
 <!-- bootui-ci:release:start -->
 > **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
@@ -20,11 +18,29 @@ then add this step after your usual checkout and Java setup:
 ```
 <!-- bootui-ci:source:snippets/action.yml.template:end -->
 
-That is the default setup. The Action:
+The Action:
 
 1. Detects and starts your Spring Boot or Quarkus app on loopback.
 2. Runs every available local advisor and gates HIGH/CRITICAL findings.
 3. Adds a readable Markdown report to the job Summary, uploads reports, and stops the app.
+
+## Add BootUI to GitLab CI
+
+On GitLab 17.9 or later, with the Maven Wrapper and BootUI in a `bootui-ci` profile, add this to `.gitlab-ci.yml`:
+
+<!-- bootui-ci:gitlab:start -->
+**Unreleased**: the latest release has no GitLab include. This preview pins the content on `main` by its SHA-256 digest.
+
+```yaml
+include:
+  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/main/gitlab-ci.yml'
+    integrity: 'sha256-yacTwEf5XD/ry7ufTIT+QMpJcsxmU3BTGpXxwiuThac='
+```
+<!-- bootui-ci:gitlab:end -->
+
+The job runs on the default branch and in existing merge request pipelines. Spring Boot is the default.
+For Quarkus, add `inputs: { framework: quarkus }` alongside `remote`. See [GitLab CI setup](ci/reference.md#gitlab-ci)
+for custom policies and the standalone job.
 
 ## What appears in GitHub Actions <span id="results"></span>
 
@@ -84,21 +100,10 @@ The policy excludes external vulnerability queries. CI gates advisor findings di
 
 ::: details How startup and `verify` are handled <a id="spring-boot-add-bootui-only-to-the-diagnostic-build"></a><a id="quarkus-development-mode-target"></a><a id="attach-run-assess-and-publish"></a>
 
-The Action detects these long-lived commands:
-
-| Framework | Application process |
-| --- | --- |
-| Maven + Spring Boot | `./mvnw spring-boot:run` |
-| Maven + Quarkus | `./mvnw quarkus:dev` |
-| Gradle + Spring Boot | `./gradlew --no-daemon bootRun` |
-| Gradle + Quarkus | `./gradlew --no-daemon quarkusDev` |
-
-Maven projects get `-Pbootui-ci` when that profile declares BootUI, or a single unambiguous profile containing the
-BootUI dependency; [ambiguous profiles need an explicit command](ci/reference.md#maven-and-gradle-profiles).
-
-`spring-boot:run` or `quarkus:dev` **starts the app and keeps it running**. `mvn verify` **builds and tests, then
-exits**. Most advisors do not need `verify`, so the Action does not run it by default. Add `test-command` only when
-your tests exercise the separately running app and you want runtime evidence from that workload.
+The Action uses `./mvnw spring-boot:run` or `./mvnw quarkus:dev` with [Maven profile detection](ci/reference.md#maven-and-gradle-profiles).
+For Gradle it uses `./gradlew --no-daemon bootRun` or `./gradlew --no-daemon quarkusDev`.
+These commands keep the app running. `mvn verify` builds, tests and exits. The Action does not run it by default.
+Add `test-command` when your tests exercise the running app and you want runtime evidence from that workload.
 
 The Action forces literal-loopback networking, metadata-only exposure, an isolated dismissal file, and cleans up only
 the process group it created.
@@ -117,14 +122,6 @@ the process group it created.
 | `policy` | You want to [select other checks or thresholds](ci/reference.md#policy). |
 | `upload-artifact` | Set to `'false'` if you do not want the Action to upload the reports. |
 | `api-path` | You changed the BootUI API mount from `/bootui/api`. |
-
-For example, a multi-module project can set a custom startup and workload explicitly:
-
-```yaml
-with:
-  app-command: ./mvnw -pl service spring-boot:run
-  test-command: ./mvnw -pl integration-tests verify
-```
 
 When omitted, `bootui-version` uses the Action release in `mode: docker`, or detects exactly one stable `bootui-version` from Maven or Gradle. Managed apps use literal-loopback HTTP (`app-command: none` for external TLS); Quarkus runs in DEV/TEST. See the [CI reference](ci/reference.md#action-phases-and-outputs).
 

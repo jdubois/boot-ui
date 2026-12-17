@@ -1,4 +1,6 @@
+import base64
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
+import hashlib
 import importlib.util
 import io
 import json
@@ -32,6 +34,12 @@ class CiDocsVersionTests(unittest.TestCase):
         action.mkdir(parents=True)
         (action / "invoke.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         (action / "invoke.sh").chmod(0o755)
+        for name in ("examples/ci/gitlab-ci.yml.template", "examples/ci/snippets/gitlab-ci.yml.template",
+                     "examples/ci/ci_support.py", "examples/ci/run-app.py", "examples/ci/bootui-policy.json",
+                     "docs/.vuepress/public/install.sh"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((ROOT / name).read_bytes())
         self.set_project("2.3.0")
         self.git("add", ".")
         self.git("commit", "-qm", "Reviewed Action")
@@ -78,11 +86,33 @@ class CiDocsVersionTests(unittest.TestCase):
             self.assertTrue(result["available"])
             self.assertEqual(result["version"], version)
             self.assertEqual(result["actionRef"], self.ref)
+            if version == "3.0.0":
+                self.render_gitlab(version)
             before = (self.root / HELPER.MANIFEST).read_bytes()
             self.synchronize(version, check=False)
             self.synchronize(version)
             self.synchronize()
             self.assertEqual((self.root / HELPER.MANIFEST).read_bytes(), before)
+
+    def render_gitlab(self, version):
+        spec = importlib.util.spec_from_file_location("ci_examples", ROOT / ".github/scripts/ci-examples.py")
+        examples = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(examples)
+        include = examples.render_source(self.root, "gitlab-ci.yml.template", {"@BOOTUI_VERSION@": version})
+        (self.root / "gitlab-ci.yml").write_bytes(include.encode())
+
+    def test_signed_gitlab_include_must_match_the_release_digest(self):
+        self.set_project("2.8.1")
+        manifest = self.synchronize("2.8.1", check=False)
+        self.render_gitlab("2.8.1")
+        include = self.root / "gitlab-ci.yml"
+        self.assertIn(b"export BOOTUI_VERSION='2.8.1'", include.read_bytes())
+        digest = base64.b64encode(hashlib.sha256(include.read_bytes()).digest()).decode()
+        self.assertEqual(manifest["gitlabIntegrity"], "sha256-" + digest)
+        self.synchronize("2.8.1")
+        include.write_bytes(include.read_bytes() + b"# changed\n")
+        with self.assertRaisesRegex(ValueError, "GitLab include"):
+            self.synchronize("2.8.1")
 
     def test_first_release_replaces_a_squashed_pr_pin_with_the_source_commit(self):
         tree = self.git("rev-parse", "HEAD^{tree}")

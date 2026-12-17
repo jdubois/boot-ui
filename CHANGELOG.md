@@ -9,8 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **GitLab CI example** gates merge requests on live Spring Boot and Quarkus assessments and shows advisor results
-  in GitLab's test report ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
+- **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests
+  ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
 
 ### Fixed
 

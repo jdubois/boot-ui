@@ -8,7 +8,7 @@ use the [framework-managed test recipe](framework-tests.md).
 The default policy runs every CI-capable local advisor—Architecture, Hibernate, Spring, REST API, Security, and
 Database—and fails on HIGH or CRITICAL findings. Architecture is required; the other advisors run when available and
 can be skipped explicitly when the target cannot produce complete evidence. To change advisors or thresholds,
-pass a policy file to the GitHub Action's `policy` input or edit `ci/bootui-policy.json` for GitLab:
+pass a JSON file to the `policy` input in GitHub Actions or GitLab CI:
 
 ```json
 {
@@ -78,28 +78,56 @@ Choose advisors from the actual application's capabilities, not from assumed cro
 
 ## GitLab CI
 
-Run this job in an isolated Linux container on merge requests and the default branch. It uses the published CLI,
-not the GitHub Action, and needs no GitLab token.
+Use the [remote include](../CI.md#add-bootui-to-gitlab-ci) with an isolated Linux container runner and a Maven
+Wrapper at the project root. Put the [Spring Boot starter](../SETUP.md) or [Quarkus extension](../setup/quarkus.md)
+in a `bootui-ci` profile with version `${bootui.version}`. The job sets that property to the verified CLI release.
+No helper files or GitLab token are needed in your project.
 
-1. In a project with the Maven Wrapper, add the [Spring Boot starter](../SETUP.md) or
-   [Quarkus extension](../setup/quarkus.md) to a `bootui-ci` profile. Set its version to `${bootui.version}`
-   so the job uses the same BootUI release for the application and CLI.
-2. From the [starter kit](../CI.md#try-a-complete-sample), copy `install.sh`, `run-app.py`, `ci_support.py`
-   and `bootui-policy.json` into your project's `ci/` directory and commit them.
-3. Copy the job below (`snippets/gitlab-ci.yml` in the kit) into `.gitlab-ci.yml`. For Quarkus, replace `spring-boot:run` with
-   `quarkus:dev -Ddebug=false`. Spring MVC and WebFlux use the same command.
+The `bootui` job runs in the `test` stage on the default branch and in merge request pipelines. To enable
+[merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/), your root `.gitlab-ci.yml`
+must already have a job or workflow rule matching `$CI_PIPELINE_SOURCE == "merge_request_event"`.
+GitLab does not count rules from an include.
+
+The include defaults to `spring-boot` (MVC or WebFlux), a 120-second startup timeout and the [default policy](#policy).
+To override any of these, add `inputs` alongside `remote` (timeout range: 1–600 seconds; policy paths are relative
+to the repository root):
+
+```yaml
+    inputs:
+      framework: quarkus
+      startup-timeout: 180
+      policy: ci/my-policy.json
+```
+
+GitLab checks the [integrity digest](https://docs.gitlab.com/ci/yaml/#includeintegrity) before loading the job.
+Update the URL and digest together. The job verifies the downloaded helpers with SHA-256 and the CLI with its
+checksum and OpenPGP signature. It starts the app on `127.0.0.1:18080`, waits for `/bootui/api/cli`, runs
+`ci attach` then `ci assess`, and stops its process group. Keep your normal test job: the include does not run tests.
+
+[GitLab's JUnit report](https://docs.gitlab.com/ci/testing/unit_test_reports/) shows advisor results in the merge
+request. The CLI exit code gates the job: `0` passes, `3` means a policy violation and `1` means an error or
+incomplete assessment. Download `summary.md` for rule IDs and counts. GitLab keeps the four sanitized reports even
+on failure, but not the application log or identity witness. An early setup failure can leave no report.
+
+::: details Standalone job for older GitLab versions or runners without GitHub access
+
+From the [starter kit](../CI.md#try-a-complete-sample), copy `install.sh`, `run-app.py`, `ci_support.py` and
+`bootui-policy.json` into `ci/` and commit them. Paste `snippets/gitlab-ci.yml` below into `.gitlab-ci.yml`.
+Set `BOOTUI_FRAMEWORK` to `quarkus` for Quarkus. The job still needs package repositories, Maven Central
+or a mirror, and the BootUI site for the signing key.
 
 <!-- bootui-ci:source:snippets/gitlab-ci.yml.template:start -->
 ```yaml
 bootui:
   image: maven:3.10.2-eclipse-temurin-21
   stage: test
-  timeout: 10 minutes
+  timeout: 20 minutes
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   variables:
-    BOOTUI_VERSION: '2.8.0'
+    BOOTUI_FRAMEWORK: 'spring-boot'
+    BOOTUI_POLICY: ''
   script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends python3 >/dev/null
@@ -107,13 +135,22 @@ bootui:
       set -eu
       command -v gpg
       work=$(mktemp -d)
-      sh ci/install.sh --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
+      export BOOTUI_VERSION='2.8.0'
+      export BOOTUI_STARTUP_TIMEOUT='120'
+      helpers=ci
+      sh "$helpers/install.sh" --version "$BOOTUI_VERSION" --dir "$work" --bin-dir "$work/bin"
       export BOOTUI_CLI_JAR="$work/bootui-cli-$BOOTUI_VERSION-all.jar"
       export BOOTUI_CI_ROOT="$work/run"
       export BOOTUI_ASSESSMENT_ID="gitlab-$CI_JOB_ID"
+      export BOOTUI_POLICY="${BOOTUI_POLICY:-$helpers/bootui-policy.json}"
+      case "$BOOTUI_FRAMEWORK" in
+        spring-boot) set -- spring-boot:run ;;
+        quarkus) set -- quarkus:dev -Ddebug=false ;;
+        *) echo "Expected spring-boot or quarkus" >&2; exit 1 ;;
+      esac
       status=0
-      python3 ci/run-app.py ./mvnw -B -ntp -Pbootui-ci \
-        -Dbootui.version="$BOOTUI_VERSION" spring-boot:run || status=$?
+      python3 "$helpers/run-app.py" ./mvnw -B -ntp -Pbootui-ci \
+        -Dbootui.version="$BOOTUI_VERSION" "$@" || status=$?
       mv -T "$BOOTUI_CI_ROOT/artifacts" "bootui-$CI_JOB_ID"
       exit "$status"
   artifacts:
@@ -129,14 +166,7 @@ bootui:
 ```
 <!-- bootui-ci:source:snippets/gitlab-ci.yml.template:end -->
 
-The installer checks the CLI checksum and OpenPGP signature. The helper starts the app on `127.0.0.1:18080`,
-waits up to two minutes for `/bootui/api/cli`, runs `ci attach` then `ci assess`, and stops its process group.
-It does not run your tests. Keep your normal test job.
-
-[GitLab's JUnit report](https://docs.gitlab.com/ci/testing/unit_test_reports/) shows advisor results in the merge
-request. The CLI exit code gates the job: `0` passes, `3` means a policy violation and `1` means an error or
-incomplete assessment. Download `summary.md` for rule IDs and counts. GitLab keeps the four sanitized reports even
-on failure, but not the application log or identity witness. An early setup failure can leave no report.
+:::
 
 ## Action phases and outputs
 
@@ -280,6 +310,15 @@ Gradle behavior is unchanged: for a Gradle build using the documented `dev` proj
 
 When automatic selection is not possible, pass the command explicitly, for example
 `app-command: ./mvnw -B -Pdev spring-boot:run` (`quarkus:dev` for Quarkus).
+
+For example, a multi-module project can set a custom startup and workload explicitly:
+
+```yaml
+with:
+  app-command: ./mvnw -pl service spring-boot:run
+  test-command: ./mvnw -pl integration-tests verify
+```
+
 A dedicated Maven `bootui-ci` profile containing the dependency is the predictable CI alternative; it does not replace
 your local development profile. Maven `-Pdev` selects build dependencies, not Spring's runtime profile.
 The Action enables BootUI and its CLI endpoint through environment settings, but cannot load an absent dependency.

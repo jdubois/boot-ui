@@ -22,9 +22,10 @@ source artifacts is different from using a published release.
 
 ## Use GitLab CI with your own application
 
-Copy `snippets/gitlab-ci.yml` into `.gitlab-ci.yml` and put `install.sh`, `run-app.py`, `ci_support.py` and
-`bootui-policy.json` in `ci/`. Follow the [GitLab CI setup](https://www.julien-dubois.com/boot-ui/ci/reference#gitlab-ci)
-for the Maven profile and Quarkus launch command. This job assesses your running app without the sample workload.
+Use the [GitLab CI include](https://www.julien-dubois.com/boot-ui/ci#add-bootui-to-gitlab-ci) without copying any files.
+If GitHub is unavailable, copy `snippets/gitlab-ci.yml` into `.gitlab-ci.yml` and put `install.sh`, `run-app.py`,
+`ci_support.py` and `bootui-policy.json` in `ci/`. See [GitLab CI setup](https://www.julien-dubois.com/boot-ui/ci/reference#gitlab-ci)
+for the Maven profile and Quarkus settings.
 
 ## Try the complete kit in GitHub Actions
 

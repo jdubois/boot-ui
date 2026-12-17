@@ -3,6 +3,7 @@
 
 from http.client import HTTPConnection, HTTPException
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -15,8 +16,8 @@ from ci_support import Recipe, require, terminate
 HOST, PORT = "127.0.0.1", 18080
 
 
-def wait_for_cli(process):
-    deadline = time.monotonic() + 120
+def wait_for_cli(process, timeout):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         require(process.poll() is None, "Application exited before BootUI was ready")
         connection = HTTPConnection(HOST, PORT, timeout=2)
@@ -33,7 +34,7 @@ def wait_for_cli(process):
         finally:
             connection.close()
         time.sleep(1)
-    raise ValueError(f"BootUI was not ready on {HOST}:{PORT} within 120 seconds")
+    raise ValueError(f"BootUI was not ready on {HOST}:{PORT} within {timeout} seconds")
 
 
 def main(command):
@@ -45,6 +46,8 @@ def main(command):
     process = None
     failure = "SETUP_FAILED"
     try:
+        timeout = int(os.environ.get("BOOTUI_STARTUP_TIMEOUT", "120"))
+        require(1 <= timeout <= 600, "startup-timeout must be between 1 and 600 seconds")
         # Reject a live listener, not TIME_WAIT connections left by a previous run.
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -54,7 +57,7 @@ def main(command):
                 command, cwd=recipe.project, env=recipe.env, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
             )
-            wait_for_cli(process)
+            wait_for_cli(process, timeout)
             target = ["--url", f"http://{HOST}:{PORT}", "--assessment-id", recipe.assessment_id,
                       "--policy", str(recipe.policy)]
             witness = recipe.root / "witness.json"

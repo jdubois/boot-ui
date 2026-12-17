@@ -9,3 +9,8 @@ mvnw text eol=lf
 mvnw.cmd -text !eol
 
 .github/workflows/*.lock.yml linguist-generated=true
+
+# GitLab verifies the included file and downloaded helpers byte for byte.
+gitlab-ci.yml text eol=lf linguist-generated=true
+examples/ci/ci_support.py text eol=lf
+examples/ci/bootui-policy.json text eol=lf

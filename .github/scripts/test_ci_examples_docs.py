@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import importlib.util
 import io
 import json
@@ -32,6 +34,10 @@ class CiExampleDocumentationTests(unittest.TestCase):
         self.write("mvnw", "#!/bin/sh\nexit 0\n")
         self.write(".mvn/wrapper/maven-wrapper.properties", "distributionUrl=https://example.invalid/maven.zip\n")
         self.write("docs/.vuepress/public/install.sh", "#!/bin/sh\nexit 0\n")
+        for name in ("gitlab-ci.yml.template", "snippets/gitlab-ci.yml.template", "ci_support.py",
+                     "run-app.py", "bootui-policy.json"):
+            path = "examples/ci/" + name
+            self.write(path, (SOURCE_ROOT / path).read_text(encoding="utf-8"))
         self.write(
             "examples/ci/workflows/live.yml.template",
             "uses: jdubois/boot-ui@@BOOTUI_ACTION_REF@\n"
@@ -100,10 +106,37 @@ class CiExampleDocumentationTests(unittest.TestCase):
             reference = (self.root / "docs/ci/reference.md").read_text(encoding="utf-8")
             with zipfile.ZipFile(io.BytesIO(examples.kit_bytes(self.root))) as kit:
                 job = kit.read("bootui-ci-examples/snippets/gitlab-ci.yml").decode()
-                self.assertIn(f"BOOTUI_VERSION: '{version}'", job)
+                self.assertIn(f"export BOOTUI_VERSION='{version}'", job)
                 self.assertIn(job, reference)
+                self.assertNotIn("raw.githubusercontent.com", job)
+                self.assertNotIn("$[[", job)
+                include = (self.root / examples.GITLAB).read_bytes()
+                self.assertEqual(kit.read("bootui-ci-examples/gitlab-ci.yml"), include)
+                self.assertIn("**Unreleased**", guide)
+                self.assertIn("/main/gitlab-ci.yml", guide)
+                self.assertIn("sha256-" + base64.b64encode(hashlib.sha256(include).digest()).decode(), guide)
                 for name in ("install.sh", "ci_support.py", "run-app.py", "bootui-policy.json"):
                     self.assertTrue(kit.read("bootui-ci-examples/" + name))
+
+    def test_gitlab_tag_integrity_is_not_recomputed_from_later_development_sources(self):
+        self.write("docs/CI.md", "<!-- bootui-ci:gitlab:start -->\n<!-- bootui-ci:gitlab:end -->\n")
+        version = "3.0.0"
+        self.record(available=True, version=version)
+        examples.synchronize(self.root, check=False)
+        include = self.root / examples.GITLAB
+        integrity = examples.gitlab_integrity(include.read_bytes())
+        self.record(available=True, version=version, gitlabIntegrity=integrity)
+        examples.synchronize(self.root, check=False)
+        guide = (self.root / "docs/CI.md").read_text()
+        self.assertIn("/v3.0.0/gitlab-ci.yml", guide)
+        self.assertIn(integrity, guide)
+        self.assertNotIn("**Unreleased**", guide)
+        self.write("examples/ci/ci_support.py", "# changed after release\n")
+        with self.assertRaisesRegex(ValueError, "gitlab-ci.yml"):
+            examples.synchronize(self.root, check=True)
+        examples.synchronize(self.root, check=False)
+        self.assertNotEqual(examples.gitlab_integrity(include.read_bytes()), integrity)
+        self.assertEqual((self.root / "docs/CI.md").read_text(), guide)
 
     def test_primary_guide_starts_with_the_simple_action_not_a_policy_or_sample_project(self):
         guide = (SOURCE_ROOT / "docs/CI.md").read_text(encoding="utf-8")
@@ -117,7 +150,7 @@ class CiExampleDocumentationTests(unittest.TestCase):
         self.assertIn("does not run it by default", guide)
         self.assertIn("six CI-capable local advisors", guide)
         self.assertIn("policy excludes external vulnerability queries", guide)
-        self.assertIn("[GitLab CI job](ci/reference.md#gitlab-ci)", guide)
+        self.assertIn("[GitLab CI setup](ci/reference.md#gitlab-ci)", guide)
         self.assertIn("does not turn uploaded `junit.xml` into a Tests view", guide)
         self.assertIn("steps.bootui.outputs.report-dir", guide)
         self.assertIn("add `id: bootui`", guide)

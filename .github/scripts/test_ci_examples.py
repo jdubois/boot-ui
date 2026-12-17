@@ -232,6 +232,37 @@ class CiExampleTests(unittest.TestCase):
             recipe.persist()
             self.assertEqual(gate.main(), 1)
 
+    def test_gitlab_include_checks_helpers_before_installing_or_running_them(self):
+        job = (ROOT / "gitlab-ci.yml").read_text(encoding="utf-8")
+        setup = job.split("      work=$(mktemp -d)\n", 1)[1].split('      sh "$helpers/install.sh"', 1)[0]
+        script = """
+            curl() {
+              while [ "$1" != "-o" ]; do shift; done
+              cp "$fixtures/${2##*/}" "$2"
+            }
+        """
+        fixtures = self.root / "fixtures"
+        fixtures.mkdir()
+        for source in (ROOT / "docs/.vuepress/public/install.sh", EXAMPLES / "ci_support.py", EXAMPLES / "bootui-policy.json"):
+            shutil.copy(source, fixtures)
+        for altered in (None, "ci_support.py"):
+            with self.subTest(altered=altered):
+                work = self.root / (altered or "valid")
+                work.mkdir()
+                if altered:
+                    (fixtures / altered).write_text("unexpected download")
+                result = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", script + textwrap.dedent(setup)],
+                    env=os.environ | {"work": str(work), "fixtures": str(fixtures)},
+                    timeout=10, capture_output=True, text=True,
+                )
+                if altered:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse((work / "run-app.py").exists())
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual((work / "run-app.py").read_text(), (EXAMPLES / "run-app.py").read_text())
+
     def test_gitlab_job_refuses_an_existing_listener_before_launch_or_attach(self):
         recipe = self.recipe()
         recipe.cli_run = Mock()
@@ -257,15 +288,30 @@ class CiExampleTests(unittest.TestCase):
             patch.object(app, "Recipe", return_value=recipe),
             patch.object(app.socket, "socket"),
             patch.object(app.subprocess, "Popen") as process,
-            patch.object(app, "wait_for_cli"),
+            patch.object(app, "wait_for_cli") as ready,
+            patch.dict(os.environ, BOOTUI_STARTUP_TIMEOUT="180"),
             patch.object(app, "terminate") as cleanup,
         ):
             self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 3)
+        ready.assert_called_once_with(process.return_value, 180)
         attach, assess = (call.args[0] for call in recipe.cli_run.call_args_list)
         self.assertEqual(attach[0], "attach")
         self.assertEqual(assess, ["assess", *attach[1:-2], "--witness", attach[-1], "--output-dir", str(reports)])
         self.assertEqual({p.name for p in (recipe.artifacts / "assessment").iterdir()}, set(support.REPORT_LIMITS))
         cleanup.assert_called_once_with(process.return_value)
+
+    def test_gitlab_invalid_timeout_never_starts_the_application(self):
+        for value in ("0", "1.5", "601"):
+            with self.subTest(value=value):
+                recipe = self.recipe(BOOTUI_CI_ROOT=str(self.root / value))
+                with (
+                    patch.dict(os.environ, BOOTUI_STARTUP_TIMEOUT=value),
+                    patch.object(app, "Recipe", return_value=recipe),
+                    patch.object(app.subprocess, "Popen") as process,
+                ):
+                    self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 1)
+                process.assert_not_called()
+                self.assertIn("SETUP_FAILED", (recipe.artifacts / "not-assessed/summary.md").read_text())
 
     def test_gitlab_attach_failure_stops_the_app_without_scanning_and_reports_not_assessed(self):
         recipe = self.recipe()

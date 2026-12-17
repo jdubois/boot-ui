@@ -931,7 +931,10 @@ source's Action, synchronizes
 the release record and generated examples, and then signs the release; tagged and recovery paths verify without
 rewriting them. The docs build generates the ignored starter-kit ZIP only for release-ready metadata, and the
 publication workflow separately checks exact release availability, including the CLI signature, before deploying it.
-The repository-root `action.yml` is the public entry point; implementation scripts stay in `.github/actions/bootui/`.
+The GitHub Actions entry point is `action.yml`; implementation scripts stay in `.github/actions/bootui/`.
+The same render command generates the root `gitlab-ci.yml` from `examples/ci/gitlab-ci.yml.template`, the standalone
+job in `examples/ci/snippets/`, and `run-app.py`. Release preparation records the include's SHA-256 integrity pin
+in `docs/ci/release.json` so later edits on `main` cannot change the documented digest for a signed tag.
 Generated workflows use `jdubois/boot-ui@vX.Y.Z` for the signed release and `@vUNRELEASED` before publication.
 Updating BootUI's guide does not update workflows already copied by users.
 The example templates pin third-party Actions to reviewed commit SHAs; their major versions are checked against the
