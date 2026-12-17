@@ -16,6 +16,7 @@ import textwrap
 import unittest
 from unittest.mock import Mock, patch
 import uuid
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,6 +77,9 @@ class CiExampleTests(unittest.TestCase):
         java.write_text(
             "#!/bin/sh\n"
             'echo "Picked up JAVA_TOOL_OPTIONS: -Xmx512m" >&2\n'
+            'warning="[0.001s][warning][pagesize] UseLargePages disabled"\n'
+            'if [ "$1" = "-Xlog:all=off:stdout" ]; then shift; else echo "$warning"; fi\n'
+            'if [ "$1" = "-Xlog:all=warning:stderr" ]; then shift; echo "$warning" >&2; fi\n'
             'if [ "$3" = "--version" ]; then echo "bootui $VERSION"; exit "$STATUS"; fi\n'
             'echo "Usage: bootui ci [-hV] [COMMAND]"\n'
         )
@@ -349,23 +353,49 @@ class CiExampleTests(unittest.TestCase):
                 process.assert_not_called()
                 self.assertIn("SETUP_FAILED", (recipe.artifacts / "not-assessed/summary.md").read_text())
 
-    def test_gitlab_attach_failure_stops_the_app_without_scanning_and_reports_not_assessed(self):
-        recipe = self.recipe()
-        recipe.cli_run = Mock(return_value=(1, "attach refused\n"))
+    def test_gitlab_missing_policy_reports_the_problem_before_maven_starts(self):
+        recipe = self.recipe(BOOTUI_POLICY=str(self.root / "private-missing.json"))
+        recipe.cli_run = Mock()
         with (
             patch.object(app, "Recipe", return_value=recipe),
-            patch.object(app.socket, "socket"),
             patch.object(app.subprocess, "Popen") as process,
-            patch.object(app, "wait_for_cli"),
-            patch.object(app, "terminate") as cleanup,
+            patch.object(sys, "stderr", new_callable=io.StringIO) as error,
         ):
-            self.assertEqual(app.main(["./mvnw", "quarkus:dev"]), 1)
-        recipe.cli_run.assert_called_once()
-        self.assertEqual(recipe.cli_run.call_args.args[0][0], "attach")
-        cleanup.assert_called_once_with(process.return_value)
-        reports = recipe.artifacts / "not-assessed"
-        self.assertEqual({p.name for p in reports.iterdir()}, set(support.REPORT_LIMITS))
-        self.assertEqual(json.loads((reports / "bundle.json").read_text())["errors"], [{"code": "ATTACH_FAILED"}])
+            self.assertEqual(app.main(["./mvnw", "spring-boot:run"]), 1)
+        process.assert_not_called()
+        recipe.cli_run.assert_not_called()
+        self.assertIn("POLICY_READ_FAILED", error.getvalue())
+        self.assertNotIn("private-missing", error.getvalue())
+        self.assertIn("POLICY_READ_FAILED", (recipe.artifacts / "not-assessed/summary.md").read_text())
+
+    def test_gitlab_attach_failure_stops_the_app_without_scanning_and_reports_not_assessed(self):
+        for reason, expected in (("INVALID_POLICY", "ATTACH_FAILED: INVALID_POLICY"), ("PRIVATE_VALUE", "ATTACH_FAILED")):
+            with self.subTest(reason=reason):
+                recipe = self.recipe(BOOTUI_CI_ROOT=str(self.root / reason), BOOTUI_ASSESSMENT_ID="gitlab-42")
+                output = f"Picked up JAVA_TOOL_OPTIONS: private\nBootUI attach failed: {reason}; private details\n"
+                recipe.cli_run = Mock(return_value=(1, output))
+                with (
+                    patch.object(app, "Recipe", return_value=recipe),
+                    patch.object(app.socket, "socket"),
+                    patch.object(app.subprocess, "Popen") as process,
+                    patch.object(app, "wait_for_cli"),
+                    patch.object(app, "terminate") as cleanup,
+                    patch.object(sys, "stderr", new_callable=io.StringIO) as error,
+                ):
+                    self.assertEqual(app.main(["./mvnw", "quarkus:dev"]), 1)
+                recipe.cli_run.assert_called_once()
+                self.assertEqual(recipe.cli_run.call_args.args[0][0], "attach")
+                cleanup.assert_called_once_with(process.return_value)
+                reports = recipe.artifacts / "not-assessed"
+                self.assertEqual({p.name for p in reports.iterdir()}, set(support.REPORT_LIMITS))
+                self.assertEqual(json.loads((reports / "bundle.json").read_text())["errors"], [{"code": "ATTACH_FAILED"}])
+                self.assertIn(expected, error.getvalue())
+                self.assertIn(expected, (reports / "summary.md").read_text())
+                self.assertEqual(expected, ET.parse(reports / "junit.xml").findtext("testcase/error"))
+                self.assertIn(expected, (reports / "sarif.json").read_text())
+                self.assertNotIn("private", error.getvalue().lower())
+                for path in reports.iterdir():
+                    self.assertNotIn("private", path.read_text().lower())
 
     def test_attach_refusal_still_runs_workload_and_never_assesses(self):
         recipe = self.recipe()

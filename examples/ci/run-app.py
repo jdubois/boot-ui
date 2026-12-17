@@ -5,12 +5,13 @@ from http.client import HTTPConnection, HTTPException
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
 import time
 
-from ci_support import Recipe, require, terminate
+from ci_support import ATTACH_ERRORS, Recipe, require, terminate
 
 
 HOST, PORT = "127.0.0.1", 18080
@@ -45,9 +46,14 @@ def main(command):
     )
     process = None
     failure = "SETUP_FAILED"
+    attach_reason = None
     try:
         timeout = int(os.environ.get("BOOTUI_STARTUP_TIMEOUT", "120"))
         require(1 <= timeout <= 600, "startup-timeout must be between 1 and 600 seconds")
+        if not recipe.policy.is_file() or not os.access(recipe.policy, os.R_OK):
+            failure = "ATTACH_FAILED"
+            attach_reason = "POLICY_READ_FAILED"
+            raise ValueError("Check the policy path and read permissions")
         # Reject a live listener, not TIME_WAIT connections left by a previous run.
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -62,9 +68,12 @@ def main(command):
                       "--policy", str(recipe.policy)]
             witness = recipe.root / "witness.json"
             failure = "ATTACH_FAILED"
-            # JVM diagnostics can echo the runner's environment. Publish only the result and staged reports.
-            code, _ = recipe.cli_run(["attach", *target, "--output", str(witness)])
-            require(code == 0, "Could not attach to the running application")
+            code, output = recipe.cli_run(["attach", *target, "--output", str(witness)])
+            if code != 0:
+                match = re.search(r"^BootUI attach failed: ([A-Z_]{1,64});", output, re.MULTILINE)
+                if match and match[1] in ATTACH_ERRORS:
+                    attach_reason = match[1]
+                raise ValueError("Could not attach to the running application")
             failure = "ASSESSMENT_INCOMPLETE"
             reports = recipe.root / "reports"
             code, _ = recipe.cli_run(["assess", *target, "--witness", str(witness), "--output-dir", str(reports)])
@@ -72,8 +81,9 @@ def main(command):
             print(f"BootUI assessment exited with {code}. See summary.md in the job artifacts.")
             return code
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        print(f"{failure}: {error}", file=sys.stderr)
-        recipe.failure_reports(failure)
+        detail = f"{failure}: {attach_reason}" if attach_reason else failure
+        print(f"{detail}: {error}", file=sys.stderr)
+        recipe.failure_reports(failure, attach_reason=attach_reason)
         return 1
     finally:
         if process is not None:

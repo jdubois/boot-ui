@@ -18,6 +18,12 @@ REPORT_LIMITS = {
     "junit.xml": 256 * 1024,
     "sarif.json": 4 * 1024 * 1024,
 }
+# Only the CLI's fixed attach error codes may be copied out of the private process output.
+ATTACH_ERRORS = {
+    "POLICY_READ_FAILED", "INVALID_POLICY", "INVALID_TARGET", "INVALID_CATALOG", "UNSUPPORTED_FRAMEWORK",
+    "UNSUPPORTED_ADVISOR_FOR_FRAMEWORK", "MISSING_IDENTITY", "REQUIRED_ADVISOR_UNAVAILABLE",
+    "ASSESSMENT_BUDGET_EXCEEDED", "TARGET_REQUEST_FAILED", "WITNESS_WRITE_FAILED",
+}
 
 
 def interrupted(signum, frame):
@@ -76,10 +82,10 @@ class Recipe:
         require(re.fullmatch(r"\d+\.\d+\.\d+(?:-SNAPSHOT)?", self.version), "Set BOOTUI_VERSION explicitly")
         jar = Path(os.environ.get("BOOTUI_CLI_JAR", ""))
         require(jar.is_absolute() and jar.is_file() and not jar.is_symlink(), "Set an absolute BOOTUI_CLI_JAR")
-        self.cli = [str(Path(os.environ["JAVA_HOME"]) / "bin/java") if "JAVA_HOME" in os.environ else "java",
-                    "-jar", str(jar)]
+        java = str(Path(os.environ["JAVA_HOME"]) / "bin/java") if "JAVA_HOME" in os.environ else "java"
+        # HotSpot can send startup warnings (e.g. unavailable large pages) to stdout even with stderr separate.
+        self.cli = [java, "-Xlog:all=off:stdout", "-Xlog:all=warning:stderr", "-jar", str(jar)]
         cli_env = dict(os.environ, BOOTUI_NO_UPDATE_CHECK="1")
-        # JVM startup diagnostics (including JAVA_TOOL_OPTIONS) are not part of the CLI's version.
         code, output = run(self.cli + ["--version"], cwd=EXAMPLES, env=cli_env, timeout=30, stdout_only=True)
         require(code == 0 and output.strip() == "bootui " + self.version, "CLI and Maven BootUI versions must match")
         code, help_output = run(self.cli + ["ci", "--help"], cwd=EXAMPLES, env=cli_env, timeout=30, stdout_only=True)
@@ -155,21 +161,24 @@ class Recipe:
         for filename, content in contents.items():
             (destination / filename).write_bytes(content)
 
-    def failure_reports(self, code):
+    def failure_reports(self, code, *, attach_reason=None):
         require(code in ("ATTACH_FAILED", "SETUP_FAILED", "ASSESSMENT_INCOMPLETE", "COLLECTION_INCOMPLETE"),
                 "Unknown failure report code")
+        require(attach_reason is None or (code == "ATTACH_FAILED" and attach_reason in ATTACH_ERRORS),
+                "Unknown attach failure reason")
+        detail = f"{code}: {attach_reason}" if attach_reason else code
         directory = self.artifacts / "not-assessed"
         directory.mkdir()
         bundle = {"schemaVersion": 1, "assessmentId": self.assessment_id,
                   "status": "NOT_ASSESSED", "errors": [{"code": code}]}
         (directory / "bundle.json").write_text(json.dumps(bundle) + "\n", encoding="utf-8")
         (directory / "summary.md").write_text(
-            "# BootUI assessment: NOT_ASSESSED\n\n" + code + "\n", encoding="utf-8")
+            "# BootUI assessment: NOT_ASSESSED\n\n" + detail + "\n", encoding="utf-8")
         (directory / "junit.xml").write_text(
             '<testsuite name="bootui-ci" tests="1" failures="0" errors="1" skipped="0">'
-            '<testcase name="assessment"><error message="Assessment not completed"/></testcase>'
+            f'<testcase name="assessment"><error message="Assessment not completed">{detail}</error></testcase>'
             '</testsuite>\n', encoding="utf-8")
-        notification = {"level": "error", "descriptor": {"id": code}, "message": {"text": "Assessment error: " + code + "."}}
+        notification = {"level": "error", "descriptor": {"id": code}, "message": {"text": "Assessment error: " + detail + "."}}
         sarif = {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{
             "tool": {"driver": {"name": "BootUI", "informationUri": "https://github.com/jdubois/boot-ui", "rules": []}},
             "invocations": [{"executionSuccessful": False, "toolExecutionNotifications": [notification]}],
