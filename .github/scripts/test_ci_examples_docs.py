@@ -119,10 +119,28 @@ class CiExampleDocumentationTests(unittest.TestCase):
                 include = (self.root / examples.GITLAB).read_bytes()
                 self.assertEqual(kit.read("bootui-ci-examples/gitlab-include.yml"), include)
                 self.assertIn("**Unreleased**", guide)
-                self.assertIn("/main/gitlab-ci.yml", guide)
-                self.assertIn("sha256-" + base64.b64encode(hashlib.sha256(include).digest()).decode(), guide)
+                self.assertRegex(guide, r"/[0-9a-f]{40}/gitlab-ci\.yml")
+                self.assertIn(examples.GITLAB_PREVIEW_INTEGRITY, guide)
                 for name in ("install.sh", "ci_support.py", "run-app.py", "bootui-policy.json"):
                     self.assertTrue(kit.read("bootui-ci-examples/" + name))
+
+    def test_gitlab_preview_pins_a_matching_snapshot_until_the_first_tag(self):
+        record = examples.release_record(SOURCE_ROOT)
+        if record.get("gitlabIntegrity"):
+            self.skipTest("The published tag has replaced the GitLab preview")
+        include = (SOURCE_ROOT / examples.GITLAB).read_bytes()
+        digest = "sha256-" + base64.b64encode(hashlib.sha256(include).digest()).decode()
+        self.assertEqual(examples.GITLAB_PREVIEW_INTEGRITY, digest)
+        self.assertIn(f"jdubois/boot-ui/{examples.GITLAB_PREVIEW_HELPERS}", include.decode())
+        self.write("docs/CI.md", "<!-- bootui-ci:gitlab:start -->\n<!-- bootui-ci:gitlab:end -->\n")
+        self.record(available=True, version=record["version"])
+        examples.synchronize(self.root, check=False)
+        preview = (self.root / "docs/CI.md").read_text()
+        self.assertIn(f"/{examples.GITLAB_PREVIEW_REF}/gitlab-ci.yml", preview)
+        self.assertIn(digest, preview)
+        self.write("examples/ci/ci_support.py", "# unpublished helper edit\n")
+        examples.synchronize(self.root, check=False)
+        self.assertEqual((self.root / "docs/CI.md").read_text(), preview)
 
     def test_gitlab_tag_integrity_is_not_recomputed_from_later_development_sources(self):
         self.write("docs/CI.md", "<!-- bootui-ci:gitlab:start -->\n<!-- bootui-ci:gitlab:end -->\n")

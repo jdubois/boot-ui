@@ -934,8 +934,9 @@ publication workflow separately checks exact release availability, including the
 The GitHub Actions entry point is `action.yml`; implementation scripts stay in `.github/actions/bootui/`.
 The same command builds the root `gitlab-ci.yml` from `examples/ci/gitlab-include.yml.template` (inputs),
 `examples/ci/snippets/gitlab-job.yml.template` (shared job) and `examples/ci/run-app.py` (launcher).
-Release preparation records the include's SHA-256 integrity pin
-in `docs/ci/release.json` so later edits on `main` cannot change the documented digest for a signed tag.
+Until the first GitLab release, the preview pins a helper commit, then the generated include's commit and digest.
+When refreshing it, verify both raw snapshots before changing `GITLAB_PREVIEW_*` in `ci-examples.py`.
+Release preparation switches to the signed tag and records its include digest in `docs/ci/release.json`.
 Generated workflows use `jdubois/boot-ui@vX.Y.Z` for the signed release and `@vUNRELEASED` before publication.
 Updating BootUI's guide does not update workflows already copied by users.
 The example templates pin third-party Actions to reviewed commit SHAs; their major versions are checked against the

@@ -29,12 +29,12 @@ The Action:
 On GitLab 17.9 or later, with the Maven Wrapper and BootUI in a `bootui-ci` profile, add this to `.gitlab-ci.yml`:
 
 <!-- bootui-ci:gitlab:start -->
-**Unreleased**: the latest release has no GitLab include. This preview pins the content on `main` by its SHA-256 digest.
+**Unreleased**: the latest release has no GitLab include. This preview pins a specific commit and its SHA-256 digest.
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/main/gitlab-ci.yml'
-    integrity: 'sha256-yacTwEf5XD/ry7ufTIT+QMpJcsxmU3BTGpXxwiuThac='
+  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/4501f8248d709d14674189262417e812f393afde/gitlab-ci.yml'
+    integrity: 'sha256-YBnxHawrVo/wq69zaukatWV2/0Wkf1ypb2RQeDsJ/Ek='
 ```
 <!-- bootui-ci:gitlab:end -->
 
