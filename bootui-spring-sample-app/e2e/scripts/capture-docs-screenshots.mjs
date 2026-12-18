@@ -2453,6 +2453,79 @@ const quarkusSecurity = {
   ]
 }
 
+const buildFinding = {
+  id: 'BUILD-TEST-003',
+  name: 'Failsafe has no verification goal',
+  category: 'Verification',
+  severity: 'HIGH',
+  status: 'VIOLATION',
+  violationCount: 1,
+  sampleViolations: ['orders/pom.xml: Failsafe integration-test without verify'],
+  description:
+    'Failsafe defers reporting integration test failures until verify. A binding to integration-test alone is not a gate.',
+  recommendation: 'In the Failsafe execution bind both goals to their default phases, then invoke verify.',
+  learnMoreUrl: 'https://maven.apache.org/surefire/maven-failsafe-plugin/',
+  snippet: '<goals>\n  <goal>integration-test</goal>\n  <goal>verify</goal>\n</goals>'
+}
+const buildAdvisor = {
+  scan: {analyzer: 'Maven', status: 'SCANNED', scannedAt: nowMillis},
+  evidence: {usable: true, coverageComplete: true, limitations: []},
+  severityCounts: [{severity: 'HIGH', count: 1}],
+  rulesEvaluated: 12,
+  violationsFound: 1,
+  results: [buildFinding],
+  rules: [
+    buildFinding,
+    {
+      id: 'BUILD-REACTOR-001',
+      status: 'TIP',
+      name: 'Build only the affected modules',
+      description: 'Verify one module and its dependencies instead of the whole reactor.'
+    },
+    {
+      id: 'BUILD-SPEED-003',
+      status: 'TIP',
+      name: 'Benchmark Maven Daemon (mvnd)',
+      description: 'Reuse a warm JVM between local builds.'
+    },
+    {
+      id: 'BUILD-CACHE-005',
+      status: 'TIP',
+      name: 'Try the Apache Maven Build Cache Extension',
+      description: 'Reuse outputs of unchanged modules across builds.'
+    }
+  ]
+}
+const buildRun = {
+  id: 'orders',
+  startedAt: nowMillis - 60000,
+  durationMs: 18400,
+  status: 'SUCCESS',
+  mavenVersion: '3.10.3',
+  javaVersion: '21',
+  goals: ['verify'],
+  modules: [
+    {name: 'order-model', startMs: 800, durationMs: 3800, status: 'SUCCESS', dependencies: []},
+    {name: 'order-store', startMs: 4600, durationMs: 5100, status: 'SUCCESS', dependencies: ['order-model']},
+    {name: 'order-client', startMs: 4600, durationMs: 2800, status: 'SUCCESS', dependencies: ['order-model']},
+    {name: 'orders', startMs: 9700, durationMs: 8400, status: 'SUCCESS', dependencies: ['order-store', 'order-client']}
+  ],
+  executions: [
+    {module: 'order-model', plugin: 'compiler', goal: 'compile', startMs: 1000, durationMs: 1200, status: 'SUCCESS'},
+    {module: 'order-model', plugin: 'surefire', goal: 'test', startMs: 2400, durationMs: 2100, status: 'SUCCESS'},
+    {module: 'order-store', plugin: 'compiler', goal: 'compile', startMs: 4800, durationMs: 1100, status: 'SUCCESS'},
+    {module: 'order-store', plugin: 'surefire', goal: 'test', startMs: 6100, durationMs: 3400, status: 'SUCCESS'},
+    {module: 'order-client', plugin: 'compiler', goal: 'compile', startMs: 4800, durationMs: 2200, status: 'SUCCESS'},
+    {module: 'orders', plugin: 'compiler', goal: 'compile', startMs: 9800, durationMs: 2800, status: 'SUCCESS'},
+    {module: 'orders', plugin: 'surefire', goal: 'test', startMs: 12800, durationMs: 4900, status: 'SUCCESS'}
+  ],
+  criticalPath: ['order-model', 'order-store', 'orders'],
+  downloads: [],
+  cache: [],
+  tests: {run: 182, failed: 0, errors: 0, skipped: 1},
+  limitations: ['No cache decisions were reported. Skipped work is not a cache hit.']
+}
+
 const memoryAdvisor = {
   localOnly: true,
   disclaimer:
@@ -6093,6 +6166,7 @@ const screenshots = [
         'Tune its performance',
         'Test its security',
         'Review its code',
+        'Improve its build',
         'Let your agent help'
       ]) {
         await page.getByRole('button', {name: new RegExp(guide)}).waitFor()
@@ -6105,8 +6179,8 @@ const screenshots = [
     'bootui-overview.webp',
     async (page) => {
       await page.getByRole('button', {name: /Re-run all scanners/}).click()
-      await page.getByText('8 of 8 advisors assessed').waitFor()
-      await page.getByRole('img', {name: /Overall score: \d+ out of 100 — Average of 8 scores/}).waitFor()
+      await page.getByText('9 of 9 advisors assessed').waitFor()
+      await page.getByRole('img', {name: /Overall score: \d+ out of 100 — Average of 9 scores/}).waitFor()
       await page.locator('.overall-gauge').waitFor()
       await page.getByText('Where the points went', {exact: true}).waitFor()
       await page.locator('.overall-deductions > li').first().waitFor()
@@ -6595,6 +6669,24 @@ const screenshots = [
   ['rest-api', 'REST API', 'bootui-rest-api.webp', waitForText("Don't expose JPA entities in responses")],
   ['spring', 'Spring', 'bootui-spring.webp', waitForText('Review RestTemplate migration')],
   ['memory', 'Memory', 'bootui-memory.webp', waitForText('Old generation is near its maximum')],
+  [
+    'build-advisor',
+    'Maven Build',
+    'bootui-build-advisor.webp',
+    async (page) => {
+      await page.getByRole('region', {name: 'Performance tips'}).waitFor()
+      await page.getByRole('button', {name: /BUILD-TEST-003.*Failsafe/}).waitFor()
+    }
+  ],
+  [
+    'build',
+    'Maven Dashboard',
+    'bootui-build.webp',
+    async (page) => {
+      await page.getByRole('button', {name: 'order-model 2 goals', exact: true}).click()
+      await page.getByRole('rowgroup', {name: 'Goals for order-model'}).waitFor()
+    }
+  ],
   ['mcp-server', 'MCP Server', 'bootui-mcp-server.webp', waitForText('Client configuration')],
   [
     'cli',
@@ -7319,6 +7411,24 @@ async function handleApiRoute(route) {
   if (endpoint === 'spring') return fulfillJson(route, isQuarkusPlatform ? quarkusAdvisor : spring)
   if (endpoint === 'spring/scan') return fulfillJson(route, spring)
   if (endpoint === 'memory') return fulfillJson(route, memoryAdvisor)
+  if (endpoint === 'build-advisor' || endpoint === 'build-advisor/scan') return fulfillJson(route, buildAdvisor)
+  if (endpoint === 'build')
+    return fulfillJson(route, {
+      available: true,
+      builds: [
+        buildRun,
+        {
+          ...buildRun,
+          id: 'previous',
+          startedAt: nowMillis - 3600000,
+          durationMs: 21200,
+          modules: buildRun.modules.map((item) => (item.name === 'orders' ? {...item, durationMs: 11200} : item)),
+          executions: buildRun.executions.map((item) =>
+            item.module === 'orders' && item.goal === 'test' ? {...item, durationMs: 7700} : item
+          )
+        }
+      ]
+    })
   if (endpoint === 'memory/scan') return fulfillJson(route, memoryAdvisor)
   if (endpoint === 'graalvm') return fulfillJson(route, graalVm)
   if (endpoint === 'graalvm/scan') return fulfillJson(route, graalVm)

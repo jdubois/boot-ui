@@ -1,16 +1,10 @@
 # Setup
 
-For a permanent install, add the [Spring Boot starter](#add-the-starter-dependency) for MVC or
-[WebFlux](setup/webflux.md), or choose the [Quarkus extension](setup/quarkus.md) for your Quarkus generation.
+For Spring Boot, add the [starter](#add-the-starter-dependency) to your MVC or [WebFlux](setup/webflux.md)
+application. For Quarkus, use the [extension](setup/quarkus.md) that matches your Quarkus version.
 
-## Run from source
-
-**Unreleased:** [`bootui run`](CLI.md#run-from-source) starts your app without editing the build.
-Gradle uses a temporary init script, not an install in Gradle user home.
-The latest release doesn’t include this command yet. [Install the CLI](CLI.md#install) yourself or give your
-coding agent the [launch guide](https://www.julien-dubois.com/boot-ui/llms.txt).
-
-<RunQuickstart />
+To try BootUI without changing your build, [run an existing Spring Boot JAR in Docker](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build)
+or [run from source with the CLI](#run-from-source) (**Unreleased**).
 
 ## Prerequisites
 
@@ -142,16 +136,37 @@ query and fragment components, encoded separators, consecutive interior slashes,
 
 ## Use the CLI (optional)
 
-Prefer a terminal? The `bootui` CLI connects to your running BootUI-enabled Spring Boot or Quarkus application.
-It needs Java 17 or later. The CLI endpoint is enabled by default; enabling MCP is not required.
-
-[Install the CLI](CLI.md#install), then try a read-only diagnostic with your application still running:
+If your application is already running with BootUI, [install the CLI](CLI.md#install) and try a read-only
+diagnostic from another terminal. The CLI needs Java 17 or later, but it doesn't need MCP.
 
 ```bash
 bootui --url http://localhost:8080 beans
 ```
 
-The [Command line reference](CLI.md) covers commands, custom URLs, output formats, and configuration.
+See the [command line reference](CLI.md) for custom URLs, output formats and other diagnostics.
+
+### Run from source
+
+**Unreleased:** [`bootui run`](CLI.md#run-from-source) starts your app with BootUI for one launch without
+editing `pom.xml` or your Gradle build. It reuses a compatible starter or extension if you already have one.
+The latest release doesn't include `bootui run` yet.
+
+<RunQuickstart />
+
+For a multi-module Spring Boot project, run `bootui run` from the application module, not the reactor root.
+If it depends on sibling modules, [install them first](CLI.md#run-from-source).
+
+### Record a Maven build
+
+**Unreleased:** `bootui run` records the Maven launch, not a full build. To see all modules in
+[Maven Dashboard](features/developer-tools.md#maven-dashboard), run this from the reactor root:
+
+```bash
+bootui maven observe -- ./mvnw verify
+```
+
+Let the build finish, then start the app in the same checkout and select `verify` in **Build history**.
+To [check Maven configuration](CLI.md#maven-builds) without running a build, use `bootui maven doctor`.
 
 ## Use it from a coding agent (optional)
 

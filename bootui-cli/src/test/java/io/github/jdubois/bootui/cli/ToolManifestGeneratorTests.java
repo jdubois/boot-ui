@@ -38,12 +38,31 @@ class ToolManifestGeneratorTests {
     }
 
     @Test
+    void buildTelemetryAndAdviceHaveSeparatePanelAndSeverityPolicies() {
+        ToolManifest manifest = ToolManifest.parse(ToolManifestGenerator.generate());
+        var history = manifest.byName("get_build_report");
+        assertThat(history.command()).isEqualTo("build report");
+        assertThat(history.panel()).isEqualTo("build");
+        assertThat(history.action()).isFalse();
+        assertThat(FailOnTools.supports(history.name())).isFalse();
+
+        for (var tool : List.of(manifest.byName("get_build_advisor_report"), manifest.byName("build_advisor_scan"))) {
+            assertThat(tool.panel()).isEqualTo("build-advisor");
+            assertThat(tool.action()).isEqualTo(tool.name().equals("build_advisor_scan"));
+            assertThat(tool.command()).isEqualTo(tool.action() ? "build-advisor scan" : "build-advisor report");
+            assertThat(FailOnTools.supportsSeverity(tool.name())).isTrue();
+        }
+        assertThat(manifest.byName("get_build_advisor_rule_violations").idHelp())
+                .contains("bootui build-advisor report");
+    }
+
+    @Test
     void advisorDetailsProjectRequiredIdSnapshotAndPagingFlags() {
         ToolManifest manifest = ToolManifest.parse(ToolManifestGenerator.generate());
         List<ToolManifest.Tool> tools = manifest.tools().stream()
                 .filter(tool -> tool.schema().equals("RULE_VIOLATIONS"))
                 .toList();
-        assertThat(tools).hasSize(7).allSatisfy(tool -> {
+        assertThat(tools).hasSize(8).allSatisfy(tool -> {
             assertThat(tool.takesId()).isTrue();
             assertThat(tool.takesScanId()).isTrue();
             assertThat(tool.takesOffset()).isTrue();
@@ -99,11 +118,13 @@ class ToolManifestGeneratorTests {
                         || path.equals("mcp")
                         || path.equals("instances")
                         || path.equals("run")
+                        || path.equals("maven")
                         || path.equals("init")
                         || path.startsWith("tools ")
                         || path.startsWith("mcp ")
                         || path.startsWith("instances ")
                         || path.startsWith("run ")
+                        || path.startsWith("maven ")
                         || path.startsWith("init "));
     }
 

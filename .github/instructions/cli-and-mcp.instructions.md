@@ -8,7 +8,7 @@ applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-
   a hand-maintained copy: it must never offer a command the MCP server does not expose, nor lack one it does.
 - The parity rule covers diagnostics. `docs` (offline bundled documentation), `update` (explicit installation
   management), `ci` (client-side orchestration), `init` (local MCP configuration setup), `instances` (local
-  instance discovery), and `run` (one local launch) are deliberate local exceptions outside the tool manifest.
+  instance discovery), `maven` (offline checks and explicit build recording), and `run` (one local launch) are deliberate local exceptions outside the tool manifest.
   Keep local output/exit contracts documented and never start the passive update check for them or help/version.
 - `run` launches one trusted Spring Boot or Quarkus app without project or client edits.
   Support Maven `spring-boot:run` and standalone `quarkus:dev`, and single-project Gradle `bootRun` and `quarkusDev`.

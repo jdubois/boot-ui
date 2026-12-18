@@ -195,6 +195,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Advisors        | Security                  | `security`                  | `bootui.panels.security.enabled`                  | `bootui.panels.security.read-only`        |
 | Advisors        | Pentesting                | `pentesting`                | `bootui.panels.pentesting.enabled`                | `bootui.panels.pentesting.read-only`      |
 | Advisors        | Dependencies              | `vulnerabilities`           | `bootui.panels.vulnerabilities.enabled`           | `bootui.panels.vulnerabilities.read-only` |
+| Advisors        | Maven Build               | `build-advisor`             | `bootui.panels.build-advisor.enabled`            | `bootui.panels.build-advisor.read-only` |
 | Runtime         | Health                    | `health`                    | `bootui.panels.health.enabled`                    | Not applicable; view-only.                |
 | Runtime         | HTTP Sessions             | `http-sessions`             | `bootui.panels.http-sessions.enabled`             | `bootui.panels.http-sessions.read-only`   |
 | Runtime         | Metrics                   | `metrics`                   | `bootui.panels.metrics.enabled`                   | Not applicable; view-only.                |
@@ -244,6 +245,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Instrumentation | Side Effects              | `side-effects`              | `bootui.panels.side-effects.enabled`              | Not applicable; view-only.                |
 | Developer tools | MCP Server                | `mcp-server`                | `bootui.panels.mcp-server.enabled`                | `bootui.panels.mcp-server.read-only`      |
 | Developer tools | Command Line              | `cli`                       | `bootui.panels.cli.enabled`                       | Not applicable; view-only.                |
+| Developer tools | Maven Dashboard           | `build`                     | `bootui.panels.build.enabled`                     | Not applicable; view-only.                |
 | Developer tools | Spring DevTools           | `devtools`                  | `bootui.panels.devtools.enabled`                  | `bootui.panels.devtools.read-only`        |
 | Developer tools | Dev Services              | `dev-services`              | `bootui.panels.dev-services.enabled`              | `bootui.panels.dev-services.read-only`    |
 
@@ -256,7 +258,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | `bootui.advisors.max-retained-violations` | `10000` | Positive maximum sanitized violation details retained across all rules in each advisor's latest scan. |
 | `bootui.advisors.require-dismissal-note` | `false` | Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
 
-Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, and Database Advisor on
+Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, Maven Build and Database Advisor on
 their supported stacks. The limit is captured when a scan starts, including across Hibernate persistence units;
 zero, negative, and invalid values are not an unlimited mode. Only the latest snapshot is retained. Counts and
 existing ten-/twenty-entry summary samples remain unchanged when retention is exhausted; report
@@ -487,6 +489,11 @@ inclusive; restart after changing any cap.
 | `bootui.oracle.max-tablespaces` | `50` | Maximum retained tablespace or schema-quota rows per datasource. |
 | `bootui.oracle.max-locks` | `100` | Maximum retained contending `V$LOCK` rows per datasource. |
 | `bootui.oracle.max-settings` | `40` | Maximum retained entries from the fixed `V$PARAMETER` allow-list and NLS session/database comparison. |
+
+### Maven builds
+
+**Unreleased:** Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
+blocks scans but not cached reads. Panel switches do not control [local Maven commands](CLI.md#maven-builds).
 
 ### Memory
 

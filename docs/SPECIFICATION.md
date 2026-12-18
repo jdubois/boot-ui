@@ -307,8 +307,10 @@ and stops only the duplicate caller's spinner.
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
 its code**, and **Let your agent help**, each with a short explanation.
+**Unreleased:** When either Maven panel is available, **Improve its build** precedes **Let your agent help**
+and shows the available Maven Build and Maven Dashboard links without a topic step.
 **Test its security** includes Pentesting. Guides show optional integrations only when available and omit panels
-that do not apply to the running platform or runtime, along with any resulting empty topics. The five diagnostic guides
+that do not apply to the running platform or runtime, along with any resulting empty topics. The diagnostic guides
 progressively reveal topics, then destinations, covering every applicable panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
@@ -1188,6 +1190,23 @@ Acceptance criteria:
   See [Memory check time boundaries](MEMORY-CHECKS.md#time-and-collector-boundaries).
 - Suggested options are clearly presented as recommendations, not automatic changes.
 - JVM argument disclosure is reviewed as part of release hardening.
+
+### Maven builds
+
+**Unreleased:** On the JVM a local `pom.xml` in the application working directory, without a competing Gradle
+build, enables `build` and `build-advisor`. Availability checks file metadata only. `GET <api>/build` returns
+`available`, `message` and up to ten newest structured builds. Each has module and goal timings, dependency path,
+downloads, cache evidence, nullable test counts and limitations. A session without an end event is `RUNNING` only
+while its recording process identity matches, otherwise `INTERRUPTED`.
+
+`GET <api>/build-advisor` reads the latest snapshot (initially `NOT_SCANNED`). `POST <api>/build-advisor/scan`
+performs the bounded [Maven checks](BUILD-CHECKS.md), subject to read-only policy and single-flight admission.
+The response contains scan status, evidence, the rule catalog, findings, severity counts and a detail snapshot.
+`TIP` rows in `rules` are unscored and excluded from `results` and violation totals. A rule's `snippet` may be
+followed by `followUpSnippets`, an ordered map of labels to copyable text, empty when there are no additional steps.
+The compact MCP and CLI `build_advisor_scan` response includes `tipCount` separately from `findingsFound` and
+`topFindings`. Read `get_build_advisor_report` for the rules and snippets without rescanning.
+`GET <api>/build-advisor/rules/{id}/violations?scanId=...` pages that snapshot. No endpoint runs Maven.
 
 ### 5.11 Dependencies Advisor
 
@@ -3641,6 +3660,10 @@ Initial endpoints:
 | `/bootui/api/spring`                     | GET    | Latest Spring Advisor scan report                                                      |
 | `/bootui/api/spring/scan`                | POST   | Run explicit read-only Spring context and configuration checks                         |
 | `/bootui/api/memory`                     | GET    | Latest Memory Advisor scan report                                                      |
+| `/bootui/api/build`                      | GET    | Local Maven build history, without starting Maven                                       |
+| `/bootui/api/build-advisor`              | GET    | Latest Maven Build report                                                               |
+| `/bootui/api/build-advisor/scan`         | POST   | Check local Maven declarations offline                                                  |
+| `/bootui/api/build-advisor/rules/{id}/violations` | GET | Page retained findings by scan ID                                                  |
 | `/bootui/api/memory/scan`                | POST   | Run explicit JVM checks; optional `includeHistogram` (`true` or `false`) overrides `bootui.memory.include-histogram` (default `true`); selection is returned as `scan.includeHistogram` |
 | `/bootui/api/graalvm`                        | GET    | Latest GraalVM native-image readiness report                                           |
 | `/bootui/api/graalvm/scan`                   | POST   | Run explicit native-image readiness checks                                             |
@@ -3946,9 +3969,10 @@ Design rules:
   busy message. Panel disabled/read-only policy is checked first, and the aggregate MCP concurrent-call cap remains a
   separate capacity limit.
 - **Tool surface.** Every available panel with a safe passive read has an MCP read tool:
-  - Advisor actions: `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`,
+  - Maven build history: `get_build_report`.
+  - Advisor actions: `build_advisor_scan`, `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`,
     `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and `vulnerabilities_scan`.
-  - Cached advisor reports: `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
+  - Cached advisor reports: `get_build_advisor_report`, `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
     `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
     `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report`.
   - Runtime Insights: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
@@ -3973,7 +3997,7 @@ Design rules:
     `get_side_effects`, `get_devtools_status`,
     `get_dev_services`,
     `get_hibernate_statistics`, and `get_websockets`.
-  - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
+  - Advisor violation pages: `get_build_advisor_rule_violations`, `get_architecture_rule_violations`, `get_spring_rule_violations`,
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
     `get_security_rule_violations`, and `get_rest_api_rule_violations` (see Advisor violation pages above).
   - Pentesting surface and active verification:
@@ -4209,6 +4233,8 @@ Design rules:
 - **Unreleased:** `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
   target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
   Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).
+  Maven launches pass `-Dmaven.build.cache.cacheSingleGoal=false` so foreground goals execute even on a warm cache.
+  Explicit `bootui maven observe` commands retain the caller's cache policy.
   For Quarkus on Maven, stage a private POM and output directory, link only `src` for reload and reject an
   ambiguous layout or a changed application dependency graph before launching. Maven's effective model must
   include the Quarkus plugin, whether declared directly or through an active profile. Do not activate profiles.
@@ -4253,6 +4279,7 @@ collapsible:
   - Memory.
   - Security.
   - Dependencies.
+  - Maven Build.
 - Runtime:
   - JVM Tuning.
   - Health.
@@ -4311,6 +4338,7 @@ collapsible:
 - Developer tools:
   - MCP Server.
   - Command Line.
+  - Maven Dashboard.
   - Spring DevTools.
   - Dev Services.
 - Disabled / unavailable:

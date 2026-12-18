@@ -64,6 +64,7 @@ import io.github.jdubois.bootui.engine.activity.SwitchableActivityStore;
 import io.github.jdubois.bootui.engine.architecture.ArchitecturePlatform;
 import io.github.jdubois.bootui.engine.architecture.ArchitectureScanner;
 import io.github.jdubois.bootui.engine.beans.BeansService;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
 import io.github.jdubois.bootui.engine.cache.CacheService;
 import io.github.jdubois.bootui.engine.cli.CliService;
@@ -806,6 +807,15 @@ public class BootUiEngineConfiguration {
             LowFootprintService lowFootprint) {
         return new ThreadAnalysisService(
                 reader, settings, run, exposure, new SpringMcpPanelPolicy(properties), lowFootprint::active);
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    BuildService bootUiBuildService(BootUiProperties properties) {
+        var service = new BuildService();
+        service.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
+        return service;
     }
 
     @Bean

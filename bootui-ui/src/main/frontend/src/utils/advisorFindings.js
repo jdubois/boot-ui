@@ -30,6 +30,7 @@ export function matchesAdvisorRule(rule, search, severity, rows = advisorRows(ru
     rule.name,
     rule.description,
     rule.recommendation,
+    rule.snippet,
     ...(rule.sampleViolations || []),
     ...rows.map((row) => row.text)
   ]

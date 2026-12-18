@@ -42,7 +42,7 @@ const prompt =
         <p>Follow any PATH instructions, then check for launch support:</p>
         <div class="language-text"><pre><code>bootui --version
 bootui run --help</code></pre></div>
-        <p>If help lists both flags, start the app. Otherwise, use the permanent install below.</p>
+        <p>If help lists both flags, start the app. Otherwise, use the Spring Boot starter or Quarkus extension.</p>
         <div class="language-text"><pre><code>bootui run</code></pre></div>
       </template>
       <template #tab1>

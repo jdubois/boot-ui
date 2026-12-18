@@ -92,6 +92,8 @@ final class RunCommand {
         private final PrintWriter out;
         private final Thread shutdown;
         private Process child;
+        private MavenObservation observation;
+        private final boolean mavenLaunch;
         private volatile List<ProcessHandle> owned = List.of();
         private boolean closed;
         final Path work;
@@ -100,19 +102,35 @@ final class RunCommand {
         final boolean mcp;
 
         Launch(Path project, String tool, boolean noAgent, boolean noMcp, PrintWriter out) throws IOException {
+            this(project, tool, noAgent, noMcp, out, null);
+        }
+
+        Launch(Path project, String tool, boolean noAgent, boolean noMcp, PrintWriter out, String requested)
+                throws IOException {
             this.project = project;
             this.out = out;
             this.agent = !noAgent;
             this.mcp = !noMcp;
-            mavenBase = tool.equals("mvn") ? MavenRun.baseDirectory(project) : project;
-            executable = executable(
-                    mavenBase,
-                    tool,
-                    System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows"));
+            boolean maven = tool.equals("mvn");
+            mavenLaunch = maven && requested == null;
+            mavenBase = maven ? MavenRun.baseDirectory(project) : project;
+            boolean windows =
+                    System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows");
+            executable = requested == null
+                    ? executable(mavenBase, tool, windows)
+                    : observedExecutable(project, requested, windows);
             work = Files.createTempDirectory("bootui-run-");
             marker = work.resolve("launch");
             shutdown = new Thread(this::close, "bootui-run-shutdown");
             Runtime.getRuntime().addShutdownHook(shutdown);
+        }
+
+        static List<String> observedExecutable(Path project, String requested, boolean windows) {
+            boolean system = requested.equals("mvn") || requested.equals("mvn.cmd");
+            String command = system
+                    ? "mvn"
+                    : project.resolve(windows ? "mvnw.cmd" : "mvnw").toString();
+            return windows ? List.of("cmd.exe", "/d", "/v:off", "/c", system ? "mvn.cmd" : command) : List.of(command);
         }
 
         static List<String> executable(Path project, String tool, boolean windows) {
@@ -135,6 +153,8 @@ final class RunCommand {
                 throw new IOException("BootUI launch cancelled.");
             }
             List<String> command = new ArrayList<>(executable);
+            // A direct run/dev goal must start a process even after a cache hit. Leave observed commands untouched.
+            if (mavenLaunch) command.add("-Dmaven.build.cache.cacheSingleGoal=false");
             command.addAll(arguments);
             if (executable.get(0).equals("cmd.exe")
                     && command.stream().anyMatch(argument -> argument.matches("(?s).*[&|<>^%!\"()\\r\\n].*"))) {
@@ -163,7 +183,35 @@ final class RunCommand {
             }
         }
 
+        int observe(List<String> arguments) throws IOException, InterruptedException {
+            observation = MavenObservation.begin(project, work, arguments, out);
+            return finish(start(observation.arguments(arguments)).waitFor());
+        }
+
+        private synchronized int finish(int code) {
+            if (observation != null) {
+                try {
+                    observation.finish(
+                            closed || code == 130 || code == 143 ? "INTERRUPTED" : code == 0 ? "SUCCESS" : "FAILED",
+                            out);
+                } catch (IOException failure) {
+                    out.println("Cannot finalize Maven observation. Maven exited with status " + code + ".");
+                }
+            }
+            return code;
+        }
+
         int run(List<String> arguments) throws IOException, InterruptedException {
+            if (mavenLaunch && MavenWorkspace.find(project) != null) {
+                MavenCommand.preflight(project, out);
+                try {
+                    observation = MavenObservation.begin(project, work, arguments, out);
+                    arguments = observation.arguments(arguments);
+                    out.println("Recording launch timings for Maven Dashboard.");
+                } catch (IOException unavailable) {
+                    out.println("Build observation unavailable: " + unavailable.getMessage());
+                }
+            }
             Path meta = Files.createDirectories(marker.resolve("META-INF"));
             Files.writeString(
                     meta.resolve("bootui-run.properties"),
@@ -192,10 +240,11 @@ final class RunCommand {
                 }
             }
             if (build.exitValue() == 0 && !acknowledged && !Files.exists(ready)) {
+                finish(1);
                 throw new IOException(
                         "The build exited without launching BootUI. Check the selected module and run task.");
             }
-            return build.exitValue();
+            return finish(build.exitValue());
         }
 
         private void report(Path ready, Process build) throws IOException {
@@ -288,6 +337,13 @@ final class RunCommand {
                 children.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
                 if (child.isAlive()) {
                     child.destroyForcibly();
+                }
+            }
+            if (observation != null) {
+                try {
+                    observation.finish("INTERRUPTED", out);
+                } catch (IOException failure) {
+                    out.println("Could not finalize the Maven build observation.");
                 }
             }
             try (Stream<Path> files = Files.walk(work)) {

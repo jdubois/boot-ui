@@ -29,6 +29,10 @@ that may contain secrets, with raw download disabled by default. MCP and CLI exp
 coding agent may send its answers to its model provider: a local endpoint does not mean local model processing.
 See [Properties](PROPERTIES.md) and the [AI-agent disclosure boundary](AI-AGENTS.md#boundaries).
 
+**Unreleased:** Maven launches through `bootui run` and builds recorded with `bootui maven observe` save
+identifiers, timings and outcomes locally. They do not save console output or raw command arguments.
+See [Maven build history and retention](CLI.md#maven-builds).
+
 The analytics consent controls below apply only to this documentation website, not to the console.
 
 ## Analytics on this website

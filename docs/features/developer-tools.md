@@ -77,13 +77,16 @@ Clients with prompt support can also select `diagnose_runtime_issue`, `verify_af
 
 ::: details Full tool catalog
 
-**Advisor scans** — `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`,
+**Advisor scans** — `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`, `build_advisor_scan`,
 `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and `vulnerabilities_scan`, each with
-cached `get_<name>_report`, plus paged per-rule violations for the seven rule-based advisors
-(`get_architecture_rule_violations`, `get_spring_rule_violations`, `get_hibernate_rule_violations`,
+cached `get_<name>_report`, plus paged per-rule violations for the eight rule-based advisors
+(`get_build_advisor_rule_violations`, `get_architecture_rule_violations`, `get_spring_rule_violations`, `get_hibernate_rule_violations`,
 `get_database_advisor_rule_violations`, `get_memory_rule_violations`, `get_rest_api_rule_violations`, and
 `get_security_rule_violations`). On Quarkus, the `spring` tools run the Quarkus
 application advisor.
+
+**Unreleased:** `get_build_report` reads recorded Maven builds. `get_build_advisor_report` reads the latest
+local configuration checks.
 
 **Diagnostics reads** — `get_transactions` is Spring MVC and WebFlux only. `get_live_activity` returns the correlated
 feed described in [Live Activity](live-activity.md#feed-types), grouped by request or execution id.
@@ -173,7 +176,7 @@ The server inherits BootUI's full safety model:
 The protocol core lives in the shared engine, so requests and responses are byte-identical across backends.
 
 **Quarkus** runs the same endpoint and runtime toggle, reading `bootui.mcp.*` from MicroProfile Config. Its catalog
-declares 122 tools against Spring MVC's 137, before
+declares 126 tools against Spring MVC's 141, before
 runtime capability filtering, and withholds tools behind Spring-only
 panels: the GraalVM and CRaC scans and reports, Conditions, Startup Timeline, HTTP Sessions, Spring Data, Spring
 Security, JMS, DevTools, and every transaction tool. `spring_scan` runs the Quarkus-native idiom advisor.
@@ -236,6 +239,25 @@ Call counters (calls, mean latency, capacity refusals, timeouts) are tracked sep
 no response-limit counter, because the command-line facade applies no response byte budget.
 
 :::
+
+## Maven Dashboard
+
+![Maven module timings and build comparison](../images/bootui-build.webp)
+
+**Unreleased:** In a trusted Maven checkout, run `bootui maven observe -- ./mvnw verify` to record a build.
+Open **Maven Dashboard** and expand a module in **Module timeline** to see its recorded goals in execution order.
+The bars share one time scale, so you can see which tasks overlapped. **Slowest goals** ranks executions across all modules.
+Test totals and cache decisions appear only when Maven supplies evidence. A skipped goal is not a cache hit.
+
+Run the same command again to compare it with the previous successful build. **Compare with** lists successful
+runs with the same recorded goals and modules. Choose **No comparison** to hide the changes.
+Expand **Largest goal change** to see which goals got faster or slower. BootUI totals repeated executions per module
+when counts match. **Recorded work differs** shows timings for added or missing goals, skipped work and cache changes.
+Download times can overlap, so their sum is not elapsed build time.
+`bootui run` includes application uptime, so use **Compare last two** to jump from a launch to a pair of builds.
+
+**Open Maven Build** links to [configuration checks](./advisors.md#maven-build). Neither page starts Maven.
+See [recording and storage](../CLI.md#maven-builds) for details.
 
 ## Spring DevTools
 

@@ -18,6 +18,8 @@ import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.quarkus.web.AiResource;
 import io.github.jdubois.bootui.quarkus.web.ArchitectureResource;
 import io.github.jdubois.bootui.quarkus.web.BeansResource;
+import io.github.jdubois.bootui.quarkus.web.BuildAdvisorResource;
+import io.github.jdubois.bootui.quarkus.web.BuildResource;
 import io.github.jdubois.bootui.quarkus.web.CacheResource;
 import io.github.jdubois.bootui.quarkus.web.CodeInventoryResource;
 import io.github.jdubois.bootui.quarkus.web.CodePathsResource;
@@ -108,6 +110,8 @@ public class QuarkusMcpTools {
             SpringResource spring,
             HibernateResource hibernate,
             MemoryResource memory,
+            BuildResource build,
+            BuildAdvisorResource buildAdvisor,
             SecurityResource security,
             PentestingResource pentesting,
             RestApiResource restApi,
@@ -308,6 +312,34 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool("get_memory_report", McpToolDescriptions.quarkus("get_memory_report"), args -> memory.memory()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_build_report",
+                        McpToolDescriptions.quarkus("get_build_report"),
+                        args -> McpAgentViews.builds(build.build())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_build_advisor_report",
+                        McpToolDescriptions.quarkus("get_build_advisor_report"),
+                        args -> buildAdvisor.buildAdvisor()));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "build_advisor_scan",
+                        McpToolDescriptions.quarkus("build_advisor_scan"),
+                        args -> McpScanSummaries.buildAdvisor(buildAdvisor.scan())));
+        addIfAvailable(
+                registry,
+                availability,
+                tool(
+                        "get_build_advisor_rule_violations",
+                        McpToolDescriptions.quarkus("get_build_advisor_rule_violations"),
+                        args -> buildAdvisor.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
         addIfAvailable(
                 registry,
                 availability,

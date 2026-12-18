@@ -144,10 +144,17 @@ final class GradleRun {
                         extra.dependencies.addAll(libs)
                         def resolved = extra.resolvedConfiguration.resolvedArtifacts
                         def files = resolved.collect { it.file } as Set
-                        if (!files.containsAll(host.collect { it.file })) {
+                        def original = runtime.resolvedConfiguration.resolvedArtifacts.collect { it.file } as Set
+                        if (!files.containsAll(original)) {
                             throw new GradleException('Adding BootUI would change a Gradle dependency version. Check the project constraints.')
                         }
-                        new File(work, 'bootui.txt').setText(records(resolved.findAll { it.extension == 'jar' }), 'UTF-8')
+                        // bootRun may deliberately filter runtimeClasspath. Never add those files back.
+                        def excluded = original.minus(host.collect { it.file })
+                        def additions = resolved.findAll { it.extension == 'jar' && !excluded.contains(it.file) }
+                        if (resolved.any { excluded.contains(it.file) && it.moduleVersion.id.group == group }) {
+                            throw new GradleException('bootRun excludes a BootUI dependency. Check the task classpath.')
+                        }
+                        new File(work, 'bootui.txt').setText(records(additions), 'UTF-8')
                     }
                 }
                 bootRun.doFirst {

@@ -508,6 +508,18 @@ This is an agent workflow, not a new scan tool, server-side assessment job, or c
 
 ### Establish scope and collect evidence
 
+**Unreleased:** For Maven, read `get_build_report` (recorded runs) and `get_build_advisor_report` (cached checks)
+first. With approval, `build_advisor_scan` or offline `bootui maven doctor --json` inspects local declarations
+without executing Maven. Check coverage: profiles and external parents can change the effective build.
+The scan summary counts optional tips separately (`tipCount`). Read `rules` in the cached report even with zero
+findings. Treat `TIP` as an experiment, not a defect. Review `snippet` and `followUpSnippets` before suggesting
+edits. Page only actual findings with `get_build_advisor_rule_violations`, the rule ID and `violationDetails.scanId`.
+
+`bootui maven observe -- ./mvnw verify` executes trusted project code and needs separate approval. Compare successful
+runs with matching goals, modules, JDK and test counts. Check cache decisions, skipped work and download differences;
+missing measurements prove neither a hit nor a successful test. Exclude launch uptime. If a direct Maven launch exits
+on a cache hit, check `BUILD-CACHE-009`: `bootui run` disables direct-goal caching without disabling normal builds.
+
 1. Confirm the application URL and API mount, framework, profiles, and instance/start identity when available.
    Match it to the source repository, revision, and working-tree state. State unknown identity or unavailable source
    explicitly. Use the user's goal; otherwise state a general application-health goal rather than assuming native-image

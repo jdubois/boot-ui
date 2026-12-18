@@ -201,6 +201,7 @@ final class MavenRun {
             String agents,
             String management,
             String repositories,
+            String profiles,
             Set<String> excluded,
             boolean quarkus) {}
 
@@ -232,6 +233,7 @@ final class MavenRun {
         StringBuilder text = new StringBuilder();
         StringBuilder management = new StringBuilder();
         StringBuilder repositories = new StringBuilder();
+        StringBuilder profiles = new StringBuilder();
         Set<String> excluded = new HashSet<>();
         String exclusionGroup = null;
         String execution = plugin + "/executions/execution";
@@ -283,6 +285,14 @@ final class MavenRun {
                             .append("</")
                             .append(xml.getLocalName())
                             .append('>');
+                }
+                if (path.equals("/project/profiles/profile/id")) {
+                    // Maven 4 requires explicit -P selections to exist even on the private resolver POM.
+                    profiles.append("<profile><id>")
+                            .append(value.replace("&", "&amp;")
+                                    .replace("<", "&lt;")
+                                    .replace(">", "&gt;"))
+                            .append("</id></profile>");
                 }
                 if (path.equals(execution + "/id")) {
                     cliExecution = value.equals("default-cli");
@@ -347,7 +357,14 @@ final class MavenRun {
         if (found && quarkus) {
             throw new IOException("Choose one application configured for either spring-boot:run or quarkus:dev.");
         }
-        return new Model(extra, agents, management.toString(), repositories.toString(), Set.copyOf(excluded), quarkus);
+        return new Model(
+                extra,
+                agents,
+                management.toString(),
+                repositories.toString(),
+                profiles.toString(),
+                Set.copyOf(excluded),
+                quarkus);
     }
 
     private static boolean isRepository(String path) {
@@ -383,12 +400,14 @@ final class MavenRun {
                     </dependency>
                   </dependencies></dependencyManagement>
                   <dependencies>%s%s</dependencies>
+                  <profiles>%s</profiles>
                 </project>
                 """.formatted(
                         app.repositories(),
                         app.management(),
                         boot,
                         starter ? dependency(RunClasspath.GROUP, RunClasspath.STARTER, version) : "",
-                        agent ? dependency(RunClasspath.GROUP, RunClasspath.AGENT, version) : "");
+                        agent ? dependency(RunClasspath.GROUP, RunClasspath.AGENT, version) : "",
+                        app.profiles());
     }
 }

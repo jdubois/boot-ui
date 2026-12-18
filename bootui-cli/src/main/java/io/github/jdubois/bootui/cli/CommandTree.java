@@ -44,7 +44,7 @@ final class CommandTree {
                                 + "(default http://localhost:8080) and it answers over its local-only HTTP endpoint.",
                         "Output is JSON when piped or with --json, and readable otherwise.",
                         "",
-                        "The 'docs', 'update', 'ci', 'init', 'run', and 'instances' commands are client-side"
+                        "The 'docs', 'update', 'ci', 'init', 'run', 'maven', and 'instances' commands are client-side"
                                 + " exceptions, not MCP tools.")
                 .footer(
                         "",
@@ -82,6 +82,7 @@ final class CommandTree {
         root.addSubcommand(mcpCommand(context));
         root.addSubcommand(instancesCommand(context));
         RunCommand.add(context, root);
+        MavenCommand.add(context, root);
         InitCommand.add(context, root);
         CiCommands.add(context, root);
         DocsCommand.add(context, root);

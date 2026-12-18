@@ -16,7 +16,10 @@ status where they don't.
 
 ## 2. Current status
 
-The WebFlux adapter serves the large majority of the panel surface — the same 63-panel manifest the servlet adapter
+**Unreleased:** [Maven Build](features/advisors.md#maven-build) and [Maven Dashboard](features/developer-tools.md#maven-dashboard)
+require a local Maven project on both Spring stacks.
+
+The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
 reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
 the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison, minus the one panel

@@ -24,6 +24,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.mock.env.MockEnvironment;
 import reactor.core.publisher.Hooks;
@@ -87,6 +88,22 @@ class BootUiAgentClaimEnvironmentPostProcessorTests {
                     .postProcessEnvironment(environment, application);
             withBridge.postProcessEnvironment(environment, application);
             assertThat(FakeBridge.CALLS).containsExactly(expected);
+            if ("claim".equals(expected)) {
+                try (var context = new GenericApplicationContext()) {
+                    context.setEnvironment(environment);
+                    application.getInitializers().stream()
+                            .filter(AgentClaimOwner.class::isInstance)
+                            .map(AgentClaimOwner.class::cast)
+                            .findFirst()
+                            .orElseThrow()
+                            .initialize(context);
+                    environment.setProperty("bootui.agent.enabled", "false");
+                    context.refresh();
+                    assertThat(context.getBean(AgentClaimOwner.class).claim().armed())
+                            .isFalse();
+                    assertThat(FakeBridge.CALLS).containsExactly("claim", "disarm");
+                }
+            }
         }
     }
 

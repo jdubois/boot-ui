@@ -78,6 +78,8 @@ web/AdvisorViolationsEndpoint.java
 web/AiResource.java
 web/ArchitectureResource.java
 web/BeansResource.java
+web/BuildAdvisorResource.java
+web/BuildResource.java
 web/CacheResource.java
 web/CodeInventoryResource.java
 web/CodePathsResource.java

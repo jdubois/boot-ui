@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.quarkus;
 
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
@@ -9,6 +10,7 @@ import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
 import io.github.jdubois.bootui.engine.mysql.MySqlDataSourceDetection;
 import io.github.jdubois.bootui.engine.oracle.OracleDataSourceDetection;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.engine.panel.BuildPanelPolicy;
 import io.github.jdubois.bootui.engine.postgres.PostgresDataSourceDetection;
 import io.github.jdubois.bootui.engine.sideeffects.SideEffectsService;
 import io.github.jdubois.bootui.quarkus.devservices.CapturedDevServices;
@@ -423,6 +425,8 @@ public class QuarkusPanelAvailability {
      * consults, so every dynamically-available panel has a matching absent-reason entry here.
      */
     private static final Map<String, String> CAPABILITY_ABSENT = Map.ofEntries(
+            Map.entry(BootUiPanels.BUILD, BuildPanelPolicy.UNAVAILABLE),
+            Map.entry(BootUiPanels.BUILD_ADVISOR, BuildPanelPolicy.UNAVAILABLE),
             Map.entry(BootUiPanels.HIBERNATE, HIBERNATE_ABSENT),
             Map.entry(BootUiPanels.HIBERNATE_STATISTICS, HIBERNATE_ABSENT),
             Map.entry(BootUiPanels.SCHEDULED, SCHEDULED_ABSENT),
@@ -517,6 +521,9 @@ public class QuarkusPanelAvailability {
      * lookup instead of a multi-way OR-chain.
      */
     private final Map<String, Boolean> dynamicAvailability;
+
+    @Inject
+    Instance<BuildService> build;
 
     /**
      * Code Inventory, whose availability is the BootUI agent's: computed fresh per call. Absent when this
@@ -772,11 +779,13 @@ public class QuarkusPanelAvailability {
      * its backing panel is live. It combines the static {@link #AVAILABLE_PANELS} set with the
      * precomputed {@link #dynamicAvailability} map (build-time capability flags — Hibernate ORM,
      * Scheduler, Cache, Flyway, Liquibase, Agroal pools, Dev Services, REST API — plus the
-     * active-profiles and agent-directory detectors and the security-events gate) and the GitHub
-     * special case, which is deliberately <em>not</em> memoized: it reads the working directory and
-     * git config fresh on every call.
+     * active-profiles and agent-directory detectors and the security-events gate) with the live
+     * Maven project and Java agent checks.
      */
     public boolean isPanelAvailable(String panelId) {
+        if (BootUiPanels.BUILD.equals(panelId) || BootUiPanels.BUILD_ADVISOR.equals(panelId)) {
+            return build != null && build.isResolvable() && build.get().available();
+        }
         return AVAILABLE_PANELS.contains(panelId)
                 || dynamicAvailability.getOrDefault(panelId, Boolean.FALSE)
                 || (BootUiPanels.CODE_INVENTORY.equals(panelId) && codeInventoryUnavailableReason() == null)

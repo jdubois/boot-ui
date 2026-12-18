@@ -204,6 +204,8 @@ The wrapper, plugins and app run with your permissions. Choose a directory with 
 - **Maven:** Use a Spring Boot 4.x MVC or WebFlux module with `spring-boot:run` or a standalone Quarkus app with `quarkus:dev`.
   The CLI prefers `mvnw` or `mvnw.cmd`, falling back to `mvn` only if the wrapper is absent.
   Maven 3 and Maven 4 (tested with `4.0.0-rc-7`) use the project’s `.mvn` configuration for temporary builds too.
+  `bootui run` disables [direct-goal caching](BUILD-CHECKS.md#apache-maven-build-cache) so a cache hit cannot
+  replace the application process. Maven can still reuse compiled classes.
 - **Gradle:** Use a single-project Spring Boot 4.x (`bootRun`) or Quarkus (`quarkusDev`) build with `build.gradle` (Groovy DSL) or
   `build.gradle.kts` (Kotlin DSL). The CLI prefers `gradlew` or `gradlew.bat`, falling back to system `gradle`
   only if the wrapper is absent. It passes a temporary init script for this launch, never installing it in
@@ -211,6 +213,7 @@ The wrapper, plugins and app run with your permissions. Choose a directory with 
 
 For a Spring Boot Maven reactor, run from the application module. If sibling dependencies are missing, install
 them first from the root with `./mvnw -pl :your-app -am install`, replacing `your-app` with the app’s artifact ID.
+BootUI respects Maven profiles selected by the project and does not add JARs filtered out of Gradle’s `bootRun` classpath.
 
 Quarkus on Maven uses a temporary POM and build directory, with a symbolic link to your `src` tree for live reload.
 It requires a standalone POM, the standard `src/main/java` layout and permission to create symbolic links.
@@ -244,6 +247,32 @@ The terminal streams build logs. Use the verified console URL and agent and MCP 
 initial requests or a guessed port. An inactive console can accompany a healthy app. If verification fails, check
 the startup log, local discovery, TLS and custom paths. Press **Ctrl+C** in that terminal to stop the launch.
 Help exits `0`; usage and launcher errors exit `1`. The CLI relays the launched build’s exit status.
+
+## Maven builds
+
+**Unreleased:** The latest release has neither of these local commands. Run them in a Maven checkout:
+
+```bash
+bootui maven doctor --json
+bootui maven observe -- ./mvnw verify
+```
+
+`doctor` reads [local configuration](BUILD-CHECKS.md) without starting an app, executing Maven or resolving
+dependencies. Omit `--json` for findings and copyable fixes. JSON includes the project count, coverage limitations
+and all rules. Optional `TIP` entries do not count as findings. For a multi-step tip, read `snippet` first,
+then `followUpSnippets` for the remaining files or commands. Against a running app, `bootui build-advisor scan`
+returns a separate `tipCount`; `bootui build-advisor report` reads the full cached rules.
+Findings are advice (exit 0); unreadable inputs and usage errors exit 1.
+
+`observe` **runs trusted project code**. Use `mvn` instead of `./mvnw` for system Maven or `mvnw.cmd` on Windows.
+It preserves normal build output and exit status. Run from the intended project, not with `-f` or an argument file.
+Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
+
+[Maven Dashboard](features/developer-tools.md#maven-dashboard) reads up to ten recent runs per checkout from
+`~/.bootui/builds/` (or `builds/` under `BOOTUI_HOME`). Records include module, plugin, goal and artifact identifiers,
+timings, statuses and counts, not logs, repository URLs or raw arguments. Starting a recording removes inactive
+recordings last written more than 30 days ago across checkouts in the same BootUI home. Opening the dashboard
+does not trigger cleanup. The application and CLI must share a checkout and BootUI home.
 
 ## Turn it on
 
@@ -1013,6 +1042,10 @@ exposes a tool is still what `bootui tools` says.
 | `bootui code paths` | `get_code_paths` | `[--query Q] [--limit N]` | read | all |
 | `bootui side-effects` | `get_side_effects` | `[--query Q] [--limit N]` | read | all |
 | `bootui beans` | `get_beans` | `--query`, `--limit` | read | all |
+| `bootui build report` | `get_build_report` | — | read | all |
+| `bootui build-advisor report` | `get_build_advisor_report` | — | read | all |
+| `bootui build-advisor scan` | `build_advisor_scan` | — | action | all |
+| `bootui build-advisor violations` | `get_build_advisor_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | all |
 | `bootui cache` | `get_cache_stats` | — | read | all |
 | `bootui conditions` | `get_conditions` | `--query`, `--limit` | read | Spring MVC, WebFlux |
 | `bootui config` | `get_config` | `--query`, `--limit` | read | all |

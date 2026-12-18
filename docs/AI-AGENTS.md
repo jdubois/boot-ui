@@ -438,7 +438,13 @@ user; BootUI's own panel and read-only gates still apply.
 
 The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
 
-- **Advisor scans (actions):** `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
+**Unreleased:** In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
+reads cached checks. With approval, `build_advisor_scan` checks local declarations without executing Maven.
+Its `tipCount` is separate from findings. Read `rules` with status `TIP` in the cached report for optional
+experiments, including `snippet` and `followUpSnippets`. Page findings with `get_build_advisor_rule_violations`.
+None of these tools runs Maven or edits project files.
+
+- **Advisor scans (actions):** `build_advisor_scan`, `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
   `memory_scan`, `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and
   `vulnerabilities_scan` (the Dependencies advisor's explicit vulnerability lookup). Each runs the same scan as the
   panel's action button and answers with a

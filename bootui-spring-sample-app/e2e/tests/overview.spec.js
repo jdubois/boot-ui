@@ -3,10 +3,12 @@ import {expect, test} from './fixtures.js'
 import {registerAdvisorScoringTests, stubUnscannedAdvisorReports} from '../scenarios/advisor-scoring.js'
 import {registerActionPolicyTests} from '../scenarios/action-policy.js'
 import {registerHomeGuideTests} from '../scenarios/home-guide.js'
+import {registerBuildTests} from '../scenarios/build.js'
 
 registerAdvisorScoringTests(test, expect)
 registerActionPolicyTests(test, expect)
 registerHomeGuideTests(test, expect)
+registerBuildTests(test, expect)
 
 test.describe('Scorecard view', () => {
   test.beforeEach(async ({page}) => stubUnscannedAdvisorReports(page))

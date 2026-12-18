@@ -7,6 +7,8 @@ import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.AdvisorResolvedFindingDto;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleChangeDto;
 import io.github.jdubois.bootui.core.dto.AdvisorViolationDetailsDto;
+import io.github.jdubois.bootui.core.dto.BuildAdvisorReport;
+import io.github.jdubois.bootui.core.dto.BuildRuleResultDto;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
 import io.github.jdubois.bootui.core.dto.DependencyDto;
 import io.github.jdubois.bootui.core.dto.DependencyVulnerabilityDto;
@@ -26,6 +28,76 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class McpScanSummariesTests {
+
+    @Test
+    void buildScanPreservesPartialEvidenceAndActiveFindingsWithoutEmbeddingTheRuleCatalogOrSnippets() {
+        var active = new BuildRuleResultDto(
+                "BUILD-1",
+                "Slow module",
+                "Maven",
+                "HIGH",
+                "Description",
+                "VIOLATION",
+                2,
+                List.of("module-a"),
+                "Recommendation",
+                null,
+                false,
+                "<configuration/>",
+                Map.of());
+        var dismissed = new BuildRuleResultDto(
+                "BUILD-2",
+                "Dismissed",
+                "Maven",
+                "HIGH",
+                "Description",
+                "VIOLATION",
+                3,
+                List.of(),
+                "Recommendation",
+                null,
+                true,
+                null,
+                Map.of());
+        var tip = new BuildRuleResultDto(
+                "BUILD-SPEED-004",
+                "Compare workers",
+                "Performance",
+                "INFO",
+                "Description",
+                "TIP",
+                0,
+                List.of(),
+                "Recommendation",
+                null,
+                false,
+                "./mvnw -T2 verify",
+                Map.of());
+        var report = new BuildAdvisorReport(
+                true,
+                "Local only.",
+                2,
+                1,
+                List.of(new BuildAdvisorReport.SeverityCount("HIGH", 1)),
+                new BuildAdvisorReport.Scan("Maven", "PARTIAL", null, 42L, 2, 1),
+                List.of(active, dismissed),
+                List.of(),
+                new AdvisorEvidenceDto(true, false, List.of("Incomplete build history")),
+                new AdvisorViolationDetailsDto("scan-42", 5, 5, 1000, false, List.of()),
+                List.of(active, dismissed, tip));
+
+        assertThat(McpScanSummaries.buildAdvisor(report))
+                .containsEntry("reportTool", "get_build_advisor_report")
+                .containsEntry("detailsTool", "get_build_advisor_rule_violations")
+                .containsEntry("tipCount", 1L)
+                .containsEntry("findingsFound", 1)
+                .containsEntry("severityCounts", report.severityCounts())
+                .containsEntry("scan", report.scan())
+                .containsEntry("evidence", report.evidence())
+                .containsEntry("violationDetails", report.violationDetails())
+                .containsEntry("topFindings", List.of(new Finding("BUILD-1", "Slow module", "HIGH", 2)))
+                .doesNotContainKeys("results", "rules");
+    }
 
     @Test
     void aRuleAdvisorScanListsItsActiveRulesMostSevereFirstAndPointsAtTheDetailsTool() {

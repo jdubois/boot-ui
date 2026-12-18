@@ -62,6 +62,8 @@ import io.github.jdubois.bootui.quarkus.scheduled.QuarkusScheduledTasks;
 import io.github.jdubois.bootui.quarkus.scheduled.RawScheduledTask;
 import io.github.jdubois.bootui.quarkus.scheduled.ScheduledTasksRecorder;
 import io.github.jdubois.bootui.quarkus.web.BootUiCliResource;
+import io.github.jdubois.bootui.quarkus.web.BuildAdvisorResource;
+import io.github.jdubois.bootui.quarkus.web.BuildResource;
 import io.github.jdubois.bootui.quarkus.web.CodeInventoryResource;
 import io.github.jdubois.bootui.quarkus.web.CodePathsResource;
 import io.github.jdubois.bootui.quarkus.web.DevServicesResource;
@@ -431,6 +433,8 @@ class BootUiQuarkusProcessor {
                         QuarkusErrorContractProvider.class,
                         QuarkusDevServicesProvider.class,
                         DevServicesResource.class,
+                        BuildResource.class,
+                        BuildAdvisorResource.class,
                         QuarkusPanelAvailability.class,
                         QuarkusLogTailCapture.class,
                         QuarkusExceptionCapture.class,

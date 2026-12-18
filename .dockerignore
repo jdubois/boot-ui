@@ -19,3 +19,4 @@
 .mvn/timing.properties
 .mvn/maven.config
 .m2
+build-cache

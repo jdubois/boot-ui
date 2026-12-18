@@ -70,6 +70,9 @@ CASES = {
     "maven4-root": Case(),
     "profile-default": Case(("--no-mcp",), "bootui.mcp.enabled=ON"),
     "profile-selected": Case(),
+    "spring-profile": Case(),
+    "filtered-classpath": Case(),
+    "late-agent-off": Case(),
     "profile-inactive": Case(active=False),
     "reload": Case(("--no-mcp",), "bootui.mcp.enabled=ON"),
     "fixed": Case(),
@@ -159,6 +162,9 @@ def maven(project, version, dependencies, name, maven4):
         optional = "<optional>true</optional>" if artifact in ("lombok", "spring-boot-devtools") else ""
         entries.append(f"<dependency><groupId>{group}</groupId><artifactId>{artifact}</artifactId>{release}{optional}</dependency>")
     configuration = ""
+    if name == "spring-profile":
+        config = project / ".mvn/maven.config"
+        write(config, config.read_text() + "-Papplication\n")
     if name == "devtools":
         configuration = """<configuration><excludes><exclude>
           <groupId>org.projectlombok</groupId><artifactId>lombok</artifactId>
@@ -176,22 +182,28 @@ def maven(project, version, dependencies, name, maven4):
   <version>1</version>
   <properties><java.version>17</java.version></properties>
   <dependencies>{"".join(entries)}</dependencies>
+  {'<profiles><profile><id>application</id>' if name == 'spring-profile' else ''}
   <build><plugins><plugin>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-maven-plugin</artifactId>
     {configuration}
   </plugin></plugins></build>
+  {'</profile></profiles>' if name == 'spring-profile' else ''}
 </project>
 """)
     return [tool, "-B", "-ntp", "spring-boot:run"], [tool, "-B", "-ntp", "package"]
 
 
-def gradle(project, version, dependencies, dsl):
+def gradle(project, version, dependencies, dsl, name):
     extension = ".gradle.kts" if dsl == "kotlin" else ".gradle"
     write(project / ("settings" + extension), 'rootProject.name = "orders"\n')
     write(project / "gradle.properties", "org.gradle.daemon=false\norg.gradle.console=plain\n")
     entries = "\n".join(f'    implementation("{group}:{artifact}{":" + pin if pin else ""}")'
                         for group, artifact, pin in dependencies)
+    customize = ""
+    if name == "filtered-classpath":
+        customize = ('tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") { classpath = classpath.filter { !it.name.startsWith("h2-") } }'
+                     if dsl == "kotlin" else 'bootRun { classpath = classpath.filter { !it.name.startsWith("h2-") } }')
     write(project / ("build" + extension), f"""plugins {{
     id("java")
     id("org.springframework.boot") version "{version}"
@@ -208,6 +220,7 @@ dependencies {{
     implementation(platform("org.springframework.boot:spring-boot-dependencies:{version}"))
 {entries}
 }}
+{customize}
 """)
     return ["gradle", "bootRun"], ["gradle", "bootJar"]
 
@@ -339,7 +352,17 @@ def fixture(project, args, stack, actuator, name, app):
         return quarkus(project, args, name, app)
     case = CASES[name]
     path = "server.servlet.context-path" if stack == "mvc" else "spring.webflux.base-path"
-    write(project / "src/main/java/example/Orders.java", APPLICATION)
+    source = APPLICATION
+    if name == "late-agent-off":
+        source = source.replace("@RestController", '@org.springframework.context.annotation.PropertySource("classpath:late.properties")\n@RestController')
+        write(project / "src/main/resources/late.properties", "bootui.agent.enabled=false\n")
+    if name == "filtered-classpath":
+        source = source.replace("var app = SpringApplication.run", """
+        if (Orders.class.getResource("/org/h2/Driver.class") != null) {
+            throw new IllegalStateException("bootRun classpath exclusion lost");
+        }
+        var app = SpringApplication.run""")
+    write(project / "src/main/java/example/Orders.java", source)
     write(project / "src/main/resources/application.properties", f"""spring.application.name={app}
 server.address=127.0.0.1
 server.port=0
@@ -360,7 +383,9 @@ bootui.api-path=/diagnostics
         if name == "devtools":
             deps.append(("org.projectlombok", "lombok", None))
         return maven(project, args.version, deps, name, args.maven4)
-    return gradle(project, args.version, deps, args.dsl)
+    if name == "filtered-classpath":
+        deps.append(("com.h2database", "h2", None))
+    return gradle(project, args.version, deps, args.dsl, name)
 
 
 def snapshot(project):
@@ -423,6 +448,16 @@ def verify_console(port, ping, args, stack, name, project, env):
     for key, value in expected.items():
         require(overview[key] == value, f"overview.{key}: {overview[key]!r}, expected {value!r}")
     require(overview["activation"]["localhostOnly"] and overview["activation"]["enabled"], "Unsafe activation")
+    if args.build == "maven":
+        history = json.loads(request(port, API + "/build"))
+        require(history["available"] and history["builds"], "Missing Maven recording")
+        current = history["builds"][0]
+        require(current["status"] == "RUNNING" and current["modules"] and current["executions"],
+                "Missing live Maven module/goal evidence")
+        require(current["mavenVersion"].startswith("4." if args.maven4 else "3.") or name == "system-maven",
+                "Unexpected observed Maven version")
+        advisor = json.loads(request(port, API + "/build-advisor"))
+        require(advisor["scan"]["status"] == "NOT_SCANNED", "Maven Build ran on page load")
     run = overview["run"]
     origin = f"http://localhost:{port}"
     lease = Path(env["BOOTUI_HOME"]) / "instances" / (run["instanceId"] + ".json")
@@ -436,6 +471,8 @@ def verify_console(port, ping, args, stack, name, project, env):
     agent = json.loads(request(port, API + "/java-agent"))
     if "--no-agent" in case.flags:
         require(not ping["agents"] and agent["state"] in ("NOT_ATTACHED", "DISABLED"), "Agent veto failed")
+    elif name == "late-agent-off":
+        require(agent["state"] == "DISARMED", f"Late application veto did not disarm the early claim: {agent['state']}")
     elif name == "app-off":
         require(agent["state"] in ("NOT_ATTACHED", "DORMANT", "DISABLED"), "Application disabled agent claims")
     else:
@@ -470,7 +507,7 @@ def ready(log, process, timeout, name, ordinary, stack):
             consoles = re.findall(r"^Console: (\S+).*\n", text, re.M)
             if case.active and consoles:
                 require(consoles == [origin + UI], f"Unexpected console URL(s): {consoles}")
-                agent = "--no-agent" not in case.flags and name != "app-off"
+                agent = "--no-agent" not in case.flags and name not in ("app-off", "late-agent-off")
                 mcp = "--no-mcp" not in case.flags and name not in ("app-off", "app-auto")
                 if (bool(re.search(r"^Java agent: ARMED", text, re.M)) == agent
                         and re.findall(r"^MCP: enabled at (\S+).*\n", text, re.M)
@@ -646,6 +683,8 @@ def main():
         require(set(args.case) <= supported, "Unsupported Quarkus case")
     else:
         args.version = args.version or BASELINE
+        require("spring-profile" not in (args.case or []) or args.build == "maven", "Spring profile case requires Maven")
+        require("filtered-classpath" not in (args.case or []) or args.build == "gradle", "Filtered classpath case requires Gradle")
         require(not {"fixed", "reload"}.intersection(args.case or []), "Use --case devtools for Spring Boot")
         require(re.fullmatch(r"4\.[0-9]+\.[0-9]+(?:[.-][A-Za-z0-9.-]+)?", args.version), "Expected Spring Boot 4.x")
     require(CLI.is_file(), f"Package the CLI first: missing {CLI}")

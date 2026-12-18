@@ -85,9 +85,6 @@ jobs:
       - name: Preserve the legacy consumer JDK
         run: echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
-      - name: Omit the developer Cacheteria extension
-        run: java .github/scripts/PrepareMaven.java
-
       - name: Set up Quarkus 4 consumer JDK 21
         uses: actions/setup-java@v6
         with:
@@ -302,9 +299,8 @@ jobs:
             exit 1
           fi
 
-          # The CI-only extension filter must never become part of the signed release.
-          git add -u -- . ':(exclude).mvn/extensions.xml'
-          git diff --cached --exit-code HEAD -- .mvn/extensions.xml
+          # Stage every tracked file touched by the version bump, including nested POMs.
+          git add -u
           if ! git diff --cached --quiet; then
             git commit -m "Release $TAG"
           else
@@ -440,9 +436,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ env.RELEASE_SHA }}
-
-      - name: Omit the developer Cacheteria extension
-        run: java .github/scripts/PrepareMaven.java
 
       - name: Verify release version
         run: |
@@ -811,9 +804,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.maven-central.outputs.release_sha }}
-
-      - name: Omit the developer Cacheteria extension
-        run: java .github/scripts/PrepareMaven.java
 
       - name: Verify immutable release checkout
         env:

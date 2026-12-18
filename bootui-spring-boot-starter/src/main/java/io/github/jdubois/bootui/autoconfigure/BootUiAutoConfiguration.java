@@ -226,6 +226,8 @@ import tools.jackson.databind.ObjectMapper;
     BootUiAutoConfiguration.WebSocketConfiguration.class,
     ThreadDumpController.class,
     MemoryController.class,
+    BuildController.class,
+    BuildAdvisorController.class,
     DismissedRulesController.class,
     DismissedFindingsController.class,
     BootUiIndexController.class,
@@ -297,6 +299,8 @@ public class BootUiAutoConfiguration {
             ExceptionsController.class.getName(),
             ThreadDumpController.class.getName(),
             MemoryController.class.getName(),
+            BuildController.class.getName(),
+            BuildAdvisorController.class.getName(),
             McpServerController.class.getName(),
             DismissedRulesController.class.getName(),
             DismissedFindingsController.class.getName());

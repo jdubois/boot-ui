@@ -8,8 +8,12 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
@@ -23,6 +27,88 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RunCommandTests {
     @TempDir
     Path directory;
+
+    @Test
+    void recordingExpiresOnlyInactiveHistoryLastWrittenMoreThanThirtyDaysAgo() throws IOException {
+        Instant now = Instant.parse("2026-12-01T12:00:00Z");
+        Instant cutoff = now.minus(Duration.ofDays(30));
+        Instant old = cutoff.minusSeconds(1);
+        Path current = Files.createDirectory(directory.resolve("a".repeat(64)));
+        Path other = Files.createDirectory(directory.resolve("b".repeat(64)));
+        Path recording = history(current, now);
+        Path expiredHere = history(current, old);
+        Path expiredElsewhere = history(other, old);
+        Path boundary = history(other, cutoff);
+        Path recentlyFinished = history(other, old);
+        Files.setLastModifiedTime(recentlyFinished, FileTime.from(now));
+        Path live = history(other, old);
+        var owner = ProcessHandle.current();
+        Files.writeString(
+                live,
+                "START\t" + old.toEpochMilli() + "\t" + owner.pid() + "\t"
+                        + owner.info().startInstant().orElseThrow().toEpochMilli() + "\tverify\n");
+        Files.setLastModifiedTime(live, FileTime.from(old));
+        Path unrelated = history(Files.createDirectory(directory.resolve("other")), old);
+        Path malformed = history(other, old);
+        Files.writeString(malformed, "incomplete");
+        Files.setLastModifiedTime(malformed, FileTime.from(old));
+
+        MavenObservation.prune(recording, now.toEpochMilli(), new PrintWriter(new StringWriter()));
+
+        assertThat(expiredHere).doesNotExist();
+        assertThat(expiredElsewhere).doesNotExist();
+        for (Path kept : List.of(recording, boundary, recentlyFinished, live, unrelated, malformed)) {
+            assertThat(kept).exists();
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void pruningDoesNotFollowLinkedCheckoutOrRecordingAndStillCapsTheCurrentHistory() throws IOException {
+        Instant now = Instant.parse("2026-12-01T12:00:00Z");
+        Path builds = Files.createDirectory(directory.resolve("builds"));
+        Path current = Files.createDirectory(builds.resolve("a".repeat(64)));
+        Path outside = Files.createDirectory(directory.resolve("outside"));
+        Path old = history(outside, now.minus(Duration.ofDays(31)));
+        Files.createSymbolicLink(builds.resolve("b".repeat(64)), outside);
+        Path link = Files.createSymbolicLink(current.resolve(old.getFileName()), old);
+        Path oldest = history(current, now.minusSeconds(10));
+        for (int i = 1; i < 10; i++) history(current, now.minusSeconds(i));
+        Path recording = history(current, now);
+
+        MavenObservation.prune(recording, now.toEpochMilli(), new PrintWriter(new StringWriter()));
+
+        assertThat(old).exists();
+        assertThat(link).isSymbolicLink();
+        assertThat(oldest).doesNotExist();
+        try (var files = Files.list(current)) {
+            assertThat(files.filter(file -> !Files.isSymbolicLink(file))).hasSize(10);
+        }
+    }
+
+    private static Path history(Path checkout, Instant start) throws IOException {
+        Path file = checkout.resolve(start.toEpochMilli() + "-" + UUID.randomUUID() + ".events");
+        Files.writeString(
+                file,
+                "START\t" + start.toEpochMilli() + "\t"
+                        + ProcessHandle.current().pid() + "\t1\tverify\nEND\tSUCCESS\t10\n");
+        return Files.setLastModifiedTime(file, FileTime.from(start));
+    }
+
+    @Test
+    void pruningDoesNotRemoveAnOlderLiveLaunch() throws IOException {
+        var owner = ProcessHandle.current();
+        var events = directory.resolve("launch.events");
+        Files.writeString(
+                events,
+                "START\t1\t" + owner.pid() + "\t"
+                        + owner.info().startInstant().orElseThrow().toEpochMilli() + "\tspring-boot:run\n");
+        assertThat(MavenObservation.inactive(events)).isFalse();
+        Files.writeString(events, "START\t1\t" + owner.pid() + "\t0\tverify\n");
+        assertThat(MavenObservation.inactive(events)).isFalse();
+        Files.writeString(events, "START\t1\t" + owner.pid() + "\t1\tverify\n");
+        assertThat(MavenObservation.inactive(events)).isTrue();
+    }
 
     @Test
     void helpDoesNotConnectToAnApplicationOrRunTheBuild() {
@@ -49,10 +135,30 @@ class RunCommandTests {
         assertThat(RunCommand.Launch.executable(directory, "mvn", true))
                 .startsWith("cmd.exe", "/d", "/v:off", "/c")
                 .endsWith(directory.resolve("mvnw.cmd").toString());
+        assertThat(RunCommand.Launch.observedExecutable(directory, "./mvnw", true))
+                .isEqualTo(RunCommand.Launch.executable(directory, "mvn", true));
+        assertThat(RunCommand.Launch.observedExecutable(directory, "mvn", true)).endsWith("mvn.cmd");
         assertThat(RunCommand.Launch.executable(directory, "gradle", true))
                 .endsWith(directory.resolve("gradlew.bat").toString());
         Files.delete(directory.resolve("gradlew.bat"));
         assertThat(RunCommand.Launch.executable(directory, "gradle", true)).endsWith("gradle.bat");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spring-boot:run", "quarkus:dev"})
+    @DisabledOnOs(OS.WINDOWS)
+    void mavenLaunchCannotRestoreTheApplicationProcessFromCache(String goal) throws Exception {
+        Path wrapper = Files.writeString(directory.resolve("mvnw"), """
+                #!/bin/sh
+                printf '%s\\n' "$@" > arguments
+                exit 17
+                """);
+        assertThat(wrapper.toFile().setExecutable(true)).isTrue();
+        try (var launch = new RunCommand.Launch(directory, "mvn", true, true, new PrintWriter(new StringWriter()))) {
+            assertThat(launch.run(List.of("-N", goal))).isEqualTo(17);
+            assertThat(Files.readAllLines(directory.resolve("arguments")))
+                    .containsExactly("-Dmaven.build.cache.cacheSingleGoal=false", "-N", goal);
+        }
     }
 
     @Test
