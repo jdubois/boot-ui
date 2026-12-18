@@ -39,6 +39,12 @@ final class HelpListing {
             }
         }
         if (root) {
+            out.append(INDENT).append("bootui run [--no-agent] [--no-mcp]").append(System.lineSeparator());
+            wrap(
+                    out,
+                    DETAIL,
+                    "Launch a trusted Spring Boot or Quarkus project with the Java agent and local MCP enabled by default.",
+                    wrapAt);
             out.append(INDENT)
                     .append("bootui docs [<topic>] | docs --search <text> [--json]")
                     .append(System.lineSeparator());

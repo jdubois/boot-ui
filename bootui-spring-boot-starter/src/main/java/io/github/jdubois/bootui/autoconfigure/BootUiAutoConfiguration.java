@@ -539,8 +539,9 @@ public class BootUiAutoConfiguration {
     static class McpConfiguration {
 
         @Bean
-        McpServerState bootUiMcpServerState(BootUiProperties properties) {
-            return new McpServerState(properties.getMcp().getEnabled());
+        McpServerState bootUiMcpServerState(
+                BootUiProperties properties, Environment environment, BootUiActivation activation) {
+            return BootUiRun.mcpState(properties, environment, activation);
         }
 
         @Bean
@@ -954,7 +955,7 @@ public class BootUiAutoConfiguration {
             BootUiProperties properties) {
         FilterRegistrationBean<LegacyBootUiPathFilter> registration =
                 new FilterRegistrationBean<>(new LegacyBootUiPathFilter(properties));
-        registration.addUrlPatterns("/bootui/*");
+        registration.addUrlPatterns(properties.runServletPrefix() + "/bootui/*");
         registration.setOrder(Integer.MIN_VALUE);
         registration.setName("bootUiLegacyPathFilter");
         return registration;
@@ -964,7 +965,9 @@ public class BootUiAutoConfiguration {
     public FilterRegistrationBean<SecurityHeadersFilter> bootUiSecurityHeadersFilterRegistration(
             SecurityHeadersFilter filter, BootUiProperties properties) {
         FilterRegistrationBean<SecurityHeadersFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.addUrlPatterns(properties.getPath() + "/*", properties.getApiPath() + "/*");
+        registration.addUrlPatterns(
+                properties.runServletPrefix() + properties.getPath() + "/*",
+                properties.runServletPrefix() + properties.getApiPath() + "/*");
         registration.setOrder(Integer.MIN_VALUE);
         registration.setName("bootUiSecurityHeadersFilter");
         return registration;
@@ -974,7 +977,9 @@ public class BootUiAutoConfiguration {
     public FilterRegistrationBean<LocalhostOnlyFilter> bootUiLocalhostOnlyFilterRegistration(
             LocalhostOnlyFilter filter, BootUiProperties properties) {
         FilterRegistrationBean<LocalhostOnlyFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.addUrlPatterns(properties.getPath() + "/*", properties.getApiPath() + "/*");
+        registration.addUrlPatterns(
+                properties.runServletPrefix() + properties.getPath() + "/*",
+                properties.runServletPrefix() + properties.getApiPath() + "/*");
         registration.setOrder(Integer.MIN_VALUE + 1);
         registration.setName("bootUiLocalhostOnlyFilter");
         return registration;
@@ -984,7 +989,7 @@ public class BootUiAutoConfiguration {
     public FilterRegistrationBean<PanelAccessFilter> bootUiPanelAccessFilterRegistration(
             PanelAccessFilter filter, BootUiProperties properties) {
         FilterRegistrationBean<PanelAccessFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.addUrlPatterns(properties.getApiPath() + "/*");
+        registration.addUrlPatterns(properties.runServletPrefix() + properties.getApiPath() + "/*");
         registration.setOrder(Integer.MIN_VALUE + 3);
         registration.setName("bootUiPanelAccessFilter");
         return registration;
@@ -994,7 +999,7 @@ public class BootUiAutoConfiguration {
     public FilterRegistrationBean<ApiAuthenticationFilter> bootUiApiAuthenticationFilterRegistration(
             ApiAuthenticationFilter filter, BootUiProperties properties) {
         FilterRegistrationBean<ApiAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
-        registration.addUrlPatterns(properties.getApiPath() + "/*");
+        registration.addUrlPatterns(properties.runServletPrefix() + properties.getApiPath() + "/*");
         registration.setOrder(Integer.MIN_VALUE + 2);
         registration.setName("bootUiApiAuthenticationFilter");
         return registration;
@@ -1029,7 +1034,9 @@ public class BootUiAutoConfiguration {
             ConsoleActivityTracker tracker, BootUiProperties properties) {
         FilterRegistrationBean<ConsoleActivityFilter> registration =
                 new FilterRegistrationBean<>(new ConsoleActivityFilter(properties, tracker));
-        registration.addUrlPatterns(properties.getPath() + "/*", properties.getApiPath() + "/*");
+        registration.addUrlPatterns(
+                properties.runServletPrefix() + properties.getPath() + "/*",
+                properties.runServletPrefix() + properties.getApiPath() + "/*");
         registration.setOrder(Integer.MIN_VALUE + 4);
         registration.setName("bootUiConsoleActivityFilter");
         return registration;
@@ -1160,7 +1167,7 @@ public class BootUiAutoConfiguration {
                             "Unknown BootUI panel id '{}' configured under bootui.panels; known ids are {}",
                             panelId,
                             BootUiPanels.ids()));
-            if (!properties.isShowBanner()) {
+            if (!properties.isShowBanner() || BootUiRun.from(environment) != null) {
                 logGeneratedTokenIfNeeded(properties, authenticator);
                 return;
             }

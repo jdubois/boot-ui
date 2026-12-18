@@ -403,7 +403,7 @@ final class CliEngine {
         boolean local = false;
         for (Spec node : chain) {
             local |= switch (node.name) {
-                case "docs", "update", "ci", "init", "instances" -> true;
+                case "docs", "update", "ci", "init", "instances", "run" -> true;
                 default -> false;
             };
         }

@@ -1,0 +1,309 @@
+package io.github.jdubois.bootui.cli;
+
+import io.github.jdubois.bootui.client.BootUiClient;
+import io.github.jdubois.bootui.client.BootUiClientException;
+import io.github.jdubois.bootui.client.BootUiClientOptions;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+
+final class RunCommand {
+    private final CliContext context;
+    private boolean noAgent;
+    private boolean noMcp;
+
+    private RunCommand(CliContext context) {
+        this.context = context;
+    }
+
+    static void add(CliContext context, CliEngine.Spec root) {
+        RunCommand run = new RunCommand(context);
+        root.addSubcommand(CliEngine.Spec.command("run", run::launch)
+                .standardHelpOptions()
+                .description(
+                        "Launch a trusted Spring Boot 4 or Quarkus web application with Maven or Gradle.",
+                        "Runs project build code. Enables the BootUI Java agent and local MCP server by default",
+                        "for this launch only. No profile changes or build edits. Ctrl+C stops the application.")
+                .addOption(CliEngine.Option.flag(
+                        "--no-agent", "Disable BootUI Java instrumentation.", value -> run.noAgent = value))
+                .addOption(CliEngine.Option.flag(
+                        "--no-mcp", "Keep the local MCP server off.", value -> run.noMcp = value)));
+    }
+
+    private int launch() throws IOException, InterruptedException {
+        if (context.options().hasExplicitUrl()
+                || context.options().hasExplicitApiPath()
+                || context.options().app() != null
+                || context.options().explicitJson()
+                || context.options().resolvedToken(java.util.Map.of()) != null) {
+            throw new IOException("The local run command accepts only --no-agent and --no-mcp.");
+        }
+        Path project = Path.of("").toAbsolutePath();
+        String tool = buildTool(project);
+        for (String variable : List.of(
+                "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "MAVEN_OPTS", "MAVEN_ARGS", "GRADLE_OPTS")) {
+            String value = context.environment().getOrDefault(variable, "");
+            MavenRun.checkJvmArgs(value);
+            if (value.contains("bootui-agent") || value.contains("spring-boot.")) {
+                throw new IOException(
+                        "Remove existing BootUI agent or classpath options from " + variable + " before launching.");
+            }
+        }
+        PrintWriter out = context.out();
+        out.printf(
+                "BootUI run: Java agent %s; local MCP %s. Running project build code.%n",
+                noAgent ? "disabled" : "requested (--no-agent to disable)",
+                noMcp ? "disabled" : "requested (--no-mcp to disable)");
+        out.flush();
+        try (Launch launch = new Launch(project, tool, noAgent, noMcp, out)) {
+            List<String> command = tool.equals("mvn") ? MavenRun.prepare(launch) : GradleRun.prepare(launch);
+            return launch.run(command);
+        }
+    }
+
+    static String buildTool(Path project) throws IOException {
+        boolean maven = Files.isRegularFile(project.resolve("pom.xml"));
+        boolean gradle = Files.isRegularFile(project.resolve("build.gradle"))
+                || Files.isRegularFile(project.resolve("build.gradle.kts"));
+        if (maven == gradle) {
+            throw new IOException(
+                    "Run 'bootui run' in one application module with either a pom.xml or a Gradle build, not both.");
+        }
+        return maven ? "mvn" : "gradle";
+    }
+
+    static final class Launch implements AutoCloseable {
+        final Path project;
+        final Path mavenBase;
+        private final List<String> executable;
+        private final PrintWriter out;
+        private final Thread shutdown;
+        private Process child;
+        private volatile List<ProcessHandle> owned = List.of();
+        private boolean closed;
+        final Path work;
+        final Path marker;
+        final boolean agent;
+        final boolean mcp;
+
+        Launch(Path project, String tool, boolean noAgent, boolean noMcp, PrintWriter out) throws IOException {
+            this.project = project;
+            this.out = out;
+            this.agent = !noAgent;
+            this.mcp = !noMcp;
+            mavenBase = tool.equals("mvn") ? MavenRun.baseDirectory(project) : project;
+            executable = executable(
+                    mavenBase,
+                    tool,
+                    System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows"));
+            work = Files.createTempDirectory("bootui-run-");
+            marker = work.resolve("launch");
+            shutdown = new Thread(this::close, "bootui-run-shutdown");
+            Runtime.getRuntime().addShutdownHook(shutdown);
+        }
+
+        static List<String> executable(Path project, String tool, boolean windows) {
+            String suffix = windows ? (tool.equals("mvn") ? ".cmd" : ".bat") : "";
+            String wrapper = tool + "w" + suffix;
+            boolean present = Files.exists(project.resolve(wrapper), LinkOption.NOFOLLOW_LINKS);
+            if (windows) {
+                return List.of(
+                        "cmd.exe",
+                        "/d",
+                        "/v:off",
+                        "/c",
+                        present ? project.resolve(wrapper).toString() : tool + suffix);
+            }
+            return List.of(present ? project.resolve(wrapper).toString() : tool);
+        }
+
+        private synchronized Process start(List<String> arguments) throws IOException {
+            if (closed) {
+                throw new IOException("BootUI launch cancelled.");
+            }
+            List<String> command = new ArrayList<>(executable);
+            command.addAll(arguments);
+            if (executable.get(0).equals("cmd.exe")
+                    && command.stream().anyMatch(argument -> argument.matches("(?s).*[&|<>^%!\"()\\r\\n].*"))) {
+                throw new IOException(
+                        "Cannot safely pass shell metacharacters to a Windows build wrapper. Use simple paths or the development starter.");
+            }
+            ProcessBuilder builder =
+                    new ProcessBuilder(command).directory(project.toFile()).inheritIO();
+            if (arguments.contains("-f")) {
+                // Maven 3 launchers honor this; Maven 4 uses the private .mvn beside the alternate POM.
+                builder.environment().putIfAbsent("MAVEN_BASEDIR", mavenBase.toString());
+            }
+            if (Files.isDirectory(marker)) {
+                builder.environment()
+                        .put("BOOTUI_RUN_DIRECTORY", marker.toRealPath().toString());
+            }
+            child = builder.start();
+            return child;
+        }
+
+        void resolve(List<String> arguments) throws IOException, InterruptedException {
+            Process build = start(arguments);
+            if (build.waitFor() != 0) {
+                throw new IOException(
+                        "Dependency resolution failed (exit " + build.exitValue() + "). See the build output above.");
+            }
+        }
+
+        int run(List<String> arguments) throws IOException, InterruptedException {
+            Path meta = Files.createDirectories(marker.resolve("META-INF"));
+            Files.writeString(
+                    meta.resolve("bootui-run.properties"),
+                    "launcherPid=" + ProcessHandle.current().pid() + "\nagent=" + agent + "\nmcp=" + mcp + "\n");
+            Process build = start(arguments);
+            Path ready = work.resolve("bootui-ready.properties");
+            long started = System.nanoTime();
+            boolean warned = false;
+            boolean acknowledged = false;
+            while (!build.waitFor(acknowledged ? 1000 : 200, TimeUnit.MILLISECONDS)) {
+                if (!acknowledged) {
+                    owned = build.descendants().toList();
+                }
+                if (Files.isRegularFile(ready, LinkOption.NOFOLLOW_LINKS)) {
+                    Path current =
+                            Files.move(ready, work.resolve("current.properties"), StandardCopyOption.REPLACE_EXISTING);
+                    report(current, build);
+                    acknowledged = true;
+                }
+                if (!acknowledged
+                        && !warned
+                        && System.nanoTime() - started >= Duration.ofMinutes(3).toNanos()) {
+                    warned = true;
+                    out.println(
+                            "BootUI is still unverified. Waiting for the build and application startup. Ctrl+C stops this run.");
+                }
+            }
+            if (build.exitValue() == 0 && !acknowledged && !Files.exists(ready)) {
+                throw new IOException(
+                        "The build exited without launching BootUI. Check the selected module and run task.");
+            }
+            return build.exitValue();
+        }
+
+        private void report(Path ready, Process build) throws IOException {
+            Properties status = new Properties();
+            try (InputStream in = Files.newInputStream(ready, LinkOption.NOFOLLOW_LINKS)) {
+                status.load(in);
+            }
+            long pid = Long.parseLong(status.getProperty("pid"));
+            owned = build.descendants().toList();
+            if (owned.stream().noneMatch(process -> process.pid() == pid)) {
+                throw new IOException("BootUI acknowledgement did not come from the launched application.");
+            }
+            if ("false".equals(status.getProperty("active"))) {
+                String reason =
+                        switch (status.getProperty("reason", "")) {
+                            case "QUARKUS_LAUNCH_REFUSED" ->
+                                throw new IOException(
+                                        "Quarkus launch refused. Check bootui.enabled, profiles and local-only access settings.");
+                            case "EXPLICIT_OFF" -> "bootui.enabled is OFF.";
+                            case "DISABLED_PROFILE" -> "A disabled profile is in use.";
+                            case "INVALID_CONFIGURATION" -> "Invalid bootui.enabled setting.";
+                            default -> "No eligible development profile.";
+                        };
+                out.println("BootUI is inactive. " + reason
+                        + " Check your local development configuration. Ctrl+C stops the application.");
+                return;
+            }
+            if (!"true".equals(status.getProperty("active"))
+                    || !status.getProperty("mcp", "").matches("true|false")
+                    || !status.getProperty("agent", "").matches("[A-Z_]{1,40}")) {
+                throw new IOException("Invalid BootUI launch status. Check the starter version.");
+            }
+            String state = status.getProperty("agent", "unverified");
+            boolean enabled = "true".equals(status.getProperty("mcp"));
+            if ((!mcp && enabled) || (!agent && "ARMED".equals(state))) {
+                throw new IOException(
+                        "The application did not honor the requested BootUI opt-out. Check existing agent and MCP settings.");
+            }
+            out.println("Java agent: " + (agent ? state : "disabled"));
+            String base = BootUiInstances.validateLoopbackBaseUrl(status.getProperty("baseUrl"));
+            String api = BootUiInstances.validateApiPath(status.getProperty("apiPath"));
+            String ui = BootUiInstances.validateApiPath(status.getProperty("uiPath"));
+            String id = status.getProperty("instanceId");
+            if (base == null || api == null || ui == null || id == null || !id.matches("[a-zA-Z0-9_-]{1,64}")) {
+                out.println("BootUI URL unverified. Check local discovery and the application's startup log.");
+                out.println("MCP: " + (enabled ? "enabled, URL unverified" : "disabled"));
+                return;
+            }
+            Duration timeout = Duration.ofSeconds(5);
+            try {
+                BootUiInstances.verifyLoopbackAndHandshake(
+                        base, api, id, "launched application", timeout, BootUiClient::direct);
+                try (BootUiClient client = BootUiClient.direct(new BootUiClientOptions(base, api, null, timeout))) {
+                    client.catalogBounded(4 * 1024 * 1024);
+                    client.verifyConsole(ui);
+                    out.println("Console: " + base + ui + "/");
+                    out.println("API: " + base + api + " (instance " + id + ")");
+                    if (enabled) {
+                        client.verifyMcp();
+                    }
+                    out.println("MCP: " + (enabled ? "enabled at " + base + api + "/mcp" : "disabled"));
+                }
+            } catch (BootUiClientException unverified) {
+                out.println("BootUI startup could not be verified. Check local access, TLS, paths and panel settings.");
+                out.println("MCP: " + (enabled ? "enabled, connection unverified" : "disabled"));
+            }
+            out.println("Ctrl+C stops this run.");
+            out.flush();
+        }
+
+        @Override
+        public synchronized void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            if (child != null) {
+                // Retain the verified fork even if its wrapper has already exited and it has been reparented.
+                var children = new LinkedHashSet<>(owned);
+                child.descendants().forEach(children::add);
+                children.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroy);
+                if (child.isAlive()) {
+                    child.destroy();
+                }
+                try {
+                    child.waitFor(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                children.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
+                if (child.isAlive()) {
+                    child.destroyForcibly();
+                }
+            }
+            try (Stream<Path> files = Files.walk(work)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(file);
+                }
+            } catch (IOException failure) {
+                out.println("Cannot clean launch directory " + work + ": " + failure.getMessage());
+            }
+            if (Thread.currentThread() != shutdown) {
+                try {
+                    Runtime.getRuntime().removeShutdownHook(shutdown);
+                } catch (IllegalStateException shuttingDown) {
+                    // The hook is already scheduled and will observe the closed state.
+                }
+            }
+        }
+    }
+}

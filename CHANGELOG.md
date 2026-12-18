@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`bootui run`** launches Spring Boot and Quarkus applications with Maven or Gradle without editing the build
+  ([#1929](https://github.com/jdubois/boot-ui/issues/1929)).
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
 - **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests

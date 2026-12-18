@@ -13,7 +13,7 @@ Every diagnostic command is one BootUI [MCP](AI-AGENTS.md) tool, projected mecha
 cannot offer a diagnostic the MCP server does not, and cannot lack one it does: the command table is generated
 from the registry at build time and a test fails when the two disagree. `tools` reads the CLI catalog, and
 `mcp status|enable|disable` call the MCP Server panel directly rather than invoking catalog tools.
-`docs`, `update`, `ci`, `init`, and `instances` are client-side commands, not MCP tools.
+`docs`, `update`, `ci`, `init`, `instances` and [**Unreleased** `run`](#run-from-source) are client-side commands, not MCP tools.
 
 The Quarkus generations use different application extension coordinates, not different CLI commands or platform
 discriminators. See [Quarkus setup](setup/quarkus.md) for release availability and Java minimums. The CLI itself still
@@ -192,6 +192,58 @@ the exit code is untouched, so a pipeline sees exactly what it saw before.
 
 A piped diagnostic run says nothing and asks nothing, so CI does no unexpected network traffic. `BOOTUI_NO_UPDATE_CHECK=1`
 turns off the passive notice everywhere, and `BOOTUI_MAVEN_REPO` points it at a mirror.
+
+## Run from source
+
+**Unreleased:** The latest release does not include `bootui run`. Check `bootui --version` and `bootui run --help`
+before starting. [Setup](SETUP.md#run-from-source) offers manual installation and a prompt for your coding agent.
+
+Change into one trusted web application directory. Use a compatible JDK 17+ (21+ for Quarkus 4).
+The wrapper, plugins and app run with your permissions. Choose a directory with just one build system:
+
+- **Maven:** Use a Spring Boot 4.x MVC or WebFlux module with `spring-boot:run` or a standalone Quarkus app with `quarkus:dev`.
+  The CLI prefers `mvnw` or `mvnw.cmd`, falling back to `mvn` only if the wrapper is absent.
+  Maven 3 and Maven 4 (tested with `4.0.0-rc-7`) use the project’s `.mvn` configuration for temporary builds too.
+- **Gradle:** Use a single-project Spring Boot 4.x (`bootRun`) or Quarkus (`quarkusDev`) build with `build.gradle` (Groovy DSL) or
+  `build.gradle.kts` (Kotlin DSL). The CLI prefers `gradlew` or `gradlew.bat`, falling back to system `gradle`
+  only if the wrapper is absent. It passes a temporary init script for this launch, never installing it in
+  Gradle user home. Maven is not required.
+
+For a Spring Boot Maven reactor, run from the application module. If sibling dependencies are missing, install
+them first from the root with `./mvnw -pl :your-app -am install`, replacing `your-app` with the app’s artifact ID.
+
+Quarkus on Maven uses a temporary POM and build directory, with a symbolic link to your `src` tree for live reload.
+It requires a standalone POM, the standard `src/main/java` layout and permission to create symbolic links.
+If a Maven profile supplies `quarkus-maven-plugin`, it must already be active, for example by default or through
+`-Papplication` in `.mvn/maven.config`. BootUI never selects a profile. For parent POMs, file-based profile
+activation, custom build paths or custom dev JVM settings, [install the extension](setup/quarkus.md) instead.
+Quarkus on Gradle uses the plugin’s development-only dependency configuration.
+
+```text
+bootui run [--no-agent] [--no-mcp]
+```
+
+`bootui run` requests both capabilities by default for this launch only:
+
+- The [Java agent](setup/java-agent.md) instruments the application JVM to show which code ran. `--no-agent`
+  prevents BootUI attachment and claims. Attachment alone does not mean the agent is armed or every sensor is ready.
+- The [local MCP server](AI-AGENTS.md#connect-an-agent-to-the-bootui-mcp-server) lets coding tools query the app.
+  `--no-mcp` keeps it off, even through the live toggle. Starting the server neither configures clients nor calls tools.
+
+Use `bootui run --no-agent --no-mcp` to skip both. Apart from help, there are no other launch options, path
+arguments or forwarded build arguments. Opt-outs take precedence over app settings. App restrictions override launch defaults,
+including `bootui.agent.enabled=false` and explicit `bootui.mcp.enabled=OFF` or `AUTO`.
+[Activation and safety](setup/activation.md#one-launch-without-a-profile) still apply.
+
+The CLI adds only missing dependencies for this run. It reuses an installed starter or extension only if it
+supports the launch contract. Otherwise upgrade the integration or use your ordinary launch command.
+Dependency conflicts, unsafe plugin settings or an opt-out that cannot be guaranteed also stop the launch.
+Build files and packaged artifacts stay unchanged; compilation output and dependency caches are normal.
+
+The terminal streams build logs. Use the verified console URL and agent and MCP states for this process, not the
+initial requests or a guessed port. An inactive console can accompany a healthy app. If verification fails, check
+the startup log, local discovery, TLS and custom paths. Press **Ctrl+C** in that terminal to stop the launch.
+Help exits `0`; usage and launcher errors exit `1`. The CLI relays the launched build’s exit status.
 
 ## Turn it on
 
@@ -413,6 +465,8 @@ not that the page was empty. The CLI's own result, timeout, and concurrency budg
 the offset after any failure or silently rescan to recover. See [agent pagination guidance](AI-AGENTS.md#reading-retained-advisor-violations).
 
 ## Exit codes
+
+These are diagnostic and update results. For the launched build’s status, see [Run from source](#run-from-source).
 
 | Code | Meaning |
 | --- | --- |

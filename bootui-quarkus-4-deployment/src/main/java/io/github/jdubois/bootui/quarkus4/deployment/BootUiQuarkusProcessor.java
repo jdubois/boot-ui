@@ -30,6 +30,7 @@ import io.github.jdubois.bootui.quarkus4.QuarkusTelemetrySettings;
 import io.github.jdubois.bootui.quarkus4.activity.QuarkusActivityCapture;
 import io.github.jdubois.bootui.quarkus4.beans.QuarkusBeanDependencies;
 import io.github.jdubois.bootui.quarkus4.cli.BootUiCliProducer;
+import io.github.jdubois.bootui.quarkus4.cli.QuarkusRun;
 import io.github.jdubois.bootui.quarkus4.config.QuarkusConfigProvider;
 import io.github.jdubois.bootui.quarkus4.devservices.CapturedDevServices;
 import io.github.jdubois.bootui.quarkus4.devservices.QuarkusDevServicesProvider;
@@ -1425,8 +1426,9 @@ class BootUiQuarkusProcessor {
         String application = applicationInfo.getName();
         String mode = agentMode(
                 config.getOptionalValue("bootui.agent.mode", String.class).orElse("auto"), launchMode.getLaunchMode());
-        boolean enabled =
-                config.getOptionalValue("bootui.agent.enabled", Boolean.class).orElse(true);
+        boolean enabled = QuarkusRun.agentAllowed(launchMode.getLaunchMode(), config)
+                && config.getOptionalValue("bootui.agent.enabled", Boolean.class)
+                        .orElse(true);
         AgentSensorSettings defaults = AgentSensorSettings.defaults();
         IndexView rootIndex = archives.getRootArchive().getIndex();
         List<String> packages = agentPackages(

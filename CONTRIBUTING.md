@@ -135,6 +135,25 @@ user properties), as described in [AGENTS.md](AGENTS.md#parallel-worktrees). Lea
 modules skip `install`; the runtime and deployment modules are distribution artifacts, while neither generation's
 parent, sample, nor integration-test modules is published.
 
+### Launcher consumers
+
+After installing the CLI, Java agent, starter and matching Quarkus runtime/deployment modules in the worktree
+repository, exercise `bootui run` against disposable applications on a POSIX host. The Gradle cases need `gradle`
+on PATH. Use `--case smoke` for a single default launch and ordinary restart, or omit it for the full matrix.
+
+```bash
+python3 .github/scripts/test-bootui-run.py
+python3 .github/scripts/test-bootui-run.py --stack quarkus
+python3 .github/scripts/test-bootui-run.py --maven4 --case smoke
+python3 .github/scripts/test-bootui-run.py --maven4 --stack quarkus --case maven4-root --case reload
+python3 .github/scripts/test-bootui-run.py --maven4 --stack quarkus --case profile-default --case profile-selected --case profile-inactive
+python3 .github/scripts/test-bootui-run.py --build gradle --dsl kotlin
+python3 .github/scripts/test-bootui-run.py --build gradle --stack quarkus
+```
+
+Pass `--version` to select a different framework version, including Quarkus 4 on JDK 21+.
+`--maven4` pins Maven 4 only in the disposable wrappers; `--case maven4-root` uses a 4.1.0 model with `root="true"`.
+
 ### Docker builds behind a corporate npm registry
 
 Standard Docker builds remain the default and need no npm configuration:

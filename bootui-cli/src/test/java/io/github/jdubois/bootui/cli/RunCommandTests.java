@@ -1,0 +1,356 @@
+package io.github.jdubois.bootui.cli;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class RunCommandTests {
+    @TempDir
+    Path directory;
+
+    @Test
+    void helpDoesNotConnectToAnApplicationOrRunTheBuild() {
+        StringWriter output = new StringWriter();
+        int result = BootUiCli.run(
+                new String[] {"run", "--help"},
+                Map.of(),
+                false,
+                new PrintWriter(output),
+                new PrintWriter(output),
+                ignored -> {
+                    throw new AssertionError("run is local");
+                });
+        assertThat(result).isZero();
+        assertThat(output.toString())
+                .contains("--no-agent", "--no-mcp", "trusted", "by default")
+                .doesNotContain("--url", "--token");
+    }
+
+    @Test
+    void prefersWindowsBatchWrappersInTheProjectWorkingDirectory() throws IOException {
+        Files.createFile(directory.resolve("mvnw.cmd"));
+        Files.createFile(directory.resolve("gradlew.bat"));
+        assertThat(RunCommand.Launch.executable(directory, "mvn", true))
+                .startsWith("cmd.exe", "/d", "/v:off", "/c")
+                .endsWith(directory.resolve("mvnw.cmd").toString());
+        assertThat(RunCommand.Launch.executable(directory, "gradle", true))
+                .endsWith(directory.resolve("gradlew.bat").toString());
+        Files.delete(directory.resolve("gradlew.bat"));
+        assertThat(RunCommand.Launch.executable(directory, "gradle", true)).endsWith("gradle.bat");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void cleansUpTheForkEvenWhenTheWrapperExitsFirst() throws Exception {
+        Path wrapper = Files.writeString(directory.resolve("mvnw"), """
+                #!/bin/sh
+                sleep 30 &
+                echo "$!" > child.pid
+                sleep 1
+                exit 17
+                """);
+        assertThat(wrapper.toFile().setExecutable(true)).isTrue();
+        ProcessHandle fork;
+        Path work;
+        try (var launch = new RunCommand.Launch(directory, "mvn", true, true, new PrintWriter(new StringWriter()))) {
+            work = launch.work;
+            assertThat(launch.run(List.of())).isEqualTo(17);
+            fork = ProcessHandle.of(Long.parseLong(
+                            Files.readString(directory.resolve("child.pid")).trim()))
+                    .orElseThrow();
+        }
+        fork.onExit().get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(fork.isAlive()).isFalse();
+        assertThat(work).doesNotExist();
+    }
+
+    @Test
+    void identifiesRenamedAgentsAndRejectsClasspathFilters() throws IOException {
+        Path agent = directory.resolve("other agent.jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+        manifest.getMainAttributes().putValue("Premain-Class", "example.Agent");
+        try (var out = new JarOutputStream(Files.newOutputStream(agent), manifest)) {
+            out.finish();
+        }
+        MavenRun.checkJvmArgs("-javaagent:\"" + agent + "\"");
+        manifest.getMainAttributes().putValue("BootUI-Agent-Protocol", "1");
+        try (var out = new JarOutputStream(Files.newOutputStream(agent), manifest)) {
+            out.finish();
+        }
+        assertThatThrownBy(() -> MavenRun.checkJvmArgs("-javaagent:\"" + agent + "\""))
+                .hasMessageContaining("existing BootUI Java agent");
+        Path model = Files.writeString(directory.resolve("pom.xml"), """
+                <project><properties><spring-boot.excludeGroupIds>org.springframework.boot</spring-boot.excludeGroupIds>
+                </properties></project>
+                """);
+        assertThatThrownBy(() -> MavenRun.readModel(model)).hasMessageContaining("spring-boot.excludeGroupIds");
+    }
+
+    @Test
+    void buildsASeparateQuarkusModelWithoutChangingTheHostOrItsManagedDependencies() throws IOException {
+        Path app = Files.createDirectory(directory.resolve("orders & billing"));
+        String pom = """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <modelVersion>4.0.0</modelVersion><artifactId>orders</artifactId>
+                  <dependencyManagement><dependencies><dependency><artifactId>quarkus-bom</artifactId></dependency></dependencies></dependencyManagement>
+                  <dependencies><dependency><artifactId>quarkus-rest</artifactId></dependency></dependencies>
+                  <build><plugins>
+                    <plugin><artifactId>quarkus-maven-plugin</artifactId><configuration><debug>false</debug></configuration></plugin>
+                    <plugin><artifactId>maven-compiler-plugin</artifactId></plugin>
+                  </plugins></build>
+                </project>
+                """;
+        Path original = Files.writeString(app.resolve("pom.xml"), pom);
+        assertThat(MavenRun.readModel(original).quarkus()).isTrue();
+        Path target = directory.resolve("staged.xml");
+        QuarkusMavenRun.overlay(app, target, "bootui-quarkus-4", "1.2.3", "-Dtest=run");
+        String result = Files.readString(target);
+        assertThat(result)
+                .containsOnlyOnce("<artifactId>bootui-quarkus-4</artifactId>")
+                .containsOnlyOnce("<jvmArgs>-Dtest=run</jvmArgs>")
+                .contains(
+                        "orders &amp; billing</workingDir>",
+                        "<debug>false</debug>",
+                        "<artifactId>maven-compiler-plugin</artifactId>");
+        assertThat(result.indexOf("bootui-quarkus-4")).isGreaterThan(result.indexOf("</dependencyManagement>"));
+        assertThat(Files.readString(original)).isEqualTo(pom);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "<parent/>",
+                "<modules/>",
+                "<build><directory>../target</directory></build>",
+                "<build><sourceDirectory>another</sourceDirectory></build>",
+                "<properties><jvm.args>-Xmx1g</jvm.args></properties>",
+                "<profiles><profile><activation><file><missing>config.yml</missing></file></activation></profile></profiles>",
+                "<profiles><profile><build><directory>../target</directory></build></profile></profiles>",
+                "<build><plugins><plugin><configuration><buildDir>../target</buildDir></configuration></plugin></plugins></build>",
+                "<build><plugins><plugin><executions><execution><id>default-cli</id><configuration combine.self=\"override\"/></execution></executions></plugin></plugins></build>"
+            })
+    void rejectsUnsafeQuarkusRelocation(String setting) throws IOException {
+        String plugins = "<plugins><plugin><artifactId>quarkus-maven-plugin</artifactId></plugin></plugins>";
+        String pom = setting.startsWith("<build>")
+                ? setting.contains("<plugin>")
+                        ? setting.replace("<plugin>", "<plugin><artifactId>quarkus-maven-plugin</artifactId>")
+                        : setting.replace("</build>", plugins + "</build>")
+                : setting + "<build>" + plugins + "</build>";
+        Files.writeString(directory.resolve("pom.xml"), "<project>" + pom + "</project>");
+        assertThatThrownBy(
+                        () -> QuarkusMavenRun.overlay(directory, directory.resolve("temporary.xml"), null, "1.0.0", ""))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("standalone Quarkus");
+    }
+
+    @Test
+    void selectsQuarkusByResolvedCoreAndRefusesDependencyDrift() throws IOException {
+        Path file = jar("runtime.jar", false);
+        RunClasspath three = read("io.quarkus:quarkus-core:jar:3.40.2:compile:" + file);
+        RunClasspath four = read("io.quarkus:quarkus-core:jar:4.0.1:compile:" + file);
+        assertThat(QuarkusMavenRun.extension(three)).isEqualTo("bootui-quarkus");
+        assertThat(QuarkusMavenRun.extension(four)).isEqualTo("bootui-quarkus-4");
+        assertThatThrownBy(() -> three.requireUnchanged(four)).hasMessageContaining("quarkus-core");
+        RunClasspath mixed = read("io.quarkus:quarkus-core:jar:4.0.1:compile:" + file
+                + "\ncom.julien-dubois.bootui:bootui-quarkus:jar:1.0.0:compile:" + file);
+        assertThatThrownBy(() -> QuarkusMavenRun.extension(mixed)).hasMessageContaining("incompatible");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void stagesProfileOnlyQuarkusBeforeDiscoveryAndLeavesProfileSelectionToMaven() throws IOException {
+        Files.createDirectories(directory.resolve("src/main/java"));
+        Path original = Files.writeString(directory.resolve("pom.xml"), """
+                <project><profiles>
+                <profile><id>first</id><build><plugins><plugin><configuration><debug>false</debug></configuration>
+                  <artifactId>quarkus-maven-plugin</artifactId></plugin></plugins></build></profile>
+                <profile><id>dev</id><activation><activeByDefault>true</activeByDefault></activation>
+                  <dependencies><dependency><artifactId>quarkus-rest</artifactId></dependency></dependencies>
+                  <build><plugins><plugin><artifactId>quarkus-maven-plugin</artifactId></plugin></plugins></build></profile>
+                </profiles></project>
+                """);
+        try (var launch = new RunCommand.Launch(directory, "mvn", true, true, new PrintWriter(new StringWriter()))) {
+            assertThat(QuarkusMavenRun.stageIfApplicable(launch)).isTrue();
+            Path copy = launch.work.resolve("pom.xml");
+            assertThat(copy).hasSameBinaryContentAs(original);
+            QuarkusMavenRun.overlay(directory, copy, "bootui-quarkus", "1.2.3", "-Dtest=run");
+            String staged = Files.readString(copy);
+            assertThat(staged)
+                    .containsOnlyOnce("<activeByDefault>true</activeByDefault>")
+                    .containsOnlyOnce("<artifactId>bootui-quarkus</artifactId>")
+                    .contains("<debug>false</debug>");
+            assertThat(staged.indexOf("<artifactId>bootui-quarkus")).isGreaterThan(staged.indexOf("</profiles>"));
+            assertThat(staged.split("<jvmArgs>", -1)).hasSize(3);
+            assertThat(staged.split("<configuration>", -1)).hasSize(3);
+        }
+        assertThat(directory.resolve("src/main/java")).isDirectory();
+        assertThatThrownBy(() -> MavenRun.readModel(original)).hasMessageContaining("activate its Maven profile");
+    }
+
+    @Test
+    void leavesASpringApplicationWithAnInactiveQuarkusProfileInItsOriginalDirectory() throws IOException {
+        Files.writeString(directory.resolve("pom.xml"), """
+                <project><parent><artifactId>spring-boot-starter-parent</artifactId></parent>
+                <build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
+                <profiles><profile><id>other</id><build><plugins><plugin>
+                  <artifactId>quarkus-maven-plugin</artifactId>
+                </plugin></plugins></build></profile></profiles></project>
+                """);
+        try (var launch = new RunCommand.Launch(directory, "mvn", true, true, new PrintWriter(new StringWriter()))) {
+            assertThat(QuarkusMavenRun.stageIfApplicable(launch)).isFalse();
+            assertThat(launch.work.resolve("pom.xml")).doesNotExist();
+        }
+    }
+
+    @Test
+    void alternatePomRetainsMavenConfigurationButNotTheWrapperOrBuildCache() throws IOException {
+        Path root = Files.createDirectory(directory.resolve("reactor root"));
+        Path module = Files.createDirectory(root.resolve("orders"));
+        Path config = Files.createDirectory(root.resolve(".mvn"));
+        Path work = Files.createDirectory(directory.resolve("work"));
+        String original = "-Dmaven.repo.local=${session.rootDirectory}/repo\n-Dapp=${session.topDirectory}\n";
+        Files.writeString(config.resolve("maven.config"), original);
+        Files.writeString(config.resolve("jvm.config"), "-Dcache=${MAVEN_PROJECTBASEDIR}/cache");
+        Files.writeString(config.resolve("maven-user.properties"), "repo=${session.rootDirectory}/repo");
+        Files.createDirectory(config.resolve("wrapper"));
+        Files.createDirectory(config.resolve("target"));
+
+        MavenRun.stageConfig(root, module, work);
+
+        Path staged = work.resolve(".mvn");
+        assertThat(staged.resolve("maven.config")).hasContent("-Dmaven.repo.local=" + root + "/repo\n-Dapp=" + module);
+        assertThat(staged.resolve("jvm.config")).hasContent("-Dcache=" + root + "/cache");
+        var properties = new java.util.Properties();
+        try (var reader = Files.newBufferedReader(staged.resolve("maven-user.properties"))) {
+            properties.load(reader);
+        }
+        assertThat(properties.getProperty("repo")).isEqualTo(root + "/repo");
+        assertThat(staged.resolve("wrapper")).doesNotExist();
+        assertThat(staged.resolve("target")).doesNotExist();
+        assertThat(Files.readString(config.resolve("maven.config"))).isEqualTo(original);
+    }
+
+    @Test
+    void refusesAmbiguousBuildsAndAggregators() throws IOException {
+        Files.createFile(directory.resolve("pom.xml"));
+        Files.createFile(directory.resolve("build.gradle.kts"));
+        assertThatThrownBy(() -> RunCommand.buildTool(directory)).hasMessageContaining("not both");
+        Path model = Files.writeString(
+                directory.resolve("model.xml"), "<project><modules><module>app</module></modules></project>");
+        assertThatThrownBy(() -> MavenRun.readModel(model)).hasMessageContaining("application module");
+        Files.writeString(model, "<project><subprojects><subproject>app</subproject></subprojects></project>");
+        assertThatThrownBy(() -> MavenRun.readModel(model)).hasMessageContaining("application module");
+    }
+
+    @Test
+    void respectsModulesWrapperRepositoriesAndOnlyLaunchTimeExclusions() throws IOException {
+        Path module = Files.createDirectory(directory.resolve("app"));
+        Files.createDirectory(directory.resolve(".mvn"));
+        Files.createFile(directory.resolve("pom.xml"));
+        assertThat(MavenRun.baseDirectory(module)).isEqualTo(directory);
+        Path model = Files.writeString(module.resolve("pom.xml"), """
+                <project><repositories><repository><id>private</id>
+                <url>https://repo.example/maven</url><snapshots><enabled>false</enabled></snapshots>
+                </repository></repositories>
+                <build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId>
+                <executions><execution><id>repackage</id><configuration><includes/></configuration></execution></executions>
+                <configuration><excludes><exclude><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId>
+                </exclude></excludes></configuration></plugin></plugins></build></project>
+                """);
+        var config = MavenRun.readModel(model);
+        assertThat(config.excluded()).containsExactly("org.projectlombok:lombok");
+        assertThat(config.repositories())
+                .contains("https://repo.example/maven", "<snapshots><enabled>false</enabled></snapshots>");
+    }
+
+    @Test
+    void keepsExtraEntriesAndOtherAgentsButRejectsAPluginListThatWouldOverrideInjection() throws IOException {
+        Path model = directory.resolve("model.xml");
+        String project = """
+                <project><properties>
+                <spring-boot.run.agents>existing.jar</spring-boot.run.agents>
+                <spring-boot.run.additional-classpath-elements>my classes,example.jar</spring-boot.run.additional-classpath-elements>
+                </properties><build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>%s</configuration></plugin></plugins></build></project>
+                """;
+        var config = MavenRun.readModel(Files.writeString(model, project.formatted("")));
+        assertThat(MavenRun.property("classpath", config.extra(), List.of(Path.of("new.jar"))))
+                .isEqualTo("-Dclasspath=my classes,example.jar,new.jar");
+        assertThat(config.agents()).isEqualTo("existing.jar");
+        Files.writeString(model, project.formatted("<agents><agent>custom.jar</agent></agents>"));
+        assertThatThrownBy(() -> MavenRun.readModel(model)).hasMessageContaining("Cannot safely merge");
+    }
+
+    @Test
+    void comparesCoordinatesNotFileNamesExcludesTestOnlyDependenciesAndSeparatesTheAgent() throws IOException {
+        Path starter = jar("the starter.jar", true);
+        Path existing = jar("same.jar", false);
+        Path extra = jar("other.jar", false);
+        Path agent = jar("agent.jar", false);
+        RunClasspath host = host("""
+                example:lib:jar:2.0:provided:%s (optional) -- module example [auto]
+                another:lib:jar:1.0:test:%s
+                """.formatted(existing, extra));
+        RunClasspath resolved = read("""
+                com.julien-dubois.bootui:bootui-spring-boot-starter:jar:1.0.0:compile:%s
+                example:lib:jar:1.0:runtime:%s
+                another:lib:jar:1.0:runtime:%s
+                ch.qos.logback:logback-classic:jar:1.2:compile:%s
+                com.julien-dubois.bootui:bootui-agent:jar:1.0.0:compile:%s
+                """.formatted(starter, extra, extra, existing, agent));
+        RunClasspath.Selection selection = host.select(resolved, "1.0.0", true);
+        assertThat(selection.jars()).containsExactly(starter, extra);
+        assertThat(selection.agent()).isEqualTo(agent);
+    }
+
+    @Test
+    void rejectsMixedBootVersionsAndOlderStartersInsteadOfLayeringAnotherStarter() throws IOException {
+        Path legacy = jar("old.jar", false);
+        RunClasspath mixed = host("org.springframework.boot:spring-boot-actuator:jar:4.1.2:compile:" + legacy);
+        assertThatThrownBy(mixed::springVersion).hasMessageContaining("Actuator");
+        RunClasspath installed =
+                host("com.julien-dubois.bootui:bootui-spring-boot-starter:jar:1.0.0:compile:" + legacy);
+        assertThatThrownBy(() -> installed.bootUiVersion("2.0.0")).hasMessageContaining("Upgrade the starter");
+    }
+
+    private RunClasspath host(String extra) throws IOException {
+        Path jar = Files.createTempFile(directory, "host", ".jar");
+        return read("""
+                org.springframework.boot:spring-boot:jar:4.2.0:compile:%s
+                org.springframework:spring-core:jar:7.1.0:compile:%s
+                org.springframework:spring-webflux:jar:7.1.0:compile:%s
+                """.formatted(jar, jar, jar) + extra);
+    }
+
+    private RunClasspath read(String list) throws IOException {
+        return RunClasspath.read(Files.writeString(directory.resolve("list"), list));
+    }
+
+    private Path jar(String name, boolean supported) throws IOException {
+        Path jar = directory.resolve(name);
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            if (supported) {
+                out.putNextEntry(new JarEntry("META-INF/bootui-run-supported"));
+                out.write('1');
+            }
+        }
+        return jar;
+    }
+}

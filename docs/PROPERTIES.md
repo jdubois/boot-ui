@@ -100,6 +100,10 @@ settings" below.
 
 ## Global settings
 
+**Unreleased:** Defaults below describe ordinary launches. [`bootui run`](setup/activation.md#one-launch-without-a-profile)
+can activate Spring Boot without a profile and requests Java instrumentation and local MCP for one launch.
+It writes no property overrides. `--no-agent` and `--no-mcp` take precedence over configuration.
+
 | Property                         | Default                                 | Description                                                                                                                     |
 | -------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `bootui.enabled`                 | `AUTO`                                  | Activation mode. `AUTO` activates only for configured local profiles or DevTools; `ON` forces BootUI on; `OFF` forces it off. In YAML, `ON`/`OFF` are parsed as booleans, so `true`/`yes` and `false`/`no` are accepted as `ON`/`OFF`. |
@@ -1111,12 +1115,15 @@ recording and Free BootUI memory clear Side Effects rows through the agent evide
 
 The MCP server exposes BootUI's advisors and read-only diagnostics to local AI agents (GitHub Copilot, Claude Code) over
 a loopback-only Model Context Protocol endpoint at `POST <bootui.api-path>/mcp` (default
-`POST /bootui/api/mcp`). It is **off by default** and only ever active
+`POST /bootui/api/mcp`). It is **off by default** on ordinary launches and only ever active
 while BootUI itself is active: absent from a Quarkus production build, and disabled by the Spring `prod` and
 `production` profiles unless an explicit `bootui.enabled=ON` overrides them. Tools inherit the same safety model as
 the panels:
 read tools require the backing panel to be enabled, action (`*_scan`) tools are additionally refused when the panel is
 read-only, and all values flow through the same secret masking as the REST API.
+
+**Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP at startup only when the mode is
+unset. Explicit `OFF` or `AUTO` starts it disabled. `--no-mcp` also blocks runtime enablement for this launch.
 
 | Property                       | Default   | Description                                                                                                                       |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |

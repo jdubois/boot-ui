@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.autoconfigure.javaagent;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiActivation;
 import io.github.jdubois.bootui.autoconfigure.BootUiActivationCondition;
+import io.github.jdubois.bootui.autoconfigure.BootUiRun;
 import io.github.jdubois.bootui.autoconfigure.config.BootUiActuatorDefaultsEnvironmentPostProcessor;
 import io.github.jdubois.bootui.engine.javaagent.AgentBridgeAccess;
 import io.github.jdubois.bootui.engine.javaagent.AgentClaim;
@@ -123,6 +124,11 @@ public class BootUiAgentClaimEnvironmentPostProcessor implements EnvironmentPost
     }
 
     private static boolean agentEnabled(ConfigurableEnvironment environment) {
+        if (BootUiRun.launched(environment)) {
+            return Binder.get(environment)
+                    .bind("bootui.agent.enabled", Boolean.class)
+                    .orElse(true);
+        }
         return !"false"
                 .equalsIgnoreCase(
                         environment.getProperty("bootui.agent.enabled", "true").trim());

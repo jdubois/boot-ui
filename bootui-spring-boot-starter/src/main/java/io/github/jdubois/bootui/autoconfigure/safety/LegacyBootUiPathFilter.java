@@ -34,7 +34,7 @@ public final class LegacyBootUiPathFilter extends OncePerRequestFilter {
 
     private boolean isConfiguredApiRequest(HttpServletRequest request) {
         String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
-        String apiPath = properties.getApiPath();
+        String apiPath = properties.runServletPrefix() + properties.getApiPath();
         return path.equals(apiPath) || path.startsWith(apiPath + "/");
     }
 }

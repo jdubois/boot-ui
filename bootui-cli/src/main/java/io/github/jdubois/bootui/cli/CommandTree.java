@@ -44,7 +44,7 @@ final class CommandTree {
                                 + "(default http://localhost:8080) and it answers over its local-only HTTP endpoint.",
                         "Output is JSON when piped or with --json, and readable otherwise.",
                         "",
-                        "The 'docs', 'update', 'ci', 'init', and 'instances' commands are client-side"
+                        "The 'docs', 'update', 'ci', 'init', 'run', and 'instances' commands are client-side"
                                 + " exceptions, not MCP tools.")
                 .footer(
                         "",
@@ -81,6 +81,7 @@ final class CommandTree {
         root.addSubcommand(toolsCommand(context));
         root.addSubcommand(mcpCommand(context));
         root.addSubcommand(instancesCommand(context));
+        RunCommand.add(context, root);
         InitCommand.add(context, root);
         CiCommands.add(context, root);
         DocsCommand.add(context, root);
@@ -791,17 +792,23 @@ final class BootUiInstances {
         }
 
         Instance target = matches.get(0);
-        verifyLoopbackAndHandshake(target, timeout, clientFactory);
+        verifyLoopbackAndHandshake(
+                target.baseUrl(), target.apiPath(), target.instanceId(), target.appName(), timeout, clientFactory);
         return target;
     }
 
-    private static void verifyLoopbackAndHandshake(
-            Instance target, Duration timeout, Function<BootUiClientOptions, BootUiClient> clientFactory) {
-        String validatedBaseUrl = validateLoopbackBaseUrl(target.baseUrl());
-        String validatedApiPath = validateApiPath(target.apiPath());
+    static void verifyLoopbackAndHandshake(
+            String baseUrl,
+            String apiPath,
+            String instanceId,
+            String appName,
+            Duration timeout,
+            Function<BootUiClientOptions, BootUiClient> clientFactory) {
+        String validatedBaseUrl = validateLoopbackBaseUrl(baseUrl);
+        String validatedApiPath = validateApiPath(apiPath);
         if (validatedBaseUrl == null || validatedApiPath == null) {
             throw new BootUiClientException(
-                    "Refusing to connect to non-loopback or invalid lease URL for '" + target.appName() + "'.");
+                    "Refusing to connect to non-loopback or invalid lease URL for '" + appName + "'.");
         }
         Duration effectiveTimeout = timeout == null || timeout.isZero() || timeout.isNegative()
                 ? MAX_HANDSHAKE_TIMEOUT
@@ -814,9 +821,9 @@ final class BootUiInstances {
         } catch (BootUiClientException failure) {
             throw new BootUiClientException(
                     "Cannot verify BootUI instance '"
-                            + target.appName()
+                            + appName
                             + "' (instanceId "
-                            + target.instanceId()
+                            + instanceId
                             + ") at "
                             + validatedBaseUrl
                             + ": "
@@ -824,13 +831,13 @@ final class BootUiInstances {
                     failure);
         }
         String remoteInstanceId = overview.get("run").get("instanceId").asString(null);
-        if (remoteInstanceId == null || !remoteInstanceId.equals(target.instanceId())) {
+        if (remoteInstanceId == null || !remoteInstanceId.equals(instanceId)) {
             throw new BootUiClientException("Instance identity mismatch for '"
-                    + target.appName()
+                    + appName
                     + "' at "
                     + validatedBaseUrl
                     + ": lease expected instanceId '"
-                    + target.instanceId()
+                    + instanceId
                     + "' but "
                     + validatedApiPath
                     + "/overview reported "

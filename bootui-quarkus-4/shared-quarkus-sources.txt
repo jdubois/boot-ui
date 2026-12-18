@@ -25,6 +25,7 @@ appevent/BootUiObservedEvent.java
 beans/QuarkusBeanDependencies.java
 beans/QuarkusBeanProvider.java
 cache/QuarkusCacheProvider.java
+cli/QuarkusRun.java
 config/QuarkusConfigProvider.java
 databaseadvisor/QuarkusDatabaseAdvisorDataSourceProvider.java
 databaseadvisor/QuarkusDatabaseAdvisorEvidenceProvider.java

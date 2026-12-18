@@ -106,8 +106,13 @@ Default activation rules:
   - `bootui.enabled=OFF`.
   - Active profile is `prod` or `production`, unless `bootui.enabled=ON` is set.
 
-`bootui.enabled=AUTO` is the default. BootUI must fail closed: if no enabled profile is active and DevTools is not on
-the classpath, it should not expose the UI.
+`bootui.enabled=AUTO` is the default. Ordinary launches fail closed without an enabled profile or DevTools.
+
+**Unreleased:** On Spring MVC and WebFlux, [`bootui run`](CLI.md#run-from-source) also permits `AUTO` for one
+local launch without active profiles, configured default profiles or explicit profile lists. It sets neither
+a profile nor `bootui.enabled=ON`. When active profiles are absent, evaluate configured defaults. Never treat
+an unknown profile as development, override `OFF` or invalid settings, or add launch defaults for a disabled
+profile, including a mixed `dev,prod` selection. The same decision applies to early startup and the inactive shell.
 
 Failing closed covers the packaged console itself, not only its API. When BootUI is inactive no controller, resource
 handler, or safety filter is registered, but `bootui-ui` still ships the compiled shell on the classpath at
@@ -3901,7 +3906,7 @@ Tools group) that documents what the server exposes and provides a runtime on/of
 
 Design rules:
 
-- **Opt-in and fail-closed.** Disabled by default. `bootui.mcp.enabled=ON` starts it enabled; `OFF` (default) and `AUTO`
+- **Opt-in and fail-closed.** Disabled by default on ordinary launches. `bootui.mcp.enabled=ON` starts it enabled; `OFF` (default) and `AUTO`
   start it disabled. BootUI's own activation condition keeps it confined to dev contexts, so it is never reachable in
   production.
 - **Runtime toggle that overrides configuration.** The MCP server beans are always registered while BootUI is active,
@@ -3909,6 +3914,8 @@ Design rules:
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),
   overriding the configured property for the lifetime of the running application. While disabled, JSON-RPC requests are
   refused in-band with a `server disabled` error.
+- **Unreleased:** For an eligible `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
+  still starts it disabled. `--no-mcp` vetoes both startup and live enablement, even with explicit `ON`.
 - **In-process and dependency-light.** Implemented as a hand-rolled JSON-RPC 2.0 server (`initialize`, `ping`,
   `server/discover`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`) served over the existing HTTP stack at
   `POST /bootui/api/mcp`, with a
@@ -4199,6 +4206,21 @@ Design rules:
   precedence. The Markdown summary shows at most 50 sanitized rule summaries, prioritizes threshold-meeting findings,
   names stable assessment error codes, and states when additional summaries remain in the complete bundle; raw finding
   text is never included.
+- **Unreleased:** `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
+  target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
+  Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).
+  For Quarkus on Maven, stage a private POM and output directory, link only `src` for reload and reject an
+  ambiguous layout or a changed application dependency graph before launching. Maven's effective model must
+  include the Quarkus plugin, whether declared directly or through an active profile. Do not activate profiles.
+  Prefer the project wrapper
+  (`mvnw`/`mvnw.cmd` or `gradlew`/`gradlew.bat`), using the system tool only if absent. Pass a temporary Gradle
+  init script without installing it in Gradle user home. Add only missing dependencies for this invocation. Reuse an
+  installed starter that supports the launch contract or fail with upgrade guidance. Reject incompatible remote
+  access or trust settings without changing the listener. Request the matching Java agent and local MCP before
+  launch, subject to application restrictions. `--no-agent` prevents attachment and claims; both opt-outs override
+  application settings or fail the launch. Verify the launched process and instance identity before reporting
+  loopback URLs, using separate UI and API mounts. Distinguish inactive and unverified from failure. Stream logs,
+  relay the launched build’s exit status, return `1` on usage or launcher errors and stop only this launch on Ctrl+C.
 - **Local documentation and updates are client-side exceptions.** `docs` lists, reads, and searches release-bundled
   user documentation without an application, filesystem writes, or network access. Pages are raw Markdown unless
   `--json` is explicit, including when piped. `update --check` performs a fresh bounded Maven lookup without local

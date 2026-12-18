@@ -24,10 +24,16 @@ public final class McpServerState {
 
     private final String configuredMode;
     private final AtomicBoolean enabled;
+    private final boolean vetoed;
 
     public McpServerState(String configuredMode) {
+        this(configuredMode, false);
+    }
+
+    McpServerState(String configuredMode, boolean vetoed) {
         this.configuredMode = normalize(configuredMode);
-        this.enabled = new AtomicBoolean("ON".equals(this.configuredMode));
+        this.vetoed = vetoed;
+        this.enabled = new AtomicBoolean(!vetoed && configuredEnabled());
     }
 
     private static String normalize(String mode) {
@@ -49,6 +55,9 @@ public final class McpServerState {
 
     /** Sets the live state and returns the resulting value. */
     public boolean setEnabled(boolean value) {
+        if (vetoed) {
+            return false;
+        }
         enabled.set(value);
         return value;
     }

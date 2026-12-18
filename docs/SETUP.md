@@ -1,16 +1,21 @@
 # Setup
 
-This page installs BootUI in a Spring Boot Spring MVC application. On WebFlux, the starter is the same; follow
-[BootUI on Spring WebFlux](setup/webflux.md). On Quarkus, follow [BootUI on Quarkus](setup/quarkus.md). All three serve
-the same console and the same JSON contract.
+For a permanent install, add the [Spring Boot starter](#add-the-starter-dependency) for MVC or
+[WebFlux](setup/webflux.md), or choose the [Quarkus extension](setup/quarkus.md) for your Quarkus generation.
 
-The Quarkus guide separates the generations' coordinates and Java minimums. Choose the adapter for your application's
-major version rather than substituting one Quarkus extension for another.
+## Run from source
+
+**Unreleased:** [`bootui run`](CLI.md#run-from-source) starts your app without editing the build.
+Gradle uses a temporary init script, not an install in Gradle user home.
+The latest release doesn’t include this command yet. [Install the CLI](CLI.md#install) yourself or give your
+coding agent the [launch guide](https://www.julien-dubois.com/boot-ui/llms.txt).
+
+<RunQuickstart />
 
 ## Prerequisites
 
 - Java 17 or later
-- Spring Boot 4.x application on `spring-boot-starter-web` (or `spring-boot-starter-webmvc`)
+- Spring Boot 4.x application on `spring-boot-starter-web`, `spring-boot-starter-webmvc` or `spring-boot-starter-webflux`
 - Maven or Gradle (or their local wrappers)
 
 BootUI checks the host platform at startup and rejects proven incompatible framework generations. See
@@ -19,7 +24,7 @@ between a missing optional integration and an incompatible one.
 
 ## Add the starter dependency
 
-Adding the starter is the whole install. BootUI ships dormant: it activates in the `dev` and `local` profiles, or when
+For ordinary launches, BootUI ships dormant: it activates in the `dev` and `local` profiles, or when
 `spring-boot-devtools` is on the classpath, and stays off in `prod` and `production`.
 
 The starter brings no web stack of its own. Your application's `spring-boot-starter-web` keeps it a servlet
@@ -140,29 +145,12 @@ query and fragment components, encoded separators, consecutive interior slashes,
 Prefer a terminal? The `bootui` CLI connects to your running BootUI-enabled Spring Boot or Quarkus application.
 It needs Java 17 or later. The CLI endpoint is enabled by default; enabling MCP is not required.
 
-::: tabs#cli-install
-
-@tab Linux and macOS
-
-```bash
-curl -fsSL https://www.julien-dubois.com/boot-ui/install.sh | sh
-```
-
-@tab Windows (PowerShell)
-
-```powershell
-irm https://www.julien-dubois.com/boot-ui/install.ps1 | iex
-```
-
-:::
-
-With your application still running, try a read-only diagnostic:
+[Install the CLI](CLI.md#install), then try a read-only diagnostic with your application still running:
 
 ```bash
 bootui --url http://localhost:8080 beans
 ```
 
-For installation details and alternatives, see [Install the CLI](CLI.md#install).
 The [Command line reference](CLI.md) covers commands, custom URLs, output formats, and configuration.
 
 ## Use it from a coding agent (optional)

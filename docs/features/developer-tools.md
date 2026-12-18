@@ -12,6 +12,9 @@ The server is a JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp`. Status and the 
 `GET /bootui/api/mcp-server`. It is disabled by default and, like the rest of the BootUI API, is reachable only over
 loopback unless non-loopback access is explicitly enabled, which requires authentication.
 
+**Unreleased:** [`bootui run`](../CLI.md#run-from-source) requests local MCP for one eligible launch
+when no mode is configured. `--no-mcp` keeps it off even if you try to enable it from the panel.
+
 Enable it with `bootui.mcp.enabled=ON`, or use the toggle at the top of the panel. The toggle overrides the configured
 property for the lifetime of the running application, and the panel shows when the live state is an override.
 

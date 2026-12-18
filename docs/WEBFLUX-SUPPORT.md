@@ -792,12 +792,15 @@ for populated, correctly-nested (`parentId`) trace ids — none of which a unit 
 
 ## 9. Operational note: profile activation
 
-`BootUiActivationCondition` checks `Environment.getActiveProfiles()`, not `getDefaultProfiles()`. An application whose
+Ordinary Spring launches check active profiles, not default profiles. An application whose
 `application.properties` sets `spring.profiles.default=dev` (a default, used only when literally zero profiles are
 active) will **not** activate BootUI under a bare `java -jar` launch unless a profile is explicitly activated
 (`--spring.profiles.active=dev`, `SPRING_PROFILES_ACTIVE=dev`, or `spring-boot-devtools` on the classpath, which is
 excluded from a repackaged jar by default). This is not WebFlux-specific — it reproduces identically on the servlet
 sample app — but is easy to trip over when smoke-testing a freshly built reactive sample app jar by hand.
+
+**Unreleased:** [`bootui run`](setup/activation.md#one-launch-without-a-profile) also checks configured defaults
+when no profile is active, on both Spring stacks.
 
 ## 10. Future work
 
