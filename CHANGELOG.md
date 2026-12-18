@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
 - **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests

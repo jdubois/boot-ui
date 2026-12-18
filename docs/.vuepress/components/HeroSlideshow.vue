@@ -1,5 +1,6 @@
 <script setup>
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {ref} from 'vue'
+import {useHeroRotation} from './useHeroRotation.js'
 import activityImage from '../../images/bootui-activity.webp'
 import scorecardImage from '../../images/bootui-overview.webp'
 import insightsImage from '../../images/bootui-runtime-insights.webp'
@@ -16,16 +17,10 @@ const slides = [
 
 const carousel = ref(null)
 const activeIndex = ref(0)
-const playing = ref(false)
 const hovering = ref(false)
-const inView = ref(false)
-const documentVisible = ref(true)
 const announcement = ref('')
-const shouldRotate = computed(() => playing.value && !hovering.value && inView.value && documentVisible.value)
+const {playing} = useHeroRotation(carousel, 7000, () => showSlide(activeIndex.value + 1, false), hovering)
 
-let timer
-let observer
-let motionPreference
 let playbackBeforePointer = null
 
 function showSlide(index, announce = true) {
@@ -56,43 +51,6 @@ function onPointerEnter(event) {
 function onPointerLeave(event) {
   if (event.pointerType === 'mouse') hovering.value = false
 }
-
-function onVisibilityChange() {
-  documentVisible.value = !document.hidden
-}
-
-function onMotionPreferenceChange(event) {
-  if (event.matches) playing.value = false
-}
-
-watch(shouldRotate, (rotate) => {
-  window.clearInterval(timer)
-  if (rotate) timer = window.setInterval(() => showSlide(activeIndex.value + 1, false), 7000)
-})
-
-onMounted(() => {
-  motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-  playing.value = !motionPreference.matches
-  motionPreference.addEventListener('change', onMotionPreferenceChange)
-  onVisibilityChange()
-  document.addEventListener('visibilitychange', onVisibilityChange)
-
-  if ('IntersectionObserver' in window) {
-    observer = new IntersectionObserver(([entry]) => {
-      inView.value = entry.isIntersecting
-    })
-    observer.observe(carousel.value)
-  } else {
-    inView.value = true
-  }
-})
-
-onBeforeUnmount(() => {
-  window.clearInterval(timer)
-  observer?.disconnect()
-  motionPreference?.removeEventListener('change', onMotionPreferenceChange)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-})
 </script>
 
 <template>
