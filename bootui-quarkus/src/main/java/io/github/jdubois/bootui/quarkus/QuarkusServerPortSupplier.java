@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.quarkus;
 
+import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.github.jdubois.bootui.spi.ServerPortSupplier;
 import io.quarkus.runtime.LaunchMode;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -57,7 +58,8 @@ public class QuarkusServerPortSupplier implements ServerPortSupplier {
     @Override
     public int localServerPort() {
         LaunchMode mode = LaunchMode.current();
-        return config.getOptionalValue(portKey(mode), Integer.class).orElse(defaultPort(mode));
+        int port = config.getOptionalValue(portKey(mode), Integer.class).orElse(defaultPort(mode));
+        return mode == LaunchMode.DEVELOPMENT ? QuarkusRun.httpPort(port) : port;
     }
 
     static String portKey(LaunchMode mode) {

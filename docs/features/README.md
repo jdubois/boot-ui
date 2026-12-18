@@ -14,7 +14,7 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 | Group | Panels | What it answers |
 | ----- | ------ | --------------- |
 | [Home](./README.md) | Home · Scorecard · Live Activity · Runtime Insights | Find a panel through the Home guides, compare [Scorecard](./scorecard.md) assessments, follow [Live Activity](./live-activity.md), or inspect [Runtime Insights](./runtime-insights.md). |
-| [Advisors](./advisors.md) | Architecture · REST API · Spring · Quarkus · Database · Hibernate · Memory · Security · Dependencies | What is wrong with my app, and how do I fix it? |
+| [Advisors](./advisors.md) | Architecture · REST API · Spring · Quarkus · Database · Hibernate · Memory · Security · Dependencies · Maven Build | What is wrong with my app, and how do I fix it? |
 | [Runtime](./runtime.md) | JVM Tuning · Health · HTTP Sessions · Metrics · Live Memory · Heap Dump · Threads · Startup Timeline · GraalVM · CRaC | How is the JVM behaving right now? |
 | [Configuration](./configuration.md) | Configuration · Profile Diff · Loggers · Beans · Conditions · Mappings | What configuration and wiring is actually effective? |
 | [Database](./database.md) | Connection Pools · PostgreSQL · MySQL · Oracle · SQL Trace · Transactions · Hibernate Statistics · Spring Data · Flyway · Liquibase | What is my app doing to the database? |
@@ -22,16 +22,16 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 | [Services](./services.md) | Scheduled Tasks · REST Client · Fault Tolerance · WebSockets · AI Framework · Cache · Email · Kafka · RabbitMQ · JMS | What is my app talking to? |
 | [Diagnostics](./diagnostics.md) | Traces · Log Tail · Exceptions · HTTP Exchanges · HTTP Probe | Why did that request fail? |
 | [Instrumentation](./java-agent.md) | Java Agent · Code Paths · Code Inventory · Side Effects | Did my change run? Where does the handler's time go? What did my route start? |
-| [Developer tools](./developer-tools.md) | MCP Server · Command Line · Spring DevTools · Dev Services | What is my toolchain doing locally? |
+| [Developer tools](./developer-tools.md) | MCP Server · Command Line · Maven Dashboard · Spring DevTools · Dev Services | What is my toolchain doing locally? |
 
 ## Home
 
-![BootUI Home offers five diagnostic guides and help from a coding agent](../images/bootui-home.webp)
+![BootUI Home with Maven build guidance and help from a coding agent](../images/bootui-home.webp)
 
 Home (`#/home`) starts with **Understand this application**, **Follow its behavior**, **Tune its performance**,
 **Test its security**, **Review its code**, and **Let your agent help**. Choose a guide, then a topic, then a panel.
 Only one level appears at a time; sliding transitions follow your direction, and breadcrumbs take you back. Reduced-motion preferences are respected.
-The Home icon and title return to the initial six choices.
+The Home icon and title return to the initial choices.
 
 Panel destinations have a plain title and a right-hand arrow. Unavailable destinations show their status instead;
 agent skill and playbook choices first open a local explanation. Its documentation link has a link icon and a
@@ -39,7 +39,7 @@ new-tab indicator; only that link leaves BootUI. Each installation command block
 if clipboard access is blocked, select its text to copy manually. Opening the explanation or copying commands
 never executes them.
 
-Every panel has a place in the five diagnostic guides; useful destinations can appear more than once. Under
+Every panel has a place in the guides; useful destinations can appear more than once. Under
 **Follow its behavior**, find Threads and Heap Dump in **Memory, CPU or concurrency**, and Startup Timeline in
 **Startup or executed code**. Short explanations distinguish live memory usage from the Memory advisor.
 
@@ -48,6 +48,9 @@ collection, slow requests, database throughput, and before-and-after comparisons
 penetration testing (Pentesting and HTTP Probe), security configuration, and dependency risks.
 Home shows optional integrations only when they are available in the running application. It hides panels that
 do not apply to the platform (such as Spring-only panels on Quarkus) and omits empty topics.
+
+**Unreleased:** In a Maven checkout, choose **Improve its build** to go directly to
+[Maven Build](./advisors.md#maven-build) or [Maven Dashboard](./developer-tools.md#maven-dashboard).
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to
 the MCP Server and Command Line panels. Give an agent a goal and agree on what it may run or change; opening this

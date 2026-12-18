@@ -100,6 +100,10 @@ settings" below.
 
 ## Global settings
 
+**Unreleased:** Defaults below describe ordinary launches. [`bootui run`](setup/activation.md#one-launch-without-a-profile)
+can activate Spring Boot without a profile and requests Java instrumentation and local MCP for one launch.
+It writes no property overrides. `--no-agent` and `--no-mcp` take precedence over configuration.
+
 | Property                         | Default                                 | Description                                                                                                                     |
 | -------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `bootui.enabled`                 | `AUTO`                                  | Activation mode. `AUTO` activates only for configured local profiles or DevTools; `ON` forces BootUI on; `OFF` forces it off. In YAML, `ON`/`OFF` are parsed as booleans, so `true`/`yes` and `false`/`no` are accepted as `ON`/`OFF`. |
@@ -191,6 +195,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Advisors        | Security                  | `security`                  | `bootui.panels.security.enabled`                  | `bootui.panels.security.read-only`        |
 | Advisors        | Pentesting                | `pentesting`                | `bootui.panels.pentesting.enabled`                | `bootui.panels.pentesting.read-only`      |
 | Advisors        | Dependencies              | `vulnerabilities`           | `bootui.panels.vulnerabilities.enabled`           | `bootui.panels.vulnerabilities.read-only` |
+| Advisors        | Maven Build               | `build-advisor`             | `bootui.panels.build-advisor.enabled`            | `bootui.panels.build-advisor.read-only` |
 | Runtime         | Health                    | `health`                    | `bootui.panels.health.enabled`                    | Not applicable; view-only.                |
 | Runtime         | HTTP Sessions             | `http-sessions`             | `bootui.panels.http-sessions.enabled`             | `bootui.panels.http-sessions.read-only`   |
 | Runtime         | Metrics                   | `metrics`                   | `bootui.panels.metrics.enabled`                   | Not applicable; view-only.                |
@@ -240,6 +245,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | Instrumentation | Side Effects              | `side-effects`              | `bootui.panels.side-effects.enabled`              | Not applicable; view-only.                |
 | Developer tools | MCP Server                | `mcp-server`                | `bootui.panels.mcp-server.enabled`                | `bootui.panels.mcp-server.read-only`      |
 | Developer tools | Command Line              | `cli`                       | `bootui.panels.cli.enabled`                       | Not applicable; view-only.                |
+| Developer tools | Maven Dashboard           | `build`                     | `bootui.panels.build.enabled`                     | Not applicable; view-only.                |
 | Developer tools | Spring DevTools           | `devtools`                  | `bootui.panels.devtools.enabled`                  | `bootui.panels.devtools.read-only`        |
 | Developer tools | Dev Services              | `dev-services`              | `bootui.panels.dev-services.enabled`              | `bootui.panels.dev-services.read-only`    |
 
@@ -252,7 +258,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | `bootui.advisors.max-retained-violations` | `10000` | Positive maximum sanitized violation details retained across all rules in each advisor's latest scan. |
 | `bootui.advisors.require-dismissal-note` | `false` | Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
 
-Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, and Database Advisor on
+Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, Maven Build and Database Advisor on
 their supported stacks. The limit is captured when a scan starts, including across Hibernate persistence units;
 zero, negative, and invalid values are not an unlimited mode. Only the latest snapshot is retained. Counts and
 existing ten-/twenty-entry summary samples remain unchanged when retention is exhausted; report
@@ -483,6 +489,11 @@ inclusive; restart after changing any cap.
 | `bootui.oracle.max-tablespaces` | `50` | Maximum retained tablespace or schema-quota rows per datasource. |
 | `bootui.oracle.max-locks` | `100` | Maximum retained contending `V$LOCK` rows per datasource. |
 | `bootui.oracle.max-settings` | `40` | Maximum retained entries from the fixed `V$PARAMETER` allow-list and NLS session/database comparison. |
+
+### Maven builds
+
+**Unreleased:** Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
+blocks scans but not cached reads. Panel switches do not control [local Maven commands](CLI.md#maven-builds).
 
 ### Memory
 
@@ -1111,12 +1122,15 @@ recording and Free BootUI memory clear Side Effects rows through the agent evide
 
 The MCP server exposes BootUI's advisors and read-only diagnostics to local AI agents (GitHub Copilot, Claude Code) over
 a loopback-only Model Context Protocol endpoint at `POST <bootui.api-path>/mcp` (default
-`POST /bootui/api/mcp`). It is **off by default** and only ever active
+`POST /bootui/api/mcp`). It is **off by default** on ordinary launches and only ever active
 while BootUI itself is active: absent from a Quarkus production build, and disabled by the Spring `prod` and
 `production` profiles unless an explicit `bootui.enabled=ON` overrides them. Tools inherit the same safety model as
 the panels:
 read tools require the backing panel to be enabled, action (`*_scan`) tools are additionally refused when the panel is
 read-only, and all values flow through the same secret masking as the REST API.
+
+**Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP at startup only when the mode is
+unset. Explicit `OFF` or `AUTO` starts it disabled. `--no-mcp` also blocks runtime enablement for this launch.
 
 | Property                       | Default   | Description                                                                                                                       |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |

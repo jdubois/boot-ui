@@ -1,0 +1,10 @@
+<component-set>
+    <components>
+        <component>
+            <role>org.apache.maven.eventspy.EventSpy</role>
+            <role-hint>bootui-build</role-hint>
+            <implementation>io.github.jdubois.bootui.cli.observer.BootUiBuildSpy</implementation>
+            <instantiation-strategy>singleton</instantiation-strategy>
+        </component>
+    </components>
+</component-set>

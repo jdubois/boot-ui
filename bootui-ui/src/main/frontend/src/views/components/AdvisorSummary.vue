@@ -87,9 +87,10 @@ const scoreAccessibleLabel = computed(
 
 <template>
   <div class="card advisor-score-card mb-3">
-    <div class="card-body">
+    <div class="card-body" :class="{'advisor-summary__compact': $slots.verdict}">
+      <slot name="verdict" />
       <dl class="advisor-summary__metrics">
-        <div class="advisor-summary__metric advisor-summary__metric--status">
+        <div v-if="!$slots.verdict" class="advisor-summary__metric advisor-summary__metric--status">
           <dt>Scan status</dt>
           <dd>
             <span :class="['badge', hasScore ? 'text-bg-secondary' : scanStatusClass, 'fs-6']">
@@ -163,7 +164,13 @@ const scoreAccessibleLabel = computed(
         <div class="small text-muted">{{ coverageReason }}</div>
       </div>
 
-      <div v-if="hasScore" class="advisor-summary__score mt-3" role="img" :aria-label="scoreAccessibleLabel">
+      <div
+        v-if="hasScore"
+        class="advisor-summary__score"
+        :class="{'mt-3': !$slots.verdict}"
+        role="img"
+        :aria-label="scoreAccessibleLabel"
+      >
         <span class="advisor-summary__score-label">Known-findings score</span>
         <span class="advisor-summary__value">{{ score }}</span>
         <span class="text-muted">/ 100</span>
@@ -171,7 +178,11 @@ const scoreAccessibleLabel = computed(
       <p v-if="hasScore" class="small text-muted mb-0 mt-1">
         Weighted penalties from retained findings, not a measure of application safety.
       </p>
-      <details v-if="hasScore && incomplete" class="advisor-summary__notes small text-muted mt-3">
+      <details
+        v-if="hasScore && incomplete"
+        class="advisor-summary__notes small text-muted"
+        :class="{'mt-3': !$slots.verdict}"
+      >
         <summary>Scan notes</summary>
         <p class="mb-0 mt-2">{{ coverageReason }}</p>
       </details>
@@ -185,6 +196,7 @@ const scoreAccessibleLabel = computed(
         findings. Dismissal changes score penalties, not application safety.
       </p>
     </div>
+    <slot />
   </div>
 </template>
 
@@ -266,6 +278,35 @@ const scoreAccessibleLabel = computed(
   font-family: inherit;
   font-size: 1rem;
   letter-spacing: normal;
+}
+
+.advisor-summary__compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: flex-start;
+}
+
+.advisor-summary__compact > :is(p, details, .advisor-summary__assessment) {
+  flex-basis: 100%;
+}
+
+.advisor-summary__compact .advisor-summary__score {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem;
+}
+
+.advisor-summary__compact .advisor-summary__score-label {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 500;
+}
+
+.advisor-summary__compact :is(.advisor-summary__metric dd, .advisor-summary__value) {
+  color: var(--bootui-text);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  line-height: 1.1;
 }
 
 .advisor-summary__hint {

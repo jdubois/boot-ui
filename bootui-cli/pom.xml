@@ -27,6 +27,9 @@
         It is packaged only into the runnable "all" classifier below, keeping the thin client JAR focused on the
         programmatic client and CI collectors.
     -->
+    <properties>
+        <maven.build.cache.input.doctor>../bootui-engine/src/main/java/io/github/jdubois/bootui/engine/build</maven.build.cache.input.doctor>
+    </properties>
     <dependencies>
         <!-- Test-only: generate the manifest and verify parity with the engine's MCP tool catalog. -->
         <dependency>
@@ -108,6 +111,7 @@
                 <configuration>
                     <excludes>
                         <exclude>bootui-docs/**</exclude>
+                        <exclude>bootui-maven-spy.jar</exclude>
                         <exclude>bootui-tools.json</exclude>
                         <exclude>io/github/jdubois/bootui/cli/*</exclude>
                     </excludes>
@@ -140,6 +144,53 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <executions>
                     <execution>
+                        <id>share-offline-maven-checks</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <!-- One rule implementation; the standalone CLI never loads the engine. -->
+                                <copy todir="${project.build.directory}/generated-sources/doctor/io/github/jdubois/bootui/cli" encoding="UTF-8">
+                                    <fileset dir="${project.basedir}/../bootui-engine/src/main/java/io/github/jdubois/bootui/engine/build"
+                                             includes="MavenDoctor*.java,MavenWorkspace.java"/>
+                                    <filterchain>
+                                        <replacestring from="package io.github.jdubois.bootui.engine.build;"
+                                                       to="package io.github.jdubois.bootui.cli;"/>
+                                        <replacestring from="io.github.jdubois.bootui.engine.build.MavenDoctorRules"
+                                                       to="io.github.jdubois.bootui.cli.MavenDoctorRules"/>
+                                    </filterchain>
+                                </copy>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>package-maven-observer</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <!-- Maven supplies its own APIs when the isolated extension is loaded. -->
+                                <mkdir dir="${project.build.directory}/maven-spy"/>
+                                <javac srcdir="src/maven-spy/java" destdir="${project.build.directory}/maven-spy"
+                                       release="17" encoding="UTF-8" includeantruntime="false">
+                                    <compilerarg value="-proc:none"/>
+                                    <classpath>
+                                        <fileset dir="${maven.home}/lib" includes="*.jar"/>
+                                    </classpath>
+                                </javac>
+                                <jar destfile="${project.build.outputDirectory}/bootui-maven-spy.jar"
+                                     modificationtime="1980-02-01T00:00:00Z">
+                                    <fileset dir="${project.build.directory}/maven-spy"/>
+                                    <fileset dir="src/maven-spy/resources"/>
+                                </jar>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>prepare-cli-docs</id>
                         <phase>prepare-package</phase>
                         <goals>
@@ -150,8 +201,26 @@
                                 <!-- Unattached input for the runnable jar; the client and sources need no CLI or docs copy. -->
                                 <jar destfile="${project.build.directory}/cli-docs.jar"
                                      basedir="${project.build.outputDirectory}"
-                                     includes="bootui-docs/**,bootui-tools.json,io/github/jdubois/bootui/cli/*"/>
+                                     includes="bootui-docs/**,bootui-tools.json,bootui-maven-spy.jar,io/github/jdubois/bootui/cli/*"/>
                             </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>compile-offline-maven-checks</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.build.directory}/generated-sources/doctor</source>
+                            </sources>
                         </configuration>
                     </execution>
                 </executions>

@@ -228,7 +228,7 @@ worker, and the eight static `bootui.oracle.*` caps follow the same positive-int
 HTTP/MCP/CLI coverage runs in `BootUiQuarkusOraclePanelLiveTest` under `-Poracle-live` (`src/oracle-live/java`). See
 [Oracle](features/database.md#oracle).
 
-### 5.1 Ported as-is — framework-agnostic or same library (24)
+### 5.1 Ported as-is — framework-agnostic or same library (26)
 
 Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a trivial supplier.
 
@@ -254,6 +254,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Pentesting`                                          | Shared 70-check engine (see below)                                                |
 | `MCP Server`                                          | **Implemented** — full JSON-RPC bridge (see below)                                |
 | `Command Line`                                        | Shared `CliService`; the Quarkus resource only routes                             |
+| `Maven Dashboard`, `Maven Build`                      | **Unreleased:** Local Maven checkout on the JVM only; unavailable in native mode. |
 | `Dev Services`                                        | **Implemented** — Quarkus-native concept (see below)                             |
 
 Code Inventory retains a configuration
@@ -593,10 +594,10 @@ No equivalent, low value, or superseded by Quarkus's own tooling:
 - `JMS` uses Spring JMS (`JmsTemplate` and `@JmsListener`) today. Quarkus users can use the implemented Kafka and RabbitMQ
   panels while a Quarkus-native JMS capture layer remains unimplemented.
 
-**Result:** 53 of the 63 panels ship on Quarkus: 28 are statically available and 25 are capability/detector-gated. The
+**Result:** 55 of the 65 panels ship on Quarkus: 28 are statically available and 27 are capability/detector-gated. The
 remaining 10 panels do not ship: 9 are intentionally not applicable (GraalVM, CRaC, Conditions, Startup Timeline, HTTP
 Sessions, Spring Data, Spring Security, Spring DevTools, Transactions), and 1 (`JMS`) is not yet available. By portability
-strategy, the 53 supported entries comprise 24 ported as-is, 13 source-swapped, 13 capture-rebuilt, and 3 replaced with a
+strategy, the 55 supported entries comprise 26 ported as-is, 13 source-swapped, 13 capture-rebuilt, and 3 replaced with a
 Quarkus-native panel. The Scorecard panel is available (its scoring dashboard renders client-side from the
 advisor endpoints, and the shell-chrome `GET /bootui/api/overview` endpoint is served on both adapters).
 
@@ -829,6 +830,8 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Side Effects        | as-is       | Port    | `SideEffectsService`             | Armed agent in dev/test; all nine sensors ship with the defaults and opt-ins described in §5.1; view-only, with runtime sensor buttons guarded by Java Agent policy |
 | MCP Server          | as-is       | Port    | BootUI MCP server                | —                                           |
 | Command Line        | as-is       | Port    | BootUI CLI endpoint              | —                                           |
+| Maven Dashboard     | as-is       | Port    | Local Maven history              | JVM, Maven checkout only                    |
+| Maven Build         | as-is       | Port    | Local Maven checks               | JVM, Maven checkout only                    |
 | Dev Services        | as-is       | Port    | Dev Services model               | Quarkus Dev Services source                 |
 | Scorecard           | equiv       | Adapt   | Client-side dashboard + `OverviewDto` | `QuarkusApplicationInfo` (chrome; scoring is client-side) |
 | Health              | equiv       | Adapt   | Health mapper                    | `HealthProvider` → SmallRye Health          |

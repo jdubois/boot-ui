@@ -26,6 +26,7 @@ class AdvisorViolationsEndpointTests {
                 SpringResource.class,
                 RestApiResource.class,
                 MemoryResource.class,
+                BuildAdvisorResource.class,
                 SecurityResource.class,
                 DatabaseAdvisorResource.class);
     }

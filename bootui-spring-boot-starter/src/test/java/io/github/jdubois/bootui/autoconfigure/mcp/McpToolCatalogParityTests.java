@@ -18,6 +18,7 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveSecurityControlle
 import io.github.jdubois.bootui.autoconfigure.restapi.RestApiController;
 import io.github.jdubois.bootui.autoconfigure.security.SecurityAdvisorOperations;
 import io.github.jdubois.bootui.autoconfigure.spring.SpringController;
+import io.github.jdubois.bootui.autoconfigure.web.BuildAdvisorController;
 import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorSwitchRequest;
 import io.github.jdubois.bootui.engine.mcp.McpArguments;
@@ -66,6 +67,7 @@ class McpToolCatalogParityTests {
                     "spring", SpringController.class,
                     "rest_api", RestApiController.class,
                     "memory", MemoryController.class,
+                    "build_advisor", BuildAdvisorController.class,
                     "security",
                             registry == BootUiMcpTools.class
                                     ? SecurityAdvisorOperations.class

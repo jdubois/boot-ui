@@ -3,6 +3,8 @@
 BootUI uses a generation-specific Quarkus extension over the same framework-neutral engine. Both generations retain
 the shared Vue UI, DTO, REST, MCP, and CLI contracts and the platform discriminator `quarkus`.
 
+**Unreleased:** [Use `bootui run`](../CLI.md#run-from-source) to try BootUI in dev mode without editing a
+standalone Maven or single-project Gradle build. For permanent installation, use the matching extension below.
 
 ## Prerequisites
 

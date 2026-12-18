@@ -71,7 +71,7 @@ public class BootUiIndexController {
     public void spaIndex(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Include the servlet context path so the SPA's relative assets/API resolve when the host app
         // sets server.servlet.context-path (e.g. /api/bootui/ instead of /bootui/). See #332.
-        String contextPath = request.getContextPath();
+        String contextPath = request.getContextPath() + properties.runServletPrefix();
         String baseHref = contextPath + properties.getPath() + "/";
         String apiPath = contextPath + properties.getApiPath();
         String applicationPath = contextPath.isEmpty() ? "/" : contextPath + "/";

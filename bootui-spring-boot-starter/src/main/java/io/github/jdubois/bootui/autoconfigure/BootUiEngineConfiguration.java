@@ -41,6 +41,7 @@ import io.github.jdubois.bootui.autoconfigure.kafka.KafkaProducerCaptureBeanPost
 import io.github.jdubois.bootui.autoconfigure.liquibase.SpringLiquibaseProvider;
 import io.github.jdubois.bootui.autoconfigure.logging.SpringLoggerProvider;
 import io.github.jdubois.bootui.autoconfigure.mappings.SpringMappingProvider;
+import io.github.jdubois.bootui.autoconfigure.mcp.McpServerState;
 import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpPanelPolicy;
 import io.github.jdubois.bootui.autoconfigure.monitoring.BootUiSelfDataFilter;
 import io.github.jdubois.bootui.autoconfigure.pentesting.SpringPentestingObservationCollector;
@@ -63,6 +64,7 @@ import io.github.jdubois.bootui.engine.activity.SwitchableActivityStore;
 import io.github.jdubois.bootui.engine.architecture.ArchitecturePlatform;
 import io.github.jdubois.bootui.engine.architecture.ArchitectureScanner;
 import io.github.jdubois.bootui.engine.beans.BeansService;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.cache.CacheActivityRecorder;
 import io.github.jdubois.bootui.engine.cache.CacheService;
 import io.github.jdubois.bootui.engine.cli.CliService;
@@ -173,6 +175,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Properties;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.aop.scope.ScopedObject;
@@ -804,6 +807,15 @@ public class BootUiEngineConfiguration {
             LowFootprintService lowFootprint) {
         return new ThreadAnalysisService(
                 reader, settings, run, exposure, new SpringMcpPanelPolicy(properties), lowFootprint::active);
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    BuildService bootUiBuildService(BootUiProperties properties) {
+        var service = new BuildService();
+        service.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
+        return service;
     }
 
     @Bean
@@ -2505,6 +2517,7 @@ final class BootUiInstanceLeaseLifecycle implements ApplicationListener<Applicat
     private final ApplicationContext context;
     private final boolean startedInTest;
     private volatile Path leaseFile;
+    private volatile String baseUrl;
 
     BootUiInstanceLeaseLifecycle(RunIdentity run, BootUiProperties properties, ApplicationContext context) {
         this(run, properties, context, BootUiAgentClaimEnvironmentPostProcessor.startedByTestFramework());
@@ -2528,14 +2541,42 @@ final class BootUiInstanceLeaseLifecycle implements ApplicationListener<Applicat
                 }
             }
         } else if (event instanceof ApplicationReadyEvent readyEvent) {
-            if (readyEvent.getApplicationContext() == context && leaseFile == null) {
-                registerIfEligible(null);
+            if (readyEvent.getApplicationContext() == context) {
+                if (leaseFile == null) {
+                    registerIfEligible(null);
+                }
+                BootUiRun launch = BootUiRun.from(context.getEnvironment());
+                if (launch != null) {
+                    reportReady(launch);
+                }
             }
         } else if (event instanceof ContextClosedEvent closedEvent) {
             if (closedEvent.getApplicationContext() == context) {
                 destroy();
             }
         }
+    }
+
+    private void reportReady(BootUiRun launch) {
+        Properties status = new Properties();
+        Environment environment = context.getEnvironment();
+        if (!properties.getCli().isEnabled()) {
+            status.setProperty("reason", "CLI_DISABLED");
+        } else if (!isDiscoveryEnabled(environment)) {
+            status.setProperty("reason", "DISCOVERY_DISABLED");
+        } else if (baseUrl == null) {
+            status.setProperty("reason", "NO_BOUND_PORT");
+        } else {
+            status.setProperty("baseUrl", baseUrl);
+            status.setProperty("apiPath", resolveEffectiveApiPath(environment));
+            status.setProperty("uiPath", resolveEffectivePath(environment, properties.getPath()));
+            status.setProperty("instanceId", RunIdentity.instanceId());
+        }
+        status.setProperty(
+                "mcp", Boolean.toString(context.getBean(McpServerState.class).isEnabled()));
+        status.setProperty(
+                "agent", context.getBean(JavaAgentService.class).report().state());
+        launch.ready(true, status);
     }
 
     synchronized Path registerIfEligible(Integer boundPort) {
@@ -2551,7 +2592,7 @@ final class BootUiInstanceLeaseLifecycle implements ApplicationListener<Applicat
             return null;
         }
         boolean sslEnabled = isSslEnabled(environment);
-        String baseUrl = (sslEnabled ? "https" : "http") + "://localhost:" + port;
+        baseUrl = (sslEnabled ? "https" : "http") + "://localhost:" + port;
         String apiPath = resolveEffectiveApiPath(environment);
         String appName = environment.getProperty("spring.application.name", "application");
         CliService.deleteInstanceLease(this.leaseFile);
@@ -2571,13 +2612,17 @@ final class BootUiInstanceLeaseLifecycle implements ApplicationListener<Applicat
     }
 
     String resolveEffectiveApiPath(Environment environment) {
+        return resolveEffectivePath(environment, properties.getApiPath());
+    }
+
+    private String resolveEffectivePath(Environment environment, String path) {
         if (context instanceof ReactiveWebApplicationContext) {
             String basePath = environment == null ? "" : environment.getProperty("spring.webflux.base-path", "");
-            return CliService.composeApiPath(properties.getApiPath(), basePath);
+            return CliService.composeApiPath(path, basePath);
         }
         String contextPath = environment == null ? "" : environment.getProperty("server.servlet.context-path", "");
         String servletPath = environment == null ? "" : environment.getProperty("spring.mvc.servlet.path", "");
-        return CliService.composeApiPath(properties.getApiPath(), contextPath, servletPath);
+        return CliService.composeApiPath(path, contextPath, servletPath);
     }
 
     private String resolveConfiguredDir(Environment environment) {

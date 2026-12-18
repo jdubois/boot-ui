@@ -10,6 +10,7 @@ import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Allow;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision.Reject;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardRequest;
+import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
@@ -82,6 +83,7 @@ public class BootUiQuarkusSafetyFilter {
     private static final int PRIORITY = 1000;
 
     private final Config config;
+    private final boolean launched;
     private final LocalhostGuard guard = new LocalhostGuard();
     private final ContainerGatewayDetector gatewayDetector;
     private final AtomicBoolean warnedForwardedAuthority = new AtomicBoolean();
@@ -97,6 +99,7 @@ public class BootUiQuarkusSafetyFilter {
 
     BootUiQuarkusSafetyFilter(Config config, ContainerGatewayDetector gatewayDetector) {
         this.config = config;
+        this.launched = QuarkusRun.current() != null;
         this.gatewayDetector = gatewayDetector;
     }
 
@@ -106,6 +109,9 @@ public class BootUiQuarkusSafetyFilter {
      * snapshot is resolved.
      */
     public void register(@Observes Filters filters) {
+        if (launched) {
+            QuarkusRun.requireCompatible(config);
+        }
         resolveGatewaySnapshot();
         filters.register(this::handle, PRIORITY);
     }
@@ -290,6 +296,9 @@ public class BootUiQuarkusSafetyFilter {
      * snapshot is empty and the guard never trusts a gateway.
      */
     private LocalhostGuardConfig buildConfig() {
+        if (launched) {
+            return new LocalhostGuardConfig(false, allowedHosts(), List.of(), GatewayTrust.OFF, false, Set.of());
+        }
         GatewayTrust gatewayTrust = gatewayTrust();
         boolean container;
         Set<InetAddress> gateways;

@@ -71,18 +71,20 @@ function visibleDestinations(names) {
 }
 
 const sections = computed(() => [
-  ...homeGuide.map((section) => ({
-    ...section,
-    topics: section.topics
-      .map((topic) => ({
-        ...topic,
-        icon: null,
-        destinations: visibleDestinations(topic.panels)
-      }))
-      .filter((topic) => topic.destinations.length > 0),
-    destinations: [],
-    resources: []
-  })),
+  ...homeGuide
+    .map((section) => ({
+      ...section,
+      topics: section.topics
+        ?.map((topic) => ({
+          ...topic,
+          icon: null,
+          destinations: visibleDestinations(topic.panels)
+        }))
+        .filter((topic) => topic.destinations.length > 0),
+      destinations: visibleDestinations(section.panels ?? []),
+      resources: []
+    }))
+    .filter((section) => section.topics?.length || section.destinations.length),
   {...homeAgentGuide, topics: null, destinations: visibleDestinations(homeAgentGuide.panels)}
 ])
 const currentGuide = computed(() => sections.value.find((section) => section.id === selectedGuide.value))
@@ -142,6 +144,11 @@ function finishStep(element) {
 }
 
 watch(sections, () => {
+  if (selectedGuide.value && !currentGuide.value) {
+    selectedGuide.value = null
+    selectedTopic.value = null
+    return
+  }
   if (selectedGuide.value && selectedTopic.value && !currentTopic.value && !currentResource.value) {
     selectedTopic.value = null
     return

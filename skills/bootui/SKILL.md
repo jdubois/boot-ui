@@ -61,6 +61,26 @@ Keep an existing application's own web stack. BootUI adds no web starter; a non-
 explicitly approved servlet starter and embedded server to serve the console. `bootui.force-web` requests servlet
 mode, not dependencies. Do not add the Spring starter to Quarkus or the Quarkus extension to Spring.
 
+## Launch once without editing the build
+
+**Unreleased:** The latest release does not include `bootui run`. For a requested launch, follow the
+[agent launch guide](https://www.julien-dubois.com/boot-ui/llms.txt). Check `bootui --version` and
+`bootui run --help` before installing or proposing an upgrade. Get approval before installing or replacing a CLI.
+
+Use one trusted Spring Boot 4.x MVC or WebFlux application with Maven `spring-boot:run` or single-project Gradle
+`bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev`.
+Quarkus on Maven requires a standard Java layout, no parent POM and permission to link `src` into a temporary project.
+If a Maven profile supplies the Quarkus plugin, respect the existing selection; do not activate it or edit `.mvn`.
+Prefer `mvnw`/`mvnw.cmd` or `gradlew`/`gradlew.bat`; use system tools only if the wrapper is absent.
+The CLI supplies a temporary Gradle init script.
+Never install one in Gradle user home. Stop on ambiguity or unsupported builds. An existing starter must support the launch
+contract; report upgrade guidance rather than adding a second starter. Never edit the build or configure a client
+as a fallback. For unsupported Quarkus builds, point to the [permanent extension](https://www.julien-dubois.com/boot-ui/setup/quarkus).
+
+Explain the default Java instrumentation and local MCP server. Honor `--no-agent` and `--no-mcp` independently
+or together. Keep the terminal attached, verify only this instance with read-only checks and report the actual
+console URL, agent and MCP states and where to press Ctrl+C. Do not infer success from requested defaults.
+
 ## Install BootUI
 
 Add the dependency only when the user asked for BootUI or approves the change. If a diagnostic request arrives and
@@ -314,7 +334,7 @@ process or affect the advisor verdict. If the remaining budget cannot preserve t
 second for the final identity check, the optional call is skipped and reported as `ERROR`.
 
 Read the full command guide with `bootui docs cli`; each diagnostic command maps to the MCP
-tool of the same behavior. `docs`, `update`, `ci`, `init`, and `instances` are client-side exceptions. `bootui agent status` maps to
+tool of the same behavior. `docs`, `update`, `ci`, `init`, `instances` and **Unreleased** `run` are client-side exceptions. `bootui agent status` maps to
 `get_agent_status` and is read-only on Spring MVC, WebFlux, and
 Quarkus.
 
@@ -487,6 +507,18 @@ runtime question should still use the smallest relevant tools. MCP clients that 
 This is an agent workflow, not a new scan tool, server-side assessment job, or code-execution endpoint.
 
 ### Establish scope and collect evidence
+
+**Unreleased:** For Maven, read `get_build_report` (recorded runs) and `get_build_advisor_report` (cached checks)
+first. With approval, `build_advisor_scan` or offline `bootui maven doctor --json` inspects local declarations
+without executing Maven. Check coverage: profiles and external parents can change the effective build.
+The scan summary counts optional tips separately (`tipCount`). Read `rules` in the cached report even with zero
+findings. Treat `TIP` as an experiment, not a defect. Review `snippet` and `followUpSnippets` before suggesting
+edits. Page only actual findings with `get_build_advisor_rule_violations`, the rule ID and `violationDetails.scanId`.
+
+`bootui maven observe -- ./mvnw verify` executes trusted project code and needs separate approval. Compare successful
+runs with matching goals, modules, JDK and test counts. Check cache decisions, skipped work and download differences;
+missing measurements prove neither a hit nor a successful test. Exclude launch uptime. If a direct Maven launch exits
+on a cache hit, check `BUILD-CACHE-009`: `bootui run` disables direct-goal caching without disabling normal builds.
 
 1. Confirm the application URL and API mount, framework, profiles, and instance/start identity when available.
    Match it to the source repository, revision, and working-tree state. State unknown identity or unavailable source

@@ -13,7 +13,8 @@
 - `bootui-coverage`: aggregated coverage report (built by the `coverage` profile only).
 - `bootui-cli`: the `bootui` command-line interface, generated from the engine's MCP tool catalog, and the
   dependency-free client it is built on (both on the JDK with zero runtime dependencies; the runnable artifact is the
-  `all` classifier).
+  `all` classifier). **Unreleased:** The CLI compiles the engine's offline Maven checks into its own package.
+  Only the runnable JAR embeds the observer, which loads inside Maven using Maven's own APIs.
 - `bootui-agent-bridge`: the JDK-only contract between the engine and the Java agent, loaded by the bootstrap class
   loader. Built and shaded into `bootui-agent`, never published on its own.
 - `bootui-agent`: the optional, development-time `-javaagent` jar, published to Maven Central with no dependency for its

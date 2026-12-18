@@ -2,7 +2,7 @@
 import {actionBusyMessage, getJson, isActionBusyError} from '../api.js'
 import {getBootUiApplicationPath} from '../utils/bootUiPath.js'
 import {computed, inject, onActivated, onDeactivated, onMounted, reactive, ref, useId, watch} from 'vue'
-import {createPanelLookup} from '../utils/panelNavigation.js'
+import {createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
 import {panelActionReason} from '../utils/panelState.js'
 import {describeLoadError} from '../utils/loadError.js'
 import {scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
@@ -28,6 +28,7 @@ function actionReason(id) {
 
 function panelAvailable(id) {
   const panel = panelLookup.value.get(id)
+  if (id === 'build-advisor') return isPanelEnabled(panel)
   // Treat unknown panels as available so the dashboard degrades gracefully.
   return !panel || (panel.available !== false && panel.enabled !== false)
 }
@@ -42,7 +43,7 @@ function displayTitle(def) {
 
 // Severity-based scanners share the same {severityCounts, scan.status} contract.
 // The scanner order below lays out the advisor cards into a 3-column grid:
-// Architecture, Memory, REST API / Spring, Database, Hibernate / Security, Pentesting, Dependencies.
+// Architecture, Memory, REST API / Spring, Database, Hibernate / Security, Dependencies, Maven Build.
 const scannerDefs = [
   {
     id: 'architecture',
@@ -116,6 +117,15 @@ const scannerDefs = [
     to: '/dependencies',
     endpoint: 'api/vulnerabilities/scan',
     reportEndpoint: 'api/vulnerabilities'
+  },
+  {
+    id: 'build-advisor',
+    title: 'Maven Build',
+    icon: 'bi-wrench-adjustable',
+    tone: 'primary',
+    to: '/build-advisor',
+    endpoint: 'api/build-advisor/scan',
+    reportEndpoint: 'api/build-advisor'
   }
 ]
 

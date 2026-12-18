@@ -26,7 +26,12 @@ compatibility, and verification boundaries. JVM tests do not establish native ex
 
 ## Try it locally
 
-With Docker or Podman running:
+**Unreleased:** `bootui run` starts a trusted Spring Boot or Quarkus application without editing its build.
+See [supported Maven and Gradle projects](docs/CLI.md#run-from-source).
+It requests Java instrumentation (`--no-agent` to skip) and local MCP (`--no-mcp` to skip).
+The latest release doesn’t include `run` yet. [Install manually or copy a prompt for your agent](https://www.julien-dubois.com/boot-ui/setup#run-from-source).
+
+To try the sample with Docker or Podman:
 
 ```bash
 docker run --rm -p 127.0.0.1:8080:8080 \

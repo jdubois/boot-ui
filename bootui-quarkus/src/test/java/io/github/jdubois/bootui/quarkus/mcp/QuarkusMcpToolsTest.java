@@ -48,6 +48,8 @@ class QuarkusMcpToolsTest {
                 RestApiResource.class,
                 "memory",
                 MemoryResource.class,
+                "build_advisor",
+                BuildAdvisorResource.class,
                 "security",
                 SecurityResource.class,
                 "database_advisor",
@@ -81,9 +83,16 @@ class QuarkusMcpToolsTest {
         when(availability.isPanelAvailable(anyString())).thenReturn(true);
         when(availability.isPanelAvailable(BootUiPanels.HIBERNATE)).thenReturn(false);
         when(availability.isPanelAvailable(BootUiPanels.DATABASE_ADVISOR)).thenReturn(false);
+        when(availability.isPanelAvailable(BootUiPanels.BUILD_ADVISOR)).thenReturn(false);
         assertThat(tools(availability))
                 .extracting(McpTool::name)
-                .doesNotContain("get_hibernate_rule_violations", "get_database_advisor_rule_violations");
+                .contains("get_build_report")
+                .doesNotContain(
+                        "get_hibernate_rule_violations",
+                        "get_database_advisor_rule_violations",
+                        "get_build_advisor_report",
+                        "build_advisor_scan",
+                        "get_build_advisor_rule_violations");
     }
 
     @Test
@@ -357,6 +366,8 @@ class QuarkusMcpToolsTest {
                         mock(SpringResource.class),
                         mock(HibernateResource.class),
                         mock(MemoryResource.class),
+                        mock(BuildResource.class),
+                        mock(BuildAdvisorResource.class),
                         mock(SecurityResource.class),
                         mock(PentestingResource.class),
                         mock(RestApiResource.class),

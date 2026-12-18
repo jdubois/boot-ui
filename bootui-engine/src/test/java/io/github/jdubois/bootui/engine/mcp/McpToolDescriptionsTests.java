@@ -148,7 +148,7 @@ class McpToolDescriptionsTests {
                 assertThat(provider.apply("get_" + advisor + "_rule_violations"))
                         .contains("locations list aligns index-for-index with violations");
             }
-            for (String advisor : List.of("spring", "memory", "security", "database_advisor")) {
+            for (String advisor : List.of("spring", "memory", "build_advisor", "security", "database_advisor")) {
                 assertThat(provider.apply("get_" + advisor + "_report")).doesNotContain("sampleLocations");
             }
         }
@@ -156,8 +156,15 @@ class McpToolDescriptionsTests {
 
     @Test
     void advisorDescriptionsDistinguishSamplesRetentionAndCachedPagination() {
-        for (String advisor :
-                List.of("architecture", "hibernate", "spring", "rest_api", "memory", "security", "database_advisor")) {
+        for (String advisor : List.of(
+                "architecture",
+                "hibernate",
+                "spring",
+                "rest_api",
+                "memory",
+                "build_advisor",
+                "security",
+                "database_advisor")) {
             for (Function<String, String> provider :
                     List.<Function<String, String>>of(McpToolDescriptions::spring, McpToolDescriptions::quarkus)) {
                 assertThat(provider.apply("get_" + advisor + "_report"))

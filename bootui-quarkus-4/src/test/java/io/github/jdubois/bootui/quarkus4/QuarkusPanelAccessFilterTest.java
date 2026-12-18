@@ -86,8 +86,7 @@ class QuarkusPanelAccessFilterTest {
 
     @Test
     void advisorDetailsStayReadableButNeverBypassDisabledPanels() {
-        for (String panel :
-                List.of("architecture", "hibernate", "spring", "rest-api", "memory", "security", "database-advisor")) {
+        for (String panel : BootUiApiContractCatalog.ruleAdvisors()) {
             String path = "/bootui/api/" + panel + "/rules/RULE/violations";
             RoutingContext read = mockRequest("GET", path);
             newFilter(Map.of("bootui.read-only", "true", "bootui.panels." + panel + ".read-only", "true"))

@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.quarkus4;
 
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.quarkus4.cli.QuarkusRun;
 import io.github.jdubois.bootui.quarkus4.nativeconsole.BootUiNativeActivation;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -62,7 +63,7 @@ public class BootUiQuarkusStartupBanner {
         }
         QuarkusBootUiPaths.validate(config);
         String bootUiPath = QuarkusBootUiPaths.uiPath(config);
-        if (showBanner(config)) {
+        if (QuarkusRun.current() == null && showBanner(config)) {
             LOG.infof(
                     "BootUI is available at %s",
                     buildStartupUrl(portSupplier.localServerPort(), rootPath(), bootUiPath));

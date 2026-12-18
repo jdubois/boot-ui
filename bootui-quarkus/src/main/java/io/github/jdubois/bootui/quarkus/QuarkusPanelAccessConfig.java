@@ -1,5 +1,8 @@
 package io.github.jdubois.bootui.quarkus;
 
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
+import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import org.eclipse.microprofile.config.Config;
 import org.jboss.logging.Logger;
 
@@ -30,9 +33,15 @@ public final class QuarkusPanelAccessConfig {
     static final String GLOBAL_READ_ONLY_KEY = "bootui.read-only";
 
     private final Config config;
+    private final boolean mcpVetoed;
 
     public QuarkusPanelAccessConfig(Config config) {
+        this(config, QuarkusRun.current());
+    }
+
+    QuarkusPanelAccessConfig(Config config, LaunchSignal launch) {
         this.config = config;
+        this.mcpVetoed = launch != null && !launch.mcp();
     }
 
     /** Whether the panel with the given id is enabled. Defaults to {@code true} (opt-out model). */
@@ -45,7 +54,9 @@ public final class QuarkusPanelAccessConfig {
      * is on, or the panel's own {@code bootui.panels.<id>.read-only} is set.
      */
     public boolean isPanelReadOnly(String id) {
-        return isGlobalReadOnly() || booleanValue("bootui.panels." + id + ".read-only", false);
+        return isGlobalReadOnly()
+                || (mcpVetoed && BootUiPanels.MCP_SERVER.equals(id))
+                || booleanValue("bootui.panels." + id + ".read-only", false);
     }
 
     /** The reason a disabled panel is blocked, matching Spring's message byte-for-byte. */
@@ -60,6 +71,9 @@ public final class QuarkusPanelAccessConfig {
     public String panelReadOnlyReason(String id) {
         if (isGlobalReadOnly()) {
             return "BootUI is read-only via bootui.read-only=true";
+        }
+        if (mcpVetoed && BootUiPanels.MCP_SERVER.equals(id)) {
+            return "MCP is disabled for this launch by bootui run --no-mcp.";
         }
         return "Panel is read-only via bootui.panels." + id + ".read-only=true";
     }

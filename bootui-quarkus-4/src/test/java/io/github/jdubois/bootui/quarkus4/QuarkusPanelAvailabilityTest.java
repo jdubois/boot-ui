@@ -2,9 +2,13 @@ package io.github.jdubois.bootui.quarkus4;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.core.dto.PanelDto;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +26,7 @@ import org.junit.jupiter.api.Test;
 class QuarkusPanelAvailabilityTest {
 
     @Test
-    void nativeCeilingWinsBeforeUnsupportedAgentServicesAreResolved() {
+    void nativeCeilingWinsBeforeUnsupportedServicesAreResolved() {
         QuarkusPanelAvailability nativePanels = new QuarkusPanelAvailability(
                 new StubConfig(Map.of(
                         QuarkusPanelAvailability.HIBERNATE_PRESENT_KEY,
@@ -34,6 +38,7 @@ class QuarkusPanelAvailabilityTest {
         nativePanels.codeInventory = mock();
         nativePanels.codePaths = mock();
         nativePanels.sideEffects = mock();
+        nativePanels.build = mock();
 
         Map<String, PanelDto> panels =
                 nativePanels.manifest().panels().stream().collect(Collectors.toMap(PanelDto::id, Function.identity()));
@@ -44,7 +49,10 @@ class QuarkusPanelAvailabilityTest {
         assertThat(panels.get(BootUiPanels.THREADS).available()).isFalse();
         assertThat(panels.get(BootUiPanels.THREADS).unavailableReason()).contains("JVM", "native");
         assertThat(panels.get(BootUiPanels.CODE_INVENTORY).available()).isFalse();
-        verifyNoInteractions(nativePanels.codeInventory, nativePanels.codePaths, nativePanels.sideEffects);
+        assertThat(panels.get(BootUiPanels.BUILD).available()).isFalse();
+        assertThat(panels.get(BootUiPanels.BUILD_ADVISOR).available()).isFalse();
+        verifyNoInteractions(
+                nativePanels.codeInventory, nativePanels.codePaths, nativePanels.sideEffects, nativePanels.build);
     }
 
     private Map<String, PanelDto> manifestById() {
@@ -54,6 +62,23 @@ class QuarkusPanelAvailabilityTest {
     private Map<String, PanelDto> manifestById(StubConfig config) {
         return new QuarkusPanelAvailability(config)
                 .manifest().panels().stream().collect(Collectors.toMap(PanelDto::id, Function.identity()));
+    }
+
+    @Test
+    void mavenPanelsTrackEvidenceWithoutReadingHistoryOrScanning() {
+        QuarkusPanelAvailability panels = new QuarkusPanelAvailability(StubConfig.empty());
+        BuildService service = mock();
+        panels.build = mock();
+        when(panels.build.isResolvable()).thenReturn(true);
+        when(panels.build.get()).thenReturn(service);
+        for (String id : List.of(BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR)) {
+            when(service.available()).thenReturn(false);
+            assertThat(panels.panelUnavailableReason(id)).contains("Maven");
+            when(service.available()).thenReturn(true);
+            assertThat(panels.isPanelAvailable(id)).isTrue();
+        }
+        verify(service, never()).scan();
+        verify(service, never()).report();
     }
 
     @Test

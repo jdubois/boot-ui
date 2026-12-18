@@ -7,12 +7,6 @@ description: >-
   near-identical copies that evict main's.
 
 inputs:
-  cacheteria:
-    description: >-
-      Opt in to build outputs independently of dependency caching: read, write (trusted producers only),
-      or docker-21/docker-25 to prepare a read-only BuildKit input for the specified Temurin builder.
-    required: false
-    default: 'off'
   flavor:
     description: >-
       The dependency set a job resolves: `jdk17` for the Java 17 reactor, `jdk21plus` when the JDK activates the
@@ -29,9 +23,6 @@ inputs:
     default: 'false'
 
 outputs:
-  cacheteria-key:
-    description: New output snapshot to publish after success, or empty for readers and exact hits.
-    value: ${{ steps.outputs-cache.outputs.cache-hit != 'true' && steps.cacheteria.outputs.writer-key || '' }}
   key:
     description: The exact cache key for this run.
     value: ${{ steps.keys.outputs.key }}
@@ -45,18 +36,13 @@ outputs:
 runs:
   using: composite
   steps:
-    # Maven resolves core extensions even when their cache is disabled.
-    - name: Omit the developer Cacheteria extension
-      shell: bash
-      run: java .github/scripts/PrepareMaven.java
-
     - name: Compute the Maven cache keys
       id: keys
       shell: bash
       env:
         FLAVOR: ${{ inputs.flavor }}
         WRITER: ${{ inputs.writer }}
-        BUILD_HASH: ${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/actions/maven-cache/**') }}
+        BUILD_HASH: ${{ hashFiles('**/pom.xml', '.mvn/extensions.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/actions/maven-cache/**') }}
         EVENT_NAME: ${{ github.event_name }}
         GIT_REF: ${{ github.ref }}
         OS_NAME: ${{ runner.os }}
@@ -131,30 +117,3 @@ runs:
         if [[ "$CACHE_HIT" != true && "$WRITER_SAVE" != true ]]; then
           sleep $((1 + RANDOM % 30))
         fi
-
-    - name: Verify Cacheteria tools and select the output namespace
-      id: cacheteria
-      if: inputs.cacheteria != 'off' && (!startsWith(inputs.cacheteria, 'docker-') || github.ref == 'refs/heads/main')
-      shell: bash
-      env:
-        MODE: ${{ inputs.cacheteria }}
-        FLAVOR: ${{ inputs.flavor }}
-      run: |
-        if python3 -c "import sys" >/dev/null 2>&1; then
-          python3 -B .github/actions/maven-cache/cacheteria.py setup
-        else
-          python -B .github/actions/maven-cache/cacheteria.py setup
-        fi
-
-    - name: Restore compatible Cacheteria outputs
-      id: outputs-cache
-      if: steps.cacheteria.outputs.prefix != ''
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        key: ${{ steps.cacheteria.outputs.prefix }}${{ github.sha }}
-        restore-keys: ${{ steps.cacheteria.outputs.prefix }}
-        path: |
-          ${{ runner.temp }}/bootui-cacheteria/store/ac
-          ${{ runner.temp }}/bootui-cacheteria/store/cas
-          ${{ runner.temp }}/bootui-cacheteria/store/idx
-          ${{ runner.temp }}/bootui-cacheteria/store/jar
