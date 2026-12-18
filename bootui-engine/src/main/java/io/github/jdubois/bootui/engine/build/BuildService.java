@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.BuildAdvisorReport;
 import io.github.jdubois.bootui.core.dto.BuildRuleResultDto;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
 import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
@@ -47,12 +48,12 @@ public class BuildService {
         state.setRetentionLimit(limit);
     }
 
-    public MavenBuildHistory.Report report() {
+    public MavenBuildReport report() {
         Path root = MavenWorkspace.find(directory);
         try {
             return MavenBuildHistory.read(root == null ? null : MavenWorkspace.historyDirectory(root, environment));
         } catch (IOException | java.nio.file.InvalidPathException unavailable) {
-            return new MavenBuildHistory.Report(false, "Cannot access this project's build history.", List.of());
+            return new MavenBuildReport(false, "Cannot access this project's build history.", List.of());
         }
     }
 

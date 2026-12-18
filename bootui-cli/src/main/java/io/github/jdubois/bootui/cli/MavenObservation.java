@@ -58,7 +58,8 @@ final class MavenObservation {
         this.headerBytes = headerBytes;
     }
 
-    static MavenObservation begin(Path project, Path work, List<String> arguments, PrintWriter out) throws IOException {
+    static MavenObservation begin(Path project, Path work, List<String> arguments, PrintWriter out, boolean windows)
+            throws IOException {
         Path root = MavenWorkspace.explicitRoot(project);
         if (root == null) throw new IOException("Select a local Maven project with a pom.xml.");
         for (String key :
@@ -96,6 +97,8 @@ final class MavenObservation {
                     directory, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         } else Files.createDirectories(directory);
         directory = directory.toRealPath();
+        // Reject only the optional observation before creating a recording or pruning history.
+        RunCommand.Launch.checkWrapperArguments(windows, List.of(extension.toString(), directory.toString()));
         long startedAt = System.currentTimeMillis();
         Path events = directory.resolve(startedAt + "-" + UUID.randomUUID() + ".events");
         if (posix)

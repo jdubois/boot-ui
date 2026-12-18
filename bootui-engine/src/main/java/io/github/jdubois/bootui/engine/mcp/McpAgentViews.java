@@ -14,6 +14,7 @@ import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorDto;
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
 import io.github.jdubois.bootui.core.dto.LogLineDto;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.core.dto.PageMetadata;
 import io.github.jdubois.bootui.core.dto.RestClientTraceEntryDto;
 import io.github.jdubois.bootui.core.dto.RestClientTraceGroupDto;
@@ -24,7 +25,6 @@ import io.github.jdubois.bootui.core.dto.SqlTraceReport;
 import io.github.jdubois.bootui.core.dto.StartupReport;
 import io.github.jdubois.bootui.core.dto.StartupStepDto;
 import io.github.jdubois.bootui.core.dto.TagDto;
-import io.github.jdubois.bootui.engine.build.MavenBuildHistory;
 import io.github.jdubois.bootui.engine.journal.JournalActivityReports;
 import io.github.jdubois.bootui.engine.sqltrace.SqlShapes;
 import io.github.jdubois.bootui.engine.sqltrace.SqlStatementNormalizer;
@@ -122,24 +122,24 @@ public final class McpAgentViews {
     private McpAgentViews() {}
 
     /** Keep the observed builds and their outcomes, not the entire reactor graph and event stream for each build. */
-    public static MavenBuildHistory.Report builds(MavenBuildHistory.Report report) {
-        return new MavenBuildHistory.Report(
+    public static MavenBuildReport builds(MavenBuildReport report) {
+        return new MavenBuildReport(
                 report.available(),
                 report.message(),
                 report.builds().stream().map(McpAgentViews::buildPreview).toList());
     }
 
-    private static MavenBuildHistory.Build buildPreview(MavenBuildHistory.Build build) {
+    private static MavenBuildReport.Build buildPreview(MavenBuildReport.Build build) {
         List<String> notes = new ArrayList<>(build.limitations());
-        var modules = slowest(build.modules(), MavenBuildHistory.Module::durationMs, "modules", notes).stream()
-                .map(module -> new MavenBuildHistory.Module(
+        var modules = slowest(build.modules(), MavenBuildReport.Module::durationMs, "modules", notes).stream()
+                .map(module -> new MavenBuildReport.Module(
                         module.name(),
                         module.startMs(),
                         module.durationMs(),
                         module.status(),
                         firstBuildRows(module.dependencies(), "dependencies of " + module.name(), notes)))
                 .toList();
-        return new MavenBuildHistory.Build(
+        return new MavenBuildReport.Build(
                 build.id(),
                 build.startedAt(),
                 build.durationMs(),
@@ -148,9 +148,9 @@ public final class McpAgentViews {
                 build.javaVersion(),
                 build.goals(),
                 modules,
-                slowest(build.executions(), MavenBuildHistory.Execution::durationMs, "goal executions", notes),
+                slowest(build.executions(), MavenBuildReport.Execution::durationMs, "goal executions", notes),
                 build.criticalPath(),
-                slowest(build.downloads(), MavenBuildHistory.Download::durationMs, "downloads", notes),
+                slowest(build.downloads(), MavenBuildReport.Download::durationMs, "downloads", notes),
                 firstBuildRows(build.cache(), "cache decisions", notes),
                 build.tests(),
                 notes);

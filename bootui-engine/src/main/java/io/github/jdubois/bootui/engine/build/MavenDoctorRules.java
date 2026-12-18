@@ -290,7 +290,7 @@ enum MavenDoctorRules {
             "INFO",
             "Try the Apache Maven Build Cache Extension",
             "Reuse outputs of unchanged modules across builds.",
-            "Use Maven 3.9+ or Maven 4 in a disposable checkout. Add the disabled configuration first, then merge the extension entry. Compare uncached, forced rebuild and warm runs in Maven Dashboard. Check test counts, generated files and installed artifacts. Change one input and verify affected modules rebuild. Keep CI cache-free until results match.",
+            "Use Maven 3.9+ or Maven 4 in a disposable checkout. Add the disabled configuration and the JVM option first, then merge the extension entry. Compare uncached, forced rebuild and warm runs in Maven Dashboard. Check test counts, generated files and installed artifacts. Change one input and verify affected modules rebuild. Keep CI cache-free until results match.",
             """
             <!-- .mvn/maven-build-cache-config.xml -->
             <cache xmlns="http://maven.apache.org/BUILD-CACHE-CONFIG/1.4.0">
@@ -409,6 +409,7 @@ enum MavenDoctorRules {
     Map<String, String> followUpSnippets(boolean wrapper) {
         if (this != CACHE_005) return Map.of();
         var snippets = new LinkedHashMap<String, String>();
+        snippets.put(".mvn/jvm.config", "-Dmaven.build.cache.cacheSingleGoal=false");
         snippets.put(".mvn/extensions.xml", """
                 <extensions>
                   <extension>

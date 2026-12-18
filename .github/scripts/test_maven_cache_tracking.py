@@ -20,6 +20,13 @@ SPEC.loader.exec_module(MODULE)
 
 
 class MavenCacheTrackingTests(unittest.TestCase):
+    def test_direct_goals_cannot_restore_an_earlier_validation_or_launch(self):
+        options = (ROOT / ".mvn/jvm.config").read_text(encoding="utf-8").split()
+        self.assertEqual(
+            [option for option in options if option.startswith("-Dmaven.build.cache.cacheSingleGoal=")],
+            ["-Dmaven.build.cache.cacheSingleGoal=false"],
+        )
+
     def test_adds_simple_repository_key_beside_resolver_2_hashed_key_idempotently(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

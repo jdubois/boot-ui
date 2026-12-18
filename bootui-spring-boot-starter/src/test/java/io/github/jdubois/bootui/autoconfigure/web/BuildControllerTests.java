@@ -16,9 +16,9 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.safety.PanelAccessFilter;
 import io.github.jdubois.bootui.core.dto.BuildAdvisorReport;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.build.BuildService;
-import io.github.jdubois.bootui.engine.build.MavenBuildHistory;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ class BuildControllerTests {
 
     @Test
     void readsNeverScanAndBothAdvisorRoutesApplyCurrentDismissals() {
-        var history = new MavenBuildHistory.Report(true, "No observed builds", List.of());
+        var history = new MavenBuildReport(true, "No observed builds", List.of());
         BuildAdvisorReport cached = mock();
         BuildAdvisorReport scanned = mock();
         BuildAdvisorReport filtered = mock();

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jdubois.bootui.core.dto.BuildRuleResultDto;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -565,7 +566,7 @@ class BuildServiceTests {
         assertThat(build.toString()).doesNotContain("password");
         assertThat(build.modules()).hasSize(2);
         assertThat(build.cache())
-                .extracting(MavenBuildHistory.Cache::module)
+                .extracting(MavenBuildReport.Cache::module)
                 .containsExactlyElementsOf(build.criticalPath());
         assertThat(build.criticalPath()).hasSize(2);
     }
@@ -581,7 +582,7 @@ class BuildServiceTests {
                         + "LIMIT\tUPSTREAM\nEND\tSUCCESS\t5\n");
         var build = service.report().builds().get(0);
         assertThat(build.executions())
-                .extracting(MavenBuildHistory.Execution::durationMs)
+                .extracting(MavenBuildReport.Execution::durationMs)
                 .containsExactly(0L, 1L);
         assertThat(build.criticalPath()).isEmpty();
     }

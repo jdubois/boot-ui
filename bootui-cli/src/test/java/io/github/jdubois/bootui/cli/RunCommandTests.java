@@ -129,6 +129,16 @@ class RunCommandTests {
     }
 
     @Test
+    void rejectsUnsafeObserverPathsOnlyForBatchWrappers() throws IOException {
+        var paths = List.of("C:\\Users\\Developer (local)\\.bootui\\builds");
+        RunCommand.Launch.checkWrapperArguments(false, paths);
+        assertThatThrownBy(() -> RunCommand.Launch.checkWrapperArguments(true, paths))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("Windows build wrapper");
+        RunCommand.Launch.checkWrapperArguments(true, List.of("C:\\Users\\App Developer\\.bootui\\builds"));
+    }
+
+    @Test
     void prefersWindowsBatchWrappersInTheProjectWorkingDirectory() throws IOException {
         Files.createFile(directory.resolve("mvnw.cmd"));
         Files.createFile(directory.resolve("gradlew.bat"));

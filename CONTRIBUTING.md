@@ -148,8 +148,8 @@ bootui maven observe -- ./mvnw -pl bootui-agent-bridge -am install
 With the worktree setup above, outputs stay in `build-cache/` beside `.m2/`. Tests and `install` still run on
 a cache hit. Builds that skip test compilation (`-Dmaven.test.skip=true`) do not populate the cache.
 For a fresh build, run `./mvnw -Dmaven.build.cache.enabled=false clean install`. The `release` profile disables
-caching for candidate staging, verification and publication. The cache always runs `spring-boot:run`,
-`spring-boot:test-run` and `quarkus:dev`, even when it can restore their prerequisites.
+caching for candidate staging, verification and publication. Direct goals like `spotless:check`, `spring-boot:run`
+and `quarkus:dev` always run, even when Maven can restore their prerequisites.
 
 ### Launcher consumers
 

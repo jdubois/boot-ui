@@ -118,8 +118,9 @@ without disabling ordinary builds. `bootui run` passes it automatically. For a p
 `executionControl/runAlways/goalsLists` to force just the launch goals.
 
 Under **Performance tips**, expand **Try the Apache Maven Build Cache Extension** for a local trial.
-Use a disposable checkout. Copy the disabled configuration first, then merge the extension into
-`.mvn/extensions.xml`. The extension itself loads on startup even with caching off. BootUI never installs it.
+Use a disposable checkout. Copy the disabled configuration, append the option to `.mvn/jvm.config` to keep
+direct checks and launches uncached, then merge the extension into `.mvn/extensions.xml`. The extension itself
+loads on startup even with caching off. BootUI never installs it in your project.
 
 Compare the uncached run, a forced cache refresh and a repeat in Maven Dashboard. Check for an actual hit and
 matching test counts. Change one input and check that the affected modules rebuild. If other builds depend on

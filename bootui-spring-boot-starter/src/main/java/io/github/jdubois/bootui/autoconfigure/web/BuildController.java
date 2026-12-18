@@ -1,7 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.engine.build.BuildService;
-import io.github.jdubois.bootui.engine.build.MavenBuildHistory;
 import io.github.jdubois.bootui.engine.panel.BuildPanelPolicy;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +18,7 @@ public class BuildController {
     }
 
     @GetMapping
-    public MavenBuildHistory.Report build() {
+    public MavenBuildReport build() {
         BuildPanelPolicy.requireAvailable(service);
         return service.report();
     }

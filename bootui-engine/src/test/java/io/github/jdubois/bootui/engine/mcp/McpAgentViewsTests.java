@@ -16,6 +16,7 @@ import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorDto;
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
 import io.github.jdubois.bootui.core.dto.LogLineDto;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.core.dto.PageMetadata;
 import io.github.jdubois.bootui.core.dto.RestClientTraceEntryDto;
 import io.github.jdubois.bootui.core.dto.RestClientTraceGroupDto;
@@ -26,7 +27,6 @@ import io.github.jdubois.bootui.core.dto.SqlTraceReport;
 import io.github.jdubois.bootui.core.dto.StartupReport;
 import io.github.jdubois.bootui.core.dto.StartupStepDto;
 import io.github.jdubois.bootui.core.dto.TagDto;
-import io.github.jdubois.bootui.engine.build.MavenBuildHistory;
 import io.github.jdubois.bootui.engine.journal.JournalActivityReports;
 import io.github.jdubois.bootui.engine.vulnerabilities.LocalLicenseEvidence;
 import java.lang.reflect.RecordComponent;
@@ -40,13 +40,13 @@ class McpAgentViewsTests {
 
     @Test
     void buildsKeepTheSlowestRowsAndDiscloseMissingEvidenceWithoutChangingTheOriginal() {
-        var executions = new ArrayList<MavenBuildHistory.Execution>();
+        var executions = new ArrayList<MavenBuildReport.Execution>();
         var dependencies = new ArrayList<String>();
         for (int i = 0; i < 12; i++) {
-            executions.add(new MavenBuildHistory.Execution("app", "compiler", "compile", i, i, "SUCCESS"));
+            executions.add(new MavenBuildReport.Execution("app", "compiler", "compile", i, i, "SUCCESS"));
             dependencies.add("dependency-" + i);
         }
-        var build = new MavenBuildHistory.Build(
+        var build = new MavenBuildReport.Build(
                 "one",
                 42L,
                 100L,
@@ -54,14 +54,14 @@ class McpAgentViewsTests {
                 "4",
                 "21",
                 List.of("verify"),
-                List.of(new MavenBuildHistory.Module("app", 0, 100, "FAILED", dependencies)),
+                List.of(new MavenBuildReport.Module("app", 0, 100, "FAILED", dependencies)),
                 executions,
                 List.of("app"),
                 List.of(),
                 List.of(),
                 null,
                 List.of("No test totals."));
-        var history = new MavenBuildHistory.Report(true, "Some builds were unreadable.", List.of(build));
+        var history = new MavenBuildReport(true, "Some builds were unreadable.", List.of(build));
 
         var report = McpAgentViews.builds(history);
 
@@ -78,7 +78,7 @@ class McpAgentViewsTests {
                         "Showing the first 10 of 12 dependencies of app.");
         assertThat(build.executions()).hasSize(12);
         assertThat(build.limitations()).containsExactly("No test totals.");
-        var unavailable = new MavenBuildHistory.Report(false, "No Maven project.", List.of());
+        var unavailable = new MavenBuildReport(false, "No Maven project.", List.of());
         assertThat(McpAgentViews.builds(unavailable)).isEqualTo(unavailable);
     }
 

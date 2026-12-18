@@ -148,6 +148,13 @@ final class RunCommand {
             return List.of(present ? project.resolve(wrapper).toString() : tool);
         }
 
+        static void checkWrapperArguments(boolean windows, List<String> arguments) throws IOException {
+            if (windows && arguments.stream().anyMatch(argument -> argument.matches("(?s).*[&|<>^%!\"()\\r\\n].*"))) {
+                throw new IOException(
+                        "Cannot safely pass shell metacharacters to a Windows build wrapper. Use simple paths or the development starter.");
+            }
+        }
+
         private synchronized Process start(List<String> arguments) throws IOException {
             if (closed) {
                 throw new IOException("BootUI launch cancelled.");
@@ -156,11 +163,7 @@ final class RunCommand {
             // A direct run/dev goal must start a process even after a cache hit. Leave observed commands untouched.
             if (mavenLaunch) command.add("-Dmaven.build.cache.cacheSingleGoal=false");
             command.addAll(arguments);
-            if (executable.get(0).equals("cmd.exe")
-                    && command.stream().anyMatch(argument -> argument.matches("(?s).*[&|<>^%!\"()\\r\\n].*"))) {
-                throw new IOException(
-                        "Cannot safely pass shell metacharacters to a Windows build wrapper. Use simple paths or the development starter.");
-            }
+            checkWrapperArguments(executable.get(0).equals("cmd.exe"), command);
             ProcessBuilder builder =
                     new ProcessBuilder(command).directory(project.toFile()).inheritIO();
             if (arguments.contains("-f")) {
@@ -184,7 +187,8 @@ final class RunCommand {
         }
 
         int observe(List<String> arguments) throws IOException, InterruptedException {
-            observation = MavenObservation.begin(project, work, arguments, out);
+            observation = MavenObservation.begin(
+                    project, work, arguments, out, executable.get(0).equals("cmd.exe"));
             return finish(start(observation.arguments(arguments)).waitFor());
         }
 
@@ -205,7 +209,8 @@ final class RunCommand {
             if (mavenLaunch && MavenWorkspace.find(project) != null) {
                 MavenCommand.preflight(project, out);
                 try {
-                    observation = MavenObservation.begin(project, work, arguments, out);
+                    observation = MavenObservation.begin(
+                            project, work, arguments, out, executable.get(0).equals("cmd.exe"));
                     arguments = observation.arguments(arguments);
                     out.println("Recording launch timings for Maven Dashboard.");
                 } catch (IOException unavailable) {

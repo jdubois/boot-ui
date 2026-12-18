@@ -1,6 +1,13 @@
 package io.github.jdubois.bootui.engine.build;
 
 import io.github.jdubois.bootui.core.SecretMasker;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Build;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Cache;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Download;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Execution;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Module;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Tests;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,7 +24,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Reads only bounded, structured observations. Maven logs, command lines and report XML are never served. */
-public final class MavenBuildHistory {
+final class MavenBuildHistory {
     private static final int MAX_BYTES = 1_050_000;
     private static final Pattern FILE = Pattern.compile("[0-9]{13}-[0-9a-f-]{36}\\.events");
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_.:+-]{1,120}");
@@ -27,62 +34,16 @@ public final class MavenBuildHistory {
 
     private MavenBuildHistory() {}
 
-    public record Report(boolean available, String message, List<Build> builds) {
-        public Report {
-            builds = List.copyOf(builds);
-        }
-    }
-
-    public record Build(
-            String id,
-            long startedAt,
-            long durationMs,
-            String status,
-            String mavenVersion,
-            String javaVersion,
-            List<String> goals,
-            List<Module> modules,
-            List<Execution> executions,
-            List<String> criticalPath,
-            List<Download> downloads,
-            List<Cache> cache,
-            Tests tests,
-            List<String> limitations) {
-        public Build {
-            goals = List.copyOf(goals);
-            modules = List.copyOf(modules);
-            executions = List.copyOf(executions);
-            criticalPath = List.copyOf(criticalPath);
-            downloads = List.copyOf(downloads);
-            cache = List.copyOf(cache);
-            limitations = List.copyOf(limitations);
-        }
-    }
-
-    public record Module(String name, long startMs, long durationMs, String status, List<String> dependencies) {
-        public Module {
-            dependencies = List.copyOf(dependencies);
-        }
-    }
-
-    public record Execution(String module, String plugin, String goal, long startMs, long durationMs, String status) {}
-
-    public record Download(String artifact, long durationMs, long bytes, String status) {}
-
-    public record Cache(String module, String status, String reason) {}
-
-    public record Tests(long run, long failed, long errors, long skipped) {}
-
-    static Report read(Path directory) {
+    static MavenBuildReport read(Path directory) {
         if (directory == null) {
-            return new Report(false, "No local Maven project was detected.", List.of());
+            return new MavenBuildReport(false, "No local Maven project was detected.", List.of());
         }
         List<Build> builds = new ArrayList<>();
         int ignored = 0;
         try {
             if (!Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
                 if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-                    return new Report(false, "The build history directory is unavailable.", List.of());
+                    return new MavenBuildReport(false, "The build history directory is unavailable.", List.of());
                 }
                 List<Path> paths;
                 try (var files = Files.list(directory)) {
@@ -102,14 +63,14 @@ public final class MavenBuildHistory {
                 }
             }
         } catch (IOException | java.io.UncheckedIOException failure) {
-            return new Report(false, "Cannot read local Maven build history.", List.of());
+            return new MavenBuildReport(false, "Cannot read local Maven build history.", List.of());
         }
         String message = ignored > 0
                 ? "Some build records were incomplete or unreadable."
                 : builds.isEmpty()
                         ? "No observed builds. Run bootui maven observe -- ./mvnw verify in this checkout."
                         : null;
-        return new Report(true, message, builds);
+        return new MavenBuildReport(true, message, builds);
     }
 
     private Build readBuild(Path path) throws IOException {
@@ -190,10 +151,10 @@ public final class MavenBuildHistory {
                     require(f, 5);
                     Tests previous = tests == null ? new Tests(0, 0, 0, 0) : tests;
                     tests = new Tests(
-                            previous.run + count(f[1]),
-                            previous.failed + count(f[2]),
-                            previous.errors + count(f[3]),
-                            previous.skipped + count(f[4]));
+                            previous.run() + count(f[1]),
+                            previous.failed() + count(f[2]),
+                            previous.errors() + count(f[3]),
+                            previous.skipped() + count(f[4]));
                 }
                 case "CACHE" -> {
                     require(f, 4);
@@ -302,16 +263,16 @@ public final class MavenBuildHistory {
         while (paths.size() < modules.size()) {
             int before = paths.size();
             for (Module module : modules.values()) {
-                if (paths.containsKey(module.name) || !paths.keySet().containsAll(module.dependencies)) continue;
-                if (module.status.equals("RUNNING") || module.status.equals("SKIPPED")) return List.of();
-                Chain upstream = module.dependencies.stream()
+                if (paths.containsKey(module.name()) || !paths.keySet().containsAll(module.dependencies())) continue;
+                if (module.status().equals("RUNNING") || module.status().equals("SKIPPED")) return List.of();
+                Chain upstream = module.dependencies().stream()
                         .map(paths::get)
                         .max(Comparator.comparingLong(Chain::duration))
                         .orElse(new Chain(0, List.of()));
                 List<String> path = new ArrayList<>(upstream.path);
-                path.add(module.name);
-                Chain current = new Chain(upstream.duration + module.durationMs, path);
-                paths.put(module.name, current);
+                path.add(module.name());
+                Chain current = new Chain(upstream.duration + module.durationMs(), path);
+                paths.put(module.name(), current);
                 if (longest.path.isEmpty() || current.duration > longest.duration) longest = current;
             }
             if (paths.size() == before) return List.of();
