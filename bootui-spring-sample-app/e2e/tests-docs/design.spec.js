@@ -72,6 +72,42 @@ test('homepage offers manual installation and a copyable end-to-end agent prompt
   expect(await guide.text()).toContain('bootui run --help')
 })
 
+test('homepage headline selects and types each verb without moving the copy', async ({page}) => {
+  const start = new Date('2026-01-01T12:00:00Z')
+  await page.clock.install({time: start})
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000))
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.goto('/')
+  const heading = page.getByRole('heading', {name: 'Understand your Java application easily.', exact: true})
+  const verb = heading.locator('.bootui-verb')
+  const description = page.locator('.vp-hero-description')
+  await expect(page.getByRole('button', {name: 'Pause automatic slideshow'})).toBeVisible()
+  await expect(verb).toBeInViewport()
+  await expect(verb).toHaveText('Understand')
+  const position = await description.boundingBox()
+  await page.clock.fastForward(2800)
+  await expect(verb.locator('.selecting')).toHaveText('Understand')
+  await page.clock.runFor(500)
+  await expect(verb).toHaveText('T')
+  expect(await description.boundingBox()).toEqual(position)
+  await page.clock.runFor(300)
+  await expect(verb).toHaveText('Tune')
+  for (const word of ['Optimize', 'Observe', 'Audit', 'Fix', 'Pen test', 'Understand']) {
+    await page.clock.fastForward(2000)
+    await page.clock.runFor(800)
+    await expect(verb).toHaveText(word)
+    expect(await description.boundingBox()).toEqual(position)
+  }
+
+  await page.clock.fastForward(2000)
+  await page.clock.runFor(500)
+  await expect(verb).toHaveText('T')
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await expect(verb).toHaveText('Understand')
+  await page.clock.fastForward(6000)
+  await expect(verb).toHaveText('Understand')
+})
+
 test('homepage slideshow is keyboard operable and respects reduced motion', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('/')
@@ -259,6 +295,7 @@ for (const colorScheme of ['light', 'dark']) {
     await checkContrast(page, [
       '.vp-site-name',
       '#main-title',
+      '.bootui-verb',
       '.vp-hero-description',
       '.vp-hero-action-button.primary',
       '.vp-hero-action-button.secondary',
