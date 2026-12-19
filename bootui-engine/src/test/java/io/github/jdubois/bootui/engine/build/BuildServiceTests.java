@@ -146,6 +146,102 @@ class BuildServiceTests {
     }
 
     @Test
+    void declaredNestedModulesShareHistoryButUnrelatedProjectsAndBoundariesDoNot() throws IOException {
+        Path app = Files.createDirectories(root.resolve("services/orders"));
+        Files.writeString(app.resolve("pom.xml"), "<project/>");
+        Path directory = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
+        Files.writeString(
+                directory.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events"),
+                "START\t1700000000000\t1\t0\tverify\nEND\tSUCCESS\t10\n");
+        var child = new BuildService(app, environment);
+        assertThat(child.report().builds()).isEmpty();
+        Files.writeString(app.getParent().resolve("pom.xml"), "<project/>");
+        for (String section : List.of(
+                "<modules><module>services/orders</module></modules>",
+                "<modules><module>services/orders/pom.xml</module></modules>",
+                "<subprojects><subproject>./services/orders</subproject></subprojects>")) {
+            pom(section);
+            assertThat(child.report().builds()).hasSize(1);
+            var workspace = child.lastReport().workspace();
+            assertThat(workspace.pom()).isEqualTo("../../pom.xml");
+            assertThat(workspace.checkoutId())
+                    .isEqualTo(service.report().workspace().checkoutId());
+            assertThat(workspace.historyId())
+                    .isEqualTo(service.report().workspace().historyId());
+            assertThat(child.scan().workspace()).isEqualTo(workspace);
+            assertThat(child.lastReport().scan().message()).contains("checked: 2");
+        }
+        for (String marker : List.of(".git", ".mvn")) {
+            Path boundary = Files.createDirectory(app.getParent().resolve(marker));
+            assertThat(child.report().builds()).isEmpty();
+            assertThat(child.lastReport().scan().status()).isEqualTo("NOT_SCANNED");
+            Files.delete(boundary);
+        }
+        child.scan();
+        pom("");
+        assertThat(child.lastReport().scan().status()).isEqualTo("NOT_SCANNED");
+        assertThat(child.report().builds()).isEmpty();
+        assertThat(child.scan().scan().message()).contains("checked: 1");
+    }
+
+    @Test
+    void explicitRootSelectsOnePomWithoutExposingPathsOrGuessingAtBadOverrides() throws IOException {
+        Path other = Files.createDirectory(root.resolve("other"));
+        Files.writeString(other.resolve("pom.xml"), "<project/>");
+        Files.createFile(root.resolve("build.gradle"));
+        assertThat(service.unavailableReason()).contains("Both Maven and Gradle");
+        var pinned = new BuildService(
+                other,
+                Map.of(
+                        "BOOTUI_MAVEN_ROOT",
+                        root.toString(),
+                        "BOOTUI_HOME",
+                        root.resolve("private-home").toString()));
+        assertThat(pinned.available()).isTrue();
+        var info = pinned.scan().workspace();
+        assertThat(info.pom()).isEqualTo("BOOTUI_MAVEN_ROOT/pom.xml");
+        assertThat(info.checkoutId()).isEqualTo(MavenWorkspace.checkoutId(root));
+        assertThat(info.historyId())
+                .isNotEqualTo(MavenWorkspace.historyId(MavenWorkspace.historyDirectory(root, environment)));
+        assertThat(info.toString()).doesNotContain(root.toString(), "private-home");
+        assertThat(pinned.report().workspace()).isEqualTo(info);
+        for (String invalid : List.of(
+                "",
+                "relative",
+                root.resolve("missing").toString(),
+                root.resolve("pom.xml").toString())) {
+            var rejected = new BuildService(other, Map.of("BOOTUI_MAVEN_ROOT", invalid));
+            assertThat(rejected.available()).isFalse();
+            assertThat(rejected.unavailableReason()).contains("BOOTUI_MAVEN_ROOT");
+            assertThat(rejected.report().available()).isFalse();
+        }
+    }
+
+    @Test
+    void discoveryDoesNotParseAncestorsForAvailabilityOrTrustAnUnsafeDeclaration() throws IOException {
+        Path child = Files.createDirectories(root.resolve("services/app"));
+        Files.writeString(child.resolve("pom.xml"), "<project/>");
+        Files.writeString(root.resolve("pom.xml"), "<!DOCTYPE project SYSTEM 'file:///unread'><project/>");
+        var nested = new BuildService(child, environment);
+        assertThat(nested.available()).isTrue();
+        assertThat(nested.report().available()).isTrue();
+        assertThat(nested.lastReport().workspace().notice())
+                .contains("ancestor POM")
+                .doesNotContain("unread");
+        assertThat(nested.scan().scan().message()).contains("checked: 1");
+        var launched = new BuildService(
+                root.resolve("target"),
+                Map.of(
+                        "BOOTUI_RUN_DIRECTORY",
+                        "launch",
+                        "BOOTUI_RUN_MAVEN_PROJECT",
+                        child.toString(),
+                        "BOOTUI_HOME",
+                        environment.get("BOOTUI_HOME")));
+        assertThat(launched.report().workspace()).isEqualTo(nested.lastReport().workspace());
+    }
+
+    @Test
     void readsArePassiveAndTheScanIsBoundToALocalCheckout() throws IOException {
         Files.writeString(root.resolve("pom.xml"), "<!DOCTYPE project SYSTEM 'file:///unread'><project/>");
         assertThat(service.available()).isTrue();
@@ -220,7 +316,7 @@ class BuildServiceTests {
                 <execution><id>check</id><goals><goal>verify</goal></goals></execution>
                 </executions></plugin></plugins></build></project>
                 """);
-        assertThat(MavenWorkspace.find(app)).isEqualTo(root);
+        assertThat(MavenWorkspace.find(app, environment).root()).isEqualTo(root);
         var scan = new BuildService(app, environment).scan();
         assertThat(scan.scan().status()).isEqualTo("PARTIAL");
         assertThat(scan.evidence().coverageComplete()).isFalse();

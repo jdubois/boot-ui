@@ -3,6 +3,8 @@ package io.github.jdubois.bootui.cli;
 import io.github.jdubois.bootui.client.JsonValue;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -33,11 +35,14 @@ final class MavenCommand {
     }
 
     private static int doctor(CliContext context) throws IOException {
-        var report = MavenDoctorScanner.scan(MavenWorkspace.explicitRoot(Path.of("")));
+        Path root = commandRoot(Path.of(""), context.environment(), context.err());
+        var report = MavenDoctorScanner.scan(root);
+        String checkoutId = MavenWorkspace.checkoutId(root);
         if (context.options().explicitJson()) {
             context.out()
                     .println(JsonValue.object(Map.of(
                                     "projects", JsonValue.of(report.projects()),
+                                    "checkoutId", JsonValue.of(checkoutId),
                                     "limitations", strings(report.limitations()),
                                     "rules",
                                             JsonValue.array(report.rules().stream()
@@ -45,6 +50,7 @@ final class MavenCommand {
                                                     .toList())))
                             .toJson());
         } else {
+            context.out().println("Maven checkout: " + checkoutId + " (" + root.resolve("pom.xml") + ")");
             context.out()
                     .printf(
                             "Maven: %d local projects, %d findings, %d optional tips. No Maven execution.%n",
@@ -93,9 +99,26 @@ final class MavenCommand {
         return JsonValue.object(values);
     }
 
-    static void preflight(Path project, PrintWriter out) {
+    // An explicit choice can bridge a profile-only reactor but must never redirect an unrelated checkout.
+    static Path commandRoot(Path project, Map<String, String> environment, PrintWriter diagnostics) throws IOException {
+        if (environment.containsKey(MavenWorkspace.ROOT)) {
+            String problem = MavenWorkspace.problem(project, environment);
+            if (problem != null) throw new IOException(problem);
+            Path selected = Path.of(environment.get(MavenWorkspace.ROOT)).normalize();
+            if (Files.isRegularFile(project.resolve("pom.xml"), LinkOption.NOFOLLOW_LINKS)
+                    && project.toRealPath().startsWith(selected.toRealPath())) return selected;
+            throw new IOException(
+                    "BOOTUI_MAVEN_ROOT does not match this Maven project. Run from the selected root or unset it.");
+        }
+        var selection = MavenWorkspace.explicitRoot(project);
+        if (selection == null) throw new IOException("Select a local Maven project with a pom.xml.");
+        if (selection.notice() != null) diagnostics.println(selection.notice());
+        return selection.root();
+    }
+
+    static void preflight(Path root, PrintWriter out) {
         try {
-            var report = MavenDoctorScanner.scan(MavenWorkspace.find(project));
+            var report = MavenDoctorScanner.scan(root);
             for (var item : report.findings()) {
                 if ("HIGH".equals(item.rule().severity)) out.println(item.rule().id() + ": " + item.rule().title);
             }

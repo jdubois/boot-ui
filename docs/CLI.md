@@ -258,7 +258,8 @@ bootui maven observe -- ./mvnw verify
 ```
 
 `doctor` reads [local configuration](BUILD-CHECKS.md) without starting an app, executing Maven or resolving
-dependencies. Omit `--json` for findings and copyable fixes. JSON includes the project count, coverage limitations
+dependencies. Omit `--json` for the selected POM path, findings and copyable fixes. JSON includes the checkout ID,
+project count, coverage limitations
 and all rules. Optional `TIP` entries do not count as findings. For a multi-step tip, read `snippet` first,
 then `followUpSnippets` for the remaining files or commands. Against a running app, `bootui build-advisor scan`
 returns a separate `tipCount`; `bootui build-advisor report` reads the full cached rules.
@@ -267,12 +268,37 @@ Findings are advice (exit 0); unreadable inputs and usage errors exit 1.
 `observe` **runs trusted project code**. Use `mvn` instead of `./mvnw` for system Maven or `mvnw.cmd` on Windows.
 It preserves normal build output and exit status. Run from the intended project, not with `-f` or an argument file.
 Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
+Ordinary Maven and IDE builds are not recorded. To opt in from an IDE, create an external tool or task with
+`bootui` as the executable, `maven observe -- ./mvnw verify` as arguments and the Maven project as the working
+directory. On Windows use `mvnw.cmd`; without a wrapper use `mvn`. Run the task twice to compare successful builds.
 
 [Maven Dashboard](features/developer-tools.md#maven-dashboard) reads up to ten recent runs per checkout from
 `~/.bootui/builds/` (or `builds/` under `BOOTUI_HOME`). Records include module, plugin, goal and artifact identifiers,
 timings, statuses and counts, not logs, repository URLs or raw arguments. Starting a recording removes inactive
 recordings last written more than 30 days ago across checkouts in the same BootUI home. Opening the dashboard
 does not trigger cleanup. The application and CLI must share a checkout and BootUI home.
+
+### Choosing a Maven project
+
+**Unreleased:** Expand **Maven project** in either panel. Run `bootui maven doctor` from your intended project
+and compare the checkout ID. BootUI uses the app's working directory, not the location or contents of its JAR.
+For example, `java -jar target/app.jar` from the project can find the POM; starting in `target/` cannot.
+
+- Wrong or missing project: set the IDE working directory to the Maven module, or set
+  [`BOOTUI_MAVEN_ROOT`](PROPERTIES.md#maven-builds) for both the app and the CLI and restart the app. In a container,
+  mount the checkout and use the path inside the container. A JAR alone is not enough.
+- Nested modules: BootUI follows local `modules` and `subprojects` declarations, including `services/orders`
+  when `services/` has no POM. It stops at a `.git` or `.mvn` boundary. For profile-only or unresolved declarations,
+  select the root explicitly in the app and record from that root. If an ancestor POM cannot be read safely,
+  BootUI warns and keeps the last verified project. `bootui run` starts discovery from the original Maven
+  module even if the plugin changes the app's working directory.
+- Empty history: compare both IDs in Maven Dashboard with the output of `bootui maven observe`. A different
+  checkout ID means the real project paths differ. A different history ID with the same checkout means the
+  storage paths differ. Use the same absolute `BOOTUI_HOME` and shared files, or run both processes inside the
+  same environment. Matching path IDs alone do not prove two containers share storage.
+
+`BOOTUI_MAVEN_ROOT` does not change where Maven executes. If set for the CLI, it must be the current Maven
+project or an ancestor containing it. It does not allow `bootui run` to launch an ambiguous Maven and Gradle build.
 
 ## Turn it on
 

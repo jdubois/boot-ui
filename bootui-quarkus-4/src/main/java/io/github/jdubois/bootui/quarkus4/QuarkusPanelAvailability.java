@@ -869,6 +869,11 @@ public class QuarkusPanelAvailability {
         if (nativeRuntime && !BootUiNativeCapabilities.supported(panelId)) {
             return NOT_APPLICABLE.getOrDefault(panelId, BootUiNativeCapabilities.unavailableReason(panelId));
         }
+        if ((BootUiPanels.BUILD.equals(panelId) || BootUiPanels.BUILD_ADVISOR.equals(panelId))
+                && build != null
+                && build.isResolvable()) {
+            return BuildPanelPolicy.reason(build.get());
+        }
         if (BootUiPanels.CODE_INVENTORY.equals(panelId)) {
             String reason = codeInventoryUnavailableReason();
             return reason == null ? JavaAgentService.INVENTORY_REQUIREMENT + "." : reason;

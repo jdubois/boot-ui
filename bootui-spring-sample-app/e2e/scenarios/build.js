@@ -4,6 +4,7 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
   test('Maven guides link offline checks to observed builds without starting either on navigation', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'})
     const requests = []
+    const workspace = {pom: '../../pom.xml', checkoutId: 'e8bd3aa29cc7', historyId: '91a31eb47cab', command: './mvnw'}
     const rule = {
       id: 'BUILD-TEST-001',
       name: 'Compiler release',
@@ -47,6 +48,7 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
         return route.fulfill({
           json: {
             available: true,
+            workspace,
             builds: [
               {
                 ...run,
@@ -72,6 +74,7 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
       return route.fulfill({
         json: {
           scan: {status: scanned ? 'PARTIAL' : 'NOT_SCANNED', analyzer: 'Maven'},
+          workspace,
           evidence: {usable: scanned, coverageComplete: false, limitations: ['Parent POM unavailable.']},
           severityCounts: scanned ? [{severity: 'HIGH', count: 1}] : [],
           rulesEvaluated: scanned ? 2 : 0,
@@ -114,6 +117,12 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
     const scan = main.getByRole('button', {name: 'Run build checks'})
     const tips = main.getByRole('region', {name: 'Performance tips', exact: true})
     await expect(scan).toBeEnabled()
+    const project = main.locator('summary').filter({hasText: 'Maven project:'})
+    await expect(project).toContainText('../../pom.xml')
+    await project.press('Enter')
+    await expect(main.getByText(/compare checkout IDs/)).toBeVisible()
+    await project.press('Space')
+    await expect(project).toBeFocused()
     await expect(tips).toHaveCount(0)
     expect(requests).toEqual(['GET /build-advisor'])
     await scan.press('Enter')
@@ -143,6 +152,10 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
     await expect(page.locator('html')).toHaveAttribute('data-copied', rule.snippet)
     await main.getByRole('link', {name: 'Open Maven Dashboard', exact: true}).press('Enter')
     await expect(main.getByRole('heading', {name: 'Maven Dashboard', exact: true})).toBeVisible()
+    await expect(project).toContainText(workspace.historyId)
+    await project.press('Enter')
+    await expect(main.getByText(/Different history IDs/)).toBeVisible()
+    await project.press('Space')
     const reference = main.getByRole('combobox', {name: 'Compare with'})
     await expect(reference).toHaveCount(0)
     await main.getByRole('button', {name: /Compare last two verify/}).press('Enter')

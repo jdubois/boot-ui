@@ -1193,8 +1193,17 @@ Acceptance criteria:
 
 ### Maven builds
 
-**Unreleased:** On the JVM a local `pom.xml` in the application working directory, without a competing Gradle
-build, enables `build` and `build-advisor`. Availability checks file metadata only. `GET <api>/build` returns
+**Unreleased:** On the JVM a readable regular `pom.xml` in the application working directory, without a competing
+Gradle build, enables `build` and `build-advisor`. An absolute `BOOTUI_MAVEN_ROOT` selects that exact project;
+invalid overrides fail closed. Availability checks file metadata only. For reports and local commands, automatic
+discovery walks at most 12 levels, following literal local module or subproject declarations across gaps in
+the POM chain, stopping at `.git`, `.mvn` or links. `bootui run` starts discovery at the original Maven module
+even if the application runs elsewhere. Discovery does not run a scan or resolve dependencies.
+Both reports expose `workspace` when identified: relative or symbolic `pom`, `checkoutId` and `historyId`
+(12 hexadecimal characters derived from the real root and history directory paths respectively; `historyId`
+is null if the location cannot be resolved), `command` for the platform's wrapper or system Maven and a nullable
+`notice` when an unreadable ancestor limits discovery. Switching roots invalidates cached findings and their pages.
+No absolute paths are returned. `GET <api>/build` returns
 `available`, `message` and up to ten newest structured builds. Each has module and goal timings, dependency path,
 downloads, cache evidence, nullable test counts and limitations. A session without an end event is `RUNNING` only
 while its recording process identity matches, otherwise `INTERRUPTED`.

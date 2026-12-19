@@ -71,6 +71,7 @@ CASES = {
     "profile-default": Case(("--no-mcp",), "bootui.mcp.enabled=ON"),
     "profile-selected": Case(),
     "spring-profile": Case(),
+    "working-directory": Case(),
     "filtered-classpath": Case(),
     "late-agent-off": Case(),
     "profile-inactive": Case(active=False),
@@ -114,6 +115,7 @@ public class Orders {
     @GetMapping("/ping")
     public Map<String, Object> ping() {
         return Map.of("name", env.getRequiredProperty("spring.application.name"),
+                "workingDir", System.getProperty("user.dir"),
                 "pid", ProcessHandle.current().pid(),
                 "start", ProcessHandle.current().info().startInstant().orElseThrow().toEpochMilli(),
                 "profiles", env.getActiveProfiles(),
@@ -165,6 +167,8 @@ def maven(project, version, dependencies, name, maven4):
     if name == "spring-profile":
         config = project / ".mvn/maven.config"
         write(config, config.read_text() + "-Papplication\n")
+    if name == "working-directory":
+        configuration = """<configuration><workingDirectory>${project.build.directory}</workingDirectory></configuration>"""
     if name == "devtools":
         configuration = """<configuration><excludes><exclude>
           <groupId>org.projectlombok</groupId><artifactId>lombok</artifactId>
@@ -458,6 +462,9 @@ def verify_console(port, ping, args, stack, name, project, env):
                 "Unexpected observed Maven version")
         advisor = json.loads(request(port, API + "/build-advisor"))
         require(advisor["scan"]["status"] == "NOT_SCANNED", "Maven Build ran on page load")
+        require(advisor["workspace"] == history["workspace"], "Maven panels selected different workspaces")
+        require(history["workspace"]["checkoutId"] == hashlib.sha256(str(project.resolve()).encode()).hexdigest()[:12],
+                "Maven panels do not point at the launched checkout")
     run = overview["run"]
     origin = f"http://localhost:{port}"
     lease = Path(env["BOOTUI_HOME"]) / "instances" / (run["instanceId"] + ".json")
@@ -544,6 +551,8 @@ def launch(command, project, env, args, stack, actuator, name, app, ordinary):
                 f"Wrong consumer or profiles: {ping}")
         if stack == "quarkus" and args.build == "maven":
             require(Path(ping["workingDir"]).samefile(project), "Quarkus did not start in the application directory")
+        if name == "working-directory":
+            require(Path(ping["workingDir"]).samefile(project / "target"), "Spring did not use the configured working directory")
         if actuator:
             require(json.loads(request(port, PREFIX + "/actuator/health"))["status"] == "UP", "Unhealthy app")
         elif ordinary and name != "existing" and stack != "quarkus":
@@ -683,7 +692,8 @@ def main():
         require(set(args.case) <= supported, "Unsupported Quarkus case")
     else:
         args.version = args.version or BASELINE
-        require("spring-profile" not in (args.case or []) or args.build == "maven", "Spring profile case requires Maven")
+        require(not {"spring-profile", "working-directory"}.intersection(args.case or []) or args.build == "maven",
+                "Spring profile and working directory cases require Maven")
         require("filtered-classpath" not in (args.case or []) or args.build == "gradle", "Filtered classpath case requires Gradle")
         require(not {"fixed", "reload"}.intersection(args.case or []), "Use --case devtools for Spring Boot")
         require(re.fullmatch(r"4\.[0-9]+\.[0-9]+(?:[.-][A-Za-z0-9.-]+)?", args.version), "Expected Spring Boot 4.x")

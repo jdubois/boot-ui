@@ -6,11 +6,16 @@ import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.BuildAdvisorReport;
 import io.github.jdubois.bootui.core.dto.BuildRuleResultDto;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport;
+import io.github.jdubois.bootui.core.dto.MavenWorkspaceDto;
 import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
 import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.support.SeverityOrder;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -21,15 +26,21 @@ import java.util.function.IntSupplier;
 public class BuildService {
     private static final String SCOPE =
             "Local Maven declarations only. No Maven execution, user settings or remote resolution.";
+    private static final String UNKNOWN_PROJECT =
+            "Cannot identify this Maven checkout. Check the parent POMs or set BOOTUI_MAVEN_ROOT and restart.";
     private final Path directory;
     private final Map<String, String> environment;
+    private Checkout current;
+    private IntSupplier retention;
     private final SingleFlightAction admission = new SingleFlightAction();
     private final SecretMasker masker = new SecretMasker();
-    private final AdvisorScanState<BuildAdvisorReport> state = new AdvisorScanState<>(
-            BuildAdvisorReport::withViolationDetails,
-            () -> Arrays.stream(MavenDoctorRules.values())
-                    .map(MavenDoctorRules::id)
-                    .toList());
+
+    private record Checkout(
+            Path root,
+            Path realRoot,
+            Path history,
+            MavenWorkspaceDto workspace,
+            AdvisorScanState<BuildAdvisorReport> state) {}
 
     public BuildService() {
         this(Path.of(""), System.getenv());
@@ -41,40 +52,114 @@ public class BuildService {
     }
 
     public boolean available() {
-        return MavenWorkspace.find(directory) != null;
+        return unavailableReason() == null;
     }
 
-    public void setViolationRetentionLimit(IntSupplier limit) {
-        state.setRetentionLimit(limit);
+    public String unavailableReason() {
+        return MavenWorkspace.problem(directory, environment);
+    }
+
+    // A change in reactor membership must detach the old scan and its paged findings together.
+    private synchronized Checkout checkout() throws IOException {
+        var selection = MavenWorkspace.find(directory, environment);
+        if (selection == null) throw new IOException(UNKNOWN_PROJECT);
+        Path selected = selection.root();
+        Path realRoot = selected.toRealPath();
+        if (current != null && environment.containsKey(MavenWorkspace.ROOT) && !current.realRoot.equals(realRoot))
+            throw new IOException(UNKNOWN_PROJECT);
+        String pom = environment.containsKey(MavenWorkspace.ROOT)
+                ? "BOOTUI_MAVEN_ROOT/pom.xml"
+                : MavenWorkspace.startDirectory(directory, environment)
+                        .toAbsolutePath()
+                        .normalize()
+                        .relativize(selected.resolve("pom.xml"))
+                        .toString()
+                        .replace('\\', '/');
+        boolean windows = java.io.File.separatorChar == '\\';
+        String wrapper = windows ? "mvnw.cmd" : "mvnw";
+        String command = Files.isRegularFile(selected.resolve(wrapper), LinkOption.NOFOLLOW_LINKS)
+                ? (windows ? ".\\mvnw.cmd" : "./mvnw")
+                : "mvn";
+        Path history;
+        try {
+            history = MavenWorkspace.historyDirectory(realRoot, environment);
+        } catch (IOException | InvalidPathException unavailable) {
+            // Unusable history must not prevent an independent offline scan.
+            history = null;
+        }
+        var workspace = new MavenWorkspaceDto(
+                pom,
+                MavenWorkspace.checkoutId(realRoot),
+                history == null ? null : MavenWorkspace.historyId(history),
+                command,
+                selection.notice());
+        if (current == null || !realRoot.equals(current.realRoot) || !workspace.equals(current.workspace)) {
+            var state = new AdvisorScanState<BuildAdvisorReport>(
+                    BuildAdvisorReport::withViolationDetails,
+                    () -> Arrays.stream(MavenDoctorRules.values())
+                            .map(MavenDoctorRules::id)
+                            .toList());
+            if (retention != null) state.setRetentionLimit(retention);
+            current = new Checkout(selected, realRoot, history, workspace, state);
+        }
+        return current;
+    }
+
+    public synchronized void setViolationRetentionLimit(IntSupplier limit) {
+        if (current != null) current.state.setRetentionLimit(limit);
+        retention = limit;
     }
 
     public MavenBuildReport report() {
-        Path root = MavenWorkspace.find(directory);
         try {
-            return MavenBuildHistory.read(root == null ? null : MavenWorkspace.historyDirectory(root, environment));
-        } catch (IOException | java.nio.file.InvalidPathException unavailable) {
-            return new MavenBuildReport(false, "Cannot access this project's build history.", List.of());
+            Checkout checkout = checkout();
+            if (checkout.history == null)
+                return new MavenBuildReport(
+                        false,
+                        "Cannot access the BootUI history folder. Check BOOTUI_HOME and remove links to other folders.",
+                        List.of(),
+                        checkout.workspace);
+            var history = MavenBuildHistory.read(checkout.history);
+            return new MavenBuildReport(history.available(), history.message(), history.builds(), checkout.workspace);
+        } catch (IOException unavailable) {
+            return new MavenBuildReport(false, UNKNOWN_PROJECT, List.of());
         }
     }
 
     public BuildAdvisorReport lastReport() {
-        return state.currentReport(() -> report(
-                "NOT_SCANNED",
-                "Run build checks to review Maven configuration.",
-                null,
-                List.of(),
-                AdvisorEvidenceDto.unknown()));
+        try {
+            Checkout checkout = checkout();
+            return checkout.state.currentReport(() -> report(
+                    "NOT_SCANNED",
+                    "Run build checks to review Maven configuration.",
+                    null,
+                    List.of(),
+                    AdvisorEvidenceDto.unknown(),
+                    checkout.workspace));
+        } catch (IOException unavailable) {
+            return failed(null);
+        }
     }
 
     public AdvisorRuleViolationsDto ruleViolations(String ruleId, String scanId, Integer offset, Integer limit) {
-        return state.ruleViolations(ruleId, scanId, offset, limit);
+        try {
+            return checkout().state.ruleViolations(ruleId, scanId, offset, limit);
+        } catch (IOException unavailable) {
+            throw new AdvisorViolationException(409, UNKNOWN_PROJECT);
+        }
     }
 
     public BuildAdvisorReport scan() {
         return admission.run(ActionOperations.BUILD_ADVISOR_SCAN, () -> {
-            var collector = state.collector();
+            Checkout checkout;
             try {
-                var scan = MavenDoctorScanner.scan(MavenWorkspace.find(directory));
+                checkout = checkout();
+            } catch (IOException unavailable) {
+                return failed(null);
+            }
+            var collector = checkout.state.collector();
+            try {
+                var scan = MavenDoctorScanner.scan(checkout.root);
                 var rules = scan.rules().stream()
                         .map(result -> {
                             var rule = result.rule();
@@ -101,27 +186,32 @@ public class BuildService {
                         })
                         .toList();
                 boolean complete = scan.limitations().isEmpty();
-                return state.publish(
+                return checkout.state.publish(
                         report(
                                 complete ? "SCANNED" : "PARTIAL",
                                 "Maven projects checked: " + scan.projects(),
                                 System.currentTimeMillis(),
                                 rules,
-                                new AdvisorEvidenceDto(true, complete, scan.limitations())),
+                                new AdvisorEvidenceDto(true, complete, scan.limitations()),
+                                checkout.workspace),
                         collector);
             } catch (IOException failure) {
-                String message =
-                        "Cannot read Maven inputs. Check XML syntax, file sizes, permissions and symbolic links.";
-                return state.publish(
-                        report(
-                                "FAILED",
-                                message,
-                                System.currentTimeMillis(),
-                                List.of(),
-                                new AdvisorEvidenceDto(false, false, List.of(message))),
-                        collector);
+                return checkout.state.publish(failed(checkout.workspace), collector);
             }
         });
+    }
+
+    private static BuildAdvisorReport failed(MavenWorkspaceDto workspace) {
+        String message = workspace == null
+                ? UNKNOWN_PROJECT
+                : "Cannot read Maven inputs. Check XML syntax, file sizes, permissions and symbolic links.";
+        return report(
+                "FAILED",
+                message,
+                System.currentTimeMillis(),
+                List.of(),
+                new AdvisorEvidenceDto(false, false, List.of(message)),
+                workspace);
     }
 
     public BuildAdvisorReport applyDismissals(BuildAdvisorReport report, Set<String> dismissed) {
@@ -134,12 +224,18 @@ public class BuildService {
                         report.rules().stream()
                                 .map(r -> r.withDismissed(dismissed.contains(r.id())))
                                 .toList(),
-                        report.evidence())
+                        report.evidence(),
+                        report.workspace())
                 .withViolationDetails(report.violationDetails());
     }
 
     private static BuildAdvisorReport report(
-            String status, String message, Long time, List<BuildRuleResultDto> rules, AdvisorEvidenceDto evidence) {
+            String status,
+            String message,
+            Long time,
+            List<BuildRuleResultDto> rules,
+            AdvisorEvidenceDto evidence,
+            MavenWorkspaceDto workspace) {
         int evaluated =
                 (int) rules.stream().filter(r -> !"SKIPPED".equals(r.status())).count();
         var results = rules.stream().filter(r -> "VIOLATION".equals(r.status())).toList();
@@ -159,6 +255,7 @@ public class BuildService {
                 List.of(),
                 evidence,
                 null,
-                rules);
+                rules,
+                workspace);
     }
 }

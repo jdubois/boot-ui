@@ -10,9 +10,14 @@ public final class BuildPanelPolicy {
 
     private BuildPanelPolicy() {}
 
+    public static String reason(BuildService service) {
+        String reason = service.unavailableReason();
+        return reason != null ? reason : UNAVAILABLE;
+    }
+
     public static void requireAvailable(BuildService service) {
         if (!service.available()) {
-            throw new AdvisorViolationException(409, UNAVAILABLE);
+            throw new AdvisorViolationException(409, reason(service));
         }
     }
 }

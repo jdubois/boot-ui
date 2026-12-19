@@ -850,6 +850,11 @@ public class QuarkusPanelAvailability {
      * fallback.
      */
     private String unavailableReason(String panelId) {
+        if ((BootUiPanels.BUILD.equals(panelId) || BootUiPanels.BUILD_ADVISOR.equals(panelId))
+                && build != null
+                && build.isResolvable()) {
+            return BuildPanelPolicy.reason(build.get());
+        }
         if (BootUiPanels.CODE_INVENTORY.equals(panelId)) {
             String reason = codeInventoryUnavailableReason();
             return reason == null ? JavaAgentService.INVENTORY_REQUIREMENT + "." : reason;

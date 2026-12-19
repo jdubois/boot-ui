@@ -84,7 +84,8 @@ class McpScanSummariesTests {
                 List.of(),
                 new AdvisorEvidenceDto(true, false, List.of("Incomplete build history")),
                 new AdvisorViolationDetailsDto("scan-42", 5, 5, 1000, false, List.of()),
-                List.of(active, dismissed, tip));
+                List.of(active, dismissed, tip),
+                null);
 
         assertThat(McpScanSummaries.buildAdvisor(report))
                 .containsEntry("reportTool", "get_build_advisor_report")

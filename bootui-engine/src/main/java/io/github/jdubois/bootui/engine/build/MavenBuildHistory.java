@@ -66,10 +66,8 @@ final class MavenBuildHistory {
             return new MavenBuildReport(false, "Cannot read local Maven build history.", List.of());
         }
         String message = ignored > 0
-                ? "Some build records were incomplete or unreadable."
-                : builds.isEmpty()
-                        ? "No observed builds. Run bootui maven observe -- ./mvnw verify in this checkout."
-                        : null;
+                ? "Some build records were incomplete or unreadable. Check file permissions and record a fresh build."
+                : null;
         return new MavenBuildReport(true, message, builds);
     }
 

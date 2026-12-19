@@ -230,7 +230,9 @@ public class PanelsController {
             case BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR -> {
                 BuildService service =
                         applicationContext.getBeanProvider(BuildService.class).getIfUnique();
-                yield availability(service != null && service.available(), BuildPanelPolicy.UNAVAILABLE);
+                if (service == null) yield availability(false, BuildPanelPolicy.UNAVAILABLE);
+                boolean available = service.available();
+                yield availability(available, available ? null : BuildPanelPolicy.reason(service));
             }
             case BootUiPanels.HEAP_DUMP ->
                 availability(HeapDumpService.hotspotAvailable(), "Heap dumps are not supported on this JVM");

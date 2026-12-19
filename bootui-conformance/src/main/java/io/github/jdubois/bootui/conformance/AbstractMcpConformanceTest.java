@@ -942,6 +942,14 @@ public abstract class AbstractMcpConformanceTest {
             var report =
                     mapper.readTree(cached.path("content").get(0).path("text").asText());
             assertThat(report.path("rules").isArray()).isTrue();
+            var workspace = report.path("workspace");
+            assertThat(workspace.path("checkoutId").asText()).matches("[a-f0-9]{12}");
+            assertThat(workspace.path("pom").asText()).endsWith("pom.xml");
+            assertThat(probe().get("/bootui/api/build-advisor").json().path("workspace"))
+                    .isEqualTo(workspace);
+            var history = probe().get("/bootui/api/build").json();
+            if (history.path("available").asBoolean())
+                assertThat(history.path("workspace")).isEqualTo(workspace);
             var tips = report.path("rules")
                     .valueStream()
                     .filter(rule -> "TIP".equals(rule.path("status").asText()))

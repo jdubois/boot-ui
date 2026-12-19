@@ -2467,7 +2467,9 @@ const buildFinding = {
   learnMoreUrl: 'https://maven.apache.org/surefire/maven-failsafe-plugin/',
   snippet: '<goals>\n  <goal>integration-test</goal>\n  <goal>verify</goal>\n</goals>'
 }
+const buildWorkspace = {pom: '../pom.xml', checkoutId: 'e8bd3aa29cc7', historyId: '91a31eb47cab', command: './mvnw'}
 const buildAdvisor = {
+  workspace: buildWorkspace,
   scan: {analyzer: 'Maven', status: 'SCANNED', scannedAt: nowMillis},
   evidence: {usable: true, coverageComplete: true, limitations: []},
   severityCounts: [{severity: 'HIGH', count: 1}],
@@ -7414,6 +7416,7 @@ async function handleApiRoute(route) {
   if (endpoint === 'build-advisor' || endpoint === 'build-advisor/scan') return fulfillJson(route, buildAdvisor)
   if (endpoint === 'build')
     return fulfillJson(route, {
+      workspace: buildWorkspace,
       available: true,
       builds: [
         buildRun,

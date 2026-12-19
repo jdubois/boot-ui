@@ -8,6 +8,7 @@ import {createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
 import {panelProps, usePanelState} from '../utils/panelState.js'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 import BuildSnippet from './components/BuildSnippet.vue'
+import MavenWorkspace from './components/MavenWorkspace.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import PanelTabs from './components/PanelTabs.vue'
@@ -17,6 +18,7 @@ const {manifestAvailable} = usePanelState(props)
 const manifest = inject('panels', ref(null))
 const advisorAvailable = computed(() => isPanelEnabled(createPanelLookup(manifest.value).get('build-advisor')))
 const report = ref(null)
+const recordCommand = computed(() => `bootui maven observe -- ${report.value?.workspace?.command ?? './mvnw'} verify`)
 const error = ref(null)
 const lastFetched = ref(null)
 const builds = computed(() => report.value?.builds ?? [])
@@ -259,9 +261,23 @@ function intervalStyle(item) {
       </template>
     </PanelHeader>
 
+    <MavenWorkspace v-if="!manifestAvailable && props.panel?.enabled !== false" />
+    <MavenWorkspace v-else-if="report?.workspace" :workspace="report.workspace" history />
     <PanelSkeleton v-if="manifestAvailable && initialLoading" />
     <p v-if="error && report" class="text-muted">Showing the last build history loaded successfully.</p>
-    <p v-if="report?.message" class="small text-muted">{{ report.message }}</p>
+    <p v-if="error && !report" class="text-muted">
+      Check that the app is running and the project is still mounted, then refresh.
+    </p>
+    <section v-if="report?.available === false" class="card card-body">
+      <h3>Build history unavailable</h3>
+      <p>{{ report.message }}</p>
+      <p v-if="report.workspace" class="mb-0">
+        Check that the application can read the checkout and the <code>builds</code> folder under
+        <code>BOOTUI_HOME</code> (default <code>~/.bootui</code>). Use regular directories, not symbolic links. Refresh
+        after correcting permissions or restart after changing the environment.
+      </p>
+    </section>
+    <p v-else-if="report?.message" class="small text-muted">{{ report.message }}</p>
     <section v-if="selected" class="card">
       <div class="card-body">
         <div class="row g-3">
@@ -296,7 +312,7 @@ function intervalStyle(item) {
             <div class="form-label fw-semibold">Compare recent builds</div>
             <p class="form-text mb-0">{{ comparisonHint }}</p>
             <p v-if="!groups.length" class="form-text mb-0">
-              For example, run <code>bootui maven observe -- ./mvnw verify</code> twice in this checkout.
+              Run <code>{{ recordCommand }}</code> twice from the same trusted project directory, then refresh.
             </p>
           </div>
         </div>
@@ -612,13 +628,30 @@ function intervalStyle(item) {
     </section>
     <section v-else-if="report?.available" class="card">
       <div class="card-body">
-        <h3>No recorded Maven builds</h3>
+        <h3>{{ report.message ? 'No readable Maven builds' : 'No recorded Maven builds' }}</h3>
         <p>
-          Run a build from the project directory, then refresh this panel. You can also start your application with
-          <code>bootui run</code>.
+          Plain Maven and IDE builds don’t record timings. The Java agent monitors your application, not Maven.
+          <code>bootui run</code> records a Maven launch, but its duration includes application uptime.
         </p>
-        <BuildSnippet label="Record a build" text="bootui maven observe -- ./mvnw verify" />
-        <BuildSnippet label="Check the Maven setup" text="bootui maven doctor" />
+        <p class="mb-0">
+          Run this command twice from the selected POM’s directory, then refresh to compare successful builds. Only run
+          trusted projects. If you set <code>BOOTUI_MAVEN_ROOT</code> for the app, use it in the terminal too. In an
+          IDE, use <code>bootui</code> as an external tool with the same arguments and working directory.
+        </p>
+        <BuildSnippet label="Record a build" :text="recordCommand" />
+        <h4 class="h6 mt-4">Already recorded a build?</h4>
+        <p class="mb-0">
+          <template v-if="report.workspace"
+            >Compare the checkout and history IDs above with the recorder output.</template
+          >
+          <template v-else
+            >Check the project with <code>bootui maven doctor</code> and use the same <code>BOOTUI_HOME</code> as the
+            app.</template
+          >
+          Check the terminal for an existing
+          <code>maven.ext.class.path</code> that prevented recording. Only the ten latest runs are shown. Inactive
+          recordings older than 30 days are removed when a recording starts.
+        </p>
       </div>
     </section>
   </div>

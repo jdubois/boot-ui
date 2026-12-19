@@ -126,7 +126,8 @@ public final class McpAgentViews {
         return new MavenBuildReport(
                 report.available(),
                 report.message(),
-                report.builds().stream().map(McpAgentViews::buildPreview).toList());
+                report.builds().stream().map(McpAgentViews::buildPreview).toList(),
+                report.workspace());
     }
 
     private static MavenBuildReport.Build buildPreview(MavenBuildReport.Build build) {

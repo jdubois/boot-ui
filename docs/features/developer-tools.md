@@ -245,6 +245,8 @@ no response-limit counter, because the command-line facade applies no response b
 ![Maven module timings and build comparison](../images/bootui-build.webp)
 
 **Unreleased:** In a trusted Maven checkout, run `bootui maven observe -- ./mvnw verify` to record a build.
+Plain Maven and IDE builds do not record timings. If a run is missing, expand **Maven project** and
+[compare the checkout and history IDs](../CLI.md#choosing-a-maven-project) with the terminal.
 Open **Maven Dashboard** and expand a module in **Module timeline** to see its recorded goals in execution order.
 The bars share one time scale, so you can see which tasks overlapped. **Slowest goals** ranks executions across all modules.
 Test totals and cache decisions appear only when Maven supplies evidence. A skipped goal is not a cache hit.

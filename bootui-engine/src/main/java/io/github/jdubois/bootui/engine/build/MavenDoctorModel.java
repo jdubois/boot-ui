@@ -26,8 +26,7 @@ final class MavenDoctorModel {
     private static final int MAX_ELEMENTS = 60_000;
     private static final Pattern DISTRIBUTION =
             Pattern.compile("(?i)(?:^|/)apache-maven-([1-4])\\.(\\d{1,4})\\.(\\d{1,4})(?:[-.][^/]*)?$");
-    private int remainingBytes = 8 * MAX_FILE;
-    private int remainingElements = MAX_ELEMENTS;
+    private final Inputs inputs = new Inputs();
     private final Path root;
     final Set<String> limitations = new LinkedHashSet<>();
     final List<Project> projects = new ArrayList<>();
@@ -288,7 +287,7 @@ final class MavenDoctorModel {
     }
 
     private void visit(Path directory, Map<Path, Project> reactor, Set<Path> seen) throws IOException {
-        if (seen.size() >= MAX_PROJECTS || remainingBytes <= 0 || remainingElements <= 0) {
+        if (seen.size() >= MAX_PROJECTS || inputs.remainingBytes <= 0 || inputs.remainingElements <= 0) {
             limitations.add("Project scan budget reached; remaining modules were not read.");
             return;
         }
@@ -318,13 +317,22 @@ final class MavenDoctorModel {
                     return;
                 }
                 String name = module.text();
-                if (name.length() > 180 || !name.matches("[\\w./-]+") || name.startsWith("/") || name.contains("..")) {
+                if (!localModule(name)) {
                     limitations.add("Dynamic or external module locations were not evaluated.");
                     continue;
                 }
-                visit(directory.resolve(name).normalize(), reactor, seen);
+                visit(moduleDirectory(directory, name), reactor, seen);
             }
         }
+    }
+
+    private static boolean localModule(String name) {
+        return name.length() <= 180 && name.matches("[\\w./-]+") && !name.startsWith("/") && !name.contains("..");
+    }
+
+    private static Path moduleDirectory(Path directory, String name) {
+        Path module = directory.resolve(name).normalize();
+        return module.endsWith("pom.xml") ? module.getParent() : module;
     }
 
     private boolean file(String name) throws IOException {
@@ -342,14 +350,7 @@ final class MavenDoctorModel {
 
     private byte[] read(Path path) throws IOException {
         checkPath(path);
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing local Maven file.");
-        int budget = Math.min(remainingBytes, MAX_FILE);
-        try (var stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            byte[] bytes = stream.readNBytes(budget + 1);
-            if (bytes.length > budget) throw new IOException("Maven input exceeds the local scan budget.");
-            remainingBytes -= bytes.length;
-            return bytes;
-        }
+        return inputs.read(path);
     }
 
     private Node optionalXml(String file, String name) throws IOException {
@@ -357,45 +358,80 @@ final class MavenDoctorModel {
     }
 
     private Node xml(Path path, String name) throws IOException {
-        var factory = XMLInputFactory.newDefaultFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        var stack = new ArrayDeque<Node>();
-        Node document = new Node("document");
-        stack.push(document);
-        try {
-            var xml = factory.createXMLStreamReader(new ByteArrayInputStream(read(path)));
-            try {
-                while (xml.hasNext()) {
-                    switch (xml.next()) {
-                        case XMLStreamConstants.DTD, XMLStreamConstants.ENTITY_REFERENCE ->
-                            throw new IOException("Maven XML cannot contain DTDs or entity references.");
-                        case XMLStreamConstants.START_ELEMENT -> {
-                            if (--remainingElements < 0 || stack.size() > 64 || xml.getAttributeCount() > 64) {
-                                throw new IOException("Maven model exceeds the local scan budget.");
-                            }
-                            Node node = new Node(
-                                    xml.getLocalName(), xml.getLocation().getLineNumber());
-                            for (int i = 0; i < xml.getAttributeCount(); i++) {
-                                node.attributes.put(xml.getAttributeLocalName(i), xml.getAttributeValue(i));
-                            }
-                            stack.peek().children.add(node);
-                            stack.push(node);
-                        }
-                        case XMLStreamConstants.END_ELEMENT -> stack.pop();
-                        case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA ->
-                            stack.peek().value.append(xml.getText());
-                        default -> {}
-                    }
+        checkPath(path);
+        return inputs.xml(path, name);
+    }
+
+    /** Ancestor discovery shares the scanner's XML limits but never follows other modules. */
+    static final class Inputs {
+        private int remainingBytes = 8 * MAX_FILE;
+        private int remainingElements = MAX_ELEMENTS;
+
+        boolean declares(Path parent, Path child) throws IOException {
+            Node project = xml(parent.resolve("pom.xml"), "project");
+            for (Node section : List.of(project.at("modules"), project.at("subprojects"))) {
+                String tag = section.name.equals("modules") ? "module" : "subproject";
+                for (Node module : section.all(tag)) {
+                    String name = module.text();
+                    if (localModule(name) && moduleDirectory(parent, name).equals(child)) return true;
                 }
-            } finally {
-                xml.close();
             }
-        } catch (XMLStreamException malformed) {
-            throw new IOException("Cannot parse local Maven XML.", malformed);
+            return false;
         }
-        Node rootNode = document.at(name);
-        if (!rootNode.present()) throw new IOException("Unexpected Maven document type.");
-        return rootNode;
+
+        private byte[] read(Path path) throws IOException {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Missing local Maven file.");
+            int budget = Math.min(remainingBytes, MAX_FILE);
+            try (var stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                byte[] bytes = stream.readNBytes(budget + 1);
+                if (bytes.length > budget) throw new IOException("Maven input exceeds the local scan budget.");
+                remainingBytes -= bytes.length;
+                return bytes;
+            }
+        }
+
+        private Node xml(Path path, String name) throws IOException {
+            var factory = XMLInputFactory.newDefaultFactory();
+            factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+            factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+            var stack = new ArrayDeque<Node>();
+            Node document = new Node("document");
+            stack.push(document);
+            try {
+                var xml = factory.createXMLStreamReader(new ByteArrayInputStream(read(path)));
+                try {
+                    while (xml.hasNext()) {
+                        switch (xml.next()) {
+                            case XMLStreamConstants.DTD, XMLStreamConstants.ENTITY_REFERENCE ->
+                                throw new IOException("Maven XML cannot contain DTDs or entity references.");
+                            case XMLStreamConstants.START_ELEMENT -> {
+                                if (--remainingElements < 0 || stack.size() > 64 || xml.getAttributeCount() > 64) {
+                                    throw new IOException("Maven model exceeds the local scan budget.");
+                                }
+                                Node node = new Node(
+                                        xml.getLocalName(), xml.getLocation().getLineNumber());
+                                for (int i = 0; i < xml.getAttributeCount(); i++) {
+                                    node.attributes.put(xml.getAttributeLocalName(i), xml.getAttributeValue(i));
+                                }
+                                stack.peek().children.add(node);
+                                stack.push(node);
+                            }
+                            case XMLStreamConstants.END_ELEMENT -> stack.pop();
+                            case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA ->
+                                stack.peek().value.append(xml.getText());
+                            default -> {}
+                        }
+                    }
+                } finally {
+                    xml.close();
+                }
+            } catch (XMLStreamException malformed) {
+                throw new IOException("Cannot parse local Maven XML.", malformed);
+            }
+            Node rootNode = document.at(name);
+            if (!rootNode.present()) throw new IOException("Unexpected Maven document type.");
+            return rootNode;
+        }
     }
 }

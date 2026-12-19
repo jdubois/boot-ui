@@ -2,7 +2,11 @@ package io.github.jdubois.bootui.core.dto;
 
 import java.util.List;
 
-public record MavenBuildReport(boolean available, String message, List<Build> builds) {
+public record MavenBuildReport(boolean available, String message, List<Build> builds, MavenWorkspaceDto workspace) {
+    public MavenBuildReport(boolean available, String message, List<Build> builds) {
+        this(available, message, builds, null);
+    }
+
     public MavenBuildReport {
         builds = DtoCollections.immutableCopy(builds);
     }

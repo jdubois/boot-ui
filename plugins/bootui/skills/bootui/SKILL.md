@@ -509,7 +509,10 @@ This is an agent workflow, not a new scan tool, server-side assessment job, or c
 ### Establish scope and collect evidence
 
 **Unreleased:** For Maven, read `get_build_report` (recorded runs) and `get_build_advisor_report` (cached checks)
-first. With approval, `build_advisor_scan` or offline `bootui maven doctor --json` inspects local declarations
+first. Compare `workspace.checkoutId` with `bootui maven doctor --json` in the intended checkout before edits.
+For missing recordings compare both checkout and history IDs with the recorder output. Check `BOOTUI_MAVEN_ROOT`
+and `BOOTUI_HOME` before suggesting a restart. Plain IDE builds are not recorded.
+With approval, `build_advisor_scan` or offline `bootui maven doctor --json` inspects local declarations
 without executing Maven. Check coverage: profiles and external parents can change the effective build.
 The scan summary counts optional tips separately (`tipCount`). Read `rules` in the cached report even with zero
 findings. Treat `TIP` as an experiment, not a defect. Review `snippet` and `followUpSnippets` before suggesting

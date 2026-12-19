@@ -7,6 +7,7 @@ import AdvisorRuleResults from './components/AdvisorRuleResults.vue'
 import AdvisorRuleViolations from './components/AdvisorRuleViolations.vue'
 import AdvisorSummary from './components/AdvisorSummary.vue'
 import BuildSnippet from './components/BuildSnippet.vue'
+import MavenWorkspace from './components/MavenWorkspace.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
@@ -19,7 +20,7 @@ const panel = useAdvisorPanel(props, {
   apiPath: 'api/build-advisor',
   loadErrorMessage: 'Unable to load the Maven Build report',
   scanErrorMessage: 'Unable to run build checks',
-  emptyScanPrompt: 'Run build checks to review your Maven configuration.',
+  emptyScanPrompt: 'Select Run build checks to inspect local POMs. Terminal checks do not update this panel.',
   emptyNoFindings: 'No active Maven Build findings'
 })
 const tips = computed(() => (panel.report?.rules || []).filter((rule) => rule.status === 'TIP'))
@@ -69,9 +70,30 @@ const otherRules = computed(() =>
         />
       </template>
     </PanelHeader>
+    <MavenWorkspace v-if="!panel.manifestAvailable && props.panel?.enabled !== false" />
+    <MavenWorkspace v-else-if="panel.report?.workspace" :workspace="panel.report.workspace" />
+    <p v-if="panel.error" class="text-muted">
+      Check the connection and project directory, then reload this panel. Any displayed results are from the last
+      successful request.
+    </p>
     <div v-if="panel.actionMessage" class="alert alert-warning" role="status">{{ panel.actionMessage }}</div>
     <PanelSkeleton v-if="panel.initialLoading" />
-    <template v-if="panel.report">
+    <section v-if="panel.report?.scan.status === 'NOT_SCANNED' && panel.readOnly" class="card card-body">
+      <h3>No cached checks are available</h3>
+      <p class="mb-0">
+        This panel is read-only. Run <code>bootui maven doctor</code> in the project directory to check the
+        configuration in your terminal. This does not update the panel.
+      </p>
+    </section>
+    <section v-else-if="panel.report?.scan.status === 'FAILED'" class="card card-body">
+      <h3>Maven checks could not finish</h3>
+      <p>{{ panel.report.scan.message }}</p>
+      <p class="mb-0">
+        Check <code>pom.xml</code> and <code>.mvn</code> in the selected project. Files must be readable, at most 1 MiB
+        each and free of symbolic links. XML must not contain a DTD. Fix the inputs, then run the checks again.
+      </p>
+    </section>
+    <template v-else-if="panel.report">
       <AdvisorSummary
         :score="panel.score"
         :score-label="panel.assessment.label"
@@ -138,6 +160,10 @@ const otherRules = computed(() =>
         </section>
       </AdvisorSummary>
       <p v-if="panel.report.disclaimer" class="small text-muted">{{ panel.report.disclaimer }}</p>
+      <p v-if="panel.report.scan.status === 'PARTIAL'" class="small text-muted">
+        Review the limitations above before applying a fix. Check inherited settings and active profiles in Maven;
+        skipped checks are not passes.
+      </p>
       <div v-if="showFindings || panel.dismissedResults.length || otherRules.length" class="card">
         <div v-if="showFindings" class="card-header d-flex flex-wrap align-items-center gap-2">
           <h3>Findings</h3>

@@ -495,6 +495,11 @@ inclusive; restart after changing any cap.
 **Unreleased:** Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
 blocks scans but not cached reads. Panel switches do not control [local Maven commands](CLI.md#maven-builds).
 
+Set the `BOOTUI_MAVEN_ROOT` environment variable before starting the app to select an absolute directory
+containing a readable, non-linked `pom.xml`. It selects that exact root, even beside a Gradle build. A bad
+override disables both Maven panels instead of silently inspecting a different project. This is not a live
+setting. See [choosing a Maven project](CLI.md#choosing-a-maven-project).
+
 ### Memory
 
 | Property                         | Default | Description                                                    |

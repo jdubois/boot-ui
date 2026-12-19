@@ -395,11 +395,13 @@ public final class McpToolDescriptions {
                     "Read recent observed Maven builds without starting a build or an advisor scan. Each build "
                             + "shows the 10 slowest modules, goal executions and downloads, the first 10 cache "
                             + "decisions and up to 10 dependencies per shown module. Check limitations for omissions. "
-                            + "Missing telemetry does not mean the build succeeded or that no builds ran."),
+                            + "Compare workspace.checkoutId and historyId with the recorder output. Plain Maven and IDE builds "
+                            + "are not recorded. Missing telemetry does not mean the build succeeded or that no builds ran."),
             Map.entry(
                     "get_build_advisor_report",
                     "Read the cached Maven Build advisor report without rescanning. Check scan status and coverage before "
-                            + "requesting build_advisor_scan. In rules, TIP entries are optional, not findings. Review snippet "
+                            + "requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor before edits. "
+                            + "In rules, TIP entries are optional, not findings. Review snippet "
                             + "and followUpSnippets before proposing changes. Running builds requires separate approval."),
             Map.entry(
                     "get_memory_report",

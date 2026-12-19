@@ -93,6 +93,7 @@ final class RunCommand {
         private final Thread shutdown;
         private Process child;
         private MavenObservation observation;
+        private final Path launchRoot;
         private final boolean mavenLaunch;
         private volatile List<ProcessHandle> owned = List.of();
         private boolean closed;
@@ -113,7 +114,10 @@ final class RunCommand {
             this.mcp = !noMcp;
             boolean maven = tool.equals("mvn");
             mavenLaunch = maven && requested == null;
-            mavenBase = maven ? MavenRun.baseDirectory(project) : project;
+            launchRoot = mavenLaunch && Files.isRegularFile(project.resolve("pom.xml"), LinkOption.NOFOLLOW_LINKS)
+                    ? MavenCommand.commandRoot(project, System.getenv(), out)
+                    : null;
+            mavenBase = mavenLaunch ? MavenRun.baseDirectory(project) : project;
             boolean windows =
                     System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows");
             executable = requested == null
@@ -171,6 +175,7 @@ final class RunCommand {
                 builder.environment().putIfAbsent("MAVEN_BASEDIR", mavenBase.toString());
             }
             if (Files.isDirectory(marker)) {
+                if (launchRoot != null) builder.environment().put(MavenWorkspace.LAUNCH_PROJECT, project.toString());
                 builder.environment()
                         .put("BOOTUI_RUN_DIRECTORY", marker.toRealPath().toString());
             }
@@ -188,7 +193,12 @@ final class RunCommand {
 
         int observe(List<String> arguments) throws IOException, InterruptedException {
             observation = MavenObservation.begin(
-                    project, work, arguments, out, executable.get(0).equals("cmd.exe"));
+                    project,
+                    MavenCommand.commandRoot(project, System.getenv(), out),
+                    work,
+                    arguments,
+                    out,
+                    executable.get(0).equals("cmd.exe"));
             return finish(start(observation.arguments(arguments)).waitFor());
         }
 
@@ -206,11 +216,16 @@ final class RunCommand {
         }
 
         int run(List<String> arguments) throws IOException, InterruptedException {
-            if (mavenLaunch && MavenWorkspace.find(project) != null) {
-                MavenCommand.preflight(project, out);
+            if (launchRoot != null) {
+                MavenCommand.preflight(launchRoot, out);
                 try {
                     observation = MavenObservation.begin(
-                            project, work, arguments, out, executable.get(0).equals("cmd.exe"));
+                            project,
+                            launchRoot,
+                            work,
+                            arguments,
+                            out,
+                            executable.get(0).equals("cmd.exe"));
                     arguments = observation.arguments(arguments);
                     out.println("Recording launch timings for Maven Dashboard.");
                 } catch (IOException unavailable) {

@@ -1061,6 +1061,8 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
 ![Maven Build with performance tips above the findings](../images/bootui-build-advisor.webp)
 
 **Unreleased:** Select **Run build checks** to inspect local Maven declarations without running Maven.
+Expand **Maven project** to [verify the checkout](../CLI.md#choosing-a-maven-project) before applying a fix.
+`bootui maven doctor` checks the project in your terminal without changing this panel.
 Expand a finding for the affected file, a recommendation and a snippet you can copy. Review placeholders and
 inherited settings before applying it. The [checks](../BUILD-CHECKS.md) do not resolve external parents or activate
 profiles. **Performance tips** appear below the scan summary, above findings. Expand a tip to compare

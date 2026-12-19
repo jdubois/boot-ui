@@ -376,6 +376,37 @@ class RunCommandTests {
     }
 
     @Test
+    void declaredReactorGroupsHistoryWithoutChangingWhichWrapperExecutes() throws IOException {
+        Path child = Files.createDirectories(directory.resolve("services/orders"));
+        Files.writeString(child.resolve("pom.xml"), "<project/>");
+        Files.createDirectory(directory.resolve(".mvn"));
+        Path parent = Files.writeString(directory.resolve("pom.xml"), "<project/>");
+        Map<String, String> pin = Map.of("BOOTUI_MAVEN_ROOT", directory.toString());
+        var messages = new StringWriter();
+        var diagnostics = new PrintWriter(messages);
+        assertThat(MavenRun.baseDirectory(child)).isEqualTo(child);
+        Path other = Files.createDirectory(directory.resolve("other"));
+        Files.writeString(other.resolve("pom.xml"), "<project/>");
+        assertThatThrownBy(() ->
+                        MavenCommand.commandRoot(child, Map.of("BOOTUI_MAVEN_ROOT", other.toString()), diagnostics))
+                .hasMessageContaining("does not match");
+        assertThat(MavenCommand.commandRoot(child, pin, diagnostics)).isEqualTo(directory);
+        Files.writeString(parent, "<project>");
+        assertThat(MavenCommand.commandRoot(child, Map.of(), diagnostics)).isEqualTo(child);
+        assertThat(messages.toString()).contains("ancestor POM");
+        Files.writeString(parent, "<project><modules><module>services/orders</module></modules></project>");
+        assertThat(MavenRun.baseDirectory(child)).isEqualTo(child);
+        assertThat(MavenCommand.commandRoot(child, Map.of(), diagnostics)).isEqualTo(directory);
+        assertThat(MavenCommand.commandRoot(child, pin, diagnostics)).isEqualTo(directory);
+        assertThat(MavenCommand.commandRoot(child, Map.of("BOOTUI_MAVEN_ROOT", child.toString()), diagnostics))
+                .isEqualTo(child);
+        Path work = Files.createDirectory(directory.resolve("work"));
+        Files.writeString(directory.resolve(".mvn/jvm.config"), "-Dmaven.ext.class.path=other.jar");
+        assertThatThrownBy(() -> MavenObservation.checkConfiguration(child, work))
+                .hasMessageContaining("observer");
+    }
+
+    @Test
     void respectsModulesWrapperRepositoriesAndOnlyLaunchTimeExclusions() throws IOException {
         Path module = Files.createDirectory(directory.resolve("app"));
         Files.createDirectory(directory.resolve(".mvn"));

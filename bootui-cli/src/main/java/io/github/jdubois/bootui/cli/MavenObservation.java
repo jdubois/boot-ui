@@ -58,29 +58,14 @@ final class MavenObservation {
         this.headerBytes = headerBytes;
     }
 
-    static MavenObservation begin(Path project, Path work, List<String> arguments, PrintWriter out, boolean windows)
+    static MavenObservation begin(
+            Path project, Path root, Path work, List<String> arguments, PrintWriter out, boolean windows)
             throws IOException {
-        Path root = MavenWorkspace.explicitRoot(project);
-        if (root == null) throw new IOException("Select a local Maven project with a pom.xml.");
         for (String key :
                 List.of("MAVEN_OPTS", "MAVEN_ARGS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
             if (conflict(System.getenv(key))) throw new IOException("An existing Maven extension path is configured.");
         }
-        if (Files.isSymbolicLink(root.resolve(".mvn")))
-            throw new IOException("Cannot inspect linked Maven configuration.");
-        for (String name : List.of("maven.config", "jvm.config", "maven-user.properties", "maven-system.properties")) {
-            Path file = root.resolve(".mvn").resolve(name);
-            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) continue;
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException("Cannot inspect non-regular Maven configuration.");
-            }
-            try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                byte[] bytes = input.readNBytes(1024 * 1024 + 1);
-                if (bytes.length > 1024 * 1024 || conflict(new String(bytes, StandardCharsets.UTF_8))) {
-                    throw new IOException("Cannot safely append an observer to the project's Maven configuration.");
-                }
-            }
-        }
+        checkConfiguration(project, work);
         if (arguments.stream().anyMatch(MavenObservation::conflict)) {
             throw new IOException("Do not override the observer or Maven extension path.");
         }
@@ -90,6 +75,7 @@ final class MavenObservation {
             Files.copy(stream, extension);
         }
         Path directory = MavenWorkspace.historyDirectory(root, System.getenv());
+        String historyId = MavenWorkspace.historyId(directory);
         if (Files.isSymbolicLink(directory)) throw new IOException("Refusing a symbolic link in the build history.");
         boolean posix = directory.getFileSystem().supportedFileAttributeViews().contains("posix");
         if (posix) {
@@ -118,7 +104,38 @@ final class MavenObservation {
                 StandardOpenOption.WRITE,
                 LinkOption.NOFOLLOW_LINKS);
         prune(events, startedAt, out);
+        out.println("Maven checkout: " + MavenWorkspace.checkoutId(root) + " · History: " + historyId + " ("
+                + root.resolve("pom.xml") + ")");
         return new MavenObservation(extension, events, Files.size(events));
+    }
+
+    // The wrapper's .mvn is independent of the project selected for reports. A pinned child can inherit it.
+    static void checkConfiguration(Path project, Path work) throws IOException {
+        checkOptions(work.resolve(".mvn"));
+        for (Path dir = project.toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            Path config = dir.resolve(".mvn");
+            if (Files.notExists(config, LinkOption.NOFOLLOW_LINKS)) continue;
+            checkOptions(config);
+            break;
+        }
+    }
+
+    private static void checkOptions(Path config) throws IOException {
+        if (Files.isSymbolicLink(config)) throw new IOException("Cannot inspect linked Maven configuration.");
+        for (String name : List.of(
+                "maven.config", "jvm.config", "maven-user.properties", "maven-system.properties", "maven.properties")) {
+            Path file = config.resolve(name);
+            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) continue;
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Cannot inspect non-regular Maven configuration.");
+            }
+            try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                byte[] bytes = input.readNBytes(1024 * 1024 + 1);
+                if (bytes.length > 1024 * 1024 || conflict(new String(bytes, StandardCharsets.UTF_8))) {
+                    throw new IOException("Cannot safely append an observer to the project's Maven configuration.");
+                }
+            }
+        }
     }
 
     static void prune(Path recording, long now, PrintWriter out) {

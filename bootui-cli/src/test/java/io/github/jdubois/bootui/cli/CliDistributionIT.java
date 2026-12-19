@@ -105,6 +105,9 @@ class CliDistributionIT {
                 process(List.of(java(), "-jar", runnable.toString(), "maven", "doctor", "--json"), Map.of(), directory);
         assertThat(result.code()).as(result.output()).isZero();
         assertThat(JsonValue.parse(result.output()).get("projects").toJson()).isEqualTo("1");
+        assertThat(result.output())
+                .contains(MavenWorkspace.checkoutId(directory))
+                .doesNotContain(directory.toString());
         assertThat(result.output()).contains("BUILD-TEST-002", "VIOLATION", "snippet");
         assertThat(directory.resolve("target")).doesNotExist();
     }
@@ -181,7 +184,12 @@ class CliDistributionIT {
                 directory);
         assertThat(result.code()).as(result.output()).isEqualTo(7);
         assertThat(abandoned).doesNotExist();
-        assertThat(result.output()).contains("did not report build events");
+        assertThat(result.output())
+                .contains(
+                        "did not report build events",
+                        MavenWorkspace.checkoutId(directory),
+                        MavenWorkspace.historyId(MavenWorkspace.historyDirectory(
+                                directory, Map.of("BOOTUI_HOME", directory.toString()))));
         try (var files = Files.walk(directory.resolve("builds"))) {
             var history = files.filter(Files::isRegularFile).toList();
             assertThat(history).hasSize(1);

@@ -13,7 +13,8 @@ public record BuildAdvisorReport(
         List<BuildRuleResultDto> analysisErrors,
         AdvisorEvidenceDto evidence,
         AdvisorViolationDetailsDto violationDetails,
-        List<BuildRuleResultDto> rules) {
+        List<BuildRuleResultDto> rules,
+        MavenWorkspaceDto workspace) {
     public record SeverityCount(String severity, int count) {}
 
     public record Scan(
@@ -39,6 +40,7 @@ public record BuildAdvisorReport(
                 analysisErrors,
                 evidence,
                 details,
-                rules);
+                rules,
+                workspace);
     }
 }

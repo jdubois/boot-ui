@@ -31,6 +31,8 @@ See [Properties](PROPERTIES.md) and the [AI-agent disclosure boundary](AI-AGENTS
 
 **Unreleased:** Maven launches through `bootui run` and builds recorded with `bootui maven observe` save
 identifiers, timings and outcomes locally. They do not save console output or raw command arguments.
+The Maven panels show short path-derived IDs, not absolute checkout or history paths. The CLI prints the local
+POM path when recording or running `bootui maven doctor` in text mode; review it before sharing.
 See [Maven build history and retention](CLI.md#maven-builds).
 
 The analytics consent controls below apply only to this documentation website, not to the console.

@@ -53,6 +53,33 @@ afterEach(() => {
 })
 
 describe('Maven build history', () => {
+  it.each([Build, BuildAdvisor])('explains missing checkout without attempting a request', async (view) => {
+    await open(
+      view,
+      [],
+      panels.map((panel) => ({...panel, available: false}))
+    )
+    expect(wrapper.text()).toContain('BOOTUI_MAVEN_ROOT')
+    expect(wrapper.text()).toContain('working directory')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes a missing recording from inaccessible history and selects the project command', async () => {
+    const workspace = {pom: '../../pom.xml', checkoutId: 'a39e9c75013e', historyId: '39fae931330e', command: 'mvn'}
+    await open(Build, [
+      {available: true, workspace, builds: []},
+      {available: false, workspace, builds: [], message: 'Cannot read local Maven build history.'}
+    ])
+    expect(wrapper.get('summary').text()).toContain(workspace.historyId)
+    expect(wrapper.text()).toContain('bootui maven observe -- mvn verify')
+    expect(wrapper.text()).toContain('Plain Maven and IDE builds')
+    await wrapper.get('[aria-label="Refresh panel"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Cannot read local Maven build history.')
+    expect(wrapper.text()).toContain('BOOTUI_HOME')
+    expect(wrapper.text()).not.toContain('Record a build')
+  })
+
   it('opens only the selected module in start order, keeping repeated goals and the build-wide time scale', async () => {
     const compile = {...run.executions[0], module: 'app', startMs: 3000, durationMs: 600}
     const retry = {...compile, durationMs: 0, status: 'SKIPPED'}
@@ -307,6 +334,24 @@ describe('Maven build history', () => {
 })
 
 describe('Maven Build', () => {
+  it('offers a terminal alternative instead of telling a read-only user to click a disabled button', async () => {
+    await open(
+      BuildAdvisor,
+      [{scan: {status: 'NOT_SCANNED'}, results: []}],
+      [panels[0], {...panels[1], readOnly: true}]
+    )
+    expect(wrapper.text()).toContain('bootui maven doctor')
+    expect(wrapper.text()).not.toContain('Select Run build checks')
+  })
+
+  it('shows recovery instead of a zero-findings result on a failed scan', async () => {
+    await open(BuildAdvisor, [{scan: {status: 'FAILED', message: 'Check parent POMs.'}, results: []}])
+    expect(wrapper.text()).toContain('Check parent POMs.')
+    expect(wrapper.text()).toContain('symbolic links')
+    expect(wrapper.text()).not.toContain('No findings')
+    expect(wrapper.find('.advisor-score-card').exists()).toBe(false)
+  })
+
   it('surfaces optional experiments alongside a clean result with separately copyable steps', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', {clipboard: {writeText}})
