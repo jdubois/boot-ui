@@ -1,3 +1,8 @@
+---
+title: Spring Boot profiles and local console activation
+description: Learn when BootUI starts, how it restricts access to localhost and how to keep the Spring Boot starter out of production builds.
+---
+
 # Activation and safety
 
 BootUI ships dormant and stays that way outside local development. This page describes that default, how to tighten

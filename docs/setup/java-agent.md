@@ -1,3 +1,8 @@
+---
+title: Attach the Java agent to a development JVM
+description: Download the optional BootUI Java agent, attach it to your development JVM and verify that it records the methods your requests call.
+---
+
 # Set up the BootUI Java agent
 
 The BootUI Java agent is an optional `-javaagent` that adds evidence BootUI cannot see from a framework alone: which

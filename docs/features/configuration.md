@@ -1,13 +1,18 @@
+---
+title: Spring Boot properties, profiles and bean conditions
+description: Trace properties to their sources, compare profiles and inspect Spring Boot beans, auto-configuration decisions and HTTP mappings in a running app.
+---
+
 # Configuration
 
 ## Configuration
 
 ![BootUI Configuration panel](../images/bootui-configuration.webp)
 
-The Configuration panel shows the effective configuration properties, their sources, their metadata descriptions, their
-defaults when known, the active profiles, and masked values. It can also create, update, and delete local runtime
-overrides persisted to `.bootui/application-bootui.properties`, showing the restart and rebinding caveats with every
-mutation.
+Use the Configuration panel to [trace a Spring Boot property override](../guides/spring-boot-properties.md).
+It shows effective properties, their sources, descriptions, known defaults, active profiles and masked values.
+You can also create, update and delete local runtime overrides in `.bootui/application-bootui.properties`.
+The panel explains restart and rebinding requirements with each change.
 
 BootUI's own safety settings are operator-owned and cannot be changed through persisted overrides; configure them
 outside the console. Application overrides also apply while BootUI is inactive, with an explicit startup warning.
@@ -107,9 +112,9 @@ mode the same `BeanSummary.dependencies` contract as Spring.
 
 ![BootUI Conditions panel](../images/bootui-conditions.webp)
 
-The Conditions panel explains Spring Boot auto-configuration decisions. It groups positive matches, negative matches,
-and unconditional classes, so you can see why an auto-configuration applied or why it was skipped. Large reports load
-in bounded pages, and filtering runs on the server.
+Use the Conditions panel to find out [why Spring Boot didn't create a bean](../guides/spring-boot-auto-configuration.md).
+It groups positive matches, negative matches and unconditional classes, so you can see why an auto-configuration
+applied or why it was skipped. Large reports load in bounded pages, and filtering runs on the server.
 
 ## Mappings
 

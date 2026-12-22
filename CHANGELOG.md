@@ -42,6 +42,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Setup and feature pages** now have clearer search and link previews, with direct links to Spring Boot debugging guides.
 - **Quarkus build baselines** move to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
   ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
 

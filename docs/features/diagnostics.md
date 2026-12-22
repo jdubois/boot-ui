@@ -1,3 +1,8 @@
+---
+title: HTTP requests, exceptions and application logs
+description: Investigate a failed request using traces, recent exceptions and logs. Inspect recorded HTTP exchanges and send a local request with HTTP Probe.
+---
+
 # Diagnostics
 
 ## Developer pages

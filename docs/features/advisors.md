@@ -1,3 +1,8 @@
+---
+title: Code and runtime checks with advisors
+description: Run on-demand checks for Spring Boot, Quarkus, REST APIs, Hibernate and more. Review findings by severity and see what each advisor could verify.
+---
+
 # Advisors
 
 BootUI's advisors run explicit, on-demand, rule-based scans and report severity-ranked findings together with their
