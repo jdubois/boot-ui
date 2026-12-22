@@ -55,12 +55,17 @@ recommended route is missing, say once in the report what enabling it would add;
 
 ## Reach BootUI
 
-Use the route the skill prescribes, in its order: BootUI MCP tools if they are in the tool list, otherwise the `bootui`
-CLI, otherwise plain HTTP to the local endpoint. Because the bundled plugin MCP connection defaults to port `8080`,
-confirm with `get_overview` first that MCP answers for the selected application and URL; if MCP points at a different
-local instance or port, use `bootui --url <selected-url>` or plain HTTP to `<selected-url>/bootui/api/cli` instead.
-Run `bootui tools` (or read the catalog) before concluding that a capability is missing: an older BootUI or another
-stack may expose a different set. Always request JSON.
+**Unreleased change:** Unlike the latest release, MCP can have an allowlist. Check `tools/list` before calling
+any tool. A missing or refused tool is not evidence that MCP points to the wrong instance. Never use another
+interface to evade a restriction.
+
+The bundled plugin defaults to port `8080`. If `get_overview` is listed,
+confirm with `get_overview` first that MCP answers for the selected application and URL. If it is excluded,
+confirm the target with the user. Only when MCP is absent or confirmed to point elsewhere, use
+`bootui --url <selected-url>` or plain HTTP to `<selected-url>/bootui/api/cli` instead.
+
+When using the CLI, run `bootui tools` (or read the catalog) before concluding that a capability is missing:
+an older BootUI or another stack may expose a different set. Always request JSON.
 
 ## Safety
 

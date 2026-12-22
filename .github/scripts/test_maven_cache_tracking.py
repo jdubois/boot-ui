@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +18,11 @@ SPEC = importlib.util.spec_from_file_location(
 MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
+STAGE_SPEC = importlib.util.spec_from_file_location(
+    "stage", ROOT / ".github/actions/maven-build-cache/stage.py"
+)
+STAGE = importlib.util.module_from_spec(STAGE_SPEC)
+STAGE_SPEC.loader.exec_module(STAGE)
 
 
 class MavenCacheTrackingTests(unittest.TestCase):
@@ -54,6 +60,35 @@ class MavenCacheTrackingTests(unittest.TestCase):
             self.assertEqual(0, MODULE.normalize_repository(Path(tmp) / "does-not-exist"))
 
 
+class MavenBuildCacheTests(unittest.TestCase):
+    def test_stages_only_current_library_entries_that_fit_in_full(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reports, cache, destination = root / "reports", root / "cache", root / "outputs"
+            reports.mkdir()
+            modules = ["bootui-engine", "bootui-agent-bridge", "bootui-agent", "bootui-spring-sample-app"]
+            projects = "".join(
+                f"<project><groupId>{STAGE.GROUP}</groupId><artifactId>{module}</artifactId>"
+                "<checksum>abc</checksum></project>" for module in modules
+            )
+            (reports / "cache-report.id.xml").write_text(
+                f'<cacheReport xmlns="urn:maven"><projects>{projects}</projects></cacheReport>'
+            )
+            for module in modules:
+                for checksum in ("abc", "old"):
+                    entry = cache / "v1.2" / STAGE.GROUP / module / checksum / "local"
+                    entry.mkdir(parents=True)
+                    (entry / "buildinfo.xml").write_bytes(b"info")
+                    (entry / "classes.zip").write_bytes(b"x" * (100 if module == "bootui-agent-bridge" else 6))
+            with patch.object(STAGE, "MAX_BYTES", 30):
+                STAGE.stage(reports, cache, destination)
+            self.assertEqual(
+                {f"v1.2/{STAGE.GROUP}/{module}/abc/local/{name}"
+                 for module in ("bootui-engine", "bootui-agent") for name in ("buildinfo.xml", "classes.zip")},
+                {str(p.relative_to(destination)) for p in destination.rglob("*") if p.is_file()},
+            )
+
+
 class MavenCachePruningTests(unittest.TestCase):
     def test_pruning_keeps_newest_per_os_and_flavor_and_ignores_unrelated_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,10 +114,20 @@ class MavenCachePruningTests(unittest.TestCase):
                 entry(9, "Linux-other"),
             ]
             (root / "maven").write_text(json.dumps(entries))
+
+            def output(i, lane):
+                return {**entry(i, lane), "key": f"bootui-outputs-v1-Linux-X64-{lane}-{i:064x}-{i:040x}"}
+
+            (root / "outputs").write_text(json.dumps([
+                output(10, "coverage-17"), output(11, "coverage-21"), output(12, "coverage-17"),
+                output(13, "spring-17"), output(14, "quarkus-17"), output(15, "quarkus-17"),
+                output(16, "other-17"), output(17, "other-17"),
+            ]))
             gh = root / "gh"
             gh.write_text("""#!/bin/sh
 case "$*" in
   'cache list --repo test/test --key maven-v2- '*) cat maven ;;
+  'cache list --repo test/test --ref refs/heads/main --key bootui-outputs-v1- '*) cat outputs ;;
   'cache delete '*) echo "$3" >> deleted ;;
   *) exit 1 ;;
 esac
@@ -93,7 +138,7 @@ esac
                 cwd=root, check=True, stdout=subprocess.PIPE,
                 env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/test"},
             )
-            self.assertCountEqual((root / "deleted").read_text().splitlines(), ["1", "6"])
+            self.assertCountEqual((root / "deleted").read_text().splitlines(), ["1", "6", "10", "14"])
 
 
 class DockerSeedTests(unittest.TestCase):
