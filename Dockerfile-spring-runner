@@ -79,6 +79,7 @@ ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
     -Daether.system.trackingRepositoryKeyFunction=simple"
 
 RUN --mount=type=cache,target=/root/.m2 \
+    --mount=type=bind,source=.github/actions/maven-cache/ci-settings.xml,target=/root/.m2/settings.xml \
     --mount=type=cache,target=/root/.npm \
     --mount=type=bind,from=maven-seed,target=/mnt/maven-seed \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \

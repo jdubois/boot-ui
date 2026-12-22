@@ -1147,11 +1147,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Restore the Maven repository
-        uses: ./.github/actions/maven-cache/restore
-        with:
-          flavor: jdk21plus
-
       - name: Preserve the legacy consumer JDK
         run: echo "SMOKE_JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
@@ -1169,6 +1164,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+
+      - name: Restore the Maven repository
+        uses: ./.github/actions/maven-cache/restore
+        with:
+          flavor: jdk21plus
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

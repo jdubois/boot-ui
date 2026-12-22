@@ -111,6 +111,7 @@ ENV HOME=/home/bootui
 RUN --mount=type=bind,from=maven-seed,target=/mnt/maven-seed \
     --mount=type=secret,id=npmrc,target=/home/bootui/.npmrc,uid=1001,gid=1001 \
     mkdir -p "$HOME/.m2" && \
+    cp .github/actions/maven-cache/ci-settings.xml "$HOME/.m2/settings.xml" && \
     for dir in wrapper repository; do \
       if [ -d "/mnt/maven-seed/$dir" ]; then cp -R "/mnt/maven-seed/$dir" "$HOME/.m2/" || exit 1; fi; \
     done && \
