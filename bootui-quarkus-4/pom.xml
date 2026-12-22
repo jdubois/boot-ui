@@ -14,6 +14,10 @@
     <description>Quarkus 4 adapter over the framework-neutral BootUI engine.</description>
     <properties>
         <maven.deploy.skip>false</maven.deploy.skip>
+        <!-- The source generator reads these outside the normal source roots. -->
+        <maven.build.cache.input.manifest>shared-quarkus-sources.txt</maven.build.cache.input.manifest>
+        <maven.build.cache.input.generator>../bootui-quarkus-4-parent/src/build/java</maven.build.cache.input.generator>
+        <maven.build.cache.input.shared>../bootui-quarkus/src/main/java</maven.build.cache.input.shared>
     </properties>
     <dependencies>
         <!-- Framework-neutral engine (the DTO/wire contract and the logic shared with the Spring adapter) + the

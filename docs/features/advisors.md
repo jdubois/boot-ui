@@ -82,6 +82,7 @@ GET <api>/<advisor>/rules/<encoded-rule-id>/violations?scanId=<encoded-scan-id>&
 | `spring`            | `get_spring_rule_violations`           | `spring violations`       |
 | `rest-api`          | `get_rest_api_rule_violations`         | `rest-api violations`     |
 | `memory`            | `get_memory_rule_violations`           | `memory violations`       |
+| `build-advisor`     | `get_build_advisor_rule_violations`    | `build-advisor violations` |
 | `security`          | `get_security_rule_violations`         | `security violations`     |
 | `database-advisor`  | `get_database_advisor_rule_violations` | `db violations`           |
 
@@ -1059,3 +1060,16 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
 - **Evidence is bounded, not exhaustive.** Advisory occurrences linked through OSV `aliases` are clustered once per
   dependency for counts and scoring (without merging supply-chain `upstream` records), while unaliased advisories remain
   distinct. Browser version sorting is lexical for same-package rows.
+
+## Maven Build
+
+![Maven Build with performance tips above the findings](../images/bootui-build-advisor.webp)
+
+**Unreleased:** Select **Run build checks** to inspect local Maven declarations without running Maven.
+Expand **Maven project** to [verify the checkout](../CLI.md#choosing-a-maven-project) before applying a fix.
+`bootui maven doctor` checks the project in your terminal without changing this panel.
+Expand a finding for the affected file, a recommendation and a snippet you can copy. Review placeholders and
+inherited settings before applying it. The [checks](../BUILD-CHECKS.md) do not resolve external parents or activate
+profiles. **Performance tips** appear below the scan summary, above findings. Expand a tip to compare
+[local build caching](../BUILD-CHECKS.md#apache-maven-build-cache), reactor workers or Maven Daemon. Use **Open Maven Dashboard**
+to [compare timings](./developer-tools.md#maven-dashboard) before and after a change.

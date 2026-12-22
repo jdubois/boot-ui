@@ -194,6 +194,7 @@ final class DocsCommand implements Callable<Integer> {
         topics.add(new Topic("features", "features/README.md", "Features", "Panel groups and shared behavior"));
         for (String check : List.of(
                 "ARCHITECTURE",
+                "BUILD",
                 "CRAC-READINESS",
                 "DATABASE-ADVISOR",
                 "GRAALVM-READINESS",

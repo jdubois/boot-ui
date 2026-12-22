@@ -26,7 +26,9 @@ public abstract class AbstractBootUiFilter extends OncePerRequestFilter {
      * {@code BootUiShellGuardFilter} resolves the path the same way for the same reason.</p>
      */
     protected String pathWithinApplication(HttpServletRequest request) {
-        return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        String prefix = properties.runServletPrefix();
+        return !prefix.isEmpty() && path.startsWith(prefix + "/") ? path.substring(prefix.length()) : path;
     }
 
     protected boolean isBootUiApiRequest(HttpServletRequest request) {

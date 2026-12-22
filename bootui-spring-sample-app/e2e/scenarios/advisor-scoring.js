@@ -6,6 +6,7 @@ const scannerIds = [
   'rest-api',
   'spring',
   'database-advisor',
+  'build-advisor',
   'hibernate',
   'security',
   'vulnerabilities'
@@ -386,9 +387,9 @@ export function registerAdvisorScoringTests(test, expect, {uiPath = '/bootui', a
         await expect(cards).toHaveCount(ids.length)
         expect(scans).toEqual([])
         await page.getByRole('button', {name: 'Run all scanners', exact: true}).click()
-        await expect(page.locator('.overall-card')).toContainText('8 of 8 advisors assessed')
+        await expect(page.locator('.overall-card')).toContainText(`${ids.length} of ${ids.length} advisors assessed`)
         await expect(page.locator('.overall-card').getByRole('img')).toHaveCount(0)
-        await expect(page.locator('.assessment-summary')).toContainText('8 advisors have scan notes')
+        await expect(page.locator('.assessment-summary')).toContainText(`${ids.length} advisors have scan notes`)
         expect([...scans].sort()).toEqual([...ids].sort())
         for (const card of await cards.all()) {
           await expect(card.locator('.scanner-status')).toHaveText('Incomplete')

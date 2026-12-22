@@ -19,10 +19,16 @@ public final class McpServerState {
 
     private final Mode configuredMode;
     private final AtomicBoolean enabled;
+    private final boolean vetoed;
 
     public McpServerState(Mode configuredMode) {
+        this(configuredMode, false);
+    }
+
+    public McpServerState(Mode configuredMode, boolean vetoed) {
         this.configuredMode = configuredMode == null ? Mode.OFF : configuredMode;
-        this.enabled = new AtomicBoolean(this.configuredMode == Mode.ON);
+        this.vetoed = vetoed;
+        this.enabled = new AtomicBoolean(!vetoed && this.configuredMode == Mode.ON);
     }
 
     /** Whether the MCP server is currently serving requests. */
@@ -32,6 +38,9 @@ public final class McpServerState {
 
     /** Sets the live state and returns the resulting value. */
     public boolean setEnabled(boolean value) {
+        if (vetoed) {
+            return false;
+        }
         enabled.set(value);
         return value;
     }

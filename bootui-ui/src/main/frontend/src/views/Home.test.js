@@ -50,11 +50,12 @@ afterEach(() => {
 })
 
 describe('Home decision guides', () => {
-  it('initially shows only five diagnostic choices and an agent guide, each with a short explanation', async () => {
+  it('places the Maven guide immediately before the agent guide', async () => {
     const {wrapper} = await mountHome()
-    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(6)
+    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(7)
     expect(wrapper.findAll('.home-guide-choice-title').map((item) => item.text())).toEqual([
-      ...homeGuide.map((section) => section.title),
+      ...homeGuide.slice(0, -1).map((section) => section.title),
+      'Improve its build',
       homeAgentGuide.title
     ])
     for (const choice of wrapper.findAll('.home-guide-choice')) {
@@ -68,8 +69,42 @@ describe('Home decision guides', () => {
     expect(wrapper.find('[aria-label="Refresh panel"]').exists()).toBe(false)
   })
 
+  it('shows available Maven links directly and drops the guide when both panels disappear', async () => {
+    const panels = ref(null)
+    const {wrapper} = await mountHome({panels})
+    const guide = () => wrapper.find('[data-home-choice="build"]')
+    expect(guide().exists()).toBe(false)
+    panels.value = {panels: []}
+    await flushPromises()
+    expect(guide().exists()).toBe(false)
+    panels.value.panels = [
+      {id: 'build', enabled: true, available: false, unavailableReason: 'Gradle project'},
+      {id: 'build-advisor', enabled: false, available: true}
+    ]
+    await flushPromises()
+    expect(guide().exists()).toBe(false)
+    Object.assign(panels.value.panels[1], {enabled: true, readOnly: true})
+    await flushPromises()
+    await guide().trigger('click')
+    expect(wrapper.get('[data-home-panel="build-advisor"] a').attributes('href')).toBe('/console/build-advisor')
+    expect(wrapper.find('[data-home-panel="build"]').exists()).toBe(false)
+    expect(wrapper.find('[data-home-choice]').exists()).toBe(false)
+    expect(wrapper.find('[data-home-back="topics"]').exists()).toBe(false)
+    panels.value.panels[0].available = true
+    await flushPromises()
+    expect(wrapper.get('[data-home-panel="build"] a').attributes('href')).toBe('/console/build')
+    panels.value.panels[1].enabled = false
+    await flushPromises()
+    expect(wrapper.find('[data-home-panel="build-advisor"]').exists()).toBe(false)
+    expect(wrapper.find('[data-home-panel="build"]').exists()).toBe(true)
+    panels.value.panels[0].available = false
+    await flushPromises()
+    expect(guide().exists()).toBe(false)
+    expect(wrapper.find('[data-home-choice="agents"]').exists()).toBe(true)
+  })
+
   it('progressively reaches exactly the existing panel catalogue through explained custom-base links', async () => {
-    const placements = homeGuide.flatMap((section) => section.topics.flatMap((topic) => topic.panels))
+    const placements = homeGuide.flatMap((section) => section.panels ?? section.topics.flatMap((topic) => topic.panels))
     expect(new Set(placements)).toEqual(new Set(panelRoutes.map((route) => route.name)))
     expect([...availableOnlyPanels].every((name) => panelRoutes.some((route) => route.name === name))).toBe(true)
     expect(Object.keys(homePanelDescriptions).sort()).toEqual(panelRoutes.map((route) => route.name).sort())
@@ -89,9 +124,11 @@ describe('Home decision guides', () => {
     const reached = []
     for (const section of homeGuide) {
       await wrapper.get(`[data-home-choice="${section.id}"]`).trigger('click')
-      expect(wrapper.findAll('.home-guide-choice')).toHaveLength(section.topics.length)
-      expect(wrapper.find('[data-home-panel]').exists()).toBe(false)
-      for (const topic of section.topics) {
+      expect(wrapper.findAll('[data-home-choice]')).toHaveLength(section.topics?.length ?? 0)
+      const direct = wrapper.findAll('[data-home-panel]').map((entry) => entry.attributes('data-home-panel'))
+      expect(direct).toEqual(section.panels ?? [])
+      reached.push(...direct)
+      for (const topic of section.topics ?? []) {
         expect(new Set(topic.panels).size).toBe(topic.panels.length)
         expect(topic.panels.some((name) => !availableOnlyPanels.has(name))).toBe(true)
         await wrapper.get(`[data-home-choice="${topic.id}"]`).trigger('click')
@@ -137,13 +174,13 @@ describe('Home decision guides', () => {
     const {wrapper} = await mountHome()
     await openTopic(wrapper, 'behavior', 'errors')
     await wrapper.get('.panel-header__title-action .bi-house').trigger('click')
-    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(6)
+    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(7)
     expect(wrapper.find('.home-guide-path').exists()).toBe(false)
     expect(wrapper.find('[data-home-panel]').exists()).toBe(false)
 
     await wrapper.get('[data-home-choice="agents"]').trigger('click')
     await wrapper.get('.panel-header__title-action').trigger('click')
-    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(6)
+    expect(wrapper.findAll('[data-home-choice]')).toHaveLength(7)
     expect(fetch).not.toHaveBeenCalled()
   })
 

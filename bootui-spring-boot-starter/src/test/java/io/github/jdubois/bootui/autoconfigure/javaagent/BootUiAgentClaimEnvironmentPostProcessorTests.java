@@ -2,20 +2,30 @@ package io.github.jdubois.bootui.autoconfigure.javaagent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jdubois.bootui.autoconfigure.BootUiRunEnvironmentPostProcessor;
 import io.github.jdubois.bootui.engine.javaagent.AgentBridgeAccess;
 import io.github.jdubois.bootui.engine.javaagent.AgentSensorSettings;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.mock.env.MockEnvironment;
 import reactor.core.publisher.Hooks;
 
@@ -54,6 +64,47 @@ class BootUiAgentClaimEnvironmentPostProcessorTests {
         assertThat(application.getInitializers()).hasSize(initializers);
         assertThat(application.getListeners()).hasSize(listeners);
         assertThat(FakeBridge.CALLS).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true,claim", "true,off,release dev:petclinic", "false,true,release dev:petclinic"})
+    void launchRespectsBothTheApplicationAndTheAgentVeto(
+            boolean agent, String enabled, String expected, @TempDir Path root) throws Exception {
+        Path launch = root.resolve("launch");
+        Path meta = Files.createDirectories(launch.resolve("META-INF"));
+        Files.writeString(
+                meta.resolve("bootui-run.properties"),
+                "launcherPid=" + ProcessHandle.current().parent().orElseThrow().pid() + "\nagent=" + agent
+                        + "\nmcp=false\n");
+        try (var loader = new URLClassLoader(
+                new URL[] {launch.toUri().toURL()}, getClass().getClassLoader())) {
+            SpringApplication application =
+                    new SpringApplication(new DefaultResourceLoader(loader), SampleApplication.class);
+            MockEnvironment environment = new MockEnvironment()
+                    .withProperty("spring.application.name", "petclinic")
+                    .withProperty("bootui.agent.mode", "dev")
+                    .withProperty("bootui.agent.enabled", enabled);
+            new BootUiRunEnvironmentPostProcessor(launch.toRealPath().toString())
+                    .postProcessEnvironment(environment, application);
+            withBridge.postProcessEnvironment(environment, application);
+            assertThat(FakeBridge.CALLS).containsExactly(expected);
+            if ("claim".equals(expected)) {
+                try (var context = new GenericApplicationContext()) {
+                    context.setEnvironment(environment);
+                    application.getInitializers().stream()
+                            .filter(AgentClaimOwner.class::isInstance)
+                            .map(AgentClaimOwner.class::cast)
+                            .findFirst()
+                            .orElseThrow()
+                            .initialize(context);
+                    environment.setProperty("bootui.agent.enabled", "false");
+                    context.refresh();
+                    assertThat(context.getBean(AgentClaimOwner.class).claim().armed())
+                            .isFalse();
+                    assertThat(FakeBridge.CALLS).containsExactly("claim", "disarm");
+                }
+            }
+        }
     }
 
     @Test

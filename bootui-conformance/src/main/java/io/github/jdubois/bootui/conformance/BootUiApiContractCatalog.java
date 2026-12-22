@@ -67,6 +67,14 @@ public final class BootUiApiContractCatalog {
                             "topClasses", JsonType.ARRAY)),
             pagedCapabilityList("threads", "/threads", "available", "threads", "totalThreads"),
             advisor("memory", "/memory", "results"),
+            read(
+                    "build",
+                    "/build",
+                    fields(
+                            "available", JsonType.BOOLEAN,
+                            "message", JsonType.NULLABLE_STRING,
+                            "builds", JsonType.ARRAY)),
+            locatedAdvisor("build-advisor", "/build-advisor", "results"),
             read("startup", "/startup", fields("steps", JsonType.ARRAY)),
             advisor("graalvm", "/graalvm", "findings"),
             inventory("scheduled", "/scheduled", "schedulingPresent", "tasks"),
@@ -914,6 +922,19 @@ public final class BootUiApiContractCatalog {
         return RUN_COMPARISON;
     }
 
+    /** Panels serving cached rule violation pages, including when their scan action is read-only. */
+    public static List<String> ruleAdvisors() {
+        return List.of(
+                "architecture",
+                "hibernate",
+                "spring",
+                "rest-api",
+                "memory",
+                "security",
+                "database-advisor",
+                "build-advisor");
+    }
+
     public static List<ActionContract> actions() {
         return ACTIONS;
     }
@@ -952,6 +973,7 @@ public final class BootUiApiContractCatalog {
                 "POST",
                 "/threads/observations/00000000-0000-0000-0000-000000000000/cancel");
         all(actions, "memory.scan", "memory", "POST", "/memory/scan");
+        all(actions, "build-advisor.scan", "build-advisor", "POST", "/build-advisor/scan");
         all(
                 actions,
                 "runtime-insights.resource-profile",

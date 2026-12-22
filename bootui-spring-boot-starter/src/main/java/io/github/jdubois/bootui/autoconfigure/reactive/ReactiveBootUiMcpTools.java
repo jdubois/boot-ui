@@ -26,6 +26,8 @@ import io.github.jdubois.bootui.autoconfigure.restapi.RestApiController;
 import io.github.jdubois.bootui.autoconfigure.spring.SpringController;
 import io.github.jdubois.bootui.autoconfigure.web.AiController;
 import io.github.jdubois.bootui.autoconfigure.web.BeansController;
+import io.github.jdubois.bootui.autoconfigure.web.BuildAdvisorController;
+import io.github.jdubois.bootui.autoconfigure.web.BuildController;
 import io.github.jdubois.bootui.autoconfigure.web.ConditionsController;
 import io.github.jdubois.bootui.autoconfigure.web.ConfigController;
 import io.github.jdubois.bootui.autoconfigure.web.DataController;
@@ -787,6 +789,8 @@ public class ReactiveBootUiMcpTools {
     @Autowired
     void addPassiveReadTools(
             ObjectProvider<PanelsController> panels,
+            ObjectProvider<BuildController> build,
+            ObjectProvider<BuildAdvisorController> buildAdvisor,
             ObjectProvider<MetricsController> metrics,
             ObjectProvider<LiveMemoryController> liveMemory,
             ObjectProvider<JvmTuningController> jvmTuning,
@@ -815,6 +819,8 @@ public class ReactiveBootUiMcpTools {
         this.passiveRegistration = (lookup, registry) -> registerPassiveReadTools(
                 lookup,
                 registry,
+                build,
+                buildAdvisor,
                 metrics,
                 liveMemory,
                 jvmTuning,
@@ -849,6 +855,8 @@ public class ReactiveBootUiMcpTools {
     private static void registerPassiveReadTools(
             SpringMcpBeanLookup lookup,
             List<McpTool> registry,
+            ObjectProvider<BuildController> build,
+            ObjectProvider<BuildAdvisorController> buildAdvisor,
             ObjectProvider<MetricsController> metrics,
             ObjectProvider<LiveMemoryController> liveMemory,
             ObjectProvider<JvmTuningController> jvmTuning,
@@ -878,6 +886,30 @@ public class ReactiveBootUiMcpTools {
                     "get_security_rule_violations",
                     McpToolDescriptions.spring("get_security_rule_violations"),
                     args -> securityBean.get().ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+        }
+        var buildBean = lookup.lazy(build, BuildController.class);
+        if (buildBean != null) {
+            registry.add(tool(
+                    "get_build_report",
+                    McpToolDescriptions.spring("get_build_report"),
+                    args -> McpAgentViews.builds(buildBean.get().build())));
+        }
+        var buildAdvisorBean = lookup.lazy(buildAdvisor, BuildAdvisorController.class);
+        if (buildAdvisorBean != null) {
+            registry.add(tool(
+                    "get_build_advisor_report",
+                    McpToolDescriptions.spring("get_build_advisor_report"),
+                    args -> buildAdvisorBean.get().buildAdvisor()));
+            registry.add(tool(
+                    "build_advisor_scan",
+                    McpToolDescriptions.spring("build_advisor_scan"),
+                    args -> McpScanSummaries.buildAdvisor(buildAdvisorBean.get().scan())));
+            registry.add(tool(
+                    "get_build_advisor_rule_violations",
+                    McpToolDescriptions.spring("get_build_advisor_rule_violations"),
+                    args -> buildAdvisorBean
+                            .get()
+                            .ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
         }
         var metricsBean = lookup.lazy(metrics, MetricsController.class);
         if (metricsBean != null) {

@@ -85,6 +85,7 @@ public final class McpToolGuide {
             Map.entry("get_spring_rule_violations", ruleViolations()),
             Map.entry("get_hibernate_rule_violations", ruleViolations()),
             Map.entry("get_memory_rule_violations", ruleViolations()),
+            Map.entry("get_build_advisor_rule_violations", ruleViolations()),
             Map.entry("get_rest_api_rule_violations", ruleViolations()),
             Map.entry("get_security_rule_violations", ruleViolations()),
             Map.entry("get_database_advisor_rule_violations", ruleViolations()));
@@ -149,6 +150,7 @@ public final class McpToolGuide {
             Map.entry("get_spring_rule_violations", ruleSource("get_spring_report")),
             Map.entry("get_hibernate_rule_violations", ruleSource("get_hibernate_report")),
             Map.entry("get_memory_rule_violations", ruleSource("get_memory_report")),
+            Map.entry("get_build_advisor_rule_violations", ruleSource("get_build_advisor_report")),
             Map.entry("get_rest_api_rule_violations", ruleSource("get_rest_api_report")),
             Map.entry("get_security_rule_violations", ruleSource("get_security_report")),
             Map.entry("get_database_advisor_rule_violations", ruleSource("get_database_advisor_report")));

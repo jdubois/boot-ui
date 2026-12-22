@@ -142,6 +142,7 @@ export function advisorFindingsMarkdown(report, entries, context = {}) {
       codeBlock(
         `Description: ${rule.description ?? '(not supplied)'}\nRecommendation: ${rule.recommendation ?? '(not supplied)'}\nCoverage note: ${rule.coverageNote ?? '(not supplied)'}`
       ),
+      ...(rule.snippet ? ['### Suggested snippet', codeBlock(rule.snippet)] : []),
       '### Captured findings'
     )
     if (!rows.length) lines.push('No sample or page evidence is available in this selection.')

@@ -4,6 +4,7 @@ package io.github.jdubois.bootui.engine.action;
 public final class ActionOperations {
 
     public static final String ARCHITECTURE_SCAN = "architecture.scan";
+    public static final String BUILD_ADVISOR_SCAN = "build-advisor.scan";
     public static final String CRAC_SCAN = "crac.scan";
     public static final String DATABASE_ADVISOR_SCAN = "database-advisor.scan";
     public static final String GRAALVM_SCAN = "graalvm.scan";

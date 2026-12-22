@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.architecture.ArchitecturePlatform;
 import io.github.jdubois.bootui.engine.architecture.ArchitectureScanner;
 import io.github.jdubois.bootui.engine.beans.BeansService;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.cache.CacheService;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsBaselineStore;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
@@ -637,6 +638,14 @@ public class BootUiEngineProducer {
     @Singleton
     public LowFootprintService lowFootprintService(MemoryOffloadService offloadService) {
         return new LowFootprintService(QuarkusMemoryOffloadCandidates::createdLowFootprint, offloadService);
+    }
+
+    @Produces
+    @Singleton
+    public BuildService buildService(Config config) {
+        var service = new BuildService();
+        service.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
+        return service;
     }
 
     /**

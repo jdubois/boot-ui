@@ -186,7 +186,7 @@ describe('App sidebar navigation', () => {
     expect(router.currentRoute.value.name).toBe('home')
     expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual(['api/overview', 'api/panels'])
     expect(wrapper.get('.brand-card').attributes('href')).toBe('/home')
-    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(6)
+    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(7)
     expect(wrapper.find('[aria-label="Toggle auto-refresh"]').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/overview', 'api/panels'])
@@ -226,7 +226,17 @@ describe('App sidebar navigation', () => {
     wrapper.unmount()
   })
 
-  it.each(['/architecture', '/rest-api', '/spring', '/hibernate', '/database-advisor', '/memory', '/security'])(
+  const advisorsWithStableRuleNavigation = [
+    '/architecture',
+    '/rest-api',
+    '/spring',
+    '/hibernate',
+    '/database-advisor',
+    '/memory',
+    '/security',
+    '/build-advisor'
+  ]
+  it.each(advisorsWithStableRuleNavigation)(
     'preserves loaded reports and filters on %s rule-query navigation without acquiring evidence',
     async (path) => {
       const {router, wrapper} = await mountApp(`${path}?keep=yes`, {stubRouterView: false})
@@ -275,7 +285,7 @@ describe('App sidebar navigation', () => {
     wrapper.unmount()
   })
 
-  it.each(['/architecture', '/rest-api', '/spring', '/hibernate', '/database-advisor', '/memory', '/security'])(
+  it.each(advisorsWithStableRuleNavigation)(
     'uses canonical advisor identity for case and trailing-slash variants of %s',
     async (path) => {
       const {router, wrapper} = await mountApp(`${path.toUpperCase()}/?keep=yes`, {stubRouterView: false})

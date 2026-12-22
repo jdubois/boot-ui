@@ -8,6 +8,7 @@ import Security from './Security.vue'
 import RestApi from './RestApi.vue'
 import Hibernate from './Hibernate.vue'
 import DatabaseAdvisor from './DatabaseAdvisor.vue'
+import BuildAdvisor from './BuildAdvisor.vue'
 
 vi.mock('vue-router', () => ({useRoute: () => ({query: {}})}))
 config.global.stubs.RouterLink = RouterLinkStub
@@ -67,7 +68,8 @@ describe('advisor panel states', () => {
     ['Spring', Spring, 'spring'],
     ['RestApi', RestApi, 'rest-api'],
     ['Hibernate', Hibernate, 'hibernate'],
-    ['DatabaseAdvisor', DatabaseAdvisor, 'database-advisor']
+    ['DatabaseAdvisor', DatabaseAdvisor, 'database-advisor'],
+    ['BuildAdvisor', BuildAdvisor, 'build-advisor']
   ]
 
   function actionableReport() {

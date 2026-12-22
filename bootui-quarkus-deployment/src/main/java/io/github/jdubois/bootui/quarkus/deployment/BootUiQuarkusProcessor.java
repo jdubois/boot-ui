@@ -27,6 +27,7 @@ import io.github.jdubois.bootui.quarkus.QuarkusTelemetrySettings;
 import io.github.jdubois.bootui.quarkus.activity.QuarkusActivityCapture;
 import io.github.jdubois.bootui.quarkus.beans.QuarkusBeanDependencies;
 import io.github.jdubois.bootui.quarkus.cli.BootUiCliProducer;
+import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.github.jdubois.bootui.quarkus.config.QuarkusConfigProvider;
 import io.github.jdubois.bootui.quarkus.devservices.DevServicesRecorder;
 import io.github.jdubois.bootui.quarkus.devservices.QuarkusDevServicesProvider;
@@ -61,6 +62,8 @@ import io.github.jdubois.bootui.quarkus.scheduled.QuarkusScheduledTasks;
 import io.github.jdubois.bootui.quarkus.scheduled.RawScheduledTask;
 import io.github.jdubois.bootui.quarkus.scheduled.ScheduledTasksRecorder;
 import io.github.jdubois.bootui.quarkus.web.BootUiCliResource;
+import io.github.jdubois.bootui.quarkus.web.BuildAdvisorResource;
+import io.github.jdubois.bootui.quarkus.web.BuildResource;
 import io.github.jdubois.bootui.quarkus.web.CodeInventoryResource;
 import io.github.jdubois.bootui.quarkus.web.CodePathsResource;
 import io.github.jdubois.bootui.quarkus.web.DevServicesResource;
@@ -430,6 +433,8 @@ class BootUiQuarkusProcessor {
                         QuarkusErrorContractProvider.class,
                         QuarkusDevServicesProvider.class,
                         DevServicesResource.class,
+                        BuildResource.class,
+                        BuildAdvisorResource.class,
                         QuarkusPanelAvailability.class,
                         QuarkusLogTailCapture.class,
                         QuarkusExceptionCapture.class,
@@ -1322,8 +1327,9 @@ class BootUiQuarkusProcessor {
         String application = applicationInfo.getName();
         String mode = agentMode(
                 config.getOptionalValue("bootui.agent.mode", String.class).orElse("auto"), launchMode.getLaunchMode());
-        boolean enabled =
-                config.getOptionalValue("bootui.agent.enabled", Boolean.class).orElse(true);
+        boolean enabled = QuarkusRun.agentAllowed(launchMode.getLaunchMode(), config)
+                && config.getOptionalValue("bootui.agent.enabled", Boolean.class)
+                        .orElse(true);
         AgentSensorSettings defaults = AgentSensorSettings.defaults();
         IndexView rootIndex = archives.getRootArchive().getIndex();
         List<String> packages = agentPackages(

@@ -540,6 +540,8 @@ class BootUiAutoConfigurationTests {
                             TracesController.class,
                             ThreadDumpController.class,
                             MemoryController.class,
+                            BuildController.class,
+                            BuildAdvisorController.class,
                             McpServerController.class,
                             DismissedRulesController.class,
                             DismissedFindingsController.class)
@@ -549,6 +551,7 @@ class BootUiAutoConfigurationTests {
             assertLazyBeanDefinition(beanFactory, "bootUiDevToolsBridge");
             assertLazyBeanDefinition(beanFactory, "bootUiOtlpSpanDecoder");
             assertLazyBeanDefinition(beanFactory, "bootUiThreadDumpService");
+            assertLazyBeanDefinition(beanFactory, "bootUiBuildService");
             assertLazyBeanDefinition(beanFactory, "bootUiHeapDumpService");
             assertLazyBeanDefinition(beanFactory, "bootUiJavaAgentService");
             assertLazyBeanDefinition(beanFactory, "bootUiCodeInventoryService");

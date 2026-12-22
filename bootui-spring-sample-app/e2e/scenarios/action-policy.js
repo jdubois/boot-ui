@@ -6,6 +6,7 @@ const scannerIds = [
   'rest-api',
   'spring',
   'database-advisor',
+  'build-advisor',
   'hibernate',
   'security',
   'pentesting',

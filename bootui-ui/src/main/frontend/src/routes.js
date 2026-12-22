@@ -10,6 +10,8 @@ const HttpSessions = () => import('./views/HttpSessions.vue')
 const Loggers = () => import('./views/Loggers.vue')
 const DatabaseConnectionPools = () => import('./views/DatabaseConnectionPools.vue')
 const DatabaseAdvisor = () => import('./views/DatabaseAdvisor.vue')
+const BuildAdvisor = () => import('./views/BuildAdvisor.vue')
+const Build = () => import('./views/Build.vue')
 const PostgreSql = () => import('./views/PostgreSql.vue')
 const MySql = () => import('./views/MySql.vue')
 const Oracle = () => import('./views/Oracle.vue')
@@ -325,6 +327,18 @@ export const routes = [
       title: 'Dependencies',
       shortcut: 'de',
       keywords: ['cve', 'osv', 'dependencies', 'deps', 'supply chain', 'advisories', 'sca', 'known vulnerabilities']
+    }
+  },
+  {
+    path: '/build-advisor',
+    name: 'build-advisor',
+    component: BuildAdvisor,
+    meta: {
+      group: groups.advisors,
+      icon: 'bi-wrench-adjustable',
+      title: 'Maven Build',
+      shortcut: 'ba',
+      keywords: ['maven', 'pom.xml', 'build checks', 'plugins', 'build cache']
     }
   },
   {
@@ -1139,6 +1153,18 @@ export const routes = [
       title: 'Command Line',
       shortcut: 'cl',
       keywords: ['cli', 'command line', 'terminal', 'shell', 'bootui cli', 'ci', 'scripting', 'jbang']
+    }
+  },
+  {
+    path: '/build',
+    name: 'build',
+    component: Build,
+    meta: {
+      group: groups.developerTools,
+      icon: 'bi-hammer',
+      title: 'Maven Dashboard',
+      shortcut: 'bu',
+      keywords: ['maven', 'build history', 'timeline', 'modules', 'goals', 'cache', 'downloads', 'tests']
     }
   },
   {

@@ -1,9 +1,11 @@
 package io.github.jdubois.bootui.quarkus.mcp;
 
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.mcp.McpDispatcher;
 import io.github.jdubois.bootui.engine.mcp.McpGuidance;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAccessConfig;
+import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.github.jdubois.bootui.spi.McpPanelPolicy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
@@ -23,9 +25,18 @@ public class BootUiMcpProducer {
     @Produces
     @Singleton
     public McpServerState mcpServerState(Config config) {
+        return mcpServerState(config, QuarkusRun.current());
+    }
+
+    static McpServerState mcpServerState(Config config, LaunchSignal launch) {
         String mode =
                 config.getOptionalValue("bootui.mcp.enabled", String.class).orElse("OFF");
-        return new McpServerState(mode);
+        if (launch != null
+                && launch.mcp()
+                && config.getConfigValue("bootui.mcp.enabled").getRawValue() == null) {
+            mode = "ON";
+        }
+        return new McpServerState(mode, launch != null && !launch.mcp());
     }
 
     @Produces

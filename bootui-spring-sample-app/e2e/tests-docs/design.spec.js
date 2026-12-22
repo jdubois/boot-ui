@@ -43,6 +43,35 @@ async function checkContrast(page, selectors) {
   }
 }
 
+test('homepage offers manual installation and a copyable end-to-end agent prompt', async ({page, request}) => {
+  await page.addInitScript(() => {
+    const capture = (text) => sessionStorage.setItem('copied', text)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {writeText: async (text) => capture(text)}
+    })
+    document.execCommand = (command) => {
+      if (command !== 'copy') return false
+      capture(document.activeElement.value ?? document.getSelection().toString())
+      return true
+    }
+  })
+  await page.goto('/')
+  const start = page.locator('.run-start.ready')
+  await expect(start.getByRole('tab', {name: 'Install manually'})).toHaveAttribute('aria-selected', 'true')
+  await expect(start.getByText(/install\.ps1/)).toBeVisible()
+  await expect(start.getByText(/install\.sh/)).toBeVisible()
+  await start.getByRole('tab', {name: 'Prompt for your agent'}).press('Enter')
+  const prompt = start.locator('pre code:visible')
+  await expect(prompt).toHaveCount(1)
+  await expect(prompt).toContainText('https://www.julien-dubois.com/boot-ui/llms.txt')
+  await expect(prompt).toContainText('bootui run')
+  await start.locator('.vp-copy-code-button:visible').press('Enter')
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('copied')?.trim())).toBe(await prompt.innerText())
+  const guide = await request.get('/llms.txt')
+  expect(guide.ok()).toBe(true)
+  expect(await guide.text()).toContain('bootui run --help')
+})
+
 test('homepage headline selects and types each verb without moving the copy', async ({page}) => {
   const start = new Date('2026-01-01T12:00:00Z')
   await page.clock.install({time: start})

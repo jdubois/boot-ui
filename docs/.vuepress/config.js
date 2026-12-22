@@ -74,6 +74,7 @@ export default defineUserConfig({
       // Passive hash updates trigger VuePress's scroll restoration, snapping the article back
       // to headings and looping when headings are close. Only explicit links should navigate.
       activeHeaderLinks: false,
+      copyCode: {showInMobile: true},
       seo: {
         canonical: toCanonicalUrl
       }

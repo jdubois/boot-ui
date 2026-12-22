@@ -2,6 +2,9 @@
 
 ## Attach the optional Java agent
 
+**Unreleased:** `bootui run` already requests the matching agent for one launch. Check the reported
+state before suggesting manual setup. Respect `--no-agent` and `bootui.agent.enabled=false`; never attach twice.
+
 The BootUI Java agent powers Code Inventory, Code Paths, Side Effects, method probes, caught-exception findings, and
 executor-propagation diagnostics. When the user asks whether a change ran, where a route's handler time goes, what the
 application starts or contacts, or which exceptions code catches, and the agent is not attached, propose attaching it

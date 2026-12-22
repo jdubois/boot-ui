@@ -41,6 +41,7 @@ class AdvisorViolationsEndpointTests {
                 Arguments.of("spring", SpringController.class),
                 Arguments.of("rest-api", RestApiController.class),
                 Arguments.of("memory", MemoryController.class),
+                Arguments.of("build-advisor", BuildAdvisorController.class),
                 Arguments.of("security", SecurityController.class),
                 Arguments.of("security", StaticSecurityController.class),
                 Arguments.of("security", ReactiveSecurityController.class),

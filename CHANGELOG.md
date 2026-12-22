@@ -11,6 +11,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
   ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
+- **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.
+- **Maven project selection** lets you choose a checkout with `BOOTUI_MAVEN_ROOT`. Both panels explain missing
+  projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
+- **Maven Dashboard** lets you expand modules on the timeline and compare matching builds to see which goals got faster
+  or slower.
+- **Maven performance tips** offer copyable experiments for caching, parallel builds and JVM reuse. MCP and CLI scans
+  count them separately from findings.
+- **Maven worktree checks** flag shared installs and overlapping repositories that can reuse stale SNAPSHOTs.
+- **Improve its build** on Welcome now links directly to Maven Build and Maven Dashboard.
+- **Maven history cleanup** removes inactive recordings older than 30 days across checkouts when a recording starts.
+- **`bootui run`** launches Spring Boot and Quarkus applications with Maven or Gradle without editing the build
+  ([#1929](https://github.com/jdubois/boot-ui/issues/1929)).
+- **Maven launches** bypass direct-goal caching so a cache hit cannot replace a running application.
+- **Launch guidance** explains unsupported project layouts and shows how to start Quarkus in the original
+  module ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
 - **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
