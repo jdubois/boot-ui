@@ -53,7 +53,7 @@ public final class CliOutcomes {
             return CliStatus.forClientError(error.status());
         }
         return switch (error.reason()) {
-            case PANEL_DISABLED, PANEL_READ_ONLY -> CliStatus.FORBIDDEN;
+            case PANEL_DISABLED, PANEL_READ_ONLY, TOOL_NOT_ALLOWED -> CliStatus.FORBIDDEN;
             case ACTION_BUSY -> CliStatus.CONFLICT;
             case TOOL_FAILED -> CliStatus.INTERNAL_SERVER_ERROR;
         };

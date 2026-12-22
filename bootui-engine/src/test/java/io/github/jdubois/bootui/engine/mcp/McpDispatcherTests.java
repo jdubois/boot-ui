@@ -30,6 +30,135 @@ class McpDispatcherTests {
     private static final String JSONRPC = "2.0";
 
     @Test
+    void onlyAnAbsentAllowlistIsUnrestricted() {
+        assertThat(McpToolAllowlist.parse(null).permits("get_overview")).isTrue();
+        for (String value : List.of(
+                "",
+                "  ",
+                ",get_overview",
+                "get_overview,",
+                "get_overview,,get_health",
+                "get_overview, *",
+                "GET_OVERVIEW",
+                "get_*",
+                "get_overview,private-text")) {
+            assertThatThrownBy(() -> McpToolAllowlist.parse(value))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("bootui.mcp.allowlist")
+                    .hasMessageContaining("position")
+                    .hasMessageNotContaining("private-text");
+        }
+    }
+
+    @Test
+    void allowlistNarrowsLiveDiscoveryWithoutGrantingCapabilitiesOrPanelAccess() {
+        AtomicReference<List<McpTool>> live = new AtomicReference<>(List.of(overview, search, architecture));
+        McpDispatcher dispatcher = new McpDispatcher(
+                live::get,
+                List.of(),
+                policy,
+                "dev",
+                "instructions",
+                20,
+                1,
+                30000,
+                diagnostics,
+                panel -> "missing",
+                McpToolAllowlist.parse("architecture_scan, get_overview ,get_overview"));
+        assertThat(dispatcher.tools()).containsExactly(overview, architecture);
+        assertThat(dispatcher.dispatch(call("get_config"))).isInstanceOf(ToolCallError.class);
+        assertThat(dispatcher.dispatch(call("not_a_tool")))
+                .isEqualTo(new ProtocolError(McpProtocol.INVALID_PARAMS, McpProtocol.unknownToolMessage("not_a_tool")));
+        assertThat(dispatcher.dispatch(call("architecture_scan"))).isInstanceOf(ToolCallResult.class);
+        policy.readOnly.add("architecture");
+        assertThat(dispatcher.dispatch(call("architecture_scan")))
+                .isEqualTo(new ToolCallError(
+                        "read-only:architecture", McpDispatchOutcome.ToolErrorReason.PANEL_READ_ONLY));
+        policy.disabled.add("overview");
+        assertThat(dispatcher.dispatch(call("get_overview")))
+                .isEqualTo(new ToolCallError("disabled:overview", McpDispatchOutcome.ToolErrorReason.PANEL_DISABLED));
+        live.set(List.of(search));
+        assertThat(dispatcher.tools()).isEmpty();
+        assertThat(dispatcher.dispatch(call("architecture_scan")))
+                .isInstanceOfSatisfying(
+                        ProtocolError.class,
+                        error -> assertThat(error.message()).contains("missing"));
+    }
+
+    @Test
+    void deniedProgressAndNotificationNeverRunOrReserveCapacity() {
+        AtomicInteger invocations = new AtomicInteger();
+        AtomicInteger deniedLookups = new AtomicInteger();
+        McpTool scan = new McpTool(
+                "architecture_scan",
+                "Scan",
+                McpToolSchema.NONE,
+                "architecture",
+                true,
+                args -> invocations.incrementAndGet());
+        McpDispatcher denied = new McpDispatcher(
+                () -> {
+                    deniedLookups.incrementAndGet();
+                    return List.of(scan);
+                },
+                List.of(),
+                policy,
+                "dev",
+                "",
+                20,
+                1,
+                30000,
+                diagnostics,
+                panel -> null,
+                McpToolAllowlist.parse("get_overview"));
+        McpDispatcher allowed = new McpDispatcher(
+                () -> List.of(scan),
+                List.of(),
+                policy,
+                "dev",
+                "",
+                20,
+                1,
+                30000,
+                diagnostics,
+                panel -> null,
+                McpToolAllowlist.parse("architecture_scan"));
+        for (McpEra era : McpEra.values()) {
+            McpRequest request = new McpRequest(
+                    JSONRPC,
+                    "tools/call",
+                    false,
+                    null,
+                    scan.name(),
+                    null,
+                    null,
+                    null,
+                    Set.of(),
+                    null,
+                    null,
+                    null,
+                    era,
+                    McpProgressToken.of(1),
+                    "id",
+                    null);
+            assertThat(denied.start(request, true))
+                    .isEqualTo(new McpCallStart.Immediate(new ToolCallError(
+                            "Tool architecture_scan is not permitted by bootui.mcp.allowlist.",
+                            McpDispatchOutcome.ToolErrorReason.TOOL_NOT_ALLOWED)));
+            assertThat(allowed.start(request, true))
+                    .isInstanceOfSatisfying(
+                            McpCallStart.Stream.class, stream -> stream.call().cancel());
+        }
+        assertThat(denied.dispatch(new McpRequest(JSONRPC, "tools/call", true, null, scan.name(), null, null, null)))
+                .isInstanceOf(NoResponse.class);
+        assertThat(denied.availableCallPermits()).isOne();
+        assertThat(denied.inFlightCalls()).isZero();
+        assertThat(denied.runtimeStats().snapshot().callCount()).isZero();
+        assertThat(deniedLookups).hasValue(0);
+        assertThat(invocations).hasValue(0);
+    }
+
+    @Test
     void advisorPagesDefaultToOneHundredAndRespectBothCapsWithoutChangingExistingTools() {
         for (int cap : List.of(7, 250, 2000)) {
             McpDispatcher dispatcher = advisorDispatcher(cap, args -> args);

@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
+  ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
 - **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.
 - **Maven project selection** lets you choose a checkout with `BOOTUI_MAVEN_ROOT`. Both panels explain missing
   projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
