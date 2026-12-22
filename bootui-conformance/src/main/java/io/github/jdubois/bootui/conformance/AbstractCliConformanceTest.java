@@ -211,6 +211,52 @@ public abstract class AbstractCliConformanceTest {
     }
 
     @Test
+    void testCliBuildToolsFollowMavenAvailabilityAndShareTheCachedAdvisorSnapshot() {
+        Map<String, Boolean> available = new java.util.HashMap<>();
+        for (JsonNode panel : probe().get("/bootui/api/panels").json().path("panels")) {
+            available.put(panel.path("id").asText(), panel.path("available").asBoolean());
+        }
+        Map<String, JsonNode> tools = new java.util.HashMap<>();
+        for (JsonNode tool : probe().get(CLI).json().path("tools")) {
+            tools.put(tool.path("name").asText(), tool);
+        }
+        assertThat(tools.containsKey("get_build_report")).isEqualTo(available.get("build"));
+        for (String name : java.util.List.of(
+                "get_build_advisor_report", "build_advisor_scan", "get_build_advisor_rule_violations")) {
+            assertThat(tools.containsKey(name)).as(name).isEqualTo(available.get("build-advisor"));
+        }
+        if (tools.containsKey("get_build_report")) {
+            Response history = invoke("get_build_report", "{}");
+            assertThat(history.status()).as(history.body()).isEqualTo(200);
+            assertThat(history.json().path("builds").isArray()).isTrue();
+            assertThat(history.json().path("available").isBoolean()).isTrue();
+        }
+        if (!tools.containsKey("build_advisor_scan")) {
+            return;
+        }
+        Response scan = invoke("build_advisor_scan", "{}");
+        assertThat(scan.status()).as(scan.body()).isEqualTo(200);
+        JsonNode summary = scan.json();
+        assertThat(summary.path("reportTool").asText()).isEqualTo("get_build_advisor_report");
+        assertThat(summary.path("detailsTool").asText()).isEqualTo("get_build_advisor_rule_violations");
+        assertThat(summary.has("rules")).isFalse();
+        Response cached = invoke("get_build_advisor_report", "{}");
+        assertThat(cached.status()).as(cached.body()).isEqualTo(200);
+        JsonNode report = cached.json();
+        assertThat(report.path("rules").isArray()).isTrue();
+        long tips = report.path("rules")
+                .valueStream()
+                .filter(rule -> "TIP".equals(rule.path("status").asText()))
+                .count();
+        assertThat(summary.path("tipCount").asLong(-1)).isEqualTo(tips);
+        assertThat(report.path("violationDetails").path("scanId").asText("")).isNotBlank();
+        assertThat(summary.path("violationDetails").path("scanId"))
+                .isEqualTo(report.path("violationDetails").path("scanId"));
+        assertThat(summary.path("severityCounts")).isEqualTo(report.path("severityCounts"));
+        assertThat(summary.path("evidence")).isEqualTo(report.path("evidence"));
+    }
+
+    @Test
     void testCliAdvisorViolationPagesUseTheScanSnapshotAndStrictArguments() {
         JsonNode entry = catalogEntry("get_architecture_rule_violations");
         assertThat(entry.path("schema").asText()).isEqualTo("RULE_VIOLATIONS");

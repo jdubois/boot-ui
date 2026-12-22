@@ -27,6 +27,8 @@ public final class BootUiPanels {
     public static final String HEAP_DUMP = "heap-dump";
     public static final String THREADS = "threads";
     public static final String MEMORY = "memory";
+    public static final String BUILD = "build";
+    public static final String BUILD_ADVISOR = "build-advisor";
     public static final String STARTUP = "startup";
     public static final String GRAALVM = "graalvm";
     public static final String SCHEDULED = "scheduled";
@@ -98,6 +100,8 @@ public final class BootUiPanels {
             new Panel(HEAP_DUMP, "Heap Dump", true, "/heap-dump"),
             new Panel(THREADS, "Threads", true, "/threads"),
             new Panel(MEMORY, "Memory", true, "/memory"),
+            new Panel(BUILD, "Maven Dashboard", false, "/build"),
+            new Panel(BUILD_ADVISOR, "Maven Build", true, "/build-advisor"),
             new Panel(STARTUP, "Startup Timeline", false, "/startup"),
             new Panel(GRAALVM, "GraalVM", true, "/graalvm"),
             new Panel(CONFIG, "Configuration", true, "/config"),

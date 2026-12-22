@@ -56,6 +56,7 @@ const queryStableAdvisorNames = new Set([
   'spring',
   'hibernate',
   'database-advisor',
+  'build-advisor',
   'memory',
   'security',
   'pentesting'

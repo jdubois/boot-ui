@@ -25,6 +25,8 @@ import io.github.jdubois.bootui.autoconfigure.spring.SpringController;
 import io.github.jdubois.bootui.autoconfigure.web.AiController;
 import io.github.jdubois.bootui.autoconfigure.web.BeansController;
 import io.github.jdubois.bootui.autoconfigure.web.BootUiHttpExchangeRepository;
+import io.github.jdubois.bootui.autoconfigure.web.BuildAdvisorController;
+import io.github.jdubois.bootui.autoconfigure.web.BuildController;
 import io.github.jdubois.bootui.autoconfigure.web.ConfigController;
 import io.github.jdubois.bootui.autoconfigure.web.DevToolsController;
 import io.github.jdubois.bootui.autoconfigure.web.DismissedFindingsController;
@@ -418,6 +420,8 @@ class BootUiReactiveAutoConfigurationTests {
                         .hasSingleBean(GraalVmController.class)
                         .hasSingleBean(CracController.class)
                         .hasSingleBean(MemoryController.class)
+                        .hasSingleBean(BuildController.class)
+                        .hasSingleBean(BuildAdvisorController.class)
                         .hasSingleBean(HttpExchangesController.class)
                         .hasSingleBean(HttpExchangesWebFilter.class)
                         .hasSingleBean(HttpExchangeRepository.class)

@@ -39,6 +39,16 @@ final class HelpListing {
             }
         }
         if (root) {
+            out.append(INDENT).append("bootui maven doctor [--json]").append(System.lineSeparator());
+            wrap(out, DETAIL, "Check local Maven configuration without running Maven.", wrapAt);
+            out.append(INDENT).append("bootui maven observe -- ./mvnw verify").append(System.lineSeparator());
+            wrap(out, DETAIL, "Run a trusted Maven build and keep a local timeline for Maven Dashboard.", wrapAt);
+            out.append(INDENT).append("bootui run [--no-agent] [--no-mcp]").append(System.lineSeparator());
+            wrap(
+                    out,
+                    DETAIL,
+                    "Launch a trusted Spring Boot or Quarkus project with the Java agent and local MCP enabled by default.",
+                    wrapAt);
             out.append(INDENT)
                     .append("bootui docs [<topic>] | docs --search <text> [--json]")
                     .append(System.lineSeparator());

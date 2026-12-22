@@ -61,26 +61,36 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await page.goto(`${uiPath}/`)
     const manifest = await (await manifestResponse).json()
     await expect(page).toHaveURL(new RegExp(`${uiPath}/#/home$`))
-    await expect(page.locator('.home-guide-choice')).toHaveCount(6)
+    const hasBuild = manifest.panels.some(
+      ({id, available, enabled}) => ['build', 'build-advisor'].includes(id) && available && enabled
+    )
+    await expect(page.locator('.home-guide-choice')).toHaveCount(hasBuild ? 7 : 6)
     await expect(page.locator('[data-home-panel]')).toHaveCount(0)
     const panelLookup = createPanelLookup(manifest)
     const ids = new Set()
     const topicPanels = new Map()
     let topics = 0
-    const expectedTopicsBySection = Object.fromEntries(
-      homeGuide.map((section) => [
-        section.id,
-        section.topics
-          .filter((candidate) => candidate.panels.some((name) => isVisibleHomePanel(name, panelLookup)))
-          .map((candidate) => candidate.id)
-      ])
-    )
-    for (const [section, expectedTopicIds] of Object.entries(expectedTopicsBySection)) {
+    let expectedTopics = 0
+    for (const {id: section, topics: sectionTopics = [], panels: direct = []} of homeGuide) {
+      const expectedTopicIds = sectionTopics
+        .filter((candidate) => candidate.panels.some((name) => isVisibleHomePanel(name, panelLookup)))
+        .map((candidate) => candidate.id)
+      const expectedDirect = direct.filter((name) => isVisibleHomePanel(name, panelLookup))
+      if (!expectedTopicIds.length && !expectedDirect.length) {
+        await expect(page.locator(`[data-home-choice="${section}"]`)).toHaveCount(0)
+        continue
+      }
       await choose(page, section)
       const choices = await page
         .locator('[data-home-choice]')
         .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-home-choice')))
       expect(choices).toEqual(expectedTopicIds)
+      expectedTopics += expectedTopicIds.length
+      const destinations = await page
+        .locator('[data-home-panel]')
+        .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-home-panel')))
+      expect(destinations).toEqual(expectedDirect)
+      destinations.forEach((panel) => ids.add(panel))
       for (const id of choices) {
         await choose(page, id)
         const panels = await page
@@ -94,9 +104,9 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       }
       await page.locator('.panel-header__title-action .bi-house').click()
       await settle(page)
-      await expect(page.locator('[data-home-choice]')).toHaveCount(6)
+      await expect(page.locator('[data-home-choice]')).toHaveCount(hasBuild ? 7 : 6)
     }
-    expect(topics).toBe(Object.values(expectedTopicsBySection).reduce((sum, list) => sum + list.length, 0))
+    expect(topics).toBe(expectedTopics)
     const expectedIds = manifest.panels
       .filter((panel) => isVisibleHomePanel(panel.id, panelLookup))
       .map((panel) => panel.id)
@@ -173,7 +183,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await choose(page, 'memory')
     await page.getByRole('button', {name: 'Home', exact: true}).press('Enter')
     await settle(page)
-    await expect(page.locator('[data-home-choice]')).toHaveCount(6)
+    await expect(page.getByRole('button', {name: 'Let your agent help', exact: true})).toBeVisible()
     await expect(first).toBeFocused()
     const motion = await readMotion(page)
     expect(motion.some((item) => item.classes.includes('home-forward-enter-active') && item.inert)).toBe(true)

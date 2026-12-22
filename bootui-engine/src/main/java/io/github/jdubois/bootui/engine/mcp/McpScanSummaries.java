@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.core.dto.AdvisorChangesDto;
 import io.github.jdubois.bootui.core.dto.AdvisorEvidenceDto;
 import io.github.jdubois.bootui.core.dto.AdvisorViolationDetailsDto;
 import io.github.jdubois.bootui.core.dto.ArchitectureReport;
+import io.github.jdubois.bootui.core.dto.BuildAdvisorReport;
 import io.github.jdubois.bootui.core.dto.CracReadinessReport;
 import io.github.jdubois.bootui.core.dto.DatabaseAdvisorReport;
 import io.github.jdubois.bootui.core.dto.DependenciesReport;
@@ -134,6 +135,25 @@ public final class McpScanSummaries {
                 rows(
                         report.results(),
                         r -> r.dismissed() ? null : rule(r.id(), r.name(), r.severity(), r.violationCount())));
+    }
+
+    public static Map<String, Object> buildAdvisor(BuildAdvisorReport report) {
+        var summary = rules(
+                "build_advisor",
+                report.scan(),
+                report.violationsFound(),
+                report.severityCounts(),
+                report.evidence(),
+                report.violationDetails(),
+                rows(
+                        report.results(),
+                        r -> r.dismissed() ? null : rule(r.id(), r.name(), r.severity(), r.violationCount())));
+        summary.put(
+                "tipCount",
+                report.rules().stream()
+                        .filter(rule -> "TIP".equals(rule.status()))
+                        .count());
+        return summary;
     }
 
     public static Map<String, Object> security(SecurityReport report) {

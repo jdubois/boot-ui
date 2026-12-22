@@ -1,5 +1,6 @@
 package io.github.jdubois.bootui.autoconfigure.javaagent;
 
+import io.github.jdubois.bootui.autoconfigure.BootUiRun;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.inventory.CodeInventoryService;
 import io.github.jdubois.bootui.engine.javaagent.AgentCaughtExceptions;
@@ -81,6 +82,12 @@ public final class AgentClaimOwner
             return;
         }
         context = applicationContext;
+        if (BootUiRun.launched(applicationContext.getEnvironment())) {
+            // Recheck after @PropertySource processing, before the application creates beans or attaches sensors.
+            applicationContext.addBeanFactoryPostProcessor(
+                    factory -> BootUiAgentClaimEnvironmentPostProcessor.recheckLaunch(
+                            claim, applicationContext.getEnvironment(), applicationContext.getClassLoader()));
+        }
         try {
             ConfigurableListableBeanFactory beanFactory = applicationContext.getBeanFactory();
             if (!beanFactory.containsSingleton(BEAN_NAME)) {

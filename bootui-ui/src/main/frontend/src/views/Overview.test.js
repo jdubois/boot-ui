@@ -116,6 +116,32 @@ describe('Overview', () => {
       .findAll('button')
       .find((button) => /all scanners/.test(button.text()))
 
+  it('includes only an enabled Maven advisor in score and scan actions', async () => {
+    const manifest = onlyPanels()
+    manifest.panels.push({id: 'build-advisor', available: true, enabled: true, readOnly: false})
+    stubFetch({'api/build-advisor': severityReport([{severity: 'MEDIUM', count: 2}])})
+    const wrapper = mountOverview(manifest)
+    await flushPromises()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/build-advisor'])
+    const card = scannerCard(wrapper, 'Maven Build')
+    expect(card.get('.scanner-score').text()).toBe('94')
+    expect(wrapper.get('.overall-card [role="img"]').attributes('aria-label')).toContain('94 out of 100')
+    card.vm.$emit('run')
+    await flushPromises()
+    await runAllButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(posts()).toEqual(['api/build-advisor/scan', 'api/build-advisor/scan'])
+    wrapper.unmount()
+
+    manifest.panels.at(-1).enabled = false
+    fetch.mockClear()
+    const disabled = mountOverview(manifest)
+    await flushPromises()
+    expect(scannerCard(disabled, 'Maven Build')).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
+    disabled.unmount()
+  })
+
   it('keeps the cached Memory mode visible while both Scorecard scan actions explicitly omit the histogram', async () => {
     const report = severityReport([])
     report.scan.includeHistogram = true

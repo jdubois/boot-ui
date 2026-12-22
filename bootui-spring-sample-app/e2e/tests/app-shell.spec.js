@@ -18,6 +18,8 @@ const allPanelLinks = [
   {id: 'heap-dump', title: 'Heap Dump', heading: /^Heap Dump/},
   {id: 'threads', title: 'Threads', heading: /^Threads/},
   {id: 'memory', title: 'Memory', heading: /^Memory/},
+  {id: 'build-advisor', title: 'Maven Build', heading: /^Maven Build$/},
+  {id: 'build', title: 'Maven Dashboard', heading: /^Maven Dashboard$/},
   {id: 'startup', title: 'Startup Timeline', heading: /Startup timeline/},
   {id: 'graalvm', title: 'GraalVM', heading: /^GraalVM/},
   {id: 'crac', title: 'CRaC', heading: /^CRaC/},
@@ -435,7 +437,7 @@ test.describe('BootUI app shell', () => {
     await page.goto('/bootui/')
 
     const groups = [
-      {title: 'Advisors', count: 8},
+      {title: 'Advisors', count: 9},
       {title: 'Runtime', count: 10},
       {title: 'Configuration', count: 6},
       {title: 'Database', count: 10},
@@ -443,7 +445,7 @@ test.describe('BootUI app shell', () => {
       {title: 'Services', count: 10},
       {title: 'Diagnostics', count: 5},
       {title: 'Instrumentation', count: 4},
-      {title: 'Developer tools', count: 4}
+      {title: 'Developer tools', count: 5}
     ]
 
     for (const group of groups) {
@@ -460,7 +462,8 @@ test.describe('BootUI app shell', () => {
       'Hibernate',
       'Memory',
       'Security',
-      'Dependencies'
+      'Dependencies',
+      'Maven Build'
     ])
 
     await page.getByRole('button', {name: /Runtime\s+10/}).click()
@@ -535,10 +538,10 @@ test.describe('BootUI app shell', () => {
       page.getByRole('group', {name: 'Instrumentation panels'}).locator('.bootui-nav-link__label')
     ).toHaveText(['Java Agent', 'Code Paths', 'Code Inventory', 'Side Effects'])
 
-    await page.getByRole('button', {name: /Developer tools\s+4/}).click()
+    await page.getByRole('button', {name: /Developer tools\s+5/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Spring DevTools', 'Dev Services'])
+    ).toHaveText(['MCP Server', 'Command Line', 'Maven Dashboard', 'Spring DevTools', 'Dev Services'])
   })
 
   test('sidebar dims unavailable panels and the active panel explains why', async ({page}) => {
@@ -666,9 +669,9 @@ test.describe('BootUI app shell', () => {
       'Runtime Insights'
     ])
     await expect(page.locator('aside .bootui-nav-group__toggle', {hasText: 'Home'})).toHaveCount(0)
-    await page.getByRole('button', {name: /Developer tools\s+4/}).click()
+    await page.getByRole('button', {name: /Developer tools\s+5/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Spring DevTools', 'Dev Services'])
+    ).toHaveText(['MCP Server', 'Command Line', 'Maven Dashboard', 'Spring DevTools', 'Dev Services'])
   })
 })

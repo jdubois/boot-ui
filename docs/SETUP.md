@@ -1,16 +1,15 @@
 # Setup
 
-This page installs BootUI in a Spring Boot Spring MVC application. On WebFlux, the starter is the same; follow
-[BootUI on Spring WebFlux](setup/webflux.md). On Quarkus, follow [BootUI on Quarkus](setup/quarkus.md). All three serve
-the same console and the same JSON contract.
+For Spring Boot, add the [starter](#add-the-starter-dependency) to your MVC or [WebFlux](setup/webflux.md)
+application. For Quarkus, use the [extension](setup/quarkus.md) that matches your Quarkus version.
 
-The Quarkus guide separates the generations' coordinates and Java minimums. Choose the adapter for your application's
-major version rather than substituting one Quarkus extension for another.
+To try BootUI without changing your build, [run an existing Spring Boot JAR in Docker](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build)
+or [run from source with the CLI](#run-from-source) (**Unreleased**).
 
 ## Prerequisites
 
 - Java 17 or later
-- Spring Boot 4.x application on `spring-boot-starter-web` (or `spring-boot-starter-webmvc`)
+- Spring Boot 4.x application on `spring-boot-starter-web`, `spring-boot-starter-webmvc` or `spring-boot-starter-webflux`
 - Maven or Gradle (or their local wrappers)
 
 BootUI checks the host platform at startup and rejects proven incompatible framework generations. See
@@ -19,7 +18,7 @@ between a missing optional integration and an incompatible one.
 
 ## Add the starter dependency
 
-Adding the starter is the whole install. BootUI ships dormant: it activates in the `dev` and `local` profiles, or when
+For ordinary launches, BootUI ships dormant: it activates in the `dev` and `local` profiles, or when
 `spring-boot-devtools` is on the classpath, and stays off in `prod` and `production`.
 
 The starter brings no web stack of its own. Your application's `spring-boot-starter-web` keeps it a servlet
@@ -137,33 +136,37 @@ query and fragment components, encoded separators, consecutive interior slashes,
 
 ## Use the CLI (optional)
 
-Prefer a terminal? The `bootui` CLI connects to your running BootUI-enabled Spring Boot or Quarkus application.
-It needs Java 17 or later. The CLI endpoint is enabled by default; enabling MCP is not required.
-
-::: tabs#cli-install
-
-@tab Linux and macOS
-
-```bash
-curl -fsSL https://www.julien-dubois.com/boot-ui/install.sh | sh
-```
-
-@tab Windows (PowerShell)
-
-```powershell
-irm https://www.julien-dubois.com/boot-ui/install.ps1 | iex
-```
-
-:::
-
-With your application still running, try a read-only diagnostic:
+If your application is already running with BootUI, [install the CLI](CLI.md#install) and try a read-only
+diagnostic from another terminal. The CLI needs Java 17 or later, but it doesn't need MCP.
 
 ```bash
 bootui --url http://localhost:8080 beans
 ```
 
-For installation details and alternatives, see [Install the CLI](CLI.md#install).
-The [Command line reference](CLI.md) covers commands, custom URLs, output formats, and configuration.
+See the [command line reference](CLI.md) for custom URLs, output formats and other diagnostics.
+
+### Run from source
+
+**Unreleased:** [`bootui run`](CLI.md#run-from-source) starts your app with BootUI for one launch without
+editing `pom.xml` or your Gradle build. It reuses a compatible starter or extension if you already have one.
+The latest release doesn't include `bootui run` yet.
+
+<RunQuickstart />
+
+For a multi-module Spring Boot project, run `bootui run` from the application module, not the reactor root.
+If it depends on sibling modules, [install them first](CLI.md#run-from-source).
+
+### Record a Maven build
+
+**Unreleased:** `bootui run` records the Maven launch, not a full build. To see all modules in
+[Maven Dashboard](features/developer-tools.md#maven-dashboard), run this from the reactor root:
+
+```bash
+bootui maven observe -- ./mvnw verify
+```
+
+Let the build finish, then start the app in the same checkout and select `verify` in **Build history**.
+To [check Maven configuration](CLI.md#maven-builds) without running a build, use `bootui maven doctor`.
 
 ## Use it from a coding agent (optional)
 

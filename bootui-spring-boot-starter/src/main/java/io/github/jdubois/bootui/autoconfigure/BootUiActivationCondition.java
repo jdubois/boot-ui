@@ -1,6 +1,8 @@
 package io.github.jdubois.bootui.autoconfigure;
 
 import java.util.*;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.env.Environment;
@@ -15,6 +17,7 @@ import org.springframework.util.ClassUtils;
  *     <li>{@code bootui.enabled=ON} (also {@code true}/{@code yes}; in YAML {@code ON} is parsed as
  *         a boolean, so it arrives as {@code true})</li>
  *     <li>An active profile is present in {@code bootui.enabled-profiles}</li>
+ *     <li>A local {@code bootui run} invocation with no active or configured default profile or profile policy</li>
  *     <li>{@code spring-boot-devtools} is on the classpath</li>
  * </ul>
  * and none of these is true:
@@ -37,6 +40,24 @@ public class BootUiActivationCondition implements Condition {
                 listProperty(environment, "bootui.disabled-profiles", BootUiDefaults.DISABLED_PROFILES);
         List<String> enabledProfiles =
                 listProperty(environment, "bootui.enabled-profiles", BootUiDefaults.ENABLED_PROFILES);
+        boolean launchDefault = false;
+        if (BootUiRun.from(environment) != null) {
+            // Spring's default profile applies only when no profile is active. A configured production
+            // default, including a YAML profile list, must not be mistaken for an empty environment.
+            Binder binder = Binder.get(environment);
+            var disabled = binder.bind("bootui.disabled-profiles", Bindable.listOf(String.class));
+            var enabled = binder.bind("bootui.enabled-profiles", Bindable.listOf(String.class));
+            disabledProfiles = new ArrayList<>(disabled.orElse(disabledProfiles));
+            disabledProfiles.addAll(BootUiDefaults.DISABLED_PROFILES);
+            enabledProfiles = enabled.orElse(enabledProfiles);
+            if (activeProfiles.isEmpty()) {
+                activeProfiles = Arrays.asList(environment.getDefaultProfiles());
+                launchDefault = activeProfiles.equals(List.of("default"))
+                        && !environment.containsProperty("spring.profiles.default")
+                        && !enabled.isBound()
+                        && !disabled.isBound();
+            }
+        }
 
         if (!List.of("AUTO", "ON", "OFF").contains(mode)) {
             return new BootUiActivation(
@@ -83,6 +104,10 @@ public class BootUiActivationCondition implements Condition {
 
         if (ClassUtils.isPresent(DEVTOOLS_CLASS, classLoader)) {
             return new BootUiActivation(true, "Enabled because spring-boot-devtools is on the classpath", warnings);
+        }
+
+        if (launchDefault) {
+            return new BootUiActivation(true, "Enabled for this local bootui run invocation", warnings);
         }
 
         return new BootUiActivation(

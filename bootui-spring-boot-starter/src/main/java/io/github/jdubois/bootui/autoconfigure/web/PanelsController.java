@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.datasource.DataSourceDeclarations;
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.codepaths.CodePathsService;
 import io.github.jdubois.bootui.engine.heapdump.HeapDumpService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
@@ -13,6 +14,7 @@ import io.github.jdubois.bootui.engine.mysql.MySqlDataSourceDetection;
 import io.github.jdubois.bootui.engine.oracle.OracleDataSourceDetection;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels.Panel;
+import io.github.jdubois.bootui.engine.panel.BuildPanelPolicy;
 import io.github.jdubois.bootui.engine.postgres.PostgresDataSourceDetection;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.sideeffects.SideEffectsService;
@@ -225,6 +227,13 @@ public class PanelsController {
     // Panels backed by a dedicated scanner/service availability check, plus the unknown-panel fallback.
     private Availability scannerAvailability(String id) {
         return switch (id) {
+            case BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR -> {
+                BuildService service =
+                        applicationContext.getBeanProvider(BuildService.class).getIfUnique();
+                if (service == null) yield availability(false, BuildPanelPolicy.UNAVAILABLE);
+                boolean available = service.available();
+                yield availability(available, available ? null : BuildPanelPolicy.reason(service));
+            }
             case BootUiPanels.HEAP_DUMP ->
                 availability(HeapDumpService.hotspotAvailable(), "Heap dumps are not supported on this JVM");
             case BootUiPanels.ARCHITECTURE -> availability(architectureAvailable(), architectureUnavailableReason());

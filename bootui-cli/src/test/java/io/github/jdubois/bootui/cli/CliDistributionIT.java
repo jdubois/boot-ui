@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,8 @@ class CliDistributionIT {
             assertThat(all.getJarEntry("io/github/jdubois/bootui/cli/ci/CiCollection.class"))
                     .isNotNull();
             assertThat(all.getJarEntry("bootui-tools.json")).isNotNull();
+            assertThat(all.getJarEntry("bootui-maven-spy.jar")).isNotNull();
+            assertThat(thin.getJarEntry("bootui-maven-spy.jar")).isNull();
             assertThat(thin.stream().map(JarEntry::getName))
                     .noneMatch(name -> name.startsWith("bootui-docs/")
                             || (name.startsWith("io/github/jdubois/bootui/cli/")
@@ -91,6 +94,125 @@ class CliDistributionIT {
     }
 
     @Test
+    void archiveArgumentsExplainTheRunnerAlternativeWithoutExecutingTheBuild() throws Exception {
+        String jar = System.getProperty("bootui.cli.jar");
+        Files.writeString(directory.resolve("pom.xml"), "not a POM");
+        for (String archive : List.of("app.jar", "app.war")) {
+            Result result = process(List.of(java(), "-jar", jar, "run", archive), Map.of(), directory);
+            assertThat(result.code()).isEqualTo(ExitCodes.ERROR);
+            assertThat(result.output())
+                    .contains("No file arguments", "jdubois/bootui-spring-runner")
+                    .doesNotContain("BootUI run:");
+        }
+    }
+
+    @Test
+    void doctorReportsLocalDeclarationsWithoutRunningTheWrapper() throws Exception {
+        Path runnable = Path.of(System.getProperty("bootui.cli.jar"));
+        Files.writeString(
+                directory.resolve("pom.xml"),
+                "<project><properties><skipTests>true</skipTests></properties></project>");
+        Files.writeString(directory.resolve("mvnw"), "not a wrapper");
+        Files.createFile(directory.resolve("build.gradle"));
+        Result result =
+                process(List.of(java(), "-jar", runnable.toString(), "maven", "doctor", "--json"), Map.of(), directory);
+        assertThat(result.code()).as(result.output()).isZero();
+        assertThat(JsonValue.parse(result.output()).get("projects").toJson()).isEqualTo("1");
+        assertThat(result.output())
+                .contains(MavenWorkspace.checkoutId(directory))
+                .doesNotContain(directory.toString());
+        assertThat(result.output()).contains("BUILD-TEST-002", "VIOLATION", "snippet");
+        assertThat(directory.resolve("target")).doesNotExist();
+    }
+
+    @Test
+    void packagedDoctorDistinguishesWorktreeFindingsFromOptionalCacheSetup() throws Exception {
+        String jar = System.getProperty("bootui.cli.jar");
+        Files.writeString(directory.resolve("pom.xml"), "<project><modules><module>app</module></modules></project>");
+        Files.writeString(Files.createDirectory(directory.resolve("app")).resolve("pom.xml"), "<project/>");
+        Files.createFile(directory.resolve(".git"));
+        Path local = directory.toRealPath().resolve(".m2");
+        Files.writeString(
+                Files.createDirectory(directory.resolve(".mvn")).resolve("maven.config"),
+                "-Dmaven.repo.local=" + local + "\n-Dmaven.repo.local.tail=" + local);
+        Result result = process(List.of(java(), "-jar", jar, "maven", "doctor", "--json"), Map.of(), directory);
+        assertThat(result.code()).as(result.output()).isZero();
+        var rules = JsonValue.parse(result.output()).get("rules").values();
+        assertThat(rules)
+                .filteredOn(r -> r.get("status").asString("").equals("VIOLATION"))
+                .extracting(r -> r.get("id").asString(""))
+                .containsExactly("BUILD-REACTOR-005");
+        assertThat(rules)
+                .filteredOn(r -> r.get("id").asString("").equals("BUILD-CACHE-005"))
+                .singleElement()
+                .satisfies(rule -> {
+                    assertThat(rule.get("status").asString("")).isEqualTo("TIP");
+                    assertThat(rule.get("followUpSnippets")
+                                    .get(".mvn/extensions.xml")
+                                    .asString(""))
+                            .contains("maven-build-cache-extension");
+                });
+        assertThat(rules)
+                .filteredOn(r -> r.get("id").asString("").equals("BUILD-SPEED-004"))
+                .singleElement()
+                .satisfies(rule -> {
+                    assertThat(rule.get("status").asString("")).isEqualTo("TIP");
+                    assertThat(rule.get("snippet").asString(""))
+                            .contains("observe -- mvn ", "-T1", "-T2")
+                            .doesNotContain("./mvnw");
+                });
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void observeForwardsArgumentsAndExitWithoutSavingRawArguments() throws Exception {
+        Path runnable = Path.of(System.getProperty("bootui.cli.jar"));
+        Files.writeString(directory.resolve("pom.xml"), "<project/>");
+        Path abandoned = Files.createDirectories(directory.resolve("builds").resolve("a".repeat(64)))
+                .resolve("1600000000000-00000000-0000-0000-0000-000000000001.events");
+        Files.writeString(
+                abandoned,
+                "START\t1600000000000\t" + ProcessHandle.current().pid() + "\t1\tverify\nEND\tSUCCESS\t10\n");
+        Files.setLastModifiedTime(abandoned, FileTime.fromMillis(1600000000000L));
+        Path wrapper = Files.writeString(directory.resolve("mvnw"), """
+                #!/bin/sh
+                test -f "${1#-Dmaven.ext.class.path=}" || exit 2
+                test -f "${2#-Dbootui.observation.file=}" || exit 3
+                test "$3" = verify && test "$4" = "-Dpassword=private value" || exit 4
+                exit 7
+                """);
+        assertThat(wrapper.toFile().setExecutable(true)).isTrue();
+        Result result = process(
+                List.of(
+                        java(),
+                        "-jar",
+                        runnable.toString(),
+                        "maven",
+                        "observe",
+                        "--",
+                        "./mvnw",
+                        "verify",
+                        "-Dpassword=private value"),
+                Map.of("BOOTUI_HOME", directory.toString()),
+                directory);
+        assertThat(result.code()).as(result.output()).isEqualTo(7);
+        assertThat(abandoned).doesNotExist();
+        assertThat(result.output())
+                .contains(
+                        "did not report build events",
+                        MavenWorkspace.checkoutId(directory),
+                        MavenWorkspace.historyId(MavenWorkspace.historyDirectory(
+                                directory, Map.of("BOOTUI_HOME", directory.toString()))));
+        try (var files = Files.walk(directory.resolve("builds"))) {
+            var history = files.filter(Files::isRegularFile).toList();
+            assertThat(history).hasSize(1);
+            assertThat(Files.readString(history.get(0)))
+                    .contains("\tverify\nEND\tFAILED\t")
+                    .doesNotContain("password", "private value");
+        }
+    }
+
+    @Test
     void releasedDocsAndHelpNeverContactTheRepositoryEvenOnATerminal() throws Exception {
         Path jar = directory.resolve("bootui.jar");
         Files.write(jar, versionedJar("1.0.0"));
@@ -106,6 +228,8 @@ class CliDistributionIT {
                     List.of("--help"),
                     List.of("--version"),
                     List.of("docs", "--help"),
+                    List.of("maven", "doctor", "--help"),
+                    List.of("maven", "observe", "--help"),
                     List.of("update", "--help"))) {
                 List<String> command =
                         new ArrayList<>(List.of(java(), "-cp", classpath, CliTerminalProcessMain.class.getName()));
@@ -303,9 +427,14 @@ class CliDistributionIT {
     }
 
     private Result process(List<String> command, Map<String, String> environment) throws Exception {
+        return process(command, environment, null);
+    }
+
+    private Result process(List<String> command, Map<String, String> environment, Path cwd) throws Exception {
         Path output = Files.createTempFile(directory, "process-", ".log");
         ProcessBuilder builder =
                 new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile());
+        if (cwd != null) builder.directory(cwd.toFile());
         builder.environment().remove("JAVA_TOOL_OPTIONS");
         builder.environment().remove("JDK_JAVA_OPTIONS");
         builder.environment().remove("_JAVA_OPTIONS");

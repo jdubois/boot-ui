@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cache xmlns="http://maven.apache.org/BUILD-CACHE-CONFIG/1.4.0">
+  <configuration>
+    <enabled>true</enabled>
+    <remote enabled="false" saveToRemote="false"/>
+    <projectVersioning calculateProjectVersionChecksum="true"/>
+    <attachedOutputs>
+      <dirNames>
+        <dirName>classes</dirName>
+        <dirName>test-classes</dirName>
+      </dirNames>
+    </attachedOutputs>
+  </configuration>
+  <input>
+    <global>
+      <includes>
+        <!-- Include nonstandard roots such as the Vue application and Maven observer. -->
+        <include>src</include>
+      </includes>
+      <excludes>
+        <exclude>src/main/frontend/node_modules</exclude>
+        <exclude>src/main/frontend/dist</exclude>
+        <exclude>src/main/frontend/coverage</exclude>
+        <exclude>src/main/frontend/test-results</exclude>
+        <exclude>src/main/frontend/src/generated</exclude>
+      </excludes>
+    </global>
+  </input>
+  <executionControl>
+    <runAlways>
+      <plugins>
+        <plugin artifactId="maven-surefire-plugin"/>
+        <plugin artifactId="maven-failsafe-plugin"/>
+        <plugin artifactId="maven-install-plugin"/>
+        <plugin artifactId="maven-dependency-plugin"/>
+        <plugin artifactId="flatten-maven-plugin"/>
+        <plugin artifactId="frontend-maven-plugin"/>
+        <plugin artifactId="jacoco-maven-plugin"/>
+      </plugins>
+      <executions>
+        <execution artifactId="maven-antrun-plugin">
+          <execIds>
+            <execId>agent-it-jar</execId>
+          </execIds>
+        </execution>
+      </executions>
+      <!-- Launching a process is a side effect, not a restorable build output. -->
+      <goalsLists>
+        <goalsList groupId="org.springframework.boot" artifactId="spring-boot-maven-plugin">
+          <goals>
+            <goal>run</goal>
+            <goal>test-run</goal>
+          </goals>
+        </goalsList>
+        <goalsList groupId="io.quarkus" artifactId="quarkus-maven-plugin">
+          <goals>
+            <goal>dev</goal>
+          </goals>
+        </goalsList>
+      </goalsLists>
+    </runAlways>
+  </executionControl>
+</cache>

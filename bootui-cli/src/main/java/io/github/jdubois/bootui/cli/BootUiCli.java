@@ -43,6 +43,10 @@ public final class BootUiCli {
             PrintWriter err,
             Function<BootUiClientOptions, BootUiClient> clients,
             Function<BootUiClientOptions, BootUiClient> directClients) {
+        // Everything after the explicit separator belongs to Maven, including its own @files and switches.
+        if (args.length >= 3 && args[0].equals("maven") && args[1].equals("observe") && args[2].equals("--")) {
+            return MavenCommand.observe(Arrays.copyOfRange(args, 3, args.length), out, err);
+        }
         CliContext context =
                 new CliContext(ToolManifest.bundled(), environment, terminal, out, err, clients, directClients);
         CliEngine.Spec root = CommandTree.build(context).version("bootui " + version());

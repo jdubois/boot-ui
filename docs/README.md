@@ -46,7 +46,7 @@ showcaseVideo: true
 | Goal | Documentation |
 | ---- | ------------- |
 | Run the full demo locally | [Try the sample app](TRY-SAMPLE-APP.md) |
-| Add BootUI to a Spring Boot or Quarkus app | [Setup](SETUP.md) |
+| Try `bootui run` (**Unreleased**) or install the starter or extension | [Setup](SETUP.md) |
 | Explore every panel | [Features](features/README.md) |
 | Learn the runtime-to-fix workflow in three hours | [Workshop](workshop/README.md) |
 | Configure activation, safety, panels, and actions | [Properties](PROPERTIES.md) |
@@ -56,7 +56,7 @@ showcaseVideo: true
 
 ## Install the BootUI agent skill
 
-Give your coding agent BootUI's installation, runtime-diagnostics, advisor, and safety guidance:
+This optional skill gives your coding agent BootUI's installation, runtime-diagnostics, advisor, and safety guidance:
 
 ```bash
 npx skills add https://github.com/jdubois/boot-ui/tree/main/skills/bootui

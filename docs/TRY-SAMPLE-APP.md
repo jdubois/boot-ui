@@ -17,6 +17,22 @@ the Host allow-list and cross-site-write defenses stay in force. See
 `Dockerfile-spring-runner` to [try your own Spring Boot 4 JAR](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build)
 without changing its build.
 
+## Try the Maven panels from source
+
+**Unreleased:** From a BootUI checkout, use a [CLI with launch support](SETUP.md#run-from-source) and the
+[worktree Maven settings](https://github.com/jdubois/boot-ui/blob/main/AGENTS.md#parallel-worktrees).
+Build the sample and its dependencies from the root, then launch from the application module:
+
+```bash
+bootui maven observe -- ./mvnw -pl bootui-spring-sample-app -am install
+cd bootui-spring-sample-app
+bootui run
+```
+
+In [Maven Dashboard](features/developer-tools.md#maven-dashboard), select `install` rather than the launch.
+Repeat the same build from the root to compare timings. [Maven Build](features/advisors.md#maven-build)
+checks the checkout without starting another build.
+
 ## Available images
 
 Each flavor listens on one fixed port, identical whether you run it from Docker or from source with Maven.

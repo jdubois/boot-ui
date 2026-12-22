@@ -37,6 +37,10 @@ export function createPanelLookup(manifest) {
   return new Map((manifest?.panels ?? []).map((panel) => [panel.id, panel]))
 }
 
+export function isPanelEnabled(panel) {
+  return panel?.available === true && panel.enabled === true
+}
+
 export function resolveRouteTitle(route, platform) {
   return route?.meta?.titleByPlatform?.[platform] || route?.meta?.title || null
 }

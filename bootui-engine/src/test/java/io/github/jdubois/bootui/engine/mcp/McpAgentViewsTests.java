@@ -16,6 +16,7 @@ import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorDto;
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
 import io.github.jdubois.bootui.core.dto.LogLineDto;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.core.dto.PageMetadata;
 import io.github.jdubois.bootui.core.dto.RestClientTraceEntryDto;
 import io.github.jdubois.bootui.core.dto.RestClientTraceGroupDto;
@@ -36,6 +37,50 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class McpAgentViewsTests {
+
+    @Test
+    void buildsKeepTheSlowestRowsAndDiscloseMissingEvidenceWithoutChangingTheOriginal() {
+        var executions = new ArrayList<MavenBuildReport.Execution>();
+        var dependencies = new ArrayList<String>();
+        for (int i = 0; i < 12; i++) {
+            executions.add(new MavenBuildReport.Execution("app", "compiler", "compile", i, i, "SUCCESS"));
+            dependencies.add("dependency-" + i);
+        }
+        var build = new MavenBuildReport.Build(
+                "one",
+                42L,
+                100L,
+                "FAILED",
+                "4",
+                "21",
+                List.of("verify"),
+                List.of(new MavenBuildReport.Module("app", 0, 100, "FAILED", dependencies)),
+                executions,
+                List.of("app"),
+                List.of(),
+                List.of(),
+                null,
+                List.of("No test totals."));
+        var history = new MavenBuildReport(true, "Some builds were unreadable.", List.of(build));
+
+        var report = McpAgentViews.builds(history);
+
+        assertThat(report.message()).isEqualTo(history.message());
+        var preview = report.builds().get(0);
+        assertThat(preview.status()).isEqualTo("FAILED");
+        assertThat(preview.tests()).isNull();
+        assertThat(preview.executions()).isEqualTo(executions.subList(2, 12));
+        assertThat(preview.modules().get(0).dependencies()).isEqualTo(dependencies.subList(0, 10));
+        assertThat(preview.limitations())
+                .contains(
+                        "No test totals.",
+                        "Showing the slowest 10 of 12 goal executions.",
+                        "Showing the first 10 of 12 dependencies of app.");
+        assertThat(build.executions()).hasSize(12);
+        assertThat(build.limitations()).containsExactly("No test totals.");
+        var unavailable = new MavenBuildReport(false, "No Maven project.", List.of());
+        assertThat(McpAgentViews.builds(unavailable)).isEqualTo(unavailable);
+    }
 
     @Test
     void configDropsOnlyThePropertySuggestions() {

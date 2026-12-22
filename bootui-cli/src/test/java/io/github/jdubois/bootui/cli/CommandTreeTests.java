@@ -193,7 +193,8 @@ class CommandTreeTests {
 
     @Test
     void advisorCommandsRequireTheScanIdAndForwardEveryPageArgument() {
-        for (String group : List.of("architecture", "hibernate", "spring", "rest-api", "memory", "security", "db")) {
+        for (String group : List.of(
+                "architecture", "hibernate", "spring", "rest-api", "memory", "build-advisor", "security", "db")) {
             paths.clear();
             assertThat(run(List.of(group, "violations", "RULE-1"))).isEqualTo(ExitCodes.ERROR);
             assertThat(paths).isEmpty();

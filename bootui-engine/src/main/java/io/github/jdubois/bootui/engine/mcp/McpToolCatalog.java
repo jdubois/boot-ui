@@ -104,6 +104,15 @@ public final class McpToolCatalog {
             entry("memory_scan", McpToolSchema.NONE, BootUiPanels.MEMORY, true, ALL_STACKS),
             entry("get_memory_report", McpToolSchema.NONE, BootUiPanels.MEMORY, false, ALL_STACKS),
             entry("get_memory_rule_violations", McpToolSchema.RULE_VIOLATIONS, BootUiPanels.MEMORY, false, ALL_STACKS),
+            entry("get_build_report", McpToolSchema.NONE, BootUiPanels.BUILD, false, ALL_STACKS),
+            entry("build_advisor_scan", McpToolSchema.NONE, BootUiPanels.BUILD_ADVISOR, true, ALL_STACKS),
+            entry("get_build_advisor_report", McpToolSchema.NONE, BootUiPanels.BUILD_ADVISOR, false, ALL_STACKS),
+            entry(
+                    "get_build_advisor_rule_violations",
+                    McpToolSchema.RULE_VIOLATIONS,
+                    BootUiPanels.BUILD_ADVISOR,
+                    false,
+                    ALL_STACKS),
             entry("security_scan", McpToolSchema.NONE, BootUiPanels.SECURITY, true, ALL_STACKS),
             entry("get_security_report", McpToolSchema.NONE, BootUiPanels.SECURITY, false, ALL_STACKS),
             entry(

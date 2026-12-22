@@ -550,6 +550,19 @@
 
     <profiles>
         <profile>
+            <id>skip-incomplete-cache-entries</id>
+            <activation>
+                <property>
+                    <name>maven.test.skip</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <!-- The sample launcher skips test compilation. Never restore that output in a normal build. -->
+                <maven.build.cache.skipSave>true</maven.build.cache.skipSave>
+            </properties>
+        </profile>
+        <profile>
             <id>kotlin-daemon-jdk24plus</id>
             <activation>
                 <jdk>[24,)</jdk>
@@ -748,6 +761,10 @@
         </profile>
         <profile>
             <id>release</id>
+            <properties>
+                <!-- Never restore or save outputs while staging, verifying or signing a release. -->
+                <maven.build.cache.enabled>false</maven.build.cache.enabled>
+            </properties>
             <build>
                 <plugins>
                     <!--

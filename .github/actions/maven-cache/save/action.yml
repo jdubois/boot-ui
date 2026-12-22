@@ -6,10 +6,6 @@ description: >-
   BootUI's own snapshot artifacts are removed first: every build rebuilds them.
 
 inputs:
-  cacheteria-key:
-    description: Optional output key returned by restore for a designated writer. Independent of the Maven dependency key.
-    required: false
-    default: ''
   key:
     description: The `key` output of the restore step.
     required: true
@@ -52,27 +48,3 @@ runs:
           ~/.m2/repository
           ~/.m2/wrapper
         key: ${{ inputs.key }}
-
-    - name: Trim and bound the Cacheteria snapshot
-      id: trim
-      if: >-
-        inputs.cacheteria-key != '' && github.repository == 'jdubois/boot-ui' && github.ref == 'refs/heads/main' &&
-        (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
-      shell: bash
-      run: |
-        if python3 -c "import sys" >/dev/null 2>&1; then
-          python3 -B .github/actions/maven-cache/cacheteria.py trim
-        else
-          python -B .github/actions/maven-cache/cacheteria.py trim
-        fi
-
-    - name: Save Cacheteria outputs
-      if: steps.trim.outputs.save == 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        key: ${{ inputs.cacheteria-key }}
-        path: |
-          ${{ runner.temp }}/bootui-cacheteria/store/ac
-          ${{ runner.temp }}/bootui-cacheteria/store/cas
-          ${{ runner.temp }}/bootui-cacheteria/store/idx
-          ${{ runner.temp }}/bootui-cacheteria/store/jar

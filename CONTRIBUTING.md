@@ -14,8 +14,6 @@ participating you are expected to uphold this code.
   use **Java 25** for complete mixed-target validation. Building on a newer JDK does not raise the existing Java 17 targets.
 - **Maven Wrapper**. Use the committed `./mvnw` script; no system Maven
   installation is required.
-- Local builds load [Cacheteria](https://github.com/jdubois/cacheteria) from `.mvn/extensions.xml`.
-  [CI builds](#maven-output-caching-in-ci) manage the extension separately.
 - **Node.js 24+** and npm 11+ are downloaded automatically by the
   `frontend-maven-plugin` when you run the build. You do not need to install
   Node manually.
@@ -134,6 +132,45 @@ In parallel worktrees, configure one absolute worktree-local head and shared thi
 user properties), as described in [AGENTS.md](AGENTS.md#parallel-worktrees). Leaf sample, coverage, and integration-test
 modules skip `install`; the runtime and deployment modules are distribution artifacts, while neither generation's
 parent, sample, nor integration-test modules is published.
+
+The Copilot app's **Check Maven configuration** action packages just the CLI reactor slice, then runs
+`maven doctor` from this checkout. To measure a change, run
+`java -jar bootui-cli/target/bootui-cli-*-all.jar maven observe -- ./mvnw -B -ntp -pl bootui-engine -am verify`
+before and after it. Compare the two runs in the sample's Maven Dashboard.
+
+The Apache Maven Build Cache Extension reuses local build outputs by default, including on `./mvnw install`.
+To see cache hits in Maven Dashboard, run the same command twice:
+
+```bash
+bootui maven observe -- ./mvnw -pl bootui-agent-bridge -am install
+```
+
+With the worktree setup above, outputs stay in `build-cache/` beside `.m2/`. Tests and `install` still run on
+a cache hit. Builds that skip test compilation (`-Dmaven.test.skip=true`) do not populate the cache.
+For a fresh build, run `./mvnw -Dmaven.build.cache.enabled=false clean install`. The `release` profile disables
+caching for candidate staging, verification and publication. Direct goals like `spotless:check`, `spring-boot:run`
+and `quarkus:dev` always run, even when Maven can restore their prerequisites.
+
+### Launcher consumers
+
+After installing the CLI, Java agent, starter and matching Quarkus runtime/deployment modules in the worktree
+repository, exercise `bootui run` against disposable applications on a POSIX host. The Gradle cases need `gradle`
+on PATH. Use `--case smoke` for a single default launch and ordinary restart, or omit it for the full matrix.
+
+```bash
+python3 .github/scripts/test-bootui-run.py
+python3 .github/scripts/test-bootui-run.py --stack quarkus
+python3 .github/scripts/test-bootui-run.py --maven4 --case smoke
+python3 .github/scripts/test-bootui-run.py --maven4 --stack mvc --case spring-profile --case late-agent-off
+python3 .github/scripts/test-bootui-run.py --maven4 --stack quarkus --case maven4-root --case reload
+python3 .github/scripts/test-bootui-run.py --maven4 --stack quarkus --case profile-default --case profile-selected --case profile-inactive
+python3 .github/scripts/test-bootui-run.py --build gradle --dsl kotlin
+python3 .github/scripts/test-bootui-run.py --build gradle --case filtered-classpath
+python3 .github/scripts/test-bootui-run.py --build gradle --stack quarkus
+```
+
+Pass `--version` to select a different framework version, including Quarkus 4 on JDK 21+.
+`--maven4` pins Maven 4 only in the disposable wrappers; `--case maven4-root` uses a 4.1.0 model with `root="true"`.
 
 ### Docker builds behind a corporate npm registry
 
@@ -760,24 +797,6 @@ Before pushing, run the matching checks:
 (cd bootui-spring-sample-app/e2e && npm run format:check)
 (cd bootui-quarkus-sample-app/e2e && npm run format:check)
 ```
-
-## Maven output caching in CI
-
-Build, Cross-platform, JDK compatibility and Publish Docker images use Cacheteria for compatible Maven goals.
-Look for `[cacheteria] HIT` in the Maven log. Restoring a GitHub cache alone does not mean any goals were reused.
-A Surefire hit restores reports without running the tests. Testcontainers uses Auto; Failsafe, live database
-checks, dependency warm-up tests and release verification stay fresh. Use `-Dcacheteria.tests=false` locally
-to rerun tests while reusing compilation.
-
-Only successful designated jobs on `main` save outputs. Pull requests, JDK compatibility and Docker only read.
-BuildKit mounts a separate seed for Linux amd64 Temurin builders; no tools or cache enter the runtime image.
-Native acceptance and release candidates stay isolated. Linux ARM64 image builds, GraalVM and the advisory
-Zulu lane have no matching producer.
-
-The Quarkus LTS writer uses the [public setup action](https://github.com/jdubois/cacheteria/tree/v0.1.0/.github/actions/setup-cacheteria)
-and its post-job save. It builds the locked engine from the action SHA because the release mode runs the binary
-before BootUI can check its pinned digest. Readers and same-commit reruns use verified downloads without saving.
-Update the action SHA, `.mvn/extensions.xml` version and `cacheteria.py` asset pins together.
 
 ## GitHub Actions dependencies
 

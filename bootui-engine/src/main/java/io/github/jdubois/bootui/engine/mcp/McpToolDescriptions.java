@@ -43,6 +43,10 @@ public final class McpToolDescriptions {
                             + "reported as a diagnostic rather than as a passing check. Verify findings against the "
                             + "live schema before changing it."),
             Map.entry(
+                    "build_advisor_scan",
+                    "Inspect local Maven declarations without running Maven. Check coverage before interpreting zero findings. "
+                            + "tipCount counts optional performance tips separately. Read get_build_advisor_report for the tips and snippets."),
+            Map.entry(
                     "memory_scan",
                     "Actively analyze JVM memory and return prioritized findings. Uses bootui.memory.include-histogram "
                             + "(default true): the histogram requests full GC and may pause the JVM; false skips "
@@ -386,6 +390,19 @@ public final class McpToolDescriptions {
                             + "means no current evidence, not a healthy database; exposure-policy changes invalidate "
                             + "the cached report. Check readAt, per-section scope, reason, and limitations before "
                             + "using it. Use oracle_read only when an explicitly approved fresh observation is needed."),
+            Map.entry(
+                    "get_build_report",
+                    "Read recent observed Maven builds without starting a build or an advisor scan. Each build "
+                            + "shows the 10 slowest modules, goal executions and downloads, the first 10 cache "
+                            + "decisions and up to 10 dependencies per shown module. Check limitations for omissions. "
+                            + "Compare workspace.checkoutId and historyId with the recorder output. Plain Maven and IDE builds "
+                            + "are not recorded. Missing telemetry does not mean the build succeeded or that no builds ran."),
+            Map.entry(
+                    "get_build_advisor_report",
+                    "Read the cached Maven Build advisor report without rescanning. Check scan status and coverage before "
+                            + "requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor before edits. "
+                            + "In rules, TIP entries are optional, not findings. Review snippet "
+                            + "and followUpSnippets before proposing changes. Running builds requires separate approval."),
             Map.entry(
                     "get_memory_report",
                     "Return the last completed Memory advisor report without triggering a class histogram or full GC. "
@@ -1098,6 +1115,7 @@ public final class McpToolDescriptions {
                     case "spring_scan", "get_spring_report" -> "spring";
                     case "rest_api_scan", "get_rest_api_report" -> "rest_api";
                     case "memory_scan", "get_memory_report" -> "memory";
+                    case "build_advisor_scan", "get_build_advisor_report" -> "build_advisor";
                     case "security_scan", "get_security_report" -> "security";
                     case "database_advisor_scan", "get_database_advisor_report" -> "database_advisor";
                     default -> null;

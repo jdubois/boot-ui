@@ -87,7 +87,9 @@ scripts read it too.
 
 The PostgreSQL, MySQL, and Oracle panels behave differently, because
 they are vendor-specific. Without that vendor's JDBC driver on the runtime classpath they do not appear at all, so a
-manifest can legitimately carry 60 panels rather than the 63 in the catalog.
+manifest can legitimately carry 62 panels rather than the 65 in the catalog.
+
+**Unreleased:** Maven Dashboard and Maven Build need a local Maven checkout on the JVM.
 
 That is always current for your app and your dependencies. Prefer it over any list in the documentation.
 
