@@ -240,6 +240,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableConfigurationProperties(BootUiProperties.class)
 @ImportRuntimeHints(BootUiRuntimeHints.class)
 @Import({
+    ReactiveDeveloperPagesConfiguration.class,
     OverviewController.class,
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,

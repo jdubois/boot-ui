@@ -1226,7 +1226,11 @@ final class SpringInventory {
                                         || e.type()
                                                 .getName()
                                                 .equals(
-                                                        "org.springframework.boot.webflux.autoconfigure.error.DefaultErrorWebExceptionHandler"))))
+                                                        "org.springframework.boot.webflux.autoconfigure.error.DefaultErrorWebExceptionHandler")
+                                        || e.type()
+                                                .getName()
+                                                .equals(
+                                                        "io.github.jdubois.bootui.autoconfigure.ReactiveDeveloperPagesConfiguration$DeveloperErrorHandler"))))
             facts.put(BOOT_ERROR_HANDLING, true);
         if (reactive
                 && complete
