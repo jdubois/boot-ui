@@ -23,6 +23,7 @@ import io.github.jdubois.bootui.autoconfigure.kafka.KafkaController;
 import io.github.jdubois.bootui.autoconfigure.mail.BootUiMailSenderBeanPostProcessor;
 import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.mcp.BootUiMcpService;
+import io.github.jdubois.bootui.autoconfigure.mcp.McpAllowlistConfiguration;
 import io.github.jdubois.bootui.autoconfigure.mcp.McpServerState;
 import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpPanelPolicy;
 import io.github.jdubois.bootui.autoconfigure.memory.MemoryController;
@@ -81,6 +82,7 @@ import io.github.jdubois.bootui.engine.correlation.RequestPhases;
 import io.github.jdubois.bootui.engine.correlation.ScopedCorrelationContextProvider;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
+import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.reactivesecurity.ReactiveSecurityAdvisorService;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
@@ -240,6 +242,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableConfigurationProperties(BootUiProperties.class)
 @ImportRuntimeHints(BootUiRuntimeHints.class)
 @Import({
+    McpAllowlistConfiguration.class,
     OverviewController.class,
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,
@@ -499,9 +502,18 @@ public class BootUiReactiveAutoConfiguration {
         @Bean
         @Lazy
         BootUiMcpService bootUiReactiveMcpService(
-                ReactiveBootUiMcpTools tools, BootUiProperties properties, ObjectProvider<ObjectMapper> objectMapper) {
+                ReactiveBootUiMcpTools tools,
+                BootUiProperties properties,
+                ObjectProvider<ObjectMapper> objectMapper,
+                McpToolAllowlist allowlist) {
             String version = BootUiReactiveAutoConfiguration.class.getPackage().getImplementationVersion();
-            return new BootUiMcpService(tools, properties, objectMapper.getIfAvailable(ObjectMapper::new), version);
+            return new BootUiMcpService(
+                    tools::tools,
+                    tools::panelUnavailableReason,
+                    properties,
+                    objectMapper.getIfAvailable(ObjectMapper::new),
+                    version,
+                    allowlist);
         }
 
         @Bean
@@ -537,11 +549,8 @@ public class BootUiReactiveAutoConfiguration {
         @Bean
         @Lazy
         ReactiveBootUiMcpServerController bootUiReactiveMcpServerController(
-                McpServerState state,
-                ReactiveBootUiMcpTools tools,
-                BootUiProperties properties,
-                BootUiMcpService service) {
-            return new ReactiveBootUiMcpServerController(state, tools, properties, service);
+                McpServerState state, BootUiProperties properties, BootUiMcpService service) {
+            return new ReactiveBootUiMcpServerController(state, properties, service);
         }
     }
 

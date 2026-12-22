@@ -66,6 +66,7 @@ public final class McpDispatcher {
             Executors.newCachedThreadPool(BootUiThreads.daemonFactory("bootui-mcp-tool-", BootUiThreads.ENGINE_LOADER));
 
     private final Supplier<List<McpTool>> toolSupplier;
+    private final McpToolAllowlist allowlist;
     private final List<McpPrompt> prompts;
     private final McpPanelPolicy policy;
     private final String serverVersion;
@@ -205,12 +206,39 @@ public final class McpDispatcher {
             long executionTimeoutMillis,
             McpFailureReporter failureReporter,
             Function<String, String> panelUnavailableReason) {
+        this(
+                toolSupplier,
+                prompts,
+                policy,
+                serverVersion,
+                instructions,
+                maxResults,
+                maxConcurrentCalls,
+                executionTimeoutMillis,
+                failureReporter,
+                panelUnavailableReason,
+                McpToolAllowlist.UNRESTRICTED);
+    }
+
+    public McpDispatcher(
+            Supplier<List<McpTool>> toolSupplier,
+            List<McpPrompt> prompts,
+            McpPanelPolicy policy,
+            String serverVersion,
+            String instructions,
+            int maxResults,
+            int maxConcurrentCalls,
+            long executionTimeoutMillis,
+            McpFailureReporter failureReporter,
+            Function<String, String> panelUnavailableReason,
+            McpToolAllowlist allowlist) {
+        this.allowlist = Objects.requireNonNull(allowlist, "allowlist");
         this.panelUnavailableReason = Objects.requireNonNull(panelUnavailableReason, "panelUnavailableReason");
         this.toolSupplier = Objects.requireNonNull(toolSupplier, "toolSupplier");
         this.prompts = List.copyOf(prompts);
         this.policy = Objects.requireNonNull(policy, "policy");
         this.serverVersion = serverVersion == null ? "dev" : serverVersion;
-        this.instructions = instructions;
+        this.instructions = allowlist.restricted() ? McpGuidance.restrictedInstructions(instructions) : instructions;
         this.maxResults = Math.max(1, maxResults);
         this.maxConcurrentCalls = Math.max(1, maxConcurrentCalls);
         this.toolCallSemaphore = new Semaphore(this.maxConcurrentCalls);
@@ -247,7 +275,10 @@ public final class McpDispatcher {
 
     /** The advertised tool catalog, in order. */
     public List<McpTool> tools() {
-        return List.copyOf(toolSupplier.get());
+        List<McpTool> tools = toolSupplier.get();
+        return allowlist.restricted()
+                ? tools.stream().filter(tool -> allowlist.permits(tool.name())).toList()
+                : List.copyOf(tools);
     }
 
     /** The server version advertised in {@code initialize}, {@code server/discover}, and modern result metadata. */
@@ -377,8 +408,7 @@ public final class McpDispatcher {
             return new McpCallStart.Immediate(dispatch(request, cancellation));
         }
         try {
-            McpTool tool = request.toolName() == null ? null : findTool(request.toolName());
-            if (tool == null || !tool.reportsProgress()) {
+            if (request.toolName() == null || !McpToolCatalog.reportsProgress(request.toolName())) {
                 return new McpCallStart.Immediate(dispatch(request, cancellation));
             }
             Object prepared = prepareCall(request);
@@ -516,6 +546,11 @@ public final class McpDispatcher {
             return new ProtocolError(McpProtocol.INVALID_PARAMS, McpProtocol.MISSING_TOOL_NAME_MESSAGE);
         }
 
+        if (!allowlist.permits(name) && McpToolCatalog.byName(name).isPresent()) {
+            return new ToolCallError(
+                    "Tool " + name + " is not permitted by " + McpToolAllowlist.PROPERTY + ".",
+                    McpDispatchOutcome.ToolErrorReason.TOOL_NOT_ALLOWED);
+        }
         McpTool tool = findTool(name);
         if (tool == null) {
             return McpToolCatalog.byName(name)

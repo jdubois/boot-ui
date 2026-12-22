@@ -39,9 +39,8 @@ reflects a dismissal or restoration without rescanning, and scan evidence and co
 
 ## MCP server or CLI?
 
-Both surfaces give the agent identical data: the same registry, the same panel policy, the same masked, bounded DTOs.
-The CLI can neither offer a diagnostic the MCP server lacks nor miss one it has, because its command table is generated
-from the tool registry at build time.
+Both surfaces use the same tool registry, panel policy and masking, with separate result limits. The CLI command table is generated
+from the registry at build time. You can [limit MCP tools](#limit-mcp-tools) independently of CLI commands.
 
 Quarkus 3 and Quarkus 4 select different extension coordinates but retain the `quarkus` discriminator and the same
 BootUI tool/DTO contract. Check [generation-specific setup and release availability](setup/quarkus.md) before
@@ -1254,6 +1253,36 @@ each with at most 5 advisories (active and most severe first) without their OSV 
 references and symbols, so `limit` bounds the whole answer; its `advisories` object counts what was left out, an exact
 `group:artifact` query lists all of one dependency's advisories, and an exact advisory id or alias returns that
 advisory whole. The PostgreSQL and MySQL reports cap each section's rows and flag the cut with `truncated`.
+
+### Limit MCP tools
+
+**Unreleased:** The latest release has no per-tool MCP permissions. To let MCP clients run only the Hibernate and
+Database advisor scans and read their cached reports, set:
+
+```properties
+bootui.mcp.enabled=ON
+bootui.mcp.allowlist=hibernate_scan,get_hibernate_report,database_advisor_scan,get_database_advisor_report
+```
+
+Check `tools/list` or the MCP Server panel after restart. You should see at most these four tools. BootUI also
+refuses unlisted tools called directly by name. Even reads need an entry: to page through violations, add
+`get_hibernate_rule_violations` or `get_database_advisor_rule_violations` separately. A suggestion in a prompt or
+scan result grants no permission. Disabled panels and read-only settings still apply. See
+[configuration and YAML syntax](PROPERTIES.md#mcp-server).
+
+| Effect | Tools |
+| --- | --- |
+| Read existing evidence without starting a scan | `get_*_report`, `get_*_rule_violations`, trace and log reads |
+| Read live state | `get_health` runs the application's health checks, which may contact other services. |
+| Run diagnostics and replace a cached report | Advisor scans such as `hibernate_scan` and `architecture_scan`. `memory_scan` may trigger a full GC. |
+| Contact a configured database | `database_advisor_scan` reads schema metadata and catalogs, not application rows. `postgresql_read`, `mysql_read` and `oracle_read` are separate actions. |
+| Send requests to the local application | `pentest_scan`, `pentest_probe`, `pentest_bola_scan`, `pentest_retest` |
+| Query an external provider | `vulnerabilities_scan` can send dependency coordinates to the configured provider (OSV.dev by default). |
+| Change local state | `clear_*`, recording controls, sensor switches, profiling, snapshots, method probes, baselines and low-footprint controls |
+
+The allowlist limits MCP, not what an agent can do with a shell or HTTP client. The CLI endpoint is on by
+default; `bootui.cli.enabled=false` turns it off separately. Neither setting blocks the browser or panel REST
+endpoints. Use [panel policy](PROPERTIES.md) for restrictions across interfaces.
 
 ### Safety model
 

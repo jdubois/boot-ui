@@ -74,7 +74,8 @@ class BootUiOverridesEnvironmentPostProcessorTests {
         Path file = tmp.resolve("overrides.properties");
         Files.writeString(
                 file,
-                "bootui.enabled=ON\nBOOTUI_ALLOW_NON_LOCALHOST=true\n"
+                "bootui.enabled=ON\nBOOTUI_ALLOW_NON_LOCALHOST=true\nbootui.mcp.allowlist=clear_traces\n"
+                        + "bootui.mcp.allowlist.tools=get_overview\n"
                         + "bootui.authentication.token=not-for-logs\nbootui.expose-values=FULL\nsample.greeting=hello\n");
         MockEnvironment env = new MockEnvironment().withProperty("bootui.overrides-file", file.toString());
 
@@ -83,7 +84,7 @@ class BootUiOverridesEnvironmentPostProcessorTests {
         BootUiOverridesPropertySource source =
                 (BootUiOverridesPropertySource) env.getPropertySources().get(BootUiOverridesPropertySource.NAME);
         assertThat(source.getSource()).containsOnlyKeys("sample.greeting");
-        assertThat(source.protectedKeys()).isEqualTo(4);
+        assertThat(source.protectedKeys()).isEqualTo(6);
         assertThat(env.getProperty("bootui.enabled")).isNull();
     }
 

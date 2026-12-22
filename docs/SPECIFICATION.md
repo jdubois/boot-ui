@@ -3873,6 +3873,7 @@ Initial properties:
 | `bootui.ai.max-recent-chats`                 | `100`                                   | Maximum recent chat rows surfaced by the AI Framework panel, capped by the API.                   |
 | `bootui.ai.show-content-capture-banner`      | `true`                                  | Shows guidance when Spring AI or LangChain4j prompt/completion content is not captured in spans.  |
 | `bootui.mcp.enabled`                         | `OFF`                                   | Initial state of the local-only MCP server for AI agents. `OFF`/`AUTO` start it disabled; `ON` starts it enabled. The MCP Server panel can toggle it at runtime, overriding this value. |
+| `bootui.mcp.allowlist`                       | Unset                                   | **Unreleased:** Exact MCP tool names in a single comma-separated string. See [Properties](PROPERTIES.md#mcp-server). |
 | `bootui.mcp.max-results`                     | `200`                                   | Maximum items returned by paginated MCP read tools (config, beans, mappings, logs, traces, etc.). |
 | `bootui.mcp.max-payload-bytes`               | `1048576`                               | Maximum incoming JSON-RPC request bytes, enforced before full body materialization. |
 | `bootui.mcp.max-concurrent-calls`            | `20`                                    | Maximum concurrent tool calls; additional calls fail immediately with server-defined error `-32001`. |
@@ -4058,6 +4059,12 @@ Design rules:
   them answers `-32602` with `Tool not available in this application: <name>.` and the panel's unavailable reason, also
   in `error.data` (`tool`, `panel`, `reason`), while a name outside the catalog keeps `Unknown tool: <name>`. The CLI
   facade answers both with `404`. A catalog tool whose panel is disabled gets the in-band disabled refusal instead.
+- **Unreleased change:** Compared with the latest release, `bootui.mcp.allowlist` can narrow `tools/list` and the
+  MCP Server status and toggle responses to the available, listed tools in registry order. Unset preserves the
+  previous catalog. In both protocol eras, a call to a known but excluded tool returns HTTP 200 with
+  `result.isError: true` and `Tool <name> is not permitted by bootui.mcp.allowlist.` before availability lookup
+  or execution, without opening a progress stream. Unknown names retain `-32602`. Listed tools still obey
+  availability and panel policy. The setting does not filter prompts, result fields, CLI or panel REST calls.
 - **Tool hints and argument schemas.** Each `tools/list` entry carries MCP `annotations` derived from the catalog's
   action flag: reads are `readOnlyHint`/`idempotentHint`; `clear_*` actions are `destructiveHint`; clear, pause, and
   resume are `idempotentHint`; `vulnerabilities_scan` is `openWorldHint`. `inputSchema` describes each argument per tool
@@ -4147,7 +4154,7 @@ Design rules:
 
 ### 6.8 Command-line endpoint
 
-The same tool registry the MCP server exposes, projected onto plain REST at `GET /bootui/api/cli` and
+The shared tool registry, projected onto plain REST at `GET /bootui/api/cli` and
 `POST /bootui/api/cli/tools/{name}`, so a terminal or a CI job can ask a running application one diagnostic question
 without an MCP client or a hand-rolled request. It is a transport, not a second capability.
 
