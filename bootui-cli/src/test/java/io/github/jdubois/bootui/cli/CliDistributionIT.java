@@ -133,11 +133,12 @@ class CliDistributionIT {
         Files.writeString(directory.resolve("pom.xml"), "<project><modules><module>app</module></modules></project>");
         Files.writeString(Files.createDirectory(directory.resolve("app")).resolve("pom.xml"), "<project/>");
         Files.createFile(directory.resolve(".git"));
-        Path local = directory.toRealPath().resolve(".m2");
+        Path checkout = directory.toRealPath();
+        Path local = checkout.resolve(".m2");
         Files.writeString(
                 Files.createDirectory(directory.resolve(".mvn")).resolve("maven.config"),
                 "-Dmaven.repo.local=" + local + "\n-Dmaven.repo.local.tail=" + local);
-        Result result = process(List.of(java(), "-jar", jar, "maven", "doctor", "--json"), Map.of(), directory);
+        Result result = process(List.of(java(), "-jar", jar, "maven", "doctor", "--json"), Map.of(), checkout);
         assertThat(result.code()).as(result.output()).isZero();
         var rules = JsonValue.parse(result.output()).get("rules").values();
         assertThat(rules)
@@ -339,7 +340,8 @@ class CliDistributionIT {
                 var input = cli.getInputStream(cli.getJarEntry("bootui-maven-spy.jar"))) {
             Files.copy(input, spy);
         }
-        String classpath = spy + File.pathSeparator + Path.of(System.getProperty("bootui.maven.home"), "lib", "*");
+        Path mavenLib = Path.of(System.getProperty("bootui.maven.home"), "lib");
+        String classpath = spy + File.pathSeparator + mavenLib + File.separator + "*";
         Path fixture = Path.of("src/test/resources/CacheReportFixture.java").toAbsolutePath();
         Result result = process(List.of(java(), "-cp", classpath, fixture.toString()), Map.of(), directory);
         assertThat(result.code()).as(result.output()).isZero();

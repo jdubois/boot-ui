@@ -20,7 +20,7 @@ features:
     link: /features/runtime
     linkText: Runtime panels
   - title: Advisors dashboard
-    details: Analyze and score your application with advanced advisors for architecture, REST API, Spring, Hibernate, database, JVM memory, Spring Security, pentesting, and dependency vulnerabilities.
+    details: Advisors review architecture, REST APIs, Spring and Quarkus applications, Hibernate, databases, memory, Spring Security, pentesting, dependencies, GraalVM, and CRaC readiness. Maven Build checks are unreleased.
     link: /features/advisors
     linkText: Advisor catalog
   - title: Diagnostics toolbox

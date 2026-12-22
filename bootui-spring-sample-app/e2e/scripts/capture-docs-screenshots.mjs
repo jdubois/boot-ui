@@ -2465,17 +2465,44 @@ const buildFinding = {
     'Failsafe defers reporting integration test failures until verify. A binding to integration-test alone is not a gate.',
   recommendation: 'In the Failsafe execution bind both goals to their default phases, then invoke verify.',
   learnMoreUrl: 'https://maven.apache.org/surefire/maven-failsafe-plugin/',
-  snippet: '<goals>\n  <goal>integration-test</goal>\n  <goal>verify</goal>\n</goals>'
+  dismissed: false,
+  snippet: '<goals>\n  <goal>integration-test</goal>\n  <goal>verify</goal>\n</goals>',
+  followUpSnippets: {}
 }
-const buildWorkspace = {pom: '../pom.xml', checkoutId: 'e8bd3aa29cc7', historyId: '91a31eb47cab', command: './mvnw'}
+const buildWorkspace = {
+  pom: '../pom.xml',
+  checkoutId: 'e8bd3aa29cc7',
+  historyId: '91a31eb47cab',
+  command: './mvnw',
+  notice: null
+}
 const buildAdvisor = {
+  localOnly: true,
+  disclaimer: 'Local Maven declarations only. No Maven execution, user settings or remote resolution.',
   workspace: buildWorkspace,
-  scan: {analyzer: 'Maven', status: 'SCANNED', scannedAt: nowMillis},
+  scan: {
+    analyzer: 'Maven',
+    status: 'SCANNED',
+    message: 'Maven projects checked: 1',
+    scannedAt: nowMillis,
+    rulesEvaluated: 12,
+    violationsFound: 1
+  },
   evidence: {usable: true, coverageComplete: true, limitations: []},
+  violationDetails: {
+    scanId: 'build-checks-1',
+    total: 1,
+    retained: 1,
+    retentionLimit: 10000,
+    truncated: false,
+    locationNotes: [],
+    changes: null
+  },
   severityCounts: [{severity: 'HIGH', count: 1}],
   rulesEvaluated: 12,
   violationsFound: 1,
   results: [buildFinding],
+  analysisErrors: [],
   rules: [
     buildFinding,
     {
@@ -2539,6 +2566,7 @@ const buildRun = {
   ],
   criticalPath: ['order-model', 'order-store', 'orders'],
   downloads: [],
+  downloadSummary: {attempts: 0, failed: 0, mirrored: null, rateLimited: null},
   cache: [],
   tests: {run: 182, failed: 0, errors: 0, skipped: 1},
   limitations: ['No cache decisions were reported. Skipped work is not a cache hit.']
@@ -7434,6 +7462,7 @@ async function handleApiRoute(route) {
     return fulfillJson(route, {
       workspace: buildWorkspace,
       available: true,
+      message: null,
       builds: [
         buildRun,
         {

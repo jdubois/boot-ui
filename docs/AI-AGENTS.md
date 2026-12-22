@@ -13,8 +13,9 @@ and checks for `bootui run` first. No [skill](#install-the-bootui-agent-skill), 
 An agent reading your source code can only guess at runtime behavior. BootUI gives it machine-readable context from
 the running application instead:
 
-- **Advisor scans** — architecture, REST API, Spring, Hibernate, JVM memory, Spring Security, pentesting, GraalVM and
-  CRaC readiness. The agent gets the same prioritized, severity-ranked findings the panels show, with remediation hints.
+- **Advisor scans** — architecture, REST API, Spring and Quarkus application checks, Hibernate, Database, JVM memory,
+  Spring Security, pentesting, Dependencies, GraalVM, and CRaC readiness. **Unreleased:** Maven Build. The agent gets
+  the same prioritized, severity-ranked findings the panels show, with remediation hints.
 - **Runtime diagnostics** — a correlated live activity feed (recent HTTP requests, SQL statements, exceptions, and
   security events grouped by request/trace), full exception detail (stack trace, causes, occurrences) by id, security
   audit events, SQL traces, distributed traces, log tail, HTTP exchanges, and retained thread contention/owner evidence,

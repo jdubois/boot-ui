@@ -1,4 +1,7 @@
 import {test, expect} from '@playwright/test'
+import {readFileSync} from 'node:fs'
+
+const release = JSON.parse(readFileSync(new URL('../../../docs/ci/release.json', import.meta.url), 'utf8'))
 
 test.beforeEach(async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('jdubois-analytics-consent', 'denied'))
@@ -43,7 +46,7 @@ async function checkContrast(page, selectors) {
   }
 }
 
-test('homepage offers manual installation and a copyable end-to-end agent prompt', async ({page, request}) => {
+test('launch quickstart appears on the homepage only with a supporting release', async ({page, request}) => {
   await page.addInitScript(() => {
     const capture = (text) => sessionStorage.setItem('copied', text)
     Object.defineProperty(navigator, 'clipboard', {
@@ -55,7 +58,15 @@ test('homepage offers manual installation and a copyable end-to-end agent prompt
       return true
     }
   })
+  const [major, minor] = release.version?.split('.').map(Number) ?? []
   await page.goto('/')
+  const homeQuickstart = page.getByRole('heading', {name: 'Try BootUI in your app'})
+  if (release.available && (major > 2 || (major === 2 && minor >= 9))) {
+    await expect(homeQuickstart).toBeVisible()
+  } else {
+    await expect(homeQuickstart).toHaveCount(0)
+    await page.goto('/setup#run-from-source')
+  }
   const start = page.locator('.run-start.ready')
   await expect(start.getByRole('tab', {name: 'Install manually'})).toHaveAttribute('aria-selected', 'true')
   await expect(start.getByText(/install\.ps1/)).toBeVisible()
