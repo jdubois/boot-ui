@@ -170,6 +170,13 @@ jobs:
             bootui-ui/src/main/frontend/package-lock.json
             bootui-spring-sample-app/e2e/package-lock.json
 
+      - name: Restore coverage build outputs
+        id: outputs-cache
+        uses: ./.github/actions/maven-build-cache
+        with:
+          lane: coverage-${{ matrix.java }}
+          writer: true
+
       - name: Check Maven formatting
         run: ./mvnw -B -ntp spotless:check
 
@@ -186,6 +193,10 @@ jobs:
       # bootui-agent (the Spring sample, the Quarkus deployment) waits for them when they run in this reactor.
       - name: Build all modules with coverage
         run: ./mvnw -T 1C -B -ntp -Pcoverage -Dbootui.skipQuarkusExtensionIts -Dbootui.skipAgentIts clean install
+
+      - name: Stage coverage build outputs
+        if: steps.outputs-cache.outputs.stage == 'true'
+        run: python3 -B .github/actions/maven-build-cache/stage.py
 
       - name: Exercise CI consumer acceptance
         run: python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository"
@@ -384,6 +395,13 @@ jobs:
           cache: npm
           cache-dependency-path: bootui-ui/src/main/frontend/package-lock.json
 
+      - name: Restore coverage build outputs
+        id: outputs-cache
+        uses: ./.github/actions/maven-build-cache
+        with:
+          lane: coverage-${{ matrix.java }}
+          writer: true
+
       - name: Check Quarkus 4 formatting
         run: ./mvnw -B -ntp spotless:check
 
@@ -395,6 +413,10 @@ jobs:
           ./mvnw -T 1C -B -ntp -Pcoverage
           -pl bootui-quarkus-4-deployment,bootui-quarkus-4-integration-tests/base,bootui-cli
           -am -Dbootui.skipQuarkus4ExtensionIts -Dbootui.skipAgentModuleIts clean install
+
+      - name: Stage coverage build outputs
+        if: steps.outputs-cache.outputs.stage == 'true'
+        run: python3 -B .github/actions/maven-build-cache/stage.py
 
       # A skip property leaking in would leave the Quarkus 4 agent coverage green without running a test.
       - name: Require the executed Quarkus 4 agent integration test
@@ -588,7 +610,7 @@ jobs:
   # run's writers have saved their new ones.
   maven-cache-prune:
     name: Prune superseded Maven caches
-    needs: [ build, quarkus-4, quarkus-lts ]
+    needs: [ build, quarkus-4, quarkus-lts, spring-e2e, quarkus-e2e ]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -632,6 +654,11 @@ jobs:
           node-version: '24.18.0'
           cache: npm
           cache-dependency-path: bootui-ui/src/main/frontend/package-lock.json
+
+      - name: Restore Quarkus build outputs
+        uses: ./.github/actions/maven-build-cache
+        with:
+          lane: quarkus-17
 
       # Install, without running their tests, the modules the per-extension integration tests consume. The
       # build job above runs those tests with coverage; this job runs in parallel with it.
@@ -986,6 +1013,14 @@ jobs:
           cache: npm
           cache-dependency-path: bootui-spring-sample-app/e2e/package-lock.json
 
+      - name: Restore Spring build outputs
+        if: env.SKIP_LEG != 'true'
+        id: outputs-cache
+        uses: ./.github/actions/maven-build-cache
+        with:
+          lane: spring-17
+          writer: ${{ matrix.suite.id == 'mvc' }}
+
       # Install only the Spring sample apps and their dependencies so Playwright can start them.
       # This intentionally runs in parallel with the full coverage reactor above.
       - name: Build Spring sample apps
@@ -994,6 +1029,10 @@ jobs:
           ./mvnw -T 1C -B -ntp
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app
           -am -DskipTests install
+
+      - name: Stage Spring build outputs
+        if: steps.outputs-cache.outputs.stage == 'true'
+        run: python3 -B .github/actions/maven-build-cache/stage.py
 
       # The agent legs attach bootui-agent/target/bootui-agent-*.jar, which the -am build above produces as the Spring
       # sample's test-scope dependency, and the companion legs the agents the sample's build copies to
@@ -1531,6 +1570,11 @@ jobs:
           node-version: '24.18.0'
           cache: npm
           cache-dependency-path: bootui-ui/src/main/frontend/package-lock.json
+
+      - name: Restore Spring build outputs
+        uses: ./.github/actions/maven-build-cache
+        with:
+          lane: spring-17
 
       # The sample's -am build includes bootui-agent, its test-scope dependency.
       - name: Build the Spring sample app and the BootUI agent
@@ -2321,6 +2365,14 @@ jobs:
           cache-dependency-path: |
             bootui-quarkus-sample-app/e2e/package-lock.json
 
+      - name: Restore Quarkus build outputs
+        if: env.SKIP_LEG != 'true'
+        id: outputs-cache
+        uses: ./.github/actions/maven-build-cache
+        with:
+          lane: quarkus-${{ matrix.generation.java }}
+          writer: ${{ matrix.suite.id == 'default' }}
+
       # Build and install the BootUI Quarkus extension + the sample app into the local Maven
       # repository so Playwright's `quarkus:dev` web server can resolve them. BootUI activates
       # automatically under `quarkus:dev` (dev mode); it stays dark in a packaged prod run.
@@ -2342,6 +2394,10 @@ jobs:
           if [[ "$AGENT_LEG" == 'true' ]]; then modules="$modules,bootui-agent"; fi
           ./mvnw -T 1C -B -ntp -pl "$modules" -am -DskipTests install
           ./mvnw -B -ntp -pl "$SAMPLE_MODULE" io.quarkus:quarkus-maven-plugin:go-offline -Dmode=dev
+
+      - name: Stage Quarkus build outputs
+        if: steps.outputs-cache.outputs.stage == 'true'
+        run: python3 -B .github/actions/maven-build-cache/stage.py
 
       - name: Check the BootUI agent jar
         if: env.SKIP_LEG != 'true' && (matrix.suite.id == 'agent')
