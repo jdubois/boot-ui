@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import java.net.URL;
@@ -43,9 +44,11 @@ class BootUiQuarkusSecurityResourceTest {
         assertThat(scan.status()).isEqualTo(200);
         JsonNode scanned = scan.json();
         assertThat(scanned.path("scan").path("status").asText()).isEqualTo("PARTIAL");
+        var tls = TlsGroupObservation.inspect();
         assertThat(scanned.path("rulesEvaluated").asInt())
-                .as("50 Quarkus/static security rules plus 64 consolidated PT-* OWASP hygiene checks")
-                .isEqualTo(114);
+                .as("50 Quarkus/static rules, 64 hygiene checks and JSSE when observable")
+                .isEqualTo(114 + (tls.assessed() ? 1 : 0));
+        assertThat(ruleIds(scanned).contains("SEC-TLS-001")).isEqualTo(tls.missingHybrid());
         assertThat(scanned.path("analysisErrors")).isEmpty();
         assertThat(scanned.path("evidence").path("limitations").toString())
                 .as("without WebSockets endpoints there is no applicable origin policy to assess")

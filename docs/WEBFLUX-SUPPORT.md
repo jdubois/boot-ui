@@ -636,6 +636,10 @@ local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it n
 Missing or indeterminate build files produce no absence finding, and static-only results do not assess
 runtime security or create a score. Cached report reads do not inspect project files.
 
+**Unreleased change:** unlike the latest release, explicit scans also check
+[default JSSE groups](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
+with or without Spring Security. This does not describe Reactor Netty's native TLS settings.
+
 The shared `SEC-WS-001` INFO rule also runs without filter chains or build files. It reviews any declared WebSocket
 origin wildcard once per endpoint where policy metadata is available. WebFlux currently provides only endpoint
 presence: empty topology origin lists and HTTP CORS configuration are not handshake policy evidence. Present endpoints

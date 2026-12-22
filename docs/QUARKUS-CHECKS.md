@@ -21,6 +21,10 @@ explicit scan, never execute an analyzer, and do not assess runtime security or 
 by themselves. A missing build file produces no absence finding. The bounded local inspection does not resolve remote
 Maven parents, Gradle applied scripts or convention plugins, or organization-managed CI configuration.
 
+**Unreleased change:** compared with the latest release, JVM scans also check
+[default JSSE groups](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
+(`SEC-TLS-001`, INFO). This is not an observation of the Vert.x listener or a native TLS engine.
+
 The additional shared **`SEC-WS-001` (INFO)** reviews declared WebSocket wildcard origins, counting one occurrence per
 endpoint, including constrained subdomains and wildcard ports. Quarkus currently supplies endpoint presence from its
 build-time WebSockets Next inventory, **not origin-policy declarations**: present endpoints limit coverage, without a

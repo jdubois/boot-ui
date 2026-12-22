@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.SecurityReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import java.time.Clock;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -49,6 +50,7 @@ public class SecurityController implements SecurityAdvisorOperations {
                         () -> java.nio.file.Path.of(System.getProperty("user.dir", "."))),
                 dismissedRules);
         scanner.setViolationRetentionLimit(() -> properties.getAdvisors().getMaxRetainedViolations());
+        scanner.setTlsGroupsSupplier(TlsGroupObservation::inspect);
         scanner.setWebSocketOriginsSupplier(
                 new SpringWebSocketOriginCollector(applicationContext, properties)::collect);
         scanner.setAgenticSecuritySupplier(new SpringAgenticSecurityCollector(applicationContext, properties)::collect);

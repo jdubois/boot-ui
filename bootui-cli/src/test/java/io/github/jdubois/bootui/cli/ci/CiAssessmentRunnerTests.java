@@ -15,6 +15,8 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
 import io.github.jdubois.bootui.engine.hibernate.HibernateQueryCoverageFixture;
 import io.github.jdubois.bootui.engine.hibernate.HibernateScanner;
 import io.github.jdubois.bootui.engine.mcp.McpScanSummaries;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
+import io.github.jdubois.bootui.engine.security.TlsGroupRule;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginRule;
 import java.io.IOException;
@@ -170,14 +172,18 @@ class CiAssessmentRunnerTests {
                         + "\n");
     }
 
-    @Test
-    void producedWebSocketRulePreservesRuleAndOccurrenceCountsThroughLiveAndOfflineAssessment() throws Exception {
-        securityOrigins =
-                new AdvisorScanState<>(SecurityReport::withViolationDetails, () -> List.of(WebSocketOriginRule.ID));
+    @ParameterizedTest
+    @CsvSource({"UNKNOWN,high,0", "FAILED,high,0", "ABSENT,low,0", "ABSENT,info,3"})
+    void sharedSecurityRulesPreserveCountsAndGatesThroughLiveAndOfflineAssessment(
+            TlsGroupObservation tls, String threshold, int expectedExit) throws Exception {
+        securityOrigins = new AdvisorScanState<>(
+                SecurityReport::withViolationDetails, () -> List.of(WebSocketOriginRule.ID, TlsGroupRule.ID));
         var collector = securityOrigins.collector();
         var origins = new WebSocketOriginObservation.Builder();
-        origins.endpoint("/one", List.of("*"), true);
-        origins.endpoint("/two", List.of("https://*.example.com"), true);
+        if (tls != TlsGroupObservation.ABSENT) {
+            origins.endpoint("/one", List.of("*"), true);
+            origins.endpoint("/two", List.of("https://*.example.com"), true);
+        }
         var baseline = new SecurityReport(
                 true,
                 "",
@@ -190,15 +196,16 @@ class CiAssessmentRunnerTests {
                 List.of(),
                 List.of(),
                 new AdvisorEvidenceDto(true, true, List.of()));
-        securityOrigins.publish(WebSocketOriginRule.append(baseline, origins::build, collector), collector);
+        var withOrigins = WebSocketOriginRule.append(baseline, origins::build, collector);
+        securityOrigins.publish(TlsGroupRule.append(withOrigins, tls, collector), collector);
         startServer();
         Path policy = temp.resolve("security-policy.json");
         Files.writeString(policy, """
                 {"schemaVersion":1,"advisors":{
                   "architecture":{"required":true,"failOn":"high"},
-                  "security":{"required":true,"failOn":"high"}
+                  "security":{"required":true,"failOn":"%s"}
                 }}
-                """);
+                """.formatted(threshold));
         Path witness = temp.resolve("security-witness.json");
         Path output = temp.resolve("security-assessment");
         assertThat(runCli(
@@ -226,12 +233,18 @@ class CiAssessmentRunnerTests {
                         witness.toString(),
                         "--output-dir",
                         output.toString()))
-                .isZero();
+                .isEqualTo(expectedExit);
         JsonValue bundle = JsonValue.parse(Files.readString(output.resolve("bundle.json")));
-        assertThat(bundle.toJson()).contains("\"findingCount\":2", "SEC-WS-001");
+        if (tls == TlsGroupObservation.ABSENT) {
+            assertThat(bundle.toJson()).contains("\"findingCount\":1", "SEC-TLS-001");
+        } else {
+            assertThat(bundle.toJson())
+                    .contains("\"findingCount\":2", "SEC-WS-001")
+                    .doesNotContain("SEC-TLS-001");
+        }
         assertThat(CiBundleEvaluator.evaluate(output.resolve("bundle.json"), "websocket-origins", policy)
                         .exitCode())
-                .isZero();
+                .isEqualTo(expectedExit);
     }
 
     @Test

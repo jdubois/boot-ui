@@ -2,8 +2,8 @@
 
 The Security panel runs a fixed, on-demand ruleset against the host application's Spring Security configuration:
 **52 servlet rules** and **39 reactive rules**, plus the shared `SEC-STATIC-001`
-static-analysis declaration check, `SEC-STATIC-002` SpotBugs Java compatibility check, and the
-`SEC-WS-001` WebSocket origin review. It inspects recognized,
+static-analysis declaration check, `SEC-STATIC-002` SpotBugs Java compatibility check,
+`SEC-WS-001` WebSocket origin review and `SEC-TLS-001` JSSE defaults check. It inspects recognized,
 already-created filter chains and supported metadata. It does not execute application authorization managers, custom
 matchers, decoders, credential providers or CORS/header callbacks to infer security decisions, initialize lazy
 application beans, intercept live traffic, or modify security configuration. Credentials, keys and session identifiers
@@ -55,6 +55,27 @@ profile-overridden settings, and non-Maven builds are never flagged. These local
 runtime security or contribute runtime evidence or a score by itself. It does not resolve remote Maven parents,
 Gradle applied scripts or convention plugins, or organization-managed CI configuration, so its finding describes only
 declarations observed in the bounded local project and repository files.
+
+### SEC-TLS-001 - No recognized hybrid ML-KEM group in the default JSSE named groups
+
+- **Severity**: INFO
+
+**Unreleased change:** unlike the latest release, an explicit Security scan checks the default Java TLS
+context for hybrid ML-KEM key exchange groups. This includes scans from MCP, the CLI and live CI. First use
+can initialize and cache the default context, run provider code and load key and trust stores. Initialization
+failures can persist until the JVM restarts. The check makes no connection. Cached reads never repeat it.
+
+BootUI reports one finding if the list contains no recognized hybrid group. Review JDK or provider updates.
+If `jdk.tls.namedGroups` is set, review it too. Its presence does not prove it changed the defaults.
+INFO costs no score points but counts toward an INFO threshold.
+
+No finding does not prove support. BootUI skips this check when the API is missing (normally before Java 20),
+the provider returns no list or an ambiguous name, or the application runs as a native image. A failed read
+adds a note to the scan message. Neither case changes assessment coverage.
+
+The list describes `javax.net.ssl` defaults for TLS 1.3, not enabled protocols or what a connection negotiates.
+Per-connection settings, native TLS engines and TLS termination at a proxy or load balancer can differ.
+See [JEP 527](https://openjdk.org/jeps/527) and the [IANA named groups](https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8).
 
 ### SEC-WS-001 - Review declared WebSocket wildcard origins
 

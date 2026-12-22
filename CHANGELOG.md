@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
+  ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
 - **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.
 - **MCP compatibility policy** explains which tool and configuration changes require advance notice and how to migrate
   ([#1933](https://github.com/jdubois/boot-ui/issues/1933)).
