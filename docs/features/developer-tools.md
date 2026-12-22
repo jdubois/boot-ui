@@ -258,6 +258,12 @@ Open **Maven Dashboard** and expand a module in **Module timeline** to see its r
 The bars share one time scale, so you can see which tasks overlapped. **Slowest goals** ranks executions across all modules.
 Test totals and cache decisions appear only when Maven supplies evidence. A skipped goal is not a cache hit.
 
+To compare worker counts, record `bootui maven observe -- ./mvnw -T1 verify` and repeat with `-T4`.
+Keep cache settings and test counts the same. The timeline shows peak and average concurrent modules.
+Worker utilization measures occupied module slots from the first module start to the last finish, not CPU use.
+Maven can use fewer slots than requested when you select fewer projects. Expand **Unused worker capacity**
+to see when slots were free. More workers can help only if independent modules were ready while all slots were busy.
+
 Run the same command again to compare it with the previous successful build. **Compare with** lists successful
 runs with the same recorded goals and modules. Choose **No comparison** to hide the changes.
 Expand **Largest goal change** to see which goals got faster or slower. BootUI totals repeated executions per module

@@ -102,6 +102,9 @@ final class MavenBuildHistory {
         Map<String, Cache> cache = new LinkedHashMap<>();
         Set<String> notes = new LinkedHashSet<>();
         Tests tests = null;
+        Integer workers = null;
+        int projects = 0;
+        int capacity = 0;
         boolean incompleteGraph = false;
         int read = 0;
         while (lines.hasNext()) {
@@ -115,11 +118,32 @@ final class MavenBuildHistory {
                     maven = identifier(f[1]);
                     java = identifier(f[2]);
                 }
+                case "REACTOR" -> {
+                    require(f, 4);
+                    if (workers != null) throw new IOException("Duplicate reactor metadata");
+                    workers = (int) count(f[1]);
+                    projects = (int) count(f[2]);
+                    if (workers == 0 || projects == 0) throw new IOException("Invalid reactor size");
+                    capacity = switch (f[3]) {
+                        case "MULTI" -> Math.min(workers, projects);
+                        case "SINGLE" -> 1;
+                        case "OTHER" -> 0;
+                        default -> throw new IOException("Unknown reactor mode");
+                    };
+                }
                 case "MODULE" -> {
                     require(f, 6);
                     String name = identifier(f[1]);
                     if (modules.size() < 256 || modules.containsKey(name)) {
-                        modules.put(name, new Module(name, number(f[2]), number(f[3]), state(f[4]), identifiers(f[5])));
+                        var module = new Module(name, number(f[2]), number(f[3]), state(f[4]), identifiers(f[5]));
+                        var previous = modules.put(name, module);
+                        if (previous != null
+                                && (!previous.status().equals("RUNNING")
+                                        || module.status().equals("RUNNING")
+                                        || module.startMs() != previous.startMs())) {
+                            incompleteGraph = true;
+                            notes.add("Repeated module identifiers make the reactor timeline ambiguous.");
+                        }
                     } else {
                         incompleteGraph = true;
                         notes.add("Only the first 256 modules are shown.");
@@ -185,13 +209,25 @@ final class MavenBuildHistory {
         if (tests == null)
             notes.add("No fresh test totals were observed. This does not prove tests ran or were cached.");
         if (cache.isEmpty()) notes.add("No cache decisions were reported. Skipped work is not a cache hit.");
-        if (goals.stream().anyMatch(goal -> goal.equals("spring-boot:run") || goal.equals("quarkus:dev"))) {
+        boolean launch = goals.stream().anyMatch(goal -> goal.equals("spring-boot:run") || goal.equals("quarkus:dev"));
+        if (launch) {
             notes.add("This launch includes application uptime. Compare build-only goals separately.");
         }
         List<String> critical = status.equals("RUNNING") || status.equals("INTERRUPTED") || incompleteGraph
                 ? List.of()
                 : criticalPath(modules);
         if (!modules.isEmpty() && critical.isEmpty()) notes.add("A complete reactor dependency path is unavailable.");
+        MavenBuildReport.Parallelism parallelism = null;
+        if (workers != null && status.equals("SUCCESS") && !launch) {
+            if (capacity == 0) {
+                notes.add("Worker utilization requires lifecycle phases with a standard Maven builder.");
+            } else if (modules.size() == projects && !critical.isEmpty()) {
+                parallelism = MavenParallelism.measure(modules, capacity, duration, critical.size() == projects);
+            }
+            if (capacity > 0 && parallelism == null) {
+                notes.add("Worker utilization needs complete, consistent module timings and dependencies.");
+            }
+        }
         return new Build(
                 path.getFileName().toString().replace(".events", ""),
                 started,
@@ -206,7 +242,9 @@ final class MavenBuildHistory {
                 downloads,
                 List.copyOf(cache.values()),
                 tests,
-                List.copyOf(notes));
+                List.copyOf(notes),
+                workers,
+                parallelism);
     }
 
     private static String[] fields(String line, int size) throws IOException {

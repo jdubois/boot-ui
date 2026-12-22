@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jdubois.bootui.core.dto.BuildRuleResultDto;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.Period;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
+import io.github.jdubois.bootui.engine.mcp.McpAgentViews;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -681,6 +683,89 @@ class BuildServiceTests {
                 .extracting(MavenBuildReport.Execution::durationMs)
                 .containsExactly(0L, 1L);
         assertThat(build.criticalPath()).isEmpty();
+    }
+
+    @Test
+    void measuresActualModuleOverlapWithinTheReactorNotTheProcessLifetime() throws IOException {
+        var build = recorded("REACTOR\t4\t2\tMULTI\n"
+                + "MODULE\ta\t100\t0\tRUNNING\t\nMODULE\tb\t150\t0\tRUNNING\t\n"
+                + "MODULE\ta\t100\t100\tSUCCESS\t\nMODULE\tb\t150\t100\tSUCCESS\t\n");
+        assertThat(build.requestedWorkers()).isEqualTo(4);
+        var summary = build.parallelism();
+        assertThat(summary.workerCapacity()).isEqualTo(2);
+        assertThat(summary.peakModules()).isEqualTo(2);
+        assertThat(summary.averageModules()).isEqualTo(4.0 / 3);
+        assertThat(summary.utilizationPercent()).isCloseTo(66.67, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(summary.underfilledMs()).isEqualTo(100);
+        assertThat(summary.underfilledPeriods()).containsExactly(new Period(100, 50), new Period(200, 50));
+        assertThat(summary.readyWhileFullMs()).isZero();
+        assertThat(summary.guidance()).doesNotContain("Try more workers");
+    }
+
+    @Test
+    void separatesDependencyLimitsFromReadyWorkAndIncludesGapsAndTiedEvents() throws IOException {
+        String modules = "MODULE\ta\t10\t10\tSUCCESS\t\nMODULE\tb\t20\t10\tSUCCESS\t";
+        var independent = recorded("REACTOR\t1\t2\tSINGLE\n" + modules + "\n").parallelism();
+        assertThat(independent.peakModules()).isOne();
+        assertThat(independent.readyWhileFullMs()).isEqualTo(10);
+        assertThat(independent.guidance()).contains("Try more workers");
+        assertThat(independent.underfilledPeriods()).isEmpty();
+        var constrained = recorded("REACTOR\t2\t3\tMULTI\n" + modules + "a\nMODULE\tc\t40\t10\tSUCCESS\tb\n")
+                .parallelism();
+        assertThat(constrained.averageModules()).isEqualTo(0.75);
+        assertThat(constrained.utilizationPercent()).isEqualTo(37.5);
+        assertThat(constrained.underfilledPeriods()).containsExactly(new Period(10, 40));
+        assertThat(constrained.readyWhileFullMs()).isZero();
+        assertThat(constrained.guidance()).contains("dependency chain");
+        var single =
+                recorded("REACTOR\t4\t1\tMULTI\nMODULE\ta\t0\t20\tSUCCESS\t\n").parallelism();
+        assertThat(single.workerCapacity()).isOne();
+        assertThat(single.guidance()).contains("Only one module");
+    }
+
+    @Test
+    void previewUsesTheWholeReactorAndBoundsTheLongestUnderfilledPeriods() throws IOException {
+        var events = new StringBuilder("REACTOR\t1\t13\tSINGLE\n");
+        int start = 0;
+        for (int i = 0; i < 13; i++) {
+            events.append("MODULE\tm" + i + "\t" + start + "\t1\tSUCCESS\t\n");
+            start += i + 2;
+        }
+        var build = recorded(events.toString());
+        var preview = McpAgentViews.builds(service.report()).builds().get(0);
+        assertThat(preview.modules()).hasSize(10);
+        assertThat(preview.parallelism()).isEqualTo(build.parallelism());
+        assertThat(preview.parallelism().underfilledCount()).isEqualTo(12);
+        assertThat(preview.parallelism().underfilledMs()).isEqualTo(78);
+        assertThat(preview.parallelism().underfilledPeriods()).hasSize(10).startsWith(new Period(6, 3));
+    }
+
+    @Test
+    void neverInfersWorkersFromOldOrUnreliableHistory() throws IOException {
+        String a = "MODULE\ta\t0\t20\tSUCCESS\t\n";
+        assertThat(recorded(a).requestedWorkers()).isNull();
+        assertThat(recorded(a).parallelism()).isNull();
+        for (String events : List.of(
+                "REACTOR\t2\t2\tMULTI\n" + a,
+                "REACTOR\t2\t1\tOTHER\n" + a,
+                "REACTOR\t2\t1\tMULTI\n" + a + "LIMIT\tUPSTREAM\n",
+                "REACTOR\t2\t1\tMULTI\n" + a + a,
+                "REACTOR\t2\t1\tMULTI\nMODULE\ta\t0\t0\tSUCCESS\t\n",
+                "REACTOR\t2\t2\tMULTI\n" + a + "MODULE\tb\t10\t10\tSUCCESS\ta\n",
+                "REACTOR\t2\t2\tSINGLE\n" + a + "MODULE\tb\t10\t10\tSUCCESS\t\n")) {
+            var build = recorded(events);
+            assertThat(build.requestedWorkers()).isEqualTo(2);
+            assertThat(build.parallelism()).as(events).isNull();
+            assertThat(build.limitations()).anyMatch(note -> note.startsWith("Worker utilization"));
+        }
+    }
+
+    private MavenBuildReport.Build recorded(String events) throws IOException {
+        Path directory = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
+        Files.writeString(
+                directory.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events"),
+                "START\t1700000000000\t0\t0\tverify\n" + events + "END\tSUCCESS\t500\n");
+        return service.report().builds().get(0);
     }
 
     @Test

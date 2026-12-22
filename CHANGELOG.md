@@ -24,6 +24,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
 - **Maven Dashboard** lets you expand modules on the timeline and compare matching builds to see which goals got faster
   or slower.
+- **Maven parallel builds** show worker utilization and when independent modules could have used more workers in
+  Maven Dashboard, the CLI and MCP.
 - **Maven performance tips** offer copyable experiments for caching, parallel builds and JVM reuse. MCP and CLI scans
   count them separately from findings.
 - **Maven worktree checks** flag shared installs and overlapping repositories that can reuse stale SNAPSHOTs.
