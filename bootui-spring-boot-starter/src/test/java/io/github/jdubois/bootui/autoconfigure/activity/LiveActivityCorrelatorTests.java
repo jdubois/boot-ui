@@ -181,6 +181,7 @@ class LiveActivityCorrelatorTests {
         BootUiProperties properties = new BootUiProperties();
         properties.getActivity().setNPlusOneThreshold(3);
         SqlTraceController sql = sqlController(
+                sqlEntry(0, START, "SELECT * FROM parent", "SELECT", 1, null, null),
                 sqlEntry(
                         1,
                         START + 1,
@@ -203,7 +204,7 @@ class LiveActivityCorrelatorTests {
 
         RequestProfileDto profile = correlator.profile("r1");
 
-        assertThat(profile.sqlGroups()).hasSize(1);
+        assertThat(profile.sqlGroups()).hasSize(2);
         assertThat(profile.sqlGroups().get(0).executions()).isEqualTo(3);
         assertThat(profile.sqlGroups().get(0).potentialNPlusOne()).isTrue();
         assertThat(profile.sqlGroups().get(0).callSites())

@@ -679,6 +679,17 @@ skipped is not MySQL validation. Complete all four browser suites and `npm insta
 the integrated change; capture the feature screenshot only after the final runtime/fixture contract agrees.
 See the [MySQL feature contract](docs/features/database.md#mysql).
 
+### Panache execution capture
+
+`BootUiQuarkusSqlTraceOrmCaptureTest` runs on H2 by default. To repeat it on PostgreSQL, set
+`QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` and `QUARKUS_DATASOURCE_PASSWORD` for a
+**disposable database** (the fixture drops and creates tables). After installing both extensions on Java 21 or newer:
+
+```bash
+./mvnw -B -ntp -pl bootui-quarkus-integration-tests/hibernate,bootui-quarkus-4-integration-tests/hibernate \
+  -Ppanache-postgresql test -Dtest=BootUiQuarkusSqlTraceOrmCaptureTest -Dcacheteria.tests=false
+```
+
 ### Live PostgreSQL and Oracle Hibernate advisor validation
 
 HIB-MAP-024 (`@Lob` on PostgreSQL) and HIB-CONFIG-020 (Oracle JDBC fetch size) depend on the real `SessionFactory`

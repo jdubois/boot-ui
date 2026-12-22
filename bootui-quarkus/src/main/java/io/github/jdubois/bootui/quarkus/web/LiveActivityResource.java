@@ -228,7 +228,7 @@ public class LiveActivityResource {
         this.buffer = buffer;
         // The exchange buffer carries bootui.activity.request-slow-threshold-ms, so REQUEST severity and exchange
         // retention classify slow requests identically.
-        this.assembler = new LiveActivityAssembler(buffer.slowThresholdMillis());
+        this.assembler = new LiveActivityAssembler(buffer.slowThresholdMillis(), this::evictedFirstShape);
         this.reservedEntries = new ReservedActivityEntries(buffer.slowThresholdMillis());
         this.exposure = exposure;
         this.sqlRecorder = sqlRecorder;
@@ -271,7 +271,8 @@ public class LiveActivityResource {
         this.profileAssembler = new ExecutionProfileAssembler(
                 SqlTraceGrouping.DEFAULT_N_PLUS_ONE_THRESHOLD,
                 ExecutionProfileAssembler.DEFAULT_MAX_CHILDREN_PER_SECTION,
-                HandoffWindow.millis(maxHandoff));
+                HandoffWindow.millis(maxHandoff),
+                this::evictedFirstShape);
     }
 
     /** The Java Agent service, which says whether the request profile's {@code PROPAGATED} tier applies (M5-2). */
@@ -923,6 +924,10 @@ public class LiveActivityResource {
                 : new ProfileEvidence(requests, null, null, null, null, null, null);
         return profileAssembler.requestProfile(
                 id, evidence, ProfileCapabilities.traceIdOnly().withPropagation(propagationUnavailableReason()));
+    }
+
+    private String evictedFirstShape(String requestId) {
+        return sqlRecorder.isResolvable() ? sqlRecorder.get().evictedFirstShape(requestId) : null;
     }
 
     private Source<SqlTraceEntryDto> sqlSource() {

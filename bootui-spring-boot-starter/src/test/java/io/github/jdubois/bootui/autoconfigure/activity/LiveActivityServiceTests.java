@@ -829,7 +829,7 @@ class LiveActivityServiceTests {
     }
 
     @Test
-    void flagsRequestAsSqlNPlusOneSuspectedWhenItsCorrelatedSqlHitsTheThreshold() {
+    void standaloneLoopDoesNotFlagRequestEvenAtTheThreshold() {
         BootUiProperties properties = new BootUiProperties();
         properties.getActivity().setNPlusOneThreshold(5);
         LiveActivityService service = service(
@@ -846,7 +846,7 @@ class LiveActivityServiceTests {
                 properties);
 
         assertThat(sqlNPlusOneSuspectedOf(service.report(null, null, 0, 0), "r1"))
-                .isTrue();
+                .isFalse();
     }
 
     @Test

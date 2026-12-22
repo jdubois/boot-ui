@@ -11,6 +11,17 @@ registerAdvisorScoringTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
 registerBuildTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
 registerJvmSizingInputTests(test, expect, {uiPath: UI_PATH, apiPath: API_PATH})
 
+test('developer pages keep the application prefix and custom console mount', async ({page}) => {
+  const response = await page.goto('/host/api/sample/boo')
+  expect(response.status()).toBe(404)
+  await expect(page.getByRole('main')).toContainText('GET /host/api/sample/boom')
+  await expect(page.getByRole('link', {name: 'View mappings'})).toHaveAttribute('href', `${UI_PATH}/#/mappings`)
+  await expect(page.getByRole('link', {name: 'Open HTTP Probe'})).toHaveAttribute(
+    'href',
+    `${UI_PATH}/#/http-probe?method=GET&path=%2Fhost%2Fapi%2Fsample%2Fboom`
+  )
+})
+
 test('loads the SPA and assets only from the configured path', async ({page, request}) => {
   const response = await page.goto(`${UI_PATH}/`)
 

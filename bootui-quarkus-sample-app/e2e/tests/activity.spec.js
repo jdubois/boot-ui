@@ -180,7 +180,6 @@ test.describe('Live Activity view (Quarkus)', () => {
   })
 
   test('opens a per-request profile drawer with a reduced profile', async ({openView, page}) => {
-    // ORM inspection records preparation, not a confirmed JDBC execution.
     const search = await page.request.get('/api/sample/product-search')
     expect(search.ok()).toBeTruthy()
 
@@ -197,11 +196,10 @@ test.describe('Live Activity view (Quarkus)', () => {
     await expect(drawer).toContainText('/api/sample/product-search')
 
     const sql = drawer.locator('section', {has: page.getByRole('heading', {name: /^SQL/})}).first()
-    await expect(sql).toContainText('SQL preparation is not execution evidence')
-    await expect(sql.getByText('exact', {exact: true})).toHaveCount(0)
+    await expect(sql).toContainText('sample_products')
+    await expect(sql.getByText('exact', {exact: true})).toBeVisible()
     await expect(drawer.getByText('approximate', {exact: true})).toHaveCount(0)
-    await expect(drawer).toContainText('SQL execution timing unavailable')
-    await expect(drawer).not.toContainText('0 SQL statement(s)')
+    await expect(drawer).toContainText(/[1-9]\d* SQL statement\(s\), .* ms in SQL/)
 
     // The reduced-profile explanation is real, load-bearing UI copy (ExecutionProfileAssembler's notes),
     // not an internal implementation detail — a developer reads this to know why Quarkus's profile is
@@ -220,7 +218,7 @@ test.describe('Live Activity view (Quarkus)', () => {
     await expect(journal.getByRole('heading', {name: 'Recorded by the runtime journal'})).toHaveCount(1)
     await expect(journal).toContainText('GET /api/sample/product-search')
     await expect(journal.locator('.request-journal__source', {hasText: /^sql$/}).first()).toBeVisible()
-    await expect(journal).toContainText('SQL preparation; execution not observed')
+    await expect(journal).not.toContainText('SQL preparation; execution not observed')
 
     const deepDives = drawer.locator('.request-code-path')
     await expect(deepDives.getByRole('link', {name: 'Open the JFR profile in Runtime Insights'})).toBeVisible()
@@ -311,7 +309,7 @@ test.describe('Live Activity view (Quarkus)', () => {
     await expect(drawer).toHaveCount(0)
   })
 
-  test('Copy for AI qualifies ORM preparation and copies the profile exactly', async ({
+  test('Copy for AI includes executed ORM SQL and copies the profile exactly', async ({
     browserName,
     context,
     openView,
@@ -341,11 +339,9 @@ test.describe('Live Activity view (Quarkus)', () => {
 
     const preview = drawer.getByRole('textbox', {name: 'Markdown export preview'})
     await expect(preview).toHaveValue(/# BootUI request profile: `GET \/api\/sample\/product-search`/)
-    await expect(preview).toHaveValue(/## SQL \(unavailable\)/)
-    await expect(preview).toHaveValue(/SQL preparation is not execution evidence/)
-    await expect(preview).toHaveValue(/SQL execution timing unavailable/)
-    await expect(preview).not.toHaveValue(/```sql\n/)
-    await expect(preview).not.toHaveValue(/0 SQL statements/)
+    await expect(preview).toHaveValue(/## SQL \(exact, request id\)/)
+    await expect(preview).toHaveValue(/```sql\n[^`]*sample_products/)
+    await expect(preview).not.toHaveValue(/SQL execution timing unavailable/)
 
     await drawer.getByRole('button', {name: 'Copy Markdown'}).click()
     await expect(drawer.getByRole('button', {name: 'Copied'})).toBeVisible()
@@ -390,7 +386,8 @@ test.describe('Live Activity view (Quarkus)', () => {
     await expect(sql.getByText('exact', {exact: true})).toBeVisible()
     await expect(sql).toContainText('request id')
     await expect(sql).toContainText('insight_orders')
-    await expect(drawer).toContainText('Only confirmed JDBC executions are included')
+    await expect(drawer).toContainText('1 SQL statement(s)')
+    await expect(drawer).not.toContainText('SQL preparation is not execution evidence')
     await drawer.getByRole('button', {name: 'Copy for AI'}).click()
     const preview = drawer.getByRole('textbox', {name: 'Markdown export preview'})
     await expect(preview).toHaveValue(/## SQL \(exact, request id\)/)

@@ -34,6 +34,7 @@ class JournalActivityFeedTests {
     @Test
     void rendersOnlyTheSelectedRowsAndStillCountsEarlierSqlAndFilteredTypes() {
         add(http("other", "GET", "/other", null, 200, 30), 2_500);
+        add(sql("selected", "select * from customers", 1, "worker", false), 999);
         for (int i = 0; i < 3; i++) {
             add(sql("selected", "select * from orders where id = " + i, 1, "worker", false), 1_000 + i);
         }
@@ -55,7 +56,7 @@ class JournalActivityFeedTests {
             assertThat(row.id()).isEqualTo("selected");
             assertThat(row.sqlNPlusOneSuspected()).isTrue();
         });
-        assertThat(result.typeCounts()).containsExactlyInAnyOrderEntriesOf(Map.of("REQUEST", 3, "SQL", 3));
+        assertThat(result.typeCounts()).containsExactlyInAnyOrderEntriesOf(Map.of("REQUEST", 3, "SQL", 4));
         assertThat(renderedIds).containsExactly(entries.get(entries.size() - 1).sequence());
     }
 
@@ -420,12 +421,13 @@ class JournalActivityFeedTests {
     }
 
     @Test
-    void aRequestRepeatingOneSelectAtTheThresholdIsFlaggedAsAnNPlusOne() {
+    void onlyARepeatWithAnEarlierParentIsFlaggedEvenWhenTheParentIsPublishedLast() {
         for (int i = 0; i < 3; i++) {
             add(sql("r1", "select * from lines   where order_id = ?", 1, "t", false), 1_000 + i);
             add(sql("r2", "select * from lines where order_id = ?", 1, "t", false), 1_000 + i);
         }
         add(sql("r2", "update lines set qty = ?", 1, "t", false), 1_010);
+        add(sql("r1", "select * from orders", 1, "t", false), 990);
         add(http("r1", "GET", "/api/a", "/api/a", 200, 1), 1_020);
         add(http("r2", "GET", "/api/b", "/api/b", 200, 1), 1_021);
         add(http("r3", "GET", "/api/c", "/api/c", 200, 1), 1_022);
@@ -434,11 +436,13 @@ class JournalActivityFeedTests {
                 .filter(entry -> entry.type().equals("REQUEST"))
                 .collect(Collectors.toMap(ActivityEntryDto::id, ActivityEntryDto::sqlNPlusOneSuspected));
 
-        assertThat(flagged).containsEntry("r1", true).containsEntry("r2", true).containsEntry("r3", false);
+        assertThat(flagged).containsEntry("r1", true).containsEntry("r2", false).containsEntry("r3", false);
     }
 
     @Test
     void liveAndArchivedRequestsRecognizeTheSelectKeywordAfterSqlComments() {
+        add(sql("read", "select * from customers", 1, "t", false), 990);
+        add(sql("other", "select * from customers", 1, "t", false), 990);
         for (String prefix : List.of("/* Order.find */ ", "-- trace\n", "")) {
             add(sql("read", prefix + "SELECT * from orders where id = ?", 1, "t", false), 1_000);
             add(sql("other", "select_into_orders(?)", 1, "t", false), 1_000);
@@ -446,7 +450,7 @@ class JournalActivityFeedTests {
         add(http("read", "GET", "/a", null, 200, 5), 1_010);
         add(http("other", "GET", "/b", null, 200, 5), 1_011);
 
-        var pending = new java.util.HashMap<String, Map<String, Integer>>();
+        var pending = new java.util.HashMap<String, JournalActivityFeed.RequestSelects>();
         feed.renderForCapture(entries.subList(0, 6), EVENT_ID, pending);
         for (var rows : List.of(
                 feed.render(entries, EVENT_ID, "run", Filter.NONE, 0).entries(),

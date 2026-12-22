@@ -13,6 +13,7 @@ import io.github.jdubois.bootui.engine.journal.ConnectionPayload;
 import io.github.jdubois.bootui.engine.journal.HttpPayload;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.MessagingPayload;
+import io.github.jdubois.bootui.engine.journal.OrmPayload;
 import io.github.jdubois.bootui.engine.journal.RequestTiming;
 import io.github.jdubois.bootui.engine.journal.RestClientPayload;
 import io.github.jdubois.bootui.engine.journal.RuntimeEvent;
@@ -787,6 +788,37 @@ class RouteTimeBreakdownTests {
                         + " First request 20 ms (cold).");
         assertThat(health.affected()).isEqualTo(5);
         assertThat(health.whatToCheck()).noneMatch(check -> check.contains("application code"));
+    }
+
+    @Test
+    void quarkusQualifiesOnlyTheRequestsThatNeedFallbackSqlTiming() {
+        Child session =
+                new Child(JournalSource.ORM, 5 * MS, new OrmPayload(null, 1, 4 * MS, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        Child preparation = new Child(
+                JournalSource.SQL,
+                0,
+                new SqlPayload("select 1", null, "db", false, null, null, -1, 0, SqlPayload.Provenance.PREPARATION));
+        for (int i = 0; i < 6; i++) {
+            request(
+                    "/jdbc",
+                    10 * MS,
+                    new RequestTiming(clock, -1, MS, 9 * MS),
+                    new Child(
+                            JournalSource.SQL,
+                            4 * MS,
+                            new SqlPayload("select 1", null, "db", false, null, null, clock + 6 * MS)),
+                    session);
+            request("/session", 10 * MS, new RequestTiming(clock, -1, MS, 9 * MS), preparation, session);
+            request("/prepared", 10 * MS, new RequestTiming(clock, -1, MS, 9 * MS), preparation);
+        }
+        var rows = breakdowns(InsightsStack.QUARKUS);
+        var jdbc = bySubject(rows, "GET /jdbc");
+        assertThat(jdbc.sentence()).contains("SQL 40 %");
+        assertThat(jdbc.limitations()).noneMatch(note -> note.contains("Hibernate"));
+        assertThat(bySubject(rows, "GET /session").limitations())
+                .anyMatch(note -> note.contains("a total, not a span"));
+        assertThat(bySubject(rows, "GET /prepared").limitations())
+                .anyMatch(note -> note.contains("only at preparation"));
     }
 
     @Test

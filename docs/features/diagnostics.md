@@ -1,5 +1,14 @@
 # Diagnostics
 
+## Developer pages
+
+**Unreleased:** On Spring MVC and WebFlux, opening a missing URL in a local browser can suggest a similar
+`GET` mapping. Open it in HTTP Probe to fill in any parameters before sending. If `/` returns 404, BootUI
+explains how to add a home page. On a 500, use **Inspect request** to follow the failure into Live Activity.
+
+Your own error pages take precedence unless you [enable the override](../PROPERTIES.md#spring-boot-developer-pages).
+BootUI doesn't replace a working home page, custom error controllers, reactive exception handlers or JSON responses.
+
 ## Traces
 
 ![BootUI Traces panel](../images/bootui-traces.webp)

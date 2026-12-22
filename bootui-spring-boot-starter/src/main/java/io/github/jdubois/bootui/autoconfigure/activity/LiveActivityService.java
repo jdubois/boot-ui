@@ -159,7 +159,9 @@ public class LiveActivityService {
         List<String> warnings = new ArrayList<>();
 
         HttpExchangesReport requests = loadRequests(sources, warnings);
-        SqlTraceReport sql = loadSql(sources);
+        SqlTraceController sqlController =
+                properties.isPanelEnabled(BootUiPanels.SQL_TRACE) ? sqlTrace.getIfAvailable() : null;
+        SqlTraceReport sql = loadSql(sources, sqlController);
         RestClientTraceReport rest = loadRestClientTrace(sources);
         ExceptionsReport exceptionsReport = loadExceptions(sources);
         SecurityLogsReport security = loadSecurity(sources);
@@ -283,8 +285,13 @@ public class LiveActivityService {
             int nPlusOneThreshold = properties.getActivity().getNPlusOneThreshold();
             for (HttpExchangeDto exchange : requests.exchanges()) {
                 RequestAnchor anchor = anchorsById.get(exchange.id());
+                List<SqlTraceEntryDto> statements = sqlByRequestId.getOrDefault(exchange.id(), List.of());
                 boolean sqlNPlusOneSuspected = SqlTraceGrouping.anySuspectedNPlusOne(
-                        sqlByRequestId.getOrDefault(exchange.id(), List.of()), nPlusOneThreshold);
+                        statements,
+                        nPlusOneThreshold,
+                        statements.isEmpty() || exchange.requestId() == null || sqlController == null
+                                ? null
+                                : sqlController.evictedFirstShape(exchange.requestId()));
                 all.add(toRequestEntry(
                         exchange,
                         anchor == null ? null : anchor.thread(),
@@ -402,11 +409,7 @@ public class LiveActivityService {
         return report;
     }
 
-    private SqlTraceReport loadSql(List<String> sources) {
-        if (!properties.isPanelEnabled(BootUiPanels.SQL_TRACE)) {
-            return null;
-        }
-        SqlTraceController controller = sqlTrace.getIfAvailable();
+    private SqlTraceReport loadSql(List<String> sources, SqlTraceController controller) {
         if (controller == null) {
             return null;
         }

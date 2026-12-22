@@ -17,9 +17,8 @@ import java.util.Set;
  * <p>Factored out of {@link SqlTraceRecorder#topStatements()} so the Live Activity per-request profile
  * (the shared {@code ExecutionProfileAssembler} every adapter serves it through) and the
  * list-level N+1 badge (Spring's {@code LiveActivityService}, Quarkus's {@code LiveActivityAssembler})
- * apply the exact same definition of "looks like an N+1 access pattern" the global SQL Trace panel
- * uses, over an explicit, already-correlated subset of executions rather than the recorder's full
- * buffer. {@link SqlTraceRecorder#topStatements()} itself keeps its own separately-tested aggregation
+ * distinguish a possible N+1 from a standalone loop within one request.
+ * {@link SqlTraceRecorder#topStatements()} keeps its own window-wide aggregation
  * over the ring buffer, but references {@link #MAX_CALL_SITES_PER_GROUP} so both paths bound call-site
  * accumulation identically.</p>
  */
@@ -39,27 +38,38 @@ public final class SqlTraceGrouping {
 
     /**
      * Groups {@code entries} by normalized SQL text, ordered by execution count descending, flagging
-     * repeated {@code SELECT}s at or above {@code nPlusOneThreshold} as a potential N+1 and aggregating
+     * repeated {@code SELECT}s after a different statement as a potential N+1 and aggregating
      * each group's distinct call sites (bounded by {@link #MAX_CALL_SITES_PER_GROUP}, in the order
      * {@code entries} were supplied; entries with no captured call site contribute none).
      */
     public static List<SqlTraceGroupDto> group(List<SqlTraceEntryDto> entries, int nPlusOneThreshold) {
+        return group(entries, nPlusOneThreshold, null);
+    }
+
+    public static List<SqlTraceGroupDto> group(
+            List<SqlTraceEntryDto> entries, int nPlusOneThreshold, String evictedFirstShape) {
         if (entries == null || entries.isEmpty()) {
             return List.of();
         }
         Map<String, Aggregate> byStatement = new LinkedHashMap<>();
+        SqlTraceEntryDto first = entries.get(0);
         for (SqlTraceEntryDto entry : entries) {
+            if (entry.id() < first.id()) first = entry;
             String key = normalizeSql(entry.sql());
-            Aggregate aggregate = byStatement.computeIfAbsent(key, k -> new Aggregate(k, entry.category()));
+            Aggregate aggregate = byStatement.computeIfAbsent(key, k -> new Aggregate(k, entry));
             aggregate.executions++;
             aggregate.totalDurationMicros += entry.durationMicros();
             aggregate.maxDurationMicros = Math.max(aggregate.maxDurationMicros, entry.durationMicros());
             aggregate.addCallSite(entry.callSite());
         }
+        String firstFingerprint =
+                evictedFirstShape == null ? SqlStatementNormalizer.fingerprintOf(first.sql()) : evictedFirstShape;
         List<SqlTraceGroupDto> groups = new ArrayList<>();
         for (Aggregate aggregate : byStatement.values()) {
-            boolean nPlusOne =
-                    "SELECT".equalsIgnoreCase(aggregate.category) && aggregate.executions >= nPlusOneThreshold;
+            boolean nPlusOne = "SELECT".equalsIgnoreCase(aggregate.category)
+                    && aggregate.executions >= nPlusOneThreshold
+                    && !firstFingerprint.isBlank()
+                    && !firstFingerprint.equals(aggregate.fingerprint(evictedFirstShape != null));
             groups.add(new SqlTraceGroupDto(
                     aggregate.sql,
                     aggregate.category,
@@ -75,7 +85,13 @@ public final class SqlTraceGrouping {
 
     /** Convenience check for a list-level flag: whether any group in {@code entries} looks like an N+1. */
     public static boolean anySuspectedNPlusOne(List<SqlTraceEntryDto> entries, int nPlusOneThreshold) {
-        return group(entries, nPlusOneThreshold).stream().anyMatch(SqlTraceGroupDto::potentialNPlusOne);
+        return anySuspectedNPlusOne(entries, nPlusOneThreshold, null);
+    }
+
+    public static boolean anySuspectedNPlusOne(
+            List<SqlTraceEntryDto> entries, int nPlusOneThreshold, String evictedFirstShape) {
+        return group(entries, nPlusOneThreshold, evictedFirstShape).stream()
+                .anyMatch(SqlTraceGroupDto::potentialNPlusOne);
     }
 
     /**
@@ -94,15 +110,23 @@ public final class SqlTraceGrouping {
 
     private static final class Aggregate {
         private final String sql;
+        private final SqlTraceEntryDto example;
         private final String category;
         private long executions;
         private long totalDurationMicros;
         private long maxDurationMicros;
         private final Set<String> callSites = new LinkedHashSet<>();
 
-        private Aggregate(String sql, String category) {
+        private Aggregate(String sql, SqlTraceEntryDto example) {
             this.sql = sql;
+            this.example = example;
+            String category = example.category();
             this.category = category == null || category.isBlank() ? "OTHER" : category;
+        }
+
+        private String fingerprint(boolean opaque) {
+            String fingerprint = SqlStatementNormalizer.fingerprintOf(example.sql());
+            return opaque ? SqlStatementNormalizer.shapeId(fingerprint) : fingerprint;
         }
 
         private void addCallSite(String callSite) {

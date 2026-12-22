@@ -23,8 +23,19 @@ import org.junit.jupiter.api.Test;
 @TestProfile(BootUiQuarkusOrmSessionEventsTest.OwnApplication.class)
 class BootUiQuarkusOrmSessionEventsTest {
 
-    /** A profile of its own, so Quarkus starts a separate application for this test. */
-    public static class OwnApplication implements QuarkusTestProfile {}
+    /** A default unit on a named pool must not be redirected to the default pool. */
+    public static class OwnApplication implements QuarkusTestProfile {
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of(
+                    "quarkus.datasource.orders.db-kind",
+                    "h2",
+                    "quarkus.datasource.orders.jdbc.url",
+                    "jdbc:h2:mem:orders",
+                    "quarkus.hibernate-orm.datasource",
+                    "orders");
+        }
+    }
 
     @TestHTTPResource
     URL baseUrl;
@@ -33,6 +44,9 @@ class BootUiQuarkusOrmSessionEventsTest {
     void aSessionThatSavesThenQueriesIsAnOrmRowUnderItsRequest() throws Exception {
         BootUiHttpProbe probe = new BootUiHttpProbe(baseUrl.toExternalForm());
         assertThat(probe.post("/demo/tags/auto-flush", Map.of()).status()).isEqualTo(200);
+        JsonNode trace = probe.get("/bootui/api/sql-trace").json();
+        assertThat(trace.path("warnings").toString()).contains("preparation only");
+        assertThat(trace.path("stats").path("totalQueries").asLong(-1)).isZero();
 
         JsonNode orm = null;
         JsonNode request = null;

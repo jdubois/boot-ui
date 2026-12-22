@@ -59,6 +59,7 @@ equivalents).
 | `bootui.native-console.enabled`                                             | Quarkus 4 native build only | Default `false`. Includes native-console wiring in the executable; it does not activate the console by itself. Requires runtime `bootui.enabled=ON` and the `local` profile. Packaged JVM builds ignore it. |
 | `bootui.force-web`, `bootui.startup.enabled`, `bootui.startup.capacity`      | Spring only                | Driven by Spring `EnvironmentPostProcessor`s with no Quarkus analogue.                                                                   |
 | `bootui.actuator.expose-defaults` | Spring only, default `true` | Contribute source-guarded raw Actuator exposure/health-detail defaults. `false` leaves these to the host without removing endpoint beans. |
+| `bootui.developer-pages.*` | Spring only | **Unreleased:** [Local HTML error pages](#spring-boot-developer-pages). |
 | `bootui.free-on-idle.enabled` / `.timeout`                                   | Spring only                | The idle-buffer-release optimization is Spring-only.                                                                                     |
 | `bootui.dev-services.restart-enabled` / `.log-tail-bytes`                    | Spring only                | Quarkus Dev Services are build-time; the panel has no log-tail or restart controls.                                                      |
 | `bootui.graalvm.*`                                                           | Spring only                | The GraalVM panel is not applicable on Quarkus.                                                                                          |
@@ -130,6 +131,19 @@ It writes no property overrides. `--no-agent` and `--no-mcp` take precedence ove
 | `bootui.read-only`               | `false`                                 | Block panel actions through the browser, REST, MCP, and CLI while keeping reads visible. |
 | `bootui.overrides-file`          | `.bootui/application-bootui.properties` | File used by the Configuration panel to persist local runtime overrides. BootUI resolves the advisor dismissals file (`boot-ui.yml`, holding `dismissedRules` and `dismissedFindings`) in the same directory. Set it from the environment, not from `application.properties`. |
 | `bootui.monitoring.exclude-self` | `true`                                  | Hide BootUI's own beans, mappings, loggers, metrics, traces, and related runtime data from monitoring panels.                   |
+
+### Spring Boot developer pages
+
+**Unreleased:** Unlike the latest release, Spring MVC and WebFlux show [developer pages](features/diagnostics.md#developer-pages)
+in place of Spring Boot's default 404 and 500 HTML pages. Restart the application after changing these settings.
+
+| Property | Default | Effect |
+| --- | --- | --- |
+| `bootui.developer-pages.enabled` | `true` | Set to `false` to leave all error pages to Spring Boot. |
+| `bootui.developer-pages.not-found` | `true` | Show guidance on 404s, including at `/`. |
+| `bootui.developer-pages.welcome` | `true` | Show home page setup tips instead of ordinary 404 guidance at `/`. |
+| `bootui.developer-pages.server-error` | `true` | Show guidance on 500s. |
+| `bootui.developer-pages.override-application-pages` | `false` | Set to `true` to prefer BootUI over your custom Spring Boot HTML error views, including static files and templates. |
 
 ### Remote API authentication
 
