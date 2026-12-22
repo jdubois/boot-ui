@@ -18,8 +18,10 @@ Supported patches do not need to equal BootUI's build patch.
 
 | Quarkus generation | Runtime / deployment artifacts | Java minimum | Declared core range | Build baseline |
 | --- | --- | --- | --- | --- |
-| 3 | `bootui-quarkus` / `bootui-quarkus-deployment` | 17 | 3.33+ within 3.x | 3.40.2 LTS |
-| 4 | `bootui-quarkus-4` / `bootui-quarkus-4-deployment` | 21 | 4.0.0+ within 4.x | 4.0.1, initially non-LTS |
+| 3 | `bootui-quarkus` / `bootui-quarkus-deployment` | 17 | 3.33+ within 3.x | 3.40.2.1 LTS |
+| 4 | `bootui-quarkus-4` / `bootui-quarkus-4-deployment` | 21 | 4.0.0+ within 4.x | 4.0.2.1, initially non-LTS |
+
+**Unreleased change:** The latest release builds against Quarkus 3.40.2 and 4.0.1. The supported ranges are unchanged.
 
 Choose exactly one generation. Quarkus 4 retains the same `quarkus` discriminator, Vue UI, DTOs, REST, MCP, and CLI
 contracts; it does not add another request stack or imply native parity. See [setup](setup/quarkus.md) and the

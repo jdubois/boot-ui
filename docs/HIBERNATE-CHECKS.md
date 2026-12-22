@@ -129,7 +129,7 @@ positional `unit-N` otherwise, so a positional label can shift when a factory fa
 ### Version baseline
 
 The audited baselines are Spring Boot 4.1.1 with Hibernate 7.4.5.Final, and Quarkus 3.33.3.1 with Hibernate
-7.2.19.Final, both on Jakarta Persistence 3.2.0. BootUI now builds its Quarkus adapter against Quarkus 3.40.2, which
+7.2.19.Final, both on Jakarta Persistence 3.2.0. BootUI now builds its Quarkus adapter against Quarkus 3.40.2.1, which
 manages Hibernate 7.4.17.Final. Your application may override these versions, and version-dependent conclusions use
 runtime evidence. Primary references and version caveats are listed at the end of this catalog.
 
@@ -718,7 +718,7 @@ upgrade.
   evidence rather than guessing. The rule ID remains reserved and existing 6.5–7.x findings/dismissals retain their
   meaning. See the [ORM 8 migration guide](https://docs.hibernate.org/orm/8.0/migration-guide/) and the actual
   [8.0.0.CR2 annotation](https://github.com/hibernate/hibernate-orm/blob/8.0.0.CR2/hibernate-core/src/main/java/org/hibernate/annotations/GenericGenerator.java)
-  managed by the Quarkus 4.0.1 platform.
+  managed by the Quarkus 4.0.2.1 platform.
 
 ### HIB-MAP-028 - Deprecated @Cascade annotation should be replaced
 

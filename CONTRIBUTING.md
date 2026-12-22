@@ -20,7 +20,7 @@ participating you are expected to uphold this code.
 - **Framework targets**. The Spring MVC and WebFlux adapters target Spring Boot
   4.0+; the Quarkus 3 build baseline is declared by `quarkus.platform.version` in the root `pom.xml`, while
   `requiresQuarkusCore` and the `quarkus-lts` CI job pin compatibility with the older 3.33 LTS line. BootUI does not support
-  Spring Boot 3.x. The separate `quarkus4.platform.version` baseline is 4.0.1, with a declared minimum of core 4.0.0.
+  Spring Boot 3.x. The separate `quarkus4.platform.version` property sets the baseline for Quarkus 4, with a declared minimum of core 4.0.0.
   Quarkus 4 is initially non-LTS; it does not change Quarkus 3's LTS policy.
 
 ## Project layout

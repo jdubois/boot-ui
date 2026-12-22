@@ -30,6 +30,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests
   ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
 
+### Changed
+
+- **Quarkus build baselines** move to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
+  ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
+
 ### Fixed
 
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
