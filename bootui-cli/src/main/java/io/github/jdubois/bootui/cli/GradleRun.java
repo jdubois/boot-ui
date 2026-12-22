@@ -65,8 +65,11 @@ final class GradleRun {
                 def app = gradle.rootProject
                 def spring = app.plugins.hasPlugin('org.springframework.boot')
                 def quarkus = app.plugins.hasPlugin('io.quarkus')
-                if (!app.subprojects.empty || spring == quarkus) {
-                    throw new GradleException('Select a single Spring Boot or Quarkus Gradle application.')
+                if (!app.subprojects.empty) {
+                    throw new GradleException('bootui run supports only single-project Gradle builds. Use the BootUI starter or extension in the application subproject and run its bootRun or quarkusDev task.')
+                }
+                if (spring == quarkus) {
+                    throw new GradleException('bootui run needs exactly one application plugin. Select a project applying either org.springframework.boot (bootRun) or io.quarkus (quarkusDev).')
                 }
                 def runtime = app.configurations.getByName('runtimeClasspath')
                 if (quarkus) {

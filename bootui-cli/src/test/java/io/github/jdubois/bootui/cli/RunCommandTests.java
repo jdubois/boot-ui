@@ -364,7 +364,45 @@ class RunCommandTests {
     }
 
     @Test
+    void quarkusRefusalExplainsAllConstraintsAndUsesTheExistingExtensionAndWrapper() throws IOException {
+        Path module = Files.createDirectories(directory.resolve("orders"));
+        Files.createDirectories(module.resolve("src/main/java"));
+        Files.writeString(directory.resolve("pom.xml"), "<project/>");
+        Files.createFile(directory.resolve("mvnw"));
+        Files.createFile(directory.resolve("mvnw.cmd"));
+        Path pom = Files.writeString(module.resolve("pom.xml"), """
+                <project><parent><artifactId>parent</artifactId></parent>
+                <dependencies><dependency><artifactId>bootui-quarkus-4</artifactId>
+                  <groupId>com.julien-dubois.bootui</groupId></dependency></dependencies>
+                <build><resources/><plugins><plugin><artifactId>quarkus-maven-plugin</artifactId>
+                  <configuration><jvmArgs>-Dpassword=private-value</jvmArgs></configuration>
+                </plugin></plugins></build></project>
+                """);
+        try (var launch = new RunCommand.Launch(module, "mvn", true, true, new PrintWriter(new StringWriter()))) {
+            assertThatThrownBy(() -> QuarkusMavenRun.stageIfApplicable(launch))
+                    .hasMessageContaining("a parent POM, custom resource settings, custom JVM arguments")
+                    .hasMessageContaining("already declares the BootUI Quarkus extension")
+                    .hasMessageContaining(
+                            java.io.File.separatorChar == '\\' ? "..\\mvnw.cmd quarkus:dev" : "../mvnw quarkus:dev")
+                    .hasMessageNotContaining("private-value");
+            Files.writeString(
+                    pom,
+                    Files.readString(pom)
+                            .replace("<dependencies>", "<dependencyManagement><dependencies>")
+                            .replace("</dependencies>", "</dependencies></dependencyManagement>"));
+            assertThatThrownBy(() -> QuarkusMavenRun.stageIfApplicable(launch))
+                    .hasMessageContaining("add the matching Quarkus extension")
+                    .hasMessageNotContaining("already declares");
+            assertThat(launch.work.resolve("pom.xml")).doesNotExist();
+        }
+    }
+
+    @Test
     void refusesAmbiguousBuildsAndAggregators() throws IOException {
+        assertThatThrownBy(() -> RunCommand.buildTool(directory))
+                .hasMessageContaining("found no pom.xml")
+                .hasMessageContaining("Change to the application module")
+                .hasMessageNotContaining("not both");
         Files.createFile(directory.resolve("pom.xml"));
         Files.createFile(directory.resolve("build.gradle.kts"));
         assertThatThrownBy(() -> RunCommand.buildTool(directory)).hasMessageContaining("not both");

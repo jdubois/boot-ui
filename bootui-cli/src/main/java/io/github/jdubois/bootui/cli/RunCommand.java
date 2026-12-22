@@ -34,9 +34,14 @@ final class RunCommand {
         root.addSubcommand(CliEngine.Spec.command("run", run::launch)
                 .standardHelpOptions()
                 .description(
-                        "Launch a trusted Spring Boot 4 or Quarkus web application with Maven or Gradle.",
+                        "Launch a trusted Spring Boot 4 or Quarkus web application from source.",
+                        "Run in the application module, not the Maven aggregator or a Gradle multi-project build.",
                         "Runs project build code. Enables the BootUI Java agent and local MCP server by default",
                         "for this launch only. No profile changes or build edits. Ctrl+C stops the application.")
+                .footer(
+                        "",
+                        "No file arguments. For an executable Spring Boot 4 web JAR or WAR, use the Docker image jdubois/bootui-spring-runner.",
+                        "https://www.julien-dubois.com/boot-ui/setup/environments#run-an-existing-spring-boot-jar-without-changing-its-build")
                 .addOption(CliEngine.Option.flag(
                         "--no-agent", "Disable BootUI Java instrumentation.", value -> run.noAgent = value))
                 .addOption(CliEngine.Option.flag(
@@ -64,7 +69,7 @@ final class RunCommand {
         }
         PrintWriter out = context.out();
         out.printf(
-                "BootUI run: Java agent %s; local MCP %s. Running project build code.%n",
+                "BootUI run: Java agent %s; local MCP %s.%nThis launch runs project code with your permissions.%n%n",
                 noAgent ? "disabled" : "requested (--no-agent to disable)",
                 noMcp ? "disabled" : "requested (--no-mcp to disable)");
         out.flush();
@@ -78,9 +83,16 @@ final class RunCommand {
         boolean maven = Files.isRegularFile(project.resolve("pom.xml"));
         boolean gradle = Files.isRegularFile(project.resolve("build.gradle"))
                 || Files.isRegularFile(project.resolve("build.gradle.kts"));
-        if (maven == gradle) {
+        if (!maven && !gradle) {
             throw new IOException(
-                    "Run 'bootui run' in one application module with either a pom.xml or a Gradle build, not both.");
+                    "BootUI found no pom.xml, build.gradle or build.gradle.kts here.\n"
+                            + "Change to the application module containing the build file and run 'bootui run' again.\n"
+                            + "Only have a Spring Boot 4 executable JAR or WAR? See 'bootui run --help' for the Docker runner.");
+        }
+        if (maven && gradle) {
+            throw new IOException(
+                    "BootUI found both Maven and Gradle build files here and cannot choose between them.\n"
+                            + "Run 'bootui run' in a module with one build system, not both. Otherwise use the starter or extension with your usual build.");
         }
         return maven ? "mvn" : "gradle";
     }
@@ -152,6 +164,14 @@ final class RunCommand {
             return List.of(present ? project.resolve(wrapper).toString() : tool);
         }
 
+        String mavenCommand() {
+            boolean windows = executable.get(0).equals("cmd.exe");
+            String command = executable.get(executable.size() - 1);
+            if (!Path.of(command).isAbsolute()) return command;
+            Path relative = project.relativize(Path.of(command));
+            return relative.getParent() == null ? (windows ? ".\\" : "./") + relative : relative.toString();
+        }
+
         static void checkWrapperArguments(boolean windows, List<String> arguments) throws IOException {
             if (windows && arguments.stream().anyMatch(argument -> argument.matches("(?s).*[&|<>^%!\"()\\r\\n].*"))) {
                 throw new IOException(
@@ -179,15 +199,26 @@ final class RunCommand {
                 builder.environment()
                         .put("BOOTUI_RUN_DIRECTORY", marker.toRealPath().toString());
             }
-            child = builder.start();
+            try {
+                child = builder.start();
+            } catch (IOException failure) {
+                Path program = Path.of(executable.get(executable.size() - 1));
+                String hint = program.isAbsolute()
+                        ? "Check that the project wrapper exists and is executable. BootUI will not bypass a broken wrapper."
+                        : "Install the build tool on PATH or restore the project wrapper.";
+                throw new IOException("BootUI could not start " + program.getFileName() + ". " + hint, failure);
+            }
             return child;
         }
 
         void resolve(List<String> arguments) throws IOException, InterruptedException {
             Process build = start(arguments);
             if (build.waitFor() != 0) {
+                String next = mavenLaunch
+                        ? "Check Maven's first error above. If a sibling dependency is missing, run Maven install from the project root, then retry from the app module."
+                        : "Check Gradle's 'What went wrong' above. Verify the project builds with its usual Gradle task before retrying.";
                 throw new IOException(
-                        "Dependency resolution failed (exit " + build.exitValue() + "). See the build output above.");
+                        "BootUI could not prepare the application (exit " + build.exitValue() + ").\n" + next);
             }
         }
 
@@ -262,7 +293,7 @@ final class RunCommand {
             if (build.exitValue() == 0 && !acknowledged && !Files.exists(ready)) {
                 finish(1);
                 throw new IOException(
-                        "The build exited without launching BootUI. Check the selected module and run task.");
+                        "The build exited without launching BootUI. Check that the selected module's run task starts a web server and was not skipped or restored from cache.");
             }
             return finish(build.exitValue());
         }
@@ -283,13 +314,16 @@ final class RunCommand {
                             case "QUARKUS_LAUNCH_REFUSED" ->
                                 throw new IOException(
                                         "Quarkus launch refused. Check bootui.enabled, profiles and local-only access settings.");
-                            case "EXPLICIT_OFF" -> "bootui.enabled is OFF.";
-                            case "DISABLED_PROFILE" -> "A disabled profile is in use.";
-                            case "INVALID_CONFIGURATION" -> "Invalid bootui.enabled setting.";
-                            default -> "No eligible development profile.";
+                            case "EXPLICIT_OFF" ->
+                                "bootui.enabled is OFF. For local development, check the setting in the active configuration.";
+                            case "DISABLED_PROFILE" ->
+                                "A disabled profile is in use. Restart with only the intended local development profiles.";
+                            case "INVALID_CONFIGURATION" ->
+                                "Invalid bootui.enabled setting. Use AUTO for normal development activation.";
+                            default ->
+                                "No eligible development profile. Check the active and default profiles against bootui.enabled-profiles.";
                         };
-                out.println("BootUI is inactive. " + reason
-                        + " Check your local development configuration. Ctrl+C stops the application.");
+                out.println("BootUI is inactive. " + reason + "\nThe application can still run. Ctrl+C stops it.");
                 return;
             }
             if (!"true".equals(status.getProperty("active"))

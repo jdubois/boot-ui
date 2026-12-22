@@ -257,7 +257,8 @@ final class MavenRun {
                 }
                 if (path.equals("/project/modules/module") || path.equals("/project/subprojects/subproject")) {
                     throw new IOException(
-                            "Select one application module: run 'bootui run' from its directory, not the Maven aggregator.");
+                            "This POM lists child modules. BootUI needs one application module.\n"
+                                    + "Change to the directory containing the web application's pom.xml and run 'bootui run' there.");
                 }
                 if (bootPlugin
                         && (path.startsWith(plugin + "/configuration/")

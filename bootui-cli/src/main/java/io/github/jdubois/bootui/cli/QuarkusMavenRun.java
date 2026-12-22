@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import javax.xml.namespace.QName;
@@ -19,8 +20,7 @@ final class QuarkusMavenRun {
     private static final String PLUGIN = "/project/build/plugins/plugin";
     private static final String PROFILE = "/project/profiles/profile";
     private static final String PROFILE_PLUGIN = PROFILE + "/build/plugins/plugin";
-    private static final String UNSUPPORTED =
-            "Use a standalone Quarkus Maven application with the standard source layout, or install the BootUI extension and run quarkus:dev.";
+    private static final String DEPENDENCY = "/project/dependencies/dependency";
     private static final Set<String> RELOCATED = Set.of(
             "sourceDirectory",
             "testSourceDirectory",
@@ -44,70 +44,109 @@ final class QuarkusMavenRun {
 
     static boolean stageIfApplicable(RunCommand.Launch launch) throws IOException {
         Path pom = launch.project.resolve("pom.xml");
-        if (!isStandaloneQuarkus(pom)) {
+        var model = inspect(pom);
+        if (!model.quarkus()) {
             return false;
         }
-        if (!launch.project.equals(launch.mavenBase)) {
-            throw new IOException(UNSUPPORTED);
+        if (model.settings().contains("modules") || model.settings().contains("subprojects")) {
+            throw new IOException(
+                    "This Quarkus POM lists child modules. BootUI needs a standalone Quarkus application.\n"
+                            + "Use the BootUI extension in the web application module and run quarkus:dev there.");
+        }
+        var reasons = new LinkedHashSet<String>();
+        for (String setting : model.settings()) reasons.add(reason(setting));
+        if (reasons.isEmpty() && !launch.project.equals(launch.mavenBase)) {
+            reasons.add("Maven configuration shared with a parent directory");
         }
         // Quarkus Dev UI derives paths by stripping the module directory prefix. Absolute source
         // directories outside it break that calculation. Keep target/ private and only link src/.
         Path sources = launch.project.resolve("src");
-        if (!Files.isDirectory(sources.resolve("main/java"))) {
-            throw new IOException(UNSUPPORTED);
+        if (!Files.isDirectory(sources.resolve("main/java"))) reasons.add("no src/main/java directory");
+        if (!reasons.isEmpty()) {
+            String next = model.extension()
+                    ? "This POM already declares the BootUI Quarkus extension."
+                    : "If the app does not already use BootUI, add the matching Quarkus extension first.";
+            throw new IOException("BootUI cannot launch this Quarkus app from a temporary Maven project.\n"
+                    + "Detected: " + String.join(", ", reasons) + ".\n"
+                    + "Moving the POM could change how Maven builds or starts the app.\n\n"
+                    + next + "\n"
+                    + "From this application module, run:\n  " + launch.mavenCommand() + " quarkus:dev");
         }
         try {
             Files.createSymbolicLink(launch.work.resolve("src"), sources.toRealPath());
         } catch (IOException | UnsupportedOperationException failure) {
             throw new IOException(
-                    "Quarkus Maven launches require permission to link the project's src directory. "
-                            + "Use the development extension if symbolic links are unavailable.",
+                    "BootUI could not link src into its temporary Quarkus project for live reload.\n"
+                            + "Allow symbolic links or use the BootUI Quarkus extension with " + launch.mavenCommand()
+                            + " quarkus:dev.",
                     failure);
         }
         Files.copy(pom, launch.work.resolve("pom.xml"));
         return true;
     }
 
-    private static boolean isStandaloneQuarkus(Path pom) throws IOException {
+    private record Model(boolean quarkus, boolean extension, Set<String> settings) {}
+
+    private static String reason(String name) {
+        return switch (name) {
+            case "parent" -> "a parent POM";
+            case "modules", "subprojects" -> "a multi-module build";
+            case "resources", "testResources" -> "custom resource settings";
+            case "file" -> "file-based profile activation";
+            case "configuration" -> "a plugin configuration that replaces inherited settings";
+            case "jvmArgs", "jvm.args" -> "custom JVM arguments";
+            default -> "a custom Maven setting (" + name + ")";
+        };
+    }
+
+    private static Model inspect(Path pom) throws IOException {
         try (var input = Files.newInputStream(pom)) {
             var reader = MavenRun.xmlInputFactory().createXMLStreamReader(input);
             String path = "";
             boolean quarkus = false;
             boolean spring = false;
-            String unsafe = null;
+            boolean extension = false;
+            boolean bootUiGroup = false;
+            boolean quarkusArtifact = false;
+            var settings = new LinkedHashSet<String>();
             try {
                 while (reader.hasNext()) {
                     reader.next();
                     if (reader.isStartElement()) {
                         String name = reader.getLocalName();
                         if (unsafeSetting(path, name, reader.getAttributeValue(null, "combine.self"))) {
-                            unsafe = name;
+                            settings.add(name);
                         }
                         path += "/" + name;
-                        if (pluginId(path)) {
+                        if (path.equals(DEPENDENCY + "/groupId") || path.equals(DEPENDENCY + "/artifactId")) {
+                            String value = reader.getElementText().strip();
+                            if (name.equals("groupId")) bootUiGroup = RunClasspath.GROUP.equals(value);
+                            else quarkusArtifact = value.equals("bootui-quarkus") || value.equals("bootui-quarkus-4");
+                            path = DEPENDENCY;
+                        } else if (pluginId(path)) {
                             String id = reader.getElementText().strip();
                             quarkus |= id.equals("quarkus-maven-plugin");
                             spring |= path.equals(PLUGIN + "/artifactId") && id.equals("spring-boot-maven-plugin");
                             path = path.substring(0, path.lastIndexOf('/'));
                         }
                     } else if (reader.isEndElement()) {
+                        if (path.equals(DEPENDENCY)) {
+                            extension |= bootUiGroup && quarkusArtifact;
+                            bootUiGroup = false;
+                            quarkusArtifact = false;
+                        }
                         path = path.substring(0, path.lastIndexOf('/'));
                     }
                 }
                 // An unconditional Spring plugin cannot be a Quarkus-only effective build.
                 // Leave an inactive Quarkus profile alone; the effective model rejects two active plugins.
-                if (spring) {
-                    return false;
-                }
-                if (quarkus && unsafe != null) {
-                    throw new IOException("Cannot safely relocate Maven setting " + unsafe + ". " + UNSUPPORTED);
-                }
-                return quarkus;
+                return new Model(quarkus && !spring, extension, settings);
             } finally {
                 reader.close();
             }
         } catch (XMLStreamException invalid) {
-            throw new IOException("Cannot read the application POM.", invalid);
+            throw new IOException(
+                    "BootUI cannot read pom.xml. Check its XML syntax and run Maven validate in this module.", invalid);
         }
     }
 
@@ -232,7 +271,8 @@ final class QuarkusMavenRun {
                 String name = element.getName().getLocalPart();
                 var merge = element.getAttributeByName(new QName("combine.self"));
                 if (unsafeSetting(path, name, merge == null ? null : merge.getValue())) {
-                    throw new IOException("Cannot safely relocate Maven setting " + name + ". " + UNSUPPORTED);
+                    throw new IOException("A temporary Maven project cannot preserve " + reason(name)
+                            + ". Use a standalone Quarkus project or the BootUI extension with quarkus:dev.");
                 }
                 path += "/" + name;
                 if (path.equals(PLUGIN) || path.equals(PROFILE_PLUGIN)) {
@@ -280,7 +320,8 @@ final class QuarkusMavenRun {
             }
         }
         if (!configured || (extension != null && !injected)) {
-            throw new IOException(UNSUPPORTED);
+            throw new IOException(
+                    "BootUI could not configure the temporary Quarkus project. Check that the application POM declares quarkus-maven-plugin.");
         }
     }
 

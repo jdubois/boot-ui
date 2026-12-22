@@ -94,6 +94,19 @@ class CliDistributionIT {
     }
 
     @Test
+    void archiveArgumentsExplainTheRunnerAlternativeWithoutExecutingTheBuild() throws Exception {
+        String jar = System.getProperty("bootui.cli.jar");
+        Files.writeString(directory.resolve("pom.xml"), "not a POM");
+        for (String archive : List.of("app.jar", "app.war")) {
+            Result result = process(List.of(java(), "-jar", jar, "run", archive), Map.of(), directory);
+            assertThat(result.code()).isEqualTo(ExitCodes.ERROR);
+            assertThat(result.output())
+                    .contains("No file arguments", "jdubois/bootui-spring-runner")
+                    .doesNotContain("BootUI run:");
+        }
+    }
+
+    @Test
     void doctorReportsLocalDeclarationsWithoutRunningTheWrapper() throws Exception {
         Path runnable = Path.of(System.getProperty("bootui.cli.jar"));
         Files.writeString(

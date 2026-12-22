@@ -226,6 +226,10 @@ Quarkus on Gradle uses the plugin’s development-only dependency configuration.
 bootui run [--no-agent] [--no-mcp]
 ```
 
+Run the command without a file argument. For a repackaged Spring Boot 4 web JAR or WAR, use the
+[Spring Runner image](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build).
+Packaged Quarkus applications cannot add the extension at runtime.
+
 `bootui run` requests both capabilities by default for this launch only:
 
 - The [Java agent](setup/java-agent.md) instruments the application JVM to show which code ran. `--no-agent`
@@ -242,6 +246,10 @@ The CLI adds only missing dependencies for this run. It reuses an installed star
 supports the launch contract. Otherwise upgrade the integration or use your ordinary launch command.
 Dependency conflicts, unsafe plugin settings or an opt-out that cannot be guaranteed also stop the launch.
 Build files and packaged artifacts stay unchanged; compilation output and dependency caches are normal.
+
+If BootUI cannot move a Quarkus POM into the temporary project, it lists the settings that prevent it
+and suggests a dev-mode command for the original module. That command uses your project's own BootUI
+configuration, not the launch defaults above.
 
 The terminal streams build logs. Use the verified console URL and agent and MCP states for this process, not the
 initial requests or a guessed port. An inactive console can accompany a healthy app. If verification fails, check

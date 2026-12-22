@@ -22,6 +22,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`bootui run`** launches Spring Boot and Quarkus applications with Maven or Gradle without editing the build
   ([#1929](https://github.com/jdubois/boot-ui/issues/1929)).
 - **Maven launches** bypass direct-goal caching so a cache hit cannot replace a running application.
+- **Launch guidance** explains unsupported project layouts and shows how to start Quarkus in the original
+  module ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
 - **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
