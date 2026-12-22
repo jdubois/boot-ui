@@ -200,8 +200,8 @@ class LiveActivityAssemblerTests {
                 .as("a security event's principal marks the request it carries the id of")
                 .isEqualTo("alice");
         assertThat(entry(report, second).sqlNPlusOneSuspected())
-                .as("repeated SQL nested by request id flags its request")
-                .isTrue();
+                .as("a standalone SQL loop has no parent query")
+                .isFalse();
         assertThat(entry(report, first).sqlNPlusOneSuspected()).isFalse();
     }
 
@@ -1077,6 +1077,7 @@ class LiveActivityAssemblerTests {
     void flagsRequestAsSqlNPlusOneSuspectedWhenItsCorrelatedSqlHitsTheThreshold() {
         HttpExchangesReport requests = requests(request("req-1", "/orders", "trace-a", 1_000L));
         List<SqlTraceEntryDto> sql = List.of(
+                sql(0, "select * from orders", "trace-a", 1_000L),
                 sql(1, "select * from item where order_id = ?", "trace-a", 1_001L),
                 sql(2, "select * from item where order_id = ?", "trace-a", 1_002L),
                 sql(3, "select * from item where order_id = ?", "trace-a", 1_003L),

@@ -105,11 +105,14 @@ class DurableJournalCaptureTests {
     @Test
     void liveCompletionDuringBlockedBackfillKeepsSequenceAndProjection() throws Exception {
         RuntimeJournal journal = journal();
+        assertThat(journal.offer(event(0, "retained", "select * from customers")))
+                .isTrue();
         assertThat(journal.offer(event(1, "retained"))).isTrue();
         assertThat(journal.offer(completion(2, "retained"))).isTrue();
         journal.dispatchPending();
         // The startup prepass still sees a SELECT dispatched after the retained completion.
         assertThat(journal.offer(event(3, "retained"))).isTrue();
+        assertThat(journal.offer(event(3, "live", "select * from customers"))).isTrue();
         assertThat(journal.offer(event(4, "live"))).isTrue();
         assertThat(journal.offer(event(5, "live"))).isTrue();
         journal.dispatchPending();
@@ -128,12 +131,12 @@ class DurableJournalCaptureTests {
         } finally {
             writer.blockAppend.countDown();
         }
-        await(() -> writer.checkpoints.contains(6L));
+        await(() -> writer.checkpoints.contains(8L));
 
-        assertThat(writer.entries).extracting(JournalEntry::sequence).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
-        assertThat(writer.checkpoints).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
-        assertThat(writer.events.get(1).activity().sqlNPlusOneSuspected()).isTrue();
-        assertThat(writer.events.get(5).activity().sqlNPlusOneSuspected()).isTrue();
+        assertThat(writer.entries).extracting(JournalEntry::sequence).containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L);
+        assertThat(writer.checkpoints).containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L);
+        assertThat(writer.events.get(2).activity().sqlNPlusOneSuspected()).isTrue();
+        assertThat(writer.events.get(7).activity().sqlNPlusOneSuspected()).isTrue();
         assertThat(capture.status().dropped()).isZero();
     }
 
@@ -839,6 +842,10 @@ class DurableJournalCaptureTests {
     }
 
     private static RuntimeEvent event(long epochMillis, String requestId) {
+        return event(epochMillis, requestId, "select * from orders where id = ?");
+    }
+
+    private static RuntimeEvent event(long epochMillis, String requestId, String sql) {
         return new RuntimeEvent(
                 JournalSource.SQL,
                 epochMillis,
@@ -849,7 +856,7 @@ class DurableJournalCaptureTests {
                 "worker",
                 ThreadKind.WORKER,
                 false,
-                new SqlPayload("select * from orders where id = ?", null, "primary", false));
+                new SqlPayload(sql, null, "primary", false));
     }
 
     private static RuntimeEvent completion(long epochMillis, String requestId) {

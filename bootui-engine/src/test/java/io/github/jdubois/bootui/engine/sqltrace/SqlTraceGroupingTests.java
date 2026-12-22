@@ -44,7 +44,8 @@ class SqlTraceGroupingTests {
                 sql("select * from child where parent_id = ?", "SELECT", 1),
                 sql("select * from child where parent_id = ?", "SELECT", 2),
                 sql("select * from child where parent_id = ?", "SELECT", 3),
-                sql("select * from child where parent_id = ?", "SELECT", 4));
+                sql("select * from child where parent_id = ?", "SELECT", 4),
+                sql("select * from parent", "SELECT", 0));
 
         assertThat(SqlTraceGrouping.group(fourExecutions, 5).get(0).potentialNPlusOne())
                 .isFalse();
@@ -75,9 +76,19 @@ class SqlTraceGroupingTests {
                 sql("select 1", "SELECT", 5));
         List<SqlTraceEntryDto> singleSelect = List.of(sql("select 1", "SELECT", 1));
 
-        assertThat(SqlTraceGrouping.anySuspectedNPlusOne(repeatedSelects, 5)).isTrue();
+        assertThat(SqlTraceGrouping.anySuspectedNPlusOne(repeatedSelects, 5)).isFalse();
         assertThat(SqlTraceGrouping.anySuspectedNPlusOne(singleSelect, 5)).isFalse();
         assertThat(SqlTraceGrouping.anySuspectedNPlusOne(List.of(), 5)).isFalse();
+    }
+
+    @Test
+    void neitherALiteralVariantNorALaterQueryMakesALoopAnNPlusOne() {
+        var entries = List.of(
+                sql("select * from parent", "SELECT", 4),
+                sql("select * from child where id=2", "SELECT", 3),
+                sql("select * from child where id=2", "SELECT", 2),
+                sql("select * from child where id=1", "SELECT", 1));
+        assertThat(SqlTraceGrouping.anySuspectedNPlusOne(entries, 2)).isFalse();
     }
 
     @Test

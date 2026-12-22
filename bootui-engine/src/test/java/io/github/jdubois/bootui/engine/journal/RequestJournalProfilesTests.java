@@ -996,7 +996,7 @@ class RequestJournalProfilesTests {
                         tuple(journal.eventId(asyncEntry("async-7")), List.of("AFTER_RESPONSE")));
         // Captured one event per batch, as recorded: the tail's statement is in an earlier batch than its handoff.
         JournalActivityFeed capture = new JournalActivityFeed(1_000, 5, null);
-        Map<String, Map<String, Integer>> pendingSelects = new HashMap<>();
+        Map<String, JournalActivityFeed.RequestSelects> pendingSelects = new HashMap<>();
         Map<String, Long> pendingWorkEnds = new HashMap<>();
         List<String> captured = new ArrayList<>();
         List<JournalEntry> oldestFirst = new ArrayList<>(journal.entries());

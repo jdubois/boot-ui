@@ -272,6 +272,15 @@ and assessments rather than duplicating their data. Unavailable destinations exp
 Opening Home or choosing a guide never collects diagnostics, starts an assessment or contacts an external service.
 Application details and safety information remain available through the existing shell and panels.
 
+### 4.4.1 Spring Boot developer pages
+
+**Unreleased:** With BootUI active, Spring MVC and WebFlux can replace Spring Boot's whitelabel HTML view on
+404 and 500 responses to loopback `GET` document navigations (`Sec-Fetch-Dest: document`, explicit `text/html`).
+Check the raw peer and Host even when remote console access is enabled. Keep the status, exclude BootUI mounts,
+and never echo request values, exception messages or raw traces. No new route is registered.
+The [override](PROPERTIES.md#spring-boot-developer-pages) applies to Spring Boot's error view selection only.
+Quarkus keeps its own pages.
+
 ### 4.5 Expensive action admission
 
 Explicit expensive scans use one framework-neutral single-flight admission per scanner/service instance. Architecture,
@@ -1873,8 +1882,9 @@ Features:
   neither and is counted in the notes. Each section reports its availability, the weakest tier it used, the tier of
   each shown child, and its total, truncated (above 200 entries), and ambiguous counts; `correlationTiers` lists the tiers the adapter can provide, with a reason
   for each one it cannot; and `approximate` flags a profile that used the time window. Every new field is additive.
-  Repeated identical `SELECT`s above
-  `bootui.activity.n-plus-one-threshold` are surfaced as a potential N+1, together with the distinct application call
+  **Unreleased change:** Unlike the latest release, a request's repeated `SELECT` at or above
+  `bootui.activity.n-plus-one-threshold` is a potential N+1 only if its fingerprint differs from the first
+  executed statement's. The profile includes the distinct application call
   site(s) that issued them (from SQL Trace's call-site capture, `bootui.sql-trace.capture-call-site`, on by default) so a
   flagged group names exactly where in the code to look. Each correlated exception carries the `exceptionGroupId` of
   its Exceptions group, so a profile reaches the group's detail through `GET /bootui/api/exceptions/{id}` or

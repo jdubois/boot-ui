@@ -96,7 +96,11 @@ public class LiveActivityCorrelator {
         ExecutionProfileAssembler assembler = new ExecutionProfileAssembler(
                 properties.getActivity().getNPlusOneThreshold(),
                 ExecutionProfileAssembler.DEFAULT_MAX_CHILDREN_PER_SECTION,
-                properties.getAgent().getExecutors().getMaxHandoff().toMillis());
+                properties.getAgent().getExecutors().getMaxHandoff().toMillis(),
+                id -> {
+                    SqlTraceController controller = sqlTrace.getIfAvailable();
+                    return controller == null ? null : controller.evictedFirstShape(id);
+                });
         List<HttpExchangeDto> requests = requests();
         boolean found =
                 requests.stream().anyMatch(exchange -> ExecutionProfileAssembler.identifies(exchange, requestId));

@@ -156,6 +156,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableConfigurationProperties(BootUiProperties.class)
 @ImportRuntimeHints({BootUiRuntimeHints.class, SqlTraceRuntimeHints.class})
 @Import({
+    MvcDeveloperPagesConfiguration.class,
     OverviewController.class,
     ActionBusyExceptionHandler.class,
     AdvisorViolationExceptionHandler.class,

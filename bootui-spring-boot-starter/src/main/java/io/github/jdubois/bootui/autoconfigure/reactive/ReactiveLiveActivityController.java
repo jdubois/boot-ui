@@ -227,10 +227,12 @@ public class ReactiveLiveActivityController implements InitializingBean {
         this.profileAssembler = new ExecutionProfileAssembler(
                 properties.getActivity().getNPlusOneThreshold(),
                 ExecutionProfileAssembler.DEFAULT_MAX_CHILDREN_PER_SECTION,
-                properties.getAgent().getExecutors().getMaxHandoff().toMillis());
+                properties.getAgent().getExecutors().getMaxHandoff().toMillis(),
+                this::evictedFirstShape);
         this.feedSource = properties.getActivity().feedSource();
         this.exposure = exposure;
-        this.assembler = new LiveActivityAssembler(properties.getActivity().getRequestSlowThresholdMs());
+        this.assembler = new LiveActivityAssembler(
+                properties.getActivity().getRequestSlowThresholdMs(), this::evictedFirstShape);
         // The threshold the exchange repository classifies with; see LiveActivityController for why this is exact.
         this.reservedEntries =
                 new ReservedActivityEntries(properties.getActivity().getRequestSlowThresholdMs());
@@ -923,6 +925,11 @@ public class ReactiveLiveActivityController implements InitializingBean {
                 id,
                 evidence,
                 ProfileCapabilities.traceIdOnly().withPropagation(AgentPropagation.unavailableReason(javaAgent)));
+    }
+
+    private String evictedFirstShape(String requestId) {
+        SqlTraceRecorder recorder = sqlTraceRecorder.getIfAvailable();
+        return recorder == null ? null : recorder.evictedFirstShape(requestId);
     }
 
     private Source<SqlTraceEntryDto> sqlSource() {

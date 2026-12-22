@@ -49,6 +49,12 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-hibernate-orm-deployment-spi</artifactId>
         </dependency>
+        <!-- The SPI alone cannot distinguish XML, reactive and multitenant units. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-orm-deployment</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
             <artifactId>bootui-quarkus-4</artifactId>
@@ -192,6 +198,8 @@
                 <configuration>
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>com.julien-dubois.bootui:bootui-agent</classpathDependencyExclude>
+                        <!-- Do not activate compile-only ORM build steps in non-ORM augmentation fixtures. -->
+                        <classpathDependencyExclude>io.quarkus:quarkus-hibernate-orm-deployment</classpathDependencyExclude>
                     </classpathDependencyExcludes>
                 </configuration>
             </plugin>
@@ -217,6 +225,8 @@
                     </systemPropertyVariables>
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>com.julien-dubois.bootui:bootui-agent</classpathDependencyExclude>
+                        <!-- Do not activate compile-only ORM build steps in non-ORM augmentation fixtures. -->
+                        <classpathDependencyExclude>io.quarkus:quarkus-hibernate-orm-deployment</classpathDependencyExclude>
                     </classpathDependencyExcludes>
                 </configuration>
             </plugin>

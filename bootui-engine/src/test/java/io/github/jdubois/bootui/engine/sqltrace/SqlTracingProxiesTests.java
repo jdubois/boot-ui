@@ -19,6 +19,7 @@ import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder.StatementType;
 import io.github.jdubois.bootui.spi.CorrelationContext;
 import java.io.Closeable;
 import java.lang.reflect.Proxy;
+import java.sql.BatchUpdateException;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -731,7 +732,7 @@ class SqlTracingProxiesTests {
         PreparedStatement ps = mock(PreparedStatement.class);
         when(ds.getConnection()).thenReturn(conn);
         when(conn.prepareStatement("update account set name = ?")).thenReturn(ps);
-        when(ps.executeUpdate()).thenThrow(new SQLException("duplicate key"));
+        when(ps.executeUpdate()).thenThrow(new SQLException("duplicate key", "23505"));
 
         DataSource traced = SqlTracingProxies.wrap(ds, recorder);
         PreparedStatement p = traced.getConnection().prepareStatement("update account set name = ?");
@@ -739,7 +740,30 @@ class SqlTracingProxiesTests {
         assertThatThrownBy(p::executeUpdate).isInstanceOf(SQLException.class).hasMessage("duplicate key");
         CapturedStatement entry = recorder.recent().get(0);
         assertThat(entry.success()).isFalse();
-        assertThat(entry.errorMessage()).isEqualTo("duplicate key");
+        assertThat(entry.errorMessage()).isEqualTo("java.sql.SQLException (SQLState 23505)");
+    }
+
+    @Test
+    void driverMessagesCannotReintroduceHiddenParametersInFailedBatches() throws Exception {
+        for (boolean capture : List.of(false, true)) {
+            var recorder = new SqlTraceRecorder(true, true, capture, false, 10, 100, 2000, 200, 5);
+            DataSource ds = mock(DataSource.class);
+            Connection connection = mock(Connection.class);
+            PreparedStatement driver = mock(PreparedStatement.class);
+            String sql = "insert into account(name) values (?)";
+            var failure = new BatchUpdateException("Batch entry 0: values ('private-name')", "23505", new int[0]);
+            when(ds.getConnection()).thenReturn(connection);
+            when(connection.prepareStatement(sql)).thenReturn(driver);
+            when(driver.executeBatch()).thenThrow(failure);
+
+            var statement = SqlTracingProxies.wrap(ds, recorder).getConnection().prepareStatement(sql);
+            statement.setString(1, "private-name");
+            statement.addBatch();
+            assertThatThrownBy(statement::executeBatch).isSameAs(failure);
+            assertThat(recorder.recent().get(0).errorMessage())
+                    .isEqualTo("java.sql.BatchUpdateException (SQLState 23505)");
+            assertThat(recorder.report(false).toString()).doesNotContain("private-name");
+        }
     }
 
     @Test

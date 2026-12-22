@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -350,6 +351,15 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     private final int nPlusOneThreshold;
 
     private final TieredCaptureBuffer<CapturedStatement> buffer;
+    // Guarded by the buffer. Never retain an evicted statement's text or keep a request past its last row.
+    private final Map<String, RequestHead> requestHeads = new HashMap<>();
+
+    private static final class RequestHead {
+        long firstId = Long.MAX_VALUE;
+        int retained;
+        String evictedShape;
+    }
+
     private final AtomicLong sequence = new AtomicLong();
     private final AtomicLong totalCaptured = new AtomicLong();
     private final AtomicBoolean recording;
@@ -856,7 +866,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
                     threadKind.name(),
                     phase == null ? null : phase.name(),
                     provenance);
-            buffer.add(entry, failedOrSlow);
+            retain(entry, failedOrSlow);
         }
         DeferredSqlEvent deferred = null;
         if (toJournal) {
@@ -888,7 +898,7 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
             totalCaptured.incrementAndGet();
             notifyListeners();
             if (provenance == Provenance.EXECUTION) {
-                enrichActiveSpan(traceId);
+                enrichActiveSpan(traceId, context.requestId());
             }
         }
         return deferred;
@@ -1186,6 +1196,19 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
         }
     }
 
+    /** A driver's message may interpolate bind values, even when parameter recording is off. */
+    static String failureSummary(Throwable failure) {
+        String type = failure.getClass().getName();
+        if (type.length() > 256) type = type.substring(0, 256);
+        try {
+            String state = extractSqlState(failure);
+            return state == null ? type : type + " (SQLState " + state + ")";
+        } catch (RuntimeException unavailable) {
+            // A vendor exception's accessors must not replace the original JDBC failure.
+            return type;
+        }
+    }
+
     private static String extractSqlState(Throwable failure) {
         if (failure == null) {
             return null;
@@ -1277,23 +1300,54 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
      * the panel shows), flags it. Gated behind {@link SpanEnricher#enabled()} so the no-op path pays nothing,
      * and the per-trace grouping is skipped when the statement has no trace correlation.
      */
-    private void enrichActiveSpan(String traceId) {
+    private void enrichActiveSpan(String traceId, String requestId) {
         SpanEnricher enricher = spanEnricher;
         if (!enricher.enabled()) {
             return;
         }
         // Supply the N+1 suspicion lazily: the enricher evaluates it only while the span is not yet flagged,
         // so the per-trace grouping scan is skipped once a request is already suspected (and when uncorrelated).
-        enricher.onSqlStatement(() -> traceId != null && suspectsNPlusOne(traceId));
+        enricher.onSqlStatement(() -> traceId != null && suspectsNPlusOne(traceId, requestId));
     }
 
-    private boolean suspectsNPlusOne(String traceId) {
+    private boolean suspectsNPlusOne(String traceId, String requestId) {
         List<SqlTraceEntryDto> forTrace = recent().stream()
                 .filter(CapturedStatement::executed)
                 .filter(entry -> traceId.equals(entry.traceId()))
+                .filter(entry -> java.util.Objects.equals(requestId, entry.requestId()))
                 .map(entry -> toDto(entry, false))
                 .toList();
-        return SqlTraceGrouping.anySuspectedNPlusOne(forTrace, nPlusOneThreshold);
+        return SqlTraceGrouping.anySuspectedNPlusOne(forTrace, nPlusOneThreshold, evictedFirstShape(requestId));
+    }
+
+    private void retain(CapturedStatement entry, boolean failedOrSlow) {
+        synchronized (buffer) {
+            if (entry.executed() && entry.requestId() != null) {
+                RequestHead head = requestHeads.computeIfAbsent(entry.requestId(), ignored -> new RequestHead());
+                head.retained++;
+                if (entry.id() < head.firstId) {
+                    head.firstId = entry.id();
+                    head.evictedShape = null;
+                }
+            }
+            CapturedStatement lost = buffer.addAndGetEvicted(entry, failedOrSlow);
+            if (lost == null || !lost.executed() || lost.requestId() == null) return;
+            RequestHead head = requestHeads.get(lost.requestId());
+            if (--head.retained == 0) {
+                requestHeads.remove(lost.requestId());
+            } else if (lost.id() == head.firstId) {
+                String fingerprint = SqlStatementNormalizer.fingerprintOf(lost.sql());
+                head.evictedShape = fingerprint.isBlank() ? "" : SqlStatementNormalizer.shapeId(fingerprint);
+            }
+        }
+    }
+
+    /** Opaque first-statement identity only when later executions outlive it in SQL Trace. */
+    public String evictedFirstShape(String requestId) {
+        synchronized (buffer) {
+            RequestHead head = requestHeads.get(requestId);
+            return head == null ? null : head.evictedShape;
+        }
     }
 
     /** Returns the retained executions, most recent first, across both retention tiers. */
@@ -1333,7 +1387,10 @@ public final class SqlTraceRecorder implements IdleReclaimable, RuntimeEventPubl
     }
 
     public void clear() {
-        buffer.clear();
+        synchronized (buffer) {
+            buffer.clear();
+            requestHeads.clear();
+        }
         notifyListeners();
     }
 

@@ -73,9 +73,14 @@ public final class TieredCaptureBuffer<T> {
      * @param value the record to retain
      * @param failedOrSlow whether the record is eligible for the reserved share
      */
-    public synchronized void add(T value, boolean failedOrSlow) {
+    public void add(T value, boolean failedOrSlow) {
+        addAndGetEvicted(value, failedOrSlow);
+    }
+
+    /** Returns the displaced record, if any, so bounded indexes can release it in the same operation. */
+    public synchronized T addAndGetEvicted(T value, boolean failedOrSlow) {
         if (value == null) {
-            return;
+            return null;
         }
         Node<T> node = new Node<>(++sequence, value);
         if (failedOrSlow) {
@@ -83,27 +88,23 @@ public final class TieredCaptureBuffer<T> {
         } else {
             routine.addLast(node);
         }
-        while (routine.size() + flagged.size() > capacity) {
-            evictOne();
+        if (routine.size() + flagged.size() > capacity) {
             evicted++;
+            return evictOne().value();
         }
+        return null;
     }
 
-    private void evictOne() {
+    private Node<T> evictOne() {
         if (flagged.size() > reservedCapacity) {
             // The oldest flagged record is outside the reservation, so it competes with routine records by age.
             Node<T> oldestRoutine = routine.peekFirst();
             Node<T> oldestFlagged = flagged.peekFirst();
             if (oldestRoutine == null || oldestFlagged.sequence() < oldestRoutine.sequence()) {
-                flagged.pollFirst();
-            } else {
-                routine.pollFirst();
+                return flagged.removeFirst();
             }
-        } else if (!routine.isEmpty()) {
-            routine.pollFirst();
-        } else {
-            flagged.pollFirst();
         }
+        return routine.isEmpty() ? flagged.removeFirst() : routine.removeFirst();
     }
 
     /** Drops every retained record. The eviction count is kept: it reports records lost to capacity since startup. */

@@ -771,7 +771,7 @@ public final class SqlTracingProxies {
                 deferResultSet = result instanceof ResultSet || ("execute".equals(name) && Boolean.TRUE.equals(result));
             } catch (Throwable ex) {
                 success = false;
-                error = ex.getMessage();
+                error = SqlTraceRecorder.failureSummary(ex);
                 throw ex;
             } finally {
                 if (checkout != null) {
@@ -833,7 +833,7 @@ public final class SqlTracingProxies {
                 return result;
             } catch (Throwable ex) {
                 success = false;
-                error = ex.getMessage();
+                error = SqlTraceRecorder.failureSummary(ex);
                 throw ex;
             } finally {
                 if (checkout != null) {
