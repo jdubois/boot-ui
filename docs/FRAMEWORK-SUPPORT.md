@@ -21,8 +21,6 @@ Supported patches do not need to equal BootUI's build patch.
 | 3 | `bootui-quarkus` / `bootui-quarkus-deployment` | 17 | 3.33+ within 3.x | 3.40.2.1 LTS |
 | 4 | `bootui-quarkus-4` / `bootui-quarkus-4-deployment` | 21 | 4.0.0+ within 4.x | 4.0.2.1, initially non-LTS |
 
-**Unreleased change:** The latest release builds against Quarkus 3.40.2 and 4.0.1. The supported ranges are unchanged.
-
 Choose exactly one generation. Quarkus 4 retains the same `quarkus` discriminator, Vue UI, DTOs, REST, MCP, and CLI
 contracts; it does not add another request stack or imply native parity. See [setup](setup/quarkus.md) and the
 [current execution boundaries](QUARKUS-SUPPORT.md#quarkus-4).
@@ -91,7 +89,7 @@ The PostgreSQL, MySQL, and Oracle panels behave differently, because
 they are vendor-specific. Without that vendor's JDBC driver on the runtime classpath they do not appear at all, so a
 manifest can legitimately carry 62 panels rather than the 65 in the catalog.
 
-**Unreleased:** Maven Dashboard and Maven Build need a local Maven checkout on the JVM.
+Maven Dashboard and Maven Build need a local Maven checkout on the JVM.
 
 That is always current for your app and your dependencies. Prefer it over any list in the documentation.
 

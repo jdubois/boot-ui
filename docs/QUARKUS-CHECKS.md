@@ -21,7 +21,7 @@ explicit scan, never execute an analyzer, and do not assess runtime security or 
 by themselves. A missing build file produces no absence finding. The bounded local inspection does not resolve remote
 Maven parents, Gradle applied scripts or convention plugins, or organization-managed CI configuration.
 
-**Unreleased change:** compared with the latest release, JVM scans also check
+JVM scans also check
 [default JSSE groups](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
 (`SEC-TLS-001`, INFO). This is not an observation of the Vert.x listener or a native TLS engine.
 

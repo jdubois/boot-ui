@@ -9,7 +9,7 @@ For Spring Boot, add the [starter](#add-the-starter-dependency) to your MVC or [
 application. For Quarkus, use the [extension](setup/quarkus.md) that matches your Quarkus version.
 
 To try BootUI without changing your build, [run an existing Spring Boot JAR in Docker](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build)
-or [run from source with the CLI](#run-from-source) (**Unreleased**).
+or [run from source with the CLI](#run-from-source).
 
 ## Prerequisites
 
@@ -152,9 +152,8 @@ See the [command line reference](CLI.md) for custom URLs, output formats and oth
 
 ### Run from source
 
-**Unreleased:** [`bootui run`](CLI.md#run-from-source) starts your app with BootUI for one launch without
+[`bootui run`](CLI.md#run-from-source) starts your app with BootUI for one launch without
 editing `pom.xml` or your Gradle build. It reuses a compatible starter or extension if you already have one.
-The latest release doesn't include `bootui run` yet.
 
 <RunQuickstart />
 
@@ -163,7 +162,7 @@ If it depends on sibling modules, [install them first](CLI.md#run-from-source).
 
 ### Record a Maven build
 
-**Unreleased:** `bootui run` records the Maven launch, not a full build. To see all modules in
+`bootui run` records the Maven launch, not a full build. To see all modules in
 [Maven Dashboard](features/developer-tools.md#maven-dashboard), run this from the reactor root:
 
 ```bash

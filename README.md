@@ -26,10 +26,10 @@ compatibility, and verification boundaries. JVM tests do not establish native ex
 
 ## Try it locally
 
-**Unreleased:** `bootui run` starts a trusted Spring Boot or Quarkus application without editing its build.
+`bootui run` starts a trusted Spring Boot or Quarkus application without editing its build.
 See [supported Maven and Gradle projects](docs/CLI.md#run-from-source).
 It requests Java instrumentation (`--no-agent` to skip) and local MCP (`--no-mcp` to skip).
-The latest release doesn’t include `run` yet. [Install manually or copy a prompt for your agent](https://www.julien-dubois.com/boot-ui/setup#run-from-source).
+[Install manually or copy a prompt for your agent](https://www.julien-dubois.com/boot-ui/setup#run-from-source).
 
 To try the sample with Docker or Podman:
 
@@ -68,7 +68,7 @@ locations where available, and previewed Markdown to copy into an editor or agen
 
 ## Use with Hypersistence Optimizer
 
-**Unreleased:** If your application already runs
+If your application already runs
 [Hypersistence Optimizer](https://vladmihalcea.com/hypersistence-optimizer/), BootUI can show its findings next to its
 own. Expose the Optimizer as a bean, as you already do, and turn the integration on:
 

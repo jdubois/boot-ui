@@ -616,7 +616,7 @@ positional names (`default`, `datasource-2`). The Hibernate cross-reference need
 
 ### Database Optimizer findings
 
-**Unreleased:** With the [Hypersistence Optimizer integration](#hibernate) on, the Database panel shows the Optimizer's
+With the [Hypersistence Optimizer integration](#hibernate) on, the Database panel shows the Optimizer's
 database server settings (such as PostgreSQL's `statement_timeout`), JDBC Driver properties, and connection pool
 findings in a separate **Hypersistence Optimizer** section.
 
@@ -644,7 +644,7 @@ remain HIGH under the separate HIB-FETCH-010. Existing HIB-FETCH-001 dismissals 
 so previously dismissed collection findings reappear on the next scan. See the
 [dismissal migration](../HIBERNATE-CHECKS.md#hib-fetch-001-review-eager-to-one-fetch-plans).
 
-**Unreleased:** If the application already creates a Hypersistence Optimizer as a Spring bean or a Quarkus
+If the application already creates a Hypersistence Optimizer as a Spring bean or a Quarkus
 `@Singleton` or `@ApplicationScoped` bean, set `bootui.hypersistence-optimizer.enabled=true` to show its retained
 findings in a separate **Hypersistence Optimizer** section; database server, JDBC Driver, and connection pool findings
 go to the [Database](#database-optimizer-findings) panel instead. Findings are sorted by priority, expand to up to five
@@ -728,7 +728,7 @@ declare no supported static security analyzer. It never runs those tools, assess
 intercepts live traffic, exposes credentials, keys, or session identifiers, or modifies the configuration. The same
 panel and `/bootui/api/security` contract support all three stacks.
 
-**Unreleased change:** unlike the latest release, **Run security checks** also reports missing
+**Run security checks** also reports missing
 [hybrid TLS key exchange groups](../SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
 in Java's defaults. This can initialize the default SSL context and load key and trust stores.
 The check does not tell you what a connection negotiated.
@@ -1070,7 +1070,7 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
 
 ![Maven Build with performance tips above the findings](../images/bootui-build-advisor.webp)
 
-**Unreleased:** Select **Run build checks** to inspect local Maven declarations without running Maven.
+Select **Run build checks** to inspect local Maven declarations without running Maven.
 Expand **Maven project** to [verify the checkout](../CLI.md#choosing-a-maven-project) before applying a fix.
 `bootui maven doctor` checks the project in your terminal without changing this panel.
 Expand a finding for the affected file, a recommendation and a snippet you can copy. Review placeholders and

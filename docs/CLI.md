@@ -11,9 +11,9 @@ $ bootui http exchanges --limit 20
 
 Every diagnostic command is generated from the same registry as the [MCP](AI-AGENTS.md) tools.
 `tools` reads the CLI catalog. `mcp status|enable|disable` call the MCP Server panel directly.
-`docs`, `update`, `ci`, `init`, `instances` and [**Unreleased** `run`](#run-from-source) are client-side commands, not MCP tools.
+`docs`, `update`, `ci`, `init`, `instances` and [`run`](#run-from-source) are client-side commands, not MCP tools.
 
-**Unreleased change:** Unlike the latest release, `bootui mcp status` can show a narrower catalog than
+`bootui mcp status` can show a narrower catalog than
 `bootui tools`. The [MCP allowlist](AI-AGENTS.md#limit-mcp-tools) does not restrict CLI commands.
 
 The Quarkus generations use different application extension coordinates, not different CLI commands or platform
@@ -196,8 +196,8 @@ turns off the passive notice everywhere, and `BOOTUI_MAVEN_REPO` points it at a 
 
 ## Run from source
 
-**Unreleased:** The latest release does not include `bootui run`. Check `bootui --version` and `bootui run --help`
-before starting. [Setup](SETUP.md#run-from-source) offers manual installation and a prompt for your coding agent.
+Check `bootui --version` and `bootui run --help` before starting.
+[Setup](SETUP.md#run-from-source) offers manual installation and a prompt for your coding agent.
 
 Change into one trusted web application directory. Use a compatible JDK 17+ (21+ for Quarkus 4).
 The wrapper, plugins and app run with your permissions. Choose a directory with just one build system:
@@ -259,7 +259,7 @@ Help exits `0`; usage and launcher errors exit `1`. The CLI relays the launched 
 
 ## Maven builds
 
-**Unreleased:** The latest release has neither of these local commands. Run them in a Maven checkout:
+Run these commands in a Maven checkout:
 
 ```bash
 bootui maven doctor --json
@@ -292,7 +292,7 @@ a checkout and BootUI home.
 
 ### Choosing a Maven project
 
-**Unreleased:** Expand **Maven project** in either panel. Run `bootui maven doctor` from your intended project
+Expand **Maven project** in either panel. Run `bootui maven doctor` from your intended project
 and compare the checkout ID. BootUI uses the app's working directory, not the location or contents of its JAR.
 For example, `java -jar target/app.jar` from the project can find the POM; starting in `target/` cannot.
 
@@ -406,7 +406,7 @@ Reports differ in how they name their finding array — `pentest report` has `fi
 `results` — so check the shape with `bootui <command> --json | jq keys` before filtering one. What every scan and
 report shares is `severityCounts`, which is what the [CI](#in-ci) gate below uses.
 
-**Unreleased change:** unlike the latest release, `bootui security scan` and live CI Security scans can initialize
+`bootui security scan` and live CI Security scans can initialize
 the application's default SSL context and load key and trust stores. The [JSSE defaults check](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
 counts toward an INFO threshold. `bootui security report` only reads cached results.
 

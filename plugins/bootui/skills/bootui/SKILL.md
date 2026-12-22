@@ -63,7 +63,7 @@ mode, not dependencies. Do not add the Spring starter to Quarkus or the Quarkus 
 
 ## Launch once without editing the build
 
-**Unreleased:** The latest release does not include `bootui run`. For a requested launch, follow the
+For a requested `bootui run` launch, follow the
 [agent launch guide](https://www.julien-dubois.com/boot-ui/llms.txt). Check `bootui --version` and
 `bootui run --help` before installing or proposing an upgrade. Get approval before installing or replacing a CLI.
 
@@ -161,7 +161,7 @@ or predates `docs`, say that offline documentation is unavailable and read
 BootUI answers the same questions from one tool registry, under the same per-panel enable and read-only policy. The CLI
 and the MCP server use independent transports; the browser panels show the same data.
 
-**Unreleased change:** Unlike the latest release, `bootui.mcp.allowlist` can restrict the tools listed by MCP.
+`bootui.mcp.allowlist` can restrict the tools listed by MCP.
 Respect that list. Do not switch to the CLI or HTTP to call an omitted or refused tool.
 
 Pick the route already available instead of setting up another:
@@ -338,7 +338,7 @@ process or affect the advisor verdict. If the remaining budget cannot preserve t
 second for the final identity check, the optional call is skipped and reported as `ERROR`.
 
 Read the full command guide with `bootui docs cli`; each diagnostic command maps to the MCP
-tool of the same behavior. `docs`, `update`, `ci`, `init`, `instances` and **Unreleased** `run` are client-side exceptions. `bootui agent status` maps to
+tool of the same behavior. `docs`, `update`, `ci`, `init`, `instances` and `run` are client-side exceptions. `bootui agent status` maps to
 `get_agent_status` and is read-only on Spring MVC, WebFlux, and
 Quarkus.
 
@@ -512,7 +512,7 @@ This is an agent workflow, not a new scan tool, server-side assessment job, or c
 
 ### Establish scope and collect evidence
 
-**Unreleased:** For Maven, read `get_build_report` (recorded runs) and `get_build_advisor_report` (cached checks)
+For Maven, read `get_build_report` (recorded runs) and `get_build_advisor_report` (cached checks)
 first. Compare `workspace.checkoutId` with `bootui maven doctor --json` in the intended checkout before edits.
 For missing recordings compare both checkout and history IDs with the recorder output. Check `BOOTUI_MAVEN_ROOT`
 and `BOOTUI_HOME` before suggesting a restart. Plain IDE builds are not recorded.
@@ -570,7 +570,7 @@ contributing count. Missing or unscored reports never supply fake zeros or hundr
 are not returned by `get_overview` or `bootui overview`.
 Existing GET reports do not authorize fresh scans or external queries.
 
-**Unreleased change:** unlike the latest release, `security_scan` can initialize the default SSL context and load
+`security_scan` can initialize the default SSL context and load
 key and trust stores. `SEC-TLS-001` (INFO) reports no recognized hybrid ML-KEM group in JSSE defaults. A missing
 finding does not prove support, and defaults do not establish what a connection negotiated.
 

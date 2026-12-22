@@ -1,6 +1,6 @@
 # Maven build checks
 
-**Unreleased:** [Maven Build](features/advisors.md#maven-build) and `bootui maven doctor` check local
+[Maven Build](features/advisors.md#maven-build) and `bootui maven doctor` check local
 declarations, not the effective POM. They do not run Maven, resolve parents, activate profiles, inspect user settings
 or read build logs. Review each snippet against the project's Java baseline and plugin versions before applying it.
 

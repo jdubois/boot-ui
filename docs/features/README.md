@@ -55,7 +55,7 @@ penetration testing (Pentesting and HTTP Probe), security configuration, and dep
 Home shows optional integrations only when they are available in the running application. It hides panels that
 do not apply to the platform (such as Spring-only panels on Quarkus) and omits empty topics.
 
-**Unreleased:** In a Maven checkout, choose **Improve its build** to go directly to
+In a Maven checkout, choose **Improve its build** to go directly to
 [Maven Build](./advisors.md#maven-build) or [Maven Dashboard](./developer-tools.md#maven-dashboard).
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to

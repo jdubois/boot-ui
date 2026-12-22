@@ -60,7 +60,7 @@ declarations observed in the bounded local project and repository files.
 
 - **Severity**: INFO
 
-**Unreleased change:** unlike the latest release, an explicit Security scan checks the default Java TLS
+An explicit Security scan checks the default Java TLS
 context for hybrid ML-KEM key exchange groups. This includes scans from MCP, the CLI and live CI. First use
 can initialize and cache the default context, run provider code and load key and trust stores. Initialization
 failures can persist until the JVM restarts. The check makes no connection. Cached reads never repeat it.

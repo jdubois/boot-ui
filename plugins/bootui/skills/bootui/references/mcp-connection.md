@@ -5,7 +5,7 @@ Set this up only when the user asks to connect an agent or MCP client to BootUI.
 your tool list, just call them — there is nothing to configure. For a one-off diagnostic, use the CLI instead. The full
 guide is at `https://github.com/jdubois/boot-ui/blob/main/docs/AI-AGENTS.md`.
 
-**Unreleased:** `bootui run` requests local MCP for this launch if no mode is configured. Check its reported state.
+`bootui run` requests local MCP for this launch if no mode is configured. Check its reported state.
 Respect explicit `OFF` or `AUTO` and never try to override `--no-mcp`. A launch request is not client setup approval.
 
 On ordinary launches, enable MCP with `bootui.mcp.enabled=ON` or the MCP Server panel toggle, then configure the agent

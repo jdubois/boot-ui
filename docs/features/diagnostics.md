@@ -7,7 +7,7 @@ description: Investigate a failed request using traces, recent exceptions and lo
 
 ## Developer pages
 
-**Unreleased:** On Spring MVC and WebFlux, opening a missing URL in a local browser can suggest a similar
+On Spring MVC and WebFlux, opening a missing URL in a local browser can suggest a similar
 `GET` mapping. Open it in HTTP Probe to fill in any parameters before sending. If `/` returns 404, BootUI
 explains how to add a home page. On a 500, use **Inspect request** to follow the failure into Live Activity.
 

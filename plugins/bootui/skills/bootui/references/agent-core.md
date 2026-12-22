@@ -55,7 +55,7 @@ recommended route is missing, say once in the report what enabling it would add;
 
 ## Reach BootUI
 
-**Unreleased change:** Unlike the latest release, MCP can have an allowlist. Check `tools/list` before calling
+MCP can have an allowlist. Check `tools/list` before calling
 any tool. A missing or refused tool is not evidence that MCP points to the wrong instance. Never use another
 interface to evade a restriction.
 

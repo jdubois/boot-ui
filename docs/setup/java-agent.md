@@ -12,7 +12,7 @@ changed executed ([Code Inventory](../features/java-agent.md#code-inventory)), w
 ([method probes](../features/java-agent.md#method-probes)). It works on Spring MVC, Spring WebFlux, and Quarkus, in
 development and tests only. An application started without it behaves exactly as before.
 
-**Unreleased:** [`bootui run`](../CLI.md#run-from-source) requests the matching agent for one launch.
+[`bootui run`](../CLI.md#run-from-source) requests the matching agent for one launch.
 Skip manual attachment in that case. `--no-agent` prevents attachment and claims; `bootui.agent.enabled=false`
 prevents a claim. Check **Java Agent** for the actual state and sensor readiness.
 

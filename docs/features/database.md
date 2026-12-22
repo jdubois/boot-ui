@@ -430,8 +430,8 @@ The SQL Trace panel shows the SQL statements your application recently executed.
 statement, bound parameters, statement type, connection id, executing thread, call site, and error.
 If the same SELECT repeats for each row, [check for a Hibernate N+1 query](../guides/hibernate-n-plus-one.md).
 
-**Unreleased change:** SQL Trace shows the exception type and SQLState when available instead of the raw
-driver message shown in the latest release. Drivers can include bind values in those messages.
+SQL Trace shows the exception type and SQLState when available instead of the raw driver message,
+which can include bind values.
 
 Executions are kept in a bounded buffer, most recent first, with aggregate stats: total, average, and maximum time,
 slow-query and failure counts, per-category counters, and evictions. A slow-query threshold highlights expensive
@@ -524,8 +524,8 @@ has its own [SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-c
 
 ::: details On Quarkus: Hibernate ORM and Panache
 
-**Unreleased:** In JVM dev and test mode, BootUI measures Hibernate ORM executions on the default persistence unit
-using the default Agroal pool. The latest release shows only ORM preparations. Exercise a route several times, then
+In JVM dev and test mode, BootUI measures Hibernate ORM executions on the default persistence unit
+using the default Agroal pool. Exercise a route several times, then
 check [Runtime Insights](runtime-insights.md) for repeated SELECTs and large reads. No bind values are needed.
 Rows count JDBC cursor traversal, not entities: a fetch join can remove an N+1 and still read many rows.
 

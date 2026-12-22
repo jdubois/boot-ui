@@ -108,7 +108,7 @@ Default activation rules:
 
 `bootui.enabled=AUTO` is the default. Ordinary launches fail closed without an enabled profile or DevTools.
 
-**Unreleased:** On Spring MVC and WebFlux, [`bootui run`](CLI.md#run-from-source) also permits `AUTO` for one
+On Spring MVC and WebFlux, [`bootui run`](CLI.md#run-from-source) also permits `AUTO` for one
 local launch without active profiles, configured default profiles or explicit profile lists. It sets neither
 a profile nor `bootui.enabled=ON`. When active profiles are absent, evaluate configured defaults. Never treat
 an unknown profile as development, override `OFF` or invalid settings, or add launch defaults for a disabled
@@ -274,7 +274,7 @@ Application details and safety information remain available through the existing
 
 ### 4.4.1 Spring Boot developer pages
 
-**Unreleased:** With BootUI active, Spring MVC and WebFlux can replace Spring Boot's whitelabel HTML view on
+With BootUI active, Spring MVC and WebFlux can replace Spring Boot's whitelabel HTML view on
 404 and 500 responses to loopback `GET` document navigations (`Sec-Fetch-Dest: document`, explicit `text/html`).
 Check the raw peer and Host even when remote console access is enabled. Keep the status, exclude BootUI mounts,
 and never echo request values, exception messages or raw traces. No new route is registered.
@@ -316,7 +316,7 @@ and stops only the duplicate caller's spinner.
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
 its code**, and **Let your agent help**, each with a short explanation.
-**Unreleased:** When either Maven panel is available, **Improve its build** precedes **Let your agent help**
+When either Maven panel is available, **Improve its build** precedes **Let your agent help**
 and shows the available Maven Build and Maven Dashboard links without a topic step.
 **Test its security** includes Pentesting. Guides show optional integrations only when available and omit panels
 that do not apply to the running platform or runtime, along with any resulting empty topics. The diagnostic guides
@@ -1202,7 +1202,7 @@ Acceptance criteria:
 
 ### Maven builds
 
-**Unreleased:** On the JVM a readable regular `pom.xml` in the application working directory, without a competing
+On the JVM a readable regular `pom.xml` in the application working directory, without a competing
 Gradle build, enables `build` and `build-advisor`. An absolute `BOOTUI_MAVEN_ROOT` selects that exact project;
 invalid overrides fail closed. Availability checks file metadata only. For reports and local commands, automatic
 discovery walks at most 12 levels, following literal local module or subproject declarations across gaps in
@@ -1793,7 +1793,7 @@ Features:
   `FAULT_TOLERANCE`, and (Spring servlet/WebFlux only) `CACHE` entries normalized to a common shape (timestamp, type, severity,
   one-line summary, optional duration and correlation id), sorted newest-first and capped by
   `bootui.activity.max-entries`. The journal feed adds the journal's own entry types, such as `TRANSACTION`, `LOG`,
-  `AI`, `ORM`, `WEBSOCKET`, `APP_EVENT`, `MARKER`, and, with the BootUI agent, `ASYNC`. **Unreleased:** both feeds also merge
+  `AI`, `ORM`, `WEBSOCKET`, `APP_EVENT`, `MARKER`, and, with the BootUI agent, `ASYNC`. Both feeds also merge
   memory-only `HYPERSISTENCE_OPTIMIZER` rows for new runtime events of an already-created Hypersistence Optimizer, unless
   Live Activity persistence is enabled ([advisors](features/advisors.md)). The live `since` cursor
   supports incremental reads; the durable store additionally returns a store-wide global polling/paging cursor and
@@ -1904,7 +1904,7 @@ Features:
   neither and is counted in the notes. Each section reports its availability, the weakest tier it used, the tier of
   each shown child, and its total, truncated (above 200 entries), and ambiguous counts; `correlationTiers` lists the tiers the adapter can provide, with a reason
   for each one it cannot; and `approximate` flags a profile that used the time window. Every new field is additive.
-  **Unreleased change:** Unlike the latest release, a request's repeated `SELECT` at or above
+  A request's repeated `SELECT` at or above
   `bootui.activity.n-plus-one-threshold` is a potential N+1 only if its fingerprint differs from the first
   executed statement's. The profile includes the distinct application call
   site(s) that issued them (from SQL Trace's call-site capture, `bootui.sql-trace.capture-call-site`, on by default) so a
@@ -3483,7 +3483,7 @@ resolves remote configuration; missing build files and indeterminate inspections
 `SEC-STATIC-001` is INFO advice only and does not establish runtime security evidence or a score. Cached report GETs
 do not inspect project files.
 
-**Unreleased change:** compared with the latest release, explicit Security scans also evaluate
+Explicit Security scans also evaluate
 [`SEC-TLS-001`](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
 on observable JVMs, even without Spring Security. A conclusive default JSSE list adds one to `rulesEvaluated`;
 absence of a recognized hybrid adds one INFO rule and occurrence. Missing or ambiguous evidence contributes
@@ -3680,11 +3680,11 @@ Initial endpoints:
 | `/bootui/api/dev-services/{id}/restart`      | POST   | Restart a bean-backed service only when explicitly enabled                             |
 | `/bootui/api/data/repositories`              | GET    | Detected Spring Data repositories (summary)                                            |
 | `/bootui/api/data/repositories/{name}`       | GET    | Spring Data repository detail with query methods                                       |
-| `/bootui/api/hibernate`              | GET    | Latest Hibernate/JPA advisor report, plus any Hypersistence Optimizer findings (`optimizer`, `null` when none; **Unreleased**) |
+| `/bootui/api/hibernate`              | GET    | Latest Hibernate/JPA advisor report, plus any Hypersistence Optimizer findings (`optimizer`, `null` when none) |
 | `/bootui/api/hibernate/scan`         | POST   | Run explicit read-only Hibernate/JPA advisor checks                                    |
 | `/bootui/api/hibernate-statistics`   | GET    | Live read-only Hibernate `SessionFactory` statistics (Hibernate Statistics panel)      |
 | `/bootui/api/hibernate-statistics/enable` | POST | Enable Hibernate statistics collection for the current runtime                         |
-| `/bootui/api/database-advisor`       | GET    | Latest Database advisor report, with per-datasource read status and scan diagnostics, plus any Hypersistence Optimizer database findings (`optimizer`, `null` when none; **Unreleased**) |
+| `/bootui/api/database-advisor`       | GET    | Latest Database advisor report, with per-datasource read status and scan diagnostics, plus any Hypersistence Optimizer database findings (`optimizer`, `null` when none) |
 | `/bootui/api/database-advisor/scan`  | POST   | Run explicit read-only, bounded physical-schema checks                                 |
 | `/bootui/api/postgresql`             | GET    | Latest PostgreSQL vital-signs report without starting a database read                  |
 | `/bootui/api/postgresql/read`        | POST   | Run an explicit bounded, read-only PostgreSQL statistics read                          |
@@ -3905,7 +3905,7 @@ Initial properties:
 | `bootui.ai.max-recent-chats`                 | `100`                                   | Maximum recent chat rows surfaced by the AI Framework panel, capped by the API.                   |
 | `bootui.ai.show-content-capture-banner`      | `true`                                  | Shows guidance when Spring AI or LangChain4j prompt/completion content is not captured in spans.  |
 | `bootui.mcp.enabled`                         | `OFF`                                   | Initial state of the local-only MCP server for AI agents. `OFF`/`AUTO` start it disabled; `ON` starts it enabled. The MCP Server panel can toggle it at runtime, overriding this value. |
-| `bootui.mcp.allowlist`                       | Unset                                   | **Unreleased:** Exact MCP tool names in a single comma-separated string. See [Properties](PROPERTIES.md#mcp-server). |
+| `bootui.mcp.allowlist`                       | Unset                                   | Exact MCP tool names in a single comma-separated string. See [Properties](PROPERTIES.md#mcp-server). |
 | `bootui.mcp.max-results`                     | `200`                                   | Maximum items returned by paginated MCP read tools (config, beans, mappings, logs, traces, etc.). |
 | `bootui.mcp.max-payload-bytes`               | `1048576`                               | Maximum incoming JSON-RPC request bytes, enforced before full body materialization. |
 | `bootui.mcp.max-concurrent-calls`            | `20`                                    | Maximum concurrent tool calls; additional calls fail immediately with server-defined error `-32001`. |
@@ -3987,7 +3987,7 @@ Design rules:
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),
   overriding the configured property for the lifetime of the running application. While disabled, JSON-RPC requests are
   refused in-band with a `server disabled` error.
-- **Unreleased:** For an eligible `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
+- For an eligible `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
   still starts it disabled. `--no-mcp` vetoes both startup and live enablement, even with explicit `ON`.
 - **In-process and dependency-light.** Implemented as a hand-rolled JSON-RPC 2.0 server (`initialize`, `ping`,
   `server/discover`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`) served over the existing HTTP stack at
@@ -4091,7 +4091,7 @@ Design rules:
   them answers `-32602` with `Tool not available in this application: <name>.` and the panel's unavailable reason, also
   in `error.data` (`tool`, `panel`, `reason`), while a name outside the catalog keeps `Unknown tool: <name>`. The CLI
   facade answers both with `404`. A catalog tool whose panel is disabled gets the in-band disabled refusal instead.
-- **Unreleased change:** Compared with the latest release, `bootui.mcp.allowlist` can narrow `tools/list` and the
+- `bootui.mcp.allowlist` can narrow `tools/list` and the
   MCP Server status and toggle responses to the available, listed tools in registry order. Unset preserves the
   previous catalog. In both protocol eras, a call to a known but excluded tool returns HTTP 200 with
   `result.isError: true` and `Tool <name> is not permitted by bootui.mcp.allowlist.` before availability lookup
@@ -4287,7 +4287,7 @@ Design rules:
   precedence. The Markdown summary shows at most 50 sanitized rule summaries, prioritizes threshold-meeting findings,
   names stable assessment error codes, and states when additional summaries remain in the complete bundle; raw finding
   text is never included.
-- **Unreleased:** `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
+- `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
   target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
   Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).
   Maven launches pass `-Dmaven.build.cache.cacheSingleGoal=false` so foreground goals execute even on a warm cache.

@@ -116,7 +116,7 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
   Spring DevTools, and Transactions do not apply to Quarkus; JMS is not available yet.
 - **No transaction capture.** SQL statements carry no transaction id, and `transaction-across-remote-call`,
   `split-transaction-writes`, and `readonly-candidate-transaction` are unavailable. `connection-reacquisition` keeps its count without call sites.
-- **Unreleased change:** Unlike the latest release, [SQL Trace](features/database.md#sql-trace) measures default-unit
+- [SQL Trace](features/database.md#sql-trace) measures default-unit
   Hibernate ORM executions on the default Agroal pool in JVM dev and test mode. Where it can only observe preparation,
   session totals cannot prove which statements ran or how many rows they read.
 - **No cache events and no WebSocket frames.** `quarkus-cache` exposes no access listener.

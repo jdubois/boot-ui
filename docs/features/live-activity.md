@@ -37,7 +37,7 @@ integrations.
 | WebSockets         | `WEBSOCKET`       | Inbound WebSocket handlers                              |
 | ORM                | `ORM`             | Hibernate sessions                                      |
 | Async handoffs     | `ASYNC`           | BootUI agent executor propagation                       |
-| Hypersistence Optimizer | `HYPERSISTENCE_OPTIMIZER` | **Unreleased:** New runtime findings of an existing Hypersistence Optimizer when `bootui.hypersistence-optimizer.enabled=true`, shown as `OPTIMIZER`. Kept in memory, cleared by **Clear recording**, and hidden while persistence is enabled. Not on Quarkus ([details](advisors.md#hibernate)) |
+| Hypersistence Optimizer | `HYPERSISTENCE_OPTIMIZER` | New runtime findings of an existing Hypersistence Optimizer when `bootui.hypersistence-optimizer.enabled=true`, shown as `OPTIMIZER`. Kept in memory, cleared by **Clear recording**, and hidden while persistence is enabled. Not on Quarkus ([details](advisors.md#hibernate)) |
 
 Each `@Scheduled` execution is recorded with start, success, failure, and duration, without extra proxying. A run gets
 its own BootUI execution id, so the SQL, exceptions, and REST client calls it makes nest under it, even on another
@@ -178,7 +178,7 @@ The EXCEPTION feed row uses the same group link. **Back to request profile** pre
 Older entries without a group ID open a class-name search instead; BootUI never guesses a group. Cleared, evicted,
 or policy-disabled groups show an explicit unavailable state.
 
-**Unreleased change:** Unlike the latest release, Live Activity only flags a potential N+1 when the repeated
+Live Activity only flags a potential N+1 when the repeated
 `SELECT` reaches `bootui.activity.n-plus-one-threshold` after a different statement. Standalone loops remain
 visible in [Runtime Insights](runtime-insights.md). Each flagged
 group lists the call sites in your own code that issued it (class, method, and line, from

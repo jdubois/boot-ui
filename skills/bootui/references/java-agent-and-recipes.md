@@ -2,7 +2,7 @@
 
 ## Attach the optional Java agent
 
-**Unreleased:** `bootui run` already requests the matching agent for one launch. Check the reported
+`bootui run` already requests the matching agent for one launch. Check the reported
 state before suggesting manual setup. Respect `--no-agent` and `bootui.agent.enabled=false`; never attach twice.
 
 The BootUI Java agent powers Code Inventory, Code Paths, Side Effects, method probes, caught-exception findings, and
@@ -225,7 +225,7 @@ Their detail pages add `identities` (a stable key such as `v1:unit=orders|entity
 `changes` (`NEW`, `UNCHANGED`, or `null`), aligned with `violations`; follow one finding across scans by identity,
 never by message.
 
-**Unreleased:** when the application runs Hypersistence Optimizer and sets
+when the application runs Hypersistence Optimizer and sets
 `bootui.hypersistence-optimizer.enabled=true`, the Hibernate and Database reports' separate `optimizer` sections list
 its retained findings by unit, event type, category, and priority, with bounded `samples` and an `infoUrl` to read:
 database server, JDBC Driver, and connection pool findings in the Database report, the rest in the Hibernate report.

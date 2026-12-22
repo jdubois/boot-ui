@@ -1,7 +1,7 @@
 # BootUI
 
 > Start one trusted Spring Boot or Quarkus web application with a local developer console for this launch only.
-> **Unreleased:** The latest release does not include `bootui run` yet. Check capabilities, not version numbers.
+> Check `bootui run --help` before launching.
 
 ## Check before installing
 

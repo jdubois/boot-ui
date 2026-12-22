@@ -59,7 +59,7 @@ equivalents).
 | `bootui.native-console.enabled`                                             | Quarkus 4 native build only | Default `false`. Includes native-console wiring in the executable; it does not activate the console by itself. Requires runtime `bootui.enabled=ON` and the `local` profile. Packaged JVM builds ignore it. |
 | `bootui.force-web`, `bootui.startup.enabled`, `bootui.startup.capacity`      | Spring only                | Driven by Spring `EnvironmentPostProcessor`s with no Quarkus analogue.                                                                   |
 | `bootui.actuator.expose-defaults` | Spring only, default `true` | Contribute source-guarded raw Actuator exposure/health-detail defaults. `false` leaves these to the host without removing endpoint beans. |
-| `bootui.developer-pages.*` | Spring only | **Unreleased:** [Local HTML error pages](#spring-boot-developer-pages). |
+| `bootui.developer-pages.*` | Spring only | [Local HTML error pages](#spring-boot-developer-pages). |
 | `bootui.free-on-idle.enabled` / `.timeout`                                   | Spring only                | The idle-buffer-release optimization is Spring-only.                                                                                     |
 | `bootui.dev-services.restart-enabled` / `.log-tail-bytes`                    | Spring only                | Quarkus Dev Services are build-time; the panel has no log-tail or restart controls.                                                      |
 | `bootui.graalvm.*`                                                           | Spring only                | The GraalVM panel is not applicable on Quarkus.                                                                                          |
@@ -104,7 +104,7 @@ settings" below.
 
 ## Global settings
 
-**Unreleased:** Defaults below describe ordinary launches. [`bootui run`](setup/activation.md#one-launch-without-a-profile)
+Defaults below describe ordinary launches. [`bootui run`](setup/activation.md#one-launch-without-a-profile)
 can activate Spring Boot without a profile and requests Java instrumentation and local MCP for one launch.
 It writes no property overrides. `--no-agent` and `--no-mcp` take precedence over configuration.
 
@@ -134,7 +134,7 @@ It writes no property overrides. `--no-agent` and `--no-mcp` take precedence ove
 
 ### Spring Boot developer pages
 
-**Unreleased:** Unlike the latest release, Spring MVC and WebFlux show [developer pages](features/diagnostics.md#developer-pages)
+Spring MVC and WebFlux show [developer pages](features/diagnostics.md#developer-pages)
 in place of Spring Boot's default 404 and 500 HTML pages. Restart the application after changing these settings.
 
 | Property | Default | Effect |
@@ -393,7 +393,7 @@ toggle values fail closed.
 | ----------------------------------- | ------- | --------------------------------------------------------------------------------- |
 | `bootui.panels.hibernate.enabled`   | `true`  | Show Hibernate/JPA mapping and configuration advisor findings.                    |
 | `bootui.panels.hibernate.read-only` | `false` | Disable the explicit Hibernate Advisor scan action while keeping results visible. |
-| `bootui.hypersistence-optimizer.enabled` | `false` | **Unreleased:** Show the findings of an application-managed Hypersistence Optimizer in the Hibernate and Database panels and Live Activity. BootUI never creates an Optimizer. Spring MVC, WebFlux, and Quarkus 3 dev/test ([details](features/advisors.md#hibernate)). |
+| `bootui.hypersistence-optimizer.enabled` | `false` | Show the findings of an application-managed Hypersistence Optimizer in the Hibernate and Database panels and Live Activity. BootUI never creates an Optimizer. Spring MVC, WebFlux, and Quarkus 3 dev/test ([details](features/advisors.md#hibernate)). |
 
 ### Hibernate Statistics
 
@@ -509,7 +509,7 @@ inclusive; restart after changing any cap.
 
 ### Maven builds
 
-**Unreleased:** Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
+Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
 blocks scans but not cached reads. Panel switches do not control [local Maven commands](CLI.md#maven-builds).
 
 Set the `BOOTUI_MAVEN_ROOT` environment variable before starting the app to select an absolute directory
@@ -1151,20 +1151,20 @@ the panels:
 read tools require the backing panel to be enabled, action (`*_scan`) tools are additionally refused when the panel is
 read-only, and all values flow through the same secret masking as the REST API.
 
-**Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP at startup only when the mode is
+[`bootui run`](CLI.md#run-from-source) requests local MCP at startup only when the mode is
 unset. Explicit `OFF` or `AUTO` starts it disabled. `--no-mcp` also blocks runtime enablement for this launch.
 
 | Property                       | Default   | Description                                                                                                                       |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `bootui.mcp.enabled`           | `OFF`     | Enable the local MCP server. `OFF` (default) and `AUTO` keep it disabled so it is never silently exposed; `ON` exposes the endpoint. |
-| `bootui.mcp.allowlist`         | Unset     | **Unreleased**: limit MCP discovery and calls to exact tool names in one comma-separated string. See [example and scope](AI-AGENTS.md#limit-mcp-tools). |
+| `bootui.mcp.allowlist`         | Unset     | Limit MCP discovery and calls to exact tool names in one comma-separated string. See [example and scope](AI-AGENTS.md#limit-mcp-tools). |
 | `bootui.mcp.max-results`       | `200`     | Maximum number of items returned by paginated read tools (config, beans, mappings, security logs, traces, HTTP exchanges) per call. |
 | `bootui.mcp.max-payload-bytes` | `1048576` | Maximum size (in bytes) of an incoming JSON-RPC request body; larger requests are rejected before parsing. |
 | `bootui.mcp.max-concurrent-calls` | `20`   | Maximum number of `tools/call` invocations the server executes concurrently; excess calls are refused with a rate-limited error. A progress stream holds its slot until its tool and its writer are both done. |
 | `bootui.mcp.execution-timeout` | `30s`     | Maximum wall-clock duration of one tool invocation; timed-out calls are interrupted and return JSON-RPC `-32002` (`-31002` for MCP 2026-07-28 clients). It stays the absolute bound when a call streams progress. A scan that reports progress (`architecture_scan`, `vulnerabilities_scan`) stops at its next step and keeps its previous report. |
 | `bootui.mcp.max-response-bytes` | `4194304` | Maximum UTF-8 JSON payload bytes of a response or progress event, excluding SSE framing; oversized responses use bounded JSON-RPC `-32003` (`-31003` for MCP 2026-07-28 clients), or bodyless HTTP `413` if even that fallback cannot fit. Oversized progress is dropped and counted as `progressDropped`. |
 
-**Unreleased change:** The latest release has no MCP tool filter. Omit `bootui.mcp.allowlist` to keep that behavior.
+Omit `bootui.mcp.allowlist` to leave the catalog unfiltered by tool name.
 Set it in application configuration or `BOOTUI_MCP_ALLOWLIST`, not in runtime overrides. Restart to change it.
 Names are case-sensitive. Surrounding whitespace and duplicates are ignored. A higher-priority value replaces the
 whole string. Empty values or entries, unknown names and wildcards prevent startup when BootUI is active, even

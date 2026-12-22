@@ -7,62 +7,48 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-22
+
+BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven
+diagnostics show how builds use workers, caches, and mirrors, and suggest ways to improve them.
+
 ### Added
 
-- **Java and Spring Boot guides** walk through 25 debugging, tuning, security and AI-assisted development tasks.
-- **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
-  ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
-- **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.
-- **MCP compatibility policy** explains which tool and configuration changes require advance notice and how to migrate
-  ([#1933](https://github.com/jdubois/boot-ui/issues/1933)).
-- **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
-  ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
-- **Quarkus Hibernate ORM and Panache** now show repeated SELECTs and large reads for the default unit in JVM dev
-  and test mode ([#1934](https://github.com/jdubois/boot-ui/issues/1934)).
-- **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.
-- **Maven download diagnostics** show observed mirrors and HTTP 429 failures in Maven Dashboard, with a Maven Build
-  tip for troubleshooting core extension downloads.
-- **Maven project selection** lets you choose a checkout with `BOOTUI_MAVEN_ROOT`. Both panels explain missing
-  projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
-- **Maven Dashboard** lets you expand modules on the timeline and compare matching builds to see which goals got faster
-  or slower.
-- **Maven build cache** retains the final cache report even when test results exceed the recording limit.
-- **Maven parallel builds** show worker utilization and when independent modules could have used more workers in
-  Maven Dashboard, the CLI and MCP.
-- **Maven performance tips** offer copyable experiments for caching, parallel builds and JVM reuse. MCP and CLI scans
-  count them separately from findings.
-- **Maven worktree checks** flag shared installs and overlapping repositories that can reuse stale SNAPSHOTs.
-- **Improve its build** on Welcome now links directly to Maven Build and Maven Dashboard.
-- **Maven history cleanup** removes inactive recordings older than 30 days across checkouts when a recording starts.
-- **`bootui run`** launches Spring Boot and Quarkus applications with Maven or Gradle without editing the build
-  ([#1929](https://github.com/jdubois/boot-ui/issues/1929)).
-- **Maven launches** bypass direct-goal caching so a cache hit cannot replace a running application.
-- **Launch guidance** explains unsupported project layouts and shows how to start Quarkus in the original
-  module ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
-- **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
-- **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
-  and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
-- **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests
+- **Run from source.** `bootui run` starts supported Maven and Gradle apps without build edits, requesting the Java agent
+  and local MCP by default ([CLI guide and opt-outs](docs/CLI.md#run-from-source); [#1929](https://github.com/jdubois/boot-ui/issues/1929)).
+- **Maven Build checks.** Find conflicting plugin declarations, missed test verification, and unsafe cache or worktree settings
+  ([Maven Build](docs/features/advisors.md#maven-build)).
+- **Maven Dashboard.** Compare builds and inspect overlapping work, worker utilization, cache outcomes, and download failures
+  ([Maven Dashboard](docs/features/developer-tools.md#maven-dashboard); [#1963](https://github.com/jdubois/boot-ui/pull/1963), [#1964](https://github.com/jdubois/boot-ui/pull/1964)).
+- **Maven project selection and history.** Target a specific checkout, share history across declared modules, and age out
+  inactive recordings ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
+- **Spring Boot developer pages.** Find nearby routes from a 404 and open the failed request from a 500.
+- **Database diagnostics.** Quarkus measures default-unit Hibernate ORM and Panache queries in JVM dev and test mode; supported
+  apps can opt in to Hypersistence Optimizer findings ([#1934](https://github.com/jdubois/boot-ui/issues/1934), [#1900](https://github.com/jdubois/boot-ui/pull/1900)).
+- **GitLab CI.** Run BootUI assessments with one remote include and see advisor findings in merge requests
   ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
+- **Java and Spring Boot guides.** Follow worked examples for debugging, performance, security, and AI-assisted development.
 
 ### Changed
 
-- **Local Maven builds** run the Java agent's integration tests in two parallel forks so dependent modules can start sooner.
-- **Setup and feature pages** now have clearer search and link previews, with direct links to Spring Boot debugging guides.
-- **Quarkus build baselines** move to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
+- **Quarkus build baselines.** Updated to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
   ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
+- **Setup and discovery.** Improved documentation search previews and added copyable Java agent download and launch commands.
 
 ### Fixed
 
-- **Live Maven progress** shows overlapping work as the build runs and distinguishes pending cache results from missing data.
-- **Spring sample launcher** reinstalls frontend dependencies when Vite's type-checker files are missing.
-- **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
-- **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
-- **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
-- **GitHub Copilot App setup** now builds the Spring sample only when you start a dev server, avoiding conflicts
-  with Maven builds at session creation.
-- **Java agent setup** now includes copyable download and launch commands for the latest release
-  ([Setup](docs/setup/java-agent.md)).
+- **Live Activity N+1 hints.** A standalone query loop no longer appears as an N+1 without a preceding, different statement.
+- **WebFlux Log Tail.** Replaying recent logs no longer stalls on Reactor Netty.
+- **Spring sample startup.** The launcher reinstalls frontend dependencies when Vite's type-checker files are missing.
+- **GitHub Copilot App setup.** The Spring sample builds when you start a dev server, not during session creation.
+
+### Security
+
+- **MCP tool permissions.** Limit the tools agents can see and call, with a compatibility policy for future changes
+  ([#1932](https://github.com/jdubois/boot-ui/issues/1932), [#1933](https://github.com/jdubois/boot-ui/issues/1933)).
+- **TLS configuration guidance.** Security Advisor reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
+  ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
+- **SQL Trace errors.** Driver messages that could expose bind values are no longer shown, even when bind capture is off.
 
 ## [2.8.0] - 2026-12-14
 
@@ -3308,7 +3294,8 @@ First tagged BootUI alpha. Highlights of the harden-all-visible-panels scope:
   request history, distributed tracing, multi-service orchestration, and live
   Docker Compose lifecycle control are intentionally out of scope for the alpha.
 
-[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/jdubois/boot-ui/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/jdubois/boot-ui/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/jdubois/boot-ui/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/jdubois/boot-ui/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/jdubois/boot-ui/compare/v2.5.0...v2.6.0

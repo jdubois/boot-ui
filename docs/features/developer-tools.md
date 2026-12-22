@@ -17,7 +17,7 @@ The server is a JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp`. Status and the 
 `GET /bootui/api/mcp-server`. It is disabled by default and, like the rest of the BootUI API, is reachable only over
 loopback unless non-loopback access is explicitly enabled, which requires authentication.
 
-**Unreleased:** [`bootui run`](../CLI.md#run-from-source) requests local MCP for one eligible launch
+[`bootui run`](../CLI.md#run-from-source) requests local MCP for one eligible launch
 when no mode is configured. `--no-mcp` keeps it off even if you try to enable it from the panel.
 
 Enable it with `bootui.mcp.enabled=ON`, or use the toggle at the top of the panel. The toggle overrides the configured
@@ -56,7 +56,7 @@ Tools reuse the existing services and captured evidence, with the same masking a
 reads are intentionally compact; see [compact answers](../AI-AGENTS.md#compact-answers-from-scans-and-capture-controls).
 Tools whose backing panel is absent are not advertised, so the live panel is the authoritative catalog for your stack.
 
-**Unreleased change:** Unlike the latest release, the panel also filters the list by the
+The panel also filters the list by the
 [MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools). Turning the server off and on keeps that restriction.
 
 - **Advisor scans, cached reports, and per-rule violations** for each advisor, such as `architecture_scan`,
@@ -93,7 +93,7 @@ cached `get_<name>_report`, plus paged per-rule violations for the eight rule-ba
 `get_security_rule_violations`). On Quarkus, the `spring` tools run the Quarkus
 application advisor.
 
-**Unreleased:** `get_build_report` reads recorded Maven builds. `get_build_advisor_report` reads the latest
+`get_build_report` reads recorded Maven builds. `get_build_advisor_report` reads the latest
 local configuration checks.
 
 **Diagnostics reads** — `get_transactions` is Spring MVC and WebFlux only. `get_live_activity` returns the correlated
@@ -251,7 +251,7 @@ no response-limit counter, because the command-line facade applies no response b
 
 ![Maven module timings and build comparison](../images/bootui-build.webp)
 
-**Unreleased:** In a trusted Maven checkout, run `bootui maven observe -- ./mvnw verify` to record a build.
+In a trusted Maven checkout, run `bootui maven observe -- ./mvnw verify` to record a build.
 Plain Maven and IDE builds do not record timings. If a run is missing, expand **Maven project** and
 [compare the checkout and history IDs](../CLI.md#choosing-a-maven-project) with the terminal.
 Open **Maven Dashboard** and expand a module in **Module timeline** to see its recorded goals in execution order.

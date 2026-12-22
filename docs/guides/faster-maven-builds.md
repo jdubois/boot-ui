@@ -38,7 +38,7 @@ their durations don't add up to wall-clock time.
 
 ![Maven Dashboard comparing runs and showing unused worker capacity](../images/bootui-build.webp)
 
-**Unreleased:** Check [worker utilization](../features/developer-tools.md#maven-dashboard) before changing `-T`.
+Check [worker utilization](../features/developer-tools.md#maven-dashboard) before changing `-T`.
 If the modules form one dependency chain, focus on its slowest goals. If independent work was ready while
 all slots were busy, check plugin thread safety and shared test resources before trying more workers.
 

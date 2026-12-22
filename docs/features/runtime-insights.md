@@ -288,8 +288,8 @@ phases, authorization, or measured resources) stay on HTTP requests.
 
 ### When an observation did not run
 
-**Unreleased change:** On Quarkus, [SQL Trace](database.md#sql-trace) can now measure Hibernate ORM and Panache
-executions where the latest release records only preparations. A preparation alone still cannot prove a write,
+On Quarkus, [SQL Trace](database.md#sql-trace) can measure Hibernate ORM and Panache executions.
+A preparation alone still cannot prove a write,
 an N+1 or the size of a result set.
 
 Every observation reports whether it ran. With no eligible work, a check reports **Not enough evidence**, not that it

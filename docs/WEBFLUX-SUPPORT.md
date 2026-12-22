@@ -16,10 +16,10 @@ status where they don't.
 
 ## 2. Current status
 
-**Unreleased:** [Developer pages](features/diagnostics.md#developer-pages) apply to Spring Boot's default reactive
+[Developer pages](features/diagnostics.md#developer-pages) apply to Spring Boot's default reactive
 HTML error handler, not an application's own exception handler.
 
-**Unreleased:** [Maven Build](features/advisors.md#maven-build) and [Maven Dashboard](features/developer-tools.md#maven-dashboard)
+[Maven Build](features/advisors.md#maven-build) and [Maven Dashboard](features/developer-tools.md#maven-dashboard)
 require a local Maven project on both Spring stacks.
 
 The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
@@ -388,7 +388,7 @@ not log lines.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | SQL Trace     | `ReactiveSqlTraceController` over the new shared `ReactiveBootUiChangeStream` SSE primitive (`Flux<ServerSentEvent<T>>`), feeding the same `SqlTraceRecorder`. See the fidelity note below. |
 | Transactions  | `ReactiveTransactionsController` over `ReactiveBootUiChangeStream`, feeding the same `TransactionRecorder`. See the fidelity note below. |
-| Log Tail      | `ReactiveLogTailController` streams the Logback backlog and then live lines. **Unreleased:** fixes an intermittent replay stall on Reactor Netty in the latest release. |
+| Log Tail      | `ReactiveLogTailController` streams the Logback backlog and then live lines. |
 | Security Logs | `ReactiveSecurityLogsController` over a fallback `InMemoryAuditEventRepository` (Spring's audit-event bus is framework-neutral, so no reactive-specific capture code was needed). |
 | Exceptions    | `ReactiveExceptionsController` + new `ReactiveBootUiExceptionHandler` (a `WebExceptionHandler` at `HIGHEST_PRECEDENCE`, replacing the servlet `HandlerExceptionResolver`); see the fidelity note below. The **Caught in application code** section (`GET /exceptions/caught`) is shared; a cancelled request, published with status 0 before the error handlers run, keeps its caught exceptions unknown, and a log written on a Reactor thread without a request id counts only on the catching thread. |
 | REST Client   | `ReactiveRestClientTraceController` — same `RestClientTraceRecorder`, SSE via `ReactiveBootUiChangeStream`. See the fidelity note below. |
@@ -478,7 +478,7 @@ current JVM. See [Durable history](features/live-activity.md#durable-history).
 
 | Panel         | Reactive source                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Live Activity | `ReactiveLiveActivityController` merges requests, SQL, exceptions, security, cache, scheduled tasks, messaging, mail, REST client calls and fault-tolerance events through `LiveActivityAssembler`. The journal-first path also shows journal-only types, including transactions, logs and ORM observations. `ExecutionProfileAssembler` supplies exact request-id and optional trace-id profiles; serving-thread/time-window tiers are unavailable. Durable persistence adds the same three-table journal, global cursor, historical profiles, and bounded archived Runtime Insights used by MVC and Quarkus. The shared `ReactiveBootUiChangeStream` refreshes on local source changes and completed application requests. **Unreleased:** opt-in Hypersistence Optimizer rows join both feeds. Panel buffers apply `type`, `severity`, and `since` before `limit`, with or without Optimizer rows. |
+| Live Activity | `ReactiveLiveActivityController` merges requests, SQL, exceptions, security, cache, scheduled tasks, messaging, mail, REST client calls and fault-tolerance events through `LiveActivityAssembler`. The journal-first path also shows journal-only types, including transactions, logs and ORM observations. `ExecutionProfileAssembler` supplies exact request-id and optional trace-id profiles; serving-thread/time-window tiers are unavailable. Durable persistence adds the same three-table journal, global cursor, historical profiles, and bounded archived Runtime Insights used by MVC and Quarkus. The shared `ReactiveBootUiChangeStream` refreshes on local source changes and completed application requests. Opt-in Hypersistence Optimizer rows join both feeds. Panel buffers apply `type`, `severity`, and `since` before `limit`, with or without Optimizer rows. |
 
 ::: details Where each of the ten panel-buffer signals comes from
 
@@ -636,7 +636,7 @@ local declarations for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL; it n
 Missing or indeterminate build files produce no absence finding, and static-only results do not assess
 runtime security or create a score. Cached report reads do not inspect project files.
 
-**Unreleased change:** unlike the latest release, explicit scans also check
+Explicit scans also check
 [default JSSE groups](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
 with or without Spring Security. This does not describe Reactor Netty's native TLS settings.
 
@@ -809,7 +809,7 @@ active) will **not** activate BootUI under a bare `java -jar` launch unless a pr
 excluded from a repackaged jar by default). This is not WebFlux-specific — it reproduces identically on the servlet
 sample app — but is easy to trip over when smoke-testing a freshly built reactive sample app jar by hand.
 
-**Unreleased:** [`bootui run`](setup/activation.md#one-launch-without-a-profile) also checks configured defaults
+[`bootui run`](setup/activation.md#one-launch-without-a-profile) also checks configured defaults
 when no profile is active, on both Spring stacks.
 
 ## 10. Future work

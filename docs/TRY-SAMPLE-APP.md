@@ -26,7 +26,7 @@ without changing its build.
 
 ## Try the Maven panels from source
 
-**Unreleased:** From a BootUI checkout, use a [CLI with launch support](SETUP.md#run-from-source) and the
+From a BootUI checkout, use a [CLI with launch support](SETUP.md#run-from-source) and the
 [worktree Maven settings](https://github.com/jdubois/boot-ui/blob/main/AGENTS.md#parallel-worktrees).
 Build the sample and its dependencies from the root, then launch from the application module:
 

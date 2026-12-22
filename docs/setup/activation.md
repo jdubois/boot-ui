@@ -39,7 +39,7 @@ to the host. This does not remove endpoint beans; panel availability follows the
 
 ## One launch without a profile
 
-**Unreleased:** [`bootui run`](../CLI.md#run-from-source) opts a Spring Boot app into local development for one
+[`bootui run`](../CLI.md#run-from-source) opts a Spring Boot app into local development for one
 launch without setting a profile or forcing `bootui.enabled=ON`. This extra `AUTO` rule applies only with no active
 or configured default profile and no custom enabled or disabled profile list.
 
@@ -158,7 +158,7 @@ The same restriction covers indirect controls: Spring profile activation/default
 name/location/additional-location/import selectors, and management HTTP exposure/access/mappings, health/value-display
 and listener policy. Ordinary application settings such as datasource configuration and `server.port` still apply.
 
-**Unreleased change:** Unlike the latest release, BootUI supports an [MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools).
+BootUI supports an [MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools).
 Console overrides cannot set the allowlist or supply values for its placeholders.
 
 Writes replace the file with owner-only permissions (POSIX or owner ACL). A first write creates an adjacent

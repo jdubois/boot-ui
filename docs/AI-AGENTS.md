@@ -4,7 +4,7 @@ BootUI can expose its advisor findings and runtime diagnostics to a local AI cod
 your running application before proposing a fix and verify the fix afterwards. It works with GitHub Copilot, Claude
 Code, and any other client that speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
 
-**Unreleased:** To start a supported app without editing the build, copy the
+To start a supported app without editing the build, copy the
 [prompt for your agent](SETUP.md#run-from-source). It uses the [launch guide](https://www.julien-dubois.com/boot-ui/llms.txt)
 and checks for `bootui run` first. No [skill](#install-the-bootui-agent-skill), plugin or MCP client setup is required.
 
@@ -14,7 +14,7 @@ An agent reading your source code can only guess at runtime behavior. BootUI giv
 the running application instead:
 
 - **Advisor scans** — architecture, REST API, Spring and Quarkus application checks, Hibernate, Database, JVM memory,
-  Spring Security, pentesting, Dependencies, GraalVM, and CRaC readiness. **Unreleased:** Maven Build. The agent gets
+  Spring Security, pentesting, Dependencies, Maven Build, GraalVM, and CRaC readiness. The agent gets
   the same prioritized, severity-ranked findings the panels show, with remediation hints.
 - **Runtime diagnostics** — a correlated live activity feed (recent HTTP requests, SQL statements, exceptions, and
   security events grouped by request/trace), full exception detail (stack trace, causes, occurrences) by id, security
@@ -320,7 +320,7 @@ answers on a request-scoped `text/event-stream`; every other response is a singl
 stream in either era (`405`). See [Protocol eras](#protocol-eras) for the details a client implementer needs.
 For upgrades, see [MCP tool and configuration compatibility](#mcp-tool-and-configuration-compatibility).
 
-**Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
+[`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
 the app configures a mode. Check the reported state and URL. `--no-mcp` prevents enablement for the whole run.
 The command does not run `bootui init` or change client settings.
 
@@ -438,7 +438,7 @@ user; BootUI's own panel and read-only gates still apply.
 
 The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
 
-**Unreleased:** In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
+In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
 reads cached checks. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
 Use the [full build summaries](SPECIFICATION.md#maven-builds) rather than the slowest rows: `parallelism` covers
 worker utilization and `downloadSummary` counts observed mirror use and HTTP 429 failures.
@@ -466,7 +466,7 @@ None of these tools runs Maven or edits project files.
   `security_scan` also checks local project configuration for declared SpotBugs/FindSecBugs, Semgrep, SonarQube, and
   CodeQL setup. It never runs those tools; a local-analyzer-only result does not assess runtime security. The check runs only
   on explicit scans and stays silent when no build file exists.
-  **Unreleased change:** unlike the latest release, `security_scan` can initialize the default SSL context and
+  `security_scan` can initialize the default SSL context and
   load key and trust stores to check [JSSE defaults](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups).
   Do not infer hybrid TLS support from a missing `SEC-TLS-001` finding.
   The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket
@@ -489,7 +489,7 @@ None of these tools runs Maven or edits project files.
   `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report` return the last
   completed report without starting another scan. The Dependencies advisor's cached report remains
   `get_vulnerabilities_report`.
-  **Unreleased:** with `bootui.hypersistence-optimizer.enabled=true`, the Hibernate and Database advisor reports also
+  with `bootui.hypersistence-optimizer.enabled=true`, the Hibernate and Database advisor reports also
   carry the retained findings of an already-created Hypersistence Optimizer in a separate `optimizer` section, or
   `null` without one: the Database report has its database server, JDBC Driver, and connection pool findings, the
   Hibernate report the rest. They never change BootUI rule scores.
@@ -1259,7 +1259,7 @@ advisory whole. The PostgreSQL and MySQL reports cap each section's rows and fla
 
 ### Limit MCP tools
 
-**Unreleased:** The latest release has no per-tool MCP permissions. To let MCP clients run only the Hibernate and
+To let MCP clients run only the Hibernate and
 Database advisor scans and read their cached reports, set:
 
 ```properties

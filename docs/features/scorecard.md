@@ -17,7 +17,7 @@ another panel, including scans started in an advisor panel or by a local agent. 
 a probe, or an external query. Before any scan has run, the summary reports how many visible advisors have been
 assessed and prompts you to run them.
 
-**Unreleased:** In Maven checkouts the Scorecard also includes [Maven Build](./advisors.md#maven-build).
+In Maven checkouts the Scorecard also includes [Maven Build](./advisors.md#maven-build).
 Build tips carry no penalty.
 
 **Run all scanners** triggers only available, enabled scanners whose own panel policy permits actions, or you can run
