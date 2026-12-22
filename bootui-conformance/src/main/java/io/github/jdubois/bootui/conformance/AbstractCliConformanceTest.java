@@ -230,6 +230,17 @@ public abstract class AbstractCliConformanceTest {
             assertThat(history.status()).as(history.body()).isEqualTo(200);
             assertThat(history.json().path("builds").isArray()).isTrue();
             assertThat(history.json().path("available").isBoolean()).isTrue();
+            for (JsonNode build : history.json().path("builds")) {
+                JsonNode parallelism = build.path("parallelism");
+                if (parallelism.isNull() || parallelism.isMissingNode()) continue;
+                int capacity = parallelism.path("workerCapacity").asInt();
+                assertThat(capacity).isBetween(1, build.path("requestedWorkers").asInt());
+                assertThat(parallelism.path("peakModules").asInt()).isBetween(0, capacity);
+                assertThat(parallelism.path("averageModules").asDouble(-1)).isBetween(0.0, (double) capacity);
+                assertThat(parallelism.path("utilizationPercent").asDouble(-1)).isBetween(0.0, 100.0);
+                assertThat(parallelism.path("underfilledPeriods").isArray()).isTrue();
+                assertThat(parallelism.path("underfilledPeriods").size()).isLessThanOrEqualTo(10);
+            }
         }
         if (!tools.containsKey("build_advisor_scan")) {
             return;

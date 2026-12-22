@@ -36,10 +36,11 @@ if a run is missing. Expand the longest module in **Module timeline**. Use **Slo
 distinguish compilation, code generation, tests and packaging. Overlapping bars represent concurrent work;
 their durations don't add up to wall-clock time.
 
-![Maven module timeline showing the durations of goals across builds](../images/bootui-build.webp)
+![Maven Dashboard comparing runs and showing unused worker capacity](../images/bootui-build.webp)
 
-If a single test goal dominates, look for repeated application starts or slow fixtures in its reports.
-If independent modules run one after another, check plugin thread safety and shared test resources first.
+**Unreleased:** Check [worker utilization](../features/developer-tools.md#maven-dashboard) before changing `-T`.
+If the modules form one dependency chain, focus on its slowest goals. If independent work was ready while
+all slots were busy, check plugin thread safety and shared test resources before trying more workers.
 
 ## Test one change
 
