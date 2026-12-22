@@ -50,7 +50,7 @@ showcaseVideo: true
 | Run the full demo locally | [Try the sample app](TRY-SAMPLE-APP.md) |
 | Debug a Spring Boot application | [Trace a property override](guides/spring-boot-properties.md), [find Hibernate N+1 queries](guides/hibernate-n-plus-one.md) or [investigate a slow endpoint](guides/slow-rest-endpoints.md) |
 | Browse all worked examples | [Java and Spring Boot guides](guides/README.md) |
-| Try `bootui run` (**Unreleased**) or install the starter or extension | [Setup](SETUP.md) |
+| Add BootUI to a Spring Boot or Quarkus app | [Setup](SETUP.md) |
 | Explore every panel | [Features](features/README.md) |
 | Learn the runtime-to-fix workflow in three hours | [Workshop](workshop/README.md) |
 | Configure activation, safety, panels, and actions | [Properties](PROPERTIES.md) |
