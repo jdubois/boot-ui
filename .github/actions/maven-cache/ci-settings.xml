@@ -10,7 +10,7 @@
     </mirrors>
     <profiles>
         <profile>
-            <id>bootui-ci</id>
+            <id>bootui-maven-central-fallback</id>
             <repositories>
                 <repository>
                     <id>central-direct</id>
@@ -29,6 +29,6 @@
         </profile>
     </profiles>
     <activeProfiles>
-        <activeProfile>bootui-ci</activeProfile>
+        <activeProfile>bootui-maven-central-fallback</activeProfile>
     </activeProfiles>
 </settings>

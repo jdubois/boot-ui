@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +27,15 @@ STAGE_SPEC.loader.exec_module(STAGE)
 
 
 class MavenCacheTrackingTests(unittest.TestCase):
+    def test_runner_settings_do_not_activate_consumer_profiles(self):
+        settings = ET.parse(ROOT / ".github/actions/maven-cache/ci-settings.xml")
+        active = {node.text for node in settings.findall("./{*}activeProfiles/{*}activeProfile")}
+        fixtures = ROOT / ".github/scripts/fixtures/ci-consumer"
+        for pom in (fixtures / "pom.xml.template", fixtures / "quarkus/pom.xml.template"):
+            with self.subTest(pom=pom):
+                profiles = {node.text for node in ET.parse(pom).findall("./{*}profiles/{*}profile/{*}id")}
+                self.assertEqual(set(), active & profiles)
+
     def test_direct_goals_cannot_restore_an_earlier_validation_or_launch(self):
         options = (ROOT / ".mvn/jvm.config").read_text(encoding="utf-8").split()
         self.assertEqual(
