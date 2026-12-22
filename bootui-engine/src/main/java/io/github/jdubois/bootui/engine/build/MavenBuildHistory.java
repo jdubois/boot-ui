@@ -208,7 +208,8 @@ final class MavenBuildHistory {
             notes.add("No Maven session metadata was received. The build may have stopped before project discovery.");
         if (tests == null)
             notes.add("No fresh test totals were observed. This does not prove tests ran or were cached.");
-        if (cache.isEmpty()) notes.add("No cache decisions were reported. Skipped work is not a cache hit.");
+        if (cache.isEmpty() && !status.equals("RUNNING"))
+            notes.add("No cache decisions were reported. Skipped work is not a cache hit.");
         boolean launch = goals.stream().anyMatch(goal -> goal.equals("spring-boot:run") || goal.equals("quarkus:dev"));
         if (launch) {
             notes.add("This launch includes application uptime. Compare build-only goals separately.");

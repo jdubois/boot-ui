@@ -1215,7 +1215,9 @@ is null if the location cannot be resolved), `command` for the platform's wrappe
 No absolute paths are returned. `GET <api>/build` returns
 `available`, `message` and up to ten newest structured builds. Each has module and goal timings, dependency path,
 downloads, cache evidence, nullable test counts and limitations. A session without an end event is `RUNNING` only
-while its recording process identity matches, otherwise `INTERRUPTED`.
+while its recording process identity matches, otherwise `INTERRUPTED`. The dashboard uses the running build's
+elapsed time at refresh to draw unfinished modules and goals without changing their recorded durations.
+Cache evidence can arrive at session close; an empty cache list during a run does not imply a miss.
 
 `requestedWorkers` is Maven's resolved thread count, null for older recordings. `parallelism` is null unless a
 successful standard lifecycle build has a complete, consistent graph and a nonzero module span. `workerCapacity`
