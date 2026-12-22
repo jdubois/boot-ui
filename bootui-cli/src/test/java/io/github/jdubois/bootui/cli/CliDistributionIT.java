@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CliDistributionIT {
     @TempDir
@@ -268,6 +270,82 @@ class CliDistributionIT {
                     .contains("\tverify\nEND\tFAILED\t")
                     .doesNotContain("password", "private value");
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"429, HTTP_429", "404, NOT_FOUND", "500, UNKNOWN"})
+    void observerRecordsMirrorAndRateLimitEvidenceWithoutRepositoryDetails(int response, String reason)
+            throws Exception {
+        Files.createDirectory(directory.resolve(".mvn"));
+        Files.writeString(directory.resolve("pom.xml"), """
+                <project><modelVersion>4.0.0</modelVersion>
+                  <parent><groupId>example</groupId><artifactId>parent</artifactId><version>1</version><relativePath/></parent>
+                  <artifactId>app</artifactId>
+                </project>
+                """);
+        Files.writeString(directory.resolve("global.xml"), "<settings/>");
+        try (var repository = new UpdateTestRepository()) {
+            String artifact = "/private-path/example/parent/1/parent-1.pom";
+            repository.statuses.put(artifact, response);
+            Files.writeString(directory.resolve("settings.xml"), """
+                    <settings><mirrors><mirror><id>private-mirror-429</id><mirrorOf>*</mirrorOf>
+                      <url>%s/private-path</url>
+                    </mirror></mirrors></settings>
+                    """.formatted(repository.url()));
+            var mavenBin = Path.of(System.getProperty("bootui.maven.home"), "bin");
+            Result result = process(
+                    List.of(
+                            java(),
+                            "-jar",
+                            System.getProperty("bootui.cli.jar"),
+                            "maven",
+                            "observe",
+                            "--",
+                            "mvn",
+                            "-B",
+                            "-ntp",
+                            "-gs",
+                            "global.xml",
+                            "-s",
+                            "settings.xml",
+                            "-Dmaven.repo.local=" + directory.resolve("repo"),
+                            "validate"),
+                    Map.of(
+                            "BOOTUI_HOME",
+                            directory.toString(),
+                            "PATH",
+                            mavenBin + File.pathSeparator + System.getenv("PATH"),
+                            "JAVA_HOME",
+                            System.getProperty("java.home"),
+                            "MAVEN_OPTS",
+                            "-Daether.connector.http.retryHandler.count=0 -Daether.transport.http.retryHandler.count=0"),
+                    directory);
+            assertThat(result.code()).isNotZero();
+            assertThat(repository.requests).as(result.output()).contains(artifact);
+            try (var files = Files.walk(directory.resolve("builds"))) {
+                var history = files.filter(Files::isRegularFile).toList();
+                assertThat(history).hasSize(1);
+                assertThat(Files.readString(history.get(0)))
+                        .contains("DOWNLOAD\texample:parent\t", "\tFAILED\tMIRROR\t" + reason + "\n")
+                        .doesNotContain("private-mirror", "private-path", repository.url(), "Exception");
+            }
+        }
+    }
+
+    @Test
+    void exhaustedTestReportBudgetDoesNotDiscardTheFinalCacheReport() throws Exception {
+        Path spy = directory.resolve("observer.jar");
+        try (var cli = new JarFile(System.getProperty("bootui.cli.jar"));
+                var input = cli.getInputStream(cli.getJarEntry("bootui-maven-spy.jar"))) {
+            Files.copy(input, spy);
+        }
+        String classpath = spy + File.pathSeparator + Path.of(System.getProperty("bootui.maven.home"), "lib", "*");
+        Path fixture = Path.of("src/test/resources/CacheReportFixture.java").toAbsolutePath();
+        Result result = process(List.of(java(), "-cp", classpath, fixture.toString()), Map.of(), directory);
+        assertThat(result.code()).as(result.output()).isZero();
+        assertThat(Files.readString(directory.resolve("build.events")))
+                .contains("LIMIT\tTEST_REPORTS\n", "CACHE\tapp\tHIT\tLOCAL\n")
+                .doesNotContain("LIMIT\tCACHE_REPORT", "LIMIT\tOBSERVER_ERROR");
     }
 
     @Test

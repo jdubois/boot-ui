@@ -41,9 +41,12 @@ class McpAgentViewsTests {
     @Test
     void buildsKeepTheSlowestRowsAndDiscloseMissingEvidenceWithoutChangingTheOriginal() {
         var executions = new ArrayList<MavenBuildReport.Execution>();
+        var downloads = new ArrayList<MavenBuildReport.Download>();
         var dependencies = new ArrayList<String>();
         for (int i = 0; i < 12; i++) {
             executions.add(new MavenBuildReport.Execution("app", "compiler", "compile", i, i, "SUCCESS"));
+            downloads.add(new MavenBuildReport.Download(
+                    "app:lib", i, 0, i == 0 ? "FAILED" : "SUCCESS", i == 0, i == 0 ? "HTTP_429" : null));
             dependencies.add("dependency-" + i);
         }
         var build = new MavenBuildReport.Build(
@@ -57,7 +60,8 @@ class McpAgentViewsTests {
                 List.of(new MavenBuildReport.Module("app", 0, 100, "FAILED", dependencies)),
                 executions,
                 List.of("app"),
-                List.of(),
+                downloads,
+                new MavenBuildReport.DownloadSummary(12, 1, 1, 1),
                 List.of(),
                 null,
                 List.of("No test totals."),
@@ -73,6 +77,8 @@ class McpAgentViewsTests {
         assertThat(preview.requestedWorkers()).isEqualTo(4);
         assertThat(preview.tests()).isNull();
         assertThat(preview.executions()).isEqualTo(executions.subList(2, 12));
+        assertThat(preview.downloads()).isEqualTo(downloads.subList(2, 12));
+        assertThat(preview.downloadSummary()).isEqualTo(build.downloadSummary());
         assertThat(preview.modules().get(0).dependencies()).isEqualTo(dependencies.subList(0, 10));
         assertThat(preview.limitations())
                 .contains(

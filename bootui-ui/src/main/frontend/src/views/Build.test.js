@@ -299,6 +299,56 @@ describe('Maven build history', () => {
     expect(wrapper.get('.comparison').text()).toContain('may be incomplete')
   })
 
+  it('counts failed attempts only within the recorded downloads for the selected run', async () => {
+    const failure = {...run.downloads[0], status: 'FAILED', bytes: 0}
+    const capped = {
+      ...run,
+      downloads: [failure, ...Array(249).fill(run.downloads[0])],
+      limitations: ['Only the first 250 dependency downloads are shown.']
+    }
+    const failed = {...run, id: 'failed', status: 'FAILED'}
+    await open(Build, [{available: true, builds: [capped, failed]}])
+    await wrapper.get('#build-tab-downloads').trigger('click')
+    const panel = wrapper.get('#build-panel-downloads')
+    expect(panel.get('summary').text()).toBe('1 of the first 250 recorded download attempts failed.')
+    expect(panel.get('tbody tr').text()).toContain('Unknown')
+    expect(panel.text()).toContain('Cause unknown')
+    expect(panel.text()).not.toContain('HTTP 429')
+    await wrapper.get('#build-run').setValue('failed')
+    expect(panel.find('details').exists()).toBe(false)
+    expect(panel.text()).not.toContain('HTTP 429')
+  })
+
+  it('shows mirror and throttling evidence even when the rate-limited attempt is outside the detail rows', async () => {
+    const missing = {...run.downloads[0], status: 'FAILED', mirrorObserved: false, failureReason: 'NOT_FOUND'}
+    const success = {...run.downloads[0], mirrorObserved: true}
+    const build = {
+      ...run,
+      downloads: [missing, ...Array(249).fill(success)],
+      downloadSummary: {attempts: 251, failed: 2, mirrored: 249, rateLimited: 1},
+      limitations: ['Only the first 250 dependency downloads are shown.']
+    }
+    await open(Build, [{available: true, builds: [build]}])
+    await wrapper.get('#build-tab-downloads').trigger('click')
+    const panel = wrapper.get('#build-panel-downloads')
+    expect(panel.text()).toContain('Maven mirror observed on 249 of 251')
+    expect(panel.get('summary').text()).toBe('2 of 251 recorded download attempts failed. Rate limited (HTTP 429): 1.')
+    expect(panel.get('tbody tr').text()).toContain('Not reported')
+    expect(panel.get('tbody tr').text()).toContain('Artifact not found')
+    expect(panel.get('tbody').text()).not.toContain('HTTP 429')
+  })
+
+  it('points to startup output only for failed runs without session metadata', async () => {
+    const early = {...run, status: 'FAILED', mavenVersion: null, downloads: [], modules: [], executions: []}
+    await open(Build, [{available: true, builds: [early, {...run, id: 'warm', downloads: []}]}])
+    await wrapper.get('#build-tab-downloads').trigger('click')
+    const panel = wrapper.get('#build-panel-downloads')
+    expect(panel.text()).toContain('startup output')
+    expect(panel.text()).not.toContain('HTTP 429')
+    await wrapper.get('#build-run').setValue('warm')
+    expect(panel.text()).toBe('No downloads recorded.')
+  })
+
   it('compares repeated goal totals only when the execution counts match', async () => {
     const test = run.executions[1]
     const current = {...run, executions: [test, {...test, durationMs: 500}]}
@@ -330,6 +380,35 @@ describe('Maven build history', () => {
     await open(Build, [{available: true, builds: [selected, {...selected, id: 'other', startedAt: run.startedAt - 1}]}])
     expect(wrapper.find('#build-baseline').exists()).toBe(false)
     expect(wrapper.text()).toContain('bootui maven observe -- ./mvnw verify')
+  })
+
+  it('hides premature cache warnings and replaces the pending message on auto-refresh', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const pending = {
+      ...run,
+      status: 'RUNNING',
+      cache: [],
+      limitations: ['No cache decisions were reported. Skipped work is not a cache hit.', 'Incomplete reactor.']
+    }
+    await open(Build, [
+      {available: true, builds: [pending]},
+      {available: true, builds: [run]}
+    ])
+    await wrapper.get('#build-tab-cache').trigger('click')
+    const panel = wrapper.get('#build-panel-cache')
+    expect(panel.text()).toContain('only when the build finishes')
+    expect(wrapper.text()).not.toContain('No cache decisions were reported')
+    expect(wrapper.text()).toContain('Incomplete reactor.')
+    const refresh = wrapper.get('[aria-label="Toggle auto-refresh"]')
+    await refresh.setValue(false)
+    expect(panel.text()).toContain('Auto-refresh is off')
+    await refresh.setValue(true)
+    expect(panel.text()).not.toContain('Auto-refresh is off')
+    await vi.advanceTimersByTimeAsync(10000)
+    await flushPromises()
+    expect(panel.text()).toContain('INPUT_CHANGED')
+    expect(panel.text()).not.toContain('when the build finishes')
   })
 
   it('shows overlapping work through the last refresh and replaces elapsed times with final measurements', async () => {

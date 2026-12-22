@@ -1076,5 +1076,6 @@ Expand **Maven project** to [verify the checkout](../CLI.md#choosing-a-maven-pro
 Expand a finding for the affected file, a recommendation and a snippet you can copy. Review placeholders and
 inherited settings before applying it. The [checks](../BUILD-CHECKS.md) do not resolve external parents or activate
 profiles. **Performance tips** appear below the scan summary, above findings. Expand a tip to compare
-[local build caching](../BUILD-CHECKS.md#apache-maven-build-cache), reactor workers or Maven Daemon. Use **Open Maven Dashboard**
+[local build caching](../BUILD-CHECKS.md#apache-maven-build-cache), reactor workers or Maven Daemon, or to check
+[core extension downloads in CI](../BUILD-CHECKS.md#core-extension-downloads). Use **Open Maven Dashboard**
 to [compare timings](./developer-tools.md#maven-dashboard) before and after a change.

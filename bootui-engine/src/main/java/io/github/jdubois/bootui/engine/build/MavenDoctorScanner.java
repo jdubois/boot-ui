@@ -144,6 +144,12 @@ final class MavenDoctorScanner {
     }
 
     private void performanceTips() {
+        if (!flag("-o", "--offline")
+                && model.extensions.all("extension").stream()
+                        .anyMatch(e -> !e.get("groupId").isBlank()
+                                && !e.get("artifactId").isBlank())) {
+            check(REPOSITORY_001, true, ".mvn/extensions.xml: core extensions declared");
+        }
         if (model.projects.size() < 2 || flag("-N", "--non-recursive")) return;
         check(SPEED_003, true, "pom.xml: multi-module reactor; compare locally before adopting");
         if (model.projects.stream()

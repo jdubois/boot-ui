@@ -1219,6 +1219,16 @@ while its recording process identity matches, otherwise `INTERRUPTED`. The dashb
 elapsed time at refresh to draw unfinished modules and goals without changing their recorded durations.
 Cache evidence can arrive at session close; an empty cache list during a run does not imply a miss.
 
+The recorder reads up to 64 MiB of test reports and one final cache report independently, with a 4 MiB limit
+per XML file. `limitations` distinguishes incomplete test totals from an unreadable cache report.
+
+`downloadSummary` counts all recorded artifact attempts (`attempts`, `failed`, `mirrored`, `rateLimited`) before
+the first 250 `downloads` are retained and MCP/CLI select the ten slowest of those. `mirrorObserved` is true when
+Maven reports mirrored repositories, false when it reports none, and null when unknown. `failureReason` is null
+on success, otherwise `HTTP_429` for a structured transport status, `NOT_FOUND` for a missing artifact or `UNKNOWN`.
+Older recordings and runs without downloads have null `mirrored` and `rateLimited` counts. Counts describe observed
+events, not internal HTTP retries, metadata requests or failures before the recorder starts.
+
 `requestedWorkers` is Maven's resolved thread count, null for older recordings. `parallelism` is null unless a
 successful standard lifecycle build has a complete, consistent graph and a nonzero module span. `workerCapacity`
 is one for the serial builder, otherwise the lesser of requested workers and selected projects. `peakModules` and

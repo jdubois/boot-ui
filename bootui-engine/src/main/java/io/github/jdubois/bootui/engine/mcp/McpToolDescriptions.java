@@ -397,7 +397,9 @@ public final class McpToolDescriptions {
                     "Read recent observed Maven builds without starting a build or an advisor scan. Each build "
                             + "shows the 10 slowest modules, goal executions and downloads, the first 10 cache "
                             + "decisions and up to 10 dependencies per shown module. When available, parallelism covers "
-                            + "the full reactor, not just the preview. Worker utilization is not CPU usage. Check limitations for omissions. "
+                            + "the full reactor, not just the preview. Worker utilization is not CPU usage. "
+                            + "downloadSummary counts all recorded attempts, including observed Maven mirrors and confirmed "
+                            + "HTTP 429 failures. Missing evidence does not establish direct access to Central. Check limitations for omissions. "
                             + "Compare workspace.checkoutId and historyId with the recorder output. Plain Maven and IDE builds "
                             + "are not recorded. Missing telemetry does not mean the build succeeded or that no builds ran."),
             Map.entry(

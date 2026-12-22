@@ -74,7 +74,18 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
         {module: 'app', plugin: 'compiler', goal: 'compile', startMs: 1200, durationMs: 1600, status: 'SUCCESS'}
       ],
       criticalPath: ['core', 'app'],
-      downloads: [],
+      downloads: [
+        {
+          artifact: 'example:library',
+          durationMs: 150,
+          bytes: 0,
+          status: 'FAILED',
+          mirrorObserved: true,
+          failureReason: 'HTTP_429'
+        },
+        {artifact: 'example:library', durationMs: 230, bytes: 1024, status: 'SUCCESS', mirrorObserved: false}
+      ],
+      downloadSummary: {attempts: 2, failed: 1, mirrored: 1, rateLimited: 1},
       cache: [{module: 'app', status: 'MISS', reason: 'INPUT_CHANGED'}],
       tests: null,
       limitations: ['No fresh test totals were observed.']
@@ -255,6 +266,20 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
     await expect(main.getByRole('tabpanel').getByRole('rowheader').first()).toContainText('surefire:test')
     await page.keyboard.press('ArrowRight')
     await expect(main.getByRole('tabpanel')).toContainText('INPUT_CHANGED')
+    await page.keyboard.press('ArrowRight')
+    const downloads = main.getByRole('tabpanel', {name: 'Downloads'})
+    const failures = downloads.locator('summary')
+    await expect(downloads).toContainText('Maven mirror observed on 1 of 2')
+    await expect(downloads.getByRole('row').last()).toContainText('Observed')
+    await expect(downloads.getByRole('row').last()).toContainText('Rate limited (HTTP 429)')
+    await expect(failures).toHaveText('1 of 2 recorded download attempts failed. Rate limited (HTTP 429): 1.')
+    const help = downloads.getByText(/Reduce repeated downloads/)
+    await expect(help).toBeHidden()
+    await failures.press('Enter')
+    await expect(help).toBeVisible()
+    await failures.press('Space')
+    await expect(help).toBeHidden()
+    await expect(failures).toBeFocused()
     await main.getByRole('link', {name: 'Open Maven Build', exact: true}).press('Enter')
     await expect(scan).toBeEnabled()
     expect(requests).toEqual(['GET /build-advisor', 'POST /build-advisor/scan', 'GET /build', 'GET /build-advisor'])

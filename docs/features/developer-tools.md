@@ -257,7 +257,7 @@ Plain Maven and IDE builds do not record timings. If a run is missing, expand **
 Open **Maven Dashboard** and expand a module in **Module timeline** to see its recorded goals in execution order.
 Running bars extend to the last refresh so you can see parallel work. **Slowest goals** ranks executions across all modules.
 **Build cache** shows reported results as they arrive. Maven may report hits and misses only when the build finishes.
-A skipped goal is not a cache hit.
+A skipped goal is not a cache hit. If test totals are incomplete, you can still see the cache results Maven reported.
 
 To compare worker counts, record `bootui maven observe -- ./mvnw -T1 verify` and repeat with `-T4`.
 Keep cache settings and test counts the same. The timeline shows peak and average concurrent modules.
@@ -269,8 +269,12 @@ Run the same command again to compare it with the previous successful build. **C
 runs with the same recorded goals and modules. Choose **No comparison** to hide the changes.
 Expand **Largest goal change** to see which goals got faster or slower. BootUI totals repeated executions per module
 when counts match. **Recorded work differs** shows timings for added or missing goals, skipped work and cache changes.
-Download times can overlap, so their sum is not elapsed build time.
 `bootui run` includes application uptime, so use **Compare last two** to jump from a launch to a pair of builds.
+
+In **Downloads**, **Observed** means Maven used a mirror for that attempt. **Not reported** does not rule out
+a caching proxy. Older recordings show **Unknown**. Expand the failed attempt count for troubleshooting, including
+[HTTP 429 rate limits](../BUILD-CHECKS.md#core-extension-downloads) when Maven reports them. Maven can try another
+repository and still succeed. Transfer times can overlap. If recording never started, check Maven's startup output.
 
 **Open Maven Build** links to [configuration checks](./advisors.md#maven-build). Neither page starts Maven.
 See [recording and storage](../CLI.md#maven-builds) for details.

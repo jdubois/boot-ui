@@ -74,6 +74,7 @@ and [reproducible builds](https://maven.apache.org/guides/mini/guide-reproducibl
 | BUILD-REACTOR-003 | Medium | Relative writable or fallback repository. Submodules or forks may resolve it from different directories. |
 | BUILD-REACTOR-004 | Medium | A worktree uses the usual global repository for installs or fallback reads. Check user settings when the fallback is implicit. |
 | BUILD-REACTOR-005 | Medium | Writable and fallback paths are identical or nested. Use separate locations. |
+| BUILD-REPOSITORY-001 | Tip | [Check CI downloads](#core-extension-downloads) when `.mvn/extensions.xml` declares a core extension and project options do not request offline mode. |
 | BUILD-SPEED-001 | Info | Persistent `-U`, `-UA` or `-UM` forces update checks. Request updates only when needed. |
 | BUILD-SPEED-003 | Tip | Compare warm Maven Daemon (`mvnd`) and wrapper runs with matching Maven and JDK versions and the same single-threaded builder. |
 | BUILD-SPEED-004 | Tip | With multiple buildable modules, compare `-T1` and `-T2` without output caching. Check shared ports, plugin thread safety, memory and test counts. |
@@ -93,6 +94,16 @@ Use [Maven Dashboard](features/developer-tools.md#maven-dashboard) to compare li
 [reactor selection](https://maven.apache.org/guides/mini/guide-multiple-modules.html),
 [Resolver isolation](https://maven.apache.org/resolver/local-repository.html) and
 [Maven Daemon](https://maven.apache.org/tools/mvnd.html).
+
+### Core extension downloads
+
+Maven loads [core extensions](https://maven.apache.org/guides/mini/guide-using-extensions.html) before reading the
+project POM. If startup fails, check Maven's output and the settings file used by CI, not just the parent POM.
+BootUI cannot tell whether a mirror is configured.
+
+For [HTTP 429](https://central.sonatype.org/faq/429-error/), restore the dependency cache before Maven starts or
+use an approved caching repository manager. A [Maven mirror](https://maven.apache.org/guides/mini/guide-mirror-settings.html)
+redirects requests; Maven selects one matching mirror rather than trying each in turn.
 
 ## Apache Maven Build Cache
 
