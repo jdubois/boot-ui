@@ -4,11 +4,9 @@ BootUI can expose its advisor findings and runtime diagnostics to a local AI cod
 your running application before proposing a fix and verify the fix afterwards. It works with GitHub Copilot, Claude
 Code, and any other client that speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
 
-This page covers installing the agent [skill](#install-the-bootui-agent-skill), the
-[Cursor plugin](#install-the-bootui-cursor-plugin), or the
-[Claude Code plugin](#install-the-bootui-claude-code-plugin), connecting an agent to the MCP server, choosing between
-that and the [CLI](CLI.md), a worked example that fixes Hibernate findings, and how BootUI pairs with
-[Coffilot](https://www.julien-dubois.com/coffilot/).
+**Unreleased:** To start a supported app without editing the build, copy the
+[prompt for your agent](SETUP.md#run-from-source). It uses the [launch guide](https://www.julien-dubois.com/boot-ui/llms.txt)
+and checks for `bootui run` first. No [skill](#install-the-bootui-agent-skill), plugin or MCP client setup is required.
 
 ## Why use BootUI from an agent
 
@@ -260,8 +258,7 @@ the Cursor Marketplace:
 2. Find **BootUI**, select **Install**, and choose user or project scope.
 3. Confirm that the `bootui` skill and MCP server appear.
 
-BootUI must already be running in your application, and its MCP server must be enabled with
-`bootui.mcp.enabled=ON` or from `/bootui/#/mcp-server`. The bundled connection points at
+BootUI must already be running with [MCP enabled](#connect-an-agent-to-the-bootui-mcp-server). The bundled connection points at
 `http://127.0.0.1:8080/bootui/api/mcp`.
 
 If the application uses another port or a custom [`bootui.api-path`](PROPERTIES.md), disable the bundled BootUI MCP
@@ -289,10 +286,8 @@ The plugin registers the `bootui` skill and an HTTP MCP server pointing at `http
 
 Two things to know before your first call:
 
-1. **The MCP server is off by default.** The plugin cannot turn it on for you — it lives in *your* application. Set
-   `bootui.mcp.enabled=ON`, or flip the toggle in the **MCP Server** panel (`/bootui/#/mcp-server`), as described in
-   [Connect an agent to the BootUI MCP server](#connect-an-agent-to-the-bootui-mcp-server). Until then every tool call
-   answers that the server is disabled.
+1. **Check the MCP server.** The plugin cannot turn it on for you. See
+   [Connect an agent to the BootUI MCP server](#connect-an-agent-to-the-bootui-mcp-server).
 2. **If your application does not listen on port 8080**, set `BOOTUI_MCP_URL` before starting Claude Code. The plugin
    reads it and falls back to the address above when it is unset, so this also covers a custom
    [`bootui.api-path`](PROPERTIES.md) or an application reached from a container:
@@ -324,9 +319,12 @@ eras see the same tools, prompts, policies, and limits. A modern call that asks 
 answers on a request-scoped `text/event-stream`; every other response is a single JSON object. There is no `GET`
 stream in either era (`405`). See [Protocol eras](#protocol-eras) for the details a client implementer needs.
 
-1. **Run your app locally with BootUI active** (the `dev` / `local` profiles, or `spring-boot-devtools` on the
-   classpath). See [Setup](SETUP.md).
-2. **Enable the server.** Set `bootui.mcp.enabled=ON`, or flip the toggle at the top of the **MCP Server** panel
+**Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
+the app configures a mode. Check the reported state and URL. `--no-mcp` prevents enablement for the whole run.
+The command does not run `bootui init` or change client settings.
+
+1. **Run your app locally with BootUI active.** See [Setup](SETUP.md).
+2. **If needed, enable the server.** Set `bootui.mcp.enabled=ON`, or flip the toggle at the top of the **MCP Server** panel
    (`/bootui/#/mcp-server`). The panel toggle overrides the property at runtime for the life of the process, so you can
    turn the server on only while you are pairing with an agent.
 3. **Point your agent at the endpoint.** The MCP Server panel shows a ready-to-copy client configuration, with one tab
@@ -439,7 +437,14 @@ user; BootUI's own panel and read-only gates still apply.
 
 The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
 
-- **Advisor scans (actions):** `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
+**Unreleased:** In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
+reads cached checks. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
+With approval, `build_advisor_scan` checks local declarations without executing Maven.
+Its `tipCount` is separate from findings. Read `rules` with status `TIP` in the cached report for optional
+experiments, including `snippet` and `followUpSnippets`. Page findings with `get_build_advisor_rule_violations`.
+None of these tools runs Maven or edits project files.
+
+- **Advisor scans (actions):** `build_advisor_scan`, `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`,
   `memory_scan`, `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and
   `vulnerabilities_scan` (the Dependencies advisor's explicit vulnerability lookup). Each runs the same scan as the
   panel's action button and answers with a

@@ -289,6 +289,8 @@ import tools.jackson.databind.ObjectMapper;
     CracController.class,
     ThreadDumpController.class,
     MemoryController.class,
+    BuildController.class,
+    BuildAdvisorController.class,
     DismissedRulesController.class,
     DismissedFindingsController.class,
     BootUiReactiveAutoConfiguration.ReactiveSecurityAuditRepositoryConfiguration.class,
@@ -363,6 +365,8 @@ public class BootUiReactiveAutoConfiguration {
             TracesController.class.getName(),
             ThreadDumpController.class.getName(),
             MemoryController.class.getName(),
+            BuildController.class.getName(),
+            BuildAdvisorController.class.getName(),
             DismissedRulesController.class.getName(),
             DismissedFindingsController.class.getName(),
             ReactiveExceptionsController.class.getName(),
@@ -408,8 +412,9 @@ public class BootUiReactiveAutoConfiguration {
     static class ReactiveMcpConfiguration {
 
         @Bean
-        McpServerState bootUiReactiveMcpServerState(BootUiProperties properties) {
-            return new McpServerState(properties.getMcp().getEnabled());
+        McpServerState bootUiReactiveMcpServerState(
+                BootUiProperties properties, Environment environment, BootUiActivation activation) {
+            return BootUiRun.mcpState(properties, environment, activation);
         }
 
         @Bean
@@ -592,7 +597,7 @@ public class BootUiReactiveAutoConfiguration {
                             "Unknown BootUI panel id '{}' configured under bootui.panels; known ids are {}",
                             panelId,
                             BootUiPanels.ids()));
-            if (!properties.isShowBanner()) {
+            if (!properties.isShowBanner() || BootUiRun.from(environment) != null) {
                 logGeneratedTokenIfNeeded(properties, authenticator);
                 return;
             }

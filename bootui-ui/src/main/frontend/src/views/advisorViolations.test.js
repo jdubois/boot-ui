@@ -7,6 +7,7 @@ import RestApi from './RestApi.vue'
 import Memory from './Memory.vue'
 import Security from './Security.vue'
 import DatabaseAdvisor from './DatabaseAdvisor.vue'
+import BuildAdvisor from './BuildAdvisor.vue'
 
 vi.mock('vue-router', () => ({useRoute: () => ({query: {}})}))
 config.global.stubs.RouterLink = RouterLinkStub
@@ -18,7 +19,8 @@ const cases = [
   ['rest-api', RestApi],
   ['memory', Memory],
   ['security', Security],
-  ['database-advisor', DatabaseAdvisor]
+  ['database-advisor', DatabaseAdvisor],
+  ['build-advisor', BuildAdvisor]
 ]
 const findings = Array.from({length: 29}, (_, index) => `example.Service${index}`)
 const rule = {

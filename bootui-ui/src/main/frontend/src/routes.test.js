@@ -128,6 +128,12 @@ function parseQuarkusAvailability() {
     constants
   )
   const capabilityGated = parsePanelReferences(source, 'this.dynamicAvailability = Map.ofEntries', constants)
+  // Maven capability is checked at request time, not when the capability map is constructed.
+  const mavenGate = source.match(
+    /if\s*\((BootUiPanels\.BUILD\.equals\(panelId\)[^{]+)\)\s*\{\s*return [^;]*build\.get\(\)\.available\(\);/
+  )
+  if (!mavenGate) throw new Error('Unable to parse the Maven project capability gate')
+  for (const id of parsePanelReferences(mavenGate[0], 'if', constants)) capabilityGated.add(id)
   const capabilityReasons = parsePanelReferences(
     source,
     'private static final Map<String, String> CAPABILITY_ABSENT = Map.ofEntries',
@@ -305,6 +311,7 @@ describe('routes', () => {
       'Memory',
       'Security',
       'Dependencies',
+      'Maven Build',
       'JVM Tuning',
       'Health',
       'HTTP Sessions',
@@ -355,6 +362,7 @@ describe('routes', () => {
       'Side Effects',
       'MCP Server',
       'Command Line',
+      'Maven Dashboard',
       'Spring DevTools',
       'Dev Services'
     ])
@@ -561,6 +569,7 @@ describe('routes', () => {
       groups.advisors,
       groups.advisors,
       groups.advisors,
+      groups.advisors,
       groups.runtime,
       groups.runtime,
       groups.runtime,
@@ -609,6 +618,7 @@ describe('routes', () => {
       groups.agent,
       groups.agent,
       groups.agent,
+      groups.developerTools,
       groups.developerTools,
       groups.developerTools,
       groups.developerTools,

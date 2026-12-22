@@ -900,7 +900,14 @@ public abstract class AbstractMcpConformanceTest {
             Map<String, JsonNode> byName = new java.util.LinkedHashMap<>();
             for (JsonNode tool : tools) byName.put(tool.path("name").asText(), tool);
             for (String advisor : List.of(
-                    "architecture", "hibernate", "spring", "rest_api", "memory", "security", "database_advisor")) {
+                    "architecture",
+                    "hibernate",
+                    "spring",
+                    "rest_api",
+                    "memory",
+                    "build_advisor",
+                    "security",
+                    "database_advisor")) {
                 String name = "get_" + advisor + "_rule_violations";
                 assertThat(byName.containsKey(name))
                         .as(name)
@@ -912,6 +919,50 @@ public abstract class AbstractMcpConformanceTest {
                 assertThat(schema.path("properties").has("scanId")).isTrue();
                 assertThat(schema.path("required").toString()).contains("\"id\"", "\"scanId\"");
                 assertThat(schema.path("additionalProperties").asBoolean(true)).isFalse();
+            }
+        } finally {
+            disableMcp();
+        }
+    }
+
+    @Test
+    void testMcpMavenTipsAreAvailableThroughTheCachedReport() throws Exception {
+        if (!probe().get("/bootui/api/panels")
+                .json()
+                .path("panels")
+                .valueStream()
+                .anyMatch(panel -> "build-advisor".equals(panel.path("id").asText())
+                        && panel.path("available").asBoolean())) return;
+        assertThat(enableMcp()).isTrue();
+        try {
+            var mapper = new ObjectMapper();
+            JsonNode scan = callAdvisorTool("build_advisor_scan", Map.of());
+            assertThat(scan.path("isError").asBoolean()).isFalse();
+            var summary =
+                    mapper.readTree(scan.path("content").get(0).path("text").asText());
+            assertThat(summary.has("rules")).isFalse();
+            JsonNode cached = callAdvisorTool("get_build_advisor_report", Map.of());
+            assertThat(cached.path("isError").asBoolean()).isFalse();
+            var report =
+                    mapper.readTree(cached.path("content").get(0).path("text").asText());
+            assertThat(report.path("rules").isArray()).isTrue();
+            var workspace = report.path("workspace");
+            assertThat(workspace.path("checkoutId").asText()).matches("[a-f0-9]{12}");
+            assertThat(workspace.path("pom").asText()).endsWith("pom.xml");
+            assertThat(probe().get("/bootui/api/build-advisor").json().path("workspace"))
+                    .isEqualTo(workspace);
+            var history = probe().get("/bootui/api/build").json();
+            if (history.path("available").asBoolean())
+                assertThat(history.path("workspace")).isEqualTo(workspace);
+            var tips = report.path("rules")
+                    .valueStream()
+                    .filter(rule -> "TIP".equals(rule.path("status").asText()))
+                    .toList();
+            assertThat(summary.path("tipCount").asInt(-1)).isEqualTo(tips.size());
+            for (var tip : tips) {
+                assertThat(tip.path("violationCount").asInt(-1)).isZero();
+                assertThat(tip.path("snippet").asText()).isNotBlank();
+                assertThat(tip.path("followUpSnippets").isObject()).isTrue();
             }
         } finally {
             disableMcp();

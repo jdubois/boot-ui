@@ -14,6 +14,7 @@ import io.github.jdubois.bootui.core.dto.JavaAgentReport;
 import io.github.jdubois.bootui.core.dto.JavaAgentSensorDto;
 import io.github.jdubois.bootui.core.dto.LiveActivityReport;
 import io.github.jdubois.bootui.core.dto.LogLineDto;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.core.dto.PageMetadata;
 import io.github.jdubois.bootui.core.dto.RestClientTraceEntryDto;
 import io.github.jdubois.bootui.core.dto.RestClientTraceGroupDto;
@@ -47,6 +48,8 @@ import java.util.function.ToLongFunction;
  * {@code limit} rather than assume it saw everything. Every other field of the report is kept as the panel returns it.
  */
 public final class McpAgentViews {
+
+    private static final int BUILD_DETAIL_LIMIT = 10;
 
     /** The statements {@code get_sql_traces} lists when the call asks for no limit. */
     public static final int SQL_TRACES_DEFAULT_LIMIT = 20;
@@ -117,6 +120,58 @@ public final class McpAgentViews {
     static final Set<String> ACTIVITY_SEVERITIES = Set.of("OK", "SLOW", "WARN", "ERROR");
 
     private McpAgentViews() {}
+
+    /** Keep the observed builds and their outcomes, not the entire reactor graph and event stream for each build. */
+    public static MavenBuildReport builds(MavenBuildReport report) {
+        return new MavenBuildReport(
+                report.available(),
+                report.message(),
+                report.builds().stream().map(McpAgentViews::buildPreview).toList(),
+                report.workspace());
+    }
+
+    private static MavenBuildReport.Build buildPreview(MavenBuildReport.Build build) {
+        List<String> notes = new ArrayList<>(build.limitations());
+        var modules = slowest(build.modules(), MavenBuildReport.Module::durationMs, "modules", notes).stream()
+                .map(module -> new MavenBuildReport.Module(
+                        module.name(),
+                        module.startMs(),
+                        module.durationMs(),
+                        module.status(),
+                        firstBuildRows(module.dependencies(), "dependencies of " + module.name(), notes)))
+                .toList();
+        return new MavenBuildReport.Build(
+                build.id(),
+                build.startedAt(),
+                build.durationMs(),
+                build.status(),
+                build.mavenVersion(),
+                build.javaVersion(),
+                build.goals(),
+                modules,
+                slowest(build.executions(), MavenBuildReport.Execution::durationMs, "goal executions", notes),
+                build.criticalPath(),
+                slowest(build.downloads(), MavenBuildReport.Download::durationMs, "downloads", notes),
+                firstBuildRows(build.cache(), "cache decisions", notes),
+                build.tests(),
+                notes);
+    }
+
+    private static <T> List<T> slowest(List<T> rows, ToLongFunction<T> duration, String label, List<String> notes) {
+        if (rows.size() <= BUILD_DETAIL_LIMIT) {
+            return rows;
+        }
+        notes.add("Showing the slowest " + BUILD_DETAIL_LIMIT + " of " + rows.size() + " " + label + ".");
+        return highestRanked(rows, duration, BUILD_DETAIL_LIMIT);
+    }
+
+    private static <T> List<T> firstBuildRows(List<T> rows, String label, List<String> notes) {
+        if (rows.size() <= BUILD_DETAIL_LIMIT) {
+            return rows;
+        }
+        notes.add("Showing the first " + BUILD_DETAIL_LIMIT + " of " + rows.size() + " " + label + ".");
+        return rows.subList(0, BUILD_DETAIL_LIMIT);
+    }
 
     /**
      * How a {@code get_live_activity} query filters the stream.
@@ -414,7 +469,7 @@ public final class McpAgentViews {
                         || PagedList.contains(entry.executionId(), needle)
                         || matchesShapeId(entry.sql(), needle))
                 .toList();
-        List<SqlTraceEntryDto> listed = newest(matched, SqlTraceEntryDto::timestamp, limit);
+        List<SqlTraceEntryDto> listed = highestRanked(matched, SqlTraceEntryDto::timestamp, limit);
         List<SqlTraceGroupDto> top = report.topStatements().stream()
                 .filter(group -> PagedList.contains(group.sql(), needle)
                         || PagedList.contains(group.category(), needle)
@@ -459,7 +514,7 @@ public final class McpAgentViews {
                         || PagedList.contains(entry.traceId(), needle)
                         || PagedList.contains(entry.executionId(), needle))
                 .toList();
-        List<RestClientTraceEntryDto> listed = newest(matched, RestClientTraceEntryDto::timestamp, limit);
+        List<RestClientTraceEntryDto> listed = highestRanked(matched, RestClientTraceEntryDto::timestamp, limit);
         List<RestClientTraceGroupDto> top = report.topCalls().stream()
                 .filter(group -> PagedList.contains(group.method(), needle)
                         || PagedList.contains(group.host(), needle)
@@ -512,7 +567,7 @@ public final class McpAgentViews {
                         || PagedList.contains(line.thread(), needle)
                         || PagedList.contains(line.message(), needle))
                 .toList();
-        List<LogLineDto> listed = newest(matched, LogLineDto::timestamp, limit);
+        List<LogLineDto> listed = highestRanked(matched, LogLineDto::timestamp, limit);
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("entries", listed);
         view.put("page", page(lines.size(), matched.size(), limit, listed.size()));
@@ -791,8 +846,8 @@ public final class McpAgentViews {
         return false;
     }
 
-    /** The {@code limit} newest of {@code rows}, kept in their original order. */
-    private static <T> List<T> newest(List<T> rows, ToLongFunction<T> timestamp, int limit) {
+    /** The {@code limit} highest-ranked rows, kept in their original order. */
+    private static <T> List<T> highestRanked(List<T> rows, ToLongFunction<T> rank, int limit) {
         if (rows.size() <= limit) {
             return List.copyOf(rows);
         }
@@ -800,7 +855,7 @@ public final class McpAgentViews {
         for (int i = 0; i < rows.size(); i++) {
             order.add(i);
         }
-        order.sort(Comparator.comparingLong((Integer i) -> timestamp.applyAsLong(rows.get(i)))
+        order.sort(Comparator.comparingLong((Integer i) -> rank.applyAsLong(rows.get(i)))
                 .reversed()
                 .thenComparing(Comparator.reverseOrder()));
         List<Integer> kept = new ArrayList<>(order.subList(0, limit));

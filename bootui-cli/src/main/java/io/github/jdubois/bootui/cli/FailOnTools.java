@@ -16,6 +16,8 @@ final class FailOnTools {
     static final Set<String> TOOLS = Set.of(
             "architecture_scan",
             "get_architecture_report",
+            "build_advisor_scan",
+            "get_build_advisor_report",
             "crac_scan",
             "get_crac_report",
             "database_advisor_scan",
@@ -43,6 +45,7 @@ final class FailOnTools {
 
     /** Reads or specialist matrix actions that do not emit the standard advisor compact severity summary. */
     static final Set<String> EXCLUDED = Set.of(
+            "get_build_report",
             "get_postgresql_report",
             "get_mysql_report",
             "get_oracle_report",

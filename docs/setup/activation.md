@@ -32,9 +32,20 @@ unchanged. Even with `bootui.allow-non-localhost=true`, raw BootUI-added Actuato
 token users use the in-process panels. Set `bootui.actuator.expose-defaults=false` to leave all exposure/detail defaults
 to the host. This does not remove endpoint beans; panel availability follows the native endpoint configuration.
 
+## One launch without a profile
+
+**Unreleased:** [`bootui run`](../CLI.md#run-from-source) opts a Spring Boot app into local development for one
+launch without setting a profile or forcing `bootui.enabled=ON`. This extra `AUTO` rule applies only with no active
+or configured default profile and no custom enabled or disabled profile list.
+
+Normal development profiles and DevTools still work. With no active profile, the launcher considers configured
+defaults. It does not turn `staging` into development or bypass `OFF`, invalid settings or disabled profiles
+(including `dev,prod`). A production profile gets no launch defaults. The launcher rejects remote access, trusted
+proxies and container gateway trust rather than changing your server’s listener.
+
 ## Scope BootUI to a dev-only profile
 
-The install in [Setup](../SETUP.md) leaves the starter jar on the classpath in every build, where it stays disabled
+The [permanent install](../SETUP.md#add-the-starter-dependency) leaves the starter jar on the classpath in every build, where it stays disabled
 outside development. To keep it out of your production build entirely, declare it in a dedicated `dev` build profile.
 The same profile can activate the `dev` Spring Boot profile, so one flag both adds the starter and turns BootUI on.
 

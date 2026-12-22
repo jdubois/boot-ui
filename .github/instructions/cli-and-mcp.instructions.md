@@ -7,9 +7,19 @@ applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-
 - `McpToolCatalog` is the single registry of BootUI diagnostics. The CLI is a mechanical projection of that catalog, not
   a hand-maintained copy: it must never offer a command the MCP server does not expose, nor lack one it does.
 - The parity rule covers diagnostics. `docs` (offline bundled documentation), `update` (explicit installation
-  management), `ci` (client-side orchestration), `init` (local MCP configuration setup), and `instances` (local
-  instance discovery) are deliberate local exceptions outside the tool manifest.
+  management), `ci` (client-side orchestration), `init` (local MCP configuration setup), `instances` (local
+  instance discovery), `maven` (offline checks and explicit build recording), and `run` (one local launch) are deliberate local exceptions outside the tool manifest.
   Keep local output/exit contracts documented and never start the passive update check for them or help/version.
+- `run` launches one trusted Spring Boot or Quarkus app without project or client edits.
+  Support Maven `spring-boot:run` and standalone `quarkus:dev`, and single-project Gradle `bootRun` and `quarkusDev`.
+  For Quarkus on Maven keep the POM and output temporary, link only `src`, and check for dependency drift. Prefer wrappers
+  (`mvnw`/`mvnw.cmd`, `gradlew`/`gradlew.bat`); use system tools only if absent. Keep the Gradle init script
+  temporary, never installed in Gradle user home.
+  Keep only help, `--no-agent` and `--no-mcp`. Announce both defaults; enforce opt-outs over application settings
+  and application restrictions over defaults. Reuse only a launch-compatible starter or fail with upgrade guidance.
+  Verify the launched instance, not a guessed port. Use standard CLI usage errors (`1`), return `1` on launcher
+  errors and relay the launched build's status. Keep [Setup](../../docs/SETUP.md), the homepage and
+  [agent launch guide](../../docs/.vuepress/public/llms.txt) aligned with [CLI](../../docs/CLI.md).
 - Every new tool needs a `CliCommandPaths` entry and a regenerated `bootui-cli/src/main/resources/bootui-tools.json`.
   Regenerate with `-Dbootui.manifest.write=true` instead of editing the manifest by hand; `ToolManifestGeneratorTests`
   fails when the catalog, the command paths, and the checked-in manifest disagree.

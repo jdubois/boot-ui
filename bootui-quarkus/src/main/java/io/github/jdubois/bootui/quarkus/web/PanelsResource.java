@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.quarkus.web;
 
 import io.github.jdubois.bootui.core.dto.PanelsReport;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
+import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -25,6 +26,7 @@ public class PanelsResource {
     }
 
     @GET
+    @Blocking
     @Produces(MediaType.APPLICATION_JSON)
     public PanelsReport panels() {
         return availability.manifest();

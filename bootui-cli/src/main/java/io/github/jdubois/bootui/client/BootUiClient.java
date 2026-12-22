@@ -129,6 +129,44 @@ public final class BootUiClient implements AutoCloseable {
         return BootUiCatalog.from(document);
     }
 
+    /** Check the independently mounted console on the same origin, without following redirects. */
+    public void verifyConsole(String uiPath) {
+        if (uiPath == null || !uiPath.startsWith("/") || uiPath.startsWith("//")) {
+            throw new IllegalArgumentException("Expected an application-relative console path.");
+        }
+        BoundedResponse response = sendBounded(
+                request(options.baseUrl() + uiPath + "/")
+                        .setHeader("Accept", "text/html")
+                        .GET()
+                        .build(),
+                1024 * 1024);
+        if (response.statusCode() != 200 || !response.body().contains("id=\"app\"")) {
+            throw new BootUiClientException("The BootUI console did not return its application shell.");
+        }
+    }
+
+    /** Confirm that the local server answers the MCP handshake, without invoking a tool. */
+    public void verifyMcp() {
+        String url = options.apiEndpoint("/mcp");
+        String body = """
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",
+                "capabilities":{},"clientInfo":{"name":"bootui-cli","version":"1"}}}
+                """;
+        BoundedResponse response = sendBounded(
+                request(url)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                256 * 1024);
+        if (response.statusCode() != 200
+                || !parseStrict(response.body(), url)
+                        .get("result")
+                        .get("serverInfo")
+                        .isObject()) {
+            throw new BootUiClientException("The BootUI MCP server did not complete initialization.");
+        }
+    }
+
     /** Invokes one tool with no arguments. */
     public ToolResult invoke(String toolName) {
         return invoke(toolName, null, null, null);

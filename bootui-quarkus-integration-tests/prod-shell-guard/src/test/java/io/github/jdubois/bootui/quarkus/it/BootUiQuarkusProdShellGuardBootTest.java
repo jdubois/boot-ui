@@ -127,6 +127,17 @@ class BootUiQuarkusProdShellGuardBootTest {
     }
 
     @Test
+    void mavenHistoryAndAdvisorStayDarkAtConfiguredAndDefaultMounts() {
+        for (String api : java.util.List.of("/host/internal/bootui-api", "/host/bootui/api", "/bootui/api")) {
+            assertThat(probe().get(api + "/build").status()).as(api).isEqualTo(404);
+            assertThat(probe().get(api + "/build-advisor").status()).as(api).isEqualTo(404);
+            assertThat(probe().post(api + "/build-advisor/scan", Map.of()).status())
+                    .as(api)
+                    .isEqualTo(404);
+        }
+    }
+
+    @Test
     void mysqlCachedAndActionEndpointsStayDarkAtBothConfiguredAndDefaultMounts() {
         for (String api : java.util.List.of("/host/internal/bootui-api", "/host/bootui/api", "/bootui/api")) {
             assertThat(probe().get(api + "/mysql").status()).as(api).isEqualTo(404);

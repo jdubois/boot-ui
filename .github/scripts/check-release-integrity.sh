@@ -362,6 +362,9 @@ publish_step="$(
     sed -e ':join' -e '/\\$/N' -e 's/\\\n[[:space:]]*/ /' -e 't join'
 )"
 readonly publish_step
+if ! grep -Eq '^          [.]\/mvnw -B -ntp -Prelease clean install ' <<<"$publish_step"; then
+  report_error 'publication must use the cache-disabled release profile'
+fi
 if grep -Eq 'mvnw[^#]* deploy( |$)' <<<"$publish_step"; then
   report_error 'Maven Central publication must upload the assembled bundle, not run the Maven deploy phase'
 fi
@@ -556,6 +559,19 @@ report_pom_error() {
   errors=$((errors + 1))
 }
 
+if ! python3 - "$ROOT_POM" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+pom = ET.parse(sys.argv[1])
+path = "./profiles/profile[id='release']/properties/maven.build.cache.enabled"
+values = pom.findall(path, {"": "http://maven.apache.org/POM/4.0.0"})
+sys.exit([value.text for value in values] != ["false"])
+PY
+then
+  report_pom_error "$ROOT_POM" 'the release profile must disable the Maven build cache'
+fi
+
 # Flattened consumer POMs: no parent, resolved versions, and the root's Central metadata unchanged. The
 # flattened file uses the plugin's build-directory default, as checked by ci-consumer-acceptance.py.
 flatten_plugin="$(sed -n '/<artifactId>flatten-maven-plugin<\/artifactId>/,/<\/plugin>/p' "$ROOT_POM")"
@@ -606,17 +622,16 @@ done
 
 require_order '- name: Check release workflow integrity' '- name: Set up JDK 25' \
   'release integrity must be checked before importing signing credentials or preparing a version'
-if ! awk '
-  /uses: actions\/checkout@/ { prepared = 0 }
-  /^        run: java \.github\/scripts\/PrepareMaven\.java$/ { prepared = 1 }
-  /[.]\/mvnw |bash [.]github\/scripts\/stage-release-candidate[.]sh / && !prepared { exit 1 }
-' "$WORKFLOW"; then
-  report_error 'each release checkout must omit Cacheteria before Maven runs'
+release_stage_line="$(line_number_of '          git add -u' "$(cat "$WORKFLOW")")"
+if [[ -z "$release_stage_line" || -z "$release_verify_line" || -z "$release_commit_line" ]] ||
+  (( release_stage_line <= release_verify_line || release_stage_line >= release_commit_line )); then
+  report_error 'stage all tracked release changes after verification and before the release commit'
 fi
-require_order "git add -u -- . ':(exclude).mvn/extensions.xml'" 'git diff --cached --exit-code HEAD -- .mvn/extensions.xml' \
-  'release staging must exclude the developer extension configuration and verify the index'
-require_order 'git diff --cached --exit-code HEAD -- .mvn/extensions.xml' 'git commit -m "Release $TAG"' \
-  'the developer extension configuration must be unchanged in the release commit'
+release_index_line="$(line_number_of '          if ! git diff --cached --quiet; then' "$(cat "$WORKFLOW")")"
+if [[ -z "$release_index_line" || -z "$release_stage_line" || -z "$release_commit_line" ]] ||
+  (( release_index_line <= release_stage_line || release_index_line >= release_commit_line )); then
+  report_error 'check the staged release changes before committing'
+fi
 require_order './mvnw -B -ntp -Prelease clean verify' 'git commit -m "Release $TAG"' \
   'release verification must happen before the release commit'
 require_order './mvnw -B -ntp versions:set' 'plugin.version = process.argv[1];' \
@@ -879,12 +894,10 @@ for pair in \
   if [[ "$(awk 'contexts && /^            / { print; next }
       { contexts = /^          build-contexts:/ }
       /^          (build-contexts|cache-from|cache-to):/ { print }' <<<"$first_with")" != \
-    '          build-contexts: |
-            maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+    '          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline' ]]; then
-    report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven and Cacheteria seeds and only export inline cache metadata"
+    report_workflow_error "$DOCKER_WORKFLOW" "'$step' must reuse the Maven seed and only export inline cache metadata"
   fi
   if ! grep -Fxq "        id: $first" <<<"$first_block" ||
     ! grep -Fxq '        continue-on-error: true' <<<"$first_block"; then

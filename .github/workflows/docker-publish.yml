@@ -166,7 +166,6 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: jdk17
-          cacheteria: read
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -265,7 +264,6 @@ jobs:
         include:
           - image: bootui-sample-app
             dockerfile: Dockerfile
-            cacheteria: docker-25
             # Plain JVM image: no special privileges; ready within a few seconds.
             run_args: ''
             health_timeout: '120'
@@ -276,7 +274,6 @@ jobs:
             port: '8080'
           - image: bootui-sample-app-aot
             dockerfile: Dockerfile-aot
-            cacheteria: docker-25
             # JVM + Spring AOT + JDK 25 AOT cache: no special privileges; starts
             # faster than the plain JVM image (~40–45 % shorter startup). The JDK
             # AOT cache training run happens at build time, so the container start
@@ -288,7 +285,6 @@ jobs:
             port: '8080'
           - image: bootui-sample-app-crac
             dockerfile: Dockerfile-crac
-            cacheteria: docker-21
             # CRaC needs CRIU privileges and a checkpoint volume (see docker-compose-crac.yml).
             # The first start takes the checkpoint and then restores, so allow extra time.
             run_args: '--cap-add=CHECKPOINT_RESTORE --cap-add=SYS_PTRACE --cap-add=SYS_ADMIN --cap-add=NET_ADMIN -v bootui-smoke-crac-checkpoint:/opt/crac/checkpoint'
@@ -298,7 +294,6 @@ jobs:
             port: '8080'
           - image: bootui-sample-app-native
             dockerfile: Dockerfile-native
-            cacheteria: 'off'
             # GraalVM native image: no special privileges; starts in well under a second.
             run_args: ''
             health_timeout: '120'
@@ -307,7 +302,6 @@ jobs:
             port: '8080'
           - image: bootui-sample-app-webflux
             dockerfile: Dockerfile-webflux
-            cacheteria: docker-25
             # Spring WebFlux/Netty reactive image: no special privileges; ready within a few
             # seconds, same as the plain servlet JVM image (it still has Actuator, so the same
             # readiness check applies).
@@ -319,7 +313,6 @@ jobs:
             port: '8081'
           - image: bootui-sample-app-quarkus
             dockerfile: Dockerfile-quarkus
-            cacheteria: docker-21
             # Quarkus JVM image launched in dev mode (BootUI activates only outside the
             # production launch mode); no special privileges, but dev-mode re-augmentation
             # at startup makes it slower to become ready than the Spring JVM image. It has
@@ -345,14 +338,9 @@ jobs:
         uses: ./.github/actions/maven-cache/restore
         with:
           flavor: ${{ matrix.dockerfile == 'Dockerfile-quarkus' && 'jdk17' || 'jdk21plus' }}
-          # The Temurin builder JDK, not the host JDK or the Maven dependency flavor.
-          # No matching trusted producer for Linux ARM64 or GraalVM native images.
-          cacheteria: ${{ matrix.platform == 'linux/amd64' && matrix.cacheteria || 'off' }}
 
       - name: Prepare Maven seed directory for BuildKit
-        run: |
-          bash .github/actions/maven-cache/docker-seed.sh
-          mkdir -p "$RUNNER_TEMP/bootui-cacheteria"
+        run: bash .github/actions/maven-cache/docker-seed.sh
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -411,9 +399,7 @@ jobs:
           tags: ${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
           # Inline metadata travels with each platform image. Nothing is pushed before the smoke test.
-          build-contexts: |
-            maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline
 
@@ -445,9 +431,7 @@ jobs:
           load: true
           tags: ${{ env.REGISTRY_IMAGE }}:smoke-${{ env.PLATFORM_PAIR }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-contexts: |
-            maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline
 
@@ -704,9 +688,7 @@ jobs:
           # cancelled builds; merge still consumes the exact per-platform digests.
           tags: ${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}
           outputs: type=image,name-canonical=true,push=true
-          build-contexts: |
-            maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline
           # Do not attach SLSA provenance / SBOM attestations. They would be pushed as
@@ -734,9 +716,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           tags: ${{ env.REGISTRY_IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.PLATFORM_PAIR }}
           outputs: type=image,name-canonical=true,push=true
-          build-contexts: |
-            maven-seed=${{ env.MAVEN_SEED_DIR }}
-            cacheteria-seed=${{ runner.temp }}/bootui-cacheteria
+          build-contexts: maven-seed=${{ env.MAVEN_SEED_DIR }}
           cache-from: type=registry,ref=${{ env.REGISTRY_IMAGE }}:latest
           cache-to: type=inline
           provenance: false

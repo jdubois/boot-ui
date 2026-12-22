@@ -27,6 +27,8 @@ const PANEL_HEADINGS = {
   'heap-dump': /^Heap Dump/,
   threads: /^Threads/,
   memory: /^Memory/,
+  'build-advisor': /^Maven Build$/,
+  build: /^Maven Dashboard$/,
   startup: /Startup timeline/,
   graalvm: /^GraalVM/,
   crac: /^CRaC/,
@@ -174,7 +176,8 @@ test.describe('BootUI app shell (Quarkus)', () => {
       'Hibernate',
       'Memory',
       'Security',
-      'Dependencies'
+      'Dependencies',
+      'Maven Build'
     ])
   })
 
@@ -241,6 +244,6 @@ test.describe('BootUI app shell (Quarkus)', () => {
     await page.getByRole('button', {name: /Developer tools\s+\d+/}).click()
     await expect(
       page.getByRole('group', {name: 'Developer tools panels'}).locator('.bootui-nav-link__label')
-    ).toHaveText(['MCP Server', 'Command Line', 'Dev Services'])
+    ).toHaveText(['MCP Server', 'Command Line', 'Maven Dashboard', 'Dev Services'])
   })
 })

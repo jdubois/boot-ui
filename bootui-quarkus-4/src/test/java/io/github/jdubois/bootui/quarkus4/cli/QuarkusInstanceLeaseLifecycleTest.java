@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.quarkus4.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.quarkus4.QuarkusApplicationInfo;
 import io.github.jdubois.bootui.quarkus4.QuarkusServerPortSupplier;
@@ -11,6 +12,7 @@ import io.smallrye.config.SmallRyeConfigBuilder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Properties;
 import org.eclipse.microprofile.config.Config;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +26,27 @@ class QuarkusInstanceLeaseLifecycleTest {
         return new SmallRyeConfigBuilder()
                 .withSources(new PropertiesConfigSource(properties, "test", 1000))
                 .build();
+    }
+
+    @Test
+    void launchReportsResolvedMountsAndActualState() throws Exception {
+        Config config = config(Map.of(
+                "quarkus.http.root-path", "/orders/", "bootui.path", "/console", "bootui.api-path", "/diagnostics"));
+        LaunchSignal launch = new LaunchSignal(tempDir.resolve("launch"), true, true);
+        QuarkusRun.ready(launch, config, true, 18090, false, "ARMED");
+        Properties status = new Properties();
+        try (var input = Files.newInputStream(tempDir.resolve("bootui-ready.properties"))) {
+            status.load(input);
+        }
+        assertThat(status)
+                .containsEntry("active", "true")
+                .containsEntry("pid", Long.toString(ProcessHandle.current().pid()))
+                .containsEntry("instanceId", RunIdentity.instanceId())
+                .containsEntry("baseUrl", "http://localhost:18090")
+                .containsEntry("uiPath", "/orders/console")
+                .containsEntry("apiPath", "/orders/diagnostics")
+                .containsEntry("agent", "ARMED")
+                .containsEntry("mcp", "false");
     }
 
     @Test

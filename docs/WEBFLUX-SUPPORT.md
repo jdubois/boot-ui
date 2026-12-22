@@ -16,7 +16,10 @@ status where they don't.
 
 ## 2. Current status
 
-The WebFlux adapter serves the large majority of the panel surface — the same 63-panel manifest the servlet adapter
+**Unreleased:** [Maven Build](features/advisors.md#maven-build) and [Maven Dashboard](features/developer-tools.md#maven-dashboard)
+require a local Maven project on both Spring stacks.
+
+The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
 reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only
 **Side Effects** panel whose sensor controls use the Java Agent policy,
 the view-only **Code Inventory** panel, and **Code Paths** with its method probes and baseline comparison, minus the one panel
@@ -792,12 +795,15 @@ for populated, correctly-nested (`parentId`) trace ids — none of which a unit 
 
 ## 9. Operational note: profile activation
 
-`BootUiActivationCondition` checks `Environment.getActiveProfiles()`, not `getDefaultProfiles()`. An application whose
+Ordinary Spring launches check active profiles, not default profiles. An application whose
 `application.properties` sets `spring.profiles.default=dev` (a default, used only when literally zero profiles are
 active) will **not** activate BootUI under a bare `java -jar` launch unless a profile is explicitly activated
 (`--spring.profiles.active=dev`, `SPRING_PROFILES_ACTIVE=dev`, or `spring-boot-devtools` on the classpath, which is
 excluded from a repackaged jar by default). This is not WebFlux-specific — it reproduces identically on the servlet
 sample app — but is easy to trip over when smoke-testing a freshly built reactive sample app jar by hand.
+
+**Unreleased:** [`bootui run`](setup/activation.md#one-launch-without-a-profile) also checks configured defaults
+when no profile is active, on both Spring stacks.
 
 ## 10. Future work
 
