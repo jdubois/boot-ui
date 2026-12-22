@@ -283,7 +283,8 @@ directory. On Windows use `mvnw.cmd`; without a wrapper use `mvn`. Run the task 
 
 [Maven Dashboard](features/developer-tools.md#maven-dashboard) reads up to ten recent runs per checkout from
 `~/.bootui/builds/` (or `builds/` under `BOOTUI_HOME`). Records include module, plugin, goal and artifact identifiers,
-timings, statuses and counts, not logs, repository URLs or raw arguments. Starting a recording removes inactive
+timings, statuses, counts and [download evidence](features/developer-tools.md#maven-dashboard), not logs,
+repository IDs or URLs, exception messages or raw arguments. Starting a recording removes inactive
 recordings last written more than 30 days ago across checkouts in the same BootUI home. Opening the dashboard
 does not trigger cleanup. The application and CLI must share a checkout and BootUI home.
 

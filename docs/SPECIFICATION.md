@@ -1217,6 +1217,16 @@ No absolute paths are returned. `GET <api>/build` returns
 downloads, cache evidence, nullable test counts and limitations. A session without an end event is `RUNNING` only
 while its recording process identity matches, otherwise `INTERRUPTED`.
 
+The recorder reads up to 64 MiB of test reports and one final cache report independently, with a 4 MiB limit
+per XML file. `limitations` distinguishes incomplete test totals from an unreadable cache report.
+
+`downloadSummary` counts all recorded artifact attempts (`attempts`, `failed`, `mirrored`, `rateLimited`) before
+the first 250 `downloads` are retained and MCP/CLI select the ten slowest of those. `mirrorObserved` is true when
+Maven reports mirrored repositories, false when it reports none, and null when unknown. `failureReason` is null
+on success, otherwise `HTTP_429` for a structured transport status, `NOT_FOUND` for a missing artifact or `UNKNOWN`.
+Older recordings and runs without downloads have null `mirrored` and `rateLimited` counts. Counts describe observed
+events, not internal HTTP retries, metadata requests or failures before the recorder starts.
+
 `GET <api>/build-advisor` reads the latest snapshot (initially `NOT_SCANNED`). `POST <api>/build-advisor/scan`
 performs the bounded [Maven checks](BUILD-CHECKS.md), subject to read-only policy and single-flight admission.
 The response contains scan status, evidence, the rule catalog, findings, severity counts and a detail snapshot.

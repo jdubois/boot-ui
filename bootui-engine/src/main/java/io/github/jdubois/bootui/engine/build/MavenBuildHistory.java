@@ -5,6 +5,7 @@ import io.github.jdubois.bootui.core.dto.MavenBuildReport;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport.Build;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport.Cache;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport.Download;
+import io.github.jdubois.bootui.core.dto.MavenBuildReport.DownloadSummary;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport.Execution;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport.Module;
 import io.github.jdubois.bootui.core.dto.MavenBuildReport.Tests;
@@ -99,10 +100,16 @@ final class MavenBuildHistory {
         List<Execution> executions = new ArrayList<>();
         Map<List<String>, Integer> pending = new HashMap<>();
         List<Download> downloads = new ArrayList<>();
+        int attempts = 0;
+        int failed = 0;
+        int mirrored = 0;
+        int rateLimited = 0;
+        boolean hasDownloadEvidence = false;
         Map<String, Cache> cache = new LinkedHashMap<>();
         Set<String> notes = new LinkedHashSet<>();
         Tests tests = null;
         boolean incompleteGraph = false;
+        boolean cacheReportUnavailable = false;
         int read = 0;
         while (lines.hasNext()) {
             String line = lines.next();
@@ -140,9 +147,13 @@ final class MavenBuildHistory {
                     } else notes.add("Only the first 1,000 goal executions are shown.");
                 }
                 case "DOWNLOAD" -> {
-                    require(f, 5);
-                    if (downloads.size() < 250)
-                        downloads.add(new Download(identifier(f[1]), number(f[2]), number(f[3]), state(f[4])));
+                    Download download = download(f);
+                    hasDownloadEvidence |= f.length == 7;
+                    attempts++;
+                    if ("FAILED".equals(download.status())) failed++;
+                    if (Boolean.TRUE.equals(download.mirrorObserved())) mirrored++;
+                    if ("HTTP_429".equals(download.failureReason())) rateLimited++;
+                    if (downloads.size() < 250) downloads.add(download);
                     else notes.add("Only the first 250 dependency downloads are shown.");
                 }
                 case "TESTS" -> {
@@ -164,7 +175,16 @@ final class MavenBuildHistory {
                     require(f, 2);
                     if (Set.of("UPSTREAM", "EVENTS", "FILE_SIZE", "OBSERVER_ERROR")
                             .contains(f[1])) incompleteGraph = true;
-                    notes.add("Some events could not be recorded; totals may be incomplete.");
+                    switch (f[1]) {
+                        case "TEST_REPORTS" ->
+                            notes.add("Some events could not be recorded; test totals may be incomplete.");
+                        case "CACHE_REPORT" -> {
+                            cacheReportUnavailable = true;
+                            notes.add(
+                                    "Some events could not be recorded; BootUI could not read Maven's final cache report.");
+                        }
+                        default -> notes.add("Some events could not be recorded; totals may be incomplete.");
+                    }
                 }
                 case "END" -> {
                     require(f, 3);
@@ -184,7 +204,8 @@ final class MavenBuildHistory {
             notes.add("No Maven session metadata was received. The build may have stopped before project discovery.");
         if (tests == null)
             notes.add("No fresh test totals were observed. This does not prove tests ran or were cached.");
-        if (cache.isEmpty()) notes.add("No cache decisions were reported. Skipped work is not a cache hit.");
+        if (cache.isEmpty() && !cacheReportUnavailable && !status.equals("RUNNING"))
+            notes.add("No cache decisions were reported. Skipped work is not a cache hit.");
         if (goals.stream().anyMatch(goal -> goal.equals("spring-boot:run") || goal.equals("quarkus:dev"))) {
             notes.add("This launch includes application uptime. Compare build-only goals separately.");
         }
@@ -204,9 +225,38 @@ final class MavenBuildHistory {
                 executions,
                 critical,
                 downloads,
+                new DownloadSummary(
+                        attempts,
+                        failed,
+                        hasDownloadEvidence ? mirrored : null,
+                        hasDownloadEvidence ? rateLimited : null),
                 List.copyOf(cache.values()),
                 tests,
                 List.copyOf(notes));
+    }
+
+    private Download download(String[] fields) throws IOException {
+        // Five-field recordings predate mirror and transport evidence.
+        boolean legacy = fields.length == 5;
+        if (!legacy) require(fields, 7);
+        String status = fields[4];
+        if (!"SUCCESS".equals(status) && !"FAILED".equals(status)) throw new IOException("Invalid download status");
+        Boolean mirror =
+                switch (legacy ? "UNKNOWN" : fields[5]) {
+                    case "MIRROR" -> true;
+                    case "NOT_REPORTED" -> false;
+                    case "UNKNOWN" -> null;
+                    default -> throw new IOException("Invalid mirror evidence");
+                };
+        String reason = null;
+        if ("FAILED".equals(status)) {
+            reason = legacy ? "UNKNOWN" : fields[6];
+            if (!Set.of("HTTP_429", "NOT_FOUND", "UNKNOWN").contains(reason))
+                throw new IOException("Invalid download failure");
+        } else if (!legacy && !"NONE".equals(fields[6])) {
+            throw new IOException("Unexpected download failure");
+        }
+        return new Download(identifier(fields[1]), number(fields[2]), number(fields[3]), status, mirror, reason);
     }
 
     private static String[] fields(String line, int size) throws IOException {

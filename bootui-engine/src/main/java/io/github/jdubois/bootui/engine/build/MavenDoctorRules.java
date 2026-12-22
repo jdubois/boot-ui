@@ -229,6 +229,14 @@ enum MavenDoctorRules {
             "Remove the overlapping entry. Use disjoint absolute paths and populate the fallback with third-party releases only.",
             "./mvnw -Dmaven.repo.local=\"$PWD/.m2\" -Dmaven.repo.local.head= -Dmaven.repo.local.tail= install",
             "resolver/local-repository.html"),
+    REPOSITORY_001(
+            "Repositories",
+            "INFO",
+            "Check how CI downloads Maven core extensions",
+            "Maven loads extensions from .mvn/extensions.xml before it reads the project POM.",
+            "If CI fails during startup, restore the dependency cache before starting Maven. Check that CI uses your approved repository settings. A mirror redirects requests; it does not provide automatic failover. To reproduce startup in a trusted checkout, substitute your CI settings file below.",
+            "./mvnw --settings path/to/ci-settings.xml validate",
+            "guides/mini/guide-mirror-settings.html"),
     SPEED_001(
             "Performance",
             "INFO",
@@ -401,7 +409,7 @@ enum MavenDoctorRules {
 
     boolean tip() {
         return switch (this) {
-            case REACTOR_001, TEST_005, TEST_006, SPEED_003, SPEED_004, CACHE_005, CACHE_007 -> true;
+            case REACTOR_001, REPOSITORY_001, TEST_005, TEST_006, SPEED_003, SPEED_004, CACHE_005, CACHE_007 -> true;
             default -> false;
         };
     }

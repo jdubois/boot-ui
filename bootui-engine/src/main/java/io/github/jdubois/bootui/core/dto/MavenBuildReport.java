@@ -23,6 +23,7 @@ public record MavenBuildReport(boolean available, String message, List<Build> bu
             List<Execution> executions,
             List<String> criticalPath,
             List<Download> downloads,
+            DownloadSummary downloadSummary,
             List<Cache> cache,
             Tests tests,
             List<String> limitations) {
@@ -45,7 +46,15 @@ public record MavenBuildReport(boolean available, String message, List<Build> bu
 
     public record Execution(String module, String plugin, String goal, long startMs, long durationMs, String status) {}
 
-    public record Download(String artifact, long durationMs, long bytes, String status) {}
+    public record Download(
+            String artifact,
+            long durationMs,
+            long bytes,
+            String status,
+            Boolean mirrorObserved,
+            String failureReason) {}
+
+    public record DownloadSummary(int attempts, int failed, Integer mirrored, Integer rateLimited) {}
 
     public record Cache(String module, String status, String reason) {}
 

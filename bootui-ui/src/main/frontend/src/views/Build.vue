@@ -27,6 +27,11 @@ const selectedId = ref(null)
 const baselineId = ref(null)
 const baselineSelect = ref(null)
 const selected = computed(() => builds.value.find((build) => build.id === selectedId.value) ?? builds.value[0])
+const limitations = computed(() => {
+  const build = selected.value
+  if (build.status !== 'RUNNING') return build.limitations
+  return build.limitations.filter((note) => !note.startsWith('No cache decisions were reported.'))
+})
 const groups = computed(() => comparisonGroups(builds.value))
 const shortcuts = computed(() =>
   groups.value.filter(([current, previous]) => selected.value !== current || baseline.value !== previous)
@@ -52,11 +57,28 @@ const comparisonHint = computed(
 )
 const goalComparison = computed(() => (baseline.value ? compareGoals(selected.value, baseline.value) : null))
 const largestChange = computed(() => goalComparison.value?.ranked[0])
-function downloadLabel(build) {
+function downloadStats(build) {
+  if (build.downloadSummary) return build.downloadSummary
   const capped = build.limitations.some((note) => note.endsWith('dependency downloads are shown.'))
-  const failures = build.downloads.filter(({status}) => status === 'FAILED').length
+  const failed = build.downloads.filter(({status}) => status === 'FAILED').length
+  return {capped, failed, attempts: build.downloads.length}
+}
+
+function downloadLabel(build) {
+  const {capped, attempts, failed, rateLimited} = downloadStats(build)
   const total = build.downloads.reduce((sum, item) => sum + item.durationMs, 0)
-  return `${build.downloads.length}${capped ? '+' : ''} (${duration(total)}${failures ? `, ${failures} failed` : ''})`
+  const timing =
+    attempts > build.downloads.length ? `${duration(total)} for first ${build.downloads.length}` : duration(total)
+  const details = [timing]
+  if (failed) details.push(`${failed} failed`)
+  if (rateLimited) details.push(`${rateLimited} rate limited`)
+  return `${attempts}${capped ? '+' : ''} (${details.join(', ')})`
+}
+
+function downloadFailure(reason) {
+  if (reason === 'HTTP_429') return 'Rate limited (HTTP 429)'
+  if (reason === 'NOT_FOUND') return 'Artifact not found'
+  return 'Cause unknown'
 }
 
 const differences = computed(() => {
@@ -118,6 +140,15 @@ function toggleAll() {
 }
 
 const downloads = computed(() => [...selected.value.downloads].sort((a, b) => b.durationMs - a.durationMs))
+const downloadSummary = computed(() => downloadStats(selected.value))
+const downloadFailureSummary = computed(() => {
+  const {capped, attempts, failed, rateLimited} = downloadSummary.value
+  const message =
+    attempts === 1
+      ? 'The only recorded download attempt failed.'
+      : `${failed} of ${capped ? 'the first ' : ''}${attempts} recorded download attempts failed.`
+  return rateLimited ? `${message} Rate limited (HTTP 429): ${rateLimited}.` : message
+})
 const failedGoals = computed(() => goals.value.filter((item) => item.status === 'FAILED'))
 const timelineMs = computed(() =>
   [...selected.value.modules, ...selected.value.executions].reduce(
@@ -412,8 +443,8 @@ function intervalStyle(item) {
           <template v-else>No test results recorded.</template>
           A cache hit does not show that tests ran.
         </p>
-        <ul v-if="selected.limitations.length" class="small text-muted ps-3 mb-2">
-          <li v-for="note in selected.limitations" :key="note">{{ note }}</li>
+        <ul v-if="limitations.length" class="small text-muted ps-3 mb-2">
+          <li v-for="note in limitations" :key="note">{{ note }}</li>
         </ul>
 
         <PanelTabs
@@ -566,12 +597,22 @@ function intervalStyle(item) {
             </template>
             <template v-else-if="tab === 'cache'">
               <p v-if="!selected.cache.length" class="small text-muted mb-0">
-                Cache outcome unknown. No cache events recorded.
+                <template v-if="selected.status === 'RUNNING'">
+                  <strong>No cache results yet.</strong> Maven may report hits and misses only when the build finishes.
+                  <template v-if="!autoRefresh">Auto-refresh is off. Refresh this panel to check again.</template>
+                </template>
+                <template v-else-if="selected.status === 'INTERRUPTED'">
+                  No cache results recorded. The build may have stopped before Maven wrote its final cache report.
+                </template>
+                <template v-else>Cache outcome unknown. No cache events recorded.</template>
               </p>
               <div v-else class="table-responsive">
                 <table class="table table-sm small mb-0">
                   <caption class="caption-top">
-                    Only reported cache outcomes are shown.
+                    <template v-if="selected.status === 'RUNNING'">
+                      More cache results may appear when the build finishes.
+                    </template>
+                    <template v-else>Only reported cache outcomes are shown.</template>
                   </caption>
                   <thead>
                     <tr>
@@ -593,8 +634,33 @@ function intervalStyle(item) {
               </div>
             </template>
             <template v-else>
-              <p v-if="!downloads.length" class="small text-muted mb-0">No downloads recorded.</p>
-              <div v-else class="table-responsive">
+              <p v-if="!downloads.length" class="small text-muted mb-0">
+                No downloads recorded.
+                <template v-if="selected.status === 'FAILED' && !selected.mavenVersion">
+                  Check Maven’s startup output. The build may have stopped before recording began.
+                </template>
+              </p>
+              <p v-if="downloadSummary.mirrored" class="small mb-2">
+                <template v-if="downloadSummary.attempts === 1"
+                  >Maven mirror observed on the recorded download attempt.</template
+                >
+                <template v-else>
+                  Maven mirror observed on {{ downloadSummary.mirrored }} of {{ downloadSummary.attempts }} recorded
+                  download attempts.
+                </template>
+              </p>
+              <details v-if="downloadSummary.failed" :key="selected.id" class="small mb-2">
+                <summary>{{ downloadFailureSummary }}</summary>
+                <p class="mt-2 mb-0">
+                  Maven can try another repository and still finish successfully.
+                  <template v-if="downloadSummary.rateLimited">
+                    Reduce repeated downloads. Check whether CI restores the dependency cache or uses a caching
+                    repository manager.
+                  </template>
+                  <template v-else>Check Maven’s output for details.</template>
+                </p>
+              </details>
+              <div v-if="downloads.length" class="table-responsive">
                 <table class="table table-sm small mb-0">
                   <caption class="caption-top">
                     Downloads by duration, longest first
@@ -602,6 +668,7 @@ function intervalStyle(item) {
                   <thead>
                     <tr>
                       <th scope="col">Artifact</th>
+                      <th scope="col">Maven mirror</th>
                       <th scope="col">Size</th>
                       <th scope="col">Duration</th>
                       <th scope="col">Status</th>
@@ -612,10 +679,18 @@ function intervalStyle(item) {
                       <th scope="row">
                         <code>{{ event.artifact }}</code>
                       </th>
+                      <td>
+                        {{
+                          event.mirrorObserved == null ? 'Unknown' : event.mirrorObserved ? 'Observed' : 'Not reported'
+                        }}
+                      </td>
                       <td class="text-nowrap">{{ formatBytes(event.bytes) }}</td>
                       <td class="text-nowrap">{{ duration(event.durationMs) }}</td>
                       <td>
                         <span class="badge" :class="statusClass(event.status)">{{ event.status }}</span>
+                        <span v-if="event.status === 'FAILED'" class="ms-2">{{
+                          downloadFailure(event.failureReason)
+                        }}</span>
                       </td>
                     </tr>
                   </tbody>
@@ -694,7 +769,7 @@ function intervalStyle(item) {
 .comparison summary strong {
   margin-inline-start: 0.5rem;
 }
-.comparison summary:focus-visible {
+.build summary:focus-visible {
   outline: 2px solid var(--bootui-blue);
   outline-offset: 2px;
 }

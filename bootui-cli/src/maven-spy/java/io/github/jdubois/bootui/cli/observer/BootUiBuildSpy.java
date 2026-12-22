@@ -31,6 +31,8 @@ import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
 import org.eclipse.aether.RepositoryEvent;
+import org.eclipse.aether.repository.RemoteRepository;
+import org.eclipse.aether.transfer.ArtifactNotFoundException;
 
 /** Loaded in Maven's process only. The CLI owns the file, its header, and the final process result. */
 public final class BootUiBuildSpy extends AbstractEventSpy {
@@ -39,6 +41,7 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
     private static final int MAX_BYTES = 1024 * 1024 - 256;
     private static final int MAX_RECORDS = 20000 - 2; // Leave room for LIMIT and the CLI's END.
     private static final int MAX_PENDING = 4096;
+    private static final int MAX_REPORT_BYTES = 4 * 1024 * 1024;
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_.:+-]{1,120}");
     private static final Pattern VERSION = Pattern.compile("[0-9][0-9.]{0,39}(?:[-+][A-Za-z0-9_.+-]{1,60})?");
     private static final Pattern CACHE_FILE =
@@ -57,8 +60,9 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
     private boolean initialized;
     private long origin;
     private int records;
-    private int remainingEntries = 65536;
-    private int remainingXml = 64 * 1024 * 1024;
+    // Test reports arrive throughout the reactor; the single cache report arrives only at session end.
+    private final ReportBudget testBudget = new ReportBudget(TEST_FILE, "TEST_REPORTS", 64 * 1024 * 1024);
+    private final ReportBudget cacheBudget = new ReportBudget(CACHE_FILE, "CACHE_REPORT", MAX_REPORT_BYTES);
 
     @Override
     public synchronized void onEvent(Object event) {
@@ -155,7 +159,7 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
                 // CacheLifecycleParticipant writes its report in afterSessionEnd, before EventSpy.close().
                 var root = session.getRequest().getMultiModuleProjectDirectory();
                 if (root != null && !cacheCandidates.isEmpty()) {
-                    cache = snapshot(root.toPath().resolve("target/maven-incremental"), CACHE_FILE, "CACHE_REPORT");
+                    cache = snapshot(root.toPath().resolve("target/maven-incremental"), cacheBudget);
                 }
             }
             default -> {}
@@ -243,7 +247,42 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
                 bytes = file.length();
             }
         }
-        emit("DOWNLOAD", id(coordinate), now - start, bytes, success ? "SUCCESS" : "FAILED");
+        String mirror = "UNKNOWN";
+        if (event.getRepository() instanceof RemoteRepository remote) {
+            mirror = remote.getMirroredRepositories().isEmpty() ? "NOT_REPORTED" : "MIRROR";
+        }
+        emit(
+                "DOWNLOAD",
+                id(coordinate),
+                now - start,
+                bytes,
+                success ? "SUCCESS" : "FAILED",
+                mirror,
+                success ? "NONE" : failureReason(event.getException()));
+    }
+
+    private String failureReason(Throwable failure) {
+        // Maven supplies different HTTP transports. Never parse or persist their messages or response bodies.
+        for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
+            if (failure instanceof ArtifactNotFoundException) {
+                return "NOT_FOUND";
+            }
+            switch (failure.getClass().getName()) {
+                case "org.apache.http.client.HttpResponseException",
+                        "org.eclipse.aether.spi.connector.transport.http.HttpTransporterException",
+                        "org.eclipse.aether.spi.connector.transport.http.RFC9457.HttpRFC9457Exception" -> {
+                    try {
+                        Object code = failure.getClass().getMethod("getStatusCode").invoke(failure);
+                        return Integer.valueOf(429).equals(code) ? "HTTP_429" : "UNKNOWN";
+                    } catch (ReflectiveOperationException | SecurityException unavailable) {
+                        limit("DOWNLOADS");
+                        return "UNKNOWN";
+                    }
+                }
+                default -> {}
+            }
+        }
+        return "UNKNOWN";
     }
 
     private void testReports(MavenProject project, MojoExecution mojo, String status) {
@@ -288,14 +327,14 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
                     return;
                 }
             }
-            tests.put(mojo, snapshot(path, TEST_FILE, "TEST_REPORTS"));
+            tests.put(mojo, snapshot(path, testBudget));
             return;
         }
         Snapshot before = tests.remove(mojo);
         if (before == null || before.started() < 0 || "SKIPPED".equals(status)) {
             return;
         }
-        Snapshot after = snapshot(before.directory(), TEST_FILE, "TEST_REPORTS");
+        Snapshot after = snapshot(before.directory(), testBudget);
         if (after == null) {
             return;
         }
@@ -308,7 +347,7 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
                 continue;
             }
             try {
-                var xml = reader(path, stamp);
+                var xml = reader(path, stamp, testBudget);
                 try {
                     if (xml.nextTag() != XMLStreamConstants.START_ELEMENT || !"testsuite".equals(xml.getLocalName())) {
                         throw new XMLStreamException();
@@ -373,7 +412,7 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
     }
 
     private void cacheReport() throws IOException, XMLStreamException {
-        Snapshot after = snapshot(cache.directory(), CACHE_FILE, "CACHE_REPORT");
+        Snapshot after = snapshot(cache.directory(), cacheBudget);
         if (after == null) {
             return;
         }
@@ -387,7 +426,7 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
                     || entry.getValue().modified().toMillis() > after.started()) {
                 continue;
             }
-            var xml = reader(entry.getKey(), entry.getValue());
+            var xml = reader(entry.getKey(), entry.getValue(), cacheBudget);
             try {
                 readCache(xml);
             } finally {
@@ -465,7 +504,20 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
 
     private record Snapshot(Path directory, long started, Map<Path, Stamp> files) {}
 
-    private Snapshot snapshot(Path directory, Pattern pattern, String code) {
+    private static final class ReportBudget {
+        private final Pattern pattern;
+        private final String code;
+        private int remainingEntries = 65_536;
+        private int remainingBytes;
+
+        private ReportBudget(Pattern pattern, String code, int bytes) {
+            this.pattern = pattern;
+            this.code = code;
+            this.remainingBytes = bytes;
+        }
+    }
+
+    private Snapshot snapshot(Path directory, ReportBudget budget) {
         var snapshot = new Snapshot(directory, System.currentTimeMillis(), new HashMap<>());
         try {
             if (Files.notExists(directory, NOFOLLOW_LINKS)) {
@@ -476,26 +528,26 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
             }
             try (var paths = Files.newDirectoryStream(directory)) {
                 for (Path path : paths) {
-                    if (--remainingEntries < 0 || snapshot.files().size() >= MAX_PENDING) {
+                    if (--budget.remainingEntries < 0 || snapshot.files().size() >= MAX_PENDING) {
                         throw new IOException();
                     }
-                    if (pattern.matcher(path.getFileName().toString()).matches()) {
+                    if (budget.pattern.matcher(path.getFileName().toString()).matches()) {
                         snapshot.files().put(path, Stamp.read(path));
                     }
                 }
             }
             return snapshot;
         } catch (IOException | RuntimeException failure) {
-            limit(code);
+            limit(budget.code);
             return null;
         }
     }
 
-    private XMLStreamReader reader(Path path, Stamp stamp) throws IOException, XMLStreamException {
-        if (stamp.size() > Math.min(remainingXml, 4 * 1024 * 1024)) {
+    private XMLStreamReader reader(Path path, Stamp stamp, ReportBudget budget) throws IOException, XMLStreamException {
+        if (stamp.size() > Math.min(budget.remainingBytes, MAX_REPORT_BYTES)) {
             throw new IOException();
         }
-        remainingXml -= (int) stamp.size();
+        budget.remainingBytes -= (int) stamp.size();
         try (var input = Files.newInputStream(path, NOFOLLOW_LINKS)) {
             byte[] data = input.readNBytes((int) stamp.size() + 1);
             if (data.length != stamp.size() || !stamp.equals(Stamp.read(path))) {

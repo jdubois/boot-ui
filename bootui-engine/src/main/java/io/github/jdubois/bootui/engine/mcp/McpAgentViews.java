@@ -152,6 +152,7 @@ public final class McpAgentViews {
                 slowest(build.executions(), MavenBuildReport.Execution::durationMs, "goal executions", notes),
                 build.criticalPath(),
                 slowest(build.downloads(), MavenBuildReport.Download::durationMs, "downloads", notes),
+                build.downloadSummary(),
                 firstBuildRows(build.cache(), "cache decisions", notes),
                 build.tests(),
                 notes);

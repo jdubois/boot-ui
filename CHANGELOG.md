@@ -19,10 +19,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Quarkus Hibernate ORM and Panache** now show repeated SELECTs and large reads for the default unit in JVM dev
   and test mode ([#1934](https://github.com/jdubois/boot-ui/issues/1934)).
 - **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.
+- **Maven download diagnostics** show observed mirrors and HTTP 429 failures in Maven Dashboard, with a Maven Build
+  tip for troubleshooting core extension downloads.
 - **Maven project selection** lets you choose a checkout with `BOOTUI_MAVEN_ROOT`. Both panels explain missing
   projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
 - **Maven Dashboard** lets you expand modules on the timeline and compare matching builds to see which goals got faster
   or slower.
+- **Maven build cache** retains the final cache report even when test results exceed the recording limit and
+  explains why hits and misses may appear only after a build finishes.
 - **Maven performance tips** offer copyable experiments for caching, parallel builds and JVM reuse. MCP and CLI scans
   count them separately from findings.
 - **Maven worktree checks** flag shared installs and overlapping repositories that can reuse stale SNAPSHOTs.

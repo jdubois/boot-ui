@@ -410,6 +410,40 @@ class BuildServiceTests {
     }
 
     @Test
+    void advisesOnceOnCoreExtensionDownloadsWithoutScoringOrAssumingMissingSettings() throws IOException {
+        String extension = """
+                <extension><groupId>example</groupId><artifactId>first</artifactId><version>1</version></extension>
+                """;
+        pom("<build><extensions>" + extension + "</extensions></build>");
+        Path file = root.resolve(".mvn/extensions.xml");
+        String id = "BUILD-REPOSITORY-001";
+        assertThat(service.scan().rules())
+                .noneMatch(r -> r.id().equals(id) && r.status().equals("TIP"));
+        Files.writeString(file, "<extensions><extension/></extensions>");
+        assertThat(service.scan().rules())
+                .noneMatch(r -> r.id().equals(id) && r.status().equals("TIP"));
+
+        Files.writeString(file, "<extensions>" + extension + extension.replace("first", "second") + "</extensions>");
+        Path config = root.resolve(".mvn/maven.config");
+        Files.writeString(config, "--settings\nprivate-settings.xml\n");
+        assertThat(findings()).isEmpty();
+        var report = service.lastReport();
+        assertThat(report.violationsFound()).isZero();
+        assertThat(report.rules())
+                .filteredOn(r -> r.id().equals(id))
+                .singleElement()
+                .satisfies(tip -> {
+                    assertThat(tip.status()).isEqualTo("TIP");
+                    assertThat(tip.violationCount()).isZero();
+                    assertThat(tip.snippet()).startsWith("mvn --settings").doesNotContain("private-settings.xml");
+                });
+
+        Files.writeString(config, "--offline\n");
+        assertThat(service.scan().rules())
+                .noneMatch(r -> r.id().equals(id) && r.status().equals("TIP"));
+    }
+
+    @Test
     void cacheTrialIsUnscoredOptInAndItsOwnExampleProtectsTestsAndInstall() throws IOException {
         pom("<packaging>pom</packaging><modules><module>app</module></modules>");
         Files.writeString(Files.createDirectory(root.resolve("app")).resolve("pom.xml"), "<project/>");
@@ -668,6 +702,24 @@ class BuildServiceTests {
     }
 
     @Test
+    void reportsIncompleteTestTotalsSeparatelyFromUnreadableCacheReports() throws IOException {
+        Path directory = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
+        Path file = directory.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events");
+        String partial =
+                "START\t1700000000000\t0\t0\tverify\nENV\t3.10.3\t17\n" + "TESTS\t12\t0\t0\t0\nLIMIT\tTEST_REPORTS\n";
+        Files.writeString(file, partial + "CACHE\tapp\tHIT\tLOCAL\nEND\tSUCCESS\t20\n");
+        var build = service.report().builds().get(0);
+        assertThat(build.tests().run()).isEqualTo(12);
+        assertThat(build.cache()).containsExactly(new MavenBuildReport.Cache("app", "HIT", "LOCAL"));
+        assertThat(build.limitations()).singleElement().asString().contains("test totals may be incomplete");
+
+        Files.writeString(file, partial + "LIMIT\tCACHE_REPORT\nEND\tSUCCESS\t20\n");
+        assertThat(service.report().builds().get(0).limitations())
+                .anyMatch(note -> note.contains("could not read Maven's final cache report"))
+                .noneMatch(note -> note.contains("No cache decisions"));
+    }
+
+    @Test
     void sameMillisecondGoalsAreDistinctAndTruncatedGraphsHaveNoCriticalPath() throws IOException {
         Path history = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
         Files.writeString(
@@ -684,6 +736,39 @@ class BuildServiceTests {
     }
 
     @Test
+    void downloadEvidenceCountsAllRecordedAttemptsBeforeLimitingDetails() throws IOException {
+        Path directory = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
+        Path file = directory.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events");
+        String header = "START\t1700000000000\t0\t0\tverify\nENV\t3.10.3\t17\n";
+        Files.writeString(
+                file,
+                header
+                        + "DOWNLOAD\tx:y\t1\t0\tFAILED\tNOT_REPORTED\tNOT_FOUND\n"
+                        + "DOWNLOAD\tx:y\t2\t123\tSUCCESS\tMIRROR\tNONE\n"
+                        + "DOWNLOAD\ta:b\t1\t123\tSUCCESS\tNOT_REPORTED\tNONE\n".repeat(248)
+                        + "DOWNLOAD\tc:d\t1\t0\tFAILED\tMIRROR\tHTTP_429\nEND\tFAILED\t500\n");
+        var build = service.report().builds().get(0);
+        assertThat(build.downloads()).hasSize(250);
+        assertThat(build.downloads().get(0).failureReason()).isEqualTo("NOT_FOUND");
+        assertThat(build.downloads().get(0).mirrorObserved()).isFalse();
+        assertThat(build.downloads().get(1).mirrorObserved()).isTrue();
+        assertThat(build.downloads().get(1).failureReason()).isNull();
+        assertThat(build.downloadSummary()).isEqualTo(new MavenBuildReport.DownloadSummary(251, 2, 2, 1));
+        assertThat(build.limitations()).anyMatch(note -> note.contains("first 250"));
+
+        for (String invalid : List.of(
+                "FAILED\tprivate-mirror\tUNKNOWN",
+                "FAILED\tMIRROR\tprivate-message",
+                "SUCCESS\tMIRROR\tHTTP_429",
+                "FAILED\tMIRROR")) {
+            Files.writeString(file, header + "DOWNLOAD\tx:y\t2\t0\t" + invalid + "\n");
+            var report = service.report();
+            assertThat(report.builds()).isEmpty();
+            assertThat(report.message()).contains("unreadable").doesNotContain("private");
+        }
+    }
+
+    @Test
     void historyMergesLifecycleEventsAndDoesNotAddParallelDurations() throws IOException {
         Path directory = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
         Path file = directory.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events");
@@ -693,6 +778,7 @@ class BuildServiceTests {
                         + "MODULE\ta\t0\t0\tRUNNING\t\nMODULE\ta\t0\t5\tSUCCESS\t\nMODULE\tb\t0\t8\tSUCCESS\t\n"
                         + "MODULE\tc\t8\t9\tSUCCESS\ta,b\nGOAL\tc\tcompiler\tcompile\t9\t0\tRUNNING\n"
                         + "GOAL\tc\tcompiler\tcompile\t9\t6\tSUCCESS\nDOWNLOAD\tx:y\t2\t123\tSUCCESS\n"
+                        + "DOWNLOAD\tp:q\t1\t0\tFAILED\n"
                         + "TESTS\t5\t0\t0\t1\nTESTS\t2\t0\t0\t0\nCACHE\ta\tHIT\tLOCAL\nEND\tSUCCESS\t20\n");
         var build = service.report().builds().get(0);
         assertThat(build.criticalPath()).containsExactly("b", "c");
@@ -702,6 +788,9 @@ class BuildServiceTests {
         assertThat(build.tests().run()).isEqualTo(7);
         assertThat(build.cache()).hasSize(1);
         assertThat(build.downloads().get(0).bytes()).isEqualTo(123);
+        assertThat(build.downloads().get(1).mirrorObserved()).isNull();
+        assertThat(build.downloads().get(1).failureReason()).isEqualTo("UNKNOWN");
+        assertThat(build.downloadSummary()).isEqualTo(new MavenBuildReport.DownloadSummary(2, 1, null, null));
         Files.writeString(file, "START\t1700000000000\t0\t0\tverify\nMODULE\ta\t0\t1\tSUCCESS\tmissing\nGOAL\tpending");
         var stopped = service.report().builds().get(0);
         assertThat(stopped.status()).isEqualTo("INTERRUPTED");

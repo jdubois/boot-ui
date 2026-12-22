@@ -440,6 +440,8 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
 
 **Unreleased:** In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
 reads cached checks. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
+Use `downloadSummary` for [mirror and HTTP 429 evidence](SPECIFICATION.md#maven-builds) across the whole recording,
+not just the download preview.
 With approval, `build_advisor_scan` checks local declarations without executing Maven.
 Its `tipCount` is separate from findings. Read `rules` with status `TIP` in the cached report for optional
 experiments, including `snippet` and `followUpSnippets`. Page findings with `get_build_advisor_rule_violations`.
