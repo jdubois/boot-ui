@@ -272,6 +272,15 @@ and assessments rather than duplicating their data. Unavailable destinations exp
 Opening Home or choosing a guide never collects diagnostics, starts an assessment or contacts an external service.
 Application details and safety information remain available through the existing shell and panels.
 
+### 4.4.1 Spring Boot developer pages
+
+**Unreleased:** With BootUI active, Spring MVC and WebFlux can replace Spring Boot's whitelabel HTML view on
+404 and 500 responses to loopback `GET` document navigations (`Sec-Fetch-Dest: document`, explicit `text/html`).
+Check the raw peer and Host even when remote console access is enabled. Keep the status, exclude BootUI mounts,
+and never echo request values, exception messages or raw traces. No new route is registered.
+The [override](PROPERTIES.md#spring-boot-developer-pages) applies to Spring Boot's error view selection only.
+Quarkus keeps its own pages.
+
 ### 4.5 Expensive action admission
 
 Explicit expensive scans use one framework-neutral single-flight admission per scanner/service instance. Architecture,

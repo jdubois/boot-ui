@@ -16,6 +16,9 @@ status where they don't.
 
 ## 2. Current status
 
+**Unreleased:** [Developer pages](features/diagnostics.md#developer-pages) apply to Spring Boot's default reactive
+HTML error handler, not an application's own exception handler.
+
 **Unreleased:** [Maven Build](features/advisors.md#maven-build) and [Maven Dashboard](features/developer-tools.md#maven-dashboard)
 require a local Maven project on both Spring stacks.
 

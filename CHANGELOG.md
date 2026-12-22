@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.
 - **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
   ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
 - **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.
