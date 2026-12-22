@@ -47,6 +47,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Spring sample launcher** reinstalls frontend dependencies when Vite's type-checker files are missing.
 - **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
 - **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
