@@ -318,6 +318,7 @@ headers) can call `server/discover` and gets `resultType`, the server's identity
 eras see the same tools, prompts, policies, and limits. A modern call that asks for progress on a tool with real phases
 answers on a request-scoped `text/event-stream`; every other response is a single JSON object. There is no `GET`
 stream in either era (`405`). See [Protocol eras](#protocol-eras) for the details a client implementer needs.
+For upgrades, see [MCP tool and configuration compatibility](#mcp-tool-and-configuration-compatibility).
 
 **Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
 the app configures a mode. Check the reported state and URL. `--no-mcp` prevents enablement for the whole run.
@@ -1306,6 +1307,57 @@ See [Properties](PROPERTIES.md) for the `bootui.mcp.*` settings and [Features](f
 description. `get_agent_status` is read-only and reports only the local BootUI Java agent state, setup snippets, and
 claim metadata.
 
+## MCP tool and configuration compatibility
+
+Starting with the release that publishes this policy, public MCP tools and documented user-facing
+[`bootui.*` settings](PROPERTIES.md) are stable on the stacks and in the modes that support them. An interface
+marked **Experimental** in its released reference can change without advance notice. `Unreleased` describes
+publication status, not stability. A stable interface cannot become experimental to bypass deprecation.
+
+The policy covers documented behavior, not prompts, prose, undocumented input spellings, framework settings or
+internal keys such as `bootui.internal.*`. The MCP protocol version selects the wire format, not the BootUI tool set.
+
+| Contract | Additive if existing behavior is unchanged | Breaking |
+| --- | --- | --- |
+| Tools | A new tool or support on another stack | Removing or renaming a tool, dropping a supported stack, or adding side effects such as an outbound request |
+| Arguments | An optional argument that preserves behavior when omitted | Removing or renaming an argument, making it required, rejecting a previously valid value, or changing a default |
+| Results | An extra field or a new value in an open category such as activity type | Removing a documented field, changing its type, presence, nullability or meaning, or adding values to closed sets or ones used for decisions, such as severity or scan status |
+| Settings | A new key or accepted value that leaves existing configurations unchanged | Removing or renaming a key, narrowing accepted values, or changing its meaning or effective default |
+
+Read the documented fields of the tool's `structuredContent` and tolerate extra fields. For example,
+[scan summaries](#compact-answers-from-scans-and-capture-controls) differ from the full browser reports.
+`tools/list` advertises only `object` for `outputSchema`, not individual result fields.
+
+### Deprecation and migration
+
+BootUI can remove or break a stable interface only after an earlier release on the same upgrade path has
+deprecated it while keeping it working. The [changelog](https://github.com/jdubois/boot-ui/blob/main/CHANGELOG.md)
+and the tool or property reference identify the affected names and stacks, explain how to migrate, and name the
+replacement or say there is none. An issue, pull request or unreleased note alone is not notice. The release that
+removes the interface records it separately. Existing versioning rules apply; there is no fixed support window.
+
+Urgent safety fixes can skip advance notice. The shipping release explains the risk, impact and safe migration.
+Retiring a restrictive setting must preserve the restriction or fail closed, never silently grant access.
+
+Two examples predate this policy:
+
+- The Dependencies rename required no edits: keep `vulnerabilities_scan`, `get_vulnerabilities_report` and
+  `bootui.vulnerabilities.*`.
+- When upgrading from the [old Live Activity poller](https://github.com/jdubois/boot-ui/blob/v2.0.0/CHANGELOG.md#removed),
+  delete `bootui.activity.persistence.capture-interval`. There is no replacement interval. For durable history,
+  keep `bootui.runtime-journal.enabled=true` so the [journal](PROPERTIES.md#runtime-journal) writes the entries.
+
+### Check a running application
+
+Send `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` with [legacy MCP](#protocol-eras), or use your
+client's list operation. Find the tool by `name` in `result.tools` and check its `inputSchema` before sending new
+arguments. Do not run an action to test availability.
+
+A missing entry does not prove removal. Check [MCP tool permissions](#limit-mcp-tools) and stack support first.
+For example, Quarkus does not advertise `get_transactions`. If a call
+fails, [unknown and unavailable tools](#tools-the-agent-can-call) can both return `-32602`; an unavailable tool
+includes `tool`, `panel` and sometimes `reason` in `error.data`. A disabled panel or an action blocked by read-only
+mode returns `isError: true`. For an unknown name, check the spelling, installed BootUI version and release notes.
 
 ## Protocol eras
 

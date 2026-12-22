@@ -12,6 +12,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
   ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
 - **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.
+- **MCP compatibility policy** explains which tool and configuration changes require advance notice and how to migrate
+  ([#1933](https://github.com/jdubois/boot-ui/issues/1933)).
 - **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
   ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
 - **Quarkus Hibernate ORM and Panache** now show repeated SELECTs and large reads for the default unit in JVM dev

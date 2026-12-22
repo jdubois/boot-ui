@@ -5,6 +5,9 @@ on the Spring adapter, MicroProfile Config on the Quarkus adapter. It is local-o
 development contexts, rejects non-loopback callers, masks secret-like values, and disables itself for production profiles
 unless explicitly forced on.
 
+Before upgrading, check the [compatibility and deprecation policy](AI-AGENTS.md#mcp-tool-and-configuration-compatibility)
+for changes to keys, accepted values and defaults.
+
 Panel settings are consistent across the UI and API:
 
 - Every visible panel has `bootui.panels.<panel-id>.enabled` with default `true`.

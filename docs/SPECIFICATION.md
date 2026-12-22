@@ -4134,8 +4134,9 @@ Design rules:
 - **Agent guidance.** Initialization instructions direct agents to establish overview/health context, prefer the smallest
   relevant read, correlate exception and trace identifiers, verify advisor findings before changing code, and account for
   active scan costs (`memory_scan` may trigger a full GC; `pentest_scan` sends bounded loopback probes). Tool descriptions
-  state intended use, ordering, bounded/snapshot semantics, and sensitive-data caveats. Output schemas identify the
-  corresponding structured BootUI result; the existing panel DTO remains the authoritative shape. Paged reads share one
+  state intended use, ordering, bounded/snapshot semantics, and sensitive-data caveats. `outputSchema` declares only
+  `type: object`. The [tool contract](AI-AGENTS.md#mcp-tool-and-configuration-compatibility) covers the documented
+  `structuredContent`, which can be a compact projection rather than the full panel DTO. Paged reads share one
   envelope whose `total` counts every item before the query and filters are applied and whose `matched` counts what they
   kept, so a non-zero `total` beside `matched: 0` is an empty query result rather than absent data; tool guidance states
   that distinction where a narrow query would otherwise be read as a missing value.
