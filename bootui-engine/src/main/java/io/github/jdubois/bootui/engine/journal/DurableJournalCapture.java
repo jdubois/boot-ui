@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +47,7 @@ public final class DurableJournalCapture implements JournalListener, AutoCloseab
     private final Duration retention;
     private final ScheduledExecutorService scheduler;
     private final Deque<PendingEntry> pendingQueue = new ArrayDeque<>();
-    private final Map<String, Map<String, Integer>> pendingSelects =
+    private final Map<String, JournalActivityFeed.RequestSelects> pendingSelects =
             boundedOwners(JournalActivityCapture.MAX_PENDING_REQUESTS);
     private final Map<String, Long> pendingWorkEnds = boundedOwners(JournalActivityCapture.MAX_PENDING_HANDOFFS);
     private final Object pendingLock = new Object();
@@ -470,7 +469,8 @@ public final class DurableJournalCapture implements JournalListener, AutoCloseab
         }
         // Live batches can arrive before the writer finishes. Give them the owner state after the snapshot, without
         // mutating the bounded prepass state still needed to render the older rows.
-        seed.selects.forEach((owner, counts) -> pendingSelects.put(owner, new HashMap<>(counts)));
+        seed.selects.forEach(
+                (owner, counts) -> pendingSelects.put(owner, new JournalActivityFeed.RequestSelects(counts)));
         pendingWorkEnds.putAll(seed.workEnds);
         for (JournalEntry entry : seed.entries) {
             JournalActivityFeed.forgetCaptureOwner(entry, pendingSelects, pendingWorkEnds);
@@ -1085,7 +1085,7 @@ public final class DurableJournalCapture implements JournalListener, AutoCloseab
     private static final class RetainedSeed {
 
         private final List<JournalEntry> entries;
-        private final Map<String, Map<String, Integer>> selects =
+        private final Map<String, JournalActivityFeed.RequestSelects> selects =
                 boundedOwners(JournalActivityCapture.MAX_PENDING_REQUESTS);
         private final Map<String, Long> workEnds = boundedOwners(JournalActivityCapture.MAX_PENDING_HANDOFFS);
         private JournalActivityFeed.CaptureProjection projection;

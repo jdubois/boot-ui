@@ -203,6 +203,14 @@ public record SqlPayload(
         this(sql, callSite, dataSource, failed, frames, phase, completedNanos, 0L);
     }
 
+    /** Result-set completion can publish a parent query after the queries it triggered. */
+    public static long startNanos(RuntimeEvent event) {
+        if (!(event.payload() instanceof SqlPayload sql) || sql.completedNanos() < 0 || event.durationNanos() < 0) {
+            return Long.MAX_VALUE;
+        }
+        return sql.completedNanos() - event.durationNanos();
+    }
+
     /** A statement without its request phase or monotonic completion. */
     public SqlPayload(String sql, String callSite, String dataSource, boolean failed, ApplicationFrames frames) {
         this(sql, callSite, dataSource, failed, frames, null, -1);

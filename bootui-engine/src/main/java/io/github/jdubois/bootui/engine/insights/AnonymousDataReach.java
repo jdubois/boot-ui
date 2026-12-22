@@ -57,6 +57,7 @@ public final class AnonymousDataReach implements Observation {
         List<Finding> findings = new ArrayList<>();
         long eligible = 0;
         long truncated = 0;
+        boolean omittedPreparations = false;
         boolean hiddenOrm = snapshot.stack() == InsightsStack.QUARKUS
                 && snapshot.records(JournalSource.ORM)
                 && !snapshot.visible(JournalSource.ORM);
@@ -80,6 +81,7 @@ public final class AnonymousDataReach implements Observation {
                             && !sql.failed()) {
                         boolean preparation = SafeMethodDml.preparation(event);
                         if (preparation && (hiddenOrm || !preparationsExecuted)) {
+                            omittedPreparations |= hiddenOrm;
                             continue;
                         }
                         incomplete |= sql.sql() != null && sql.sql().contains("…");
@@ -109,14 +111,14 @@ public final class AnonymousDataReach implements Observation {
         return new Evaluation(
                 eligible,
                 findings,
-                truncated == 0 && !hiddenOrm
+                truncated == 0 && !omittedPreparations
                         ? null
                         : (truncated == 0
                                         ? ""
                                         : InsightText.counted(truncated, "successful anonymous request")
                                                 + " included possibly truncated SQL previews; not every write target"
                                                 + " can be identified.")
-                                + (hiddenOrm
+                                + (omittedPreparations
                                         ? " The hibernate panel is disabled, so unverified Quarkus preparations are"
                                                 + " not counted; timed JDBC executions still are."
                                         : ""));
@@ -161,7 +163,7 @@ public final class AnonymousDataReach implements Observation {
                         "Tables are read from the statement text, so a write through a view, a procedure, or a trigger"
                                 + " names what it called, not what it changed.",
                         preparation
-                                ? "Quarkus Hibernate records SQL when it is prepared, not when it executes. Even a"
+                                ? "Only SQL preparation was observed for this statement. Even a"
                                         + " session with executed statements cannot prove this particular statement"
                                         + " ran or changed rows."
                                 : exact

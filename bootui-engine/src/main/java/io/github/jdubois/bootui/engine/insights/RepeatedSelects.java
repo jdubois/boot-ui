@@ -182,8 +182,7 @@ public final class RepeatedSelects implements Observation {
         Map<String, Repeat> counts = new LinkedHashMap<>();
         String firstFingerprint = null;
         List<RuntimeEvent> sqlEvents = new ArrayList<>(request.children(JournalSource.SQL));
-        sqlEvents.sort(
-                Comparator.comparingLong(RepeatedSelects::startNanos).thenComparingLong(RuntimeEvent::epochMillis));
+        sqlEvents.sort(Comparator.comparingLong(SqlPayload::startNanos).thenComparingLong(RuntimeEvent::epochMillis));
         for (RuntimeEvent event : sqlEvents) {
             if (!(event.payload() instanceof SqlPayload sql) || !sql.executed()) {
                 continue;
@@ -207,17 +206,6 @@ public final class RepeatedSelects implements Observation {
                 .filter(repeat -> repeat.executions() >= MIN_COSTLY_REPEATS
                         && (repeat.preceded() || repeat.maxSameSiteExecutions() >= MIN_COSTLY_REPEATS))
                 .toList();
-    }
-
-    private static long startNanos(RuntimeEvent event) {
-        if (!(event.payload() instanceof SqlPayload sql) || sql.completedNanos() < 0 || event.durationNanos() < 0) {
-            return Long.MAX_VALUE;
-        }
-        try {
-            return Math.subtractExact(sql.completedNanos(), event.durationNanos());
-        } catch (ArithmeticException ex) {
-            return Long.MAX_VALUE;
-        }
     }
 
     private Finding candidateFinding(

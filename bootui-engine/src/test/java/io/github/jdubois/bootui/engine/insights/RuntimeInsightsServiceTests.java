@@ -1052,7 +1052,9 @@ class RuntimeInsightsServiceTests {
                 .report();
 
         assertThat(observations(report, SafeMethodDml.KIND)).containsOnlyKeys("GET /api/products/{id}");
-        assertThat(checks(report).get(SafeMethodDml.KIND).reason()).contains("timed JDBC executions still are");
+        assertThat(checks(report).get(SafeMethodDml.KIND).reason())
+                .contains("hibernate panel is disabled")
+                .doesNotContain("prepared statements");
     }
 
     @Test

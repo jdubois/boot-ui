@@ -112,6 +112,7 @@ public final class ExecutionProfileAssembler {
     public static final long DEFAULT_MAX_HANDOFF_MILLIS = HandoffWindow.DEFAULT_MAX_HANDOFF_MILLIS;
 
     private final int nPlusOneThreshold;
+    private final Function<String, String> evictedFirstShape;
     private final int maxChildrenPerSection;
     private final long maxHandoffMillis;
 
@@ -135,6 +136,15 @@ public final class ExecutionProfileAssembler {
      *     this after it started is attributed ({@link HandoffWindow})
      */
     public ExecutionProfileAssembler(int nPlusOneThreshold, int maxChildrenPerSection, long maxHandoffMillis) {
+        this(nPlusOneThreshold, maxChildrenPerSection, maxHandoffMillis, id -> null);
+    }
+
+    public ExecutionProfileAssembler(
+            int nPlusOneThreshold,
+            int maxChildrenPerSection,
+            long maxHandoffMillis,
+            Function<String, String> evictedFirstShape) {
+        this.evictedFirstShape = evictedFirstShape;
         this.nPlusOneThreshold = nPlusOneThreshold;
         this.maxChildrenPerSection = Math.max(1, maxChildrenPerSection);
         this.maxHandoffMillis = HandoffWindow.millis(maxHandoffMillis);
@@ -212,7 +222,13 @@ public final class ExecutionProfileAssembler {
         }
 
         List<SqlTraceEntryDto> allSql = sql.records();
-        List<SqlTraceGroupDto> sqlGroups = SqlTraceGrouping.group(allSql, nPlusOneThreshold);
+        String first =
+                request.requestId() == null || allSql.isEmpty() ? null : evictedFirstShape.apply(request.requestId());
+        if (first != null) {
+            notes.add(
+                    "SQL Trace evicted this request's first execution. Counts and timing cover only retained statements.");
+        }
+        List<SqlTraceGroupDto> sqlGroups = SqlTraceGrouping.group(allSql, nPlusOneThreshold, first);
         if (sqlGroups.size() > maxChildrenPerSection) {
             notes.add("Showing the " + maxChildrenPerSection + " most repeated of " + sqlGroups.size()
                     + " distinct SQL statements.");

@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Quarkus Hibernate ORM and Panache** now show repeated SELECTs and large reads for the default unit in JVM dev
+  and test mode ([#1934](https://github.com/jdubois/boot-ui/issues/1934)).
 - **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).
@@ -17,6 +19,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
+- **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
 - **GitHub Copilot App setup** now builds the Spring sample only when you start a dev server, avoiding conflicts
   with Maven builds at session creation.

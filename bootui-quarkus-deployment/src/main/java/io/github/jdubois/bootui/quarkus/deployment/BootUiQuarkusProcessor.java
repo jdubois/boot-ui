@@ -1225,33 +1225,18 @@ class BootUiQuarkusProcessor {
         return false;
     }
 
-    /**
-     * Wires the Quarkus SQL Trace ORM-capture path: a Hibernate {@code StatementInspector}
-     * ({@code BootUiHibernateStatementInspector}) Quarkus registers into the persistence unit so
-     * Hibernate-issued SQL — which bypasses the wrapped CDI {@code DataSource} that
-     * {@code BootUiSqlTraceProducer} traces — is recorded into the same shared engine {@code SqlTraceRecorder}
-     * the panel and SSE stream serve. This brings the Quarkus panel to parity with Spring (whose Hibernate
-     * uses the wrapped {@code DataSource} bean) for ORM SQL.
-     *
-     * <p>Gated exactly like {@link #registerHibernateAdvisor}: the inspector statically references
-     * {@code org.hibernate.resource.jdbc.spi.StatementInspector} and
-     * {@code io.quarkus.hibernate.orm.PersistenceUnitExtension}, optional types that must stay absent without
-     * {@code quarkus-hibernate-orm} (R2). When the {@code HIBERNATE_ORM} capability is present (dev/test) it is
-     * pinned unremovable so Quarkus discovers it as a persistence-unit extension; otherwise it is
-     * {@linkplain ExcludedTypeBuildItem excluded} from discovery so Arc never links the Hibernate SPI. The
-     * recorder it feeds is the AGROAL-gated {@code BootUiSqlTraceProducer} bean — always present when Hibernate
-     * is (an ORM needs a datasource) — and the inspector resolves it through an {@code Instance}, no-opping if
-     * absent.</p>
-     */
+    /** The inspector declares preparation coverage on construction, so exclude it entirely for traced units. */
     @BuildStep
     void registerHibernateSqlTrace(
             LaunchModeBuildItem launchMode,
             Capabilities capabilities,
+            Optional<HibernateSqlTraceBuildProvider.JdbcCapture> jdbc,
             BuildProducer<AdditionalBeanBuildItem> additionalBeans,
             BuildProducer<ExcludedTypeBuildItem> excludedTypes) {
         boolean present =
                 launchMode.getLaunchMode() != LaunchMode.NORMAL && capabilities.isPresent(Capability.HIBERNATE_ORM);
-        registerCapabilityGatedBeans(present, additionalBeans, excludedTypes, SQL_TRACE_INSPECTOR_CLASS);
+        registerCapabilityGatedBeans(
+                present && jdbc.isEmpty(), additionalBeans, excludedTypes, SQL_TRACE_INSPECTOR_CLASS);
     }
 
     /**

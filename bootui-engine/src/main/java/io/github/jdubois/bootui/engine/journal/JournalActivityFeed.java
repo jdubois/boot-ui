@@ -236,7 +236,7 @@ public final class JournalActivityFeed {
         JournalRowDetails rowDetails = details == null ? JournalRowDetails.NONE : details;
         Map<String, JournalEntry> requests = new HashMap<>();
         Map<String, String> executions = new HashMap<>();
-        Map<String, Map<String, Integer>> selectsByRequest = new HashMap<>();
+        Map<String, RequestSelects> selectsByRequest = new HashMap<>();
         Map<String, Long> lastWorkEnds = new HashMap<>();
         AiCallOwners aiCallOwners = new AiCallOwners(evictedRequestTraces);
         for (JournalEntry entry : entries) {
@@ -312,7 +312,7 @@ public final class JournalActivityFeed {
                 if (event.payload() instanceof SqlPayload sql
                         && sql.executed()
                         && selectedRequests.contains(event.requestId())) {
-                    countSelect(selectsByRequest, event.requestId(), sql.sql());
+                    countSelect(selectsByRequest, event, sql);
                 }
             }
         }
@@ -587,7 +587,7 @@ public final class JournalActivityFeed {
             Map<String, JournalEntry> requests,
             Map<String, String> executions,
             AiCallOwners aiCallOwners,
-            Map<String, Map<String, Integer>> selectsByRequest,
+            Map<String, RequestSelects> selectsByRequest,
             Map<String, Long> lastWorkEnds,
             RouteTemplateResolver routes,
             boolean byIdentity,
@@ -605,9 +605,8 @@ public final class JournalActivityFeed {
         String parentId = parentOf(event, requests, executions, aiCallOwners, byIdentity);
         Long durationMs = millis(event);
         if (payload instanceof HttpPayload http) {
-            Map<String, Integer> selects = selectsByRequest.get(event.requestId());
-            boolean nPlusOne =
-                    selects != null && selects.values().stream().anyMatch(count -> count >= nPlusOneThreshold);
+            RequestSelects selects = selectsByRequest.get(event.requestId());
+            boolean nPlusOne = selects != null && selects.suspected(nPlusOneThreshold);
             String maskedPath = text.path(http.path());
             String path = maskedPath == null ? "" : maskedPath;
             String summary = (http.method() == null ? "" : http.method() + " ") + path + " → " + http.status();
@@ -1194,14 +1193,14 @@ public final class JournalActivityFeed {
     public List<ActivityEntryDto> renderForCapture(
             List<JournalEntry> batch,
             Function<JournalEntry, String> eventId,
-            Map<String, Map<String, Integer>> pendingSelects) {
+            Map<String, RequestSelects> pendingSelects) {
         return renderForCapture(batch, eventId, pendingSelects, count -> {});
     }
 
     public List<ActivityEntryDto> renderForCapture(
             List<JournalEntry> batch,
             Function<JournalEntry, String> eventId,
-            Map<String, Map<String, Integer>> pendingSelects,
+            Map<String, RequestSelects> pendingSelects,
             LongConsumer overflow) {
         return renderForCapture(batch, eventId, pendingSelects, new HashMap<>(), overflow);
     }
@@ -1215,7 +1214,7 @@ public final class JournalActivityFeed {
     public List<ActivityEntryDto> renderForCapture(
             List<JournalEntry> batch,
             Function<JournalEntry, String> eventId,
-            Map<String, Map<String, Integer>> pendingSelects,
+            Map<String, RequestSelects> pendingSelects,
             Map<String, Long> pendingWorkEnds,
             LongConsumer overflow) {
         return durableEvents(batch, eventId, pendingSelects, pendingWorkEnds, overflow).stream()
@@ -1232,7 +1231,7 @@ public final class JournalActivityFeed {
     public List<DurableJournalEvent> durableEvents(
             List<JournalEntry> batch,
             Function<JournalEntry, String> eventId,
-            Map<String, Map<String, Integer>> pendingSelects,
+            Map<String, RequestSelects> pendingSelects,
             Map<String, Long> pendingWorkEnds,
             LongConsumer overflow) {
         CaptureProjection projection =
@@ -1248,7 +1247,7 @@ public final class JournalActivityFeed {
     CaptureProjection prepareCaptureProjection(
             List<JournalEntry> batch,
             Function<JournalEntry, String> eventId,
-            Map<String, Map<String, Integer>> pendingSelects,
+            Map<String, RequestSelects> pendingSelects,
             Map<String, Long> pendingWorkEnds,
             LongConsumer overflow) {
         RouteTemplateResolver routes = resolver();
@@ -1258,7 +1257,7 @@ public final class JournalActivityFeed {
             if (event.payload() instanceof SqlPayload sql
                     && sql.executed()
                     && event.requestId() != null
-                    && !countSelect(pendingSelects, event.requestId(), sql.sql())) {
+                    && !countSelect(pendingSelects, event, sql)) {
                 overflow.accept(1);
             }
         }
@@ -1280,7 +1279,7 @@ public final class JournalActivityFeed {
     }
 
     static void forgetCaptureOwner(
-            JournalEntry entry, Map<String, Map<String, Integer>> pendingSelects, Map<String, Long> pendingWorkEnds) {
+            JournalEntry entry, Map<String, RequestSelects> pendingSelects, Map<String, Long> pendingWorkEnds) {
         if (entry.event().source() == JournalSource.HTTP && entry.event().requestId() != null) {
             pendingSelects.remove(entry.event().requestId());
         }
@@ -1349,13 +1348,38 @@ public final class JournalActivityFeed {
         }
     }
 
-    /** Returns false when a fingerprint replaces another at the per-request cap. */
-    private static boolean countSelect(Map<String, Map<String, Integer>> byRequest, String requestId, String sql) {
-        String fingerprint = SqlShapes.fingerprint(sql);
-        if (!SqlStatementNormalizer.isSelectFingerprint(fingerprint)) {
-            return true;
+    public static final class RequestSelects {
+        private final Map<String, Integer> counts = new HashMap<>();
+        private String first;
+        private long firstNanos;
+        private long firstMillis;
+
+        RequestSelects() {}
+
+        RequestSelects(RequestSelects source) {
+            counts.putAll(source.counts);
+            first = source.first;
+            firstNanos = source.firstNanos;
+            firstMillis = source.firstMillis;
         }
-        Map<String, Integer> selects = byRequest.computeIfAbsent(requestId, id -> new HashMap<>());
+
+        boolean suspected(int threshold) {
+            return first != null
+                    && !first.isBlank()
+                    && counts.entrySet().stream()
+                            .anyMatch(entry -> entry.getValue() >= threshold
+                                    && !entry.getKey().equals(first));
+        }
+
+        int size() {
+            return counts.size();
+        }
+    }
+
+    /** Returns false when a fingerprint replaces another at the per-request cap. */
+    private static boolean countSelect(Map<String, RequestSelects> byRequest, RuntimeEvent event, SqlPayload sql) {
+        String fingerprint = SqlShapes.fingerprint(sql.sql());
+        boolean select = SqlStatementNormalizer.isSelectFingerprint(fingerprint);
         if (fingerprint.length() > MAX_SELECT_FINGERPRINT_LENGTH) {
             try {
                 fingerprint = HexFormat.of()
@@ -1365,6 +1389,17 @@ public final class JournalActivityFeed {
                 throw new IllegalStateException("SHA-256 is required for bounded SELECT tracking", ex);
             }
         }
+        RequestSelects request = byRequest.computeIfAbsent(event.requestId(), id -> new RequestSelects());
+        long start = SqlPayload.startNanos(event);
+        if (request.first == null
+                || start < request.firstNanos
+                || (start == request.firstNanos && event.epochMillis() < request.firstMillis)) {
+            request.first = fingerprint;
+            request.firstNanos = start;
+            request.firstMillis = event.epochMillis();
+        }
+        if (!select) return true;
+        Map<String, Integer> selects = request.counts;
         boolean overflow = false;
         if (!selects.containsKey(fingerprint) && selects.size() >= MAX_SELECTS_PER_REQUEST) {
             String leastFrequent = selects.entrySet().stream()
