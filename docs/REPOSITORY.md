@@ -98,11 +98,11 @@ python3 -B -m unittest discover -s .github/scripts -p 'test_docs_links.py'
 ```
 
 The workshop check verifies the 180-minute agenda, ordered navigation, and participant source links. The generated-link
-regression check reads the HTML for the AI agents, Security checks, Pentesting checks, and all workshop pages,
+regression check reads the HTML for the AI agents, Security checks, Pentesting checks, guides and all workshop pages,
 including their heading IDs and workshop cross-page targets. Neither check contacts external sites.
 
-The [three-hour workshop](workshop/README.md) is published from `docs/workshop/`. Its navbar entry follows Features,
-and its ordered sidebar group follows Get started. Planning, facilitator instructions, and reference exercise assets
+The [three-hour workshop](workshop/README.md) is published from `docs/workshop/`. It sits between Features
+and [Guides](guides/README.md) in the navbar and sidebar. Planning, facilitator instructions, and reference exercise assets
 stay in the repository-only `workshop/` directory; `workshop/PLAN.md` preserves the original curriculum plan.
 
 GitHub Pages is deployed by `.github/workflows/pages.yml` from the `main` branch. In the repository settings, set
