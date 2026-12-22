@@ -26,6 +26,12 @@ def write(path, content="fixture"):
 
 
 class PreparationTests(unittest.TestCase):
+    CHECKER_FILES = (
+        "typescript/lib/typescript.js", "typescript/lib/tsc.js", "typescript/lib/_tsc.js",
+        "typescript/package.json", ".bin/vue-tsc", "vue-tsc/package.json", "vue-tsc/index.js",
+        "vite-plugin-checker/package.json", "vite-plugin-checker/dist/main.js",
+    )
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -68,8 +74,10 @@ class PreparationTests(unittest.TestCase):
             write(self.root / module / "target/classes/fixture.class")
         write(self.root / "bootui-agent/target/bootui-agent-1.0.jar")
         write(self.root / MODULE.UI / "target/classes/META-INF/resources/bootui/index.html")
-        write(self.frontend / "node_modules/.package-lock.json")
-        write(self.frontend / "node_modules/.bin/vite")
+        if "-Dbootui.skipFrontendInstall=false" in command:
+            modules = self.frontend / "node_modules"
+            for name in (".package-lock.json", ".bin/vite", *self.CHECKER_FILES):
+                write(modules / name)
         write(self.preparation.node_bin / "node")
 
     def prepare(self, **kwargs):
@@ -120,6 +128,31 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(6, self.prepare(live=True))
         self.assertEqual(7, self.prepare(live=True, force=True))
         self.assertIn("-Dbootui.skipFrontendBuild=false", self.run.call_args.args[0])
+
+    def test_live_restart_repairs_missing_checker_files_once_without_rebundling(self):
+        self.prepare(live=True)
+        for name in self.CHECKER_FILES:
+            with self.subTest(name=name):
+                path = self.frontend / "node_modules" / name
+                path.unlink()
+                self.run.reset_mock()
+                self.assertEqual(1, self.prepare(live=True))
+                self.assertIn("-Dbootui.skipFrontendInstall=false", self.run.call_args.args[0])
+                self.assertIn("-Dbootui.skipFrontendBuild=true", self.run.call_args.args[0])
+                self.assertTrue(path.is_file())
+                self.assertEqual(1, self.prepare(live=True))
+
+    def test_incomplete_repair_does_not_save_new_state(self):
+        self.prepare(live=True)
+        state = self.preparation.state_dir / "state.json"
+        previous = state.read_bytes()
+        (self.frontend / "node_modules/typescript/lib/typescript.js").unlink()
+        write(self.root / "bootui-engine/src/main/java/App.java", "changed")
+        self.run.side_effect = None
+        with self.assertRaisesRegex(RuntimeError, r"typescript/lib/typescript\.js"):
+            self.prepare(live=True)
+        self.assertEqual(2, self.run.call_count)
+        self.assertEqual(previous, state.read_bytes())
 
     def test_failed_or_concurrently_edited_build_does_not_update_state(self):
         self.prepare()
