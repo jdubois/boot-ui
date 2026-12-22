@@ -332,8 +332,9 @@ The `agent-integration-tests` job runs the agent's tests with this command, whic
   -Dit.test='*IT,!ThreadFactoryExecutableJarIT' -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false verify
 ```
 
-The agent's Failsafe run uses one fork by default, as some of its tests time an operation, and two in that job; each
-fork has its own work directory, `target/agent-it/fork-<n>`.
+`bootui-agent` runs integration tests in two Failsafe forks locally so dependent modules can start sooner.
+Each fork uses its own `target/agent-it/fork-<n>` directory. On busy machines, use `-Dbootui.agent.its.forkCount=1`
+for timing-sensitive tests. One fork is the default with `CI=true` or `-Prelease`; the job above opts into two.
 
 On both `main` and `v2`, CI runs agent integration and agent-attached browser tests only when a push or pull request
 changes an agent-related path. This includes the bridge and engine/adapter wiring, not just `bootui-agent/`.

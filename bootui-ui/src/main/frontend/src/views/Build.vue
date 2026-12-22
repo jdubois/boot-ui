@@ -27,6 +27,7 @@ const selectedId = ref(null)
 const baselineId = ref(null)
 const baselineSelect = ref(null)
 const selected = computed(() => builds.value.find((build) => build.id === selectedId.value) ?? builds.value[0])
+const selectedRunning = computed(() => selected.value?.status === 'RUNNING')
 const groups = computed(() => comparisonGroups(builds.value))
 const shortcuts = computed(() =>
   groups.value.filter(([current, previous]) => selected.value !== current || baseline.value !== previous)
@@ -82,13 +83,20 @@ const differences = computed(() => {
 })
 const differentWork = computed(() => goalComparison.value.work.length > 0 || differences.value.length > 0)
 const previousModules = computed(() => new Map(baseline.value?.modules.map((item) => [item.name, item])))
-const modules = computed(() => [...selected.value.modules].sort((a, b) => a.startMs - b.startMs))
-const goals = computed(() => [...selected.value.executions].sort((a, b) => b.durationMs - a.durationMs))
+
+function timelineItem(item) {
+  if (!selectedRunning.value || item.status !== 'RUNNING') return item
+  return {...item, durationMs: Math.max(0, selected.value.durationMs - item.startMs)}
+}
+
+const modules = computed(() => selected.value.modules.map(timelineItem).sort((a, b) => a.startMs - b.startMs))
+const timedExecutions = computed(() => selected.value.executions.map(timelineItem))
+const goals = computed(() => [...timedExecutions.value].sort((a, b) => b.durationMs - a.durationMs))
 const timelineId = useId()
 const expanded = ref(new Set())
 const moduleGroups = computed(() => {
   const byModule = new Map()
-  for (const goal of selected.value.executions) {
+  for (const goal of timedExecutions.value) {
     if (!byModule.has(goal.module)) byModule.set(goal.module, [])
     byModule.get(goal.module).push(goal)
   }
@@ -120,7 +128,7 @@ function toggleAll() {
 const downloads = computed(() => [...selected.value.downloads].sort((a, b) => b.durationMs - a.durationMs))
 const failedGoals = computed(() => goals.value.filter((item) => item.status === 'FAILED'))
 const timelineMs = computed(() =>
-  [...selected.value.modules, ...selected.value.executions].reduce(
+  [...modules.value, ...timedExecutions.value].reduce(
     (max, item) => Math.max(max, item.startMs + item.durationMs),
     Math.max(1, selected.value.durationMs)
   )
@@ -460,6 +468,7 @@ function intervalStyle(item) {
                   <caption class="caption-top">
                     <template v-if="tab === 'modules' && expandable.length">Expand a module to see its goals.</template>
                     Times are relative to the build start.
+                    <template v-if="selectedRunning">Running tasks show elapsed time at the last refresh.</template>
                   </caption>
                   <thead>
                     <tr>
@@ -566,12 +575,23 @@ function intervalStyle(item) {
             </template>
             <template v-else-if="tab === 'cache'">
               <p v-if="!selected.cache.length" class="small text-muted mb-0">
-                Cache outcome unknown. No cache events recorded.
+                <template v-if="selectedRunning">
+                  <strong>No cache results yet.</strong> Maven may report hits and misses only when the build finishes.
+                  <template v-if="!autoRefresh">Auto-refresh is off. Refresh this panel to check again.</template>
+                </template>
+                <template v-else-if="selected.status === 'INTERRUPTED'">
+                  No cache results recorded. The build may have stopped before Maven wrote its final cache report.
+                </template>
+                <template v-else>Cache outcome unknown. No cache events recorded.</template>
               </p>
               <div v-else class="table-responsive">
                 <table class="table table-sm small mb-0">
                   <caption class="caption-top">
-                    Only reported cache outcomes are shown.
+                    <template v-if="selectedRunning">More cache results may appear when the build finishes.</template>
+                    <template v-else-if="selected.status === 'INTERRUPTED'">
+                      The recording stopped early. Cache results may be incomplete.
+                    </template>
+                    <template v-else>Only reported cache outcomes are shown.</template>
                   </caption>
                   <thead>
                     <tr>

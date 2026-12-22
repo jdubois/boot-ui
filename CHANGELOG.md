@@ -42,11 +42,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Local Maven builds** run the Java agent's integration tests in two parallel forks so dependent modules can start sooner.
 - **Quarkus build baselines** move to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
   ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
 
 ### Fixed
 
+- **Maven Dashboard** shows overlapping work as the build runs and distinguishes pending cache results from missing data.
 - **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
 - **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.

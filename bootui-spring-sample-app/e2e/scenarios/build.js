@@ -1,6 +1,44 @@
 // @ts-check
 
 export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = '/bootui/api'} = {}) {
+  test('Maven Dashboard shows parallel work while cache results are pending', async ({page}) => {
+    const run = {
+      id: 'parallel',
+      startedAt: 1750000000000,
+      durationMs: 10000,
+      status: 'RUNNING',
+      goals: ['verify'],
+      modules: [
+        {name: 'agent', startMs: 1000, durationMs: 0, status: 'RUNNING', dependencies: []},
+        {name: 'engine', startMs: 2000, durationMs: 0, status: 'RUNNING', dependencies: []}
+      ],
+      executions: [
+        {module: 'agent', plugin: 'failsafe', goal: 'integration-test', startMs: 3000, durationMs: 0, status: 'RUNNING'}
+      ],
+      criticalPath: [],
+      downloads: [],
+      cache: [],
+      limitations: []
+    }
+    await page.route(`**${apiPath}/build`, (route) => route.fulfill({json: {available: true, builds: [run]}}))
+    await page.goto(`${uiPath}/#/build`)
+    const main = page.getByRole('main')
+    await main.getByRole('checkbox', {name: 'Toggle auto-refresh'}).press('Space')
+    const panel = main.getByRole('tabpanel')
+    await expect(panel).toContainText('elapsed time at the last refresh')
+    await expect(panel.locator('.module-row .track span')).toHaveCount(2)
+    await panel.getByRole('button', {name: 'agent 1 goal'}).press('Enter')
+    await expect(panel.locator('.goal-bar')).toBeVisible()
+    await expect(panel.getByRole('rowgroup', {name: 'Goals for agent'})).toContainText('7 s')
+    await main.getByRole('tab', {name: 'Build cache'}).click()
+    await expect(panel).toContainText('No cache results yet')
+    await expect(panel).toContainText('Auto-refresh is off')
+    run.cache.push({module: 'engine', status: 'HIT', reason: 'LOCAL'})
+    await main.getByRole('button', {name: 'Refresh panel'}).press('Enter')
+    await expect(panel).toContainText('More cache results may appear')
+    await expect(panel.getByRole('row', {name: 'engine HIT LOCAL'})).toBeVisible()
+  })
+
   test('Maven guides link offline checks to observed builds without starting either on navigation', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'})
     const requests = []

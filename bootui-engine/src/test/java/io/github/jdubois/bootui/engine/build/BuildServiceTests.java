@@ -684,6 +684,24 @@ class BuildServiceTests {
     }
 
     @Test
+    void missingCacheEventsAreNotAFinalLimitationUntilTheBuildEnds() throws IOException {
+        Path history = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
+        Path file = history.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events");
+        ProcessHandle process = ProcessHandle.current();
+        long start = process.info().startInstant().orElseThrow().toEpochMilli();
+        String events = "START\t" + start + "\t" + process.pid() + "\t" + start + "\tverify\nENV\t3.10.3\t17\n";
+        Files.writeString(file, events);
+        var running = service.report().builds().get(0);
+        assertThat(running.status()).isEqualTo("RUNNING");
+        assertThat(running.cache()).isEmpty();
+        assertThat(running.limitations()).noneMatch(note -> note.startsWith("No cache decisions"));
+
+        Files.writeString(file, events + "END\tSUCCESS\t25\n");
+        assertThat(service.report().builds().get(0).limitations())
+                .anyMatch(note -> note.startsWith("No cache decisions"));
+    }
+
+    @Test
     void historyMergesLifecycleEventsAndDoesNotAddParallelDurations() throws IOException {
         Path directory = Files.createDirectories(MavenWorkspace.historyDirectory(root, environment));
         Path file = directory.resolve("1700000000000-00000000-0000-0000-0000-000000000001.events");

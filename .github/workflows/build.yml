@@ -732,7 +732,7 @@ jobs:
   # The integration tests that run the BootUI agent in forked JVMs (in bootui-agent, the Spring sample, and the Quarkus
   # deployment module) are the slowest tests, so they run here, in parallel with the build job, which skips them
   # (-Dbootui.skipAgentIts). Failsafe runs two forks in bootui-agent, each with its own work directory
-  # (-Dbootui.agent.its.forkCount=2, one by default). -Dtest=none keeps the modules they build on from repeating the unit tests the build
+  # (-Dbootui.agent.its.forkCount=2, one by default in CI). -Dtest=none keeps dependencies from repeating the unit tests the build
   # job runs, and -Dbootui.skipFrontendTests spares this job the Vitest run.
   agent-integration-tests:
     name: Agent integration tests (Java 17)
