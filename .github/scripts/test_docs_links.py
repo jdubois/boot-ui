@@ -53,7 +53,7 @@ class DocumentationLinksTests(unittest.TestCase):
 
     def test_repaired_targets_are_linked_headings(self):
         targets = {
-            "ai-agents": {"coffilot-bootui-in-the-github-copilot-app-s-side-panel"},
+            "ai-agents": {"connect-an-agent-to-the-bootui-mcp-server"},
             "pentest-checks": {
                 "platform-specific-metadata-coverage",
                 "bootui-s-own-actuator-defaults-are-never-flagged",

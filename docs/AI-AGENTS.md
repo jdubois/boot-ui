@@ -48,8 +48,7 @@ installing an adapter. Quarkus Dev MCP is experimental and separate: enabling it
 
 Use the [MCP server](#connect-an-agent-to-the-bootui-mcp-server) when your agent or IDE speaks MCP natively. The agent
 discovers tools, schemas, and descriptions automatically and calls them as native tool calls, with no shell commands
-and no JSON parsing glue. This is the path the rest of this page follows, and what the agent skill, the Claude Code
-plugin, and Coffilot wire up for you.
+and no JSON parsing glue. The agent skill and the Claude Code plugin use this approach, as does the rest of this guide.
 
 Use the [CLI](CLI.md) when the agent's host can only run shell commands: a sandboxed or cloud agent with no MCP wiring,
 a CI job, or a human running one-off checks. The agent skill falls back to `bootui` commands whenever its host does not
@@ -1644,38 +1643,3 @@ example [Hibernate checks](HIBERNATE-CHECKS.md) and [Spring checks](SPRING-CHECK
 
 Every tool on this page is also a `bootui` command — see [MCP server or CLI?](#mcp-server-or-cli) above for when to
 reach for the [command-line guide](CLI.md) instead of the MCP server.
-
-## Coffilot: BootUI in the GitHub Copilot App's side panel
-
-[Coffilot](https://www.julien-dubois.com/coffilot/) is a GitHub Copilot **canvas extension** that turns a Maven- or
-Gradle-based Java / Spring Boot / Quarkus project into an interactive console inside the GitHub Copilot App's side panel.
-You can **build, test, package, and run** your app, watch **live JVM metrics**, and — when something breaks — push the
-failure straight back to the agent with **Fix with Copilot**, all without leaving the chat.
-
-Coffilot and BootUI are designed to work together: Coffilot is the cockpit that launches and watches your app, and BootUI
-is the rich data source and advisor engine behind it.
-
-### How they work together
-
-- **Richest metrics tier.** Coffilot sources live metrics from the best endpoint available, degrading gracefully:
-  BootUI → Spring Boot Actuator → Quarkus Micrometer/health → coarse process metrics. When your running app exposes
-  BootUI at `/bootui/api/**`, Coffilot uses BootUI's sanitized DTOs and shows a `BootUI` badge on the metrics panel.
-- **One-click advisor scans.** With BootUI present, Coffilot adds an advisor-scan panel. A toggle enables BootUI's MCP
-  server, and you can run the scans (architecture, Spring, security, Hibernate, …) and send findings to the agent with a
-  single click.
-- **Native MCP tools in the agent.** Coffilot's **Register with Copilot** button wires the running BootUI MCP server into
-  your Copilot CLI configuration, so the agent can call the BootUI scan tools directly as native MCP tools — the same
-  tools described above, without editing `mcp.json` by hand.
-
-### A typical Coffilot + BootUI loop
-
-1. Add the [BootUI starter](SETUP.md) to your app and install Coffilot from its website
-   (`https://www.julien-dubois.com/coffilot/`).
-2. In a Copilot session, open the **Coffilot** canvas and **Run** your app (pick a module and run profile).
-3. Once the app is up, Coffilot detects BootUI and shows rich metrics plus the advisor-scan panel.
-4. Enable the MCP server from Coffilot and click **Register with Copilot** so the agent can call the BootUI scan tools.
-5. Run a scan (or ask the agent to), let the agent fix the findings, then re-run and re-scan from the same panel to
-   verify.
-
-See the [Coffilot website](https://www.julien-dubois.com/coffilot/) for installation details and the full capability
-matrix.

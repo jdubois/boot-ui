@@ -191,8 +191,7 @@ SQL Trace, and Log Tail controllers and reuses the shared controllers elsewhere.
 
 :::
 
-See the [`bootui.mcp.*` settings](../PROPERTIES.md) and [AI agents](../AI-AGENTS.md) for an end-to-end workflow and how
-BootUI pairs with [Coffilot](https://github.com/jdubois/coffilot).
+See the [`bootui.mcp.*` settings](../PROPERTIES.md) and [AI agents](../AI-AGENTS.md) for an end-to-end workflow.
 
 ## Command Line
 

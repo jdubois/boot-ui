@@ -108,10 +108,8 @@ also available:
 
 The Cursor and Claude Code plugins install the skill and configure the MCP server together. In Claude Code and Copilot
 CLI the plugin also adds [BootUI agents](docs/AI-AGENTS.md#bootui-agents) that recommend without editing: ask the
-`bootui-operator` agent to check your running application. BootUI also pairs with
-[Coffilot](https://github.com/jdubois/coffilot), a GitHub Copilot canvas extension that builds, runs, and scans your
-app from the GitHub Copilot App's side panel. See the [AI agents guide](https://www.julien-dubois.com/boot-ui/ai-agents)
-for preview, configuration, and safety details.
+`bootui-operator` agent to check your running application. See the
+[AI agents guide](https://www.julien-dubois.com/boot-ui/ai-agents) for preview, configuration, and safety details.
 
 ## Use from a terminal
 
