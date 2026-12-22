@@ -20,7 +20,7 @@ participating you are expected to uphold this code.
 - **Framework targets**. The Spring MVC and WebFlux adapters target Spring Boot
   4.0+; the Quarkus 3 build baseline is declared by `quarkus.platform.version` in the root `pom.xml`, while
   `requiresQuarkusCore` and the `quarkus-lts` CI job pin compatibility with the older 3.33 LTS line. BootUI does not support
-  Spring Boot 3.x. The separate `quarkus4.platform.version` baseline is 4.0.1, with a declared minimum of core 4.0.0.
+  Spring Boot 3.x. The separate `quarkus4.platform.version` property sets the baseline for Quarkus 4, with a declared minimum of core 4.0.0.
   Quarkus 4 is initially non-LTS; it does not change Quarkus 3's LTS policy.
 
 ## Project layout
@@ -80,6 +80,10 @@ See [Quarkus support](docs/QUARKUS-SUPPORT.md#quarkus-4) for the managed ORM/Per
 This downloads Node + npm, runs `npm install`, runs the Vue unit tests with Vitest,
 builds the Vue UI with Vite, and packages every module. A full clean build takes
 about a minute on a warm cache.
+
+CI and Docker builds try Maven Central first for release dependencies, plugins and core extensions. If Central
+still returns HTTP 429 after retries, Maven automatically tries Google's mirror for that artifact. To use the
+same settings locally, run `./mvnw -s .github/actions/maven-cache/ci-settings.xml clean install`.
 
 The `quarkus-4` reactor profile activates on JDK 21+. A Java 17 build deliberately omits that subtree and cannot
 validate it. Sample/ORM augmentation remains JDK-gated; a skipped augmentation is not runnable-app evidence.

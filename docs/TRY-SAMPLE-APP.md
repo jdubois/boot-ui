@@ -1,3 +1,8 @@
+---
+title: Run the Spring Boot sample app with Docker or Podman
+description: Try BootUI without installing a JDK. Run the Spring MVC sample, compare Hibernate queries or switch to the WebFlux or Quarkus image.
+---
+
 # Try the sample app
 
 The fastest way to see BootUI is to run a published sample-app image. No clone, no build, and no JDK are required —
@@ -10,6 +15,8 @@ docker run --rm -p 127.0.0.1:8080:8080 -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jd
 ```
 
 Then open <http://localhost:8080/bootui> from a browser on the same machine.
+Compare [two requests that return the same orders with different SQL](guides/hibernate-n-plus-one.md)
+or pick another [hands-on guide](guides/README.md).
 
 `BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO` lets the browser on your host reach BootUI through Docker's bridge gateway while
 the Host allow-list and cross-site-write defenses stay in force. See

@@ -107,7 +107,8 @@ there is no automatic Java compilation watcher. The backend's `/bootui` still se
 use the opened Vite URL for current UI sources, or choose **Dev server (bundled sample)** to rebuild and test the bundle.
 The existing agent and Docker launchers also reuse unchanged preparation.
 
-To force fresh preparation without deleting downloaded dependencies:
+The launcher reinstalls frontend dependencies if TypeScript or Vue type-checker files are missing.
+If `vue-tsc` still reports a missing module, stop the server, run this from the worktree root, then restart:
 
 ```bash
 python3 .github/scripts/spring-sample.py prepare --force

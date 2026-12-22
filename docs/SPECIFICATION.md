@@ -1227,6 +1227,16 @@ on success, otherwise `HTTP_429` for a structured transport status, `NOT_FOUND` 
 Older recordings and runs without downloads have null `mirrored` and `rateLimited` counts. Counts describe observed
 events, not internal HTTP retries, metadata requests or failures before the recorder starts.
 
+`requestedWorkers` is Maven's resolved thread count, null for older recordings. `parallelism` is null unless a
+successful standard lifecycle build has a complete, consistent graph and a nonzero module span. `workerCapacity`
+is one for the serial builder, otherwise the lesser of requested workers and selected projects. `peakModules` and
+`averageModules` use half-open module intervals from first start to last finish, including gaps. `utilizationPercent`
+is the time-weighted average divided by capacity, as a percentage. `underfilledMs` and `underfilledCount` cover
+all periods below capacity; `underfilledPeriods` lists the ten longest in start order (`startMs`, `durationMs`).
+`readyWhileFullMs` counts elapsed time at capacity with at least one not-yet-started, positive-duration module
+whose recorded dependencies had finished. `guidance` interprets this evidence, not a predicted speedup.
+The MCP and CLI previews retain this full-reactor summary.
+
 `GET <api>/build-advisor` reads the latest snapshot (initially `NOT_SCANNED`). `POST <api>/build-advisor/scan`
 performs the bounded [Maven checks](BUILD-CHECKS.md), subject to read-only policy and single-flight admission.
 The response contains scan status, evidence, the rule catalog, findings, severity counts and a detail snapshot.

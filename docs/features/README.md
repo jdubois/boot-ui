@@ -1,7 +1,13 @@
+---
+title: Spring Boot and Quarkus diagnostics by panel
+description: Find the BootUI panel for a runtime question, from inspecting beans and configuration to tracing SQL, reviewing logs and profiling HTTP requests.
+---
+
 # Features
 
 These groups match the console's own menu. Pick one to read its panels in detail, or use the search box to jump
 straight to a panel by name.
+For a worked example that connects several panels, start with the [debugging and tuning guides](../guides/README.md).
 
 Quarkus generations share these panel and client contracts but have different extension coordinates and Java minimums.
 See [Framework support](../FRAMEWORK-SUPPORT.md) for availability and the [Quarkus execution boundaries](../QUARKUS-SUPPORT.md#quarkus-4);

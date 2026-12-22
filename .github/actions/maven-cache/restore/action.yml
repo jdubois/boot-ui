@@ -87,6 +87,16 @@ runs:
         key: ${{ steps.keys.outputs.key }}
         restore-keys: ${{ steps.keys.outputs.restore-keys }}
 
+    # Install after the last setup-java step, which generates its own settings.xml.
+    # The release publisher and consumer smoke tests use separate settings.
+    - name: Configure Google's mirror as a Maven Central fallback
+      shell: bash
+      env:
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        mkdir -p "$HOME/.m2"
+        cp "$ACTION_DIR/../ci-settings.xml" "$HOME/.m2/settings.xml"
+
     - name: Normalize _remote.repositories keys for Resolver 1.x and 2.x
       shell: bash
       env:

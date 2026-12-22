@@ -1,3 +1,8 @@
+---
+title: MCP server, CLI and Java development tools
+description: Connect a coding agent to BootUI, query the app from a terminal, inspect Maven builds and check Spring Boot DevTools or Quarkus Dev Services.
+---
+
 # Developer tools
 
 ## MCP Server
@@ -191,8 +196,7 @@ SQL Trace, and Log Tail controllers and reuses the shared controllers elsewhere.
 
 :::
 
-See the [`bootui.mcp.*` settings](../PROPERTIES.md) and [AI agents](../AI-AGENTS.md) for an end-to-end workflow and how
-BootUI pairs with [Coffilot](https://github.com/jdubois/coffilot).
+See the [`bootui.mcp.*` settings](../PROPERTIES.md) and [AI agents](../AI-AGENTS.md) for an end-to-end workflow.
 
 ## Command Line
 
@@ -254,6 +258,12 @@ Open **Maven Dashboard** and expand a module in **Module timeline** to see its r
 The bars share one time scale, so you can see which tasks overlapped. **Slowest goals** ranks executions across all modules.
 **Build cache** hits and misses may appear only when the build finishes. A skipped goal is not a cache hit.
 If test totals are incomplete, you can still see the cache results Maven reported.
+
+To compare worker counts, record `bootui maven observe -- ./mvnw -T1 verify` and repeat with `-T4`.
+Keep cache settings and test counts the same. The timeline shows peak and average concurrent modules.
+Worker utilization measures occupied module slots from the first module start to the last finish, not CPU use.
+Maven can use fewer slots than requested when you select fewer projects. Expand **Unused worker capacity**
+to see when slots were free. More workers can help only if independent modules were ready while all slots were busy.
 
 Run the same command again to compare it with the previous successful build. **Compare with** lists successful
 runs with the same recorded goals and modules. Choose **No comparison** to hide the changes.

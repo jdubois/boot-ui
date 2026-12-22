@@ -1,3 +1,8 @@
+---
+title: Install the Quarkus extension
+description: Choose the extension for your Quarkus and Java versions, start your app in dev mode and check which BootUI panels are available.
+---
+
 # BootUI on Quarkus
 
 BootUI uses a generation-specific Quarkus extension over the same framework-neutral engine. Both generations retain
@@ -10,8 +15,8 @@ standalone Maven or single-project Gradle build. For permanent installation, use
 
 | Application | Java minimum | BootUI runtime artifact | Build baseline / declared range |
 | --- | --- | --- | --- |
-| Quarkus 3 | 17 | `bootui-quarkus` | `quarkus.platform.version=3.40.2` LTS; core 3.33+ within 3.x |
-| Quarkus 4 | 21 | `bootui-quarkus-4` | `quarkus4.platform.version=4.0.1`; core 4.0.0+ within 4.x |
+| Quarkus 3 | 17 | `bootui-quarkus` | `quarkus.platform.version=3.40.2.1` LTS; core 3.33+ within 3.x |
+| Quarkus 4 | 21 | `bootui-quarkus-4` | `quarkus4.platform.version=4.0.2.1`; core 4.0.0+ within 4.x |
 
 - Maven or Gradle (or their local wrappers)
 
@@ -203,7 +208,7 @@ ignored, not fallback values.
 Likewise, removed OIDC/OIDC-client `tls.verification` declarations do not describe effective Quarkus 4 TLS behavior.
 Use the TLS registry, and use `quarkus.http.cors.enabled` rather than the removed `quarkus.http.cors` root.
 
-The stable Quarkus **4.0.1** platform manages Hibernate **8.0.0.CR2** and Persistence **4.0.0-M8**. These components
+The stable Quarkus **4.0.2.1** platform manages Hibernate **8.0.0.CR2** and Persistence **4.0.0-M8**. These components
 are candidates/milestones, not final ORM/Persistence releases; the sample's optional Quarkiverse LangChain4j
 **2.0.0** is a separate Quarkiverse extension. See the [version-backed assessment](../QUARKUS-SUPPORT.md#quarkus-4).
 

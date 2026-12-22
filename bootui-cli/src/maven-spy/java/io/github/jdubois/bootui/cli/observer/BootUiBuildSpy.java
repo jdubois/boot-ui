@@ -131,6 +131,20 @@ public final class BootUiBuildSpy extends AbstractEventSpy {
                             System.currentTimeMillis() - session.getStartTime().getTime());
                     origin = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(elapsed);
                 }
+                if (event.getType() == ExecutionEvent.Type.SessionStarted) {
+                    var request = session.getRequest();
+                    int workers = request.getDegreeOfConcurrency();
+                    if (workers > 0) {
+                        String builder = request.getBuilderId();
+                        // Direct plugin goals can aggregate projects or include application uptime.
+                        boolean lifecycle = !request.getGoals().isEmpty()
+                                && request.getGoals().stream().noneMatch(goal -> goal.contains(":"));
+                        String mode = "OTHER";
+                        if (lifecycle && "multithreaded".equals(builder)) mode = "MULTI";
+                        if (lifecycle && "singlethreaded".equals(builder)) mode = "SINGLE";
+                        emit("REACTOR", workers, session.getProjects().size(), mode);
+                    }
+                }
             }
             case ProjectStarted, ProjectSucceeded, ProjectFailed, ProjectSkipped -> {
                 String status = status(event);

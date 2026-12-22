@@ -25,16 +25,7 @@ export default defineUserConfig({
   description: 'A local-only developer console for Spring Boot and Quarkus applications.',
   head: [
     ['link', {rel: 'icon', type: 'image/svg+xml', href: `${siteBase}favicon.svg`}],
-    ['meta', {name: 'theme-color', content: '#198754'}],
-    ['meta', {property: 'og:type', content: 'website'}],
-    ['meta', {property: 'og:title', content: 'BootUI'}],
-    [
-      'meta',
-      {
-        property: 'og:description',
-        content: 'A local-only developer console for Spring Boot and Quarkus applications.'
-      }
-    ]
+    ['meta', {name: 'theme-color', content: '#198754'}]
   ],
   // These helpers are plain dependencies rather than registered plugins, so inline them for SSR:
   // Vite must handle their CSS and resolve VuePress's generated client aliases.
@@ -76,7 +67,8 @@ export default defineUserConfig({
       activeHeaderLinks: false,
       copyCode: {showInMobile: true},
       seo: {
-        canonical: toCanonicalUrl
+        canonical: toCanonicalUrl,
+        fallBackImage: `${publicSiteUrl}/videos/bootui-showcase-poster.jpg`
       }
     },
     repo: 'jdubois/boot-ui',
@@ -89,6 +81,7 @@ export default defineUserConfig({
       {text: 'Setup', link: toDocLink('SETUP.md')},
       {text: 'Features', link: toDocLink('features/README.md')},
       {text: 'Workshop', link: toDocLink('workshop/README.md')},
+      {text: 'Guides', link: toDocLink('guides/README.md')},
       {text: 'Properties', link: toDocLink('PROPERTIES.md')},
       {text: 'AI agents', link: toDocLink('AI-AGENTS.md')},
       {text: 'Ecosystem', link: toDocLink('WORKS-WITH.md')}
@@ -187,16 +180,13 @@ function ruleCatalogPlugin() {
       }
       page.data.ruleCatalog = rules
     },
-    extendsPageOptions(options) {
-      const filePath = options.filePath ?? ''
-      if (!/-CHECKS\.md$/.test(filePath)) {
-        return
-      }
-      const content = options.content ?? fs.readFileSync(filePath, 'utf8')
-      if (parseRuleCatalog(content).length === 0) {
-        return
-      }
-      options.content = injectRuleIndex(content)
+    extendsMarkdown(markdown) {
+      // Changing page.content makes Vite recreate the page without VuePress's initialized SEO head.
+      markdown.core.ruler.before('block', 'bootui-rule-index', (state) => {
+        if (state.env.filePathRelative?.endsWith('-CHECKS.md') && parseRuleCatalog(state.src).length) {
+          state.src = injectRuleIndex(state.src)
+        }
+      })
     }
   }
 }

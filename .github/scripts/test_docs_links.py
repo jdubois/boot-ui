@@ -1,18 +1,44 @@
-"""Generated-link regression checks for repaired reference pages and the workshop.
+"""Generated metadata and link checks for the documentation site.
 
 Run after npm run docs:build with:
 python3 -B -m unittest discover -s .github/scripts -p 'test_docs_links.py'
 """
 
+from collections import defaultdict
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import unittest
 from urllib.parse import unquote
 
 
 DIST = Path(__file__).resolve().parents[2] / "docs" / ".vuepress" / "dist"
-WORKSHOP = Path(__file__).resolve().parents[2] / "docs" / "workshop"
+DOCS = Path(__file__).resolve().parents[2] / "docs"
 PAGES = ("ai-agents", "pentest-checks", "security-checks", "ci", "ci/framework-tests", "ci/reference")
+SITE = "https://www.julien-dubois.com/boot-ui/"
+
+
+class PageHead(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.fields = defaultdict(list)
+        self.text_field = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta":
+            self.fields[attrs.get("property") or attrs.get("name")].append(attrs.get("content"))
+        elif tag == "link" and attrs.get("rel") == "canonical":
+            self.fields["canonical"].append(attrs["href"])
+        elif tag == "title" or (tag == "script" and attrs.get("type") == "application/ld+json"):
+            self.text_field = tag
+
+    def handle_data(self, data):
+        if self.text_field:
+            self.fields[self.text_field].append(data)
+
+    def handle_endtag(self, tag):
+        self.text_field = None
 
 
 class PageLinks(HTMLParser):
@@ -38,6 +64,35 @@ class PageLinks(HTMLParser):
 
 
 class DocumentationLinksTests(unittest.TestCase):
+    def test_page_metadata_is_specific_and_unambiguous(self):
+        for name in ("index", "setup", "features/database", "guides/spring-boot-properties", "spring-checks"):
+            with self.subTest(page=name):
+                html = (DIST / f"{name}.html").read_text(encoding="utf-8")
+                head = PageHead()
+                head.feed(html.partition("</head>")[0])
+                fields = head.fields
+                url = SITE if name == "index" else SITE + name
+                self.assertEqual(fields["canonical"], [url])
+                self.assertEqual(fields["og:url"], [url])
+                self.assertEqual(fields["og:type"], ["website" if name == "index" else "article"])
+                for key in ("og:title", "description", "og:image"):
+                    self.assertEqual(len(fields[key]), 1, key)
+                    self.assertTrue(fields[key][0], key)
+                self.assertEqual(fields["title"], [fields["og:title"][0] + " | BootUI"])
+                self.assertEqual(fields["og:description"], fields["description"])
+                self.assertTrue(fields["og:image"][0].startswith("https://"))
+                if name == "index":
+                    self.assertIn("Spring Boot", fields["description"][0])
+                    self.assertEqual(json.loads(fields["script"][0])["name"], fields["og:title"][0])
+                if name == "spring-checks":
+                    self.assertEqual(html.count('class="rule-index"'), 1)
+
+    def test_home_links_directly_to_debugging_guides(self):
+        page = self.read_page("index")
+        for guide in ("spring-boot-properties", "hibernate-n-plus-one", "slow-rest-endpoints"):
+            self.assertIn(f"/boot-ui/guides/{guide}", page.links)
+            self.assertTrue((DIST / f"guides/{guide}.html").is_file())
+
     def read_page(self, name):
         page = PageLinks()
         page.feed((DIST / f"{name}.html").read_text(encoding="utf-8"))
@@ -53,7 +108,7 @@ class DocumentationLinksTests(unittest.TestCase):
 
     def test_repaired_targets_are_linked_headings(self):
         targets = {
-            "ai-agents": {"coffilot-bootui-in-the-github-copilot-app-s-side-panel"},
+            "ai-agents": {"connect-an-agent-to-the-bootui-mcp-server"},
             "pentest-checks": {
                 "platform-specific-metadata-coverage",
                 "bootui-s-own-actuator-defaults-are-never-flagged",
@@ -82,9 +137,10 @@ class DocumentationLinksTests(unittest.TestCase):
         self.assertIn("/boot-ui/ci/framework-tests", page.links)
         self.assertIn("/boot-ui/ci/reference", page.links)
 
-    def test_workshop_pages_and_internal_targets_are_generated(self):
-        for source in WORKSHOP.glob("*.md"):
-            name = "workshop" if source.name == "README.md" else f"workshop/{source.stem}"
+    def test_workshop_and_guide_pages_and_internal_targets_are_generated(self):
+        for source in [*DOCS.glob("workshop/*.md"), *DOCS.glob("guides/*.md")]:
+            group = source.parent.name
+            name = group if source.name == "README.md" else f"{group}/{source.stem}"
             with self.subTest(page=name):
                 page = self.read_page(name)
                 self.assertEqual(page.fragments - page.ids, set())

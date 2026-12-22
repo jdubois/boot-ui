@@ -36,8 +36,8 @@ test('workshop sidebar follows Features and includes every page exactly once in 
   const sidebar = createDocsSidebar()
   const index = sidebar.findIndex((group) => group.text === 'Workshop')
   assert.deepEqual(
-    sidebar.slice(0, 4).map((group) => group.text),
-    ['Get started', 'Features', 'Workshop', 'Reference']
+    sidebar.slice(0, 5).map((group) => group.text),
+    ['Get started', 'Features', 'Workshop', 'Guides', 'Reference']
   )
   const expected = pages.map((page) => toDocLink(`workshop/${page}`))
   assert.deepEqual(
@@ -54,6 +54,19 @@ test('workshop sidebar follows Features and includes every page exactly once in 
       .filter((file) => file.endsWith('.md'))
       .sort(),
     [...pages].sort()
+  )
+})
+
+test('the guide index and sidebar list every standalone guide in the same order', () => {
+  const directory = path.join(docsRoot, 'guides')
+  const index = fs.readFileSync(path.join(directory, 'README.md'), 'utf8')
+  const articles = [...index.matchAll(/\]\(([a-z0-9-]+\.md)\)/g)].map((match) => match[1])
+  const files = fs.readdirSync(directory).filter((file) => file.endsWith('.md') && file !== 'README.md')
+  assert.deepEqual([...articles].sort(), files.sort())
+  const guides = createDocsSidebar().find((group) => group.text === 'Guides')
+  assert.deepEqual(
+    guides.children.map((item) => item.link),
+    ['README.md', ...articles].map((file) => toDocLink(`guides/${file}`))
   )
 })
 

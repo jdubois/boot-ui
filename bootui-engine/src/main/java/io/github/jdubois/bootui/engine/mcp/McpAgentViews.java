@@ -155,7 +155,9 @@ public final class McpAgentViews {
                 build.downloadSummary(),
                 firstBuildRows(build.cache(), "cache decisions", notes),
                 build.tests(),
-                notes);
+                notes,
+                build.requestedWorkers(),
+                build.parallelism());
     }
 
     private static <T> List<T> slowest(List<T> rows, ToLongFunction<T> duration, String label, List<String> notes) {

@@ -46,9 +46,9 @@ When these are updated, refresh matching documentation references in the same pu
 the two frameworks' shared transitive dependencies isolated while giving the extension, tests, and sample app one
 Quarkus build baseline. The published extension also supports the older Quarkus 3.33 LTS line: its
 `requiresQuarkusCore` range and `build.yml`'s `quarkus-lts` job pin that separately. The root build currently uses
-Quarkus 3.40.2; it is not the name of the older LTS compatibility target.
+Quarkus 3.40.2.1; it is not the name of the older LTS compatibility target.
 
-The Quarkus 4 subtree imports its nearer BOM through `bootui-quarkus-4-parent`. Its baseline is **4.0.1**,
+The Quarkus 4 subtree imports its nearer BOM through `bootui-quarkus-4-parent`. Its baseline is **4.0.2.1**,
 its declared minimum is **core 4.0.0**, and its class-file target is **Java 21**. Existing modules keep Java 17.
 Quarkus 3 keeps its LTS policy; Quarkus 4 is initially non-LTS. See [Framework support](FRAMEWORK-SUPPORT.md)
 for generation selection, and [Quarkus support](QUARKUS-SUPPORT.md#quarkus-4) for execution evidence.
@@ -98,11 +98,11 @@ python3 -B -m unittest discover -s .github/scripts -p 'test_docs_links.py'
 ```
 
 The workshop check verifies the 180-minute agenda, ordered navigation, and participant source links. The generated-link
-regression check reads the HTML for the AI agents, Security checks, Pentesting checks, and all workshop pages,
+regression check reads the HTML for the AI agents, Security checks, Pentesting checks, guides and all workshop pages,
 including their heading IDs and workshop cross-page targets. Neither check contacts external sites.
 
-The [three-hour workshop](workshop/README.md) is published from `docs/workshop/`. Its navbar entry follows Features,
-and its ordered sidebar group follows Get started. Planning, facilitator instructions, and reference exercise assets
+The [three-hour workshop](workshop/README.md) is published from `docs/workshop/`. It sits between Features
+and [Guides](guides/README.md) in the navbar and sidebar. Planning, facilitator instructions, and reference exercise assets
 stay in the repository-only `workshop/` directory; `workshop/PLAN.md` preserves the original curriculum plan.
 
 GitHub Pages is deployed by `.github/workflows/pages.yml` from the `main` branch. In the repository settings, set

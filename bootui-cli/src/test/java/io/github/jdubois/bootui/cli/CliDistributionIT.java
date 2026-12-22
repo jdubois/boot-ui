@@ -167,6 +167,64 @@ class CliDistributionIT {
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
+    void observerRecordsResolvedReactorSettingsWithoutRawThreadArguments() throws Exception {
+        Path wrapper =
+                Files.writeString(directory.resolve("mvnw"), "#!/bin/sh\nexec \"$TEST_MAVEN_HOME/bin/mvn\" \"$@\"\n");
+        assertThat(wrapper.toFile().setExecutable(true)).isTrue();
+        for (String module : List.of("root", "a", "b")) {
+            boolean root = module.equals("root");
+            Path project = root ? directory : Files.createDirectory(directory.resolve(module));
+            Files.writeString(project.resolve("pom.xml"), """
+                    <project><modelVersion>4.0.0</modelVersion><groupId>example</groupId>
+                    <artifactId>%s</artifactId><version>1</version><packaging>pom</packaging>
+                    %s</project>
+                    """.formatted(
+                            module, root ? "<modules><module>a</module><module>b</module></modules>" : ""));
+        }
+        for (String threads : List.of("-T1", "-T4", "-T1C")) {
+            Path home = directory.resolve(threads);
+            Result result = process(
+                    List.of(
+                            java(),
+                            "-jar",
+                            System.getProperty("bootui.cli.jar"),
+                            "maven",
+                            "observe",
+                            "--",
+                            "./mvnw",
+                            "-o",
+                            threads,
+                            "validate"),
+                    Map.of(
+                            "TEST_MAVEN_HOME",
+                            System.getProperty("bootui.maven.home"),
+                            "BOOTUI_HOME",
+                            home.toString(),
+                            "MAVEN_OPTS",
+                            "-XX:ActiveProcessorCount=2"),
+                    directory);
+            assertThat(result.code()).as(result.output()).isZero();
+            try (var files = Files.walk(home.resolve("builds"))) {
+                String events = Files.readString(
+                        files.filter(Files::isRegularFile).findFirst().orElseThrow());
+                assertThat(events)
+                        .as(result.output())
+                        .contains(
+                                switch (threads) {
+                                    case "-T1" -> "REACTOR\t1\t3\tSINGLE";
+                                    case "-T4" -> "REACTOR\t4\t3\tMULTI";
+                                    default -> "REACTOR\t2\t3\tMULTI";
+                                },
+                                "MODULE\ta\t",
+                                "MODULE\tb\t",
+                                "END\tSUCCESS")
+                        .doesNotContain(threads);
+            }
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
     void observeForwardsArgumentsAndExitWithoutSavingRawArguments() throws Exception {
         Path runnable = Path.of(System.getProperty("bootui.cli.jar"));
         Files.writeString(directory.resolve("pom.xml"), "<project/>");
@@ -234,7 +292,7 @@ class CliDistributionIT {
                       <url>%s/private-path</url>
                     </mirror></mirrors></settings>
                     """.formatted(repository.url()));
-            var mavenBin = Path.of(System.getProperty("bootui.test.mavenHome"), "bin");
+            var mavenBin = Path.of(System.getProperty("bootui.maven.home"), "bin");
             Result result = process(
                     List.of(
                             java(),
@@ -281,7 +339,7 @@ class CliDistributionIT {
                 var input = cli.getInputStream(cli.getJarEntry("bootui-maven-spy.jar"))) {
             Files.copy(input, spy);
         }
-        String classpath = spy + File.pathSeparator + Path.of(System.getProperty("bootui.test.mavenHome"), "lib", "*");
+        String classpath = spy + File.pathSeparator + Path.of(System.getProperty("bootui.maven.home"), "lib", "*");
         Path fixture = Path.of("src/test/resources/CacheReportFixture.java").toAbsolutePath();
         Result result = process(List.of(java(), "-cp", classpath, fixture.toString()), Map.of(), directory);
         assertThat(result.code()).as(result.output()).isZero();

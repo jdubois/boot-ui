@@ -88,6 +88,7 @@ ARG MAVEN_OPTS="-Daether.connector.basic.threads=2 \
 # caches live in the builder, not in the image, so they add nothing to the final
 # image size. (Requires BuildKit, the default in modern Docker.)
 RUN --mount=type=cache,from=maven-seed,target=/root/.m2 \
+    --mount=type=bind,source=.github/actions/maven-cache/ci-settings.xml,target=/root/.m2/settings.xml \
     --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \
     ./mvnw -B -ntp -DskipTests -pl bootui-spring-sample-app -am clean package

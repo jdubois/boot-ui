@@ -1,3 +1,8 @@
+---
+title: Set up the Spring Boot starter for WebFlux
+description: Add BootUI to a reactive Spring WebFlux application, run it locally and check which diagnostics differ from Spring MVC.
+---
+
 # BootUI on Spring WebFlux
 
 BootUI's one Spring Boot starter serves Spring WebFlux applications too. It serves the same console and the same JSON

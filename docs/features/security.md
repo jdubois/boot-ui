@@ -1,3 +1,8 @@
+---
+title: Spring Security configuration and security logs
+description: Inspect the Spring Security filter chains in a running application and review security events to understand how requests are handled.
+---
+
 # Security
 
 These three panels verify the application's attack surface and show its security wiring and audit events. The

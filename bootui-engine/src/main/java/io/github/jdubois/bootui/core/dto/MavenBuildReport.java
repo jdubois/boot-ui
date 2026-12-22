@@ -26,7 +26,9 @@ public record MavenBuildReport(boolean available, String message, List<Build> bu
             DownloadSummary downloadSummary,
             List<Cache> cache,
             Tests tests,
-            List<String> limitations) {
+            List<String> limitations,
+            Integer requestedWorkers,
+            Parallelism parallelism) {
         public Build {
             goals = DtoCollections.immutableCopy(goals);
             modules = DtoCollections.immutableCopy(modules);
@@ -37,6 +39,23 @@ public record MavenBuildReport(boolean available, String message, List<Build> bu
             limitations = DtoCollections.immutableCopy(limitations);
         }
     }
+
+    public record Parallelism(
+            int workerCapacity,
+            int peakModules,
+            double averageModules,
+            double utilizationPercent,
+            long readyWhileFullMs,
+            long underfilledMs,
+            int underfilledCount,
+            List<Period> underfilledPeriods,
+            String guidance) {
+        public Parallelism {
+            underfilledPeriods = DtoCollections.immutableCopy(underfilledPeriods);
+        }
+    }
+
+    public record Period(long startMs, long durationMs) {}
 
     public record Module(String name, long startMs, long durationMs, String status, List<String> dependencies) {
         public Module {

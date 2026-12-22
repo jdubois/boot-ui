@@ -2502,6 +2502,22 @@ const buildRun = {
   id: 'orders',
   startedAt: nowMillis - 60000,
   durationMs: 18400,
+  requestedWorkers: 2,
+  parallelism: {
+    workerCapacity: 2,
+    peakModules: 2,
+    averageModules: 20100 / 17300,
+    utilizationPercent: (20100 / 34600) * 100,
+    readyWhileFullMs: 0,
+    underfilledMs: 14500,
+    underfilledCount: 2,
+    underfilledPeriods: [
+      {startMs: 800, durationMs: 3800},
+      {startMs: 7400, durationMs: 10700}
+    ],
+    guidance:
+      'No independent work was waiting while all slots were occupied. Check the critical path before adding workers.'
+  },
   status: 'SUCCESS',
   mavenVersion: '3.10.3',
   javaVersion: '21',
@@ -7425,6 +7441,16 @@ async function handleApiRoute(route) {
           id: 'previous',
           startedAt: nowMillis - 3600000,
           durationMs: 21200,
+          parallelism: {
+            ...buildRun.parallelism,
+            averageModules: 22900 / 20100,
+            utilizationPercent: (22900 / 40200) * 100,
+            underfilledMs: 17300,
+            underfilledPeriods: [
+              {startMs: 800, durationMs: 3800},
+              {startMs: 7400, durationMs: 13500}
+            ]
+          },
           modules: buildRun.modules.map((item) => (item.name === 'orders' ? {...item, durationMs: 11200} : item)),
           executions: buildRun.executions.map((item) =>
             item.module === 'orders' && item.goal === 'test' ? {...item, durationMs: 7700} : item

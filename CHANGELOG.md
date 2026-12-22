@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Java and Spring Boot guides** walk through 25 debugging, tuning, security and AI-assisted development tasks.
 - **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
   ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
 - **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.
@@ -27,6 +28,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or slower.
 - **Maven build cache** retains the final cache report even when test results exceed the recording limit and
   explains why hits and misses may appear only after a build finishes.
+- **Maven parallel builds** show worker utilization and when independent modules could have used more workers in
+  Maven Dashboard, the CLI and MCP.
 - **Maven performance tips** offer copyable experiments for caching, parallel builds and JVM reuse. MCP and CLI scans
   count them separately from findings.
 - **Maven worktree checks** flag shared installs and overlapping repositories that can reuse stale SNAPSHOTs.
@@ -43,8 +46,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **GitLab CI** runs BootUI assessments with one remote include and shows advisor results in merge requests
   ([#1889](https://github.com/jdubois/boot-ui/issues/1889)).
 
+### Changed
+
+- **Setup and feature pages** now have clearer search and link previews, with direct links to Spring Boot debugging guides.
+- **Quarkus build baselines** move to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
+  ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
+
 ### Fixed
 
+- **Spring sample launcher** reinstalls frontend dependencies when Vite's type-checker files are missing.
 - **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
 - **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
