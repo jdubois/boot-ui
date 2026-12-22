@@ -110,8 +110,9 @@ applyTo: ".github/workflows/**,.github/actions/**,.github/scripts/**,.github/dep
   do not push separate cache tags before smoke tests or use the Actions cache for Docker layers.
   The Dockerfiles, `release.yml`, `cross-platform.yml`, and `dependency-submission.yml` share
   `build.yml`'s Maven Central retry policy.
-- Keep the shared Maven cache limited to dependencies and the wrapper. Do not cache reactor outputs, test results
-  or release verification results.
+- Keep `maven-cache` limited to dependencies and the wrapper. Only `build.yml` uses the separate
+  `maven-build-cache` snapshots of compiled libraries. Keep one trusted `main` writer per profile and JDK,
+  the 48 MiB limit and the matching prune rules together. Never reuse test results or release verification.
 - Keep workflow permissions least-privilege and never echo secrets into command arguments or logs.
 - The sample `Dockerfile*` variants (JVM, AOT, CRaC, native, WebFlux, Quarkus) and their `docker-compose*.yml` files
   are nightly demonstration surfaces (`docker-publish.yml`). `Dockerfile-spring-runner` is smoke-tested in `build.yml`
