@@ -1072,6 +1072,20 @@ source branch advanced during preparation, the workflow aborts; it never rebases
 released contents. The selected branch must allow
 `github-actions[bot]` to push the release commit and tag.
 
+For changes to [MCP tools or configuration](docs/AI-AGENTS.md#mcp-tool-and-configuration-compatibility), check
+compatibility in the PR and again before cutting release notes. Compare with the latest published tag on the
+affected release line, or the previous line's last release when opening a new major. Parity across today's
+adapters does not check upgrades.
+
+- Compare names, stacks, action flags and schemas in the tool catalog and `bootui-cli/src/main/resources/bootui-tools.json`.
+  Check `tools/list` for approval hints and defaults. Exercise old calls with omitted and explicit arguments.
+  Check older CLI and CI consumers: some require an exact schema identifier even when a new argument is optional.
+- Compare representative `structuredContent` and refusals using safe fixtures. Check `docs/PROPERTIES.md` against
+  Spring MVC, WebFlux and Quarkus bindings, including effective defaults and existing restrictive settings.
+- Record deprecations in `CHANGELOG.md` under `[Unreleased]` / `Deprecated` and in the affected reference. Before
+  a breaking change, verify the earlier published notice or document the urgent safety exception. Keep migration
+  links when shortening release notes and give a later `Removed` entry a distinct bold lead.
+
 Before cutting the release notes, run the `bootui-sync` custom agent (`.github/agents/bootui-sync.agent.md`) against the
 release branch and merge any documentation, specification, property, advisor-catalog, bundled `bootui docs`,
 skill/plugin, or feature-screenshot fixes first — bundled CLI docs, plugin files, and tag-deployed Pages docs cannot be
