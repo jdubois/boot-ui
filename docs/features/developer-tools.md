@@ -48,6 +48,9 @@ Tools reuse the existing services and captured evidence, with the same masking a
 reads are intentionally compact; see [compact answers](../AI-AGENTS.md#compact-answers-from-scans-and-capture-controls).
 Tools whose backing panel is absent are not advertised, so the live panel is the authoritative catalog for your stack.
 
+**Unreleased change:** Unlike the latest release, the panel also filters the list by the
+[MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools). Turning the server off and on keeps that restriction.
+
 - **Advisor scans, cached reports, and per-rule violations** for each advisor, such as `architecture_scan`,
   `get_architecture_report`, and `get_architecture_rule_violations`. `vulnerabilities_scan` contacts the configured
   provider (OSV.dev by default).
@@ -190,7 +193,7 @@ BootUI pairs with [Coffilot](https://github.com/jdubois/coffilot).
 ![BootUI Command Line panel](../images/bootui-cli.webp)
 
 The Command Line panel reports the `/bootui/api/cli` endpoint that backs the [`bootui` CLI](../CLI.md). The CLI
-projects the same tool registry the MCP server exposes onto terminal subcommands, so a developer or a CI job can ask
+projects the shared tool registry onto terminal subcommands, so a developer or a CI job can ask
 one diagnostic question without an MCP client or a hand-written `curl`.
 
 Unlike the MCP server, the endpoint is enabled by default, and the panel is read-only. Turn the endpoint off with

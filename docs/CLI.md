@@ -9,11 +9,12 @@ $ bootui hibernate scan --json | jq '.topFindings[] | select(.severity == "HIGH"
 $ bootui http exchanges --limit 20
 ```
 
-Every diagnostic command is one BootUI [MCP](AI-AGENTS.md) tool, projected mechanically from the same registry. The CLI
-cannot offer a diagnostic the MCP server does not, and cannot lack one it does: the command table is generated
-from the registry at build time and a test fails when the two disagree. `tools` reads the CLI catalog, and
-`mcp status|enable|disable` call the MCP Server panel directly rather than invoking catalog tools.
+Every diagnostic command is generated from the same registry as the [MCP](AI-AGENTS.md) tools.
+`tools` reads the CLI catalog. `mcp status|enable|disable` call the MCP Server panel directly.
 `docs`, `update`, `ci`, `init`, and `instances` are client-side commands, not MCP tools.
+
+**Unreleased change:** Unlike the latest release, `bootui mcp status` can show a narrower catalog than
+`bootui tools`. The [MCP allowlist](AI-AGENTS.md#limit-mcp-tools) does not restrict CLI commands.
 
 The Quarkus generations use different application extension coordinates, not different CLI commands or platform
 discriminators. See [Quarkus setup](setup/quarkus.md) for release availability and Java minimums. The CLI itself still

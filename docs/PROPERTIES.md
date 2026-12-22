@@ -1121,11 +1121,23 @@ read-only, and all values flow through the same secret masking as the REST API.
 | Property                       | Default   | Description                                                                                                                       |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `bootui.mcp.enabled`           | `OFF`     | Enable the local MCP server. `OFF` (default) and `AUTO` keep it disabled so it is never silently exposed; `ON` exposes the endpoint. |
+| `bootui.mcp.allowlist`         | Unset     | **Unreleased**: limit MCP discovery and calls to exact tool names in one comma-separated string. See [example and scope](AI-AGENTS.md#limit-mcp-tools). |
 | `bootui.mcp.max-results`       | `200`     | Maximum number of items returned by paginated read tools (config, beans, mappings, security logs, traces, HTTP exchanges) per call. |
 | `bootui.mcp.max-payload-bytes` | `1048576` | Maximum size (in bytes) of an incoming JSON-RPC request body; larger requests are rejected before parsing. |
 | `bootui.mcp.max-concurrent-calls` | `20`   | Maximum number of `tools/call` invocations the server executes concurrently; excess calls are refused with a rate-limited error. A progress stream holds its slot until its tool and its writer are both done. |
 | `bootui.mcp.execution-timeout` | `30s`     | Maximum wall-clock duration of one tool invocation; timed-out calls are interrupted and return JSON-RPC `-32002` (`-31002` for MCP 2026-07-28 clients). It stays the absolute bound when a call streams progress. A scan that reports progress (`architecture_scan`, `vulnerabilities_scan`) stops at its next step and keeps its previous report. |
 | `bootui.mcp.max-response-bytes` | `4194304` | Maximum UTF-8 JSON payload bytes of a response or progress event, excluding SSE framing; oversized responses use bounded JSON-RPC `-32003` (`-31003` for MCP 2026-07-28 clients), or bodyless HTTP `413` if even that fallback cannot fit. Oversized progress is dropped and counted as `progressDropped`. |
+
+**Unreleased change:** The latest release has no MCP tool filter. Omit `bootui.mcp.allowlist` to keep that behavior.
+Set it in application configuration or `BOOTUI_MCP_ALLOWLIST`, not in runtime overrides. Restart to change it.
+Names are case-sensitive. Surrounding whitespace and duplicates are ignored. A higher-priority value replaces the
+whole string. Empty values or entries, unknown names and wildcards prevent startup when BootUI is active, even
+if MCP starts off. A known tool with no backing capability stays unavailable.
+
+In YAML use a quoted string, for example `allowlist: "hibernate_scan,get_hibernate_report"` under `bootui.mcp`.
+Do not use lists, maps or nulls. BootUI rejects indexed and nested keys, but some YAML loaders discard empty nodes
+such as `allowlist:` or `allowlist: []` before validation. These can leave MCP unrestricted. Verify the list in
+the MCP Server panel before granting access.
 
 Before dispatching a request that needs a response, BootUI measures the response-too-large fallback with the original
 correlation id in the selected protocol era. If it cannot fit, the transport refuses with HTTP `413` and an empty
@@ -1142,7 +1154,7 @@ or heartbeat comments.
 
 ### Command-line endpoint
 
-The command-line endpoint projects the same tool registry the MCP server exposes onto plain REST, so a terminal or a CI
+The command-line endpoint projects the shared tool registry onto plain REST, so a terminal or a CI
 job can ask a running application one diagnostic question without an MCP client. `GET <bootui.api-path>/cli` (default
 `GET /bootui/api/cli`) describes the tools this instance advertises, and `POST <bootui.api-path>/cli/tools/{name}`
 invokes one, returning its payload directly with the outcome in the HTTP status (`403` panel disabled or read-only,

@@ -30,14 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class McpServerController {
 
     private final McpServerState state;
-    private final BootUiMcpTools tools;
     private final BootUiProperties properties;
     private final BootUiMcpService service;
 
-    public McpServerController(
-            McpServerState state, BootUiMcpTools tools, BootUiProperties properties, BootUiMcpService service) {
+    public McpServerController(McpServerState state, BootUiProperties properties, BootUiMcpService service) {
         this.state = state;
-        this.tools = tools;
         this.properties = properties;
         this.service = service;
     }
@@ -55,7 +52,7 @@ public class McpServerController {
     }
 
     private McpServerStatus buildStatus() {
-        List<McpToolInfo> toolInfos = tools.tools().stream()
+        List<McpToolInfo> toolInfos = service.dispatcher().tools().stream()
                 .map(tool -> new McpToolInfo(
                         tool.name(),
                         tool.description(),

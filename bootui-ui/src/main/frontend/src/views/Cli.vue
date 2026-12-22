@@ -153,10 +153,8 @@ const {autoRefresh, loading, load} = useAutoRefresh(fetchStatus, {enabled: manif
             <div class="card-body p-4">
               <h3 class="h6 fw-bold mb-2"><i class="bi bi-info-circle me-2"></i>What this endpoint does</h3>
               <p class="text-muted small mb-2">
-                The <code>bootui</code> CLI is the same tool registry the
-                <RouterLink :to="{name: 'mcp-server'}">MCP server</RouterLink> exposes to AI agents, projected onto
-                subcommands. The command table is generated from that registry at build time, so the CLI cannot offer a
-                diagnostic the MCP server does not, nor lack one it does.
+                The <code>bootui</code> CLI and the <RouterLink :to="{name: 'mcp-server'}">MCP server</RouterLink>
+                share a tool registry. The MCP allowlist does not restrict CLI commands.
               </p>
               <ul class="text-muted small mb-0 ps-3">
                 <li>

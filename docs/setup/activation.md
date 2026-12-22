@@ -142,6 +142,9 @@ The same restriction covers indirect controls: Spring profile activation/default
 name/location/additional-location/import selectors, and management HTTP exposure/access/mappings, health/value-display
 and listener policy. Ordinary application settings such as datasource configuration and `server.port` still apply.
 
+**Unreleased change:** Unlike the latest release, BootUI supports an [MCP tool allowlist](../AI-AGENTS.md#limit-mcp-tools).
+Console overrides cannot set the allowlist or supply values for its placeholders.
+
 Writes replace the file with owner-only permissions (POSIX or owner ACL). A first write creates an adjacent
 `.gitignore` for the overrides file and heap dumps, without ignoring the team's `boot-ui.yml` dismissal file.
 Existing ignore rules are preserved; keep the overrides file ignored when maintaining your own `.gitignore`.

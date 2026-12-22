@@ -180,6 +180,10 @@ public abstract class AbstractMcpConformanceTest {
     }
 
     private Response modernRequest(String method, String id, String name, String params) {
+        return modernRequest(probe(), method, id, name, params);
+    }
+
+    static Response modernRequest(BootUiHttpProbe probe, String method, String id, String name, String params) {
         Map<String, String> headers = new java.util.LinkedHashMap<>();
         headers.put("Content-Type", "application/json");
         headers.put("Accept", "application/json, text/event-stream");
@@ -188,7 +192,7 @@ public abstract class AbstractMcpConformanceTest {
         if (name != null) {
             headers.put("Mcp-Name", name);
         }
-        return probe().request("POST", "/bootui/api/mcp", headers, modernBody(method, id, name, params, MODERN));
+        return probe.request("POST", "/bootui/api/mcp", headers, modernBody(method, id, name, params, MODERN));
     }
 
     private static String modernBody(String method, String id, String name, String params, String version) {

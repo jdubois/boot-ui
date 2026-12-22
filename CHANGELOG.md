@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
+  ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
 - **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).

@@ -40,6 +40,7 @@ import io.github.jdubois.bootui.autoconfigure.mail.EmailController;
 import io.github.jdubois.bootui.autoconfigure.mcp.BootUiMcpController;
 import io.github.jdubois.bootui.autoconfigure.mcp.BootUiMcpService;
 import io.github.jdubois.bootui.autoconfigure.mcp.BootUiMcpTools;
+import io.github.jdubois.bootui.autoconfigure.mcp.McpAllowlistConfiguration;
 import io.github.jdubois.bootui.autoconfigure.mcp.McpServerController;
 import io.github.jdubois.bootui.autoconfigure.mcp.McpServerState;
 import io.github.jdubois.bootui.autoconfigure.mcp.SpringMcpPanelPolicy;
@@ -80,6 +81,7 @@ import io.github.jdubois.bootui.engine.correlation.RequestPhases;
 import io.github.jdubois.bootui.engine.exceptions.ExceptionStore;
 import io.github.jdubois.bootui.engine.javaagent.AgentThreadLocals;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
+import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
@@ -190,6 +192,7 @@ import tools.jackson.databind.ObjectMapper;
     LogTailController.class,
     ExceptionsController.class,
     BootUiAutoConfiguration.ExceptionsConfiguration.class,
+    McpAllowlistConfiguration.class,
     BootUiAutoConfiguration.McpConfiguration.class,
     McpServerController.class,
     HttpExchangesController.class,
@@ -628,9 +631,18 @@ public class BootUiAutoConfiguration {
         @Bean
         @Lazy
         BootUiMcpService bootUiMcpService(
-                BootUiMcpTools tools, BootUiProperties properties, ObjectProvider<ObjectMapper> objectMapper) {
+                BootUiMcpTools tools,
+                BootUiProperties properties,
+                ObjectProvider<ObjectMapper> objectMapper,
+                McpToolAllowlist allowlist) {
             String version = BootUiAutoConfiguration.class.getPackage().getImplementationVersion();
-            return new BootUiMcpService(tools, properties, objectMapper.getIfAvailable(ObjectMapper::new), version);
+            return new BootUiMcpService(
+                    tools::tools,
+                    tools::panelUnavailableReason,
+                    properties,
+                    objectMapper.getIfAvailable(ObjectMapper::new),
+                    version,
+                    allowlist);
         }
 
         @Bean
