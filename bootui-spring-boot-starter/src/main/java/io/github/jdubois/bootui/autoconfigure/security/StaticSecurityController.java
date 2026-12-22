@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.core.dto.AdvisorRuleViolationsDto;
 import io.github.jdubois.bootui.core.dto.SecurityReport;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAdvisorService;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -32,6 +33,7 @@ public class StaticSecurityController implements SecurityAdvisorOperations {
                 new StaticSecurityAdvisorService(() -> Path.of(System.getProperty("user.dir", ".")), Clock.systemUTC()),
                 dismissedRules,
                 properties);
+        advisor.setTlsGroupsSupplier(TlsGroupObservation::inspect);
         advisor.setWebSocketOriginsSupplier(
                 new SpringWebSocketOriginCollector(applicationContext, properties)::collect);
         advisor.setAgenticSecuritySupplier(new SpringAgenticSecurityCollector(applicationContext, properties)::collect);

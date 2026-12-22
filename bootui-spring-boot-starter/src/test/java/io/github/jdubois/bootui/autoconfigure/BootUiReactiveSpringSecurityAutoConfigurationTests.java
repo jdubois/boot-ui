@@ -8,6 +8,7 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveSpringSecurityCon
 import io.github.jdubois.bootui.core.dto.SecurityRuleResultDto;
 import io.github.jdubois.bootui.engine.reactivesecurity.ReactiveSecurityAdvisorService;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -127,6 +128,11 @@ class BootUiReactiveSpringSecurityAutoConfigurationTests {
                             .isEqualTo("BootUI Static Security Advisor")
                             .jsonPath("$.evidence.usable")
                             .isEqualTo(false);
+                    var report = context.getBean(ReactiveSecurityAdvisorService.class)
+                            .lastReport();
+                    assertThat(report.results().stream()
+                                    .anyMatch(rule -> rule.id().equals("SEC-TLS-001")))
+                            .isEqualTo(TlsGroupObservation.inspect().missingHybrid());
                 });
     }
 
@@ -221,7 +227,7 @@ class BootUiReactiveSpringSecurityAutoConfigurationTests {
                     .jsonPath("$.filterChainsAnalyzed")
                     .isEqualTo(1)
                     .jsonPath("$.rulesEvaluated")
-                    .isEqualTo(41)
+                    .isEqualTo(41 + (TlsGroupObservation.inspect().assessed() ? 1 : 0))
                     .jsonPath("$.analysisErrors")
                     .isEmpty();
         });

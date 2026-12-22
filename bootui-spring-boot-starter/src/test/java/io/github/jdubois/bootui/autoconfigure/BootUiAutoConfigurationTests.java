@@ -53,6 +53,7 @@ import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournalService;
 import io.github.jdubois.bootui.engine.loggers.LoggersService;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import io.github.jdubois.bootui.engine.telemetry.BootUiSpanExporter;
 import java.net.URI;
 import java.nio.file.Path;
@@ -1246,6 +1247,10 @@ class BootUiAutoConfigurationTests {
                             .hasSingleBean(StaticSecurityController.class)
                             .hasSingleBean(SecurityAdvisorOperations.class)
                             .doesNotHaveBean(SecurityController.class);
+                    var report = context.getBean(StaticSecurityController.class).scan();
+                    assertThat(report.results().stream()
+                                    .anyMatch(rule -> rule.id().equals("SEC-TLS-001")))
+                            .isEqualTo(TlsGroupObservation.inspect().missingHybrid());
                     assertThat(context.getBean(BootUiMcpTools.class).tools())
                             .extracting("name")
                             .contains("security_scan", "get_security_report", "get_security_rule_violations");

@@ -13,6 +13,7 @@ import io.github.jdubois.bootui.conformance.BootUiApiContractCatalog.ReadContrac
 import io.github.jdubois.bootui.conformance.BootUiApiContractCatalog.Runtime;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
 import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import io.github.jdubois.bootui.engine.telemetry.TelemetryStore;
 import java.io.IOException;
 import java.io.InputStream;
@@ -1144,7 +1145,7 @@ public abstract class AbstractBootUiApiConformanceTest {
     }
 
     @Test
-    void websocketOriginRuleIsRegisteredOnEveryStackWithOccurrenceTotalsAndCachedEvidence() {
+    void sharedSecurityRulesAreRegisteredOnEveryStackWithOccurrenceTotalsAndCachedEvidence() {
         BootUiHttpProbe probe = probe();
         Response scanned = probe.request("POST", api("/security/scan"), stateChangingHeaders(probe), "");
         assertThat(scanned.status()).isEqualTo(200);
@@ -1166,28 +1167,41 @@ public abstract class AbstractBootUiApiConformanceTest {
         }
         assertThat(severityTotal).isEqualTo(occurrences);
         String scanId = report.path("violationDetails").path("scanId").asText();
-        String route = api("/security/rules/SEC-WS-001/violations") + "?scanId="
-                + URLEncoder.encode(scanId, StandardCharsets.UTF_8) + "&offset=0&limit=10";
-        Response details = probe.get(route);
-        JsonNode originFinding = null;
-        for (JsonNode finding : report.path("results")) {
-            if ("SEC-WS-001".equals(finding.path("id").asText())) {
-                originFinding = finding;
-            }
-        }
-        if (originFinding == null) {
-            assertThat(details.status()).isEqualTo(404);
-            assertThat(details.json().path("error").asText()).isEqualTo(AdvisorScanState.NO_FINDINGS_MESSAGE);
-        } else {
-            assertThat(originFinding.path("severity").asText()).isEqualTo("INFO");
-            assertThat(originFinding.path("sampleViolations").size()).isLessThanOrEqualTo(10);
-            assertThat(details.status()).isEqualTo(200);
-            assertThat(details.json().path("violationCount").asInt())
-                    .isEqualTo(originFinding.path("violationCount").asInt());
-        }
+        assertSharedSecurityDetails(probe, report, scanId, "SEC-WS-001");
+        assertSharedSecurityDetails(probe, report, scanId, "SEC-TLS-001");
         JsonNode cached = probe.get(api("/security")).json();
         assertThat(cached.path("violationDetails").path("scanId").asText()).isEqualTo(scanId);
         assertThat(cached.path("evidence")).isEqualTo(report.path("evidence"));
+        assertThat(cached.path("results")).isEqualTo(report.path("results"));
+    }
+
+    private void assertSharedSecurityDetails(BootUiHttpProbe probe, JsonNode report, String scanId, String id) {
+        String route = api("/security/rules/" + id + "/violations") + "?scanId="
+                + URLEncoder.encode(scanId, StandardCharsets.UTF_8) + "&offset=0&limit=10";
+        Response details = probe.get(route);
+        JsonNode result = null;
+        for (JsonNode finding : report.path("results")) {
+            if (id.equals(finding.path("id").asText())) {
+                result = finding;
+            }
+        }
+        if ("SEC-TLS-001".equals(id)) {
+            assertThat(result != null).isEqualTo(TlsGroupObservation.inspect().missingHybrid());
+            if (result != null) {
+                assertThat(result.path("violationCount").asInt()).isOne();
+                assertThat(details.json().path("violations")).isEqualTo(result.path("sampleViolations"));
+            }
+        }
+        if (result == null) {
+            assertThat(details.status()).isEqualTo(404);
+            assertThat(details.json().path("error").asText()).isEqualTo(AdvisorScanState.NO_FINDINGS_MESSAGE);
+        } else {
+            assertThat(result.path("severity").asText()).isEqualTo("INFO");
+            assertThat(result.path("sampleViolations").size()).isLessThanOrEqualTo(10);
+            assertThat(details.status()).isEqualTo(200);
+            assertThat(details.json().path("violationCount").asInt())
+                    .isEqualTo(result.path("violationCount").asInt());
+        }
     }
 
     @Test

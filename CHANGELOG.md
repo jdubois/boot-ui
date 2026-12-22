@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
+  ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
 - **Documentation homepage** selects and types seven opening verbs in a loop unless you prefer reduced motion.
 - **Opt-in Hypersistence Optimizer findings** show an existing Optimizer's findings in the Hibernate and Database panels
   and Live Activity ([#1900](https://github.com/jdubois/boot-ui/pull/1900)).

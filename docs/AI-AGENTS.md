@@ -459,6 +459,9 @@ The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vu
   `security_scan` also checks local project configuration for declared SpotBugs/FindSecBugs, Semgrep, SonarQube, and
   CodeQL setup. It never runs those tools; a local-analyzer-only result does not assess runtime security. The check runs only
   on explicit scans and stays silent when no build file exists.
+  **Unreleased change:** unlike the latest release, `security_scan` can initialize the default SSL context and
+  load key and trust stores to check [JSSE defaults](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups).
+  Do not infer hybrid TLS support from a missing `SEC-TLS-001` finding.
   The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket
   origin wildcard once per endpoint, even without Spring Security or a build file. MVC supports native
   handler/STOMP/SockJS declarations; WebFlux and Quarkus currently expose endpoint presence but not origin policy.

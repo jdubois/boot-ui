@@ -97,6 +97,7 @@ import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTaskRunStore;
 import io.github.jdubois.bootui.engine.scheduled.ScheduledTasksService;
 import io.github.jdubois.bootui.engine.security.SecurityEventBuffer;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import io.github.jdubois.bootui.engine.sideeffects.JournalExecutions;
 import io.github.jdubois.bootui.engine.sideeffects.JournalNetworkCapture;
 import io.github.jdubois.bootui.engine.sideeffects.SideEffectsService;
@@ -1537,6 +1538,7 @@ public class BootUiEngineProducer {
         QuarkusSecurityScanner scanner = QuarkusSecurityScanner.usingSnapshot(
                 snapshotProvider::snapshot, Clock.systemUTC(), () -> Path.of(System.getProperty("user.dir", ".")));
         scanner.setViolationRetentionLimit(() -> advisorRetentionLimit(config));
+        scanner.setTlsGroupsSupplier(TlsGroupObservation::inspect);
         scanner.setWebSocketOriginsSupplier(() -> new QuarkusPanelAccessConfig(config).isPanelEnabled("websockets")
                 ? webSockets.originObservation()
                 : io.github.jdubois.bootui.engine.security.WebSocketOriginObservation.unavailable());

@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.autoconfigure;
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveSecurityController;
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.reactivesecurity.ReactiveSecurityAdvisorService;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import io.github.jdubois.bootui.engine.staticsecurity.StaticSecurityAdvisorService;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -31,6 +32,7 @@ public class BootUiReactiveStaticSecurityAutoConfiguration {
             org.springframework.context.ApplicationContext applicationContext) {
         StaticSecurityAdvisorService staticAdvisor =
                 new StaticSecurityAdvisorService(() -> Path.of(System.getProperty("user.dir", ".")), Clock.systemUTC());
+        staticAdvisor.setTlsGroupsSupplier(TlsGroupObservation::inspect);
         staticAdvisor.setWebSocketOriginsSupplier(
                 new io.github.jdubois.bootui.autoconfigure.security.SpringWebSocketOriginCollector(
                         applicationContext, properties)::collect);

@@ -722,6 +722,11 @@ declare no supported static security analyzer. It never runs those tools, assess
 intercepts live traffic, exposes credentials, keys, or session identifiers, or modifies the configuration. The same
 panel and `/bootui/api/security` contract support all three stacks.
 
+**Unreleased change:** unlike the latest release, **Run security checks** also reports missing
+[hybrid TLS key exchange groups](../SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
+in Java's defaults. This can initialize the default SSL context and load key and trust stores.
+The check does not tell you what a connection negotiated.
+
 Missing and weak script CSP policies use the same LOW review baseline across Security and Pentesting. Adding a partial
 restriction does not incur a higher script-policy penalty than omitting it in the same browser/authentication scope;
 these passive observations do not prove an exploitable injection. Unknown policy composition stays incomplete.

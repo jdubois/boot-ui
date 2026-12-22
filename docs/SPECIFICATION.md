@@ -3418,6 +3418,14 @@ resolves remote configuration; missing build files and indeterminate inspections
 `SEC-STATIC-001` is INFO advice only and does not establish runtime security evidence or a score. Cached report GETs
 do not inspect project files.
 
+**Unreleased change:** compared with the latest release, explicit Security scans also evaluate
+[`SEC-TLS-001`](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
+on observable JVMs, even without Spring Security. A conclusive default JSSE list adds one to `rulesEvaluated`;
+absence of a recognized hybrid adds one INFO rule and occurrence. Missing or ambiguous evidence contributes
+nothing. Read failures append a sanitized `scan.message` note, not an analysis error. This optional configuration
+check does not establish `evidence.usable` or change coverage. A finding changes an otherwise `DISABLED` report
+to `PARTIAL`. Cached reads never initialize JSSE for this check.
+
 The shared `SEC-WS-001` adds an explicit-scan-only INFO review of any declared WebSocket handshake origin wildcard,
 including constrained subdomains and wildcard ports, once per distinct endpoint. MVC reads supported already-held
 native handler/STOMP/SockJS metadata without bean creation or application callbacks. WebFlux and Quarkus currently
