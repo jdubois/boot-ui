@@ -10,8 +10,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Java and Spring Boot guides** walk through 25 debugging, tuning, security and AI-assisted development tasks.
+- **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
+  ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
+- **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.
+- **MCP compatibility policy** explains which tool and configuration changes require advance notice and how to migrate
+  ([#1933](https://github.com/jdubois/boot-ui/issues/1933)).
 - **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
   ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
+- **Quarkus Hibernate ORM and Panache** now show repeated SELECTs and large reads for the default unit in JVM dev
+  and test mode ([#1934](https://github.com/jdubois/boot-ui/issues/1934)).
 - **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.
 - **Maven project selection** lets you choose a checkout with `BOOTUI_MAVEN_ROOT`. Both panels explain missing
   projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
@@ -35,6 +42,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
+- **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.
 - **GitHub Copilot App setup** now builds the Spring sample only when you start a dev server, avoiding conflicts
   with Maven builds at session creation.

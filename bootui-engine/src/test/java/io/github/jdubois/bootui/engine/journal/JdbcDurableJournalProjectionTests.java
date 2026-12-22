@@ -238,14 +238,15 @@ class JdbcDurableJournalProjectionTests {
         JdbcDurableJournalStore store = new JdbcDurableJournalStore(dataSource(), "durable");
         DurableJournalScope scope = new DurableJournalScope("local", "orders", "run-1");
         store.upsertRun(run(scope, "instance"));
+        JournalEntry parent = new JournalEntry(1, sqlEvent("request-1", "select * from teams where id = 1"), 1);
         JournalEntry firstSql = new JournalEntry(
-                1, sqlEvent("request-1", "SELECT * FROM accounts WHERE email = 'alice@example.com'"), 1);
+                2, sqlEvent("request-1", "SELECT * FROM accounts WHERE email = 'alice@example.com'"), 1);
         JournalEntry secondSql =
-                new JournalEntry(2, sqlEvent("request-1", "SELECT * FROM accounts WHERE email = 'bob@example.com'"), 1);
-        JournalEntry request = http(3, "request-1", "/orders/1", "/orders/{id}", 200, 10);
+                new JournalEntry(3, sqlEvent("request-1", "SELECT * FROM accounts WHERE email = 'bob@example.com'"), 1);
+        JournalEntry request = http(4, "request-1", "/orders/1", "/orders/{id}", 200, 10);
         JournalActivityFeed feed = new JournalActivityFeed(100, 2, null);
         List<DurableJournalEvent> durable = feed.durableEvents(
-                List.of(firstSql, secondSql, request),
+                List.of(parent, firstSql, secondSql, request),
                 entry -> "run-" + entry.sequence(),
                 new HashMap<>(),
                 new HashMap<>(),

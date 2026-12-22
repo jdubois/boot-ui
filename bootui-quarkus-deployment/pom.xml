@@ -42,6 +42,12 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest-server-spi-deployment</artifactId>
         </dependency>
+        <!-- Only applications with Hibernate ORM supply the persistence unit descriptors. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-orm-deployment</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
             <artifactId>bootui-quarkus</artifactId>
@@ -123,6 +129,8 @@
                     <forkCount>1</forkCount>
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>com.julien-dubois.bootui:bootui-agent</classpathDependencyExclude>
+                        <!-- Do not activate compile-only ORM build steps in non-ORM augmentation fixtures. -->
+                        <classpathDependencyExclude>io.quarkus:quarkus-hibernate-orm-deployment</classpathDependencyExclude>
                     </classpathDependencyExcludes>
                 </configuration>
             </plugin>
@@ -151,6 +159,8 @@
                     </systemPropertyVariables>
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>com.julien-dubois.bootui:bootui-agent</classpathDependencyExclude>
+                        <!-- Do not activate compile-only ORM build steps in non-ORM augmentation fixtures. -->
+                        <classpathDependencyExclude>io.quarkus:quarkus-hibernate-orm-deployment</classpathDependencyExclude>
                     </classpathDependencyExcludes>
                 </configuration>
             </plugin>

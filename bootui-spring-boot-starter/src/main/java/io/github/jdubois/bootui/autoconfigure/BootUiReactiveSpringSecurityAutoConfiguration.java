@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.autoconfigure.security.SpringReactiveSecurityObs
 import io.github.jdubois.bootui.engine.advisor.DismissedRulesStore;
 import io.github.jdubois.bootui.engine.reactivesecurity.ReactiveSecurityAdvisorService;
 import io.github.jdubois.bootui.engine.reactivesecurity.ReactiveSecurityScanner;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
 import java.nio.file.Path;
 import java.time.Clock;
 import org.slf4j.Logger;
@@ -104,6 +105,7 @@ public class BootUiReactiveSpringSecurityAutoConfiguration {
                 new SpringReactiveSecurityObservationCollector(filterChains, beanFactories, environment);
         ReactiveSecurityScanner scanner = ReactiveSecurityScanner.using(
                 collector::collect, Clock.systemUTC(), () -> Path.of(System.getProperty("user.dir", ".")));
+        scanner.setTlsGroupsSupplier(TlsGroupObservation::inspect);
         scanner.setWebSocketOriginsSupplier(
                 new io.github.jdubois.bootui.autoconfigure.security.SpringWebSocketOriginCollector(
                         applicationContext, properties)::collect);

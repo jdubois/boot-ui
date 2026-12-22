@@ -88,6 +88,11 @@ public class SqlTraceController {
         return SqlTraceControllerSupport.trace(recorderProvider, exposure, dataSourceProvider);
     }
 
+    public String evictedFirstShape(String requestId) {
+        SqlTraceRecorder recorder = recorderProvider.getIfAvailable();
+        return recorder == null ? null : recorder.evictedFirstShape(requestId);
+    }
+
     /**
      * Slow-statement rankings and per-route database attribution over the retained trace window.
      *

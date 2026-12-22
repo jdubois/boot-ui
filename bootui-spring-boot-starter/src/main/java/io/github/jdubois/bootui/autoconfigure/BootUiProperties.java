@@ -126,6 +126,8 @@ public class BootUiProperties implements InitializingBean {
      * Print the BootUI URL on application startup.
      */
     private boolean showBanner = true;
+
+    private final DeveloperPages developerPages = new DeveloperPages();
     /**
      * Disable every browser-triggered action while keeping read-only panel data visible.
      */
@@ -374,6 +376,58 @@ public class BootUiProperties implements InitializingBean {
 
     public void setShowBanner(boolean showBanner) {
         this.showBanner = showBanner;
+    }
+
+    public DeveloperPages getDeveloperPages() {
+        return developerPages;
+    }
+
+    public static class DeveloperPages {
+        private boolean enabled = true;
+        private boolean notFound = true;
+        private boolean serverError = true;
+        private boolean welcome = true;
+        private boolean overrideApplicationPages;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isNotFound() {
+            return notFound;
+        }
+
+        public void setNotFound(boolean notFound) {
+            this.notFound = notFound;
+        }
+
+        public boolean isServerError() {
+            return serverError;
+        }
+
+        public void setServerError(boolean serverError) {
+            this.serverError = serverError;
+        }
+
+        public boolean isWelcome() {
+            return welcome;
+        }
+
+        public void setWelcome(boolean welcome) {
+            this.welcome = welcome;
+        }
+
+        public boolean isOverrideApplicationPages() {
+            return overrideApplicationPages;
+        }
+
+        public void setOverrideApplicationPages(boolean overrideApplicationPages) {
+            this.overrideApplicationPages = overrideApplicationPages;
+        }
     }
 
     public boolean isReadOnly() {

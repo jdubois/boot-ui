@@ -39,9 +39,9 @@ public final class JournalActivityCapture implements JournalListener, ActivityCa
     private final JournalActivityFeed feed;
     private final ActivityCaptureCoordinator coordinator;
     private final Predicate<String> panelEnabled;
-    private final Map<String, Map<String, Integer>> pendingSelects = new LinkedHashMap<>() {
+    private final Map<String, JournalActivityFeed.RequestSelects> pendingSelects = new LinkedHashMap<>() {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Map<String, Integer>> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, JournalActivityFeed.RequestSelects> eldest) {
             return size() > MAX_PENDING_REQUESTS;
         }
     };
@@ -134,7 +134,9 @@ public final class JournalActivityCapture implements JournalListener, ActivityCa
     }
 
     synchronized int pendingSelectCount() {
-        return pendingSelects.values().stream().mapToInt(Map::size).sum();
+        return pendingSelects.values().stream()
+                .mapToInt(JournalActivityFeed.RequestSelects::size)
+                .sum();
     }
 
     synchronized long overflowedSelects() {

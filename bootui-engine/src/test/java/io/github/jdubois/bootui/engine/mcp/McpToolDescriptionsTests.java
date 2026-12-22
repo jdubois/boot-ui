@@ -90,7 +90,8 @@ class McpToolDescriptionsTests {
             assertThat(descriptions.apply("security_scan"))
                     .contains("bounded local declarations", "FindSecBugs", "BootUI never runs these tools")
                     .contains("local-analyzer-only result does not assess runtime security")
-                    .contains("SEC-WS-001", "INFO", "once per endpoint", "No handshake", "Unexposed");
+                    .contains("SEC-WS-001", "INFO", "once per endpoint", "No handshake", "Unexposed")
+                    .contains("SEC-TLS-001", "JSSE defaults", "initialize the default SSL context");
             assertThat(descriptions.apply("get_security_report"))
                     .contains("without starting a new configuration scan", "does not assess runtime security");
         }

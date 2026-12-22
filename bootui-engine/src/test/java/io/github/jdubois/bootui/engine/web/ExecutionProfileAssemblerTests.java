@@ -19,8 +19,10 @@ import io.github.jdubois.bootui.core.dto.TraceDetailDto;
 import io.github.jdubois.bootui.engine.cache.CacheActivityEvent;
 import io.github.jdubois.bootui.engine.cache.CacheActivityOperation;
 import io.github.jdubois.bootui.engine.javaagent.JavaAgentService;
+import io.github.jdubois.bootui.engine.sqltrace.SqlTraceRecorder;
 import io.github.jdubois.bootui.engine.web.ProfileCapabilities.ServingThread;
 import io.github.jdubois.bootui.engine.web.ProfileCapabilities.ThreadMatch;
+import io.github.jdubois.bootui.spi.CorrelationContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +41,44 @@ class ExecutionProfileAssemblerTests {
     private static final long START = 1_000_000L;
 
     private final ExecutionProfileAssembler assembler = new ExecutionProfileAssembler();
+
+    @Test
+    void evictedParentStillDistinguishesAnNPlusOneFromALongStandaloneLoop() {
+        String id = "0123456789abcdef";
+        HttpExchangeDto request = stamped(request(id, "/orders", null, null, START, 100L));
+        SqlTraceRecorder recorder = new SqlTraceRecorder(true, true, false, false, 200, 100, 2000, 200, 5);
+        var profiles = new ExecutionProfileAssembler(5, 200, 1000, recorder::evictedFirstShape);
+        for (boolean parent : List.of(true, false)) {
+            recorder.setCorrelationContextProvider(() -> CorrelationContext.forRequest(id));
+            if (parent) recordSelect(recorder, "select * from orders", 1);
+            for (int i = 0; i < 201; i++) recordSelect(recorder, "select * from items where order_id = ?", 1);
+            var evidence = new ProfileEvidence(
+                    List.of(request), ProfileEvidence.Source.of(recorder.entries(false)), null, null, null, null, null);
+            var profile = profiles.requestProfile(id, evidence, ProfileCapabilities.traceIdOnly());
+            assertThat(profile.sqlGroups()).singleElement().satisfies(group -> {
+                assertThat(group.executions()).isEqualTo(200);
+                assertThat(group.potentialNPlusOne()).isEqualTo(parent);
+            });
+            assertThat(profile.notes()).anyMatch(note -> note.contains("evicted"));
+            recorder.clear();
+            assertThat(recorder.evictedFirstShape(id)).isNull();
+        }
+    }
+
+    private static void recordSelect(SqlTraceRecorder recorder, String sql, long micros) {
+        recorder.record(
+                SqlTraceRecorder.StatementType.PREPARED,
+                SqlTraceRecorder.Category.SELECT,
+                sql,
+                List.of(),
+                micros,
+                true,
+                null,
+                null,
+                0,
+                "conn",
+                "worker");
+    }
 
     @Test
     void unverifiedSqlCoverageQualifiesEmptyProfilesAndKeepsConfirmedExecutions() {
@@ -461,6 +501,7 @@ class ExecutionProfileAssemblerTests {
             HttpExchangeDto request = request("req-1", "/orders", "trace-a", null, 1_000L, 500L);
             ProfileEvidence evidence = new Evidence(request)
                     .sql(
+                            sql(0, "select * from orders", "trace-a", 1L, 1_000L),
                             sql(
                                     1,
                                     "select * from item where order_id = ?",
@@ -494,7 +535,7 @@ class ExecutionProfileAssemblerTests {
 
             RequestProfileDto profile = assembler.requestProfile("req-1", evidence, capabilities);
 
-            assertThat(profile.sqlGroups()).hasSize(1);
+            assertThat(profile.sqlGroups()).hasSize(2);
             assertThat(profile.sqlGroups().get(0).executions()).isEqualTo(5L);
             assertThat(profile.sqlGroups().get(0).potentialNPlusOne()).isTrue();
             assertThat(profile.sqlGroups().get(0).callSites())
@@ -502,10 +543,10 @@ class ExecutionProfileAssemblerTests {
                             "com.example.OrderService.loadItems(OrderService.java:42)",
                             "com.example.OrderRepository.findByOrderId(OrderRepository.java:17)");
 
-            assertThat(profile.timing().sqlCount()).isEqualTo(5);
-            assertThat(profile.timing().sqlMs()).isEqualTo(25L);
+            assertThat(profile.timing().sqlCount()).isEqualTo(6);
+            assertThat(profile.timing().sqlMs()).isEqualTo(26L);
             assertThat(profile.timing().totalMs()).isEqualTo(500L);
-            assertThat(profile.timing().sqlPercent()).isEqualTo(5.0);
+            assertThat(profile.timing().sqlPercent()).isEqualTo(5.2);
         }
 
         @Test
@@ -939,7 +980,10 @@ class ExecutionProfileAssemblerTests {
         void usesTheConfiguredNPlusOneThreshold() {
             HttpExchangeDto request = request("r1", "/a", null, null, START, 100L);
             ProfileEvidence evidence = new Evidence(request)
-                    .sql(sqlOnThread(1, null, "t", START + 1), sqlOnThread(2, null, "t", START + 2))
+                    .sql(
+                            sqlEntry(0, "select * from parent", null, 1000, START, null, "t"),
+                            sqlOnThread(1, null, "t", START + 1),
+                            sqlOnThread(2, null, "t", START + 2))
                     .build();
 
             assertThat(new ExecutionProfileAssembler(2)
@@ -1038,7 +1082,7 @@ class ExecutionProfileAssemblerTests {
         assertThat(section(profile, "SQL").total()).isEqualTo(5);
         assertThat(section(profile, "SQL").truncated()).isEqualTo(3);
         assertThat(profile.sqlGroups().get(0).executions()).isEqualTo(5L);
-        assertThat(profile.sqlGroups().get(0).potentialNPlusOne()).isTrue();
+        assertThat(profile.sqlGroups().get(0).potentialNPlusOne()).isFalse();
         assertThat(profile.timing().sqlCount()).isEqualTo(5);
         assertThat(profile.restCalls()).hasSize(2);
         assertThat(section(profile, "REST_CLIENT").truncated()).isEqualTo(1);

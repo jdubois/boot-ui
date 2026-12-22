@@ -568,6 +568,10 @@ contributing count. Missing or unscored reports never supply fake zeros or hundr
 are not returned by `get_overview` or `bootui overview`.
 Existing GET reports do not authorize fresh scans or external queries.
 
+**Unreleased change:** unlike the latest release, `security_scan` can initialize the default SSL context and load
+key and trust stores. `SEC-TLS-001` (INFO) reports no recognized hybrid ML-KEM group in JSSE defaults. A missing
+finding does not prove support, and defaults do not establish what a connection negotiated.
+
 Security's `SEC-WS-001` is an INFO review of any declared WebSocket origin
 wildcard, including constrained subdomains and ports, once per endpoint. MVC supports native handler/STOMP/SockJS
 declarations; WebFlux and Quarkus currently expose endpoint presence but not origin policy. Missing policy limits

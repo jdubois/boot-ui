@@ -58,7 +58,9 @@ public final class McpToolDescriptions {
                             + "for SpotBugs/FindSecBugs, Semgrep, SonarQube, or CodeQL. BootUI never runs these tools; "
                             + "a local-analyzer-only result does not assess runtime security. Also passively review "
                             + "declared WebSocket wildcard origins (SEC-WS-001, INFO, once per endpoint). Unexposed "
-                            + "policies limit coverage; HTTP CORS is not handshake policy evidence. No handshake is attempted. Treat results as review "
+                            + "policies limit coverage; HTTP CORS is not handshake policy evidence. No handshake is attempted. "
+                            + "SEC-TLS-001 (INFO) checks for missing hybrid ML-KEM groups in JSSE defaults, not negotiated TLS. "
+                            + "This may initialize the default SSL context and load key and trust stores. Treat results as review "
                             + "evidence and verify exploitability before proposing a fix."),
             Map.entry(
                     "pentest_scan",
@@ -411,8 +413,9 @@ public final class McpToolDescriptions {
                     "get_security_report",
                     "Return the last completed Security advisor report without starting a new configuration scan. Use "
                             + "this cached evidence before deciding whether an active security_scan is necessary. A "
-                            + "no-Spring-Security report can include local analyzer declarations and supported declared "
-                            + "WebSocket wildcard origins; local-analyzer-only advice does not assess runtime security."),
+                            + "no-Spring-Security report can include local analyzer declarations, declared WebSocket "
+                            + "wildcard origins and JSSE defaults; local-analyzer-only advice does not assess runtime security. "
+                            + "No SEC-TLS-001 finding does not prove hybrid key exchange support."),
             Map.entry(
                     "get_pentest_report",
                     "Return the last completed Pentesting report without sending any HTTP probes. Use this "

@@ -10,6 +10,8 @@ import io.github.jdubois.bootui.engine.action.ActionOperations;
 import io.github.jdubois.bootui.engine.action.SingleFlightAction;
 import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationCollector;
+import io.github.jdubois.bootui.engine.security.TlsGroupObservation;
+import io.github.jdubois.bootui.engine.security.TlsGroupRule;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginObservation;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginRule;
 import io.github.jdubois.bootui.engine.support.SeverityOrder;
@@ -24,12 +26,14 @@ public final class StaticSecurityAdvisorService {
 
     public static final String ANALYZER = "BootUI Static Security Advisor";
     public static final String DISCLAIMER =
-            "These limited checks inspect local analyzer configuration and supported declared WebSocket origins. They do not assess runtime security or "
+            "These limited checks inspect local analyzer configuration and supported declared WebSocket origins. "
+                    + "They also check default JSSE named groups when available. They do not assess runtime security or "
                     + "verify that a configured analyzer ran.";
 
     private final Supplier<Path> projectRoot;
     private final Clock clock;
     private Supplier<WebSocketOriginObservation> webSocketOrigins = WebSocketOriginObservation::unavailable;
+    private Supplier<TlsGroupObservation> tlsGroups = () -> TlsGroupObservation.UNKNOWN;
     private Supplier<io.github.jdubois.bootui.engine.security.AgenticSecurityObservation> agenticSecurity =
             io.github.jdubois.bootui.engine.security.AgenticSecurityObservation::notApplicable;
     private Supplier<io.github.jdubois.bootui.core.dto.PentestingReport> hygieneScan = null;
@@ -43,9 +47,14 @@ public final class StaticSecurityAdvisorService {
         ids.add(StaticSecurityAnalysisDetector.RULE_ID);
         ids.add(SpotBugsAnalyzerVersionRule.RULE_ID);
         ids.add(WebSocketOriginRule.ID);
+        ids.add(TlsGroupRule.ID);
         ids.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         ids.addAll(io.github.jdubois.bootui.engine.security.PentestingHygieneRules.ruleIds());
         return List.copyOf(ids);
+    }
+
+    public void setTlsGroupsSupplier(Supplier<TlsGroupObservation> supplier) {
+        this.tlsGroups = java.util.Objects.requireNonNull(supplier);
     }
 
     public void setWebSocketOriginsSupplier(Supplier<WebSocketOriginObservation> supplier) {
@@ -120,10 +129,9 @@ public final class StaticSecurityAdvisorService {
             SecurityReport withWs = WebSocketOriginRule.append(doScan(collector), webSocketOrigins, collector);
             SecurityReport withAi = io.github.jdubois.bootui.engine.security.AgenticSecurityRules.append(
                     withWs, agenticSecurity, collector);
-            return state.publish(
-                    io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
-                            withAi, hygieneScan, collector),
-                    collector);
+            SecurityReport withHygiene = io.github.jdubois.bootui.engine.security.PentestingHygieneRules.append(
+                    withAi, hygieneScan, collector);
+            return state.publish(TlsGroupRule.append(withHygiene, tlsGroups.get(), collector), collector);
         });
     }
 

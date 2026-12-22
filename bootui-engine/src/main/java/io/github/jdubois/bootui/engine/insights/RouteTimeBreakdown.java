@@ -344,15 +344,32 @@ public final class RouteTimeBreakdown implements Observation {
                     + " unattributed span around the calls, out of which only authentication time is named.");
         }
         if (snapshot.stack() == InsightsStack.QUARKUS) {
-            boolean sessions = warm.stream()
-                    .anyMatch(breakdown ->
-                            !breakdown.request().children(JournalSource.ORM).isEmpty());
-            limitations.add(
-                    sessions
-                            ? "Hibernate ORM statements on Quarkus are timed by Hibernate's sessions (the orm source),"
-                                    + " not on the request's clock, so their SQL time is a total, not a span."
-                            : "Hibernate ORM statements on Quarkus are timed as preparations, so their SQL time is"
-                                    + " unknown and counts as handler work: record the orm source to measure it.");
+            boolean sessionTotals = false;
+            boolean unverified = false;
+            for (Breakdown breakdown : warm) {
+                ProjectedRequest request = breakdown.request();
+                boolean measured = request.children(JournalSource.SQL).stream()
+                        .anyMatch(child -> child.durationNanos() > 0
+                                && child.payload() instanceof SqlPayload sql
+                                && sql.executed());
+                if (!measured
+                        && request.children(JournalSource.ORM).stream()
+                                .anyMatch(child -> child.durationNanos() > 0
+                                        && child.payload() instanceof OrmPayload orm
+                                        && orm.statementNanos() > 0)) {
+                    sessionTotals = true;
+                } else if (request.children(JournalSource.SQL).stream().anyMatch(SafeMethodDml::preparation)) {
+                    unverified = true;
+                }
+            }
+            if (sessionTotals) {
+                limitations.add(
+                        "For requests without measured JDBC executions, Hibernate session timing is a total, not a span.");
+            }
+            if (unverified) {
+                limitations.add(
+                        "Some Hibernate statements were observed only at preparation. Their execution time is unknown.");
+            }
         }
         long kafka = warm.stream()
                 .filter(breakdown -> Breakdown.sendsAsynchronously(breakdown.request()))

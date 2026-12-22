@@ -93,6 +93,7 @@ class JournalActivityCaptureTests {
     void eachRecordedBatchIsWrittenWithChildrenNamingTheirParentBeforeItIsRecorded() {
         JournalActivityCapture capture = start(null);
 
+        offer("r1", null, JournalSource.SQL, new SqlPayload("select * from orders", null, "db", false));
         for (int i = 0; i < 3; i++) {
             offer("r1", null, JournalSource.SQL, new SqlPayload("select * from lines where id = ?", null, "db", false));
         }
@@ -104,7 +105,7 @@ class JournalActivityCaptureTests {
 
         Map<String, ActivityEntryDto> byType = store.entries().stream()
                 .collect(Collectors.toMap(ActivityEntryDto::type, entry -> entry, (first, second) -> first));
-        assertThat(store.entries()).hasSize(6);
+        assertThat(store.entries()).hasSize(7);
         assertThat(store.entries())
                 .filteredOn(entry -> entry.summary().startsWith("select"))
                 .allSatisfy(entry -> assertThat(entry.parentId()).isEqualTo("r1"));
@@ -124,7 +125,7 @@ class JournalActivityCaptureTests {
         capture.close();
         offer("r2", null, JournalSource.HTTP, new HttpPayload("GET", "/a", "/a", null, 200));
         journal.dispatchPending();
-        assertThat(store.entries()).as("nothing after close").hasSize(6);
+        assertThat(store.entries()).as("nothing after close").hasSize(7);
     }
 
     @Test
@@ -207,7 +208,7 @@ class JournalActivityCaptureTests {
                         .filter(row -> row.type().equals("REQUEST"))
                         .findFirst()
                         .orElseThrow();
-        assertThat(persisted.sqlNPlusOneSuspected()).isTrue().isEqualTo(live.sqlNPlusOneSuspected());
+        assertThat(persisted.sqlNPlusOneSuspected()).isFalse().isEqualTo(live.sqlNPlusOneSuspected());
     }
 
     @Test

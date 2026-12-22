@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.autoconfigure.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jdubois.bootui.engine.security.TlsGroupRule;
 import io.github.jdubois.bootui.engine.security.WebSocketOriginRule;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -38,6 +39,13 @@ class SecurityDocumentationTests {
         }
 
         Set<String> activeRuleIds = new LinkedHashSet<>();
+        activeRuleIds.add(TlsGroupRule.ID);
+        String tlsHeading = "### " + TlsGroupRule.ID + " - ";
+        int tlsStart = documentation.indexOf(tlsHeading);
+        assertThat(tlsStart).as("shared TLS rule documentation").isNotNegative();
+        assertThat(sectionAt(documentation, tlsStart, tlsStart + tlsHeading.length()))
+                .startsWith(tlsHeading + TlsGroupRule.NAME + "\n")
+                .contains("- **Severity**: " + TlsGroupRule.SEVERITY);
         activeRuleIds.add(WebSocketOriginRule.ID);
         activeRuleIds.addAll(io.github.jdubois.bootui.engine.security.AgenticSecurityRules.RULE_IDS);
         String sharedHeading = "### " + WebSocketOriginRule.ID + " - ";

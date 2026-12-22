@@ -272,6 +272,15 @@ and assessments rather than duplicating their data. Unavailable destinations exp
 Opening Home or choosing a guide never collects diagnostics, starts an assessment or contacts an external service.
 Application details and safety information remain available through the existing shell and panels.
 
+### 4.4.1 Spring Boot developer pages
+
+**Unreleased:** With BootUI active, Spring MVC and WebFlux can replace Spring Boot's whitelabel HTML view on
+404 and 500 responses to loopback `GET` document navigations (`Sec-Fetch-Dest: document`, explicit `text/html`).
+Check the raw peer and Host even when remote console access is enabled. Keep the status, exclude BootUI mounts,
+and never echo request values, exception messages or raw traces. No new route is registered.
+The [override](PROPERTIES.md#spring-boot-developer-pages) applies to Spring Boot's error view selection only.
+Quarkus keeps its own pages.
+
 ### 4.5 Expensive action admission
 
 Explicit expensive scans use one framework-neutral single-flight admission per scanner/service instance. Architecture,
@@ -1873,8 +1882,9 @@ Features:
   neither and is counted in the notes. Each section reports its availability, the weakest tier it used, the tier of
   each shown child, and its total, truncated (above 200 entries), and ambiguous counts; `correlationTiers` lists the tiers the adapter can provide, with a reason
   for each one it cannot; and `approximate` flags a profile that used the time window. Every new field is additive.
-  Repeated identical `SELECT`s above
-  `bootui.activity.n-plus-one-threshold` are surfaced as a potential N+1, together with the distinct application call
+  **Unreleased change:** Unlike the latest release, a request's repeated `SELECT` at or above
+  `bootui.activity.n-plus-one-threshold` is a potential N+1 only if its fingerprint differs from the first
+  executed statement's. The profile includes the distinct application call
   site(s) that issued them (from SQL Trace's call-site capture, `bootui.sql-trace.capture-call-site`, on by default) so a
   flagged group names exactly where in the code to look. Each correlated exception carries the `exceptionGroupId` of
   its Exceptions group, so a profile reaches the group's detail through `GET /bootui/api/exceptions/{id}` or
@@ -3451,6 +3461,14 @@ resolves remote configuration; missing build files and indeterminate inspections
 `SEC-STATIC-001` is INFO advice only and does not establish runtime security evidence or a score. Cached report GETs
 do not inspect project files.
 
+**Unreleased change:** compared with the latest release, explicit Security scans also evaluate
+[`SEC-TLS-001`](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
+on observable JVMs, even without Spring Security. A conclusive default JSSE list adds one to `rulesEvaluated`;
+absence of a recognized hybrid adds one INFO rule and occurrence. Missing or ambiguous evidence contributes
+nothing. Read failures append a sanitized `scan.message` note, not an analysis error. This optional configuration
+check does not establish `evidence.usable` or change coverage. A finding changes an otherwise `DISABLED` report
+to `PARTIAL`. Cached reads never initialize JSSE for this check.
+
 The shared `SEC-WS-001` adds an explicit-scan-only INFO review of any declared WebSocket handshake origin wildcard,
 including constrained subdomains and wildcard ports, once per distinct endpoint. MVC reads supported already-held
 native handler/STOMP/SockJS metadata without bean creation or application callbacks. WebFlux and Quarkus currently
@@ -4116,8 +4134,9 @@ Design rules:
 - **Agent guidance.** Initialization instructions direct agents to establish overview/health context, prefer the smallest
   relevant read, correlate exception and trace identifiers, verify advisor findings before changing code, and account for
   active scan costs (`memory_scan` may trigger a full GC; `pentest_scan` sends bounded loopback probes). Tool descriptions
-  state intended use, ordering, bounded/snapshot semantics, and sensitive-data caveats. Output schemas identify the
-  corresponding structured BootUI result; the existing panel DTO remains the authoritative shape. Paged reads share one
+  state intended use, ordering, bounded/snapshot semantics, and sensitive-data caveats. `outputSchema` declares only
+  `type: object`. The [tool contract](AI-AGENTS.md#mcp-tool-and-configuration-compatibility) covers the documented
+  `structuredContent`, which can be a compact projection rather than the full panel DTO. Paged reads share one
   envelope whose `total` counts every item before the query and filters are applied and whose `matched` counts what they
   kept, so a non-zero `total` beside `matched: 0` is an empty query result rather than absent data; tool guidance states
   that distinction where a narrow query would otherwise be read as a missing value.

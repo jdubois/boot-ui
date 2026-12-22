@@ -300,6 +300,24 @@ class SqlTraceRecorderTests {
     }
 
     @Test
+    void reservedSlowChildrenKeepTheirParentShapeOnlyUntilTheirLastEviction() {
+        var recorder = recorder(true, false, 20, 100);
+        recorder.setCorrelationContextProvider(() -> CorrelationContext.forRequest("orders"));
+        recordTimed(recorder, "select * from orders", 10, true);
+        for (int i = 0; i < 5; i++) recordTimed(recorder, "select * from items where id = ?", 150_000, true);
+        recorder.setCorrelationContextProvider(() -> CorrelationContext.forRequest("other"));
+        for (int i = 0; i < 30; i++) recordTimed(recorder, "select 1", 1, true);
+        var children = recorder.entries(false).stream()
+                .filter(entry -> "orders".equals(entry.requestId()))
+                .toList();
+        assertThat(children).hasSize(5);
+        assertThat(SqlTraceGrouping.anySuspectedNPlusOne(children, 5, recorder.evictedFirstShape("orders")))
+                .isTrue();
+        for (int i = 0; i < 20; i++) recordTimed(recorder, "select 1", 150_000, true);
+        assertThat(recorder.evictedFirstShape("orders")).isNull();
+    }
+
+    @Test
     void evictsOldestBeyondCapacityAndCountsEvictions() {
         SqlTraceRecorder recorder = recorder(true, false, 2, 100);
         record(recorder, Category.SELECT, "first", 0);
@@ -806,14 +824,28 @@ class SqlTraceRecorderTests {
         RecordingSpanEnricher enricher = new RecordingSpanEnricher();
         recorder.setSpanEnricher(enricher);
 
-        // Five repeated selects on the same trace trip the default N+1 threshold (5).
+        record(recorder, Category.SELECT, "select * from orders", 0);
         for (int i = 0; i < 5; i++) {
             record(recorder, Category.SELECT, "select * from item where order_id = ?", 0);
         }
 
-        assertThat(enricher.calls).hasSize(5);
-        assertThat(enricher.calls.get(0)).isFalse();
-        assertThat(enricher.calls.get(4)).isTrue();
+        assertThat(enricher.calls).containsExactly(false, false, false, false, false, true);
+    }
+
+    @Test
+    void siblingRequestsOnOneTraceCannotSupplyALoopsParentStatement() {
+        SqlTraceRecorder recorder = recorder(true, false, 100, 100);
+        RecordingSpanEnricher enricher = new RecordingSpanEnricher();
+        recorder.setSpanEnricher(enricher);
+        recorder.setCorrelationContextProvider(
+                () -> CorrelationContext.forRequest("first").withTrace("trace", null));
+        record(recorder, Category.SELECT, "select * from orders", 0);
+        recorder.setCorrelationContextProvider(
+                () -> CorrelationContext.forRequest("second").withTrace("trace", null));
+        for (int i = 0; i < 5; i++) {
+            record(recorder, Category.SELECT, "select * from item where order_id = ?", 0);
+        }
+        assertThat(enricher.calls).hasSize(6).containsOnly(false);
     }
 
     @Test

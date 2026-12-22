@@ -424,6 +424,9 @@ only their own tab `SKIPPED` or `PARTIAL` with copyable least-privilege guidance
 The SQL Trace panel shows the SQL statements your application recently executed. Each row expands to the full
 statement, bound parameters, statement type, connection id, executing thread, call site, and error.
 
+**Unreleased change:** SQL Trace shows the exception type and SQLState when available instead of the raw
+driver message shown in the latest release. Drivers can include bind values in those messages.
+
 Executions are kept in a bounded buffer, most recent first, with aggregate stats: total, average, and maximum time,
 slow-query and failure counts, per-category counters, and evictions. A slow-query threshold highlights expensive
 statements. Local-only **Pause**, **Resume**, and **Clear** actions stop recording or empty the retained window. Pausing
@@ -513,16 +516,15 @@ This is not Quarkus native evidence. The Quarkus 4 adapter's opt-in local native
 has its own [SQL Trace evidence and limits](../QUARKUS-SUPPORT.md#local-native-console).
 :::
 
-::: details On Quarkus: JDBC executions and ORM preparations
+::: details On Quarkus: Hibernate ORM and Panache
 
-Capture comes from two feeders: an `@Alternative` Agroal `DataSource` wrapping the default pool for manual JDBC, and a
-`@PersistenceUnitExtension` Hibernate `StatementInspector` for ORM SQL of the default persistence unit (named units
-are not traced), because Hibernate resolves its pool from Agroal's own registry.
+**Unreleased:** In JVM dev and test mode, BootUI measures Hibernate ORM executions on the default persistence unit
+using the default Agroal pool. The latest release shows only ORM preparations. Exercise a route several times, then
+check [Runtime Insights](runtime-insights.md) for repeated SELECTs and large reads. No bind values are needed.
+Rows count JDBC cursor traversal, not entities: a fetch join can remove an N+1 and still read many rows.
 
-The inspector observes preparation only. Those rows stay visible with a report warning, but their compatibility fields
-(`durationMicros: 0`, `success: true`) do not establish an execution or outcome, so they are excluded from statistics,
-rankings, N+1 badges, and confirmed event-loop blocking. Both feeders are wired in dev and test only, and the inspector
-never captures bound parameter values.
+Named persistence units are not traced. With a named pool, multitenancy, `persistence.xml` or custom connection
+settings, the default unit can still report preparations. These carry a warning and never count as executions.
 
 :::
 

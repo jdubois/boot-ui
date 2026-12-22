@@ -4,10 +4,8 @@ import {acceptConfirm, expect, test} from './fixtures.js'
 /**
  * SQL Trace + Live Activity capture on Quarkus.
  *
- * The Quarkus adapter captures Hibernate ORM SQL through a {@code @PersistenceUnitExtension}
- * StatementInspector (BootUiHibernateStatementInspector) that feeds the shared bootui-engine SQL
- * recorder — complementing the manual-JDBC Agroal DataSource wrap. The sample's catalog uses Panache,
- * so {@code /api/sample/product-search} runs a live SELECT that the SQL Trace panel must show.
+ * The sample's catalog uses Panache, so /api/sample/product-search must contribute an actual
+ * JDBC execution to SQL Trace, not just an ORM preparation.
  *
  * Live Activity then merges those SQL statements together with HTTP requests and captured exceptions
  * into one feed, so the panel no longer shows the old "SQL trace and exceptions are not yet captured
@@ -16,21 +14,19 @@ import {acceptConfirm, expect, test} from './fixtures.js'
 test.describe('SQL Trace + Live Activity capture (Quarkus)', () => {
   test('SQL Trace shows Hibernate ORM SQL issued through Panache', async ({openView, page}) => {
     // Seed a live, uncached Panache SELECT before the panel loads (mirrors cache.spec.js seeding).
-    await page.request.get('/api/sample/product-search?term=console').catch(() => {})
-    await page.request.get('/api/sample/products').catch(() => {})
+    expect((await page.request.get('/api/sample/product-search?term=console')).ok()).toBeTruthy()
+    const trace = await (await page.request.get('/bootui/api/sql-trace')).json()
+    expect(trace.stats.selectCount).toBeGreaterThan(0)
+    expect(trace.warnings.join(' ')).not.toContain('preparation only')
 
     await openView('sql-trace', 'SQL Trace')
 
-    // The captured SELECT renders as statement text — this only appears when the panel is available
-    // (the inspector registers the datasource on the first statement) and a SELECT was classified.
     const selectStatement = page
       .locator('code.sql-text')
       .filter({hasText: /select/i})
       .first()
     await expect(selectStatement).toBeVisible()
 
-    // The inspector runs synchronously on the worker thread that issued the query, and the sample app's own
-    // frames are application code rather than BootUI's, so the expanded statement names a sample method.
     const executions = page.locator('section').filter({hasText: 'Recent executions'})
     const productRow = executions
       .locator('tbody tr.sql-row')

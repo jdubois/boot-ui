@@ -48,8 +48,7 @@ installing an adapter. Quarkus Dev MCP is experimental and separate: enabling it
 
 Use the [MCP server](#connect-an-agent-to-the-bootui-mcp-server) when your agent or IDE speaks MCP natively. The agent
 discovers tools, schemas, and descriptions automatically and calls them as native tool calls, with no shell commands
-and no JSON parsing glue. This is the path the rest of this page follows, and what the agent skill, the Claude Code
-plugin, and Coffilot wire up for you.
+and no JSON parsing glue. The agent skill and the Claude Code plugin use this approach, as does the rest of this guide.
 
 Use the [CLI](CLI.md) when the agent's host can only run shell commands: a sandboxed or cloud agent with no MCP wiring,
 a CI job, or a human running one-off checks. The agent skill falls back to `bootui` commands whenever its host does not
@@ -318,6 +317,7 @@ headers) can call `server/discover` and gets `resultType`, the server's identity
 eras see the same tools, prompts, policies, and limits. A modern call that asks for progress on a tool with real phases
 answers on a request-scoped `text/event-stream`; every other response is a single JSON object. There is no `GET`
 stream in either era (`405`). See [Protocol eras](#protocol-eras) for the details a client implementer needs.
+For upgrades, see [MCP tool and configuration compatibility](#mcp-tool-and-configuration-compatibility).
 
 **Unreleased:** [`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
 the app configures a mode. Check the reported state and URL. `--no-mcp` prevents enablement for the whole run.
@@ -463,6 +463,9 @@ None of these tools runs Maven or edits project files.
   `security_scan` also checks local project configuration for declared SpotBugs/FindSecBugs, Semgrep, SonarQube, and
   CodeQL setup. It never runs those tools; a local-analyzer-only result does not assess runtime security. The check runs only
   on explicit scans and stays silent when no build file exists.
+  **Unreleased change:** unlike the latest release, `security_scan` can initialize the default SSL context and
+  load key and trust stores to check [JSSE defaults](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups).
+  Do not infer hybrid TLS support from a missing `SEC-TLS-001` finding.
   The shared `SEC-WS-001` adds a passive INFO review of any declared WebSocket
   origin wildcard once per endpoint, even without Spring Security or a build file. MVC supports native
   handler/STOMP/SockJS declarations; WebFlux and Quarkus currently expose endpoint presence but not origin policy.
@@ -1303,6 +1306,57 @@ See [Properties](PROPERTIES.md) for the `bootui.mcp.*` settings and [Features](f
 description. `get_agent_status` is read-only and reports only the local BootUI Java agent state, setup snippets, and
 claim metadata.
 
+## MCP tool and configuration compatibility
+
+Starting with the release that publishes this policy, public MCP tools and documented user-facing
+[`bootui.*` settings](PROPERTIES.md) are stable on the stacks and in the modes that support them. An interface
+marked **Experimental** in its released reference can change without advance notice. `Unreleased` describes
+publication status, not stability. A stable interface cannot become experimental to bypass deprecation.
+
+The policy covers documented behavior, not prompts, prose, undocumented input spellings, framework settings or
+internal keys such as `bootui.internal.*`. The MCP protocol version selects the wire format, not the BootUI tool set.
+
+| Contract | Additive if existing behavior is unchanged | Breaking |
+| --- | --- | --- |
+| Tools | A new tool or support on another stack | Removing or renaming a tool, dropping a supported stack, or adding side effects such as an outbound request |
+| Arguments | An optional argument that preserves behavior when omitted | Removing or renaming an argument, making it required, rejecting a previously valid value, or changing a default |
+| Results | An extra field or a new value in an open category such as activity type | Removing a documented field, changing its type, presence, nullability or meaning, or adding values to closed sets or ones used for decisions, such as severity or scan status |
+| Settings | A new key or accepted value that leaves existing configurations unchanged | Removing or renaming a key, narrowing accepted values, or changing its meaning or effective default |
+
+Read the documented fields of the tool's `structuredContent` and tolerate extra fields. For example,
+[scan summaries](#compact-answers-from-scans-and-capture-controls) differ from the full browser reports.
+`tools/list` advertises only `object` for `outputSchema`, not individual result fields.
+
+### Deprecation and migration
+
+BootUI can remove or break a stable interface only after an earlier release on the same upgrade path has
+deprecated it while keeping it working. The [changelog](https://github.com/jdubois/boot-ui/blob/main/CHANGELOG.md)
+and the tool or property reference identify the affected names and stacks, explain how to migrate, and name the
+replacement or say there is none. An issue, pull request or unreleased note alone is not notice. The release that
+removes the interface records it separately. Existing versioning rules apply; there is no fixed support window.
+
+Urgent safety fixes can skip advance notice. The shipping release explains the risk, impact and safe migration.
+Retiring a restrictive setting must preserve the restriction or fail closed, never silently grant access.
+
+Two examples predate this policy:
+
+- The Dependencies rename required no edits: keep `vulnerabilities_scan`, `get_vulnerabilities_report` and
+  `bootui.vulnerabilities.*`.
+- When upgrading from the [old Live Activity poller](https://github.com/jdubois/boot-ui/blob/v2.0.0/CHANGELOG.md#removed),
+  delete `bootui.activity.persistence.capture-interval`. There is no replacement interval. For durable history,
+  keep `bootui.runtime-journal.enabled=true` so the [journal](PROPERTIES.md#runtime-journal) writes the entries.
+
+### Check a running application
+
+Send `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` with [legacy MCP](#protocol-eras), or use your
+client's list operation. Find the tool by `name` in `result.tools` and check its `inputSchema` before sending new
+arguments. Do not run an action to test availability.
+
+A missing entry does not prove removal. Check [MCP tool permissions](#limit-mcp-tools) and stack support first.
+For example, Quarkus does not advertise `get_transactions`. If a call
+fails, [unknown and unavailable tools](#tools-the-agent-can-call) can both return `-32602`; an unavailable tool
+includes `tool`, `panel` and sometimes `reason` in `error.data`. A disabled panel or an action blocked by read-only
+mode returns `isError: true`. For an unknown name, check the spelling, installed BootUI version and release notes.
 
 ## Protocol eras
 
@@ -1589,38 +1643,3 @@ example [Hibernate checks](HIBERNATE-CHECKS.md) and [Spring checks](SPRING-CHECK
 
 Every tool on this page is also a `bootui` command — see [MCP server or CLI?](#mcp-server-or-cli) above for when to
 reach for the [command-line guide](CLI.md) instead of the MCP server.
-
-## Coffilot: BootUI in the GitHub Copilot App's side panel
-
-[Coffilot](https://www.julien-dubois.com/coffilot/) is a GitHub Copilot **canvas extension** that turns a Maven- or
-Gradle-based Java / Spring Boot / Quarkus project into an interactive console inside the GitHub Copilot App's side panel.
-You can **build, test, package, and run** your app, watch **live JVM metrics**, and — when something breaks — push the
-failure straight back to the agent with **Fix with Copilot**, all without leaving the chat.
-
-Coffilot and BootUI are designed to work together: Coffilot is the cockpit that launches and watches your app, and BootUI
-is the rich data source and advisor engine behind it.
-
-### How they work together
-
-- **Richest metrics tier.** Coffilot sources live metrics from the best endpoint available, degrading gracefully:
-  BootUI → Spring Boot Actuator → Quarkus Micrometer/health → coarse process metrics. When your running app exposes
-  BootUI at `/bootui/api/**`, Coffilot uses BootUI's sanitized DTOs and shows a `BootUI` badge on the metrics panel.
-- **One-click advisor scans.** With BootUI present, Coffilot adds an advisor-scan panel. A toggle enables BootUI's MCP
-  server, and you can run the scans (architecture, Spring, security, Hibernate, …) and send findings to the agent with a
-  single click.
-- **Native MCP tools in the agent.** Coffilot's **Register with Copilot** button wires the running BootUI MCP server into
-  your Copilot CLI configuration, so the agent can call the BootUI scan tools directly as native MCP tools — the same
-  tools described above, without editing `mcp.json` by hand.
-
-### A typical Coffilot + BootUI loop
-
-1. Add the [BootUI starter](SETUP.md) to your app and install Coffilot from its website
-   (`https://www.julien-dubois.com/coffilot/`).
-2. In a Copilot session, open the **Coffilot** canvas and **Run** your app (pick a module and run profile).
-3. Once the app is up, Coffilot detects BootUI and shows rich metrics plus the advisor-scan panel.
-4. Enable the MCP server from Coffilot and click **Register with Copilot** so the agent can call the BootUI scan tools.
-5. Run a scan (or ask the agent to), let the agent fix the findings, then re-run and re-scan from the same panel to
-   verify.
-
-See the [Coffilot website](https://www.julien-dubois.com/coffilot/) for installation details and the full capability
-matrix.

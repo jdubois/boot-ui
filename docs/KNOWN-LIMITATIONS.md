@@ -116,10 +116,9 @@ See [Quarkus design notes](QUARKUS-SUPPORT.md) for the panel-by-panel detail.
   Spring DevTools, and Transactions do not apply to Quarkus; JMS is not available yet.
 - **No transaction capture.** SQL statements carry no transaction id, and `transaction-across-remote-call`,
   `split-transaction-writes`, and `readonly-candidate-transaction` are unavailable. `connection-reacquisition` keeps its count without call sites.
-- **Hibernate ORM statement inspection observes preparation, not execution.** Rows stay visible and qualified, but
-  do not establish execution counts or batching (`unbatched-write-loop` counts only executed JDBC writes), touched tables, N+1 queries, or event-loop blocking. ORM session metrics can
-  supply aggregate SQL time to `route-time-breakdown`, not prove which inspected statement executed; plain JDBC
-  executions are timed and counted even at zero duration.
+- **Unreleased change:** Unlike the latest release, [SQL Trace](features/database.md#sql-trace) measures default-unit
+  Hibernate ORM executions on the default Agroal pool in JVM dev and test mode. Where it can only observe preparation,
+  session totals cannot prove which statements ran or how many rows they read.
 - **No cache events and no WebSocket frames.** `quarkus-cache` exposes no access listener.
 - **`route-time-breakdown` has no authentication phase**, run-start facts are a live-reload total without steps, and
   application events are recorded on the observer side only.
