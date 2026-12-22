@@ -1,5 +1,6 @@
 package org.acme.hibdemo;
 
+import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
@@ -9,17 +10,67 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
-/**
- * Tiny demo endpoint that issues Hibernate ORM SQL on demand, so {@code BootUiQuarkusSqlTraceOrmCaptureTest}
- * can prove the {@code BootUiHibernateStatementInspector} records ORM-issued statements into the shared SQL
- * Trace recorder. The query runs through the {@link EntityManager} (not a wrapped JDBC {@code DataSource}), so
- * a captured row demonstrates the StatementInspector path specifically — the gap the inspector closes.
- */
 @Path("/demo")
-public class DemoQueryResource {
+public class DemoQueryResource implements PanacheRepository<Product> {
 
     @Inject
     EntityManager em;
+
+    @POST
+    @Path("/seed")
+    @Transactional
+    public void seed() {
+        em.unwrap(org.hibernate.Session.class).doWork(connection -> {
+            try (var insert = connection.prepareStatement("insert into Product(id) values (?)")) {
+                for (int i = 1; i <= 600; i++) {
+                    insert.setInt(1, i);
+                    insert.addBatch();
+                }
+                insert.executeBatch();
+            }
+        });
+    }
+
+    @GET
+    @Path("/lazy")
+    @Transactional
+    public int lazy() {
+        var products = list("id <= ?1", 6L);
+        products.forEach(product -> product.getTags().size());
+        return products.size();
+    }
+
+    @GET
+    @Path("/joined")
+    @Transactional
+    public int joined() {
+        var products = list("select p from Product p left join fetch p.tags where p.id <= ?1", 6L);
+        products.forEach(product -> product.getTags().size());
+        return products.size();
+    }
+
+    @GET
+    @Path("/loop")
+    @Transactional
+    public int loop() {
+        int total = 0;
+        for (long i = 1; i <= 6; i++) total += list("id", i).size();
+        return total;
+    }
+
+    @GET
+    @Path("/all")
+    @Transactional
+    public int all() {
+        return listAll().size();
+    }
+
+    @GET
+    @Path("/page")
+    @Transactional
+    public int page() {
+        return find("order by id").page(0, 25).list().size();
+    }
 
     @GET
     @Path("/products")

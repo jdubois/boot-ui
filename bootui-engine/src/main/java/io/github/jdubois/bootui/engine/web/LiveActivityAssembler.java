@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Framework-neutral assembly of the Live Activity merged stream + KPI summary from already-masked source
@@ -104,6 +105,7 @@ import java.util.Set;
 public final class LiveActivityAssembler {
 
     private final long requestSlowThresholdMillis;
+    private final Function<String, String> evictedFirstShape;
 
     /** Maximum characters of a SQL statement shown inline in a stream summary. */
     private static final int MAX_SQL_SUMMARY = 160;
@@ -139,6 +141,11 @@ public final class LiveActivityAssembler {
      *     which a {@code REQUEST} or {@code SCHEDULED} entry is {@code SLOW}; {@code 0} disables the flag
      */
     public LiveActivityAssembler(long requestSlowThresholdMillis) {
+        this(requestSlowThresholdMillis, id -> null);
+    }
+
+    public LiveActivityAssembler(long requestSlowThresholdMillis, Function<String, String> evictedFirstShape) {
+        this.evictedFirstShape = evictedFirstShape;
         this.requestSlowThresholdMillis = Math.max(0L, requestSlowThresholdMillis);
     }
 
@@ -427,8 +434,11 @@ public final class LiveActivityAssembler {
             // rc.user()) takes precedence as the more direct signal; fall back to a correlated security
             // event's principal only when the request itself carried none.
             String securedPrincipal = e.principal() != null ? e.principal() : securedPrincipalByRequestId.get(e.id());
+            List<SqlTraceEntryDto> statements = sqlByRequestId.getOrDefault(e.id(), List.of());
             boolean sqlNPlusOneSuspected = SqlTraceGrouping.anySuspectedNPlusOne(
-                    sqlByRequestId.getOrDefault(e.id(), List.of()), SqlTraceGrouping.DEFAULT_N_PLUS_ONE_THRESHOLD);
+                    statements,
+                    SqlTraceGrouping.DEFAULT_N_PLUS_ONE_THRESHOLD,
+                    statements.isEmpty() || e.requestId() == null ? null : evictedFirstShape.apply(e.requestId()));
             entries.add(new ActivityEntryDto(
                     e.id(),
                     TYPE_REQUEST,

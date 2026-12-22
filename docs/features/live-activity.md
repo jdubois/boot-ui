@@ -173,9 +173,13 @@ The EXCEPTION feed row uses the same group link. **Back to request profile** pre
 Older entries without a group ID open a class-name search instead; BootUI never guesses a group. Cleared, evicted,
 or policy-disabled groups show an explicit unavailable state.
 
-Identical repeated `SELECT`s above `bootui.activity.n-plus-one-threshold` are flagged as a potential N+1. Each flagged
+**Unreleased change:** Unlike the latest release, Live Activity only flags a potential N+1 when the repeated
+`SELECT` reaches `bootui.activity.n-plus-one-threshold` after a different statement. Standalone loops remain
+visible in [Runtime Insights](runtime-insights.md). Each flagged
 group lists the call sites in your own code that issued it (class, method, and line, from
 `bootui.sql-trace.capture-call-site`, on by default), so you know which method to fix.
+If SQL Trace evicts the first statement while later executions of that request remain, the profile keeps
+its fingerprint for the badge, not the SQL text. Counts and timing cover only retained statements.
 
 The drawer's **Performance deep dives** links to the **JFR profile** tab in Runtime Insights and, when the route is
 known, to that route in **Code Paths**. Opening the JFR tab does not start a recording; you must choose **Profile

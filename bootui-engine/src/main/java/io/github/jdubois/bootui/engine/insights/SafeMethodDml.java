@@ -55,6 +55,7 @@ public final class SafeMethodDml implements Observation {
     public Evaluation evaluate(InsightsSnapshot snapshot) {
         List<Finding> findings = new ArrayList<>();
         long eligible = 0;
+        boolean omittedPreparations = false;
         boolean hiddenOrm = snapshot.stack() == InsightsStack.QUARKUS
                 && snapshot.records(JournalSource.ORM)
                 && !snapshot.visible(JournalSource.ORM);
@@ -77,6 +78,7 @@ public final class SafeMethodDml implements Observation {
                     }
                     boolean prepared = preparation(event);
                     if (prepared && (hiddenOrm || !preparationsExecuted)) {
+                        omittedPreparations |= hiddenOrm;
                         continue;
                     }
                     if (!sql.failed() && !SqlShapes.writes(sql.sql()).isEmpty()) {
@@ -106,7 +108,7 @@ public final class SafeMethodDml implements Observation {
         return new Evaluation(
                 eligible,
                 findings,
-                hiddenOrm
+                omittedPreparations
                         ? "The hibernate panel is disabled, so prepared statements cannot be verified as executed"
                                 + " writes and are not counted; timed JDBC executions still are."
                         : null);
@@ -117,7 +119,7 @@ public final class SafeMethodDml implements Observation {
         if (!prepared) {
             return "Counts statements the database executed successfully; a write that failed is not listed.";
         }
-        return "Quarkus Hibernate records SQL when it is prepared, not when it executes. Even a session with executed"
+        return "Only SQL preparation was observed for this statement. Even a session with executed"
                 + " statements cannot prove this particular statement ran or changed rows."
                 + (snapshot.available(JournalSource.ORM)
                         ? " Requests whose metered sessions executed nothing are left out."

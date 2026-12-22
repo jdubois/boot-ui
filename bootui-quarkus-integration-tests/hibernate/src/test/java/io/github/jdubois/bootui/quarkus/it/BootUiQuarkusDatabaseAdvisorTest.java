@@ -34,14 +34,6 @@ import org.junit.jupiter.api.Test;
  * {@code quarkus-hibernate-orm} is also present here — the Hibernate cross-reference rules run (not skipped)
  * against the same {@code EntityDiscoverySource} the Hibernate advisor uses, reusing the shared engine rule
  * registry unmodified.
- *
- * <p>Runs under a dedicated, empty {@link QuarkusTestProfile} so it gets its own isolated application
- * instance. {@code POST /scan} resolves every {@code Instance<DataSource>} CDI bean (including the
- * {@code @Alternative} traced {@code DataSource} that {@code BootUiSqlTraceProducer} wires ahead of the real
- * Agroal pool), which is the first thing in the whole test module to actually instantiate that bean and — as
- * a side effect — register it with the SQL Trace panel's recorder. Sharing the default-profile application
- * instance with {@code BootUiQuarkusSqlTraceOrmCaptureTest} would make that unrelated test's "the panel starts
- * unavailable" assertion order-dependent on whichever test class happens to touch the DataSource first.</p>
  */
 @QuarkusTest
 @TestProfile(BootUiQuarkusDatabaseAdvisorTest.IsolatedProfile.class)

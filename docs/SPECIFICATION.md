@@ -1882,8 +1882,9 @@ Features:
   neither and is counted in the notes. Each section reports its availability, the weakest tier it used, the tier of
   each shown child, and its total, truncated (above 200 entries), and ambiguous counts; `correlationTiers` lists the tiers the adapter can provide, with a reason
   for each one it cannot; and `approximate` flags a profile that used the time window. Every new field is additive.
-  Repeated identical `SELECT`s above
-  `bootui.activity.n-plus-one-threshold` are surfaced as a potential N+1, together with the distinct application call
+  **Unreleased change:** Unlike the latest release, a request's repeated `SELECT` at or above
+  `bootui.activity.n-plus-one-threshold` is a potential N+1 only if its fingerprint differs from the first
+  executed statement's. The profile includes the distinct application call
   site(s) that issued them (from SQL Trace's call-site capture, `bootui.sql-trace.capture-call-site`, on by default) so a
   flagged group names exactly where in the code to look. Each correlated exception carries the `exceptionGroupId` of
   its Exceptions group, so a profile reaches the group's detail through `GET /bootui/api/exceptions/{id}` or
