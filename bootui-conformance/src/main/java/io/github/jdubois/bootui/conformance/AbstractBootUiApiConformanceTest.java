@@ -1244,8 +1244,7 @@ public abstract class AbstractBootUiApiConformanceTest {
 
     @Test
     void advisorViolationPagesStayBoundToTheCountedSnapshot() {
-        for (String panel :
-                List.of("architecture", "hibernate", "spring", "rest-api", "memory", "security", "database-advisor")) {
+        for (String panel : BootUiApiContractCatalog.ruleAdvisors()) {
             if (!isPanelUsableInLiveManifest(panel)) continue;
             BootUiHttpProbe probe = probe();
             Response scanned = probe.request("POST", api("/" + panel + "/scan"), stateChangingHeaders(probe), "");
@@ -1533,8 +1532,7 @@ public abstract class AbstractBootUiApiConformanceTest {
     @Test
     void advisorViolationLocationsAreAlignedBoundedAndOnlyOnLocatedAdvisors() {
         Set<String> located = Set.of("architecture", "rest-api", "hibernate");
-        for (String panel :
-                List.of("architecture", "hibernate", "spring", "rest-api", "memory", "security", "database-advisor")) {
+        for (String panel : BootUiApiContractCatalog.ruleAdvisors()) {
             if (!isPanelUsableInLiveManifest(panel)) continue;
             BootUiHttpProbe probe = probe();
             Response scanned = probe.request("POST", api("/" + panel + "/scan"), stateChangingHeaders(probe), "");
@@ -1791,6 +1789,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         for (String panel : List.of(
                 "architecture",
                 "memory",
+                "build-advisor",
                 "rest-api",
                 "spring",
                 "database-advisor",

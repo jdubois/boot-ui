@@ -1,0 +1,54 @@
+# BootUI
+
+> Start one trusted Spring Boot or Quarkus web application with a local developer console for this launch only.
+> **Unreleased:** The latest release does not include `bootui run` yet. Check capabilities, not version numbers.
+
+## Check before installing
+
+- Confirm the user trusts this checkout and wants to run it. The wrapper, build plugins and app run with their
+  permissions. Do not run untrusted code, production configurations or an ambiguous build.
+- Identify the OS, check `java -version` and `javac -version` (JDK 17+ and compatible with the project).
+  Require exactly one build system. Quarkus 4 requires JDK 21+.
+  - Maven: Spring Boot 4.x MVC or WebFlux with `spring-boot:run` from the application module, not an aggregator.
+    For Quarkus use a standalone `quarkus:dev` project with no parent POM, standard Java sources and permission
+    to create a temporary symbolic link to `src`. If the Quarkus plugin needs a Maven profile, it must already
+    be active. Do not edit `.mvn/maven.config`. Prefer `mvnw` or `mvnw.cmd`, otherwise `mvn`.
+  - Single-project Gradle: `build.gradle` or `build.gradle.kts` with Spring Boot 4.x `bootRun` or Quarkus `quarkusDev`.
+    Prefer `gradlew` or `gradlew.bat`, otherwise system `gradle`. BootUI uses a temporary init script;
+    never install one in Gradle user home.
+- Do not bypass a broken wrapper. For unsupported Quarkus builds, point to the permanent extension guide below and stop.
+- Look for `bootui` on PATH and in the user bin directory below. Run `bootui --version` and `bootui run --help`
+  if found. Reuse a CLI whose run help lists both --no-agent and --no-mcp. If unsupported, report the installed
+  version and stop unless a compatible release is available and the user approves replacing the executable.
+
+## Install only if authorized
+
+Use the official installer for the OS. It installs the latest release, not an unreleased build.
+
+- Linux/macOS: `curl -fsSL https://www.julien-dubois.com/boot-ui/install.sh | sh`
+- Windows PowerShell: `& ([scriptblock]::Create((irm https://www.julien-dubois.com/boot-ui/install.ps1))) -NoPathUpdate`
+
+Never elevate privileges, edit shell profiles or bypass TLS, checksum or signature checks. Stop on verification
+failure. If PATH is missing the command, use `~/.local/bin/bootui` or `$env:LOCALAPPDATA\BootUI\bin\bootui.cmd`
+directly. Recheck version and run help. If unsupported, report that and stop; do not edit the project as a fallback.
+
+## Launch and verify
+
+1. Explain that `bootui run` requests Java instrumentation for runtime evidence and a local MCP server for coding
+   tools. Respect --no-agent and --no-mcp independently or together. Do not change profiles, access policy, build
+   files or IDE settings. Do not run `bootui init`. An incompatible installed starter needs an approved upgrade,
+   not a second starter.
+2. Run `bootui run` with only the requested opt-outs in a terminal the user can access. Keep it attached.
+   Normal compilation output and dependency caches are expected. On failure, relay the error and exit status.
+3. Use only this launch's verified loopback URLs and read-only checks. Confirm the console opens; use the reported
+   API mount for GET /overview and match run.instanceId if available. Never guess a port, select by name alone,
+   invoke tools, toggle settings or scan. If identity is uncertain, report unverified and stop checking.
+4. Report the actual console URL, Java agent state and MCP state and URL when verified. Distinguish a request
+   from an armed agent or enabled server. An inactive console need not mean the app failed. Name the terminal
+   and tell the user to press Ctrl+C there to stop this launch.
+
+## References
+
+- [CLI and verification](https://www.julien-dubois.com/boot-ui/cli#run-from-source)
+- [Permanent Spring Boot starter](https://www.julien-dubois.com/boot-ui/setup#add-the-starter-dependency)
+- [Quarkus extension](https://www.julien-dubois.com/boot-ui/setup/quarkus)

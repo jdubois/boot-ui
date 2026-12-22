@@ -95,7 +95,7 @@
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
         <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
-        <native-build-tools-plugin.version>1.1.20</native-build-tools-plugin.version>
+        <native-build-tools-plugin.version>1.1.21</native-build-tools-plugin.version>
         <asm.version>9.11.1</asm.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Test-scope only: compiles the engine's Kotlin advisor fixtures. No BootUI module ships Kotlin.
@@ -249,7 +249,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.6.1</version>
+                    <version>3.7.0</version>
                     <configuration>
                         <!-- A modest, fixed number of test-class forks, reused across classes assigned to
                              each one (JVM start-up is amortized instead of paid per class). This is
@@ -550,6 +550,19 @@
 
     <profiles>
         <profile>
+            <id>skip-incomplete-cache-entries</id>
+            <activation>
+                <property>
+                    <name>maven.test.skip</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <!-- The sample launcher skips test compilation. Never restore that output in a normal build. -->
+                <maven.build.cache.skipSave>true</maven.build.cache.skipSave>
+            </properties>
+        </profile>
+        <profile>
             <id>kotlin-daemon-jdk24plus</id>
             <activation>
                 <jdk>[24,)</jdk>
@@ -748,6 +761,10 @@
         </profile>
         <profile>
             <id>release</id>
+            <properties>
+                <!-- Never restore or save outputs while staging, verifying or signing a release. -->
+                <maven.build.cache.enabled>false</maven.build.cache.enabled>
+            </properties>
             <build>
                 <plugins>
                     <!--

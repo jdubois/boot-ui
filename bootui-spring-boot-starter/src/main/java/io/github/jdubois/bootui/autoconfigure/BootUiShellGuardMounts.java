@@ -58,7 +58,7 @@ public final class BootUiShellGuardMounts {
     }
 
     /** Normalizes a configured path prefix to either {@code ""} or a value like {@code "/app"}. */
-    private static String pathPrefix(String value) {
+    static String pathPrefix(String value) {
         if (value == null) {
             return "";
         }

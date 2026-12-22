@@ -1,3 +1,5 @@
+import {isPanelEnabled} from './panelNavigation.js'
+
 const NOT_APPLICABLE_REASON = /\bnot applicable\b/i
 
 export const availableOnlyPanels = new Set([
@@ -32,6 +34,7 @@ export function isPanelNotApplicable(panel) {
 
 export function isVisibleHomePanel(name, panelLookup) {
   const panel = panelLookup.get(name)
+  if (name === 'build' || name === 'build-advisor') return isPanelEnabled(panel)
   if (isPanelNotApplicable(panel)) return false
   return !availableOnlyPanels.has(name) || panel?.available === true
 }
@@ -310,6 +313,13 @@ export const homeGuide = [
         panels: ['cli', 'mcp-server']
       }
     ]
+  },
+  {
+    id: 'build',
+    title: 'Improve its build',
+    description: 'Review Maven configuration and find where builds spend time.',
+    icon: 'bi-hammer',
+    panels: ['build-advisor', 'build']
   }
 ]
 
@@ -382,6 +392,8 @@ export const homePanelDescriptions = {
   'rest-api': 'Review API design, endpoint contracts and error handling.',
   spring: 'Review framework-specific application practices.',
   'database-advisor': 'Assess database structure and schema practices.',
+  'build-advisor': 'Run offline checks and review suggested Maven changes.',
+  build: 'Explore recorded Maven timelines, tests and downloads.',
   hibernate: 'Review entity mappings, fetching and persistence practices.',
   memory: 'Review memory findings and their supporting evidence.',
   security: 'Assess the application security configuration.',

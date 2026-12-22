@@ -1,8 +1,13 @@
 package io.github.jdubois.bootui.quarkus;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.github.jdubois.bootui.core.dto.PanelDto;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +31,23 @@ class QuarkusPanelAvailabilityTest {
     private Map<String, PanelDto> manifestById(StubConfig config) {
         return new QuarkusPanelAvailability(config)
                 .manifest().panels().stream().collect(Collectors.toMap(PanelDto::id, Function.identity()));
+    }
+
+    @Test
+    void mavenPanelsTrackEvidenceWithoutReadingHistoryOrScanning() {
+        QuarkusPanelAvailability panels = new QuarkusPanelAvailability(StubConfig.empty());
+        BuildService service = mock();
+        panels.build = mock();
+        when(panels.build.isResolvable()).thenReturn(true);
+        when(panels.build.get()).thenReturn(service);
+        for (String id : List.of(BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR)) {
+            when(service.available()).thenReturn(false);
+            assertThat(panels.panelUnavailableReason(id)).contains("Maven");
+            when(service.available()).thenReturn(true);
+            assertThat(panels.isPanelAvailable(id)).isTrue();
+        }
+        verify(service, never()).scan();
+        verify(service, never()).report();
     }
 
     @Test

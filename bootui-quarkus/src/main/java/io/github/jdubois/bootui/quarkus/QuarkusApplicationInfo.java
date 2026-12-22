@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.core.BootUiInfo;
 import io.github.jdubois.bootui.core.dto.ActivationStatus;
 import io.github.jdubois.bootui.core.dto.OverviewDto;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
+import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.quarkus.runtime.StartupEvent;
 import io.smallrye.config.SmallRyeConfig;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -72,7 +73,7 @@ public class QuarkusApplicationInfo {
                 // Quarkus REST runs on Vert.x; it has no Spring servlet/reactive web-type distinction,
                 // and the dashboard does not surface this field, so leave it unset.
                 null,
-                optInt("quarkus.http.port"),
+                QuarkusRun.httpPort(optInt("quarkus.http.port")),
                 optInt("quarkus.management.port"),
                 optString("quarkus.http.root-path", ""),
                 null,

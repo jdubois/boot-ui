@@ -3,6 +3,9 @@ package io.github.jdubois.bootui.autoconfigure.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,6 +17,7 @@ import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveSecurityControlle
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveWebSocketMetadataProvider;
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
+import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
@@ -58,6 +62,31 @@ class PanelsControllerTests {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.platform").value(PanelsReport.PLATFORM_SPRING_BOOT))
                     .andExpect(jsonPath("$.panels.length()").value(PANEL_IDS.size()));
+        }
+    }
+
+    @Test
+    void mavenPanelsFollowCurrentEvidenceWithoutReadingHistoryOrScanning() {
+        try (GenericApplicationContext context = new GenericApplicationContext()) {
+            BuildService service = mock(BuildService.class);
+            context.registerBean(BuildService.class, () -> service);
+            context.refresh();
+            PanelsController controller =
+                    new PanelsController(context, context.getEnvironment(), new BootUiProperties());
+            for (boolean available : List.of(false, true)) {
+                when(service.available()).thenReturn(available);
+                assertThat(controller.panels().panels())
+                        .filteredOn(panel -> List.of(BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR)
+                                .contains(panel.id()))
+                        .hasSize(2)
+                        .allSatisfy(panel -> {
+                            assertThat(panel.available()).isEqualTo(available);
+                            if (!available)
+                                assertThat(panel.unavailableReason()).contains("Maven");
+                        });
+            }
+            verify(service, never()).report();
+            verify(service, never()).scan();
         }
     }
 

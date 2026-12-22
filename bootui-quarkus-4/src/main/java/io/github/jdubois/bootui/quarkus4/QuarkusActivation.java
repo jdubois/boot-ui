@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.quarkus4;
 
 import io.github.jdubois.bootui.quarkus4.nativeconsole.BootUiNativeActivation;
+import io.quarkus.runtime.ImageMode;
 import io.quarkus.runtime.LaunchMode;
 
 /**
@@ -14,6 +15,10 @@ public final class QuarkusActivation {
 
     public static boolean isActive(LaunchMode launchMode) {
         return BootUiNativeActivation.isActive(launchMode);
+    }
+
+    public static boolean isJvmDevelopment(LaunchMode mode) {
+        return mode == LaunchMode.DEVELOPMENT && ImageMode.current() == ImageMode.JVM;
     }
 
     public static boolean isNativeInactive() {

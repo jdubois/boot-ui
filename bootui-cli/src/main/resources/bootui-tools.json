@@ -141,6 +141,67 @@
       "example": "bootui beans --query dataSource"
     },
     {
+      "name": "get_build_report",
+      "command": "build report",
+      "schema": "NONE",
+      "panel": "build",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Read recent observed Maven builds without starting a build or an advisor scan.",
+      "description": "Read recent observed Maven builds without starting a build or an advisor scan. Each build shows the 10 slowest modules, goal executions and downloads, the first 10 cache decisions and up to 10 dependencies per shown module. Check limitations for omissions. Compare workspace.checkoutId and historyId with the recorder output. Plain Maven and IDE builds are not recorded. Missing telemetry does not mean the build succeeded or that no builds ran.",
+      "example": "bootui build report"
+    },
+    {
+      "name": "get_build_advisor_report",
+      "command": "build-advisor report",
+      "schema": "NONE",
+      "panel": "build-advisor",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Read the cached Maven Build advisor report without rescanning.",
+      "description": "Read the cached Maven Build advisor report without rescanning. Check scan status and coverage before requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor before edits. In rules, TIP entries are optional, not findings. Review snippet and followUpSnippets before proposing changes. Running builds requires separate approval. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_build_advisor_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code.",
+      "example": "bootui build-advisor report"
+    },
+    {
+      "name": "build_advisor_scan",
+      "command": "build-advisor scan",
+      "schema": "NONE",
+      "panel": "build-advisor",
+      "action": true,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Inspect local Maven declarations without running Maven.",
+      "description": "Inspect local Maven declarations without running Maven. Check coverage before interpreting zero findings. tipCount counts optional performance tips separately. Read get_build_advisor_report for the tips and snippets. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_build_advisor_report and page a rule's retained violations with get_build_advisor_rule_violations, without scanning again.",
+      "example": "bootui build-advisor scan"
+    },
+    {
+      "name": "get_build_advisor_rule_violations",
+      "command": "build-advisor violations",
+      "schema": "RULE_VIOLATIONS",
+      "panel": "build-advisor",
+      "action": false,
+      "stacks": [
+        "QUARKUS",
+        "SPRING_MVC",
+        "SPRING_WEBFLUX"
+      ],
+      "summary": "Read one page of retained violations for the exact rule id from get_build_advisor_report and that cached report's violationDetails.scanId.",
+      "description": "Read one page of retained violations for the exact rule id from get_build_advisor_report and that cached report's violationDetails.scanId. This never starts a scan. Default offset 0 and limit 100; limit is capped at min(1000, transport max-results). Advance by page.returned while page.hasMore; page.total and page.matched count retained entries, not violationCount. If truncated, retention overflow or unavailable upstream details prevent a complete list. Verify each finding before changing code. A refusal is a tool error whose text says why: an unknown rule (not a rule of this advisor), a rule with no findings in that scan (it passed, was skipped, or failed), or a stale or missing scanId, for which reread the cached report rather than start a new scan. On MCP -32003 byte-budget refusal, retry the same scanId and offset with a smaller limit; a refusal is not an empty or completed page. A non-empty locations list aligns index-for-index with violations (a null entry has no location); an empty list means no violation on the page has one. A page's violationCount is the scan's total; where its suppressed list is non-empty, entries marked true were dismissed by the developer and no longer count in the report.",
+      "example": "bootui build-advisor violations <ruleId> --scan-id <scanId> --limit 100",
+      "idHelp": "A rule id and the violationDetails.scanId from 'bootui build-advisor report'."
+    },
+    {
       "name": "get_cache_stats",
       "command": "cache",
       "schema": "NONE",

@@ -131,6 +131,7 @@ const groups = [
       'SECURITY-CHECKS.md',
       'VULNERABILITIES-CHECKS.md',
       'MEMORY-CHECKS.md',
+      'BUILD-CHECKS.md',
       'PENTEST-CHECKS.md',
       'GRAALVM-READINESS-CHECKS.md',
       'CRAC-READINESS-CHECKS.md',

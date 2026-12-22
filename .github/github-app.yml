@@ -27,6 +27,12 @@ scripts:
     triggers:
       - session.create
 
+  # Use this checkout's advisor, not a possibly older global CLI.
+  - name: Check Maven configuration
+    command: >-
+      ./mvnw -B -ntp -pl bootui-cli -am package -DskipTests
+      && exec java -jar bootui-cli/target/bootui-cli-*-all.jar maven doctor
+
   # One action starts the Docker-free Spring sample and Vite. Open the Vite
   # console for UI hot reload; Java edits are compiled on the next launch.
   # Stop/failure shuts down both owned process groups. Maven stays online.

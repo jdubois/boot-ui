@@ -2,6 +2,7 @@ package io.github.jdubois.bootui.autoconfigure;
 
 import io.github.jdubois.bootui.autoconfigure.reactive.ReactiveBootUiShellGuardFilter;
 import io.github.jdubois.bootui.autoconfigure.safety.BootUiShellGuardFilter;
+import java.util.Properties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -9,8 +10,10 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnResource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -50,6 +53,20 @@ import org.springframework.core.env.Environment;
 public class BootUiShellGuardAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(BootUiShellGuardAutoConfiguration.class);
+
+    @Bean
+    ApplicationListener<ApplicationReadyEvent> bootUiInactiveRunReady(ApplicationContext context) {
+        return event -> {
+            BootUiRun launch = BootUiRun.from(context.getEnvironment());
+            if (launch != null && event.getApplicationContext() == context) {
+                BootUiActivation activation =
+                        BootUiActivationCondition.resolve(context.getEnvironment(), context.getClassLoader());
+                Properties status = new Properties();
+                status.setProperty("reason", activation.inactivity().name());
+                launch.ready(false, status);
+            }
+        };
+    }
 
     @Bean
     SmartInitializingSingleton bootUiInactiveStartupDiagnostic(ApplicationContext context) {

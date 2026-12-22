@@ -14,6 +14,10 @@
     <description>Quarkus 4 build-time wiring and platform checks.</description>
     <properties>
         <maven.deploy.skip>false</maven.deploy.skip>
+        <!-- The source generator reads these outside the normal source roots. -->
+        <maven.build.cache.input.manifest>shared-quarkus-sources.txt</maven.build.cache.input.manifest>
+        <maven.build.cache.input.generator>../bootui-quarkus-4-parent/src/build/java</maven.build.cache.input.generator>
+        <maven.build.cache.input.shared>../bootui-quarkus-deployment/src/main/java</maven.build.cache.input.shared>
     </properties>
     <dependencies>
         <!-- Arc deployment brings AdditionalBeanBuildItem + the core deployment API (Feature/IndexDependency/
@@ -202,7 +206,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
                 <executions>
                     <execution>
                         <goals>

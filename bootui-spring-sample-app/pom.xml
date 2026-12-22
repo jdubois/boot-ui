@@ -204,7 +204,7 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
-            <version>3.2.1</version>
+            <version>3.3.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -335,6 +335,11 @@
                 <configuration>
                     <!-- A secret-named system property the API conformance suite asserts is masked in JVM input arguments. -->
                     <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Dbootui.conformance.jvm-password=conformance-raw-jvm-secret</argLine>
+                    <systemPropertyVariables>
+                        <!-- Wildcard binds can cost Tomcat two acceptor waits per cached context on macOS,
+                             exceeding Surefire's fork exit deadline. Tests needing a wildcard override this. -->
+                        <server.address>127.0.0.1</server.address>
+                    </systemPropertyVariables>
                     <excludedGroups>oracle-live</excludedGroups>
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>com.julien-dubois.bootui:bootui-agent</classpathDependencyExclude>
@@ -344,7 +349,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
                 <executions>
                     <execution>
                         <goals>
@@ -377,19 +382,6 @@
     </build>
 
     <profiles>
-        <!-- The default Surefire execution also exercises the live Docker database profiles. -->
-        <profile>
-            <id>ci-fresh-live-tests</id>
-            <activation>
-                <property>
-                    <name>bootui.ci.freshLiveTests</name>
-                    <value>true</value>
-                </property>
-            </activation>
-            <properties>
-                <cacheteria.tests.default-test>false</cacheteria.tests.default-test>
-            </properties>
-        </profile>
         <profile>
             <id>macos-aarch64-netty-dns</id>
             <activation>

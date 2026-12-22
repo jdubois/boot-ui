@@ -22,6 +22,7 @@ target/
 .flattened-pom.xml
 # Per-worktree local Maven repository used by the GitHub Copilot app scripts.
 .m2/
+/build-cache/
 *.class
 *.jar
 *.war

@@ -497,8 +497,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
 
     def test_existing_immutability_rules_still_hold(self):
         for old, new, message in (
-            ("git add -u -- . ':(exclude).mvn/extensions.xml'", "git add -u", "release staging must exclude"),
-            ("git diff --cached --exit-code HEAD -- .mvn/extensions.xml", "true", "unchanged in the release commit"),
+            ("git add -u", "git add -u -- pom.xml", "stage all tracked release changes"),
+            ("if ! git diff --cached --quiet; then", "if true; then", "check the staged release changes"),
             ('git tag -s "$TAG"', 'git tag "$TAG"', "signed annotated release tag creation"),
             ('git verify-tag "$TAG"', "true", "new tag signature verification"),
             ("git push --atomic origin", "git push origin", "atomic branch and tag push"),
@@ -506,15 +506,6 @@ class ReleaseIntegrityTests(unittest.TestCase):
         ):
             with self.subTest(old=old):
                 self.assert_rejected(self.mutate(old, new), message)
-
-    def test_every_release_checkout_filters_before_maven(self):
-        command = "        run: java .github/scripts/PrepareMaven.java\n"
-        parts = WORKFLOW.read_text().split(command)
-        self.assertEqual(len(parts), 4)
-        for index in range(1, len(parts)):
-            with self.subTest(checkout=index):
-                content = command.join(parts[:index]) + command.join(parts[index:])
-                self.assert_rejected(content, "omit Cacheteria before Maven runs")
 
     def test_java_agent_is_in_the_publication_reactor(self):
         for modules in (
@@ -693,6 +684,17 @@ class ReleaseIntegrityTests(unittest.TestCase):
         ):
             with self.subTest(new=new):
                 self.assert_rejected(self.mutate(cli, new), message)
+
+    def test_release_builds_cannot_reuse_cached_outputs(self):
+        self.assert_rejected(
+            None, "release profile must disable the Maven build cache",
+            root_files=self.mutate_root("pom.xml", "<maven.build.cache.enabled>false</maven.build.cache.enabled>",
+                                        "<maven.build.cache.enabled>true</maven.build.cache.enabled>"),
+        )
+        self.assert_rejected(
+            self.mutate("-Prelease clean install", "clean install"),
+            "publication must use the cache-disabled release profile",
+        )
 
     def test_staging_uses_the_publication_reactor_and_the_bundle_check(self):
         self.assert_rejected(
@@ -1093,8 +1095,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
 
     def test_docker_cache_cannot_publish_untested_layers_even_with_matching_retries(self):
         self.assert_rejected(
-            None, "Maven and Cacheteria seeds",
-            docker=DOCKER.read_text().replace("cacheteria-seed=${{ runner.temp }}/bootui-cacheteria", "cacheteria-seed=."),
+            None, "must reuse the Maven seed",
+            docker=self.mutate_file(DOCKER, "maven-seed=${{ env.MAVEN_SEED_DIR }}", "maven-seed=.", count=4),
         )
         export = "cache-to: type=inline"
         unsafe = "cache-to: type=registry,ref=example/untested:cache"

@@ -106,8 +106,13 @@ Default activation rules:
   - `bootui.enabled=OFF`.
   - Active profile is `prod` or `production`, unless `bootui.enabled=ON` is set.
 
-`bootui.enabled=AUTO` is the default. BootUI must fail closed: if no enabled profile is active and DevTools is not on
-the classpath, it should not expose the UI.
+`bootui.enabled=AUTO` is the default. Ordinary launches fail closed without an enabled profile or DevTools.
+
+**Unreleased:** On Spring MVC and WebFlux, [`bootui run`](CLI.md#run-from-source) also permits `AUTO` for one
+local launch without active profiles, configured default profiles or explicit profile lists. It sets neither
+a profile nor `bootui.enabled=ON`. When active profiles are absent, evaluate configured defaults. Never treat
+an unknown profile as development, override `OFF` or invalid settings, or add launch defaults for a disabled
+profile, including a mixed `dev,prod` selection. The same decision applies to early startup and the inactive shell.
 
 Failing closed covers the packaged console itself, not only its API. When BootUI is inactive no controller, resource
 handler, or safety filter is registered, but `bootui-ui` still ships the compiled shell on the classpath at
@@ -302,8 +307,10 @@ and stops only the duplicate caller's spinner.
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
 its code**, and **Let your agent help**, each with a short explanation.
+**Unreleased:** When either Maven panel is available, **Improve its build** precedes **Let your agent help**
+and shows the available Maven Build and Maven Dashboard links without a topic step.
 **Test its security** includes Pentesting. Guides show optional integrations only when available and omit panels
-that do not apply to the running platform or runtime, along with any resulting empty topics. The five diagnostic guides
+that do not apply to the running platform or runtime, along with any resulting empty topics. The diagnostic guides
 progressively reveal topics, then destinations, covering every applicable panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
 with separate, explicit documentation links. Its installation blocks have top-right copy controls; copying never
 executes commands, and clipboard denial leaves the text selectable with manual-copy guidance. It also routes to
@@ -1183,6 +1190,32 @@ Acceptance criteria:
   See [Memory check time boundaries](MEMORY-CHECKS.md#time-and-collector-boundaries).
 - Suggested options are clearly presented as recommendations, not automatic changes.
 - JVM argument disclosure is reviewed as part of release hardening.
+
+### Maven builds
+
+**Unreleased:** On the JVM a readable regular `pom.xml` in the application working directory, without a competing
+Gradle build, enables `build` and `build-advisor`. An absolute `BOOTUI_MAVEN_ROOT` selects that exact project;
+invalid overrides fail closed. Availability checks file metadata only. For reports and local commands, automatic
+discovery walks at most 12 levels, following literal local module or subproject declarations across gaps in
+the POM chain, stopping at `.git`, `.mvn` or links. `bootui run` starts discovery at the original Maven module
+even if the application runs elsewhere. Discovery does not run a scan or resolve dependencies.
+Both reports expose `workspace` when identified: relative or symbolic `pom`, `checkoutId` and `historyId`
+(12 hexadecimal characters derived from the real root and history directory paths respectively; `historyId`
+is null if the location cannot be resolved), `command` for the platform's wrapper or system Maven and a nullable
+`notice` when an unreadable ancestor limits discovery. Switching roots invalidates cached findings and their pages.
+No absolute paths are returned. `GET <api>/build` returns
+`available`, `message` and up to ten newest structured builds. Each has module and goal timings, dependency path,
+downloads, cache evidence, nullable test counts and limitations. A session without an end event is `RUNNING` only
+while its recording process identity matches, otherwise `INTERRUPTED`.
+
+`GET <api>/build-advisor` reads the latest snapshot (initially `NOT_SCANNED`). `POST <api>/build-advisor/scan`
+performs the bounded [Maven checks](BUILD-CHECKS.md), subject to read-only policy and single-flight admission.
+The response contains scan status, evidence, the rule catalog, findings, severity counts and a detail snapshot.
+`TIP` rows in `rules` are unscored and excluded from `results` and violation totals. A rule's `snippet` may be
+followed by `followUpSnippets`, an ordered map of labels to copyable text, empty when there are no additional steps.
+The compact MCP and CLI `build_advisor_scan` response includes `tipCount` separately from `findingsFound` and
+`topFindings`. Read `get_build_advisor_report` for the rules and snippets without rescanning.
+`GET <api>/build-advisor/rules/{id}/violations?scanId=...` pages that snapshot. No endpoint runs Maven.
 
 ### 5.11 Dependencies Advisor
 
@@ -3637,6 +3670,10 @@ Initial endpoints:
 | `/bootui/api/spring`                     | GET    | Latest Spring Advisor scan report                                                      |
 | `/bootui/api/spring/scan`                | POST   | Run explicit read-only Spring context and configuration checks                         |
 | `/bootui/api/memory`                     | GET    | Latest Memory Advisor scan report                                                      |
+| `/bootui/api/build`                      | GET    | Local Maven build history, without starting Maven                                       |
+| `/bootui/api/build-advisor`              | GET    | Latest Maven Build report                                                               |
+| `/bootui/api/build-advisor/scan`         | POST   | Check local Maven declarations offline                                                  |
+| `/bootui/api/build-advisor/rules/{id}/violations` | GET | Page retained findings by scan ID                                                  |
 | `/bootui/api/memory/scan`                | POST   | Run explicit JVM checks; optional `includeHistogram` (`true` or `false`) overrides `bootui.memory.include-histogram` (default `true`); selection is returned as `scan.includeHistogram` |
 | `/bootui/api/graalvm`                        | GET    | Latest GraalVM native-image readiness report                                           |
 | `/bootui/api/graalvm/scan`                   | POST   | Run explicit native-image readiness checks                                             |
@@ -3902,7 +3939,7 @@ Tools group) that documents what the server exposes and provides a runtime on/of
 
 Design rules:
 
-- **Opt-in and fail-closed.** Disabled by default. `bootui.mcp.enabled=ON` starts it enabled; `OFF` (default) and `AUTO`
+- **Opt-in and fail-closed.** Disabled by default on ordinary launches. `bootui.mcp.enabled=ON` starts it enabled; `OFF` (default) and `AUTO`
   start it disabled. BootUI's own activation condition keeps it confined to dev contexts, so it is never reachable in
   production.
 - **Runtime toggle that overrides configuration.** The MCP server beans are always registered while BootUI is active,
@@ -3910,6 +3947,8 @@ Design rules:
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),
   overriding the configured property for the lifetime of the running application. While disabled, JSON-RPC requests are
   refused in-band with a `server disabled` error.
+- **Unreleased:** For an eligible `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
+  still starts it disabled. `--no-mcp` vetoes both startup and live enablement, even with explicit `ON`.
 - **In-process and dependency-light.** Implemented as a hand-rolled JSON-RPC 2.0 server (`initialize`, `ping`,
   `server/discover`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`) served over the existing HTTP stack at
   `POST /bootui/api/mcp`, with a
@@ -3940,9 +3979,10 @@ Design rules:
   busy message. Panel disabled/read-only policy is checked first, and the aggregate MCP concurrent-call cap remains a
   separate capacity limit.
 - **Tool surface.** Every available panel with a safe passive read has an MCP read tool:
-  - Advisor actions: `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`,
+  - Maven build history: `get_build_report`.
+  - Advisor actions: `build_advisor_scan`, `architecture_scan`, `spring_scan`, `hibernate_scan`, `database_advisor_scan`, `memory_scan`,
     `security_scan`, `pentest_scan`, `rest_api_scan`, `graalvm_scan`, `crac_scan`, and `vulnerabilities_scan`.
-  - Cached advisor reports: `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
+  - Cached advisor reports: `get_build_advisor_report`, `get_architecture_report`, `get_spring_report`, `get_hibernate_report`,
     `get_database_advisor_report`, `get_memory_report`, `get_security_report`, `get_pentest_report`,
     `get_rest_api_report`, `get_graalvm_report`, `get_crac_report`, and `get_vulnerabilities_report`.
   - Runtime Insights: `get_runtime_insights`, `get_runtime_insight`, `get_runtime_impact`,
@@ -3967,7 +4007,7 @@ Design rules:
     `get_side_effects`, `get_devtools_status`,
     `get_dev_services`,
     `get_hibernate_statistics`, and `get_websockets`.
-  - Advisor violation pages: `get_architecture_rule_violations`, `get_spring_rule_violations`,
+  - Advisor violation pages: `get_build_advisor_rule_violations`, `get_architecture_rule_violations`, `get_spring_rule_violations`,
     `get_hibernate_rule_violations`, `get_database_advisor_rule_violations`, `get_memory_rule_violations`,
     `get_security_rule_violations`, and `get_rest_api_rule_violations` (see Advisor violation pages above).
   - Pentesting surface and active verification:
@@ -4200,6 +4240,23 @@ Design rules:
   precedence. The Markdown summary shows at most 50 sanitized rule summaries, prioritizes threshold-meeting findings,
   names stable assessment error codes, and states when additional summaries remain in the complete bundle; raw finding
   text is never included.
+- **Unreleased:** `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
+  target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
+  Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).
+  Maven launches pass `-Dmaven.build.cache.cacheSingleGoal=false` so foreground goals execute even on a warm cache.
+  Explicit `bootui maven observe` commands retain the caller's cache policy.
+  For Quarkus on Maven, stage a private POM and output directory, link only `src` for reload and reject an
+  ambiguous layout or a changed application dependency graph before launching. Maven's effective model must
+  include the Quarkus plugin, whether declared directly or through an active profile. Do not activate profiles.
+  Prefer the project wrapper
+  (`mvnw`/`mvnw.cmd` or `gradlew`/`gradlew.bat`), using the system tool only if absent. Pass a temporary Gradle
+  init script without installing it in Gradle user home. Add only missing dependencies for this invocation. Reuse an
+  installed starter that supports the launch contract or fail with upgrade guidance. Reject incompatible remote
+  access or trust settings without changing the listener. Request the matching Java agent and local MCP before
+  launch, subject to application restrictions. `--no-agent` prevents attachment and claims; both opt-outs override
+  application settings or fail the launch. Verify the launched process and instance identity before reporting
+  loopback URLs, using separate UI and API mounts. Distinguish inactive and unverified from failure. Stream logs,
+  relay the launched build’s exit status, return `1` on usage or launcher errors and stop only this launch on Ctrl+C.
 - **Local documentation and updates are client-side exceptions.** `docs` lists, reads, and searches release-bundled
   user documentation without an application, filesystem writes, or network access. Pages are raw Markdown unless
   `--json` is explicit, including when piped. `update --check` performs a fresh bounded Maven lookup without local
@@ -4232,6 +4289,7 @@ collapsible:
   - Memory.
   - Security.
   - Dependencies.
+  - Maven Build.
 - Runtime:
   - JVM Tuning.
   - Health.
@@ -4290,6 +4348,7 @@ collapsible:
 - Developer tools:
   - MCP Server.
   - Command Line.
+  - Maven Dashboard.
   - Spring DevTools.
   - Dev Services.
 - Disabled / unavailable:

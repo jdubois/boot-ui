@@ -11,6 +11,8 @@
     { "id": "heap-dump", "title": "Heap Dump", "actionCapable": true },
     { "id": "threads", "title": "Threads", "actionCapable": true },
     { "id": "memory", "title": "Memory", "actionCapable": true },
+    { "id": "build", "title": "Maven Dashboard", "actionCapable": false },
+    { "id": "build-advisor", "title": "Maven Build", "actionCapable": true },
     { "id": "startup", "title": "Startup Timeline", "actionCapable": false },
     { "id": "graalvm", "title": "GraalVM", "actionCapable": true },
     { "id": "config", "title": "Configuration", "actionCapable": true },

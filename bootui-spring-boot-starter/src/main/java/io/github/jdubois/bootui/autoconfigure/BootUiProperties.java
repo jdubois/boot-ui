@@ -11,6 +11,7 @@ import io.github.jdubois.bootui.engine.journal.RuntimeJournalSettings;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.mysql.MySqlRowLimits;
 import io.github.jdubois.bootui.engine.oracle.OracleRowLimits;
+import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
 import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
@@ -20,7 +21,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -30,7 +34,36 @@ import org.springframework.util.unit.DataSize;
  * {@link BootUiActivationCondition} for the activation rules.</p>
  */
 @ConfigurationProperties(prefix = "bootui")
-public class BootUiProperties {
+public class BootUiProperties implements InitializingBean {
+
+    private BootUiRun launch;
+    private String runServletPrefix = "";
+
+    @Autowired
+    void applyLaunchPolicy(Environment environment) {
+        launch = BootUiRun.from(environment);
+        if (launch != null) {
+            runServletPrefix = BootUiShellGuardMounts.pathPrefix(environment.getProperty("spring.mvc.servlet.path"));
+        }
+    }
+
+    @Override
+    public void afterPropertiesSet() {
+        // @PropertySource and other late configuration can change settings after the early agent decision.
+        if (launch != null) {
+            BootUiRun.requireLocal(
+                    allowNonLocalhost, trustedProxies != null && trustedProxies.length != 0, trustContainerGateway);
+        }
+    }
+
+    private boolean mcpLocked(String id) {
+        return launch != null && launch.mcpVetoed() && BootUiPanels.MCP_SERVER.equals(id);
+    }
+
+    /** DispatcherServlet prefix for launch-time filter registrations and the shell, not part of MVC mappings. */
+    public String runServletPrefix() {
+        return runServletPrefix;
+    }
 
     /**
      * Enable BootUI. AUTO activates only in dev/local contexts.
@@ -418,7 +451,7 @@ public class BootUiProperties {
 
     public boolean isPanelReadOnly(String id) {
         Panel panel = panels.get(id);
-        return readOnly || (panel != null && panel.isReadOnly());
+        return readOnly || mcpLocked(id) || (panel != null && panel.isReadOnly());
     }
 
     public String panelDisabledReason(String id) {
@@ -426,6 +459,9 @@ public class BootUiProperties {
     }
 
     public String panelReadOnlyReason(String id) {
+        if (mcpLocked(id)) {
+            return "MCP is disabled for this launch by bootui run --no-mcp.";
+        }
         if (readOnly) {
             return "BootUI is read-only via bootui.read-only=true";
         }

@@ -15,10 +15,10 @@ class McpToolCatalogTests {
 
     @Test
     void advertisesTheFullToolSurfacePerStack() {
-        assertThat(McpToolCatalog.entries()).hasSize(137);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(137);
-        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(136);
-        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(122);
+        assertThat(McpToolCatalog.entries()).hasSize(141);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_MVC)).hasSize(141);
+        assertThat(McpToolCatalog.namesFor(Stack.SPRING_WEBFLUX)).hasSize(140);
+        assertThat(McpToolCatalog.namesFor(Stack.QUARKUS)).hasSize(126);
     }
 
     @Test
@@ -285,8 +285,15 @@ class McpToolCatalogTests {
 
     @Test
     void everyAdvisorDetailToolIsAReadOnTheSameStacksAndPanelAsItsReport() {
-        for (String advisor :
-                List.of("architecture", "hibernate", "spring", "rest_api", "memory", "security", "database_advisor")) {
+        for (String advisor : List.of(
+                "architecture",
+                "hibernate",
+                "spring",
+                "rest_api",
+                "memory",
+                "build_advisor",
+                "security",
+                "database_advisor")) {
             McpToolCatalog.Entry details =
                     McpToolCatalog.byName("get_" + advisor + "_rule_violations").orElseThrow();
             McpToolCatalog.Entry report =

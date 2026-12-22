@@ -2,11 +2,21 @@ package io.github.jdubois.bootui.quarkus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
+import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Unit tests for {@link QuarkusPanelAccessConfig}, pinning parity with Spring's {@code BootUiProperties}. */
 class QuarkusPanelAccessConfigTest {
+
+    @Test
+    void noMcpLocksOnlyTheMcpServerPanel() {
+        var config = new QuarkusPanelAccessConfig(StubConfig.empty(), new LaunchSignal(Path.of("launch"), true, false));
+        assertThat(config.isPanelReadOnly("mcp-server")).isTrue();
+        assertThat(config.panelReadOnlyReason("mcp-server")).contains("--no-mcp");
+        assertThat(config.isPanelReadOnly("memory")).isFalse();
+    }
 
     @Test
     void panelIsEnabledByDefault() {

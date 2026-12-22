@@ -10,6 +10,21 @@ const showcaseVideo = computed(() => frontmatter.value.showcaseVideo === true)
 </script>
 
 <template>
+  <section class="bootui-home-section bootui-home-start" aria-labelledby="run-from-source">
+    <h2 id="run-from-source">Try BootUI in your app</h2>
+    <div vp-content>
+      <p>
+        <strong>Unreleased:</strong> <RouteLink to="/cli#run-from-source"><code>bootui run</code></RouteLink>
+        starts your app without editing the build. The latest release doesn’t include this command yet.
+      </p>
+      <RunQuickstart />
+      <p>
+        Prefer a permanent install? Add the <RouteLink to="/setup#add-the-starter-dependency">Spring Boot starter</RouteLink>
+        or the <RouteLink to="/setup/quarkus">Quarkus extension</RouteLink>.
+      </p>
+    </div>
+  </section>
+
   <ShowcaseVideo v-if="showcaseVideo" />
 
   <section class="bootui-home-section" aria-labelledby="bootui-home-paths-title">
@@ -78,6 +93,12 @@ const showcaseVideo = computed(() => frontmatter.value.showcaseVideo === true)
 .bootui-home-section {
   padding: 4.375rem 0;
   border-top: 1px solid var(--bootui-border);
+}
+
+.bootui-home-start {
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding-block: 2rem;
 }
 
 .bootui-home-section h2 {

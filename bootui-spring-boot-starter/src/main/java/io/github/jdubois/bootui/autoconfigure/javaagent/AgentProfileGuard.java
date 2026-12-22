@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.javaagent;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiActivation;
+import io.github.jdubois.bootui.autoconfigure.BootUiRun;
 import org.springframework.core.env.Environment;
 
 /**
@@ -22,6 +23,10 @@ public final class AgentProfileGuard {
      * {@value #ALLOW_IN_DISABLED_PROFILES}.
      */
     public static String refusal(BootUiActivation activation, Environment environment) {
+        String launchRefusal = BootUiRun.agentRefusal(environment, activation);
+        if (launchRefusal != null) {
+            return launchRefusal;
+        }
         if (activation == null || activation.forcedDespiteProfile() == null) {
             return null;
         }
