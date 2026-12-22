@@ -382,7 +382,7 @@ describe('Maven build history', () => {
     expect(wrapper.text()).toContain('bootui maven observe -- ./mvnw verify')
   })
 
-  it('explains deferred cache reports for the selected run and replaces the message when results arrive', async () => {
+  it('hides premature cache warnings and replaces the pending message on auto-refresh', async () => {
     vi.useFakeTimers()
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
     const pending = {
@@ -391,10 +391,9 @@ describe('Maven build history', () => {
       cache: [],
       limitations: ['No cache decisions were reported. Skipped work is not a cache hit.', 'Incomplete reactor.']
     }
-    const interrupted = {...pending, id: 'stopped', status: 'INTERRUPTED'}
     await open(Build, [
-      {available: true, builds: [pending, interrupted]},
-      {available: true, builds: [run, interrupted]}
+      {available: true, builds: [pending]},
+      {available: true, builds: [run]}
     ])
     await wrapper.get('#build-tab-cache').trigger('click')
     const panel = wrapper.get('#build-panel-cache')
@@ -406,13 +405,83 @@ describe('Maven build history', () => {
     expect(panel.text()).toContain('Auto-refresh is off')
     await refresh.setValue(true)
     expect(panel.text()).not.toContain('Auto-refresh is off')
-    await wrapper.get('#build-run').setValue('stopped')
-    expect(panel.text()).toContain('before Maven wrote its final cache report')
-    await wrapper.get('#build-run').setValue('')
     await vi.advanceTimersByTimeAsync(10000)
     await flushPromises()
     expect(panel.text()).toContain('INPUT_CHANGED')
     expect(panel.text()).not.toContain('when the build finishes')
+  })
+
+  it('shows overlapping work through the last refresh and replaces elapsed times with final measurements', async () => {
+    const active = {
+      ...run,
+      status: 'RUNNING',
+      durationMs: 8000,
+      modules: [
+        {...run.modules[0], startMs: 2000, durationMs: 0, status: 'RUNNING', dependencies: []},
+        {...run.modules[1], durationMs: 0, status: 'RUNNING'}
+      ],
+      executions: [run.executions[0], {...run.executions[1], durationMs: 0, status: 'RUNNING'}],
+      criticalPath: []
+    }
+    await open(Build, [
+      {available: true, builds: [active]},
+      {available: true, builds: [{...active, durationMs: 10000}]},
+      {available: true, builds: [run]}
+    ])
+    const widths = () => wrapper.findAll('.module-row .track span').map((bar) => bar.element.style.width)
+    expect(widths()).toEqual(['100%', '75%'])
+    await wrapper.findAll('.module-toggle')[1].trigger('click')
+    expect(wrapper.get('.module-window').element.style.width).toBe('75%')
+    expect(wrapper.get('.goal-bar').element.style.width).toBe('50%')
+    expect(wrapper.get('.module-goals [data-label="Duration"]').text()).toBe('4 s')
+    await wrapper.get('#build-tab-goals').trigger('click')
+    expect(wrapper.get('.goal-name').text()).toBe('surefire:test')
+    await wrapper.get('[aria-label="Refresh panel"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.goal-bar').element.style.width).toBe('60%')
+    expect(wrapper.get('tbody tr').text()).toContain('6 s')
+    await wrapper.get('#build-tab-modules').trigger('click')
+    expect(widths()).toEqual(['100%', '80%'])
+    await wrapper.get('[aria-label="Refresh panel"]').trigger('click')
+    await flushPromises()
+    expect(widths()).toEqual(['25%', '75%'])
+    expect(wrapper.get('.module-goals [data-label="Duration"]').text()).toBe('8 s')
+    expect(wrapper.text()).not.toContain('elapsed time')
+  })
+
+  it('distinguishes pending cache results from interrupted and completed recordings', async () => {
+    const active = {...run, status: 'RUNNING', cache: []}
+    const stopped = {
+      ...active,
+      id: 'stopped',
+      status: 'INTERRUPTED',
+      modules: [{...run.modules[0], status: 'RUNNING', durationMs: 0}]
+    }
+    await open(Build, [
+      {available: true, builds: [active, stopped]},
+      {available: true, builds: [{...active, cache: run.cache}]},
+      {available: true, builds: [run]}
+    ])
+    await wrapper.get('#build-tab-cache').trigger('click')
+    const cache = () => wrapper.get('#build-panel-cache').text()
+    expect(cache()).toContain('No cache results yet')
+    expect(cache()).not.toContain('unknown')
+    await wrapper.get('[aria-label="Toggle auto-refresh"]').setValue(false)
+    expect(cache()).toContain('Refresh this panel')
+    await wrapper.get('#build-run').setValue('stopped')
+    expect(cache()).toContain('stopped before Maven wrote')
+    expect(cache()).not.toContain('yet')
+    await wrapper.get('#build-tab-modules').trigger('click')
+    expect(wrapper.find('.module-row .track span').exists()).toBe(false)
+    await wrapper.get('#build-tab-cache').trigger('click')
+    await wrapper.get('[aria-label="Refresh panel"]').trigger('click')
+    await flushPromises()
+    expect(cache()).toContain('INPUT_CHANGED')
+    expect(cache()).toContain('More cache results may appear')
+    await wrapper.get('[aria-label="Refresh panel"]').trigger('click')
+    await flushPromises()
+    expect(cache()).toContain('Only reported cache outcomes')
+    expect(cache()).not.toContain('may appear')
   })
 
   it('refreshes only recorded history while running and preserves the last response on error', async () => {

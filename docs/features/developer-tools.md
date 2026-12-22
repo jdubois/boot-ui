@@ -255,9 +255,9 @@ no response-limit counter, because the command-line facade applies no response b
 Plain Maven and IDE builds do not record timings. If a run is missing, expand **Maven project** and
 [compare the checkout and history IDs](../CLI.md#choosing-a-maven-project) with the terminal.
 Open **Maven Dashboard** and expand a module in **Module timeline** to see its recorded goals in execution order.
-The bars share one time scale, so you can see which tasks overlapped. **Slowest goals** ranks executions across all modules.
-**Build cache** hits and misses may appear only when the build finishes. A skipped goal is not a cache hit.
-If test totals are incomplete, you can still see the cache results Maven reported.
+Running bars extend to the last refresh so you can see parallel work. **Slowest goals** ranks executions across all modules.
+**Build cache** shows reported results as they arrive. Maven may report hits and misses only when the build finishes.
+A skipped goal is not a cache hit. If test totals are incomplete, you can still see the cache results Maven reported.
 
 To compare worker counts, record `bootui maven observe -- ./mvnw -T1 verify` and repeat with `-T4`.
 Keep cache settings and test counts the same. The timeline shows peak and average concurrent modules.

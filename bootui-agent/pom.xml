@@ -27,11 +27,8 @@
         <bootui.agent.shaded>${project.build.directory}/bootui-agent-shaded.jar</bootui.agent.shaded>
         <bootui.agent.jar>${project.build.directory}/${project.build.finalName}.jar</bootui.agent.jar>
         <bootui.agent.it.jar>${project.build.directory}/bootui-agent-it.jar</bootui.agent.it.jar>
-        <!-- Failsafe forks for the integration tests, which spend nearly all their time waiting on child JVMs. One by
-             default, as some tests time an operation and the nightly cross-platform and release builds run on noisy
-             machines; the agent-integration-tests job in build.yml passes 2. Each fork has its own work directory
-             (bootui.agent.work below). -->
-        <bootui.agent.its.forkCount>1</bootui.agent.its.forkCount>
+        <!-- Overlap child JVMs while downstream modules wait for this jar. Each fork has its own bootui.agent.work. -->
+        <bootui.agent.its.forkCount>2</bootui.agent.its.forkCount>
         <blockhound.version>1.0.19.RELEASE</blockhound.version>
     </properties>
 
@@ -448,4 +445,25 @@
             </plugin>
         </plugins>
     </build>
+    <!-- Some tests time an operation. Keep conservative defaults on shared runners and for release verification. -->
+    <profiles>
+        <profile>
+            <id>agent-ci</id>
+            <activation>
+                <property>
+                    <name>env.CI</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <bootui.agent.its.forkCount>1</bootui.agent.its.forkCount>
+            </properties>
+        </profile>
+        <profile>
+            <id>release</id>
+            <properties>
+                <bootui.agent.its.forkCount>1</bootui.agent.its.forkCount>
+            </properties>
+        </profile>
+    </profiles>
 </project>
