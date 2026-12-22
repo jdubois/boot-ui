@@ -415,8 +415,8 @@ const {autoRefresh, loading, load, loadAfterCurrent} = useAutoRefresh(fetchStatu
 
           <p class="text-muted small">
             <strong>Action tools</strong> run explicit scans or bounded runtime controls and are refused when the
-            backing panel is read-only. <strong>Read tools</strong> return sanitized runtime data. Tools are advertised
-            when their backing capability is available; disabled-panel tools stay listed but are refused when called.
+            backing panel is read-only. <strong>Read tools</strong> return sanitized runtime data. This list reflects
+            available capabilities and <code>bootui.mcp.allowlist</code>. Disabled panels refuse calls even if listed.
           </p>
 
           <div v-if="actionTools.length" class="mb-3">

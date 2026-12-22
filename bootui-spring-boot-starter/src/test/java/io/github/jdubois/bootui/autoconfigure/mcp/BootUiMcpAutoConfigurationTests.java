@@ -7,13 +7,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiAutoConfiguration;
+import io.github.jdubois.bootui.autoconfigure.BootUiReactiveAutoConfiguration;
 import io.github.jdubois.bootui.autoconfigure.architecture.ArchitectureController;
+import io.github.jdubois.bootui.autoconfigure.config.BootUiOverridesPropertySource;
 import io.github.jdubois.bootui.autoconfigure.web.OverviewController;
 import io.github.jdubois.bootui.autoconfigure.web.PanelsController;
 import io.github.jdubois.bootui.autoconfigure.web.VulnerabilitiesController;
 import io.github.jdubois.bootui.engine.mcp.McpTool;
 import io.github.jdubois.bootui.engine.mcp.McpToolSchema;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,9 +26,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -49,6 +58,137 @@ class BootUiMcpAutoConfigurationTests {
 
     private final WebApplicationContextRunner runner =
             new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(BootUiAutoConfiguration.class));
+
+    @Test
+    void invalidAllowlistFailsActiveStartupBeforeMcpIsEnabled() {
+        for (String value : List.of(
+                "=",
+                "=get_overview,",
+                "=get_overview,typo",
+                "[0]=get_overview",
+                ".tools=get_overview",
+                "=${missing.mcp.tools}")) {
+            String key = "bootui.mcp.allowlist" + value;
+            runner.withPropertyValues("bootui.enabled=ON", key).run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(context.getStartupFailure()).hasStackTraceContaining("bootui.mcp.allowlist");
+            });
+            new ReactiveWebApplicationContextRunner()
+                    .withConfiguration(AutoConfigurations.of(BootUiReactiveAutoConfiguration.class))
+                    .withPropertyValues("bootui.enabled=ON", key)
+                    .run(context -> {
+                        assertThat(context).hasFailed();
+                        assertThat(context.getStartupFailure()).hasStackTraceContaining("bootui.mcp.allowlist");
+                    });
+        }
+        runner.withPropertyValues("bootui.enabled=OFF", "bootui.mcp.allowlist=invalid")
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(BootUiMcpService.class));
+    }
+
+    @Test
+    void rejectsRetainedNullsRawCollectionsAndLookupOnlyIndexesBeforeBindingCanHideThem() {
+        String key = "bootui.mcp.allowlist";
+        PropertySource<?> indexed = new PropertySource<>("lookup-only", "") {
+            @Override
+            public Object getProperty(String name) {
+                return name.equals(key + "[0]") ? "get_overview" : null;
+            }
+        };
+        for (var source : List.of(
+                indexed,
+                new MapPropertySource("retained-null", Collections.singletonMap(key, null)),
+                new MapPropertySource("raw-list", Map.of(key, List.of("get_overview"))),
+                new MapPropertySource("raw-array", Map.of(key, new String[] {"get_overview"})))) {
+            runner.withPropertyValues("bootui.enabled=ON")
+                    .withInitializer(context ->
+                            context.getEnvironment().getPropertySources().addFirst(source))
+                    .run(context -> {
+                        assertThat(context).hasFailed();
+                        assertThat(context.getStartupFailure()).hasStackTraceContaining(key);
+                    });
+        }
+    }
+
+    @Test
+    void allowlistPlaceholdersIgnorePersistedConsoleOverrides() {
+        runner.withPropertyValues("bootui.enabled=ON")
+                .withInitializer(context -> {
+                    var sources = context.getEnvironment().getPropertySources();
+                    sources.addLast(new MapPropertySource(
+                            "operator",
+                            Map.of("bootui.mcp.allowlist", "${app.mcp.tools}", "app.mcp.tools", "get_overview")));
+                    sources.addFirst(new BootUiOverridesPropertySource(
+                            Map.of("app.mcp.tools", "get_overview,clear_exceptions")));
+                })
+                .run(context -> {
+                    assertThat(context.getEnvironment().getProperty("app.mcp.tools"))
+                            .isEqualTo("get_overview,clear_exceptions");
+                    assertThat(context.getBean(BootUiMcpService.class)
+                                    .dispatcher()
+                                    .tools())
+                            .extracting(McpTool::name)
+                            .containsExactly("get_overview");
+                });
+    }
+
+    @Test
+    void reactiveStatusControllerReplacementDoesNotDisableStartupValidation() {
+        new ReactiveWebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(BootUiReactiveAutoConfiguration.class))
+                .withBean("bootUiReactiveMcpServerController", Object.class, Object::new)
+                .withPropertyValues("bootui.enabled=ON", "bootui.mcp.allowlist=unknown")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining("bootui.mcp.allowlist");
+                });
+    }
+
+    @Test
+    void yamlScalarRestrictsToolsButAnIndexedSequenceCannotBeMistakenForAbsence() throws Exception {
+        for (String value : List.of("\"get_overview\"", "[get_overview]", "[]", "\"\"")) {
+            String yaml = "bootui:\n  mcp:\n    allowlist: " + value;
+            var sources = new YamlPropertySourceLoader()
+                    .load("test-yaml", new ByteArrayResource(yaml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            runner.withPropertyValues("bootui.enabled=ON", "bootui.mcp.enabled=ON")
+                    .withInitializer(
+                            context -> sources.forEach(context.getEnvironment().getPropertySources()::addFirst))
+                    .run(context -> {
+                        if (value.equals("\"get_overview\"")) {
+                            assertThat(context.getBean(BootUiMcpService.class)
+                                            .dispatcher()
+                                            .tools())
+                                    .extracting(McpTool::name)
+                                    .containsExactly("get_overview");
+                        } else {
+                            assertThat(context).hasFailed();
+                            assertThat(context.getStartupFailure()).hasStackTraceContaining("bootui.mcp.allowlist");
+                        }
+                    });
+        }
+    }
+
+    @Test
+    void environmentReplacesTheWholeAllowlistAndCannotClearIt() {
+        for (String value : List.of("get_overview", "")) {
+            runner.withPropertyValues("bootui.enabled=ON", "bootui.mcp.allowlist=architecture_scan")
+                    .withInitializer(context -> context.getEnvironment()
+                            .getPropertySources()
+                            .addFirst(new SystemEnvironmentPropertySource(
+                                    "systemEnvironment", Map.of("BOOTUI_MCP_ALLOWLIST", value))))
+                    .run(context -> {
+                        if (value.isEmpty()) {
+                            assertThat(context).hasFailed();
+                            assertThat(context.getStartupFailure()).hasStackTraceContaining("bootui.mcp.allowlist");
+                        } else {
+                            assertThat(context.getBean(BootUiMcpService.class)
+                                            .dispatcher()
+                                            .tools())
+                                    .extracting(McpTool::name)
+                                    .containsExactly("get_overview");
+                        }
+                    });
+        }
+    }
 
     private WebApplicationContextRunner webMvcRunner() {
         return new WebApplicationContextRunner()

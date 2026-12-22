@@ -1,0 +1,52 @@
+name: Restore Maven build outputs
+description: Reuse compiled libraries from successful main jobs, separately from Maven downloads.
+inputs:
+  lane:
+    description: Build profile and Temurin major
+    required: true
+  writer:
+    description: Designated producer for this lane
+    default: 'false'
+outputs:
+  stage:
+    description: Stage a bounded snapshot after the reactor completes
+    value: ${{ steps.plan.outputs.writer == 'true' && steps.writer.outputs.cache-hit != 'true' }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+        CONFIG: >-
+          ${{ hashFiles('.mvn/extensions.xml', '.mvn/maven-build-cache-config.xml', '.mvn/jvm.config',
+                        '.mvn/wrapper/maven-wrapper.properties', '.github/actions/maven-build-cache/**') }}
+        WRITER: >-
+          ${{ inputs.writer == 'true' && github.repository == 'jdubois/boot-ui' &&
+              github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      run: |
+        prefix="bootui-outputs-v1-$RUNNER_OS-$RUNNER_ARCH-$LANE-${CONFIG:?Missing cache configuration hash}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        echo "writer=$WRITER" >> "$GITHUB_OUTPUT"
+
+    # Only the trusted writer registers a post-job save. Its path is empty until staging.
+    - id: writer
+      if: steps.plan.outputs.writer == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/bootui-maven-outputs
+        key: ${{ steps.plan.outputs.key }}
+        restore-keys: ${{ steps.plan.outputs.prefix }}
+    - if: steps.plan.outputs.writer != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/bootui-maven-outputs
+        key: ${{ steps.plan.outputs.key }}
+        restore-keys: ${{ steps.plan.outputs.prefix }}
+    - shell: bash
+      run: |
+        if [[ -d "$RUNNER_TEMP/bootui-maven-outputs" ]]; then
+          mkdir -p "$HOME/.m2"
+          mv -T "$RUNNER_TEMP/bootui-maven-outputs" "$HOME/.m2/build-cache"
+        fi

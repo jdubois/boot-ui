@@ -65,6 +65,9 @@ several BootUI versions are held back on purpose, and some files that Dependabot
        Add a `CHANGELOG.md` entry under `[Unreleased]`.
      - Link that pull request from each Dependabot pull request for the same property that it supersedes, and
        propose closing them.
+   - **LangChain4j:** When a sample's `io.quarkiverse.langchain4j:quarkus-langchain4j-bom` changes, align
+     `langchain4j.version` in that generation's Quarkus parent with the core version the BOM resolves in the same PR.
+     Verify the sample's `LangChain4jAlignmentTest`. Do not bump `dev.langchain4j:langchain4j-core` independently.
    - **Spring Boot and Spring Framework:** BootUI targets Spring Boot 4 only. Never add Spring Boot 3 shims. A
      minor or major bump to the `spring-boot` group changes the Jackson 3 serializer that core DTOs must stay
      byte-compatible with, so it requires the conformance runners.

@@ -151,6 +151,11 @@ For a fresh build, run `./mvnw -Dmaven.build.cache.enabled=false clean install`.
 caching for candidate staging, verification and publication. Direct goals like `spotless:check`, `spring-boot:run`
 and `quarkus:dev` always run, even when Maven can restore their prerequisites.
 
+In CI, the Build workflow shares compiled libraries separately from Maven downloads. Successful `main` jobs
+save up to 48 MiB each for coverage, Spring and Quarkus builds, separated by JDK. Pull requests only read.
+Look for `Skipping plugin execution (cached): compiler:compile` in Maven's log to confirm reuse. An Actions
+cache hit alone does not mean the module inputs matched. Test results and release builds are never shared.
+
 ### Launcher consumers
 
 After installing the CLI, Java agent, starter and matching Quarkus runtime/deployment modules in the worktree

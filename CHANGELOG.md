@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **MCP tool allowlist** lets you grant agents specific scans and reads without exposing other MCP tools
+  ([#1932](https://github.com/jdubois/boot-ui/issues/1932)).
 - **Quarkus Hibernate ORM and Panache** now show repeated SELECTs and large reads for the default unit in JVM dev
   and test mode ([#1934](https://github.com/jdubois/boot-ui/issues/1934)).
 - **Maven Build** flags conflicting plugin declarations, missed test verification and unsafe cache settings.

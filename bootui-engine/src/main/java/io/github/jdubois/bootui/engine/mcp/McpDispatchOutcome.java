@@ -104,6 +104,8 @@ public sealed interface McpDispatchOutcome
      * distinction is carried as data rather than recovered by matching on message text.
      */
     enum ToolErrorReason {
+        /** The MCP server's allowlist excludes the tool. */
+        TOOL_NOT_ALLOWED,
         /** The tool's backing panel is disabled. */
         PANEL_DISABLED,
         /** The tool is an action and its backing panel is read-only. */
