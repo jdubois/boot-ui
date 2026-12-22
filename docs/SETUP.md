@@ -1,3 +1,8 @@
+---
+title: Set up the Spring Boot starter or Quarkus extension
+description: Add BootUI to a Spring Boot MVC or WebFlux app with Maven or Gradle, activate a local profile and open the console. Find the matching Quarkus extension.
+---
+
 # Setup
 
 For Spring Boot, add the [starter](#add-the-starter-dependency) to your MVC or [WebFlux](setup/webflux.md)

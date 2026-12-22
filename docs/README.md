@@ -1,7 +1,9 @@
 ---
 home: true
+title: Developer console for Spring Boot and Quarkus
+description: Debug Spring Boot and Quarkus apps locally with BootUI. Trace slow requests, spot Hibernate N+1 queries and see which configuration values took effect.
 heroText: Understand your Java application easily.
-tagline: BootUI is a local-only developer console for Spring Boot and Quarkus applications. Explore your running app, investigate its behavior, and find what needs attention.
+tagline: BootUI is a local-only developer console for Spring Boot and Quarkus. Find out why a request is slow, which SQL it ran and where a property came from.
 actions:
   - text: Set up BootUI
     link: /setup
@@ -46,7 +48,8 @@ showcaseVideo: true
 | Goal | Documentation |
 | ---- | ------------- |
 | Run the full demo locally | [Try the sample app](TRY-SAMPLE-APP.md) |
-| Diagnose a Hibernate N+1 query, a slow request or a missing transaction | [Java and Spring Boot guides](guides/README.md) |
+| Debug a Spring Boot application | [Trace a property override](guides/spring-boot-properties.md), [find Hibernate N+1 queries](guides/hibernate-n-plus-one.md) or [investigate a slow endpoint](guides/slow-rest-endpoints.md) |
+| Browse all worked examples | [Java and Spring Boot guides](guides/README.md) |
 | Try `bootui run` (**Unreleased**) or install the starter or extension | [Setup](SETUP.md) |
 | Explore every panel | [Features](features/README.md) |
 | Learn the runtime-to-fix workflow in three hours | [Workshop](workshop/README.md) |

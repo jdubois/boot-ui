@@ -1,3 +1,8 @@
+---
+title: MCP server, CLI and Java development tools
+description: Connect a coding agent to BootUI, query the app from a terminal, inspect Maven builds and check Spring Boot DevTools or Quarkus Dev Services.
+---
+
 # Developer tools
 
 ## MCP Server

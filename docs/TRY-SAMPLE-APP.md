@@ -1,3 +1,8 @@
+---
+title: Run the Spring Boot sample app with Docker or Podman
+description: Try BootUI without installing a JDK. Run the Spring MVC sample, compare Hibernate queries or switch to the WebFlux or Quarkus image.
+---
+
 # Try the sample app
 
 The fastest way to see BootUI is to run a published sample-app image. No clone, no build, and no JDK are required —

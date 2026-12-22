@@ -1,3 +1,8 @@
+---
+title: Compare application runs with Runtime Insights
+description: Compare recorded activity by route, inspect the events behind each observation and find routes that may be affected by a code change.
+---
+
 # Runtime Insights
 
 ![Runtime Insights: route observations with topic filters, check or subject grouping, and event linkage](../images/bootui-runtime-insights.webp)

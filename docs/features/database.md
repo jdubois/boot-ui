@@ -1,3 +1,8 @@
+---
+title: SQL tracing, Hibernate statistics and JDBC pools
+description: Inspect SQL statements and transactions in a running Java app. Check JDBC pool usage, Hibernate statistics, Spring Data repositories and database migrations.
+---
+
 # Database
 
 These panels read the database your application is already connected to. The rule-based scans live in the
@@ -423,6 +428,7 @@ only their own tab `SKIPPED` or `PARTIAL` with copyable least-privilege guidance
 
 The SQL Trace panel shows the SQL statements your application recently executed. Each row expands to the full
 statement, bound parameters, statement type, connection id, executing thread, call site, and error.
+If the same SELECT repeats for each row, [check for a Hibernate N+1 query](../guides/hibernate-n-plus-one.md).
 
 **Unreleased change:** SQL Trace shows the exception type and SQLState when available instead of the raw
 driver message shown in the latest release. Drivers can include bind values in those messages.
