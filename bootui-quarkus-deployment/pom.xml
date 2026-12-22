@@ -130,7 +130,7 @@
                 <!-- Ten live reloads of a minimal application in a JVM started with the BootUI agent, after package. -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
                 <executions>
                     <execution>
                         <goals>
