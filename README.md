@@ -38,7 +38,8 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jdubois/bootui-sample-app
 ```
 
-Open <http://localhost:8080/bootui> on the same machine. The sample image follows `main`, not a pinned release.
+Open <http://localhost:8080/bootui> on the same machine. Try [finding a Hibernate N+1 query](docs/guides/hibernate-n-plus-one.md)
+or choose another [Java and Spring Boot guide](docs/guides/README.md). The sample image follows `main`, not a pinned release.
 The [sample guide](docs/TRY-SAMPLE-APP.md) includes WebFlux and Quarkus images.
 To use your own application, follow [Spring Boot setup](docs/SETUP.md) or [Quarkus setup](docs/setup/quarkus.md).
 

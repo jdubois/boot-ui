@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Java and Spring Boot guides** walk through 25 debugging, tuning, security and AI-assisted development tasks.
 - **Security Advisor** reports when Java's default TLS groups lack a recognized hybrid ML-KEM group
   ([#1935](https://github.com/jdubois/boot-ui/issues/1935)).
 - **Spring Boot developer pages** suggest routes on 404s, explain an unmapped home page and link 500s to the failed request.

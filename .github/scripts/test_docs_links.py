@@ -1,4 +1,4 @@
-"""Generated-link regression checks for repaired reference pages and the workshop.
+"""Generated-link regression checks for reference pages, guides and the workshop.
 
 Run after npm run docs:build with:
 python3 -B -m unittest discover -s .github/scripts -p 'test_docs_links.py'
@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 
 DIST = Path(__file__).resolve().parents[2] / "docs" / ".vuepress" / "dist"
-WORKSHOP = Path(__file__).resolve().parents[2] / "docs" / "workshop"
+DOCS = Path(__file__).resolve().parents[2] / "docs"
 PAGES = ("ai-agents", "pentest-checks", "security-checks", "ci", "ci/framework-tests", "ci/reference")
 
 
@@ -82,9 +82,10 @@ class DocumentationLinksTests(unittest.TestCase):
         self.assertIn("/boot-ui/ci/framework-tests", page.links)
         self.assertIn("/boot-ui/ci/reference", page.links)
 
-    def test_workshop_pages_and_internal_targets_are_generated(self):
-        for source in WORKSHOP.glob("*.md"):
-            name = "workshop" if source.name == "README.md" else f"workshop/{source.stem}"
+    def test_workshop_and_guide_pages_and_internal_targets_are_generated(self):
+        for source in [*DOCS.glob("workshop/*.md"), *DOCS.glob("guides/*.md")]:
+            group = source.parent.name
+            name = group if source.name == "README.md" else f"{group}/{source.stem}"
             with self.subTest(page=name):
                 page = self.read_page(name)
                 self.assertEqual(page.fragments - page.ids, set())

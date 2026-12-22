@@ -46,6 +46,7 @@ showcaseVideo: true
 | Goal | Documentation |
 | ---- | ------------- |
 | Run the full demo locally | [Try the sample app](TRY-SAMPLE-APP.md) |
+| Diagnose a Hibernate N+1 query, a slow request or a missing transaction | [Java and Spring Boot guides](guides/README.md) |
 | Try `bootui run` (**Unreleased**) or install the starter or extension | [Setup](SETUP.md) |
 | Explore every panel | [Features](features/README.md) |
 | Learn the runtime-to-fix workflow in three hours | [Workshop](workshop/README.md) |
