@@ -50,10 +50,22 @@ class MavenCacheTrackingTests(unittest.TestCase):
             lines = tracking.read_text(encoding="latin-1").splitlines()
             self.assertIn("quarkus-bom-3.40.2.pom>central-5f552212679e88c272094127b10eb27a0ff8a863=", lines)
             self.assertIn("quarkus-bom-3.40.2.pom>central=", lines)
+            self.assertIn("quarkus-bom-3.40.2.pom>central-direct=", lines)
             self.assertIn("quarkus-bom-3.40.2.pom\\>maven-central=", lines)
 
             # Second pass is a no-op.
             self.assertEqual(0, MODULE.normalize_repository(repo))
+
+    def test_reuses_legacy_central_cache_without_relabeling_mirror_downloads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tracking = Path(tmp) / "_remote.repositories"
+            tracking.write_text("extension.jar>central=\nbom.pom>google-central=\nlocal.jar>=\n")
+            self.assertTrue(MODULE.normalize_tracking_file(tracking))
+            self.assertEqual(
+                ["extension.jar>central=", "bom.pom>google-central=", "local.jar>=", "extension.jar>central-direct="],
+                tracking.read_text().splitlines(),
+            )
+            self.assertFalse(MODULE.normalize_tracking_file(tracking))
 
     def test_missing_repository_returns_zero(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,0 +1,34 @@
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+    <!-- Settings repositories precede the super POM's implicit "central". Mirror only that
+         last entry: reusing its ID for the primary can put Google first for nested BOMs. -->
+    <mirrors>
+        <mirror>
+            <id>google-central</id>
+            <mirrorOf>central</mirrorOf>
+            <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+        </mirror>
+    </mirrors>
+    <profiles>
+        <profile>
+            <id>bootui-ci</id>
+            <repositories>
+                <repository>
+                    <id>central-direct</id>
+                    <url>https://repo.maven.apache.org/maven2</url>
+                    <snapshots><enabled>false</enabled></snapshots>
+                </repository>
+            </repositories>
+            <!-- Core extensions resolve before Maven reads the reactor POM. -->
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>central-direct</id>
+                    <url>https://repo.maven.apache.org/maven2</url>
+                    <snapshots><enabled>false</enabled></snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
+    <activeProfiles>
+        <activeProfile>bootui-ci</activeProfile>
+    </activeProfiles>
+</settings>

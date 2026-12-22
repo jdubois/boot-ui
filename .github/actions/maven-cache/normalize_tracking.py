@@ -14,7 +14,7 @@ import re
 import sys
 
 
-KEY_WITH_HASH = re.compile(r"^([^#!\r\n]+?\\?>)([A-Za-z0-9_.-]+)-[0-9a-f]{40}=(.*)$")
+TRACKING_KEY = re.compile(r"^([^#!\r\n]+?\\?>)([A-Za-z0-9_.-]+?)(?:-[0-9a-f]{40})?=(.*)$")
 
 
 def normalize_tracking_file(path: Path) -> bool:
@@ -23,13 +23,17 @@ def normalize_tracking_file(path: Path) -> bool:
     existing = set(lines)
     added: list[str] = []
     for line in lines:
-        match = KEY_WITH_HASH.match(line)
+        match = TRACKING_KEY.match(line)
         if match is None:
             continue
-        simple = f"{match.group(1)}{match.group(2)}={match.group(3)}"
-        if simple not in existing:
-            existing.add(simple)
-            added.append(simple)
+        artifact, origin, value = match.groups()
+        # Pre-fallback caches used "central" for the same URL as ci-settings.xml's "central-direct".
+        origins = ("central", "central-direct") if origin == "central" else (origin,)
+        for key in origins:
+            simple = f"{artifact}{key}={value}"
+            if simple not in existing:
+                existing.add(simple)
+                added.append(simple)
     if not added:
         return False
     tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}")

@@ -81,6 +81,10 @@ This downloads Node + npm, runs `npm install`, runs the Vue unit tests with Vite
 builds the Vue UI with Vite, and packages every module. A full clean build takes
 about a minute on a warm cache.
 
+CI and Docker builds try Maven Central first for release dependencies, plugins and core extensions. If Central
+still returns HTTP 429 after retries, Maven automatically tries Google's mirror for that artifact. To use the
+same settings locally, run `./mvnw -s .github/actions/maven-cache/ci-settings.xml clean install`.
+
 The `quarkus-4` reactor profile activates on JDK 21+. A Java 17 build deliberately omits that subtree and cannot
 validate it. Sample/ORM augmentation remains JDK-gated; a skipped augmentation is not runnable-app evidence.
 
