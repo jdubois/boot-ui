@@ -22,14 +22,12 @@ import reactor.core.publisher.Mono;
 public class ReactiveBootUiMcpServerController {
 
     private final McpServerState state;
-    private final ReactiveBootUiMcpTools tools;
     private final BootUiProperties properties;
     private final BootUiMcpService service;
 
     public ReactiveBootUiMcpServerController(
-            McpServerState state, ReactiveBootUiMcpTools tools, BootUiProperties properties, BootUiMcpService service) {
+            McpServerState state, BootUiProperties properties, BootUiMcpService service) {
         this.state = state;
-        this.tools = tools;
         this.properties = properties;
         this.service = service;
     }
@@ -47,7 +45,7 @@ public class ReactiveBootUiMcpServerController {
     }
 
     private McpServerStatus buildStatus() {
-        List<McpToolInfo> toolInfos = tools.tools().stream()
+        List<McpToolInfo> toolInfos = service.dispatcher().tools().stream()
                 .map(tool -> new McpToolInfo(
                         tool.name(),
                         tool.description(),

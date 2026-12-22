@@ -74,7 +74,7 @@ usage, and sensitive contents. Local attachment/JFR recordings, new installation
 and scope expansion also require explicit permission. An initial request can name these separately; generic delegation
 cannot substitute for it. Never enable MCP, sensors, statistics, or infrastructure merely to fill a panel.
 
-Do not use `jcmd`, another transport, or configuration changes to bypass a disabled/read-only panel or denied host
+Do not use `jcmd`, another transport, or configuration changes to bypass an MCP restriction, disabled/read-only panel or denied host
 permission. If a separate local-JVM investigation conflicts with an existing restriction, stop and ask the user to
 resolve that policy first. Never elevate privileges to defeat an attachment denial.
 

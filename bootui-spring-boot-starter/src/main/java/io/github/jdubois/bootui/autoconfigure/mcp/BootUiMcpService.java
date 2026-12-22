@@ -30,6 +30,7 @@ import io.github.jdubois.bootui.engine.mcp.McpRequestMeta;
 import io.github.jdubois.bootui.engine.mcp.McpRequestMeta.Field;
 import io.github.jdubois.bootui.engine.mcp.McpStreamingCall;
 import io.github.jdubois.bootui.engine.mcp.McpTool;
+import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.mcp.McpToolAnnotations;
 import io.github.jdubois.bootui.engine.mcp.McpToolDescriptor;
 import io.github.jdubois.bootui.engine.mcp.McpToolInputSchema;
@@ -95,7 +96,13 @@ public class BootUiMcpService {
 
     public BootUiMcpService(
             BootUiMcpTools tools, BootUiProperties properties, ObjectMapper objectMapper, String serverVersion) {
-        this(tools::tools, tools::panelUnavailableReason, properties, objectMapper, serverVersion);
+        this(
+                tools::tools,
+                tools::panelUnavailableReason,
+                properties,
+                objectMapper,
+                serverVersion,
+                McpToolAllowlist.UNRESTRICTED);
     }
 
     public BootUiMcpService(
@@ -103,22 +110,30 @@ public class BootUiMcpService {
             BootUiProperties properties,
             ObjectMapper objectMapper,
             String serverVersion) {
-        this(tools::tools, tools::panelUnavailableReason, properties, objectMapper, serverVersion);
+        this(
+                tools::tools,
+                tools::panelUnavailableReason,
+                properties,
+                objectMapper,
+                serverVersion,
+                McpToolAllowlist.UNRESTRICTED);
     }
 
-    private BootUiMcpService(
+    public BootUiMcpService(
             Supplier<List<McpTool>> tools,
             Function<String, String> panelUnavailableReason,
             BootUiProperties properties,
             ObjectMapper objectMapper,
-            String serverVersion) {
+            String serverVersion,
+            McpToolAllowlist allowlist) {
         this(
                 tools,
                 panelUnavailableReason,
                 properties,
                 objectMapper,
                 serverVersion,
-                (operation, failure) -> log.error("BootUI MCP failure while {}", operation, failure));
+                (operation, failure) -> log.error("BootUI MCP failure while {}", operation, failure),
+                allowlist);
     }
 
     BootUiMcpService(
@@ -146,6 +161,24 @@ public class BootUiMcpService {
             ObjectMapper objectMapper,
             String serverVersion,
             McpFailureReporter failureReporter) {
+        this(
+                tools,
+                panelUnavailableReason,
+                properties,
+                objectMapper,
+                serverVersion,
+                failureReporter,
+                McpToolAllowlist.UNRESTRICTED);
+    }
+
+    private BootUiMcpService(
+            Supplier<List<McpTool>> tools,
+            Function<String, String> panelUnavailableReason,
+            BootUiProperties properties,
+            ObjectMapper objectMapper,
+            String serverVersion,
+            McpFailureReporter failureReporter,
+            McpToolAllowlist allowlist) {
         this.objectMapper = objectMapper;
         this.failureReporter = failureReporter;
         this.maxResponseBytes = Math.max(1, properties.getMcp().getMaxResponseBytes());
@@ -163,7 +196,8 @@ public class BootUiMcpService {
                 maxConcurrentCalls,
                 executionTimeoutMillis,
                 failureReporter,
-                panelUnavailableReason);
+                panelUnavailableReason,
+                allowlist);
     }
 
     /**

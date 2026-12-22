@@ -159,7 +159,11 @@ or predates `docs`, say that offline documentation is unavailable and read
 ## Choose how to reach BootUI
 
 BootUI answers the same questions from one tool registry, under the same per-panel enable and read-only policy. The CLI
-and the MCP server are two spellings of that registry; the browser panels are the human-facing view of the same data.
+and the MCP server use independent transports; the browser panels show the same data.
+
+**Unreleased change:** Unlike the latest release, `bootui.mcp.allowlist` can restrict the tools listed by MCP.
+Respect that list. Do not switch to the CLI or HTTP to call an omitted or refused tool.
+
 Pick the route already available instead of setting up another:
 
 1. **If your tool list already contains BootUI MCP tools**, call them directly. Nothing to install or enable. If one

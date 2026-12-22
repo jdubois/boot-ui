@@ -32,6 +32,7 @@
         <plugin artifactId="maven-surefire-plugin"/>
         <plugin artifactId="maven-failsafe-plugin"/>
         <plugin artifactId="maven-install-plugin"/>
+        <plugin artifactId="maven-enforcer-plugin"/>
         <plugin artifactId="maven-dependency-plugin"/>
         <plugin artifactId="flatten-maven-plugin"/>
         <plugin artifactId="frontend-maven-plugin"/>
