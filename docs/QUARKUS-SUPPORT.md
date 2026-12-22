@@ -884,7 +884,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Runtime / deployment | `bootui-quarkus` / `bootui-quarkus-deployment` | `bootui-quarkus-4` / `bootui-quarkus-4-deployment` |
 | Java class-file minimum | 17 | 21 |
 | Independent root property | `quarkus.platform.version` | `quarkus4.platform.version` |
-| Build baseline | 3.40.2 LTS | 4.0.1, initially non-LTS |
+| Build baseline | 3.40.2.1 LTS | 4.0.2.1, initially non-LTS |
 | Declared core range | 3.33+ within 3.x | 4.0.0+ within 4.x |
 
 The new runtime/deployment coordinates remain under `com.julien-dubois.bootui` and use the same BootUI release train.
@@ -901,7 +901,7 @@ GraalVM-readiness advisor, or CRaC support is implied.
 
 The [version-specific release announcement][q4-release] and [pinned migration guide][q4-migration] describe Java 21,
 Jackson 3, Vert.x 5, CDI 5, Jakarta REST 4, SmallRye Config 4, and the new persistence stack.
-The stable Quarkus **4.0.1** [BOM][q4-bom] manages Hibernate **8.0.0.CR2** and Jakarta Persistence **4.0.0-M8**;
+The stable Quarkus **4.0.2.1** [BOM][q4-bom] manages Hibernate **8.0.0.CR2** and Jakarta Persistence **4.0.0-M8**;
 Quarkus core **4.0.0** [pins][q4-minimum-pom] ORM **8.0.0.CR1**. A stable platform does not make its managed
 candidates/milestones final releases. The sample's optional Quarkiverse LangChain4j **2.0.0** is a separate
 Quarkiverse extension, aligned with LangChain4j core **1.24.0**, outside the Quarkus platform BOM.
@@ -1099,7 +1099,7 @@ Dev UI embedding or exposing BootUI through Dev JSON-RPC/Dev MCP requires a sepa
 
 [q4-release]: https://quarkus.io/blog/quarkus-4-0-released/
 [q4-migration]: https://github.com/quarkusio/quarkus/wiki/Migration-Guide-4.0/ad3207a2f1a93ba07ec04a862f888701455b624f
-[q4-bom]: https://repo.maven.apache.org/maven2/io/quarkus/platform/quarkus-bom/4.0.1/quarkus-bom-4.0.1.pom
+[q4-bom]: https://repo.maven.apache.org/maven2/io/quarkus/platform/quarkus-bom/4.0.2.1/quarkus-bom-4.0.2.1.pom
 [q4-minimum-pom]: https://github.com/quarkusio/quarkus/blob/4.0.0/pom.xml
 [q3-card-action]: https://github.com/quarkusio/quarkus/blob/3.40.1/extensions/devui/deployment-spi/src/main/java/io/quarkus/devui/spi/page/CardAction.java
 [q4-observability]: https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/devui/deployment/src/main/java/io/quarkus/devui/deployment/observability/ObservabilitySectionProcessor.java

@@ -1077,6 +1077,10 @@ def main():
             exercise_stack(stack, production, diagnostic, violation, cli, work, sentinel)
             exercise_managed_start(project, repository, version, stack, cli, work, sentinel)
         if "quarkus" in arguments.stacks:
+            if arguments.quarkus_generation == "4":
+                # The staged smoke test covers the moving baseline and 4.0.0; retain the previous platform too.
+                previous = shutil.copytree(FIXTURE / "quarkus", work / "quarkus-4.0.1")
+                build_quarkus_consumer(previous, repository, version, "4.0.1", True, quarkus_artifacts, "4")
             quarkus_project = work / "quarkus-project"
             shutil.copytree(FIXTURE / "quarkus", quarkus_project)
             exercise_quarkus(
