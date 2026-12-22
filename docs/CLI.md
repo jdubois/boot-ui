@@ -403,6 +403,10 @@ Reports differ in how they name their finding array — `pentest report` has `fi
 `results` — so check the shape with `bootui <command> --json | jq keys` before filtering one. What every scan and
 report shares is `severityCounts`, which is what the [CI](#in-ci) gate below uses.
 
+**Unreleased change:** unlike the latest release, `bootui security scan` and live CI Security scans can initialize
+the application's default SSL context and load key and trust stores. The [JSSE defaults check](SECURITY-CHECKS.md#sec-tls-001-no-recognized-hybrid-ml-kem-group-in-the-default-jsse-named-groups)
+counts toward an INFO threshold. `bootui security report` only reads cached results.
+
 `bootui rest-api report --json` includes the cached `exposure` inventory from the last explicit REST API scan.
 Unknown authentication and unavailable OpenAPI are not findings; Quarkus routes are partial build-time declarations.
 The inventory does not change the advisor score.
