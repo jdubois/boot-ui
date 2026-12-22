@@ -446,7 +446,8 @@ def activation_cases() -> list[Case]:
 
 def maven_command(repository: Path, *arguments: str) -> list[str]:
     require(repository.is_absolute(), "The Maven repository must be absolute")
-    return [str(ROOT / "mvnw"), "-B", "-ntp", f"-Dmaven.repo.local={repository}",
+    return [str(ROOT / "mvnw"), "-B", "-ntp", "-s", str(ROOT / ".github/actions/maven-cache/ci-settings.xml"),
+            f"-Dmaven.repo.local={repository}",
             "-DskipTests", "-Dbootui.skipAgentIts", *arguments]
 
 

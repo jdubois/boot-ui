@@ -1,3 +1,8 @@
+---
+title: Install the Quarkus extension
+description: Choose the extension for your Quarkus and Java versions, start your app in dev mode and check which BootUI panels are available.
+---
+
 # BootUI on Quarkus
 
 BootUI uses a generation-specific Quarkus extension over the same framework-neutral engine. Both generations retain

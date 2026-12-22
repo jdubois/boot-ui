@@ -28,6 +28,7 @@ const baselineId = ref(null)
 const baselineSelect = ref(null)
 const selected = computed(() => builds.value.find((build) => build.id === selectedId.value) ?? builds.value[0])
 const selectedRunning = computed(() => selected.value?.status === 'RUNNING')
+const parallelism = computed(() => selected.value?.parallelism)
 const groups = computed(() => comparisonGroups(builds.value))
 const shortcuts = computed(() =>
   groups.value.filter(([current, previous]) => selected.value !== current || baseline.value !== previous)
@@ -173,7 +174,12 @@ function runTime(run) {
 }
 
 function runLabel(run) {
-  return `${run.goals.join(' ') || 'Maven'} · ${runTime(run)} · ${run.status} · ${duration(run.durationMs)}`
+  return `${run.goals.join(' ') || 'Maven'} · ${workerLabel(run)} · ${runTime(run)} · ${run.status} · ${duration(run.durationMs)}`
+}
+
+function workerLabel(run) {
+  const count = run.requestedWorkers
+  return count == null ? 'Workers unknown' : `${count} ${count === 1 ? 'worker' : 'workers'}`
 }
 
 function shortcutLabel(build) {
@@ -309,7 +315,7 @@ function intervalStyle(item) {
             >
               <option value="">No comparison</option>
               <option v-for="build in candidates" :key="build.id" :value="build.id">
-                {{ runTime(build) }} · {{ duration(build.durationMs) }}
+                {{ workerLabel(build) }} · {{ runTime(build) }} · {{ duration(build.durationMs) }}
               </option>
             </select>
             <div id="build-comparison-help" class="form-text">
@@ -350,6 +356,10 @@ function intervalStyle(item) {
             >
               · {{ percentChange(selected.durationMs, baseline.durationMs) }}</template
             >.
+            <span v-if="baseline.requestedWorkers !== selected.requestedWorkers" class="small">
+              Requested workers: {{ baseline.requestedWorkers ?? 'unknown' }} →
+              {{ selected.requestedWorkers ?? 'unknown' }}.
+            </span>
           </p>
           <p v-if="differences.length" class="small mb-1">{{ differences.join(' · ') }}</p>
           <p v-if="goalComparison.work.length === 1" class="small mb-1">
@@ -403,7 +413,8 @@ function intervalStyle(item) {
         </section>
         <p class="text-muted small mb-2">
           Maven <code>{{ selected.mavenVersion || 'unknown' }}</code> · Java
-          <code>{{ selected.javaVersion || 'unknown' }}</code> · Run <code>{{ selected.id }}</code>
+          <code>{{ selected.javaVersion || 'unknown' }}</code> · Requested workers
+          <code>{{ selected.requestedWorkers ?? 'unknown' }}</code> · Run <code>{{ selected.id }}</code>
         </p>
         <p v-if="failedGoals.length" class="text-danger-emphasis">
           <strong class="me-1">Failed goals:</strong>
@@ -443,6 +454,26 @@ function intervalStyle(item) {
         >
           <template v-if="entry.id === tab">
             <template v-if="tab === 'modules' || tab === 'goals'">
+              <section v-if="tab === 'modules' && parallelism" class="small mb-2" aria-label="Reactor parallelism">
+                <p class="mb-1">
+                  <strong
+                    >Worker utilization:
+                    {{ parallelism.utilizationPercent.toLocaleString(undefined, {maximumFractionDigits: 1}) }}%</strong
+                  >
+                  of {{ parallelism.workerCapacity }} available
+                  {{ parallelism.workerCapacity === 1 ? 'slot' : 'slots' }} · Concurrent modules:
+                  {{ parallelism.peakModules }} peak,
+                  {{ parallelism.averageModules.toLocaleString(undefined, {maximumFractionDigits: 2}) }} average
+                </p>
+                <p class="mb-1">
+                  <span v-if="parallelism.readyWhileFullMs"
+                    >Independent work was ready while all slots were busy for
+                    {{ duration(parallelism.readyWhileFullMs) }}.</span
+                  >
+                  {{ parallelism.guidance }}
+                </p>
+                <p class="text-muted mb-0">Measured from the first module start to the last finish, not CPU usage.</p>
+              </section>
               <div v-if="tab === 'modules'" class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <p class="small mb-0 me-auto">
                   <strong class="me-1">Critical path:</strong>
@@ -487,6 +518,41 @@ function intervalStyle(item) {
                       <th scope="col" class="text-end">Status</th>
                     </tr>
                   </thead>
+                  <tbody v-if="tab === 'modules' && parallelism?.underfilledMs" class="unused-capacity">
+                    <tr>
+                      <th scope="row">
+                        <details :key="selected.id">
+                          <summary>
+                            Unused worker capacity
+                            <span
+                              v-if="parallelism.underfilledCount > parallelism.underfilledPeriods.length"
+                              class="fw-normal"
+                            >
+                              (longest {{ parallelism.underfilledPeriods.length }} of
+                              {{ parallelism.underfilledCount }} periods)
+                            </span>
+                          </summary>
+                          <ul class="mb-0 ps-3 fw-normal">
+                            <li v-for="period in parallelism.underfilledPeriods" :key="period.startMs">
+                              {{ duration(period.startMs) }} – {{ duration(period.startMs + period.durationMs) }}
+                            </li>
+                          </ul>
+                        </details>
+                      </th>
+                      <td class="timeline">
+                        <div class="track" aria-hidden="true">
+                          <span
+                            v-for="period in parallelism.underfilledPeriods"
+                            :key="period.startMs"
+                            :style="intervalStyle(period)"
+                          ></span>
+                        </div>
+                      </td>
+                      <td :colspan="baseline ? 4 : 3" class="text-end">
+                        {{ duration(parallelism.underfilledMs) }} with spare slots
+                      </td>
+                    </tr>
+                  </tbody>
                   <template v-for="{module, id, goals: executions} in timelineGroups" :key="module?.name ?? id">
                     <tbody v-if="module" class="module-row" :class="{'is-open': expanded.has(module.name)}">
                       <tr>
@@ -714,7 +780,7 @@ function intervalStyle(item) {
 .comparison summary strong {
   margin-inline-start: 0.5rem;
 }
-.comparison summary:focus-visible {
+.build summary:focus-visible {
   outline: 2px solid var(--bootui-blue);
   outline-offset: 2px;
 }
@@ -864,6 +930,9 @@ function intervalStyle(item) {
 }
 .track .is-failed {
   background: var(--bootui-danger);
+}
+.unused-capacity .track span {
+  background: repeating-linear-gradient(120deg, var(--bootui-text-muted) 0 2px, transparent 2px 4px);
 }
 .build :is([role='tabpanel'], select, .module-toggle):focus-visible {
   outline: 2px solid var(--bootui-blue);

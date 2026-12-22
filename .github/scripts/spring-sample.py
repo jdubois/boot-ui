@@ -333,6 +333,25 @@ class Preparation:
             [p for p in paths if not p.is_relative_to(self.root)], self.repository
         )
 
+    def missing_frontend_dependency(self):
+        modules = self.frontend / "node_modules"
+        # The npm lock marker and Vite executable can survive a partial install.
+        required = (
+            self.node_bin / "node",
+            modules / ".package-lock.json",
+            modules / ".bin/vite",
+            modules / ".bin/vue-tsc",
+            modules / "vue-tsc/package.json",
+            modules / "vue-tsc/index.js",
+            modules / "vite-plugin-checker/package.json",
+            modules / "vite-plugin-checker/dist/main.js",
+            modules / "typescript/package.json",
+            modules / "typescript/lib/typescript.js",
+            modules / "typescript/lib/tsc.js",
+            modules / "typescript/lib/_tsc.js",
+        )
+        return next((path for path in required if not path.is_file()), None)
+
     def prepare(self, live=False, profile=None, force=False):
         with locked(self.repository / ".sample-prepare.lock"):
             self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -342,9 +361,7 @@ class Preparation:
             current = self.inputs(live, profile)
             dependencies_ready = (
                 previous.get("dependencies") == current["dependencies"]
-                and (self.frontend / "node_modules/.package-lock.json").is_file()
-                and (self.frontend / "node_modules/.bin/vite").is_file()
-                and (self.node_bin / "node").is_file()
+                and self.missing_frontend_dependency() is None
             )
             bundle_exists = (self.root / UI / "target/classes/META-INF/resources/bootui/index.html").is_file()
             build_bundle = force or not bundle_exists or (
@@ -372,6 +389,9 @@ class Preparation:
             if profile:
                 command.append(f"-P{profile}")
             run(command + ["install"], cwd=self.root, env=self.env)
+            missing = self.missing_frontend_dependency()
+            if missing is not None:
+                raise RuntimeError(f"Missing frontend dependency after preparation: {missing.relative_to(self.root)}")
             self.harvest()
             after = self.inputs(live, profile)
             if current != after:

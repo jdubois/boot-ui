@@ -1,3 +1,8 @@
+---
+title: JVM memory, threads and Spring Boot startup
+description: Check application health and metrics, inspect JVM memory and thread activity, and find slow bean initialization in the Spring Boot startup timeline.
+---
+
 # Runtime
 
 ## JVM Tuning
@@ -315,8 +320,9 @@ See [Threads specification](../SPECIFICATION.md#_5-20-threads-panel) for limits 
 
 ![BootUI Startup Timeline panel](../images/bootui-startup-timeline.webp)
 
-The Startup Timeline panel visualizes Spring Boot startup steps from Actuator startup data, which is how you find
-expensive startup phases and slow bean initialization.
+The Startup Timeline panel uses Actuator data to show expensive startup phases and slow bean initialization.
+When [tuning Spring Boot startup](../guides/spring-boot-startup.md), compare startup time with the first request
+to see whether you just deferred the work.
 
 When BootUI is active, the starter installs a `BufferingApplicationStartup` so the panel has data with no setup on your
 side. Disable that with `bootui.startup.enabled=false`, or tune the retained step count with `bootui.startup.capacity`.

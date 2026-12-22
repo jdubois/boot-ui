@@ -1,9 +1,14 @@
+---
+title: Profile HTTP requests with Live Activity
+description: Follow a request through SQL queries, cache accesses and outbound HTTP calls. Use the request timeline to see where a Spring Boot endpoint spent its time.
+---
+
 # Live Activity
 
 ![BootUI Live Activity panel](../images/bootui-activity.webp)
 
-The diagnostics home base: one reverse-chronological stream of everything the application just did, plus a per-request
-profiler for drilling into any single request.
+Live Activity shows recent application events, newest first. Open a request to
+[investigate a slow REST endpoint](../guides/slow-rest-endpoints.md) in the per-request profiler.
 
 It reuses the existing panel buffers where it can and supplements them with runtime-journal events. Panel-backed values
 remain masked, self-filtered, and bounded exactly as they are in their dedicated panels.

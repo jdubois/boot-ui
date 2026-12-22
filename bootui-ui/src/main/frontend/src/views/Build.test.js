@@ -119,6 +119,40 @@ describe('Maven build history', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('compares worker counts without treating a different thread limit as different work', async () => {
+    const parallelism = {
+      workerCapacity: 2,
+      peakModules: 2,
+      averageModules: 1.5,
+      utilizationPercent: 75,
+      underfilledMs: 6000,
+      underfilledCount: 2,
+      underfilledPeriods: [
+        {startMs: 0, durationMs: 3000},
+        {startMs: 9000, durationMs: 3000}
+      ],
+      guidance: 'Check the critical path.'
+    }
+    const current = {...run, requestedWorkers: 4, parallelism}
+    const previous = {...run, id: 'one', startedAt: run.startedAt - 1000, durationMs: 15000, requestedWorkers: 1}
+    await open(Build, [{available: true, builds: [current, previous, {...run, id: 'legacy'}]}])
+    expect(wrapper.get('#build-run').text()).toContain('4 workers')
+    expect(wrapper.get('#build-baseline').text()).toContain('1 worker')
+    expect(wrapper.get('.comparison').text()).toContain('3 s faster')
+    expect(wrapper.get('.comparison').text()).toContain('Requested workers: 1 → 4')
+    const summary = wrapper.get('[aria-label="Reactor parallelism"]').text()
+    expect(summary).toContain('75% of 2 available slots')
+    expect(summary).toContain('2 peak, 1.5 average')
+    expect(summary).toContain(parallelism.guidance)
+    const bars = wrapper.findAll('.unused-capacity .track span')
+    expect(bars.map(({element}) => element.style.left)).toEqual(['0%', '75%'])
+    expect(bars[1].element.style.width).toBe('25%')
+    await wrapper.get('#build-run').setValue('legacy')
+    expect(wrapper.text()).toContain('Requested workers unknown')
+    expect(wrapper.find('.unused-capacity').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Reactor parallelism"]').exists()).toBe(false)
+  })
+
   it('compares successful runs with the same goals and keeps actual evidence separate from missing measurements', async () => {
     const previous = {
       ...run,

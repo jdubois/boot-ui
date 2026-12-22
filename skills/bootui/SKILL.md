@@ -524,8 +524,10 @@ edits. Page only actual findings with `get_build_advisor_rule_violations`, the r
 
 `bootui maven observe -- ./mvnw verify` executes trusted project code and needs separate approval. Compare successful
 runs with matching goals, modules, JDK and test counts. Check cache decisions, skipped work and download differences;
-missing measurements prove neither a hit nor a successful test. Exclude launch uptime. If a direct Maven launch exits
-on a cache hit, check `BUILD-CACHE-009`: `bootui run` disables direct-goal caching without disabling normal builds.
+missing measurements prove neither a hit nor a successful test. Exclude launch uptime. Use `parallelism` for the
+full reactor, not the truncated module list. A positive `readyWhileFullMs` suggests testing more workers, not a
+guaranteed speedup. If a direct Maven launch exits on a cache hit, check `BUILD-CACHE-009`: `bootui run` disables
+direct-goal caching without disabling normal builds.
 
 1. Confirm the application URL and API mount, framework, profiles, and instance/start identity when available.
    Match it to the source repository, revision, and working-tree state. State unknown identity or unavailable source

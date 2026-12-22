@@ -1,3 +1,8 @@
+---
+title: Troubleshoot console access and startup
+description: Resolve a 404 at /bootui, a rejected browser request or a Spring Security conflict. Check active profiles, container access and custom paths.
+---
+
 # Troubleshooting
 
 | Symptom | Check |

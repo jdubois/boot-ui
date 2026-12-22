@@ -24,6 +24,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   projects and recordings, and declared nested modules share their reactor's history ([#1931](https://github.com/jdubois/boot-ui/pull/1931)).
 - **Maven Dashboard** lets you expand modules on the timeline and compare matching builds to see which goals got faster
   or slower.
+- **Maven parallel builds** show worker utilization and when independent modules could have used more workers in
+  Maven Dashboard, the CLI and MCP.
 - **Maven performance tips** offer copyable experiments for caching, parallel builds and JVM reuse. MCP and CLI scans
   count them separately from findings.
 - **Maven worktree checks** flag shared installs and overlapping repositories that can reuse stale SNAPSHOTs.
@@ -43,12 +45,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **Local Maven builds** run the Java agent's integration tests in two parallel forks so dependent modules can start sooner.
+- **Setup and feature pages** now have clearer search and link previews, with direct links to Spring Boot debugging guides.
 - **Quarkus build baselines** move to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
   ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
 
 ### Fixed
 
 - **Maven Dashboard** shows overlapping work as the build runs and distinguishes pending cache results from missing data.
+- **Spring sample launcher** reinstalls frontend dependencies when Vite's type-checker files are missing.
 - **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
 - **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.
 - **WebFlux Log Tail** no longer stalls partway through replaying recent logs on Reactor Netty.

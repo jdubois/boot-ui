@@ -95,9 +95,24 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
                 goals: ['spring-boot:run'],
                 status: 'INTERRUPTED'
               },
-              run,
               {
                 ...run,
+                requestedWorkers: 4,
+                parallelism: {
+                  workerCapacity: 2,
+                  peakModules: 1,
+                  averageModules: 1,
+                  utilizationPercent: 50,
+                  readyWhileFullMs: 0,
+                  underfilledMs: 12000,
+                  underfilledCount: 1,
+                  underfilledPeriods: [{startMs: 0, durationMs: 12000}],
+                  guidance: 'The modules form one dependency chain. More workers cannot run them in parallel.'
+                }
+              },
+              {
+                ...run,
+                requestedWorkers: 1,
                 id: 'run-1',
                 startedAt: run.startedAt - 60000,
                 durationMs: 15000,
@@ -201,6 +216,16 @@ export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = 
     await expect(reference).toHaveValue('run-1')
     const comparison = main.getByRole('region', {name: 'Build comparison'})
     await expect(comparison.getByRole('status')).toContainText('3 s faster than')
+    await expect(comparison.getByRole('status')).toContainText('Requested workers: 1 → 4')
+    const parallelism = main.getByRole('region', {name: 'Reactor parallelism'})
+    await expect(parallelism).toContainText('Worker utilization: 50% of 2 available slots')
+    await expect(parallelism).toContainText('one dependency chain')
+    const spare = main.locator('summary').filter({hasText: 'Unused worker capacity'})
+    await spare.press('Enter')
+    await expect(main.getByText('0 ms – 12 s')).toBeVisible()
+    await spare.press('Space')
+    await expect(spare).toBeFocused()
+    await expect(main.getByText('0 ms – 12 s')).toBeHidden()
     await comparison.locator('summary').press('Enter')
     await expect(comparison.getByRole('listitem')).toContainText('app / surefire:test')
     await comparison.locator('summary').press('Enter')

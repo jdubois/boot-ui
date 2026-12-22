@@ -1,10 +1,12 @@
-"""Generated-link regression checks for reference pages, guides and the workshop.
+"""Generated metadata and link checks for the documentation site.
 
 Run after npm run docs:build with:
 python3 -B -m unittest discover -s .github/scripts -p 'test_docs_links.py'
 """
 
+from collections import defaultdict
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import unittest
 from urllib.parse import unquote
@@ -13,6 +15,30 @@ from urllib.parse import unquote
 DIST = Path(__file__).resolve().parents[2] / "docs" / ".vuepress" / "dist"
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 PAGES = ("ai-agents", "pentest-checks", "security-checks", "ci", "ci/framework-tests", "ci/reference")
+SITE = "https://www.julien-dubois.com/boot-ui/"
+
+
+class PageHead(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.fields = defaultdict(list)
+        self.text_field = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta":
+            self.fields[attrs.get("property") or attrs.get("name")].append(attrs.get("content"))
+        elif tag == "link" and attrs.get("rel") == "canonical":
+            self.fields["canonical"].append(attrs["href"])
+        elif tag == "title" or (tag == "script" and attrs.get("type") == "application/ld+json"):
+            self.text_field = tag
+
+    def handle_data(self, data):
+        if self.text_field:
+            self.fields[self.text_field].append(data)
+
+    def handle_endtag(self, tag):
+        self.text_field = None
 
 
 class PageLinks(HTMLParser):
@@ -38,6 +64,35 @@ class PageLinks(HTMLParser):
 
 
 class DocumentationLinksTests(unittest.TestCase):
+    def test_page_metadata_is_specific_and_unambiguous(self):
+        for name in ("index", "setup", "features/database", "guides/spring-boot-properties", "spring-checks"):
+            with self.subTest(page=name):
+                html = (DIST / f"{name}.html").read_text(encoding="utf-8")
+                head = PageHead()
+                head.feed(html.partition("</head>")[0])
+                fields = head.fields
+                url = SITE if name == "index" else SITE + name
+                self.assertEqual(fields["canonical"], [url])
+                self.assertEqual(fields["og:url"], [url])
+                self.assertEqual(fields["og:type"], ["website" if name == "index" else "article"])
+                for key in ("og:title", "description", "og:image"):
+                    self.assertEqual(len(fields[key]), 1, key)
+                    self.assertTrue(fields[key][0], key)
+                self.assertEqual(fields["title"], [fields["og:title"][0] + " | BootUI"])
+                self.assertEqual(fields["og:description"], fields["description"])
+                self.assertTrue(fields["og:image"][0].startswith("https://"))
+                if name == "index":
+                    self.assertIn("Spring Boot", fields["description"][0])
+                    self.assertEqual(json.loads(fields["script"][0])["name"], fields["og:title"][0])
+                if name == "spring-checks":
+                    self.assertEqual(html.count('class="rule-index"'), 1)
+
+    def test_home_links_directly_to_debugging_guides(self):
+        page = self.read_page("index")
+        for guide in ("spring-boot-properties", "hibernate-n-plus-one", "slow-rest-endpoints"):
+            self.assertIn(f"/boot-ui/guides/{guide}", page.links)
+            self.assertTrue((DIST / f"guides/{guide}.html").is_file())
+
     def read_page(self, name):
         page = PageLinks()
         page.feed((DIST / f"{name}.html").read_text(encoding="utf-8"))

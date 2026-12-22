@@ -1,3 +1,8 @@
+---
+title: Review advisor scores and scan coverage
+description: Read the BootUI Scorecard, compare findings across advisors and check which scans completed before interpreting the overall score.
+---
+
 # Scorecard
 
 ![BootUI Scorecard panel](../images/bootui-overview.webp)

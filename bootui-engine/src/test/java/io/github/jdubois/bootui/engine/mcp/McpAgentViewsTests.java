@@ -60,7 +60,9 @@ class McpAgentViewsTests {
                 List.of(),
                 List.of(),
                 null,
-                List.of("No test totals."));
+                List.of("No test totals."),
+                4,
+                null);
         var history = new MavenBuildReport(true, "Some builds were unreadable.", List.of(build));
 
         var report = McpAgentViews.builds(history);
@@ -68,6 +70,7 @@ class McpAgentViewsTests {
         assertThat(report.message()).isEqualTo(history.message());
         var preview = report.builds().get(0);
         assertThat(preview.status()).isEqualTo("FAILED");
+        assertThat(preview.requestedWorkers()).isEqualTo(4);
         assertThat(preview.tests()).isNull();
         assertThat(preview.executions()).isEqualTo(executions.subList(2, 12));
         assertThat(preview.modules().get(0).dependencies()).isEqualTo(dependencies.subList(0, 10));

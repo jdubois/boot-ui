@@ -1,3 +1,8 @@
+---
+title: Inspect Java code paths and side effects
+description: See which methods a request called, check whether changed code ran and inspect side effects recorded by the optional BootUI Java agent.
+---
+
 # Java Agent
 
 The Java Agent panel shows whether the optional BootUI `-javaagent` is attached to the current JVM, whether this

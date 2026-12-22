@@ -438,7 +438,8 @@ user; BootUI's own panel and read-only gates still apply.
 The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
 
 **Unreleased:** In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
-reads cached checks. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
+reads cached checks. Use the [parallelism summary](SPECIFICATION.md#maven-builds) rather than estimating worker
+utilization from the slowest modules. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
 With approval, `build_advisor_scan` checks local declarations without executing Maven.
 Its `tipCount` is separate from findings. Read `rules` with status `TIP` in the cached report for optional
 experiments, including `snippet` and `followUpSnippets`. Page findings with `get_build_advisor_rule_violations`.

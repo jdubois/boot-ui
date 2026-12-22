@@ -1,3 +1,8 @@
+---
+title: Scheduled tasks, REST clients, caches and messaging
+description: Inspect scheduled jobs, outbound REST calls and cache usage. See which Kafka, RabbitMQ and JMS integrations are active in your application.
+---
+
 # Services
 
 ## Scheduled Tasks
