@@ -1210,6 +1210,7 @@ panel keeps reporting only what agents did.
 | `bootui.cli.execution-timeout`    | `30s`   | Maximum wall-clock duration of one tool invocation; timed-out calls are interrupted and return `504`. A scan that reports progress stops at its next step and keeps its previous report. |
 | `bootui.cli.instance-discovery.enabled` | `true` in dev, `false` in tests | Write an atomic `0600` local discovery lease file (`<instanceId>.json`) after the web server port is bound, and delete it on shutdown. |
 | `bootui.cli.instances-dir`        | `~/.bootui/instances` | Directory where local instance discovery lease files are written (also overridable via `BOOTUI_HOME`). |
+| `bootui.cli.instance-discovery.instances-dir` | Same as `bootui.cli.instances-dir` | Accepted fallback alias for the instances directory; used only when `bootui.cli.instances-dir` is unset. |
 
 
 

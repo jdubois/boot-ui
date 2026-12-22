@@ -54,7 +54,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **Maven Dashboard** shows overlapping work as the build runs and distinguishes pending cache results from missing data.
+- **Live Maven progress** shows overlapping work as the build runs and distinguishes pending cache results from missing data.
 - **Spring sample launcher** reinstalls frontend dependencies when Vite's type-checker files are missing.
 - **SQL Trace** no longer shows driver error messages that can include bind values even when parameter capture is off.
 - **Live Activity** no longer flags a standalone query loop as an N+1 without a preceding, different statement.

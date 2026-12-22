@@ -1,15 +1,34 @@
 <script setup>
 import {computed} from 'vue'
 import {usePageFrontmatter} from 'vuepress/client'
+import release from '../../ci/release.json'
 import insightsImage from '../../images/bootui-runtime-insights.webp'
 import ShowcaseVideo from './ShowcaseVideo.vue'
 
 const frontmatter = usePageFrontmatter()
 const features = computed(() => frontmatter.value.features ?? [])
 const showcaseVideo = computed(() => frontmatter.value.showcaseVideo === true)
+// Pages checks Maven Central for the manifest version before deploying it.
+const [major, minor] = release.version?.split('.').map(Number) ?? []
+const runQuickstart = release.available && (major > 2 || (major === 2 && minor >= 9))
 </script>
 
 <template>
+  <section v-if="runQuickstart" class="bootui-home-section bootui-home-start" aria-labelledby="run-from-source">
+    <h2 id="run-from-source">Try BootUI in your app</h2>
+    <div vp-content>
+      <p>
+        <RouteLink to="/cli#run-from-source"><code>bootui run</code></RouteLink> starts your app with BootUI without
+        editing the build.
+      </p>
+      <RunQuickstart />
+      <p>
+        Prefer a permanent install? Add the <RouteLink to="/setup#add-the-starter-dependency">Spring Boot starter</RouteLink>
+        or the <RouteLink to="/setup/quarkus">Quarkus extension</RouteLink>.
+      </p>
+    </div>
+  </section>
+
   <ShowcaseVideo v-if="showcaseVideo" />
 
   <section class="bootui-home-section" aria-labelledby="bootui-home-paths-title">
@@ -78,6 +97,12 @@ const showcaseVideo = computed(() => frontmatter.value.showcaseVideo === true)
 .bootui-home-section {
   padding: 4.375rem 0;
   border-top: 1px solid var(--bootui-border);
+}
+
+.bootui-home-start {
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding-block: 2rem;
 }
 
 .bootui-home-section h2 {
