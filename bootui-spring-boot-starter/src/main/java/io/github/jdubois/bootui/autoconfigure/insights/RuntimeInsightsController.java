@@ -30,6 +30,7 @@ import io.github.jdubois.bootui.engine.journal.DurableJournalStoreException;
 import io.github.jdubois.bootui.engine.journal.DurableJournalUnavailableException;
 import io.github.jdubois.bootui.engine.journal.JournalAggregates;
 import io.github.jdubois.bootui.engine.journal.JournalEvidenceSnapshot;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
 import io.github.jdubois.bootui.engine.journal.RunHistory;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.model.RuntimeModelService;
@@ -137,6 +138,11 @@ public class RuntimeInsightsController {
         this.insights.setAuthorizationCapture(new SpringAuthorizationCapture(context));
         this.insights.setCacheCapture(new SpringCacheCapture(context));
         this.insights.setLogCoverage(() -> logCoverage(context));
+        ObjectProvider<LogSecretMatcher> logSecrets = context.getBeanProvider(LogSecretMatcher.class);
+        this.insights.setLogSecretValues(() -> {
+            LogSecretMatcher matcher = logSecrets.getIfAvailable();
+            return matcher == null ? null : matcher.values();
+        });
         // Without BootUI's event multicaster, as beside Spring Modulith's, no application event is recorded (M4-8).
         SpringAppEventCapture appEvents = new SpringAppEventCapture(context);
         this.insights.setAppEventCapture(appEvents);

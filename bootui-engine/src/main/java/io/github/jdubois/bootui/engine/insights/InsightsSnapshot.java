@@ -45,7 +45,7 @@ public final class InsightsSnapshot {
     private final List<ProjectedRequest> allRequests;
     private final List<RuntimeEvent> collections;
     private final List<RuntimeEvent> markers;
-    private final List<RuntimeEvent> unownedErrorLogs;
+    private final List<RuntimeEvent> unownedLogs;
     private final List<RuntimeEvent> connectionEvents;
     private final Map<String, List<ProjectedRequest>> byRoute;
     private final Map<String, List<ProjectedRequest>> allByRoute;
@@ -66,12 +66,13 @@ public final class InsightsSnapshot {
     private boolean declaredSqlZero;
     private java.util.Set<String> executionSources = java.util.Set.of();
     private Map<Long, Optional<String>> logGaps = Map.of();
+    private SecretCapture secretCapture = new SecretCapture(null, false);
 
     private InsightsSnapshot(
             List<ProjectedRequest> requests,
             List<RuntimeEvent> collections,
             List<RuntimeEvent> markers,
-            List<RuntimeEvent> unownedErrorLogs,
+            List<RuntimeEvent> unownedLogs,
             List<RuntimeEvent> connectionEvents,
             Map<JournalSource, long[]> coverage,
             JournalStatus status,
@@ -109,7 +110,7 @@ public final class InsightsSnapshot {
         this.requests = Collections.unmodifiableList(sampledRequests);
         this.collections = Collections.unmodifiableList(collections);
         this.markers = Collections.unmodifiableList(markers);
-        this.unownedErrorLogs = Collections.unmodifiableList(unownedErrorLogs);
+        this.unownedLogs = Collections.unmodifiableList(unownedLogs);
         this.connectionEvents = Collections.unmodifiableList(connectionEvents);
         this.byRoute = Collections.unmodifiableMap(routes);
         this.allByRoute = Collections.unmodifiableMap(allRoutes);
@@ -200,7 +201,7 @@ public final class InsightsSnapshot {
         List<RuntimeEvent> traced = new ArrayList<>();
         List<RuntimeEvent> collections = new ArrayList<>();
         List<RuntimeEvent> markers = new ArrayList<>();
-        List<RuntimeEvent> unownedErrorLogs = new ArrayList<>();
+        List<RuntimeEvent> unownedLogs = new ArrayList<>();
         List<RuntimeEvent> connectionEvents = new ArrayList<>();
         AiCallOwners aiCallOwners = new AiCallOwners(evictedRequestTraces);
         for (JournalEntry entry : ordered) {
@@ -237,8 +238,8 @@ public final class InsightsSnapshot {
                     collections.add(event);
                 } else if (event.payload() instanceof LifecyclePayload lifecycle && lifecycle.marker()) {
                     markers.add(event);
-                } else if (event.payload() instanceof LogPayload log && isError(log.level())) {
-                    unownedErrorLogs.add(event);
+                } else if (event.payload() instanceof LogPayload) {
+                    unownedLogs.add(event);
                 }
                 continue;
             }
@@ -316,7 +317,7 @@ public final class InsightsSnapshot {
                 requests,
                 collections,
                 markers,
-                unownedErrorLogs,
+                unownedLogs,
                 connectionEvents,
                 coverage,
                 status,
@@ -369,7 +370,24 @@ public final class InsightsSnapshot {
      * ({@code docs/PLAN-v2.md} M4-19).
      */
     public List<RuntimeEvent> unownedErrorLogs() {
-        return unownedErrorLogs;
+        return unownedLogs.stream()
+                .filter(event -> event.payload() instanceof LogPayload log && isError(log.level()))
+                .toList();
+    }
+
+    /** The {@code WARN} and {@code ERROR} log events retained that no request or execution owned, in that order. */
+    List<RuntimeEvent> unownedLogs() {
+        return unownedLogs;
+    }
+
+    InsightsSnapshot withSecretCapture(SecretCapture capture) {
+        this.secretCapture = capture;
+        return this;
+    }
+
+    /** What the log capture looks for in an event's text. */
+    SecretCapture secretCapture() {
+        return secretCapture;
     }
 
     /** Whether a log level, as Logback or {@code java.util.logging} names it, is an error. */

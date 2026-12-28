@@ -21,6 +21,7 @@ import io.github.jdubois.bootui.engine.journal.GcPayload;
 import io.github.jdubois.bootui.engine.journal.HttpPayload;
 import io.github.jdubois.bootui.engine.journal.JournalSource;
 import io.github.jdubois.bootui.engine.journal.LogPayload;
+import io.github.jdubois.bootui.engine.journal.LogSecrets;
 import io.github.jdubois.bootui.engine.journal.MessagingPayload;
 import io.github.jdubois.bootui.engine.journal.OrmPayload;
 import io.github.jdubois.bootui.engine.journal.RequestTiming;
@@ -127,6 +128,7 @@ final class ObservationFixtures {
         gcObservations(fixtures);
         aiUsageByRoute(fixtures);
         frameworkWarningsByRoute(fixtures);
+        secretInLog(fixtures);
         workAfterResponse(fixtures);
         changedCodeNotExecuted(fixtures);
         return List.copyOf(fixtures);
@@ -1920,6 +1922,28 @@ final class ObservationFixtures {
 
     private static Ev log(String logger, String level, String template) {
         return new Ev(JournalSource.LOG, 0, new LogPayload(logger, level, template, null));
+    }
+
+    // ---- secret-in-log ------------------------------------------------------------------------------------------
+
+    private static void secretInLog(List<Fixture> fixtures) {
+        LogSecrets matched = new LogSecrets(List.of("payment.api-secret"), true);
+        fixtures.add(positive(SecretInLog.KIND, "an application warning that held a sensitive property's value")
+                .seed(recording -> {
+                    recording.get("/api/orders/{id}").children(log("com.example.Payments", "WARN", matched));
+                    recording.unowned(log("com.example.Payments", "WARN", matched));
+                }));
+        fixtures.add(counterexample(SecretInLog.KIND, "a compared warning that held none")
+                .seed(recording -> recording
+                        .get("/api/orders/{id}")
+                        .children(log("com.example.Payments", "WARN", new LogSecrets(List.of(), true)))));
+        fixtures.add(counterexample(SecretInLog.KIND, "a warning that was not compared")
+                .seed(recording ->
+                        recording.get("/api/orders/{id}").children(log("com.example.Payments", "WARN", "Refused {}"))));
+    }
+
+    private static Ev log(String logger, String level, LogSecrets secrets) {
+        return new Ev(JournalSource.LOG, 0, new LogPayload(logger, level, "Refused {}", null, null, secrets));
     }
 
     // ---- work-after-response ------------------------------------------------------------------------------------
