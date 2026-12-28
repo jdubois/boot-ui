@@ -1,7 +1,9 @@
 package io.github.jdubois.bootui.autoconfigure.sourcetree;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,13 +43,15 @@ class ProjectBuildSystemTests {
     }
 
     @Test
-    void prefersMavenWhenBothBuildSystemsPresent(@TempDir Path projectRoot) throws IOException {
+    void refusesAmbiguousDockerfileScaffolds(@TempDir Path projectRoot) throws IOException {
         Files.writeString(projectRoot.resolve("pom.xml"), "<project/>");
         Files.writeString(projectRoot.resolve("mvnw"), "#!/bin/sh");
         Files.writeString(projectRoot.resolve("build.gradle"), "plugins {}");
         Files.writeString(projectRoot.resolve("gradlew"), "#!/bin/sh");
 
-        assertThat(ProjectBuildSystem.detect(projectRoot)).isEqualTo(ProjectBuildSystem.MAVEN_WRAPPER);
+        assertThatThrownBy(() -> ProjectBuildSystem.detect(projectRoot))
+                .isInstanceOf(AdvisorViolationException.class)
+                .hasMessageContaining("BOOTUI_BUILD_TOOL");
     }
 
     @Test

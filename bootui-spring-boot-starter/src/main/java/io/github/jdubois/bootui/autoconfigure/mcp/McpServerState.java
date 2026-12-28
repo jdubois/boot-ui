@@ -8,8 +8,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * "MCP Server" panel, overriding the configured {@code bootui.mcp.enabled} Spring Boot property.
  *
  * <p>The state is initialized from the configured {@link Mode}: {@link Mode#ON} starts the server
- * enabled, while {@link Mode#OFF} and {@link Mode#AUTO} start it disabled (fail closed, never
- * silently exposed). The original configured mode is retained so the panel can show whether the
+ * enabled, while {@link Mode#OFF} and {@link Mode#AUTO} start it disabled. The resolved startup
+ * mode is retained so the panel can show whether the
  * current state is an explicit override of configuration.
  *
  * <p>This bean is always registered while BootUI is active; the MCP transport and tools consult it

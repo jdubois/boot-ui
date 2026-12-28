@@ -537,9 +537,8 @@ public class BootUiAutoConfiguration {
     /**
      * Registers the local-only MCP server beans. The beans are always registered while BootUI is
      * active, but the server only serves requests while {@link McpServerState} is enabled. The live
-     * state is initialized from {@code bootui.mcp.enabled} (fail closed: {@code OFF}/{@code AUTO}
-     * start disabled) and can be toggled at runtime from the MCP Server panel. BootUI's activation
-     * condition keeps it confined to dev contexts, and the endpoint lives under {@code /bootui/api}
+     * state starts from the explicit mode or local development default and can be toggled at runtime
+     * from the MCP Server panel. The endpoint lives under {@code /bootui/api}
      * so it inherits the loopback/Host/cross-site safety filters. Tools are thin adapters over the
      * existing BootUI controllers, so masking and per-panel toggles still apply.
      */
@@ -1194,16 +1193,9 @@ public class BootUiAutoConfiguration {
     }
 
     private static void logGeneratedTokenIfNeeded(BootUiProperties properties, ApiTokenAuthenticator authenticator) {
-        if (authenticator.generated() && remoteAccessConfigured(properties)) {
+        if (authenticator.generated() && properties.remoteAccessConfigured()) {
             log.info("BootUI bearer token for non-local API access: {}", authenticator.token());
         }
-    }
-
-    private static boolean remoteAccessConfigured(BootUiProperties properties) {
-        return ApiTokenAuthenticator.remoteAccessConfigured(
-                properties.isAllowNonLocalhost(),
-                properties.getTrustedProxies() != null && properties.getTrustedProxies().length > 0,
-                properties.getTrustContainerGateway() != BootUiProperties.Mode.OFF);
     }
 
     static String buildStartupUrl(Environment environment, BootUiProperties properties) {

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * ({@code McpServerResource} at {@code /bootui/api/mcp-server}), both over the shared framework- and
  * JSON-free engine {@code McpDispatcher}.
  *
- * <p>The server is disabled by default ({@code bootui.mcp.enabled} defaults to {@code OFF}); each test
+ * <p>The server is disabled by default in test mode; each test
  * sets its own precondition via {@code POST /mcp-server/toggle} so the cases stay order-independent
  * even though {@code McpServerState} is a runtime singleton shared across the {@code @QuarkusTest}
  * application instance.

@@ -10,6 +10,11 @@ import {expect, test} from './fixtures.js'
 test.describe('MCP Server client configuration', () => {
   test('explains how to assess the application above client configuration', async ({openView}) => {
     const page = await openView('mcp-server', 'MCP Server')
+    await expect(page.getByRole('switch', {name: 'Enable MCP server'})).toBeChecked()
+    const response = await page.request.post('/bootui/api/mcp', {
+      data: {jsonrpc: '2.0', id: 1, method: 'initialize', params: {}}
+    })
+    expect((await response.json()).result.serverInfo.name).toBe('bootui')
     const protocols = page.locator('[data-testid="mcp-protocols"]')
     await expect(protocols).toContainText('2026-07-28')
     await expect(protocols).toContainText('2025-06-18')

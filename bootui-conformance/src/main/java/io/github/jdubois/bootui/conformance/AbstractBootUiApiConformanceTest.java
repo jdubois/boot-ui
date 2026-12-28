@@ -277,9 +277,18 @@ public abstract class AbstractBootUiApiConformanceTest {
 
         for (ExpectedPanel expectedPanel : expected) {
             JsonNode panel = byId.get(expectedPanel.id());
+            String expectedTitle = expectedPanel.title();
+            if ("build-advisor".equals(expectedPanel.id())) {
+                boolean advisor = panel.path("available").asBoolean();
+                if (byId.get("build").path("available").asBoolean()) {
+                    assertThat(advisor).as("Maven advisor").isTrue();
+                } else {
+                    expectedTitle = advisor ? "Gradle Build" : "Build";
+                }
+            }
             assertThat(panel.path("title").asText(null))
                     .as("panel %s title", expectedPanel.id())
-                    .isEqualTo(expectedPanel.title());
+                    .isEqualTo(expectedTitle);
             assertPanelShape(expectedPanel, panel);
         }
     }

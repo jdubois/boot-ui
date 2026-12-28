@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Fixed, reviewed text only. No repository value is interpolated into a command, snippet or URL. */
-enum MavenDoctorRules {
+enum MavenDoctorRules implements BuildRule {
     WRAPPER_001(
             "Wrapper",
             "MEDIUM",
@@ -403,18 +403,46 @@ enum MavenDoctorRules {
         this.url = "https://maven.apache.org/" + source;
     }
 
-    String id() {
+    public String title() {
+        return title;
+    }
+
+    public String category() {
+        return category;
+    }
+
+    public String severity() {
+        return severity;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    public String recommendation() {
+        return recommendation;
+    }
+
+    public String url() {
+        return url;
+    }
+
+    public String snippet(boolean wrapper) {
+        return command(snippet, wrapper);
+    }
+
+    public String id() {
         return "BUILD-" + name().replace('_', '-');
     }
 
-    boolean tip() {
+    public boolean tip() {
         return switch (this) {
             case REACTOR_001, REPOSITORY_001, TEST_005, TEST_006, SPEED_003, SPEED_004, CACHE_005, CACHE_007 -> true;
             default -> false;
         };
     }
 
-    Map<String, String> followUpSnippets(boolean wrapper) {
+    public Map<String, String> followUpSnippets(boolean wrapper) {
         if (this != CACHE_005) return Map.of();
         var snippets = new LinkedHashMap<String, String>();
         snippets.put(".mvn/jvm.config", "-Dmaven.build.cache.cacheSingleGoal=false");

@@ -15,17 +15,13 @@ const runQuickstart = release.available && (major > 2 || (major === 2 && minor >
 
 <template>
   <section v-if="runQuickstart" class="bootui-home-section bootui-home-start" aria-labelledby="run-from-source">
-    <h2 id="run-from-source">Try BootUI in your app</h2>
+    <h2 id="run-from-source"><span>Try BootUI in your app</span></h2>
     <div vp-content>
-      <p>
-        <RouteLink to="/cli#run-from-source"><code>bootui run</code></RouteLink> starts your app with BootUI without
-        editing the build.
+      <p class="bootui-home-intro">
+        <RouteLink to="/cli#run-from-source"><code>bootui run</code></RouteLink> starts your app with a local console
+        without changing your build.
       </p>
       <RunQuickstart />
-      <p>
-        Prefer a permanent install? Add the <RouteLink to="/setup#add-the-starter-dependency">Spring Boot starter</RouteLink>
-        or the <RouteLink to="/setup/quarkus">Quarkus extension</RouteLink>.
-      </p>
     </div>
   </section>
 
@@ -100,8 +96,6 @@ const runQuickstart = release.available && (major > 2 || (major === 2 && minor >
 }
 
 .bootui-home-start {
-  max-width: var(--content-width);
-  margin-inline: auto;
   padding-block: 2rem;
 }
 
@@ -113,6 +107,13 @@ const runQuickstart = release.available && (major > 2 || (major === 2 && minor >
   font-size: 1.75rem;
   letter-spacing: -0.025em;
   line-height: 1.25;
+}
+
+/* VuePress positions the target box itself at the top, ignoring scroll-margin. */
+#run-from-source {
+  margin-top: calc(-1 * var(--navbar-height) - 2rem);
+  padding-top: calc(var(--navbar-height) + 2rem);
+  pointer-events: none;
 }
 
 .bootui-home-section h3 {

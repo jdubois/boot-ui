@@ -34,7 +34,7 @@ It requests Java instrumentation (`--no-agent` to skip) and local MCP (`--no-mcp
 To try the sample with Docker or Podman:
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 \
+docker run --rm --name bootui -p 127.0.0.1:8080:8080 \
   -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jdubois/bootui-sample-app
 ```
 
@@ -89,8 +89,11 @@ and never creates one. See the [advisor guide](docs/features/advisors.md#hiberna
 
 ## Use with AI agents
 
-BootUI exposes a local, opt-in [Model Context Protocol](https://modelcontextprotocol.io) server so AI coding agents
+BootUI exposes a local [Model Context Protocol](https://modelcontextprotocol.io) server so AI coding agents
 (GitHub Copilot, Claude Code, …) can run its advisors and read runtime diagnostics while fixing your code.
+
+**Unreleased change:** Unlike the latest release, ordinary [local development launches](docs/PROPERTIES.md#mcp-server)
+start MCP by default. Set `bootui.mcp.enabled=OFF` to start it disabled.
 
 Install the BootUI skill in any [Agent Skills](https://agentskills.io)-compatible coding agent:
 

@@ -275,7 +275,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | `bootui.advisors.max-retained-violations` | `10000` | Positive maximum sanitized violation details retained across all rules in each advisor's latest scan. |
 | `bootui.advisors.require-dismissal-note` | `false` | Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
 
-Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, Maven Build and Database Advisor on
+Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, Build and Database Advisor on
 their supported stacks. The limit is captured when a scan starts, including across Hibernate persistence units;
 zero, negative, and invalid values are not an unlimited mode. Only the latest snapshot is retained. Counts and
 existing ten-/twenty-entry summary samples remain unchanged when retention is exhausted; report
@@ -508,6 +508,15 @@ inclusive; restart after changing any cap.
 | `bootui.oracle.max-settings` | `40` | Maximum retained entries from the fixed `V$PARAMETER` allow-list and NLS session/database comparison. |
 
 ### Maven builds
+
+**Unreleased change:** the latest release supports only Maven checks. Gradle Build uses the same `build-advisor`
+settings as Maven Build. Before startup, set `BOOTUI_BUILD_TOOL`
+to `maven` or `gradle` to resolve a mixed checkout. Alternatively, set `BOOTUI_GRADLE_ROOT` to an absolute
+directory with a readable, non-linked `settings.gradle`, `settings.gradle.kts`, `build.gradle` or `build.gradle.kts`,
+or select a Maven root as below. Set at most one root and match the tool if specified. Conflicting or invalid
+settings disable detection. Without overrides, BootUI uses the `bootui run` launch project, then the working
+directory's build files. If Spring cannot select a tool for the Dockerfile, GraalVM and CRaC readiness
+checks remain available. Select a tool before downloading the Dockerfile or writing both files.
 
 Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
 blocks scans but not cached reads. Panel switches do not control [local Maven commands](CLI.md#maven-builds).
@@ -1142,21 +1151,24 @@ recording and Free BootUI memory clear Side Effects rows through the agent evide
 
 ### MCP server
 
-The MCP server exposes BootUI's advisors and read-only diagnostics to local AI agents (GitHub Copilot, Claude Code) over
-a loopback-only Model Context Protocol endpoint at `POST <bootui.api-path>/mcp` (default
-`POST /bootui/api/mcp`). It is **off by default** on ordinary launches and only ever active
-while BootUI itself is active: absent from a Quarkus production build, and disabled by the Spring `prod` and
-`production` profiles unless an explicit `bootui.enabled=ON` overrides them. Tools inherit the same safety model as
-the panels:
-read tools require the backing panel to be enabled, action (`*_scan`) tools are additionally refused when the panel is
-read-only, and all values flow through the same secret masking as the REST API.
+**Unreleased change:** In the latest release, ordinary launches start MCP disabled. With `bootui.mcp.enabled`
+unset, an active BootUI now starts MCP in local development:
 
-[`bootui run`](CLI.md#run-from-source) requests local MCP at startup only when the mode is
-unset. Explicit `OFF` or `AUTO` starts it disabled. `--no-mcp` also blocks runtime enablement for this launch.
+- Spring MVC and WebFlux: an active `bootui.enabled-profiles` entry (`dev` or `local` by default) or DevTools.
+  `bootui.enabled=ON` alone does not qualify.
+- Quarkus: local JVM dev mode, not remote dev, test mode or the native console.
+
+MCP stays off by default with a production or disabled profile, `bootui.allow-non-localhost=true`, any trusted
+proxy range, or `bootui.trust-container-gateway=AUTO` or `ON`. Native images do not start MCP automatically.
+An eligible [`bootui run`](CLI.md#run-from-source) still requests local MCP. `--no-mcp` prevents both startup
+and runtime enablement for that launch.
+
+`POST <bootui.api-path>/mcp` uses the web UI's API access rules, masking and panel permissions. Local clients can
+run permitted actions without a browser confirmation. Use `bootui.read-only=true` to block actions across interfaces.
 
 | Property                       | Default   | Description                                                                                                                       |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `bootui.mcp.enabled`           | `OFF`     | Enable the local MCP server. `OFF` (default) and `AUTO` keep it disabled so it is never silently exposed; `ON` exposes the endpoint. |
+| `bootui.mcp.enabled`           | Unset     | `ON` starts MCP enabled. `OFF` and `AUTO` start it disabled. The MCP Server panel can override the startup mode until restart. |
 | `bootui.mcp.allowlist`         | Unset     | Limit MCP discovery and calls to exact tool names in one comma-separated string. See [example and scope](AI-AGENTS.md#limit-mcp-tools). |
 | `bootui.mcp.max-results`       | `200`     | Maximum number of items returned by paginated read tools (config, beans, mappings, security logs, traces, HTTP exchanges) per call. |
 | `bootui.mcp.max-payload-bytes` | `1048576` | Maximum size (in bytes) of an incoming JSON-RPC request body; larger requests are rejected before parsing. |

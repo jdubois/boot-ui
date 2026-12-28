@@ -11,8 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>This is the Quarkus twin of the Spring {@code McpServerState}; it carries the configured mode as
  * a normalized {@code String} ({@code ON}/{@code OFF}/{@code AUTO}) since Quarkus has no Spring
  * {@code BootUiProperties.Mode} enum. The state is initialized from the configured mode: {@code ON}
- * starts the server enabled, while {@code OFF} and {@code AUTO} start it disabled (fail closed, never
- * silently exposed). The original configured mode is retained so the panel can show whether the
+ * starts the server enabled, while {@code OFF} and {@code AUTO} start it disabled. The resolved
+ * startup mode is retained so the panel can show whether the
  * current state is an explicit override of configuration.
  *
  * <p>The bean is annotation-free and produced as a {@code @Singleton} by {@code BootUiMcpProducer}

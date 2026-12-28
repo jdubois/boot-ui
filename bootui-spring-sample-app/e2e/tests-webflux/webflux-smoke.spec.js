@@ -174,6 +174,7 @@ test.describe('BootUI on Spring WebFlux', () => {
         .filter({hasText: /^MCP Server/})
         .first()
     ).toBeVisible({timeout: 15_000})
+    await expect(page.getByRole('switch', {name: 'Enable MCP server'})).toBeChecked()
     const protocols = page.locator('[data-testid="mcp-protocols"]')
     await expect(protocols).toContainText('2026-07-28')
     await expect(protocols).toContainText('2025-06-18')
