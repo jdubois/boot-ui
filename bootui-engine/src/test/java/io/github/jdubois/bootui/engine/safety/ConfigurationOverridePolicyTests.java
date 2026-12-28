@@ -18,6 +18,8 @@ class ConfigurationOverridePolicyTests {
                 "bootui.allowed-hosts[1]",
                 "bootui.mcp.allowlist",
                 "bootui.tailscale.enabled",
+                "bootui.tailscale.protect-application",
+                "bootui.tailscale.application-only-users[0]",
                 "bootui.tailscale.allowed-users[0]",
                 "BOOTUI_TAILSCALE_ALLOWED_USERS",
                 "BOOTUI_MCP_ALLOWLIST_0",

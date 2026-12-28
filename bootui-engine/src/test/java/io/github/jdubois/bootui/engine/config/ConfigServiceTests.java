@@ -136,15 +136,19 @@ class ConfigServiceTests {
     void fullExposureDoesNotPublishTheTailnetAllowlist() {
         FakeProvider provider = new FakeProvider()
                 .entry("BOOTUI_TAILSCALE_ALLOWED_USERS", "dev@example.org", "env")
+                .entry("BOOTUI_TAILSCALE_APPLICATION_ONLY_USERS", "guest@example.org", "env")
+                .entry("bootui.tail-scale.application-only-users[0]", "tester@example.org", "app")
                 .profileSource(
                         "application-dev.properties",
                         "dev",
                         new ConfigEntry("bootui.tailscale.allowedUsers[0]", "dev@example.org", "app"));
-        ConfigService service = new ConfigService(provider, exposure(ValueExposure.FULL, false));
-        assertThat(service.list(null, null, false, null, null).properties())
-                .extracting(ConfigPropertyDto::value)
-                .containsExactly("******");
-        assertThat(service.profiles().toString()).doesNotContain("dev@example.org");
+        for (var mode : List.of(ValueExposure.FULL, ValueExposure.MASKED)) {
+            ConfigService service = new ConfigService(provider, exposure(mode, false));
+            assertThat(service.list(null, null, false, null, null).properties())
+                    .extracting(ConfigPropertyDto::value)
+                    .containsExactly("******", "******", "******");
+            assertThat(service.profiles().toString()).doesNotContain("@example.org");
+        }
     }
 
     @Test

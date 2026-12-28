@@ -44,9 +44,7 @@ public class BootUiProperties implements InitializingBean {
     @Autowired
     void applyLaunchPolicy(Environment environment) {
         launch = BootUiRun.from(environment);
-        if (launch != null) {
-            runServletPrefix = BootUiShellGuardMounts.pathPrefix(environment.getProperty("spring.mvc.servlet.path"));
-        }
+        runServletPrefix = BootUiShellGuardMounts.pathPrefix(environment.getProperty("spring.mvc.servlet.path"));
     }
 
     @Override
@@ -69,7 +67,7 @@ public class BootUiProperties implements InitializingBean {
         return launch != null && launch.mcpVetoed() && BootUiPanels.MCP_SERVER.equals(id);
     }
 
-    /** DispatcherServlet prefix for launch-time filter registrations and the shell, not part of MVC mappings. */
+    /** DispatcherServlet prefix for filter registrations and the shell, not part of MVC mappings. */
     public String runServletPrefix() {
         return runServletPrefix;
     }
@@ -348,6 +346,28 @@ public class BootUiProperties implements InitializingBean {
         /** Exact Tailscale login names. An empty list admits no proxied requests when ON. */
         private String[] allowedUsers = {};
 
+        /** Require direct loopback or an approved Serve identity for application requests too. */
+        private boolean protectApplication;
+
+        /** Additional logins for the application, never the console. */
+        private String[] applicationOnlyUsers = {};
+
+        public boolean isProtectApplication() {
+            return protectApplication;
+        }
+
+        public void setProtectApplication(boolean protectApplication) {
+            this.protectApplication = protectApplication;
+        }
+
+        public String[] getApplicationOnlyUsers() {
+            return applicationOnlyUsers;
+        }
+
+        public void setApplicationOnlyUsers(String[] applicationOnlyUsers) {
+            this.applicationOnlyUsers = applicationOnlyUsers;
+        }
+
         public Mode getEnabled() {
             return enabled;
         }
@@ -365,7 +385,14 @@ public class BootUiProperties implements InitializingBean {
         }
 
         public TailscaleAccessState createState() {
-            return new TailscaleAccessState(enabled.name(), List.of(allowedUsers));
+            return new TailscaleAccessState(
+                    enabled.name(),
+                    List.of(allowedUsers),
+                    null,
+                    List.of(),
+                    () -> ValueExposure.MASKED,
+                    protectApplication,
+                    List.of(applicationOnlyUsers));
         }
     }
 

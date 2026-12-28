@@ -254,7 +254,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Pentesting`                                          | Shared [Pentesting engine](PENTEST-CHECKS.md)                                     |
 | `MCP Server`                                          | **Implemented** — full JSON-RPC bridge (see below)                                |
 | `Command Line`                                        | Shared `CliService`; the Quarkus resource only routes                             |
-| `Tailscale Access` | **Unreleased** on both JVM lines; unavailable in the latest release and the native console. |
+| `Tailscale Access` | **Unreleased** on both JVM lines, including optional application protection; unavailable in the latest release and the native console. |
 | `Maven Dashboard`, `Maven Build`                      | Local Maven checkout on the JVM only; unavailable in native mode. |
 | `Gradle Build` (**Unreleased**)                       | Local Gradle checkout on the JVM only; no Dashboard or native support. |
 | `Dev Services`                                        | **Implemented** — Quarkus-native concept (see below)                             |

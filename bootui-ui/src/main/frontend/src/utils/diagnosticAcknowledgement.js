@@ -123,6 +123,11 @@ export function isTailscaleAccessStatus(value) {
       value.request.origin
     ) &&
     isNullableString(value.request.login) &&
+    typeof value.applicationProtected === 'boolean' &&
+    Number.isSafeInteger(value.applicationOnlyUserCount) &&
+    value.applicationOnlyUserCount >= 0 &&
+    Array.isArray(value.applicationOnlyUserNames) &&
+    value.applicationOnlyUserNames.every(isNonemptyString) &&
     Number.isSafeInteger(value.allowedUserCount) &&
     value.allowedUserCount >= 0 &&
     typeof value.temporaryUser === 'boolean' &&

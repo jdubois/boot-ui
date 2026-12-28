@@ -3954,13 +3954,23 @@ the effective allow-list yields `TAILNET_USER_NOT_ALLOWED`. All use the existing
 shape. Accept plain ASCII or UTF-8 RFC 2047 Q-encoded logins, compared case-insensitively. No header
 confers socket trust or replaces bearer authentication.
 
+**Unreleased**: `bootui.tailscale.protect-application=true` adds a deny-only HTTP gate on ordinary application
+routes while BootUI is active on the JVM. The latest release has no application gate. Default `false`
+leaves those routes untouched. Require a raw loopback peer. Unmarked loopback passes unchanged; every
+marked request, including a single forwarding marker, requires ON, no Funnel, and one valid identity from
+the effective console list or `bootui.tailscale.application-only-users`. Reject other requests with 403.
+The latter list requires opt-in and must be disjoint from console logins, including temporary grants.
+Never confer an application principal, replace application security or widen the BootUI guard. These
+settings are startup-only; they do not protect other listeners or inactive deployments.
+
 **Unreleased**: `GET <api>/tailscale-access` returns `enabled`, `configuredMode`, `overridden`, `vetoed`,
+`applicationProtected`, `applicationOnlyUserCount`, `applicationOnlyUserNames`,
 `locked`, `canToggle`, `request` (observed origin and nullable, exposure-controlled login), `allowedUserCount`,
 `allowedUsers`, `allowedUserNames`, `temporaryUser`, `configuredHostname`, `lastCheck`, `readiness`,
 `accessLog`, `port` and `apiPath`. Only direct local views can see names, logins, temporary status,
 the configured MagicDNS host and the latest check. Metadata-only exposure hides names, logins, host
 and check. Re-evaluate readiness and host membership on each read without contacting the daemon.
-The log has process-lifetime `allowed` and `denied` totals, denial counts `byReason` and the last 50 decisions
+The console log excludes ordinary app traffic. It has process-lifetime `allowed` and `denied` totals, denial counts `byReason` and the last 50 decisions
 in `recent` (newest first: `time` in epoch milliseconds, `login`, `displayName`, `method`, sanitized `path`, `allowed`, `reason`).
 Record policy refusals, refused toggles and detected requests. A downstream 401 or 403 counts as denied;
 other statuses count as allowed, regardless of operation success. Do not record query strings.

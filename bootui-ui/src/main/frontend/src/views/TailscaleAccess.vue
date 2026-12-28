@@ -1,7 +1,7 @@
 <script setup>
 import {computed, inject, nextTick, onBeforeUnmount, ref} from 'vue'
 import {getJson} from '../api.js'
-import {getBootUiBasePath} from '../utils/bootUiPath.js'
+import {getBootUiApplicationPath, getBootUiBasePath} from '../utils/bootUiPath.js'
 import {
   diagnosticActionError,
   getDiagnosticAcknowledgement,
@@ -197,6 +197,7 @@ const tabs = [
 ]
 const selected = ref('serve')
 const basePath = getBootUiBasePath()
+const applicationPath = getBootUiApplicationPath()
 const hostname = computed(() => {
   if (status.value.request.origin !== 'DIRECT') return null
   const name = discovery.value?.hostname ?? status.value.configuredHostname
@@ -220,6 +221,9 @@ const serveCommand = computed(() => ({
   label: 'Example: start Serve in the foreground after enabling access',
   text: `tailscale serve --https=8443 http://127.0.0.1:${status.value.port}`
 }))
+const applicationUrl = computed(() =>
+  endpoint.value && status.value.applicationProtected ? {text: `${endpoint.value.origin}${applicationPath}`} : null
+)
 const showServeCommand = computed(() => {
   const check = discovery.value
   return !reason.value && check?.connection === 'CONNECTED' && check.serve === false && check.funnel === false
@@ -254,7 +258,13 @@ const snippets = computed(() => {
   return {
     serve: [
       {
-        label: 'Development properties',
+        label: 'Optional: protect the whole app (restart required)',
+        text: `${bind}=127.0.0.1
+bootui.tailscale.protect-application=true
+# bootui.tailscale.application-only-users=teammate@example.org`
+      },
+      {
+        label: 'Optional: configure console access at startup',
         text: `bootui.tailscale.enabled=ON
 bootui.tailscale.allowed-users=${login}
 bootui.allowed-hosts=${magicDns}`
@@ -353,17 +363,33 @@ async function copy(block) {
           <p v-if="reason" id="guard-reason" class="small mt-2 mb-0">
             <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ reason }}
           </p>
-          <p id="guard-policy" class="small mb-0">
-            <template v-if="status.enabled"
-              >Only listed users with a valid identity can connect through Serve.</template
-            >
-            <template v-else>BootUI blocks detected Tailscale requests. Local access stays available.</template>
-            BootUI always blocks detected Funnel requests.
-            <template v-if="!status.enabled && !reason"
-              >Turning access on allows the detected Serve address for listed users. It does not start
-              sharing.</template
-            >
-          </p>
+          <div id="guard-policy" class="small">
+            <p class="mb-1">
+              <strong class="me-1">{{ status.applicationProtected ? 'App and console' : 'Console only' }}.</strong>
+              <template v-if="status.enabled"
+                >Only listed users with a valid identity can connect through Serve to
+                {{ status.applicationProtected ? 'the app or console' : 'BootUI' }}.</template
+              >
+              <template v-else
+                >BootUI blocks detected Tailscale requests to
+                {{ status.applicationProtected ? 'the app and console' : 'the console' }}. Local access stays
+                available.</template
+              >
+              BootUI always blocks detected Funnel requests
+              {{ status.applicationProtected ? 'to both' : 'to the console' }}.
+            </p>
+            <p v-if="status.applicationProtected" class="mb-0">
+              Console users can also reach the app. App-only users cannot open BootUI. The app’s own sign-in still
+              applies.
+            </p>
+            <p v-else class="mb-0">
+              Serve shares the whole app. Turning this switch off leaves the app reachable. To protect it too, set
+              <code>bootui.tailscale.protect-application=true</code> in development and restart.
+            </p>
+            <p v-if="!status.enabled && !reason" class="text-muted mt-1 mb-0">
+              Turning access on checks the Serve address. It does not start sharing.
+            </p>
+          </div>
           <div v-for="warning in warnings" :key="warning.id" class="alert alert-warning small mt-3 mb-0" role="note">
             <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
             <strong>{{ warning.message }}</strong>
@@ -412,7 +438,9 @@ async function copy(block) {
           </section>
           <p v-if="userError" role="alert" class="alert alert-danger small mt-2 mb-0">{{ userError }}</p>
           <section class="access-row" aria-labelledby="tailscale-users">
-            <h4 id="tailscale-users" class="h6 fw-semibold mb-0">Allowed users: {{ status.allowedUserCount }}</h4>
+            <h4 id="tailscale-users" class="h6 fw-semibold mb-0">
+              {{ status.applicationProtected ? 'Console users' : 'Allowed users' }}: {{ status.allowedUserCount }}
+            </h4>
             <div role="status" class="small">
               <ul v-if="status.request.origin === 'DIRECT' && status.allowedUsers.length" class="list-unstyled mb-0">
                 <li v-for="(user, index) in status.allowedUsers" :key="index" class="text-break">
@@ -426,7 +454,7 @@ async function copy(block) {
                 Logins are visible only locally when the exposure policy permits.
               </p>
               <p v-else-if="!canAllow" class="text-muted mb-0">
-                No one can connect through Serve yet.
+                No one can connect to BootUI through Serve yet.
                 <template v-if="!reason"
                   >Check the local account or set <code>bootui.tailscale.allowed-users</code>.</template
                 >
@@ -457,6 +485,43 @@ async function copy(block) {
               {{ status.temporaryUser ? 'Remove temporary user' : 'Allow this user until restart' }}
             </button>
           </section>
+          <section v-if="status.applicationProtected" class="access-row" aria-labelledby="app-only-users">
+            <h4 id="app-only-users" class="h6 fw-semibold mb-0">
+              App-only users: {{ status.applicationOnlyUserCount }}
+            </h4>
+            <div class="small">
+              <ul
+                v-if="status.request.origin === 'DIRECT' && status.applicationOnlyUserNames.length"
+                class="list-unstyled mb-0"
+              >
+                <li
+                  v-for="(name, index) of status.applicationOnlyUserNames"
+                  :key="index"
+                  class="text-break fw-semibold"
+                >
+                  {{ name }}
+                </li>
+              </ul>
+              <span v-else-if="status.applicationOnlyUserCount">Names are hidden in this view.</span>
+              <span v-else>Only console users can reach the app through Serve when access is on.</span>
+              <p class="text-muted mb-0">
+                Set <code>bootui.tailscale.application-only-users</code> and restart to change this list.
+              </p>
+            </div>
+          </section>
+          <div v-if="applicationUrl" class="access-row">
+            <strong class="h6 fw-semibold mb-0">App URL</strong>
+            <div class="small">
+              <code class="text-break user-select-all">{{ applicationUrl.text }}</code>
+              <p v-if="copyFailed === applicationUrl.text" role="alert" class="mb-0">
+                Clipboard unavailable. Select the URL and copy it manually.
+              </p>
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="copy(applicationUrl)">
+              <i class="bi bi-clipboard me-1" aria-hidden="true"></i
+              >{{ copiedKey === applicationUrl.text ? 'Copied' : 'Copy app URL' }}
+            </button>
+          </div>
           <div class="access-row">
             <strong class="h6 fw-semibold mb-0">BootUI URL</strong>
             <p v-if="endpoint && !discovery.hostAllowed" class="small text-muted mb-0">
@@ -520,8 +585,8 @@ async function copy(block) {
             </button>
           </div>
           <p class="small text-muted mb-2">
-            Latest 50 decisions, newest first. Allowed means the request passed access checks, not that the operation
-            succeeded.
+            Latest 50 console decisions, newest first. App requests are not logged here. Allowed means the request
+            passed access checks, not that the operation succeeded.
           </p>
           <details v-if="denialCounts.length" class="small mb-2">
             <summary class="bootui-keyboard-target">Denials by reason since startup</summary>
@@ -596,17 +661,32 @@ async function copy(block) {
             class="bootui-keyboard-target mt-3 small"
             tabindex="0"
           >
-            <p v-if="tab.id === 'serve'">
-              <template v-if="tokenHelp">{{ tokenHelp.message }} </template>
-              For this run, turn access on locally and allow your account. No properties need to change. Bind the app to
-              <code>127.0.0.1</code> and enable MagicDNS and HTTPS certificates in Tailscale. Start Tailscale Serve in a
-              separate terminal. The BootUI switch only controls who can connect.
-              <template v-if="!endpoint"
-                >Check that port 8443 is free before running the example, then check the configuration again.</template
-              >
-              Serve can keep forwarding after the app restarts.
-            </p>
+            <template v-if="tab.id === 'serve'">
+              <p>
+                <template v-if="tokenHelp">{{ tokenHelp.message }} </template>
+                Bind the app to <code>127.0.0.1</code> and enable MagicDNS and HTTPS certificates. Turn access on
+                locally and confirm your account. Start Serve in a separate terminal.
+                <template v-if="!endpoint"
+                  >Check that port 8443 is free before running the example, then check the configuration
+                  again.</template
+                >
+              </p>
+              <p>
+                <strong>Whole-app protection is optional.</strong> Add the properties below to your development profile
+                before sharing. With protection on, direct loopback requests still work. Other network connections and
+                unidentified proxies are blocked. Only listed accounts can use Serve when access is on. App-only users
+                still need to sign in if your app requires it.
+              </p>
+              <p>
+                Uncomment the app-only example and replace it with exact, comma-separated logins for testers. Keep them
+                out of the console list. Stop Serve before stopping the app: this protection runs only while BootUI is
+                active.
+              </p>
+            </template>
             <template v-else-if="tab.id === 'direct'">
+              <p v-if="status.applicationProtected" class="alert alert-warning">
+                Direct remote app access is blocked by whole-app protection. Use Tailscale Serve instead.
+              </p>
               <p>
                 This connects directly to the app’s Tailscale IP without Serve. The switch above does not control this
                 connection. Keep remote devices outside trusted proxies and use HTTPS to protect the token.

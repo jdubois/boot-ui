@@ -19,12 +19,21 @@ class BootUiTailscaleTest {
     @Test
     void enforcesProxyIdentity() {
         TailscaleIdentityContract.verify(baseUrl.toExternalForm());
+        TailscaleAccessContract.verifyApplication(baseUrl.toExternalForm(), "/widgets");
     }
 
     public static class On implements QuarkusTestProfile {
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("bootui.tailscale.enabled", "ON", "bootui.tailscale.allowed-users", "developer@example.org");
+            return Map.of(
+                    "bootui.tailscale.enabled",
+                    "ON",
+                    "bootui.tailscale.allowed-users",
+                    "developer@example.org",
+                    "bootui.tailscale.protect-application",
+                    "true",
+                    "bootui.tailscale.application-only-users",
+                    "guest@example.org");
         }
     }
 }
@@ -38,6 +47,7 @@ class BootUiTailscaleDisabledTest {
     @Test
     void hiddenPanelKeepsTheGuard() {
         TailscaleAccessContract.verifyDisabled(baseUrl.toExternalForm());
+        TailscaleAccessContract.verifyConsoleOnly(baseUrl.toExternalForm(), "/widgets");
     }
 
     public static class Hidden implements QuarkusTestProfile {

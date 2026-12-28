@@ -38,8 +38,12 @@ public final class TailscaleAccessState {
     public static final String REQUEST = "bootui.tailscale.request";
     private static final SecretMasker MASKER = new SecretMasker();
     private static final int HISTORY_SIZE = 50;
+    private static final java.util.regex.Pattern IPV4_LOOPBACK =
+            java.util.regex.Pattern.compile("127(?:\\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})){3}");
     private final String configuredMode;
     private final Map<String, String> users;
+    private final boolean protectApplication;
+    private final Map<String, String> applicationOnlyUsers;
     private final Supplier<ValueExposure> captureExposure;
     private final AtomicBoolean warnedProxy = new AtomicBoolean();
     private final boolean locked;
@@ -80,6 +84,17 @@ public final class TailscaleAccessState {
             String launch,
             Collection<String> hosts,
             Supplier<ValueExposure> captureExposure) {
+        this(mode, allowedUsers, launch, hosts, captureExposure, false, List.of());
+    }
+
+    public TailscaleAccessState(
+            String mode,
+            Collection<String> allowedUsers,
+            String launch,
+            Collection<String> hosts,
+            Supplier<ValueExposure> captureExposure,
+            boolean protectApplication,
+            Collection<String> applicationOnlyUsers) {
         this.captureExposure = captureExposure;
         configuredMode = mode.trim().toUpperCase(Locale.ROOT);
         vetoed = "OFF".equals(launch);
@@ -88,11 +103,16 @@ public final class TailscaleAccessState {
             case "OFF", "AUTO" -> false;
             default -> throw new IllegalArgumentException("bootui.tailscale.enabled must be ON, OFF or AUTO");
         };
-        var names = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
-        for (String entry : allowedUsers) {
-            if (entry != null && !entry.isBlank()) names.putIfAbsent(entry.strip(), entry.strip());
+        users = logins(allowedUsers);
+        this.protectApplication = protectApplication;
+        this.applicationOnlyUsers = logins(applicationOnlyUsers);
+        if (!protectApplication && !this.applicationOnlyUsers.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "bootui.tailscale.application-only-users requires bootui.tailscale.protect-application=true");
         }
-        users = Collections.unmodifiableMap(names);
+        if (this.applicationOnlyUsers.keySet().stream().anyMatch(users::containsKey)) {
+            throw new IllegalArgumentException("A Tailscale login cannot be both application-only and a BootUI user.");
+        }
         locked = launch != null && !vetoed;
         launchHost = locked ? launch : null;
         if (locked
@@ -106,8 +126,32 @@ public final class TailscaleAccessState {
             System.getLogger(TailscaleAccessState.class.getName())
                     .log(
                             System.Logger.Level.WARNING,
-                            "bootui.tailscale.allowed-users is empty: BootUI will refuse all marked proxy requests.");
+                            "bootui.tailscale.allowed-users is empty: no Tailscale user can access the console.");
         }
+    }
+
+    private static Map<String, String> logins(Collection<String> entries) {
+        var names = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+        for (String entry : entries) {
+            if (entry != null && !entry.isBlank()) names.putIfAbsent(entry.strip(), entry.strip());
+        }
+        return Collections.unmodifiableMap(names);
+    }
+
+    public boolean protectsApplication() {
+        return protectApplication;
+    }
+
+    /** A second gate, never an authentication mechanism for the host application. */
+    public Reject applicationRejection(TailnetIdentity identity, String peer) {
+        if (!protectApplication) return null;
+        if (!localPeer(peer) && (peer == null || !IPV4_LOOPBACK.matcher(peer).matches())) {
+            return new Reject(
+                    Reason.NON_LOOPBACK_SOURCE,
+                    "Tailscale application protection requires a loopback connection. Use Tailscale Serve.");
+        }
+        if (!identity.marked()) return null;
+        return rejection(identity, true);
     }
 
     public boolean enabled() {
@@ -299,6 +343,7 @@ public final class TailscaleAccessState {
         candidate = null;
         if (result.login() != null
                 && users.isEmpty()
+                && !applicationOnlyUsers.containsKey(result.login())
                 && temporaryLogin == null
                 && display != ValueExposure.METADATA_ONLY) {
             candidate = new Candidate(UUID.randomUUID().toString(), result.login(), System.nanoTime());
@@ -409,6 +454,13 @@ public final class TailscaleAccessState {
                 locked,
                 canManage(request) && !settings.readOnly(),
                 observed,
+                protectApplication,
+                applicationOnlyUsers.size(),
+                localDetails
+                        ? applicationOnlyUsers.values().stream()
+                                .map(this::accountLabel)
+                                .toList()
+                        : List.of(),
                 effective.size(),
                 names,
                 labels,
@@ -467,7 +519,7 @@ public final class TailscaleAccessState {
             checks.add(new Readiness(
                     "users",
                     "WARNING",
-                    "No users are allowed through Serve.",
+                    "No users are allowed to open BootUI through Serve.",
                     "Allow the local account or set bootui.tailscale.allowed-users."));
         if (!hasTemporaryRoute()
                 && settings.hosts().stream()
@@ -510,6 +562,10 @@ public final class TailscaleAccessState {
     }
 
     public Reject rejection(TailnetIdentity identity) {
+        return rejection(identity, false);
+    }
+
+    private Reject rejection(TailnetIdentity identity, boolean application) {
         if (!identity.marked()) return null;
         if (identity.funnel()) {
             return new Reject(Reason.FUNNEL_REQUEST, "BootUI does not allow Tailscale Funnel requests.");
@@ -520,14 +576,14 @@ public final class TailscaleAccessState {
                     "BootUI cannot distinguish this proxy from Serve: both X-Forwarded-For and X-Forwarded-Host are present without a Tailscale identity. Use direct loopback or check the proxy configuration.");
         }
         if (!enabled) {
-            return identity.possibleServe()
+            return application || identity.possibleServe()
                     ? new Reject(Reason.TAILSCALE_DISABLED, "BootUI Tailscale access is off.")
                     : null;
         }
         if (identity.login() == null) {
             return new Reject(Reason.NO_TAILNET_IDENTITY, "BootUI requires a Tailscale user identity.");
         }
-        if (!listedUser(identity.login())) {
+        if (!listedUser(identity.login()) && !(application && applicationOnlyUsers.containsKey(identity.login()))) {
             return new Reject(
                     Reason.TAILNET_USER_NOT_ALLOWED, "BootUI rejected a Tailscale user not on the allow-list.");
         }

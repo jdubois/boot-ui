@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.web;
 
 import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
+import io.github.jdubois.bootui.autoconfigure.safety.ServletPeerAddress;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
@@ -26,7 +27,12 @@ public abstract class AbstractBootUiFilter extends OncePerRequestFilter {
      * {@code BootUiShellGuardFilter} resolves the path the same way for the same reason.</p>
      */
     protected String pathWithinApplication(HttpServletRequest request) {
-        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        // Use the container's dispatch path, not a prefix or context rewritten by a forwarding wrapper.
+        HttpServletRequest raw = ServletPeerAddress.rawRequest(request);
+        String servletPath = raw.getServletPath();
+        String pathInfo = raw.getPathInfo();
+        String path = (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
+        if (path.isEmpty()) path = UrlPathHelper.defaultInstance.getPathWithinApplication(raw);
         String prefix = properties.runServletPrefix();
         return !prefix.isEmpty() && path.startsWith(prefix + "/") ? path.substring(prefix.length()) : path;
     }

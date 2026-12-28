@@ -9,6 +9,39 @@ BootUI checks the Tailscale login supplied by Serve. You do not need a BootUI to
 [Direct remote access](../PROPERTIES.md#remote-api-authentication) uses a token instead.
 Restrict the HTTPS port to your own devices with tailnet grants or ACLs. Serve shares the whole app, not just BootUI.
 
+## Protect the application
+
+By default, **Console only** means BootUI does not restrict your other routes. Turning access off does not
+stop Serve or prevent someone from reaching the app. To protect the application too, add these settings to
+your development profile and restart **before** starting Serve:
+
+```properties
+bootui.tailscale.protect-application=true
+# Optional: replace with your testers' exact Tailscale logins
+# bootui.tailscale.application-only-users=teammate@example.org
+```
+
+Check that the panel says **App and console**. Leave the switch off until you are ready to share.
+
+| Connection | Access OFF | Access ON |
+| --- | --- | --- |
+| Direct localhost, no proxy | Unchanged | Unchanged |
+| Serve, console user | Blocked | App and BootUI |
+| Serve, app-only user | Blocked | App only |
+| Other or missing identity, detected Funnel | Blocked | Blocked |
+
+Give testers the **App URL**, not the BootUI URL. The app's own login and permissions still apply.
+Keep the two user lists separate. BootUI does not sign testers in or grant application roles.
+
+On Quarkus, keep non-application endpoints under the HTTP root (the default relative `q` works).
+BootUI refuses the opt-in if those endpoints use an absolute path outside the application router.
+
+Use this only with a dedicated loopback listener and Tailscale Serve as the sole proxy. Protection
+rejects direct non-loopback app requests and other forwarded traffic without an allowed identity.
+It covers HTTP requests on the active development application's listener, not separate ports, existing
+streams or headerless forwarding. It is not a production access control. Stop Serve before disabling
+BootUI, restarting the app or reusing the port.
+
 ## Prepare a development instance
 
 Use an isolated development app bound to `127.0.0.1`. Enable MagicDNS and HTTPS certificates in your tailnet.
@@ -53,7 +86,7 @@ does not start Serve. Select **Check Tailscale configuration** to allow the new 
 device. If BootUI cannot identify an HTTPS route forwarding `/` to this application's loopback port,
 it shows a tip instead of guessing the URL. Refresh the
 [access log](../features/developer-tools.md#tailscale-access) locally to see the results. Switching access
-off blocks new detected requests, not existing streams or the rest of the app. Stop Serve separately
+off blocks new detected console requests and, if opted in, new Serve requests to the app. Stop Serve separately
 and check `tailscale serve status` before restarting or reusing the port. For a background route you own, use
 `tailscale serve --https=8443 http://127.0.0.1:8080 off` rather than resetting all routes.
 

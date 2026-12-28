@@ -98,6 +98,11 @@ When switched on locally, BootUI can accept the exact MagicDNS hostname and port
 the application's HTTPS Serve route, only for allowed identities over loopback. This does not change the
 configured Host list. A recheck replaces the temporary address; switching off or restarting clears it.
 Forwarding without headers can look local. The switch does not control an independently bound listener.
+By default the gate covers BootUI, not the application. The optional
+[application gate](docs/setup/tailscale.md#protect-the-application) restricts the active development
+listener to loopback and applies the switch and identity checks to marked application traffic.
+It never authenticates a user to the host framework. A separate management server, an inactive BootUI
+installation, and a different process reusing the port are not protected by that gate.
 See [detection rules](docs/PROPERTIES.md#tailscale-identity),
 [Tailscale Serve](docs/setup/tailscale.md) and [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
 

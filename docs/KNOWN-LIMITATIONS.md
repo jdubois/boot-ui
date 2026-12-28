@@ -10,8 +10,8 @@ Items marked **deferred** are not implemented in the current code. They are not 
 
 **Unreleased**: unlike the latest release, BootUI blocks detected Tailscale traffic by default. A proxy
 that sends both forwarding headers can also be blocked; see [detection rules](PROPERTIES.md#tailscale-identity).
-The switch cannot stop Serve, detect headerless forwarding, block direct IP access or protect other
-application routes. Do not use Funnel, TCP forwarding or another proxy in front of Serve.
+The switch protects only the console unless you [opt in to application protection](setup/tailscale.md#protect-the-application).
+It cannot stop Serve or detect headerless forwarding. Do not use Funnel, TCP forwarding or another proxy in front of Serve.
 
 ## Durable runtime journal
 

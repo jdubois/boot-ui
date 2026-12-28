@@ -19,6 +19,57 @@ class TailscaleAccessStateTests {
     private final TailscaleAccessState.Request local =
             new TailscaleAccessState.Request(TailnetIdentity.UNMARKED, "::1");
 
+    @Test
+    void applicationProtectionIsAnOptInGateAndNeverGrantsConsoleAccess() {
+        var guest = TailnetIdentity.from(List.of("Tailscale-User-Login"), key -> List.of("local@example.org"));
+        assertThat(state.applicationRejection(guest, "192.0.2.1")).isNull();
+        var access = new TailscaleAccessState(
+                "OFF",
+                List.of(),
+                null,
+                List.of(),
+                () -> ValueExposure.MASKED,
+                true,
+                List.of("LOCAL@example.org", "local@example.org"));
+        assertThat(access.applicationRejection(TailnetIdentity.UNMARKED, "::1")).isNull();
+        assertThat(access.applicationRejection(TailnetIdentity.UNMARKED, "127.0.0.2"))
+                .isNull();
+        assertThat(access.applicationRejection(TailnetIdentity.UNMARKED, "127.0.0.999"))
+                .isNotNull();
+        assertThat(access.canManage(new TailscaleAccessState.Request(TailnetIdentity.UNMARKED, "127.0.0.2")))
+                .isFalse();
+        assertThat(access.applicationRejection(guest, "::1").reason()).isEqualTo(Reason.TAILSCALE_DISABLED);
+        assertThat(access.applicationRejection(TailnetIdentity.PROXY, "::1")).isNotNull();
+        access.toggle(local, true);
+        assertThat(access.applicationRejection(guest, "::1")).isNull();
+        assertThat(access.applicationRejection(guest, "192.0.2.1")).isNotNull();
+        assertThat(access.applicationRejection(TailnetIdentity.UNMARKED, null)).isNotNull();
+        assertThat(access.rejection(guest).reason()).isEqualTo(Reason.TAILNET_USER_NOT_ALLOWED);
+        assertThat(access.checked(route(443), List.of(), ValueExposure.MASKED).checkId())
+                .isNull();
+        var hidden = access.status(local, settings, policy(ValueExposure.METADATA_ONLY));
+        assertThat(hidden.applicationOnlyUserCount()).isOne();
+        assertThat(hidden.applicationOnlyUserNames()).isEmpty();
+        assertThatThrownBy(() -> new TailscaleAccessState(
+                        "OFF",
+                        List.of(),
+                        null,
+                        List.of(),
+                        () -> ValueExposure.MASKED,
+                        false,
+                        List.of("guest@example.org")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new TailscaleAccessState(
+                        "OFF",
+                        List.of("GUEST@example.org"),
+                        null,
+                        List.of(),
+                        () -> ValueExposure.MASKED,
+                        true,
+                        List.of("guest@example.org")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static TailscaleDiscovery.Observation route(int port) {
         return new TailscaleDiscovery.Observation(
                 "CLI",

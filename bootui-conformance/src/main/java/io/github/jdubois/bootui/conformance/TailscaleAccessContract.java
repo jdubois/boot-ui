@@ -10,6 +10,56 @@ public final class TailscaleAccessContract {
 
     private TailscaleAccessContract() {}
 
+    public static void verifyApplication(String url, String path) {
+        var probe = new BootUiHttpProbe(url);
+        var owner = Map.of("Tailscale-User-Login", "developer@example.org");
+        var guest = Map.of("Tailscale-User-Login", "GUEST@example.org");
+        var status = probe.get(ROOT).json();
+        assertThat(status.path("applicationProtected").asBoolean()).isTrue();
+        assertThat(status.path("applicationOnlyUserCount").asInt()).isOne();
+        assertThat(status.at("/applicationOnlyUserNames/0").asText()).isEqualTo("guest");
+        assertThat(probe.get(ROOT, owner)
+                        .json()
+                        .path("applicationOnlyUserNames")
+                        .size())
+                .isZero();
+        assertThat(probe.get(path).status()).isEqualTo(200);
+        assertThat(probe.get(path, owner).status()).isEqualTo(200);
+        assertThat(probe.get(path, guest).status()).isEqualTo(200);
+        assertThat(probe.get(ROOT, guest).status()).isEqualTo(403);
+        assertThat(probe.get("/bootui/", guest).status()).isEqualTo(403);
+        for (var headers : java.util.List.of(
+                Map.of("Tailscale-User-Login", "other@example.org"),
+                Map.of("Tailscale-Funnel-Request", "?1", "Tailscale-User-Login", "guest@example.org"),
+                Map.of("X-Forwarded-For", "192.0.2.1", "X-Forwarded-Host", "app.example.ts.net"))) {
+            var refused = probe.get(path, headers);
+            assertThat(refused.status()).isEqualTo(403);
+            assertThat(refused.json().path("error").asText()).isNotEmpty().doesNotContain("@example.org");
+            assertThat(probe.get("/unmapped-application-path", headers).status())
+                    .isEqualTo(403);
+        }
+        var headers = writeHeaders(probe);
+        try {
+            assertThat(probe.request("POST", ROOT + "/toggle", headers, "{\"enabled\":false}")
+                            .status())
+                    .isEqualTo(200);
+            assertThat(probe.get(path, guest).status()).isEqualTo(403);
+            assertThat(probe.get(path, owner).status()).isEqualTo(403);
+            assertThat(probe.get(path).status()).isEqualTo(200);
+        } finally {
+            assertThat(probe.request("POST", ROOT + "/toggle", headers, "{\"enabled\":true}")
+                            .status())
+                    .isEqualTo(200);
+        }
+    }
+
+    public static void verifyConsoleOnly(String url, String path) {
+        var probe = new BootUiHttpProbe(url);
+        assertThat(probe.get(path, Map.of("Tailscale-User-Login", "guest@example.org"))
+                        .status())
+                .isEqualTo(200);
+    }
+
     public static void verifyDisabled(String url) {
         var probe = new BootUiHttpProbe(url);
         assertThat(probe.get(ROOT).status()).isEqualTo(403);

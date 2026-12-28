@@ -12,6 +12,9 @@ public record TailscaleAccessStatus(
         boolean locked,
         boolean canToggle,
         Request request,
+        boolean applicationProtected,
+        int applicationOnlyUserCount,
+        List<String> applicationOnlyUserNames,
         int allowedUserCount,
         List<String> allowedUsers,
         List<String> allowedUserNames,
@@ -23,6 +26,7 @@ public record TailscaleAccessStatus(
         int port,
         String apiPath) {
     public TailscaleAccessStatus {
+        applicationOnlyUserNames = DtoCollections.immutableCopy(applicationOnlyUserNames);
         allowedUsers = DtoCollections.immutableCopy(allowedUsers);
         allowedUserNames = DtoCollections.immutableCopy(allowedUserNames);
         readiness = DtoCollections.immutableCopy(readiness);

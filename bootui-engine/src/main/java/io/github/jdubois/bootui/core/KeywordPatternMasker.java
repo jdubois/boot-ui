@@ -57,8 +57,8 @@ public class KeywordPatternMasker implements MaskingStrategy {
     public static boolean isTailnetAllowlist(String name) {
         if (name == null) return false;
         String normalized = name.toLowerCase(Locale.ROOT);
-        return normalized.contains("tailscale")
-                && normalized.replaceAll("[^a-z0-9]", "").contains("bootuitailscaleallowedusers");
+        String key = normalized.replaceAll("[^a-z0-9]", "");
+        return key.contains("bootuitailscaleallowedusers") || key.contains("bootuitailscaleapplicationonlyusers");
     }
 
     @Override

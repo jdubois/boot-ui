@@ -13,6 +13,9 @@ const report = {
   vetoed: false,
   canToggle: true,
   request: {origin: 'DIRECT', login: null},
+  applicationProtected: false,
+  applicationOnlyUserCount: 0,
+  applicationOnlyUserNames: [],
   allowedUserCount: 1,
   allowedUsers: ['local@example.invalid'],
   allowedUserNames: ['Alex Example'],
@@ -67,6 +70,45 @@ afterEach(() => {
 })
 
 describe('Tailscale Access', () => {
+  it('explains the default boundary and shows how to opt in without changing it', async () => {
+    const fetch = await open()
+    expect(wrapper.get('#guard-policy').text()).toContain('Console only')
+    expect(wrapper.get('#guard-policy').text()).toContain('leaves the app reachable')
+    expect(wrapper.get('#tailscale-panel-serve').text()).toContain('bootui.tailscale.protect-application=true')
+    expect(wrapper.get('#tailscale-panel-serve').text()).toContain('# bootui.tailscale.application-only-users=')
+    expect(wrapper.find('#app-only-users').exists()).toBe(false)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('separates app-only names and copies the app root instead of the console path', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', {clipboard: {writeText}})
+    const root = document.createElement('meta')
+    root.name = 'bootui-application-path'
+    root.content = '/host/'
+    document.head.appendChild(root)
+    try {
+      await open({
+        ...on,
+        applicationProtected: true,
+        applicationOnlyUserCount: 1,
+        applicationOnlyUserNames: ['Sam'],
+        lastCheck: {...discovered, serve: true, funnel: false, httpsPort: 9443, hostAllowed: true, checkId: null}
+      })
+      expect(wrapper.get('#guard-policy').text()).toContain('App and console')
+      expect(wrapper.get('[aria-labelledby="app-only-users"]').text()).toContain('Sam')
+      expect(wrapper.get('[aria-labelledby="tailscale-users"]').text()).not.toContain('Sam')
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Copy app URL')
+        .trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith('https://dev.test.ts.net:9443/host/')
+    } finally {
+      root.remove()
+    }
+  })
+
   it('shows the last check on load and copies just the matching BootUI URL', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', {clipboard: {writeText}})

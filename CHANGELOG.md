@@ -9,6 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Whole-app Tailscale protection.** Restrict access to the app and give testers access without opening BootUI
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Tailscale Access.** See setup warnings inline and identify users in the local log of allowed and denied requests
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Tailscale setup.** Turning on access checks the host and offers a copyable Serve command or matching URL

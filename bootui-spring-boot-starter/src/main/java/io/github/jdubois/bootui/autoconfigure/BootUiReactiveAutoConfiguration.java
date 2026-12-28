@@ -634,6 +634,13 @@ public class BootUiReactiveAutoConfiguration {
     }
 
     @Bean
+    @org.springframework.core.annotation.Order(Integer.MIN_VALUE + 1)
+    public org.springframework.web.server.WebFilter bootUiTailscaleApplicationFilter(
+            ReactiveLocalhostOnlyFilter filter) {
+        return filter::filterApplication;
+    }
+
+    @Bean
     public ReactiveLocalhostOnlyFilter bootUiReactiveLocalhostOnlyFilter(
             BootUiProperties properties, Environment environment, TailscaleAccessState tailscale) {
         // Same rationale as LocalhostOnlyFilter: builds its own ContainerGatewayDetector so it can

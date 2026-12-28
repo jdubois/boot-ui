@@ -111,6 +111,19 @@ public class LocalhostOnlyFilter extends AbstractBootUiFilter {
         return tailscale.rejection(identity(request)) == null;
     }
 
+    public void filterApplication(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        // Skip only a dispatch the earlier console guard actually admitted, not a second path guess.
+        if (!(request.getAttribute(TailscaleAccessState.REQUEST) instanceof TailscaleAccessState.Request)) {
+            Reject denied = tailscale.applicationRejection(identity(request), remoteAddress(request));
+            if (denied != null) {
+                reject(response, denied.message());
+                return;
+            }
+        }
+        chain.doFilter(request, response);
+    }
+
     /**
      * Returns whether {@code remoteAddr} is a genuinely trusted source (loopback, a configured trusted
      * range, or a trusted container gateway) under the same {@link LocalhostGuard} policy and
