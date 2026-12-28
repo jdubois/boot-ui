@@ -35,7 +35,7 @@ destinations in a new tab. BootUI does not send application diagnostics with eit
 ![BootUI Home with Maven build guidance and help from a coding agent](../images/bootui-home.webp)
 
 Home (`#/home`) starts with **Understand this application**, **Follow its behavior**, **Tune its performance**,
-**Test its security**, **Review its code**, and **Let your agent help**. Choose a guide, then a topic, then a panel.
+**Test its security**, **Review its code**, **Improve its build**, and **Let your agent help**. Choose a guide, then a topic or panel.
 Only one level appears at a time; sliding transitions follow your direction, and breadcrumbs take you back. Reduced-motion preferences are respected.
 The Home icon and title return to the initial choices.
 
@@ -58,8 +58,10 @@ penetration testing (Pentesting and HTTP Probe), security configuration, and dep
 Home shows optional integrations only when they are available in the running application. It hides panels that
 do not apply to the platform (such as Spring-only panels on Quarkus) and omits empty topics.
 
-In a Maven checkout, choose **Improve its build** to go directly to
-[Maven Build](./advisors.md#maven-build) or [Maven Dashboard](./developer-tools.md#maven-dashboard).
+**Unreleased change:** unlike the latest release, **Improve its build** stays visible even without a checkout.
+It links directly to the available [Maven Build](./advisors.md#maven-build), [Gradle Build](./advisors.md#gradle-build)
+or [Maven Dashboard](./developer-tools.md#maven-dashboard) panels. With no available links, it explains
+[how to set up Maven or Gradle](../setup/build-tools.md).
 
 **Let your agent help** explains the [BootUI skill and investigation playbooks](../AI-AGENTS.md) locally and routes to
 the MCP Server and Command Line panels. Give an agent a goal and agree on what it may run or change; opening this

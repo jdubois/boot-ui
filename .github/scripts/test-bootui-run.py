@@ -9,7 +9,9 @@ Gradle consumers use `gradle` on PATH. No changes to Maven or Gradle user settin
     python3 .github/scripts/test-bootui-run.py --stack mvc --case smoke
     python3 .github/scripts/test-bootui-run.py --case packaged  # hash a real pre-existing application jar
     python3 .github/scripts/test-bootui-run.py --version 4.0.8 --actuator both --case no-agent --case no-mcp
+    python3 .github/scripts/test-bootui-run.py --build gradle --dsl groovy --stack mvc --case smoke
     python3 .github/scripts/test-bootui-run.py --build gradle --dsl kotlin --stack webflux --case smoke
+    python3 .github/scripts/test-bootui-run.py --build gradle --case working-directory
     python3 .github/scripts/test-bootui-run.py --stack quarkus --case reload
     python3 .github/scripts/test-bootui-run.py --maven4 --stack quarkus --version 4.0.1
     python3 .github/scripts/test-bootui-run.py --maven4 --stack quarkus --case profile-selected
@@ -46,6 +48,7 @@ TAIL = Path.home() / ".m2/bootui-tail"
 PREFIX = "/orders"
 UI = PREFIX + "/dev-console/"
 API = PREFIX + "/diagnostics"
+GRADLE_SENTINEL = "do-not-return-this-fixture-value"
 
 
 @dataclass(frozen=True)
@@ -201,13 +204,17 @@ def maven(project, version, dependencies, name, maven4):
 def gradle(project, version, dependencies, dsl, name):
     extension = ".gradle.kts" if dsl == "kotlin" else ".gradle"
     write(project / ("settings" + extension), 'rootProject.name = "orders"\n')
-    write(project / "gradle.properties", "org.gradle.daemon=false\norg.gradle.console=plain\n")
+    write(project / "gradle.properties",
+          f"org.gradle.daemon=false\norg.gradle.console=plain\nfixturePassword={GRADLE_SENTINEL}\n")
     entries = "\n".join(f'    implementation("{group}:{artifact}{":" + pin if pin else ""}")'
                         for group, artifact, pin in dependencies)
     customize = ""
     if name == "filtered-classpath":
         customize = ('tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") { classpath = classpath.filter { !it.name.startsWith("h2-") } }'
                      if dsl == "kotlin" else 'bootRun { classpath = classpath.filter { !it.name.startsWith("h2-") } }')
+    if name == "working-directory":
+        customize = ('tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") { workingDir("build") }'
+                     if dsl == "kotlin" else 'bootRun { workingDir("build") }')
     write(project / ("build" + extension), f"""plugins {{
     id("java")
     id("org.springframework.boot") version "{version}"
@@ -231,7 +238,8 @@ dependencies {{
 
 def quarkus_gradle(project, version):
     write(project / "settings.gradle", 'rootProject.name = "orders"\n')
-    write(project / "gradle.properties", "org.gradle.daemon=false\norg.gradle.console=plain\nsystemProp.debug=false\n")
+    write(project / "gradle.properties",
+          f"org.gradle.daemon=false\norg.gradle.console=plain\nsystemProp.debug=false\nfixturePassword={GRADLE_SENTINEL}\n")
     write(project / "build.gradle", f"""plugins {{
     id 'java'
     id 'io.quarkus' version '{version}'
@@ -425,14 +433,89 @@ def verify_mcp(port, enabled, veto):
         reply = json.loads(request(port, API + "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
         require(reply["id"] == 1 and reply["jsonrpc"] == "2.0", "Not an MCP JSON-RPC response")
         if enabled:
-            require(any(t["name"] == "get_overview" for t in reply["result"]["tools"]), "Missing MCP overview")
-        else:
-            require(reply["error"]["code"] == -32000, "Expected disabled MCP transport")
+            tools = {t["name"] for t in reply["result"]["tools"]}
+            require("get_overview" in tools, "Missing MCP overview")
+            return tools
+        require(reply["error"]["code"] == -32000, "Expected disabled MCP transport")
 
-    check()
+    tools = check()
     if veto:
         request(port, API + "/mcp-server/toggle", {"enabled": True}, (200, 400, 403, 409))
         check()
+    return tools
+
+
+def verify_build(port, args, name, project, mcp):
+    maven = args.build == "maven"
+    panels = {panel["id"]: panel for panel in json.loads(request(port, API + "/panels"))["panels"]}
+    require(panels["build"]["available"] is maven, "Maven Dashboard availability does not match the project")
+    require(panels["build-advisor"]["available"]
+            and panels["build-advisor"]["title"] == ("Maven Build" if maven else "Gradle Build"),
+            "Wrong build advisor for the launched project")
+    cli = {tool["name"] for tool in json.loads(request(port, API + "/cli"))["tools"]}
+    for tools in (cli, mcp):
+        if tools is not None:
+            require(("get_build_report" in tools) is maven, "Incorrect Maven Dashboard tool availability")
+            require({"build_advisor_scan", "get_build_advisor_report", "get_build_advisor_rule_violations"} <= tools,
+                    "Missing build advisor tools")
+    advisor = json.loads(request(port, API + "/build-advisor"))
+    require(advisor["scan"]["status"] == "NOT_SCANNED", "Build checks ran on page load")
+    workspace = advisor["workspace"]
+    require(workspace["tool"] == args.build.upper()
+            and workspace["checkoutId"] == hashlib.sha256(str(project.resolve()).encode()).hexdigest()[:12],
+            "Build advisor does not point at the launched checkout")
+    if maven:
+        history = json.loads(request(port, API + "/build"))
+        require(history["available"] and history["builds"], "Missing Maven recording")
+        current = history["builds"][0]
+        require(current["status"] == "RUNNING" and current["modules"] and current["executions"],
+                "Missing live Maven module/goal evidence")
+        require(current["mavenVersion"].startswith("4." if args.maven4 else "3.") or name == "system-maven",
+                "Unexpected observed Maven version")
+        require(workspace == history["workspace"], "Maven panels selected different workspaces")
+        require(workspace["buildFile"] == workspace["pom"] == "pom.xml", "Wrong Maven build file")
+        return
+
+    build_file = "build.gradle.kts" if args.dsl == "kotlin" else "build.gradle"
+    require(workspace["buildFile"] == build_file and workspace["pom"] is None and workspace["historyId"] is None,
+            "Gradle workspace must identify the build script without Maven history")
+    reason = panels["build"]["unavailableReason"]
+    require(json.loads(request(port, API + "/build", statuses=(409,)))["error"] == reason,
+            "Direct Maven Dashboard rejection differs from the manifest")
+    request(port, API + "/cli/tools/get_build_report", {}, (404,))
+    if name != "smoke":
+        return
+
+    summary = json.loads(request(port, API + "/cli/tools/build_advisor_scan", {}))
+    report = json.loads(request(port, API + "/build-advisor"))
+    require(report["scan"]["status"] in ("SCANNED", "PARTIAL") and report["workspace"] == workspace,
+            "Gradle scan did not retain the launched checkout")
+    require("rules" not in summary and report["rules"] and summary["findingsFound"] == report["violationsFound"]
+            and summary["tipCount"] == sum(rule["status"] == "TIP" for rule in report["rules"]),
+            "Gradle scan summary does not match the cached report")
+    confidence = {rule["id"]: rule["heuristic"] for rule in report["results"]}
+    require(all(row["heuristic"] == confidence[row["id"]] for row in summary["topFindings"]),
+            "Compact Gradle findings lost their heuristic flag")
+    require(GRADLE_SENTINEL not in json.dumps([summary, report]) and str(project.resolve()) not in json.dumps(report),
+            "Build advisor exposed a property value or absolute path")
+    require(json.loads(request(port, API + "/cli/tools/get_build_advisor_report", {})) == report,
+            "CLI did not return the cached Gradle report")
+    if mcp is not None:
+        reply = json.loads(request(port, API + "/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                                       "params": {"name": "get_build_advisor_report", "arguments": {}}}))
+        require(json.loads(reply["result"]["content"][0]["text"]) == report,
+                "MCP did not return the cached Gradle report")
+        error = json.loads(request(port, API + "/mcp", {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                                       "params": {"name": "get_build_report"}}))["error"]
+        require(error["code"] == -32602 and error["data"]["reason"] == reason,
+                "MCP did not reject Maven history with the manifest reason")
+    scan_id = summary["violationDetails"]["scanId"]
+    require(scan_id and scan_id == report["violationDetails"]["scanId"], "Wrong cached Gradle scan")
+    finding = next((rule for rule in summary["topFindings"] if rule["id"] == "BUILD-CONFIG-104"), None)
+    require(finding, "The Gradle properties fixture was not detected")
+    page = json.loads(request(port, API + f"/build-advisor/rules/{finding['id']}/violations?scanId={scan_id}&limit=1"))
+    require(page["scanId"] == scan_id and page["violationCount"] == finding["count"] and len(page["violations"]) == 1
+            and GRADLE_SENTINEL not in json.dumps(page), "Inconsistent Gradle violation page")
 
 
 def verify_console(port, ping, args, stack, name, project, env):
@@ -452,19 +535,6 @@ def verify_console(port, ping, args, stack, name, project, env):
     for key, value in expected.items():
         require(overview[key] == value, f"overview.{key}: {overview[key]!r}, expected {value!r}")
     require(overview["activation"]["localhostOnly"] and overview["activation"]["enabled"], "Unsafe activation")
-    if args.build == "maven":
-        history = json.loads(request(port, API + "/build"))
-        require(history["available"] and history["builds"], "Missing Maven recording")
-        current = history["builds"][0]
-        require(current["status"] == "RUNNING" and current["modules"] and current["executions"],
-                "Missing live Maven module/goal evidence")
-        require(current["mavenVersion"].startswith("4." if args.maven4 else "3.") or name == "system-maven",
-                "Unexpected observed Maven version")
-        advisor = json.loads(request(port, API + "/build-advisor"))
-        require(advisor["scan"]["status"] == "NOT_SCANNED", "Maven Build ran on page load")
-        require(advisor["workspace"] == history["workspace"], "Maven panels selected different workspaces")
-        require(history["workspace"]["checkoutId"] == hashlib.sha256(str(project.resolve()).encode()).hexdigest()[:12],
-                "Maven panels do not point at the launched checkout")
     run = overview["run"]
     origin = f"http://localhost:{port}"
     lease = Path(env["BOOTUI_HOME"]) / "instances" / (run["instanceId"] + ".json")
@@ -486,7 +556,8 @@ def verify_console(port, ping, args, stack, name, project, env):
         require(ping["agents"] == 1 and agent["state"] == "ARMED" and agent["agentVersion"] == BOOTUI,
                 f"Expected one armed {BOOTUI} agent, got {agent['state']}")
     veto = "--no-mcp" in case.flags
-    verify_mcp(port, not veto and name not in ("app-off", "app-auto"), veto)
+    mcp = verify_mcp(port, not veto and name not in ("app-off", "app-auto"), veto)
+    verify_build(port, args, name, project, mcp)
 
 
 def ready(log, process, timeout, name, ordinary, stack):
@@ -552,7 +623,8 @@ def launch(command, project, env, args, stack, actuator, name, app, ordinary):
         if stack == "quarkus" and args.build == "maven":
             require(Path(ping["workingDir"]).samefile(project), "Quarkus did not start in the application directory")
         if name == "working-directory":
-            require(Path(ping["workingDir"]).samefile(project / "target"), "Spring did not use the configured working directory")
+            working_dir = project / ("target" if args.build == "maven" else "build")
+            require(Path(ping["workingDir"]).samefile(working_dir), "Spring did not use the configured working directory")
         if actuator:
             require(json.loads(request(port, PREFIX + "/actuator/health"))["status"] == "UP", "Unhealthy app")
         elif ordinary and name != "existing" and stack != "quarkus":
@@ -692,8 +764,7 @@ def main():
         require(set(args.case) <= supported, "Unsupported Quarkus case")
     else:
         args.version = args.version or BASELINE
-        require(not {"spring-profile", "working-directory"}.intersection(args.case or []) or args.build == "maven",
-                "Spring profile and working directory cases require Maven")
+        require("spring-profile" not in (args.case or []) or args.build == "maven", "Spring profile case requires Maven")
         require("filtered-classpath" not in (args.case or []) or args.build == "gradle", "Filtered classpath case requires Gradle")
         require(not {"fixed", "reload"}.intersection(args.case or []), "Use --case devtools for Spring Boot")
         require(re.fullmatch(r"4\.[0-9]+\.[0-9]+(?:[.-][A-Za-z0-9.-]+)?", args.version), "Expected Spring Boot 4.x")

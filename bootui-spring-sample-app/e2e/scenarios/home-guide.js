@@ -61,10 +61,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
     await page.goto(`${uiPath}/`)
     const manifest = await (await manifestResponse).json()
     await expect(page).toHaveURL(new RegExp(`${uiPath}/#/home$`))
-    const hasBuild = manifest.panels.some(
-      ({id, available, enabled}) => ['build', 'build-advisor'].includes(id) && available && enabled
-    )
-    await expect(page.locator('.home-guide-choice')).toHaveCount(hasBuild ? 7 : 6)
+    await expect(page.locator('.home-guide-choice')).toHaveCount(7)
     await expect(page.locator('[data-home-panel]')).toHaveCount(0)
     const panelLookup = createPanelLookup(manifest)
     const ids = new Set()
@@ -76,7 +73,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
         .filter((candidate) => candidate.panels.some((name) => isVisibleHomePanel(name, panelLookup)))
         .map((candidate) => candidate.id)
       const expectedDirect = direct.filter((name) => isVisibleHomePanel(name, panelLookup))
-      if (!expectedTopicIds.length && !expectedDirect.length) {
+      if (section !== 'build' && !expectedTopicIds.length && !expectedDirect.length) {
         await expect(page.locator(`[data-home-choice="${section}"]`)).toHaveCount(0)
         continue
       }
@@ -104,7 +101,7 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       }
       await page.locator('.panel-header__title-action .bi-house').click()
       await settle(page)
-      await expect(page.locator('[data-home-choice]')).toHaveCount(hasBuild ? 7 : 6)
+      await expect(page.locator('[data-home-choice]')).toHaveCount(7)
     }
     expect(topics).toBe(expectedTopics)
     const expectedIds = manifest.panels
@@ -141,6 +138,40 @@ export function registerHomeGuideTests(test, expect, {uiPath = '/bootui', apiPat
       )
     ).toBe(true)
     expect(errors).toEqual([])
+  })
+
+  test('Home offers setup instead of unavailable build links without scanning', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'})
+    await page.setViewportSize({width: 360, height: 800})
+    await page.route(`**${apiPath}/panels`, async (route) => {
+      const response = await route.fetch()
+      const manifest = await response.json()
+      for (const panel of manifest.panels) {
+        if (['build', 'build-advisor'].includes(panel.id))
+          Object.assign(panel, {available: false, enabled: true, unavailableReason: 'No local project detected.'})
+      }
+      await route.fulfill({response, json: manifest})
+    })
+    const requests = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith(`${apiPath}/build`)) requests.push(request.url())
+    })
+    await page.goto(`${uiPath}/#/home`)
+    const build = page.getByRole('button', {name: 'Improve its build'})
+    await build.press('Enter')
+    await settle(page)
+    const guide = page.locator('.home-guide-step')
+    await expect(guide).toContainText('No local project detected.')
+    await expect(guide).toContainText('BOOTUI_MAVEN_ROOT')
+    await expect(guide).toContainText('BOOTUI_GRADLE_ROOT')
+    await expect(guide.locator('[data-home-panel]')).toHaveCount(0)
+    const docs = guide.getByRole('link', {name: /Maven and Gradle setup guide/})
+    await expect(docs).toHaveAttribute('target', '_blank')
+    await expect(docs).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(await guide.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await back(page, 'root')
+    await expect(build).toBeFocused()
+    expect(requests).toEqual([])
   })
 
   test('Home guides slide with keyboard exploration and preserve a choice on return', async ({page}) => {

@@ -317,7 +317,7 @@ export const homeGuide = [
   {
     id: 'build',
     title: 'Improve its build',
-    description: 'Review Maven configuration and find where builds spend time.',
+    description: 'Review build configuration and performance.',
     icon: 'bi-hammer',
     panels: ['build-advisor', 'build']
   }
@@ -392,7 +392,7 @@ export const homePanelDescriptions = {
   'rest-api': 'Review API design, endpoint contracts and error handling.',
   spring: 'Review framework-specific application practices.',
   'database-advisor': 'Assess database structure and schema practices.',
-  'build-advisor': 'Run offline checks and review suggested Maven changes.',
+  'build-advisor': 'Run offline checks and review suggested changes.',
   build: 'Explore recorded Maven timelines, tests and downloads.',
   hibernate: 'Review entity mappings, fetching and persistence practices.',
   memory: 'Review memory findings and their supporting evidence.',

@@ -160,6 +160,22 @@ describe('CommandPalette', () => {
     expect(wrapper.findAll('.cp-item-title').map((item) => item.text())).not.toContain('Spring')
   })
 
+  it('searches only the selected build tool’s files under the manifest title', async () => {
+    const {wrapper} = await mountPalette({
+      panels: {panels: [{id: 'build-advisor', title: 'Gradle Build', available: true, enabled: true}]}
+    })
+    const option = () => wrapper.find('#bootui-command-palette-option-build-advisor')
+    for (const query of ['gradle', 'build.gradle', 'settings.gradle.kts', 'gradlew']) {
+      await setQuery(wrapper, query)
+      expect(option().attributes('aria-label')).toBe('Gradle Build')
+      expect(option().get('.cp-item-title').text()).toBe('Gradle Build')
+    }
+    for (const query of ['pom.xml', 'maven']) {
+      await setQuery(wrapper, query)
+      expect(option().exists()).toBe(false)
+    }
+  })
+
   it('shows each result under the group title the sidebar uses', async () => {
     const {wrapper} = await mountPalette()
     const groupFor = (title) =>

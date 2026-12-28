@@ -128,6 +128,48 @@ class CliDistributionIT {
     }
 
     @Test
+    void gradleDoctorUsesThePackagedCatalogWithoutExecutingScriptsOrEchoingValues() throws Exception {
+        String jar = System.getProperty("bootui.cli.jar");
+        Files.writeString(directory.resolve("gradlew"), "not a wrapper");
+        Files.writeString(directory.resolve("build.gradle.kts"), """
+                plugins { id("org.springframework.boot") version "4.2.0" }
+                repositories { maven { credentials { password = "privatevalue" } } }
+                """);
+        Files.writeString(directory.resolve("gradle.properties"), "privateToken=privateproperty");
+        Files.writeString(
+                Files.createDirectories(directory.resolve("gradle/wrapper")).resolve("gradle-wrapper.properties"),
+                "distributionUrl=https://services.gradle.org/distributions/gradle-8.1-bin.zip");
+        var result = process(List.of(java(), "-jar", jar, "gradle", "doctor", "--json"), Map.of(), directory);
+        assertThat(result.code()).as(result.output()).isZero();
+        assertThat(result.output()).doesNotContain("privatevalue", "privateproperty", directory.toString());
+        var rules = JsonValue.parse(result.output()).get("rules");
+        assertThat(rules.values())
+                .filteredOn(row -> row.get("status").asString("").equals("VIOLATION"))
+                .extracting(row -> row.get("id").asString(""))
+                .contains("BUILD-CONFIG-104", "BUILD-REPOSITORY-103", "BUILD-FRAMEWORK-001");
+        assertThat(rules.values())
+                .filteredOn(row -> row.get("heuristic").asBoolean(false))
+                .hasSize(16);
+        assertThat(directory.resolve(".gradle")).doesNotExist();
+    }
+
+    @Test
+    void gradleDoctorKeepsUnresolvedAncestorNoticeInJson() throws Exception {
+        String jar = System.getProperty("bootui.cli.jar");
+        Files.writeString(directory.resolve("settings.gradle"), "include projectName");
+        Path child = Files.createDirectory(directory.resolve("child"));
+        Files.writeString(child.resolve("build.gradle"), "repositories { mavenCentral() }");
+        var result = process(List.of(java(), "-jar", jar, "gradle", "doctor", "--json"), Map.of(), child);
+        assertThat(result.code()).as(result.output()).isZero();
+        var report = JsonValue.parse(result.output());
+        assertThat(report.get("limitations").toJson()).contains("BOOTUI_GRADLE_ROOT");
+        assertThat(report.get("rules").values())
+                .filteredOn(row -> row.get("id").asString("").equals("BUILD-REPOSITORY-104"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.get("status").asString("")).isEqualTo("SKIPPED"));
+    }
+
+    @Test
     void packagedDoctorDistinguishesWorktreeFindingsFromOptionalCacheSetup() throws Exception {
         String jar = System.getProperty("bootui.cli.jar");
         Files.writeString(directory.resolve("pom.xml"), "<project><modules><module>app</module></modules></project>");

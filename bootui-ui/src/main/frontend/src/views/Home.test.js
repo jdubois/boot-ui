@@ -63,7 +63,7 @@ describe('Home decision guides', () => {
     expect(wrapper.get('.panel-header a[href="/host/"]').text()).toBe('Application homepage')
   })
 
-  it('places the Maven guide immediately before the agent guide', async () => {
+  it('places the build guide immediately before the agent guide', async () => {
     const {wrapper} = await mountHome()
     expect(wrapper.findAll('.home-guide-choice')).toHaveLength(7)
     expect(wrapper.findAll('.home-guide-choice-title').map((item) => item.text())).toEqual([
@@ -82,37 +82,54 @@ describe('Home decision guides', () => {
     expect(wrapper.find('[aria-label="Refresh panel"]').exists()).toBe(false)
   })
 
-  it('shows available Maven links directly and drops the guide when both panels disappear', async () => {
+  it('shows only available build links and follows changes to the selected tool', async () => {
     const panels = ref(null)
     const {wrapper} = await mountHome({panels})
-    const guide = () => wrapper.find('[data-home-choice="build"]')
-    expect(guide().exists()).toBe(false)
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    await wrapper.get('[data-home-choice="build"]').trigger('click')
+    expect(wrapper.text()).toContain('Waiting for application capabilities')
     panels.value = {panels: []}
     await flushPromises()
-    expect(guide().exists()).toBe(false)
+    expect(wrapper.text()).toContain('not reported')
+    expect(wrapper.text()).toContain('bootui maven doctor')
+    expect(wrapper.text()).toContain('bootui gradle doctor')
+    expect(wrapper.find('[data-home-panel]').exists()).toBe(false)
     panels.value.panels = [
       {id: 'build', enabled: true, available: false, unavailableReason: 'Gradle project'},
       {id: 'build-advisor', enabled: false, available: true}
     ]
     await flushPromises()
-    expect(guide().exists()).toBe(false)
-    Object.assign(panels.value.panels[1], {enabled: true, readOnly: true})
+    expect(wrapper.text()).toContain('bootui.panels.build-advisor.enabled=false')
+    const docs = wrapper.get('.home-guide-documentation')
+    expect(docs.attributes('href')).toBe('https://www.julien-dubois.com/boot-ui/setup/build-tools')
+    docs.element.focus()
+    Object.assign(panels.value.panels[1], {title: 'Gradle Build', enabled: true, readOnly: true})
     await flushPromises()
-    await guide().trigger('click')
+    expect(document.activeElement).toBe(wrapper.get('.home-guide-step-heading').element)
+    expect(wrapper.find('.home-guide-documentation').exists()).toBe(false)
     expect(wrapper.get('[data-home-panel="build-advisor"] a').attributes('href')).toBe('/console/build-advisor')
+    expect(wrapper.get('[data-home-panel="build-advisor"]').text()).toContain('Gradle Build')
+    expect(wrapper.text()).not.toContain('Maven')
     expect(wrapper.find('[data-home-panel="build"]').exists()).toBe(false)
     expect(wrapper.find('[data-home-choice]').exists()).toBe(false)
     expect(wrapper.find('[data-home-back="topics"]').exists()).toBe(false)
     panels.value.panels[0].available = true
+    panels.value.panels[1].title = 'Maven Build'
     await flushPromises()
+    expect(wrapper.get('[data-home-panel="build-advisor"]').text()).toContain('Maven Build')
     expect(wrapper.get('[data-home-panel="build"] a').attributes('href')).toBe('/console/build')
     panels.value.panels[1].enabled = false
     await flushPromises()
     expect(wrapper.find('[data-home-panel="build-advisor"]').exists()).toBe(false)
     expect(wrapper.find('[data-home-panel="build"]').exists()).toBe(true)
+    expect(wrapper.find('.home-guide-documentation').exists()).toBe(false)
     panels.value.panels[0].available = false
     await flushPromises()
-    expect(guide().exists()).toBe(false)
+    expect(wrapper.text()).toContain('Set up Maven or Gradle')
+    expect(fetch).not.toHaveBeenCalled()
+    await wrapper.get('[data-home-back="root"]').trigger('click')
+    expect(wrapper.find('[data-home-choice="build"]').exists()).toBe(true)
     expect(wrapper.find('[data-home-choice="agents"]').exists()).toBe(true)
   })
 

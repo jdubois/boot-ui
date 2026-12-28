@@ -781,7 +781,10 @@ public class QuarkusPanelAvailability {
         String readOnlyReason = configReadOnly
                 ? CONFIG_READONLY
                 : (accessReadOnly ? accessConfig.panelReadOnlyReason(panel.id()) : null);
-        return new PanelDto(panel.id(), panel.title(), available, unavailableReason, enabled, readOnly, readOnlyReason);
+        String title = BootUiPanels.BUILD_ADVISOR.equals(panel.id())
+                ? (available ? build.get().advisorTitle() : "Build")
+                : panel.title();
+        return new PanelDto(panel.id(), title, available, unavailableReason, enabled, readOnly, readOnlyReason);
     }
 
     /**
@@ -793,13 +796,16 @@ public class QuarkusPanelAvailability {
      * precomputed {@link #dynamicAvailability} map (build-time capability flags — Hibernate ORM,
      * Scheduler, Cache, Flyway, Liquibase, Agroal pools, Dev Services, REST API — plus the
      * active-profiles and agent-directory detectors and the security-events gate) with the live
-     * Maven project and Java agent checks.
+     * build project and Java agent checks.
      */
     public boolean isPanelAvailable(String panelId) {
         if (nativeRuntime && !BootUiNativeCapabilities.supported(panelId)) {
             return false;
         }
-        if (BootUiPanels.BUILD.equals(panelId) || BootUiPanels.BUILD_ADVISOR.equals(panelId)) {
+        if (BootUiPanels.BUILD.equals(panelId)) {
+            return build != null && build.isResolvable() && build.get().dashboardAvailable();
+        }
+        if (BootUiPanels.BUILD_ADVISOR.equals(panelId)) {
             return build != null && build.isResolvable() && build.get().available();
         }
         return AVAILABLE_PANELS.contains(panelId)
@@ -872,7 +878,9 @@ public class QuarkusPanelAvailability {
         if ((BootUiPanels.BUILD.equals(panelId) || BootUiPanels.BUILD_ADVISOR.equals(panelId))
                 && build != null
                 && build.isResolvable()) {
-            return BuildPanelPolicy.reason(build.get());
+            return BootUiPanels.BUILD.equals(panelId)
+                    ? BuildPanelPolicy.dashboardReason(build.get())
+                    : BuildPanelPolicy.reason(build.get());
         }
         if (BootUiPanels.CODE_INVENTORY.equals(panelId)) {
             String reason = codeInventoryUnavailableReason();

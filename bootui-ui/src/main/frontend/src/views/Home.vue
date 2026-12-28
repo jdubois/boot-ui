@@ -60,7 +60,7 @@ function destination(name) {
         : routePanelState(route, lookup.value)
   return {
     name,
-    title: resolveRouteTitle(route, manifest.value?.platform),
+    title: resolveRouteTitle(route, manifest.value?.platform, lookup.value),
     description: homePanelDescriptions[name],
     path: route.path,
     status,
@@ -86,7 +86,7 @@ const sections = computed(() => [
       destinations: visibleDestinations(section.panels ?? []),
       resources: []
     }))
-    .filter((section) => section.topics?.length || section.destinations.length),
+    .filter((section) => section.id === 'build' || section.topics?.length || section.destinations.length),
   {...homeAgentGuide, topics: null, destinations: visibleDestinations(homeAgentGuide.panels)}
 ])
 const currentGuide = computed(() => sections.value.find((section) => section.id === selectedGuide.value))
@@ -96,6 +96,7 @@ const currentResource = computed(() =>
 )
 const choices = computed(() => (currentGuide.value ? currentGuide.value.topics : sections.value))
 const destinations = computed(() => currentTopic.value?.destinations ?? currentGuide.value?.destinations ?? [])
+const showBuildSetup = computed(() => currentGuide.value?.id === 'build' && !destinations.value.length)
 const stepKey = computed(() => `${selectedGuide.value ?? 'root'}/${selectedTopic.value ?? ''}`)
 
 function resetCopyFeedback() {
@@ -157,6 +158,10 @@ watch(sections, () => {
   }
   const focused = document.activeElement
   if (!active.value || !(focused instanceof HTMLElement) || !guide.value?.contains(focused)) return
+  if (focused.closest('.home-build-setup') && !showBuildSetup.value) {
+    step.value.querySelector('h2').focus()
+    return
+  }
   const choice = focused.closest('[data-home-choice]')
   if (choice) {
     const choiceId = choice.getAttribute('data-home-choice')
@@ -239,7 +244,37 @@ watch(sections, () => {
             start with existing evidence and keep work within your agreed scope.
           </p>
 
-          <div v-if="currentResource" class="home-guide-resource">
+          <div v-if="showBuildSetup" class="home-guide-resource home-build-setup">
+            <h3 class="h5">Set up Maven or Gradle</h3>
+            <p>{{ destination('build-advisor').status?.reason }}</p>
+            <ul>
+              <li>
+                <strong>Maven Build</strong> checks plugins, tests and the wrapper. Point
+                <code>BOOTUI_MAVEN_ROOT</code> at the folder containing <code>pom.xml</code>. Maven Dashboard also shows
+                timings for recorded builds.
+              </li>
+              <li>
+                <strong>Gradle Build</strong> checks dependencies, tests and caches. Point
+                <code>BOOTUI_GRADLE_ROOT</code> at the folder containing <code>build.gradle</code> or
+                <code>settings.gradle</code> (including <code>.kts</code> variants).
+              </li>
+            </ul>
+            <p>
+              Set only one root, use an absolute path and restart the app. For an offline check without running the
+              build, use <code>bootui maven doctor</code> or <code>bootui gradle doctor</code> in the project folder.
+            </p>
+            <a
+              href="https://www.julien-dubois.com/boot-ui/setup/build-tools"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-outline-secondary home-guide-documentation"
+              aria-label="Maven and Gradle setup guide (opens in a new tab)"
+            >
+              <span>Maven and Gradle setup guide <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>
+            </a>
+          </div>
+
+          <div v-else-if="currentResource" class="home-guide-resource">
             <p v-for="paragraph in currentResource.paragraphs" :key="paragraph">{{ paragraph }}</p>
             <div v-for="command in currentResource.commands" :key="command.label">
               <h3 class="h6">{{ command.label }}</h3>
@@ -539,6 +574,9 @@ watch(sections, () => {
   color: var(--bootui-text);
   line-height: 1.6;
   max-width: 65ch;
+}
+.home-build-setup {
+  overflow-wrap: anywhere;
 }
 .home-guide-resource p,
 .home-guide-resource ul {

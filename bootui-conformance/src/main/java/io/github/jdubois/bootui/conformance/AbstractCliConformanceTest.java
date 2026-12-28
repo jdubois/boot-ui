@@ -211,7 +211,7 @@ public abstract class AbstractCliConformanceTest {
     }
 
     @Test
-    void testCliBuildToolsFollowMavenAvailabilityAndShareTheCachedAdvisorSnapshot() {
+    void testCliBuildToolsFollowProjectAvailabilityAndShareTheCachedAdvisorSnapshot() {
         Map<String, Boolean> available = new java.util.HashMap<>();
         for (JsonNode panel : probe().get("/bootui/api/panels").json().path("panels")) {
             available.put(panel.path("id").asText(), panel.path("available").asBoolean());
@@ -241,6 +241,8 @@ public abstract class AbstractCliConformanceTest {
                 assertThat(parallelism.path("underfilledPeriods").isArray()).isTrue();
                 assertThat(parallelism.path("underfilledPeriods").size()).isLessThanOrEqualTo(10);
             }
+        } else {
+            assertThat(invoke("get_build_report", "{}").status()).isEqualTo(404);
         }
         if (!tools.containsKey("build_advisor_scan")) {
             return;
@@ -255,6 +257,10 @@ public abstract class AbstractCliConformanceTest {
         assertThat(cached.status()).as(cached.body()).isEqualTo(200);
         JsonNode report = cached.json();
         assertThat(report.path("rules").isArray()).isTrue();
+        assertThat(report.path("workspace").path("tool").asText())
+                .isEqualTo(available.get("build") ? "MAVEN" : "GRADLE");
+        assertThat(report.path("workspace"))
+                .isEqualTo(probe().get("/bootui/api/build-advisor").json().path("workspace"));
         long tips = report.path("rules")
                 .valueStream()
                 .filter(rule -> "TIP".equals(rule.path("status").asText()))
@@ -265,6 +271,18 @@ public abstract class AbstractCliConformanceTest {
                 .isEqualTo(report.path("violationDetails").path("scanId"));
         assertThat(summary.path("severityCounts")).isEqualTo(report.path("severityCounts"));
         assertThat(summary.path("evidence")).isEqualTo(report.path("evidence"));
+        if (!summary.path("topFindings").isEmpty()) {
+            JsonNode rule = summary.path("topFindings").get(0);
+            String scanId = report.path("violationDetails").path("scanId").asText();
+            Response page = invoke(
+                    "get_build_advisor_rule_violations",
+                    "{\"id\":\"" + rule.path("id").asText() + "\",\"scanId\":\"" + scanId + "\",\"limit\":1}");
+            assertThat(page.status()).as(page.body()).isEqualTo(200);
+            assertThat(page.json().path("scanId").asText()).isEqualTo(scanId);
+            assertThat(page.json().path("violationCount").asInt())
+                    .isEqualTo(rule.path("count").asInt());
+            assertThat(page.json().path("page").path("limit").asInt()).isEqualTo(1);
+        }
     }
 
     @Test

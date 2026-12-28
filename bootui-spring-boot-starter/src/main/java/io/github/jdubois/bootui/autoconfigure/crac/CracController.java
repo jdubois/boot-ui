@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.core.dto.CracInstallAllResultDto;
 import io.github.jdubois.bootui.core.dto.CracInstallResultDto;
 import io.github.jdubois.bootui.core.dto.CracReadinessReport;
 import io.github.jdubois.bootui.core.dto.CracRuntimeStatusDto;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.crac.CracReadinessScanner;
 import io.github.jdubois.bootui.engine.crac.CracReadinessScanner.CracScanResult;
 import io.github.jdubois.bootui.spi.ExposurePolicy;
@@ -135,13 +136,7 @@ public class CracController {
     }
 
     private CracReadinessReport augment(CracReadinessReport report) {
-        Resolution dockerResolution = sourceTree.resolveProjectRootFile(DOCKERFILE_FILE);
         Resolution entrypointResolution = sourceTree.resolveProjectRootFile(ENTRYPOINT_FILE);
-        CracGeneratedFileDto dockerfile = new CracGeneratedFileDto(
-                DOCKERFILE_FILE,
-                generateDockerfile(),
-                dockerResolution.installable(),
-                dockerResolution.installable() ? dockerResolution.displayPath() : dockerResolution.reason());
         CracGeneratedFileDto entrypoint = new CracGeneratedFileDto(
                 ENTRYPOINT_FILE,
                 dockerfileGenerator.generateEntrypoint(),
@@ -149,7 +144,20 @@ public class CracController {
                 entrypointResolution.installable()
                         ? entrypointResolution.displayPath()
                         : entrypointResolution.reason());
-        return report.withGeneratedFiles(List.of(dockerfile, entrypoint));
+        return report.withGeneratedFiles(List.of(dockerfilePreview(), entrypoint));
+    }
+
+    private CracGeneratedFileDto dockerfilePreview() {
+        Resolution target = sourceTree.resolveProjectRootFile(DOCKERFILE_FILE);
+        try {
+            return new CracGeneratedFileDto(
+                    DOCKERFILE_FILE,
+                    generateDockerfile(),
+                    target.installable(),
+                    target.installable() ? target.displayPath() : target.reason());
+        } catch (AdvisorViolationException unavailable) {
+            return new CracGeneratedFileDto(DOCKERFILE_FILE, "", false, unavailable.getMessage());
+        }
     }
 
     /** Generates the Dockerfile-crac tailored to the host application's artifact and build system. */

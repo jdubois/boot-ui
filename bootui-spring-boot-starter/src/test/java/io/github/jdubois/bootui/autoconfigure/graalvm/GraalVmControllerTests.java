@@ -1,11 +1,13 @@
 package io.github.jdubois.bootui.autoconfigure.graalvm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jdubois.bootui.autoconfigure.sourcetree.ProjectSourceTree.Coordinates;
 import io.github.jdubois.bootui.core.dto.GraalVmInstallAllResultDto;
 import io.github.jdubois.bootui.core.dto.GraalVmInstallResultDto;
 import io.github.jdubois.bootui.core.dto.GraalVmReadinessReport;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.graalvm.GraalVmDependencySettings;
 import io.github.jdubois.bootui.engine.graalvm.GraalVmMetadata;
 import io.github.jdubois.bootui.engine.graalvm.GraalVmMetadataGenerator;
@@ -36,6 +38,22 @@ class GraalVmControllerTests {
                 coordinates -> ReachabilityMetadataIndex.of(java.util.List.of()),
                 Clock.systemUTC());
         return new GraalVmController(scanner, new GraalVmMetadataGenerator(), layout);
+    }
+
+    @Test
+    void ambiguousToolOnlyBlocksDockerfilesAndNeverPartiallyInstalls(@TempDir Path projectRoot) throws IOException {
+        Files.createFile(projectRoot.resolve("pom.xml"));
+        Files.createFile(projectRoot.resolve("build.gradle.kts"));
+        var controller = controller(sourceLayout(projectRoot));
+        assertThat(controller.graalvm().dockerfile().installable()).isFalse();
+        var report = controller.scan(false);
+        assertThat(report.dockerfile().content()).isEmpty();
+        assertThat(report.dockerfile().installPath()).contains("BOOTUI_BUILD_TOOL");
+        assertThat(report.installable()).isTrue();
+        assertThatThrownBy(controller::installAll).isInstanceOf(AdvisorViolationException.class);
+        assertThat(projectRoot.resolve("src/main/resources/META-INF")).doesNotExist();
+        assertThat(projectRoot.resolve("Dockerfile-native")).doesNotExist();
+        assertThat(controller.install().getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
