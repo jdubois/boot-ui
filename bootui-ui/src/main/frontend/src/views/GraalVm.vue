@@ -507,7 +507,7 @@ onBeforeUnmount(stopProgressPolling)
                   <template v-else>
                     <div class="d-flex gap-2 mb-3">
                       <a
-                        v-if="hasScanData"
+                        v-if="report.dockerfile?.content"
                         class="btn btn-outline-primary btn-sm"
                         download="Dockerfile-native"
                         :href="resolveBootUiApiUrl('api/graalvm/dockerfile')"

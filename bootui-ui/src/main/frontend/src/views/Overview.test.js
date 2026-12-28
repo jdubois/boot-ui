@@ -116,31 +116,34 @@ describe('Overview', () => {
       .findAll('button')
       .find((button) => /all scanners/.test(button.text()))
 
-  it('includes only an enabled Maven advisor in score and scan actions', async () => {
-    const manifest = onlyPanels()
-    manifest.panels.push({id: 'build-advisor', available: true, enabled: true, readOnly: false})
-    stubFetch({'api/build-advisor': severityReport([{severity: 'MEDIUM', count: 2}])})
-    const wrapper = mountOverview(manifest)
-    await flushPromises()
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/build-advisor'])
-    const card = scannerCard(wrapper, 'Maven Build')
-    expect(card.get('.scanner-score').text()).toBe('94')
-    expect(wrapper.get('.overall-card [role="img"]').attributes('aria-label')).toContain('94 out of 100')
-    card.vm.$emit('run')
-    await flushPromises()
-    await runAllButton(wrapper).trigger('click')
-    await flushPromises()
-    expect(posts()).toEqual(['api/build-advisor/scan', 'api/build-advisor/scan'])
-    wrapper.unmount()
+  it.each([undefined, 'Gradle Build'])(
+    'includes only the enabled build advisor (%s) in score and scan actions',
+    async (title) => {
+      const manifest = onlyPanels()
+      manifest.panels.push({id: 'build-advisor', title, available: true, enabled: true, readOnly: false})
+      stubFetch({'api/build-advisor': severityReport([{severity: 'MEDIUM', count: 2}])})
+      const wrapper = mountOverview(manifest)
+      await flushPromises()
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual(['api/build-advisor'])
+      const card = scannerCard(wrapper, title ?? 'Maven Build')
+      expect(card.get('.scanner-score').text()).toBe('94')
+      expect(wrapper.get('.overall-card [role="img"]').attributes('aria-label')).toContain('94 out of 100')
+      card.vm.$emit('run')
+      await flushPromises()
+      await runAllButton(wrapper).trigger('click')
+      await flushPromises()
+      expect(posts()).toEqual(['api/build-advisor/scan', 'api/build-advisor/scan'])
+      wrapper.unmount()
 
-    manifest.panels.at(-1).enabled = false
-    fetch.mockClear()
-    const disabled = mountOverview(manifest)
-    await flushPromises()
-    expect(scannerCard(disabled, 'Maven Build')).toBeUndefined()
-    expect(fetch).not.toHaveBeenCalled()
-    disabled.unmount()
-  })
+      manifest.panels.at(-1).enabled = false
+      fetch.mockClear()
+      const disabled = mountOverview(manifest)
+      await flushPromises()
+      expect(scannerCard(disabled, title ?? 'Maven Build')).toBeUndefined()
+      expect(fetch).not.toHaveBeenCalled()
+      disabled.unmount()
+    }
+  )
 
   it('keeps the cached Memory mode visible while both Scorecard scan actions explicitly omit the histogram', async () => {
     const report = severityReport([])
@@ -355,7 +358,6 @@ describe('Overview', () => {
   })
 
   afterEach(() => {
-    document.head.innerHTML = ''
     vi.unstubAllGlobals()
   })
 
@@ -419,18 +421,7 @@ describe('Overview', () => {
     expect(wrapper.find('.overall-gauge').exists()).toBe(false)
     expect(wrapper.find('.overall-contributions').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Known-findings score')
-    // The marketing hero is gone; the host-app link is demoted to a small header action.
-    expect(wrapper.find('a[href="/"]').text()).toContain('Application homepage')
-  })
-
-  it('links to the injected application root instead of the origin root', async () => {
-    document.head.innerHTML = '<meta content="/host/" name="bootui-application-path" />'
-    stubFetch({})
-
-    const wrapper = mountOverview(allPanels)
-    await flushPromises()
-
-    expect(wrapper.get('a[href="/host/"]').text()).toContain('Application homepage')
+    expect(wrapper.text()).not.toContain('Application homepage')
   })
 
   it('stays unscored when returning from GraalVM and CRaC with no eligible advisor reports', async () => {

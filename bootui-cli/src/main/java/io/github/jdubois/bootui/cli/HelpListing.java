@@ -41,6 +41,8 @@ final class HelpListing {
         if (root) {
             out.append(INDENT).append("bootui maven doctor [--json]").append(System.lineSeparator());
             wrap(out, DETAIL, "Check local Maven configuration without running Maven.", wrapAt);
+            out.append(INDENT).append("bootui gradle doctor [--json]").append(System.lineSeparator());
+            wrap(out, DETAIL, "Check local Gradle declarations without executing build scripts.", wrapAt);
             out.append(INDENT).append("bootui maven observe -- ./mvnw verify").append(System.lineSeparator());
             wrap(out, DETAIL, "Run a trusted Maven build and keep a local timeline for Maven Dashboard.", wrapAt);
             out.append(INDENT).append("bootui run [--no-agent] [--no-mcp]").append(System.lineSeparator());

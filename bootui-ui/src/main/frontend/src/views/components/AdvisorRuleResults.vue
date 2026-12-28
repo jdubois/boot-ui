@@ -284,6 +284,7 @@ function canRestoreFocus(element) {
             </button>
           </h4>
           <span :class="panel.severityClass(result.severity)" class="badge">{{ result.severity }}</span>
+          <span v-if="result.heuristic" class="badge border text-muted">Heuristic</span>
           <span v-if="result.status !== 'VIOLATION'" class="badge text-bg-secondary">{{ result.status }}</span>
           <span v-if="isInactive(result)" class="badge text-bg-secondary">Dismissed — not counted in score</span>
           <span class="small text-muted">{{ result.dismissed ? 0 : result.violationCount }} active findings</span>

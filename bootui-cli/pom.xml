@@ -29,6 +29,7 @@
     -->
     <properties>
         <maven.build.cache.input.doctor>../bootui-engine/src/main/java/io/github/jdubois/bootui/engine/build</maven.build.cache.input.doctor>
+        <maven.build.cache.input.floors>../bootui-engine/src/main/resources/bootui-gradle-floors.properties</maven.build.cache.input.floors>
     </properties>
     <dependencies>
         <!-- Test-only: generate the manifest and verify parity with the engine's MCP tool catalog. -->
@@ -57,6 +58,12 @@
 
     <build>
         <resources>
+            <resource>
+                <directory>${project.basedir}/../bootui-engine/src/main/resources</directory>
+                <includes>
+                    <include>bootui-gradle-floors.properties</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>src/main/resources</directory>
             </resource>
@@ -113,6 +120,7 @@
                     <excludes>
                         <exclude>bootui-docs/**</exclude>
                         <exclude>bootui-maven-spy.jar</exclude>
+                        <exclude>bootui-gradle-floors.properties</exclude>
                         <exclude>bootui-tools.json</exclude>
                         <exclude>io/github/jdubois/bootui/cli/*</exclude>
                     </excludes>
@@ -155,12 +163,12 @@
                                 <!-- One rule implementation; the standalone CLI never loads the engine. -->
                                 <copy todir="${project.build.directory}/generated-sources/doctor/io/github/jdubois/bootui/cli" encoding="UTF-8">
                                     <fileset dir="${project.basedir}/../bootui-engine/src/main/java/io/github/jdubois/bootui/engine/build"
-                                             includes="MavenDoctor*.java,MavenWorkspace.java"/>
+                                             includes="MavenDoctor*.java,MavenWorkspace.java,BuildDoctor.java,BuildRule.java,BuildTool.java,GradleDoctor*.java,GradleWorkspace.java"/>
                                     <filterchain>
                                         <replacestring from="package io.github.jdubois.bootui.engine.build;"
                                                        to="package io.github.jdubois.bootui.cli;"/>
-                                        <replacestring from="io.github.jdubois.bootui.engine.build.MavenDoctorRules"
-                                                       to="io.github.jdubois.bootui.cli.MavenDoctorRules"/>
+                                        <replacestring from="io.github.jdubois.bootui.engine.build."
+                                                       to="io.github.jdubois.bootui.cli."/>
                                     </filterchain>
                                 </copy>
                             </target>
@@ -202,7 +210,7 @@
                                 <!-- Unattached input for the runnable jar; the client and sources need no CLI or docs copy. -->
                                 <jar destfile="${project.build.directory}/cli-docs.jar"
                                      basedir="${project.build.outputDirectory}"
-                                     includes="bootui-docs/**,bootui-tools.json,bootui-maven-spy.jar,io/github/jdubois/bootui/cli/*"/>
+                                     includes="bootui-docs/**,bootui-tools.json,bootui-maven-spy.jar,bootui-gradle-floors.properties,io/github/jdubois/bootui/cli/*"/>
                             </target>
                         </configuration>
                     </execution>

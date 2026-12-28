@@ -20,6 +20,7 @@ import io.github.jdubois.bootui.core.dto.PanelsReport;
 import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.insights.RuntimeInsightsService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.engine.panel.BuildPanelPolicy;
 import io.github.jdubois.bootui.engine.restclienttrace.RestClientTraceRecorder;
 import io.github.jdubois.bootui.engine.websocket.WebSocketService;
 import java.util.List;
@@ -66,7 +67,7 @@ class PanelsControllerTests {
     }
 
     @Test
-    void mavenPanelsFollowCurrentEvidenceWithoutReadingHistoryOrScanning() {
+    void buildPanelsFollowCurrentEvidenceWithoutReadingHistoryOrScanning() {
         try (GenericApplicationContext context = new GenericApplicationContext()) {
             BuildService service = mock(BuildService.class);
             context.registerBean(BuildService.class, () -> service);
@@ -75,6 +76,8 @@ class PanelsControllerTests {
                     new PanelsController(context, context.getEnvironment(), new BootUiProperties());
             for (boolean available : List.of(false, true)) {
                 when(service.available()).thenReturn(available);
+                when(service.dashboardAvailable()).thenReturn(available);
+                when(service.advisorTitle()).thenReturn(available ? "Maven Build" : "Build");
                 assertThat(controller.panels().panels())
                         .filteredOn(panel -> List.of(BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR)
                                 .contains(panel.id()))
@@ -82,9 +85,27 @@ class PanelsControllerTests {
                         .allSatisfy(panel -> {
                             assertThat(panel.available()).isEqualTo(available);
                             if (!available)
-                                assertThat(panel.unavailableReason()).contains("Maven");
+                                assertThat(panel.unavailableReason()).isEqualTo(BuildPanelPolicy.UNAVAILABLE);
                         });
             }
+            when(service.advisorTitle()).thenReturn("Gradle Build");
+            when(service.dashboardAvailable()).thenReturn(false);
+            when(service.dashboardUnavailableReason()).thenReturn("Maven only");
+            var panels = controller.panels().panels();
+            assertThat(panels)
+                    .filteredOn(panel -> BootUiPanels.BUILD.equals(panel.id()))
+                    .singleElement()
+                    .satisfies(panel -> {
+                        assertThat(panel.available()).isFalse();
+                        assertThat(panel.unavailableReason()).isEqualTo("Maven only");
+                    });
+            assertThat(panels)
+                    .filteredOn(panel -> BootUiPanels.BUILD_ADVISOR.equals(panel.id()))
+                    .singleElement()
+                    .satisfies(panel -> {
+                        assertThat(panel.available()).isTrue();
+                        assertThat(panel.title()).isEqualTo("Gradle Build");
+                    });
             verify(service, never()).report();
             verify(service, never()).scan();
         }

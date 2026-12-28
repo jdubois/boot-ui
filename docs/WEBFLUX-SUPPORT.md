@@ -21,6 +21,7 @@ HTML error handler, not an application's own exception handler.
 
 [Maven Build](features/advisors.md#maven-build) and [Maven Dashboard](features/developer-tools.md#maven-dashboard)
 require a local Maven project on both Spring stacks.
+**Unreleased:** [Gradle Build](features/advisors.md#gradle-build) provides offline checks on both stacks.
 
 The WebFlux adapter serves the large majority of the panel surface — the same 65-panel manifest the servlet adapter
 reports, including the action-capable **Java Agent** panel with its runtime sensor switches, the view-only

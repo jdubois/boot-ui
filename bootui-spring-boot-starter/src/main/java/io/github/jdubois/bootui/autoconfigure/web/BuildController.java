@@ -19,7 +19,7 @@ public class BuildController {
 
     @GetMapping
     public MavenBuildReport build() {
-        BuildPanelPolicy.requireAvailable(service);
+        BuildPanelPolicy.requireDashboard(service);
         return service.report();
     }
 }

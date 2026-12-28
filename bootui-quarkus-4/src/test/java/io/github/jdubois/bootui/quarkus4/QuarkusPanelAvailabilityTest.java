@@ -1,20 +1,28 @@
 package io.github.jdubois.bootui.quarkus4;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.jdubois.bootui.conformance.GradleBuildFixture;
 import io.github.jdubois.bootui.core.dto.PanelDto;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.build.BuildService;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
+import io.github.jdubois.bootui.engine.panel.BuildPanelPolicy;
+import io.github.jdubois.bootui.quarkus4.web.BuildAdvisorResource;
+import io.github.jdubois.bootui.quarkus4.web.BuildResource;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Pins how the Quarkus panel manifest distinguishes the three availability outcomes: panels that are lit up,
@@ -73,12 +81,38 @@ class QuarkusPanelAvailabilityTest {
         when(panels.build.get()).thenReturn(service);
         for (String id : List.of(BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR)) {
             when(service.available()).thenReturn(false);
-            assertThat(panels.panelUnavailableReason(id)).contains("Maven");
+            when(service.dashboardAvailable()).thenReturn(false);
+            assertThat(panels.panelUnavailableReason(id)).isEqualTo(BuildPanelPolicy.UNAVAILABLE);
             when(service.available()).thenReturn(true);
+            when(service.dashboardAvailable()).thenReturn(true);
             assertThat(panels.isPanelAvailable(id)).isTrue();
         }
         verify(service, never()).scan();
         verify(service, never()).report();
+    }
+
+    @Test
+    void gradleOffersOnlyTheAdvisorAndRejectsDirectHistoryReads(@TempDir Path root) throws Exception {
+        var service = GradleBuildFixture.create(root, "build.gradle.kts");
+        var panels = new QuarkusPanelAvailability(StubConfig.empty());
+        panels.build = mock();
+        when(panels.build.isResolvable()).thenReturn(true);
+        when(panels.build.get()).thenReturn(service);
+        var manifest = panels.manifest().panels().stream().collect(Collectors.toMap(PanelDto::id, Function.identity()));
+        assertThat(manifest.get(BootUiPanels.BUILD_ADVISOR).title()).isEqualTo("Gradle Build");
+        assertThat(manifest.get(BootUiPanels.BUILD_ADVISOR).available()).isTrue();
+        assertThat(manifest.get(BootUiPanels.BUILD).available()).isFalse();
+        assertThatThrownBy(new BuildResource(service)::build)
+                .isInstanceOf(AdvisorViolationException.class)
+                .hasMessage(manifest.get(BootUiPanels.BUILD).unavailableReason());
+        var advisor = new BuildAdvisorResource(service, mock());
+        assertThat(advisor.buildAdvisor().scan().status()).isEqualTo("NOT_SCANNED");
+        var scan = advisor.scan();
+        assertThat(scan.workspace().tool()).isEqualTo("GRADLE");
+        assertThat(scan.results()).isNotEmpty();
+        assertThat(scan.toString())
+                .doesNotContain("fixture-password-not-for-display", "fixture-property-not-for-display");
+        assertThat(advisor.buildAdvisor()).isEqualTo(scan);
     }
 
     @Test

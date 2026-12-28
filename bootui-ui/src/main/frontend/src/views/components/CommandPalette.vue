@@ -32,7 +32,7 @@ const recentRouteList = computed(() =>
 const recentNames = computed(() => new Set(recentRouteList.value.map((r) => r.name)))
 
 function routeTitle(route) {
-  return resolveRouteTitle(route, platform.value)
+  return resolveRouteTitle(route, platform.value, panelLookup.value)
 }
 
 function keywordMatch(keywords, needle) {
@@ -50,9 +50,12 @@ function groupTerms(route) {
 }
 
 function scoreTerm(route, needle) {
-  const title = (routeTitle(route) || '').toLowerCase()
+  const displayTitle = routeTitle(route) || ''
+  const title = displayTitle.toLowerCase()
   const shortcut = (route.meta.shortcut || '').toLowerCase()
-  const keywords = (route.meta.keywords || []).map((k) => k.toLowerCase())
+  const keywords = [...(route.meta.keywords || []), ...(route.meta.keywordsByTitle?.[displayTitle] || [])].map((k) =>
+    k.toLowerCase()
+  )
   if (title.startsWith(needle)) return 6
   if (shortcut.startsWith(needle)) return 6
   if (title.includes(needle)) return 4

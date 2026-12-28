@@ -56,16 +56,7 @@ class QuarkusMcpToolsTest {
                 DatabaseAdvisorResource.class);
         Map<Class<?>, Object> resources = new java.util.HashMap<>();
         resourceTypes.values().forEach(type -> resources.put(type, mock(type)));
-        java.lang.reflect.Constructor<?> constructor = java.util.Arrays.stream(
-                        QuarkusMcpTools.class.getDeclaredConstructors())
-                .max(java.util.Comparator.comparingInt(java.lang.reflect.Constructor::getParameterCount))
-                .orElseThrow();
-        Object[] arguments = java.util.Arrays.stream(constructor.getParameterTypes())
-                .map(type -> type == QuarkusPanelAvailability.class
-                        ? availability
-                        : resources.computeIfAbsent(type, org.mockito.Mockito::mock))
-                .toArray();
-        List<McpTool> tools = ((QuarkusMcpTools) constructor.newInstance(arguments)).tools();
+        List<McpTool> tools = registry(availability, resources).tools();
         resourceTypes.forEach((advisor, resourceType) -> {
             invoke(tools, "get_" + advisor + "_rule_violations", new McpArguments(null, 7, "RULE-1", "scan-1", 22));
             assertThat(mockingDetails(resources.get(resourceType)).getInvocations())
@@ -75,6 +66,36 @@ class QuarkusMcpToolsTest {
                         assertThat(invocation.getArguments()).containsExactly("RULE-1", "scan-1", 22, 7);
                     });
         });
+    }
+
+    @Test
+    void buildToolsFollowTheCurrentCheckoutWithoutRecreatingTheRegistry() throws Exception {
+        QuarkusPanelAvailability availability = mock();
+        var registry = registry(availability, new java.util.HashMap<>());
+        when(availability.isPanelAvailable(BootUiPanels.BUILD_ADVISOR)).thenReturn(true);
+        assertThat(registry.tools())
+                .extracting(McpTool::name)
+                .contains("get_build_advisor_report", "build_advisor_scan", "get_build_advisor_rule_violations")
+                .doesNotContain("get_build_report");
+        when(availability.isPanelAvailable(BootUiPanels.BUILD)).thenReturn(true);
+        assertThat(registry.tools()).extracting(McpTool::name).contains("get_build_report");
+        when(availability.isPanelAvailable(BootUiPanels.BUILD)).thenReturn(false);
+        when(availability.isPanelAvailable(BootUiPanels.BUILD_ADVISOR)).thenReturn(false);
+        assertThat(registry.tools()).extracting(McpTool::name).doesNotContain("get_build_report", "build_advisor_scan");
+    }
+
+    private static QuarkusMcpTools registry(QuarkusPanelAvailability availability, Map<Class<?>, Object> resources)
+            throws ReflectiveOperationException {
+        java.lang.reflect.Constructor<?> constructor = java.util.Arrays.stream(
+                        QuarkusMcpTools.class.getDeclaredConstructors())
+                .max(java.util.Comparator.comparingInt(java.lang.reflect.Constructor::getParameterCount))
+                .orElseThrow();
+        Object[] arguments = java.util.Arrays.stream(constructor.getParameterTypes())
+                .map(type -> type == QuarkusPanelAvailability.class
+                        ? availability
+                        : resources.computeIfAbsent(type, org.mockito.Mockito::mock))
+                .toArray();
+        return (QuarkusMcpTools) constructor.newInstance(arguments);
     }
 
     @Test

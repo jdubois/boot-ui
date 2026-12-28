@@ -514,6 +514,11 @@ This is an agent workflow, not a new scan tool, server-side assessment job, or c
 
 ### Establish scope and collect evidence
 
+**Unreleased change:** unlike the latest release, `get_build_advisor_report` also reads cached Gradle checks.
+When `workspace.tool` is `GRADLE`, compare `workspace.checkoutId` with `bootui gradle doctor --json` before
+edits. With approval, use that offline command or `build_advisor_scan`. Review limitations and confirm
+heuristic findings. Neither runs Gradle. Do not request Maven history on Gradle.
+
 For Maven, read `get_build_report` (recorded runs) and `get_build_advisor_report` (cached checks)
 first. Compare `workspace.checkoutId` with `bootui maven doctor --json` in the intended checkout before edits.
 For missing recordings compare both checkout and history IDs with the recorder output. Check `BOOTUI_MAVEN_ROOT`

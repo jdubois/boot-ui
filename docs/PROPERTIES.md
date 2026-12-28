@@ -275,7 +275,7 @@ Enforced identically on Spring and Quarkus (`PanelAccessFilter` / `QuarkusPanelA
 | `bootui.advisors.max-retained-violations` | `10000` | Positive maximum sanitized violation details retained across all rules in each advisor's latest scan. |
 | `bootui.advisors.require-dismissal-note` | `false` | Require a non-blank note (at most 200 characters) when dismissing an individual finding or editing its note. Existing dismissals without a note remain valid and are counted in `withoutNote`. |
 
-Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, Maven Build and Database Advisor on
+Shared by Architecture, Hibernate, Spring/Quarkus application, REST API, Memory, Security, Build and Database Advisor on
 their supported stacks. The limit is captured when a scan starts, including across Hibernate persistence units;
 zero, negative, and invalid values are not an unlimited mode. Only the latest snapshot is retained. Counts and
 existing ten-/twenty-entry summary samples remain unchanged when retention is exhausted; report
@@ -508,6 +508,15 @@ inclusive; restart after changing any cap.
 | `bootui.oracle.max-settings` | `40` | Maximum retained entries from the fixed `V$PARAMETER` allow-list and NLS session/database comparison. |
 
 ### Maven builds
+
+**Unreleased change:** the latest release supports only Maven checks. Gradle Build uses the same `build-advisor`
+settings as Maven Build. Before startup, set `BOOTUI_BUILD_TOOL`
+to `maven` or `gradle` to resolve a mixed checkout. Alternatively, set `BOOTUI_GRADLE_ROOT` to an absolute
+directory with a readable, non-linked `settings.gradle`, `settings.gradle.kts`, `build.gradle` or `build.gradle.kts`,
+or select a Maven root as below. Set at most one root and match the tool if specified. Conflicting or invalid
+settings disable detection. Without overrides, BootUI uses the `bootui run` launch project, then the working
+directory's build files. If Spring cannot select a tool for the Dockerfile, GraalVM and CRaC readiness
+checks remain available. Select a tool before downloading the Dockerfile or writing both files.
 
 Both Maven panels default to enabled where available. `bootui.panels.build-advisor.read-only=true`
 blocks scans but not cached reads. Panel switches do not control [local Maven commands](CLI.md#maven-builds).

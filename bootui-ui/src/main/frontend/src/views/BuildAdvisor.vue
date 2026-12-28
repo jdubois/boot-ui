@@ -1,13 +1,13 @@
 <script setup>
 import {computed, getCurrentInstance, inject, ref} from 'vue'
-import {createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
+import {buildAdvisorTitle, createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
 import {panelProps} from '../utils/panelState.js'
 import {useAdvisorPanel} from '../utils/useAdvisorPanel.js'
 import AdvisorRuleResults from './components/AdvisorRuleResults.vue'
 import AdvisorRuleViolations from './components/AdvisorRuleViolations.vue'
 import AdvisorSummary from './components/AdvisorSummary.vue'
 import BuildSnippet from './components/BuildSnippet.vue'
-import MavenWorkspace from './components/MavenWorkspace.vue'
+import BuildWorkspace from './components/BuildWorkspace.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
@@ -15,14 +15,26 @@ import SpinnerButton from './components/SpinnerButton.vue'
 const props = defineProps(panelProps)
 const globals = getCurrentInstance().appContext.config.globalProperties
 const manifest = inject('panels', ref(null))
-const buildAvailable = computed(() => isPanelEnabled(createPanelLookup(manifest.value).get('build')))
 const panel = useAdvisorPanel(props, {
   apiPath: 'api/build-advisor',
-  loadErrorMessage: 'Unable to load the Maven Build report',
+  get loadErrorMessage() {
+    return `Unable to load the ${title.value} report`
+  },
   scanErrorMessage: 'Unable to run build checks',
-  emptyScanPrompt: 'Select Run build checks to inspect local POMs. Terminal checks do not update this panel.',
-  emptyNoFindings: 'No active Maven Build findings'
+  get emptyScanPrompt() {
+    return `Select Run build checks to inspect local ${gradle.value ? 'Gradle files' : 'POMs'}. Terminal checks do not update this panel.`
+  },
+  get emptyNoFindings() {
+    return `No active ${title.value} findings`
+  }
 })
+const gradle = computed(() => {
+  const tool = panel.report?.workspace?.tool
+  return tool ? tool === 'GRADLE' : buildAdvisorTitle(props.panel) === 'Gradle Build'
+})
+const toolName = computed(() => (gradle.value ? 'Gradle' : 'Maven'))
+const title = computed(() => `${toolName.value} Build`)
+const buildAvailable = computed(() => !gradle.value && isPanelEnabled(createPanelLookup(manifest.value).get('build')))
 const tips = computed(() => (panel.report?.rules || []).filter((rule) => rule.status === 'TIP'))
 const tipIcons = {
   'BUILD-TEST-005': 'bi-arrow-repeat',
@@ -30,8 +42,14 @@ const tipIcons = {
   'BUILD-REACTOR-001': 'bi-diagram-3',
   'BUILD-SPEED-003': 'bi-stopwatch',
   'BUILD-SPEED-004': 'bi-boxes',
+  'BUILD-SPEED-102': 'bi-stopwatch',
   'BUILD-CACHE-005': 'bi-layers',
-  'BUILD-CACHE-007': 'bi-stopwatch'
+  'BUILD-CACHE-007': 'bi-stopwatch',
+  'BUILD-CACHE-103': 'bi-layers',
+  'BUILD-SUPPLY-001': 'bi-shield-check',
+  'BUILD-SUPPLY-008': 'bi-shield-check',
+  'BUILD-TOOLCHAIN-002': 'bi-tools',
+  'BUILD-STRUCTURE-005': 'bi-diagram-3'
 }
 const showVerdict = computed(() => tips.value.length > 0 && panel.score !== null)
 const showFindings = computed(
@@ -51,8 +69,8 @@ const otherRules = computed(() =>
   <div>
     <PanelHeader
       icon="bi-wrench-adjustable"
-      title="Maven Build"
-      subtitle="Check local Maven configuration offline, without running a build."
+      :title="title"
+      :subtitle="`Check local ${toolName} configuration offline, without running a build.`"
       :loading="panel.loading"
       :error="panel.error"
     >
@@ -70,8 +88,8 @@ const otherRules = computed(() =>
         />
       </template>
     </PanelHeader>
-    <MavenWorkspace v-if="!panel.manifestAvailable && props.panel?.enabled !== false" />
-    <MavenWorkspace v-else-if="panel.report?.workspace" :workspace="panel.report.workspace" />
+    <BuildWorkspace v-if="!panel.manifestAvailable && props.panel?.enabled !== false" />
+    <BuildWorkspace v-else-if="panel.report?.workspace" :workspace="panel.report.workspace" />
     <p v-if="panel.error" class="text-muted">
       Check the connection and project directory, then reload this panel. Any displayed results are from the last
       successful request.
@@ -81,16 +99,18 @@ const otherRules = computed(() =>
     <section v-if="panel.report?.scan.status === 'NOT_SCANNED' && panel.readOnly" class="card card-body">
       <h3>No cached checks are available</h3>
       <p class="mb-0">
-        This panel is read-only. Run <code>bootui maven doctor</code> in the project directory to check the
-        configuration in your terminal. This does not update the panel.
+        This panel is read-only. Run <code>bootui {{ toolName.toLowerCase() }} doctor</code> in the project directory to
+        check the configuration in your terminal. This does not update the panel.
       </p>
     </section>
     <section v-else-if="panel.report?.scan.status === 'FAILED'" class="card card-body">
-      <h3>Maven checks could not finish</h3>
+      <h3>{{ toolName }} checks could not finish</h3>
       <p>{{ panel.report.scan.message }}</p>
       <p class="mb-0">
-        Check <code>pom.xml</code> and <code>.mvn</code> in the selected project. Files must be readable, at most 1 MiB
-        each and free of symbolic links. XML must not contain a DTD. Fix the inputs, then run the checks again.
+        <template v-if="gradle">Check the Gradle scripts and configuration files in the selected project.</template>
+        <template v-else>Check <code>pom.xml</code> and <code>.mvn</code> in the selected project.</template>
+        Files must be readable, at most 1 MiB each and free of symbolic links. XML must not contain a DTD. Fix the
+        inputs, then run the checks again.
       </p>
     </section>
     <template v-else-if="panel.report">
@@ -115,7 +135,8 @@ const otherRules = computed(() =>
               <template v-else>{{ panel.emptyRuleResultsTitle }}</template>
             </h3>
             <p class="text-muted small mb-0">
-              Results available · {{ tips.length }} optional performance {{ tips.length === 1 ? 'tip' : 'tips' }}
+              Results available · {{ tips.length }} optional {{ gradle ? 'build' : 'performance' }}
+              {{ tips.length === 1 ? 'tip' : 'tips' }}
               <span v-if="panel.scanTime()"> · Scanned at {{ panel.scanTime() }}</span>
             </p>
           </div>
@@ -123,7 +144,7 @@ const otherRules = computed(() =>
         <section v-if="tips.length" class="build-tips" aria-labelledby="build-tips-title">
           <div class="build-tips-heading">
             <i class="bi bi-lightbulb" aria-hidden="true"></i>
-            <h3 id="build-tips-title" class="h6 mb-0">Performance tips</h3>
+            <h3 id="build-tips-title" class="h6 mb-0">{{ gradle ? 'Build tips' : 'Performance tips' }}</h3>
             <span class="build-tips-count" aria-hidden="true">{{ tips.length }}</span>
             <p class="small text-muted mb-0">Optional. These don’t affect your score.</p>
           </div>
@@ -131,7 +152,10 @@ const otherRules = computed(() =>
             <summary>
               <i class="bi" :class="tipIcons[tip.id] || 'bi-lightbulb'" aria-hidden="true"></i>
               <span class="build-tip-label">
-                <span class="fw-semibold">{{ tip.name }}</span>
+                <span class="fw-semibold">
+                  {{ tip.name }}
+                  <span v-if="tip.heuristic" class="badge border text-muted ms-1">Heuristic</span>
+                </span>
                 <span v-if="tip.description" class="small text-muted">{{ tip.description }}</span>
               </span>
               <i class="bi bi-chevron-right" aria-hidden="true"></i>
@@ -151,9 +175,9 @@ const otherRules = computed(() =>
                 class="btn btn-sm btn-outline-secondary mt-3"
                 target="_blank"
                 rel="noopener noreferrer"
-                :aria-label="`Maven documentation: ${tip.name}`"
+                :aria-label="`${toolName} documentation: ${tip.name}`"
               >
-                Maven documentation <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                {{ toolName }} documentation <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
               </a>
             </div>
           </details>
@@ -161,7 +185,9 @@ const otherRules = computed(() =>
       </AdvisorSummary>
       <p v-if="panel.report.disclaimer" class="small text-muted">{{ panel.report.disclaimer }}</p>
       <p v-if="panel.report.scan.status === 'PARTIAL'" class="small text-muted">
-        Review the limitations above before applying a fix. Check inherited settings and active profiles in Maven;
+        Review the limitations above before applying a fix.
+        <template v-if="gradle">Check computed values and plugin defaults in Gradle;</template>
+        <template v-else>Check inherited settings and active profiles in Maven;</template>
         skipped checks are not passes.
       </p>
       <div v-if="showFindings || panel.dismissedResults.length || otherRules.length" class="card">
@@ -217,6 +243,7 @@ const otherRules = computed(() =>
             <div v-for="rule in panel.dismissedResults" :key="rule.id" class="list-group-item">
               <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="font-monospace">{{ rule.id }}</span> {{ rule.name }}
+                <span v-if="rule.heuristic" class="badge border text-muted">Heuristic</span>
                 <button
                   type="button"
                   class="btn btn-sm btn-outline-secondary ms-auto"
@@ -241,6 +268,7 @@ const otherRules = computed(() =>
             <summary>
               <span class="badge text-bg-secondary me-2">{{ rule.status }}</span>
               <span class="font-monospace">{{ rule.id }}</span> {{ rule.name }}
+              <span v-if="rule.heuristic" class="badge border text-muted ms-1">Heuristic</span>
             </summary>
             <p class="mt-2">{{ rule.description }}</p>
             <p v-for="sample in rule.sampleViolations" :key="sample" class="font-monospace">{{ sample }}</p>

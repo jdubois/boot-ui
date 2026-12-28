@@ -367,6 +367,7 @@ onMounted(loadReport)
                 <div class="accordion-body">
                   <div class="d-flex gap-2 mb-3">
                     <a
+                      v-if="dockerfile?.content"
                       :href="resolveBootUiApiUrl('api/crac/dockerfile')"
                       class="btn btn-outline-primary btn-sm"
                       download="Dockerfile-crac"

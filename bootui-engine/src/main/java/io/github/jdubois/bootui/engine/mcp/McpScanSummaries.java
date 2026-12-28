@@ -85,6 +85,8 @@ public final class McpScanSummaries {
      */
     public record Finding(String id, String title, String severity, int count) {}
 
+    public record GradleFinding(String id, String title, String severity, int count, boolean heuristic) {}
+
     public static Map<String, Object> architecture(ArchitectureReport report) {
         return rules(
                 "architecture",
@@ -148,6 +150,21 @@ public final class McpScanSummaries {
                 rows(
                         report.results(),
                         r -> r.dismissed() ? null : rule(r.id(), r.name(), r.severity(), r.violationCount())));
+        if (report.workspace() != null
+                && "GRADLE".equals(report.workspace().tool())
+                && summary.get("topFindings") instanceof List<?> top) {
+            var heuristic = report.results().stream()
+                    .filter(row -> row.heuristic())
+                    .map(row -> row.id())
+                    .toList();
+            summary.put(
+                    "topFindings",
+                    top.stream()
+                            .map(Finding.class::cast)
+                            .map(row -> new GradleFinding(
+                                    row.id(), row.title(), row.severity(), row.count(), heuristic.contains(row.id())))
+                            .toList());
+        }
         summary.put(
                 "tipCount",
                 report.rules().stream()

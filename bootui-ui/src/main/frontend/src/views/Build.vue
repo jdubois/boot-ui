@@ -4,11 +4,11 @@ import {getJson} from '../api.js'
 import {compareGoals, comparisonGroups, comparisonIssue, goalKey, hasRecordingLimit} from '../utils/buildComparison.js'
 import {formatBytes, formatClockTime, formatMillis} from '../utils/format.js'
 import {describeLoadError} from '../utils/loadError.js'
-import {createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
+import {buildAdvisorTitle, createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
 import {panelProps, usePanelState} from '../utils/panelState.js'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 import BuildSnippet from './components/BuildSnippet.vue'
-import MavenWorkspace from './components/MavenWorkspace.vue'
+import BuildWorkspace from './components/BuildWorkspace.vue'
 import PanelHeader from './components/PanelHeader.vue'
 import PanelSkeleton from './components/PanelSkeleton.vue'
 import PanelTabs from './components/PanelTabs.vue'
@@ -16,7 +16,7 @@ import PanelTabs from './components/PanelTabs.vue'
 const props = defineProps(panelProps)
 const {manifestAvailable} = usePanelState(props)
 const manifest = inject('panels', ref(null))
-const advisorAvailable = computed(() => isPanelEnabled(createPanelLookup(manifest.value).get('build-advisor')))
+const advisor = computed(() => createPanelLookup(manifest.value).get('build-advisor'))
 const report = ref(null)
 const recordCommand = computed(() => `bootui maven observe -- ${report.value?.workspace?.command ?? './mvnw'} verify`)
 const error = ref(null)
@@ -300,14 +300,14 @@ function intervalStyle(item) {
       @refresh="refresh"
     >
       <template #actions>
-        <RouterLink v-if="advisorAvailable" class="btn btn-sm btn-outline-secondary" to="/build-advisor">
-          Open Maven Build
+        <RouterLink v-if="isPanelEnabled(advisor)" class="btn btn-sm btn-outline-secondary" to="/build-advisor">
+          Open {{ buildAdvisorTitle(advisor) }}
         </RouterLink>
       </template>
     </PanelHeader>
 
-    <MavenWorkspace v-if="!manifestAvailable && props.panel?.enabled !== false" />
-    <MavenWorkspace v-else-if="report?.workspace" :workspace="report.workspace" history />
+    <BuildWorkspace v-if="!manifestAvailable && props.panel?.enabled !== false" history />
+    <BuildWorkspace v-else-if="report?.workspace" :workspace="report.workspace" history />
     <PanelSkeleton v-if="manifestAvailable && initialLoading" />
     <p v-if="error && report" class="text-muted">Showing the last build history loaded successfully.</p>
     <p v-if="error && !report" class="text-muted">

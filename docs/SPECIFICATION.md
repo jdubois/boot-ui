@@ -182,7 +182,7 @@ Both values are application-relative. Spring's `server.servlet.context-path` or 
 `/host` is served at `/host/dev-console`; the generated shell injects that browser-visible base and API path for the
 shared Vue application.
 
-The generated shell also injects the normalized, same-origin host-application path used by the Scorecard panel's
+The generated shell also injects the normalized, same-origin host-application path used by the
 **Application homepage** link. It is `/` at the default application root and includes exactly one trailing slash for a
 custom root (for example, `/host/`). The link therefore returns to `/` from `/bootui/` and to `/host/` from
 `/host/dev-console/`, independently of `bootui.path` depth and `bootui.api-path`, without carrying BootUI query or hash
@@ -315,9 +315,10 @@ and stops only the duplicate caller's spinner.
 
 The default `#/home` route is a frontend-only guide, not another backend panel id. Initially it shows only
 **Understand this application**, **Follow its behavior**, **Tune its performance**, **Test its security**, **Review
-its code**, and **Let your agent help**, each with a short explanation.
-When either Maven panel is available, **Improve its build** precedes **Let your agent help**
-and shows the available Maven Build and Maven Dashboard links without a topic step.
+its code**, **Improve its build**, and **Let your agent help**, each with a short explanation.
+**Unreleased change:** unlike the latest release, **Improve its build** always appears. It links directly to
+enabled, available [build panels](#maven-builds), including read-only panels. If none are usable, it shows
+local setup instructions and an explicit link to the [Maven and Gradle guide](setup/build-tools.md).
 **Test its security** includes Pentesting. Guides show optional integrations only when available and omit panels
 that do not apply to the running platform or runtime, along with any resulting empty topics. The diagnostic guides
 progressively reveal topics, then destinations, covering every applicable panel with intentional duplicates. The agent guide explains the existing consumer skill and eight investigation playbooks locally,
@@ -327,7 +328,7 @@ MCP Server and Command Line without starting an agent or installing or enabling 
 
 Only the selected level is shown. Forward and back navigation slide in opposite directions, with reduced-motion
 support, inert transitioning views, unique semantic ids and focus transfer/restoration. Breadcrumbs lead back;
-the Home icon and title return to the initial six choices.
+the Home icon and title return to the initial choices.
 Menu choices reveal navigation without mounting destination panels or collecting their diagnostics. Disabled,
 unavailable, missing and not-yet-reported capabilities remain explained rather than falsely usable, except panels not
 applicable to the running platform/runtime (for example Spring-only `Conditions`, `Startup Timeline`, `GraalVM`, and
@@ -1202,6 +1203,17 @@ Acceptance criteria:
 
 ### Maven builds
 
+**Unreleased change:** the latest release checks only Maven. `build-advisor` now selects one tool using
+[build environment settings](PROPERTIES.md#maven-builds), launch context, then local markers. With both
+tools and no selection, neither panel is available. The manifest title is `Maven Build` or `Gradle Build`
+when identified, otherwise `Build`. `build` and `get_build_report` remain Maven-only.
+
+`workspace.tool` is `MAVEN` or `GRADLE`. `workspace.buildFile` is the relative or symbolic POM, build script
+or settings file. Gradle returns null `pom` and `historyId`; Maven keeps `pom` equal to `buildFile`.
+Both tools use the same cached report and paging contract below. Switching tools invalidates the snapshot.
+Gradle checks read local declarations only. `heuristic` identifies structure-based rules. Unresolved inputs
+produce `SKIPPED` for affected rules and `PARTIAL` with limitations, not a pass. See [Build checks](BUILD-CHECKS.md).
+
 On the JVM a readable regular `pom.xml` in the application working directory, without a competing
 Gradle build, enables `build` and `build-advisor`. An absolute `BOOTUI_MAVEN_ROOT` selects that exact project;
 invalid overrides fail closed. Availability checks file metadata only. For reports and local commands, automatic
@@ -1240,12 +1252,13 @@ whose recorded dependencies had finished. `guidance` interprets this evidence, n
 The MCP and CLI previews retain this full-reactor summary.
 
 `GET <api>/build-advisor` reads the latest snapshot (initially `NOT_SCANNED`). `POST <api>/build-advisor/scan`
-performs the bounded [Maven checks](BUILD-CHECKS.md), subject to read-only policy and single-flight admission.
+performs the bounded [build checks](BUILD-CHECKS.md), subject to read-only policy and single-flight admission.
 The response contains scan status, evidence, the rule catalog, findings, severity counts and a detail snapshot.
 `TIP` rows in `rules` are unscored and excluded from `results` and violation totals. A rule's `snippet` may be
 followed by `followUpSnippets`, an ordered map of labels to copyable text, empty when there are no additional steps.
 The compact MCP and CLI `build_advisor_scan` response includes `tipCount` separately from `findingsFound` and
-`topFindings`. Read `get_build_advisor_report` for the rules and snippets without rescanning.
+`topFindings`. Gradle `topFindings` include the rule's `heuristic` flag. Read `get_build_advisor_report`
+for the rules and snippets without rescanning.
 `GET <api>/build-advisor/rules/{id}/violations?scanId=...` pages that snapshot. No endpoint runs Maven.
 
 ### 5.11 Dependencies Advisor
@@ -3710,8 +3723,8 @@ Initial endpoints:
 | `/bootui/api/spring/scan`                | POST   | Run explicit read-only Spring context and configuration checks                         |
 | `/bootui/api/memory`                     | GET    | Latest Memory Advisor scan report                                                      |
 | `/bootui/api/build`                      | GET    | Local Maven build history, without starting Maven                                       |
-| `/bootui/api/build-advisor`              | GET    | Latest Maven Build report                                                               |
-| `/bootui/api/build-advisor/scan`         | POST   | Check local Maven declarations offline                                                  |
+| `/bootui/api/build-advisor`              | GET    | Latest Build advisor report                                                             |
+| `/bootui/api/build-advisor/scan`         | POST   | Check local build declarations offline                                                  |
 | `/bootui/api/build-advisor/rules/{id}/violations` | GET | Page retained findings by scan ID                                                  |
 | `/bootui/api/memory/scan`                | POST   | Run explicit JVM checks; optional `includeHistogram` (`true` or `false`) overrides `bootui.memory.include-histogram` (default `true`); selection is returned as `scan.includeHistogram` |
 | `/bootui/api/graalvm`                        | GET    | Latest GraalVM native-image readiness report                                           |

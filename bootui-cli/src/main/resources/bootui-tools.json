@@ -166,8 +166,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Read the cached Maven Build advisor report without rescanning.",
-      "description": "Read the cached Maven Build advisor report without rescanning. Check scan status and coverage before requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor before edits. In rules, TIP entries are optional, not findings. Review snippet and followUpSnippets before proposing changes. Running builds requires separate approval. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_build_advisor_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code.",
+      "summary": "Read the cached Build advisor report without rescanning.",
+      "description": "Read the cached Build advisor report without rescanning. Check scan status and coverage before requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor or bootui gradle doctor for workspace.tool before edits. In rules, TIP entries are optional, not findings. Review snippet and followUpSnippets before proposing changes. Running builds requires separate approval. sampleViolations are bounded previews (up to 10), not the full violationCount. Use violationDetails.scanId with get_build_advisor_rule_violations to page cached retained details without scanning again. Check truncated for missing details, including retention overflow; a terminal page does not guarantee completeness when truncated. Verify each finding before changing code.",
       "example": "bootui build-advisor report"
     },
     {
@@ -181,8 +181,8 @@
         "SPRING_MVC",
         "SPRING_WEBFLUX"
       ],
-      "summary": "Inspect local Maven declarations without running Maven.",
-      "description": "Inspect local Maven declarations without running Maven. Check coverage before interpreting zero findings. tipCount counts optional performance tips separately. Read get_build_advisor_report for the tips and snippets. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_build_advisor_report and page a rule's retained violations with get_build_advisor_rule_violations, without scanning again.",
+      "summary": "Inspect local Maven or Gradle declarations without running the build.",
+      "description": "Inspect local Maven or Gradle declarations without running the build. Check coverage before interpreting zero findings. tipCount counts optional performance tips separately. Read get_build_advisor_report for the tips and snippets. It answers with a compact summary, not the report: scan, findingsFound, severityCounts, at most 10 topFindings (id, title, severity, count), most severe first, moreFindings counting the findings left out, evidence and violationDetails.scanId. Read the cached report with get_build_advisor_report and page a rule's retained violations with get_build_advisor_rule_violations, without scanning again.",
       "example": "bootui build-advisor scan"
     },
     {
