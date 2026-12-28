@@ -665,7 +665,8 @@ class MemoryRulesTests {
         for (HeapContentData heap : unavailable) {
             MemoryContext context = context(
                     memory(256 * MB, 2 * GB, List.of(), null, List.of()), ThreadData.empty(), heap, healthyRuntime());
-            for (MemoryRule rule : List.of(new CollectionBloatRule(), new DominantClassRule())) {
+            for (MemoryRule rule :
+                    List.of(new CollectionBloatRule(), new DominantClassRule(), new BoxedNumbersRule())) {
                 MemoryEvaluation evaluation = rule.evaluateWithEvidence(context);
                 assertThat(evaluation.result().status())
                         .as("%s: %s", rule.definition().id(), heap)
@@ -1787,6 +1788,83 @@ class MemoryRulesTests {
         assertThat(high).isNotNull();
         assertThat(high.severity()).isEqualTo("HIGH");
         assertThat(high.sampleViolations().get(0)).contains("oom_kill=1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "16, -1, 100, 0, PASS",
+        "16, 0, 160, 1, PASS",
+        "16, 0, 160, 0, LOW",
+        "64, -1, 200, 0, LOW",
+        "64, 0, 256, 1, LOW",
+        "64, 0, 256, 0, MEDIUM"
+    })
+    void boxedNumbersRequireBothCombinedSizeAndShare(long mib, int delta, long total, int extra, String expected) {
+        MemoryContext context = histogramContext(
+                total * MB + extra,
+                new HeapClassHistogramEntryDto(1, "java.lang.Long", 500_000, (mib - 8) * MB + delta),
+                new HeapClassHistogramEntryDto(2, "java.lang.Integer", 524_288, 8 * MB));
+        MemoryEvaluation evaluation = new BoxedNumbersRule().evaluateWithEvidence(context);
+        assertThat(evaluation.usable()).isTrue();
+        if (expected.equals("PASS")) {
+            assertThat(evaluation.result().status()).isEqualTo("PASS");
+        } else {
+            MemoryRuleResultDto result = find(scan(context), "MEM-CONTENT-006");
+            assertThat(result.severity()).isEqualTo(expected);
+            assertThat(result.sampleViolations())
+                    .anySatisfy(detail -> assertThat(detail).contains("java.lang.Long", "500000", "shallow"));
+        }
+    }
+
+    @Test
+    void boxedRowsGiveWayToTheNextDominantClassEvenAfterDismissal() {
+        var context = histogramContext(
+                256 * MB,
+                new HeapClassHistogramEntryDto(1, "java.lang.Integer", 6_291_456, 96 * MB),
+                new HeapClassHistogramEntryDto(2, "example.Document", 2_000_000, 80 * MB),
+                new HeapClassHistogramEntryDto(3, "java.lang.Long", 100, 2400),
+                new HeapClassHistogramEntryDto(4, "java.lang.Double", 100, 2400),
+                new HeapClassHistogramEntryDto(5, "java.lang.Float", 100, 1600),
+                new HeapClassHistogramEntryDto(6, "java.lang.Short", 100, 1600),
+                new HeapClassHistogramEntryDto(7, "java.lang.Character", 100, 1600));
+        var scanner = new MemoryScanner(() -> context, CLOCK);
+        var report = scanner.scan();
+        var boxed = find(report, "MEM-CONTENT-006");
+        assertThat(boxed.violationCount()).isEqualTo(1);
+        assertThat(report.severityCounts()).contains(new MemorySeverityCountDto("MEDIUM", 1));
+        assertThat(boxed.sampleViolations())
+                .hasSize(1)
+                .allSatisfy(detail -> assertThat(detail)
+                        .contains("java.lang.Integer", "6291956")
+                        .endsWith("Shallow bytes do not identify the owning collection."));
+        assertThat(scanner.ruleViolations(
+                                "MEM-CONTENT-006", report.violationDetails().scanId(), 0, 100)
+                        .violations())
+                .containsExactlyElementsOf(boxed.sampleViolations());
+        var dismissed = scanner.applyDismissals(report, java.util.Set.of("MEM-CONTENT-006"));
+        assertThat(find(dismissed, "MEM-CONTENT-003").sampleViolations())
+                .singleElement()
+                .asString()
+                .contains("example.Document");
+    }
+
+    @Test
+    void boxedNumbersDistinguishExcludedClassesFromMissingEvidence() {
+        var rule = new BoxedNumbersRule();
+        var excluded = histogramContext(
+                128 * MB,
+                new HeapClassHistogramEntryDto(1, "java.lang.Boolean", 1_000_000, 32 * MB),
+                new HeapClassHistogramEntryDto(2, "java.lang.Byte", 1_000_000, 32 * MB),
+                new HeapClassHistogramEntryDto(3, "java.lang.Integer[]", 1_000_000, 32 * MB),
+                new HeapClassHistogramEntryDto(4, "example.Double", 1_000_000, 32 * MB));
+        assertThat(rule.evaluateWithEvidence(excluded).usable()).isFalse();
+        assertThat(rule.evaluateWithEvidence(excluded).requiredUnknown()).isFalse();
+        for (long total : List.of(-1L, 0L)) {
+            var missing = rule.evaluateWithEvidence(
+                    histogramContext(total, new HeapClassHistogramEntryDto(1, "java.lang.Double", 1_000_000, 24 * MB)));
+            assertThat(missing.result().status()).isEqualTo("SKIPPED");
+            assertThat(missing.requiredUnknown()).isTrue();
+        }
     }
 
     // --- MEM-CONTENT-005: dynamic ClassLoaders and generated proxy bloat ---------------------

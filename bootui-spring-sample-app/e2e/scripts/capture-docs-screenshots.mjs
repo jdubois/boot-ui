@@ -2578,7 +2578,7 @@ const memoryAdvisor = {
   disclaimer:
     'Heuristic JVM memory, GC, and thread rules run against the live management beans only. ' +
     'Findings are review prompts; validate against the application workload and a profiler before acting.',
-  rulesEvaluated: 32,
+  rulesEvaluated: 33,
   violationsFound: 3,
   summary: {
     heapUsedPercent: 82,
@@ -2601,9 +2601,9 @@ const memoryAdvisor = {
     analyzer: 'BootUI Memory Advisor',
     includeHistogram: true,
     status: 'SCANNED',
-    message: 'Memory Advisor evaluated 32 rules against the live management beans.',
+    message: 'Memory Advisor evaluated 33 rules against the live management beans.',
     scannedAt: nowMillis - 24_000,
-    rulesEvaluated: 32,
+    rulesEvaluated: 33,
     violationsFound: 3
   },
   results: [
@@ -6273,7 +6273,7 @@ const screenshots = [
     'Heap Dump',
     'bootui-heap-dump.webp',
     async (page) => {
-      await page.getByText('Top classes by retained size').waitFor()
+      await page.getByText('Live classes by shallow size').waitFor()
       await page.getByText('java.lang.String').first().waitFor()
     }
   ],

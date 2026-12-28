@@ -17,6 +17,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without recording request URLs, headers or bodies ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Plain Java launcher.** Use `bootui run` with a Maven `exec:java` main class or Gradle `application` project
   without editing the build ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Boxed numbers in Memory.** See when numeric wrappers and characters take up a large share of the class histogram
+  ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
+- **Captured dumps tab.** Jump directly to the latest heap dump and see where to open it in a local analyzer
+  ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
 - **Gradle Build advisor.** Check local Groovy and Kotlin builds without running Gradle, in BootUI or with
   `bootui gradle doctor` ([#1968](https://github.com/jdubois/boot-ui/issues/1968)).
 - **Build setup on Home.** When no build panel is available, **Improve its build** shows

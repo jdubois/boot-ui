@@ -846,6 +846,10 @@ record MemoryContext(
         }
     }
 
+    record BoxedNumbers(long instances, long bytes, HeapClassHistogramEntryDto largest) {
+        static final BoxedNumbers EMPTY = new BoxedNumbers(0, 0, null);
+    }
+
     record HeapContentData(
             boolean available,
             List<HeapClassHistogramEntryDto> histogram,
@@ -857,7 +861,8 @@ record MemoryContext(
             long dynamicClassLoaderInstances,
             int generatedProxyClassCount,
             long generatedProxyInstances,
-            long generatedProxyBytes) {
+            long generatedProxyBytes,
+            BoxedNumbers boxedNumbers) {
 
         HeapContentData(
                 boolean available,
@@ -881,7 +886,8 @@ record MemoryContext(
                     dynamicClassLoaderInstances,
                     generatedProxyClassCount,
                     generatedProxyInstances,
-                    generatedProxyBytes);
+                    generatedProxyBytes,
+                    HistogramClassSummary.from(histogram).boxedNumbers());
         }
 
         HeapContentData(
@@ -899,7 +905,7 @@ record MemoryContext(
                     HistogramClassSummary.from(histogram));
         }
 
-        private HeapContentData(
+        HeapContentData(
                 boolean available,
                 List<HeapClassHistogramEntryDto> histogram,
                 long totalInstances,
@@ -917,7 +923,8 @@ record MemoryContext(
                     summary.dynamicClassLoaderInstances(),
                     summary.generatedProxyClassCount(),
                     summary.generatedProxyInstances(),
-                    summary.generatedProxyBytes());
+                    summary.generatedProxyBytes(),
+                    summary.boxedNumbers());
         }
 
         HeapContentData(
@@ -931,17 +938,16 @@ record MemoryContext(
         }
 
         static HeapContentData unavailable() {
-            return new HeapContentData(false, List.of(), 0, 0, null, List.of(), 0, 0, 0, 0, 0);
+            return new HeapContentData(false, List.of(), 0, 0);
         }
 
         static HeapContentData failed() {
-            return new HeapContentData(
-                    false, List.of(), 0, 0, "Class histogram collection failed.", List.of(), 0, 0, 0, 0, 0);
+            return new HeapContentData(false, List.of(), 0, 0, "Class histogram collection failed.");
         }
     }
 
     /**
-     * Pre-truncation ClassLoader and generated-proxy aggregates computed over the complete
+     * ClassLoader, generated-proxy and boxed-number aggregates computed over the complete
      * {@code GC.class_histogram} before top-200 display truncation.
      */
     record HistogramClassSummary(
@@ -950,24 +956,35 @@ record MemoryContext(
             long dynamicClassLoaderInstances,
             int generatedProxyClassCount,
             long generatedProxyInstances,
-            long generatedProxyBytes) {
+            long generatedProxyBytes,
+            BoxedNumbers boxedNumbers) {
 
         private static final int MAX_CLASSLOADER_ENTRIES = 10;
 
         static HistogramClassSummary from(List<HeapClassHistogramEntryDto> entries) {
             if (entries == null || entries.isEmpty()) {
-                return new HistogramClassSummary(List.of(), 0, 0, 0, 0, 0);
+                return new HistogramClassSummary(List.of(), 0, 0, 0, 0, 0, BoxedNumbers.EMPTY);
             }
             List<HeapClassHistogramEntryDto> loaders = new java.util.ArrayList<>();
             long loaderInstances = 0;
             int proxyClasses = 0;
             long proxyInstances = 0;
             long proxyBytes = 0;
+            long boxedInstances = 0;
+            long boxedBytes = 0;
+            HeapClassHistogramEntryDto largestBoxed = null;
             for (HeapClassHistogramEntryDto entry : entries) {
                 if (entry == null || entry.instances() <= 0 || entry.bytes() < 0) {
                     continue;
                 }
                 String className = entry.className();
+                if (BoxedNumbersRule.isBoxedNumber(className)) {
+                    boxedInstances = MemoryFormat.sum(boxedInstances, entry.instances());
+                    boxedBytes = MemoryFormat.sum(boxedBytes, entry.bytes());
+                    if (largestBoxed == null || entry.bytes() > largestBoxed.bytes()) {
+                        largestBoxed = entry;
+                    }
+                }
                 if (isDynamicClassLoaderClass(className, entry.instances())) {
                     loaders.add(entry);
                     loaderInstances = BootUiDiagnosticGcTracker.saturateAdd(loaderInstances, entry.instances());
@@ -988,7 +1005,13 @@ record MemoryContext(
                     ? List.copyOf(loaders)
                     : List.copyOf(loaders.subList(0, MAX_CLASSLOADER_ENTRIES));
             return new HistogramClassSummary(
-                    topLoaders, totalLoaderClasses, loaderInstances, proxyClasses, proxyInstances, proxyBytes);
+                    topLoaders,
+                    totalLoaderClasses,
+                    loaderInstances,
+                    proxyClasses,
+                    proxyInstances,
+                    proxyBytes,
+                    new BoxedNumbers(boxedInstances, boxedBytes, largestBoxed));
         }
 
         static boolean isDynamicClassLoaderClass(String className, long instances) {

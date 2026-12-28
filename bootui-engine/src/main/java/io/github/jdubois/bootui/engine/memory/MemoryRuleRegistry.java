@@ -60,6 +60,7 @@ final class MemoryRuleRegistry {
             new CollectionBloatRule(),
             new DominantClassRule(),
             new ClassLoaderAndProxyBloatRule(),
+            new BoxedNumbersRule(),
             // Class loading
             new ExcessiveLoadedClassesRule());
 

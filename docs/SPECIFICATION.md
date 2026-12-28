@@ -3693,7 +3693,7 @@ Initial endpoints:
 | `/bootui/api/jvm-tuning/startup-check`   | GET    | Launch-level start-up signals and findings; derived values only                       |
 | `/bootui/api/heap-dump`                      | GET    | Heap dump capture inventory and latest value-free histogram report                     |
 | `/bootui/api/heap-dump/capture`              | POST   | Capture a local heap dump after explicit confirmation                                  |
-| `/bootui/api/heap-dump/analyze`              | POST   | Analyze the latest heap dump class histogram                                           |
+| `/bootui/api/heap-dump/analyze`              | POST   | Request a live JVM class histogram without reading a saved file                        |
 | `/bootui/api/heap-dump/delete`               | POST   | Delete a retained heap dump                                                            |
 | `/bootui/api/heap-dump/download`             | GET    | Download a raw heap dump only when explicitly enabled                                  |
 | `/bootui/api/scheduled`                      | GET    | Scheduled tasks                                                                        |
