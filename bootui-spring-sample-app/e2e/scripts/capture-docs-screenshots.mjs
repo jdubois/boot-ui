@@ -1618,7 +1618,8 @@ const pentesting = {
     {
       category: 'A05:2025',
       title: 'Injection',
-      description: 'Payload-based injection probing is intentionally skipped.',
+      description:
+        'Injection probing is outside the passive scan. See Verified Proofs in the Pentesting panel for active coverage.',
       status: 'SKIPPED'
     },
     {
