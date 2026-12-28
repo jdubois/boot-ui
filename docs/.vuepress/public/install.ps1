@@ -395,8 +395,8 @@ try {
 }
 
 Write-Step ''
-Write-Step 'Done. Try it against a running application:'
+Write-Step 'From your trusted app directory, check the launch options:'
 Write-Step ''
-Write-Step '    bootui --url http://localhost:8080 tools'
+Write-Step '    bootui run --help'
 # Reflect the install outcome, not the status of the optional native Java probe.
 $global:LASTEXITCODE = 0

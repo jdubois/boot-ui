@@ -34,8 +34,8 @@ async function copyPrompt() {
       <template #title1>{{ paths[1].id }}</template>
       <template #tab0>
         <p ref="prompt" class="run-prompt">
-          Follow https://www.julien-dubois.com/boot-ui/llms.txt to install or reuse the BootUI CLI.
-          Use <code>bootui run</code> to start this trusted app without edits.
+          Follow https://www.julien-dubois.com/boot-ui/llms.txt to reuse the BootUI CLI or install it if missing.
+          Use <code>bootui run</code> to start this trusted app without editing project files.
           Report the verified console URL, Java agent and local MCP status, and how to stop the app.
         </p>
         <div class="run-actions">
@@ -46,8 +46,9 @@ async function copyPrompt() {
             </svg>
             Copy prompt
           </button>
-          <span role="status">{{ copyStatus || 'Paste into your agent with the project open.' }}</span>
+          <span role="status">{{ copyStatus || 'Paste into your coding agent with the project open.' }}</span>
         </div>
+        <p>The CLI stays installed. BootUI runs in your app for this launch only.</p>
       </template>
       <template #tab1>
         <p>Already have the CLI? Skip to the version check.</p>
