@@ -18,8 +18,8 @@ import java.util.Map;
 
 /**
  * Internal, lossless binary format for one durable journal entry, except for {@link ThrowableMarks}, which must never
- * be persisted. No masking, truncation, or SQL normalization takes place here; the caller owns write-time exposure
- * policy.
+ * be persisted, and {@link LogSecrets}, which a stored log event reads back as not compared. No masking, truncation, or
+ * SQL normalization takes place here; the caller owns write-time exposure policy.
  *
  * <p>Version 1 uses big-endian fixed-width numbers, strict 0/1 booleans, explicitly assigned payload ids (0 means no
  * payload), and enum names rather than ordinals. Nullable strings use a signed character count (-1 means null), then

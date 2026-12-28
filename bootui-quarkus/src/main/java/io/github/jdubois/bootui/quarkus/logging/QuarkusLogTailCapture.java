@@ -1,8 +1,11 @@
 package io.github.jdubois.bootui.quarkus.logging;
 
+import io.github.jdubois.bootui.engine.journal.JournalSource;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import io.github.jdubois.bootui.engine.logtail.LogTailBuffer;
 import io.github.jdubois.bootui.engine.support.InternalPackageMatcher;
+import io.github.jdubois.bootui.quarkus.config.QuarkusConfigProvider;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,6 +29,8 @@ public class QuarkusLogTailCapture {
     private final LogTailBuffer buffer;
     private final RuntimeJournal journal;
     private final QuarkusLogCoverage coverage;
+    private final QuarkusConfigProvider config;
+    private volatile LogSecretMatcher secrets;
     private QuarkusLogTailHandler handler;
     private Logger captureRoot;
 
@@ -38,11 +43,24 @@ public class QuarkusLogTailCapture {
         this(buffer, journal, new QuarkusLogCoverage());
     }
 
-    @Inject
     public QuarkusLogTailCapture(LogTailBuffer buffer, RuntimeJournal journal, QuarkusLogCoverage coverage) {
+        this(buffer, journal, coverage, null);
+    }
+
+    /** @param config the configuration whose sensitive values the journal's log events are compared with, or {@code null} */
+    @Inject
+    public QuarkusLogTailCapture(
+            LogTailBuffer buffer, RuntimeJournal journal, QuarkusLogCoverage coverage, QuarkusConfigProvider config) {
         this.buffer = buffer;
         this.journal = journal;
         this.coverage = coverage;
+        this.config = config;
+    }
+
+    /** How many sensitive values log events are compared with, or {@code null} when they are not compared. */
+    public LogSecretMatcher.Values secretValues() {
+        LogSecretMatcher matcher = secrets;
+        return matcher == null ? null : matcher.values();
     }
 
     void onStart(@Observes StartupEvent event) {
@@ -52,13 +70,17 @@ public class QuarkusLogTailCapture {
                 root.removeHandler(existing);
             }
         }
+        secrets = config != null && journal != null && journal.settings().records(JournalSource.LOG)
+                ? new LogSecretMatcher(config)
+                : null;
         handler = new QuarkusLogTailHandler(
                 buffer,
                 new InternalPackageMatcher(List.of(
                         "io.github.jdubois.bootui.quarkus",
                         "io.github.jdubois.bootui.engine",
                         "io.github.jdubois.bootui.core")),
-                journal);
+                journal,
+                secrets);
         root.addHandler(handler);
         captureRoot = root;
         coverage.handlerChanged(root, handler);
@@ -69,6 +91,7 @@ public class QuarkusLogTailCapture {
         QuarkusLogTailHandler captured = handler;
         captureRoot = null;
         handler = null;
+        secrets = null;
         try {
             if (root != null && captured != null) {
                 root.removeHandler(captured);

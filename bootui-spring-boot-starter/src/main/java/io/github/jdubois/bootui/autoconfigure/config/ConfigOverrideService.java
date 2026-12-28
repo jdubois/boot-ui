@@ -33,6 +33,8 @@ public class ConfigOverrideService {
 
     private final ConfigOverridesFileStore store;
 
+    private final Runnable changed;
+
     private final SecretMasker masker = new SecretMasker();
 
     public ConfigOverrideService(ConfigurableEnvironment environment, BootUiProperties properties) {
@@ -41,14 +43,27 @@ public class ConfigOverrideService {
 
     public ConfigOverrideService(
             ConfigurableEnvironment environment, BootUiProperties properties, BootUiExposure exposure) {
-        this(environment, exposure, new ConfigOverridesFileStore(resolveFile(properties)));
+        this(environment, properties, exposure, () -> {});
+    }
+
+    /** @param changed runs after each override written or removed, once the environment holds it */
+    public ConfigOverrideService(
+            ConfigurableEnvironment environment,
+            BootUiProperties properties,
+            BootUiExposure exposure,
+            Runnable changed) {
+        this(environment, exposure, new ConfigOverridesFileStore(resolveFile(properties)), changed);
     }
 
     ConfigOverrideService(
-            ConfigurableEnvironment environment, BootUiExposure exposure, ConfigOverridesFileStore store) {
+            ConfigurableEnvironment environment,
+            BootUiExposure exposure,
+            ConfigOverridesFileStore store,
+            Runnable changed) {
         this.environment = environment;
         this.exposure = exposure;
         this.store = store;
+        this.changed = changed;
     }
 
     private static Path resolveFile(BootUiProperties properties) {
@@ -79,6 +94,7 @@ public class ConfigOverrideService {
         updated.put(name, value);
         store.save(updated);
         src.put(name, value);
+        changed.run();
         String message = describeRebindCaveat();
         return new ConfigOverrideResult(
                 name, displayValue(name, value, valueExposure, maskSecrets), previousDisplay, true, message);
@@ -94,6 +110,7 @@ public class ConfigOverrideService {
         updated.remove(name);
         store.save(updated);
         src.remove(name);
+        changed.run();
         String previousDisplay = previous == null ? null : displayValue(name, previous, valueExposure, maskSecrets);
         return new ConfigOverrideResult(name, null, previousDisplay, true, describeRebindCaveat());
     }

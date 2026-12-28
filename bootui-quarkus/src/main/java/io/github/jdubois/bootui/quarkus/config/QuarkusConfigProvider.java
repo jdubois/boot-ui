@@ -70,6 +70,16 @@ public class QuarkusConfigProvider implements ConfigProvider {
     }
 
     @Override
+    public String resolvedValue(String name) {
+        try {
+            return config.getConfigValue(name).getValue();
+        } catch (RuntimeException ex) {
+            // An expression that does not resolve, or a secret value that cannot be decrypted.
+            return null;
+        }
+    }
+
+    @Override
     public String overrideSourceName() {
         return null;
     }

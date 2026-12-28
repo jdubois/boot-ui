@@ -1,6 +1,7 @@
 package io.github.jdubois.bootui.autoconfigure.journal;
 
 import io.github.jdubois.bootui.engine.journal.ControlMarkers;
+import io.github.jdubois.bootui.engine.journal.LogSecretMatcher;
 import io.github.jdubois.bootui.engine.journal.RuntimeJournal;
 import java.lang.reflect.Method;
 import java.util.Collection;
@@ -23,7 +24,8 @@ import org.springframework.context.event.ContextClosedEvent;
  * docs/PLAN-v2.md} §5.18, M4-7), so a discontinuity in a run is explained. Availability is marked once the application
  * is ready, and only when it moves away from, or back to, a ready application's state. A refresh is Spring Cloud's
  * {@code EnvironmentChangeEvent}, read by name so Spring Cloud stays optional, and names the keys that changed, never
- * their values.
+ * their values. The sensitive values that log events are compared with are read again when the application is ready and
+ * after a refresh.
  */
 public final class ControlMarkerPublisher implements ApplicationListener<ApplicationEvent> {
 
@@ -32,19 +34,27 @@ public final class ControlMarkerPublisher implements ApplicationListener<Applica
 
     private final RuntimeJournal journal;
     private final ApplicationContext context;
+    private final LogSecretMatcher secrets;
     private final Map<Class<?>, AvailabilityState> states = new HashMap<>(
             Map.of(LivenessState.class, LivenessState.CORRECT, ReadinessState.class, ReadinessState.ACCEPTING_TRAFFIC));
     private volatile boolean ready;
 
     public ControlMarkerPublisher(RuntimeJournal journal, ApplicationContext context) {
+        this(journal, context, null);
+    }
+
+    /** @param secrets the log capture's sensitive values, or {@code null} when it compares none */
+    public ControlMarkerPublisher(RuntimeJournal journal, ApplicationContext context, LogSecretMatcher secrets) {
         this.journal = journal;
         this.context = context;
+        this.secrets = secrets;
     }
 
     @Override
     public void onApplicationEvent(ApplicationEvent event) {
         if (event instanceof ApplicationReadyEvent readyEvent) {
             ready |= readyEvent.getApplicationContext() == context;
+            refreshSecrets();
         } else if (event instanceof AvailabilityChangeEvent<?> change) {
             availability(change.getState());
         } else if (event instanceof ContextClosedEvent closed) {
@@ -53,6 +63,13 @@ public final class ControlMarkerPublisher implements ApplicationListener<Applica
             }
         } else if (ENVIRONMENT_CHANGE_EVENT.equals(event.getClass().getName())) {
             ControlMarkers.configRefresh(journal, keys(event));
+            refreshSecrets();
+        }
+    }
+
+    private void refreshSecrets() {
+        if (secrets != null) {
+            secrets.refresh();
         }
     }
 

@@ -39,6 +39,12 @@ public interface ConfigProvider {
     List<ConfigEntry> entries();
 
     /**
+     * One property's value as the application reads it, with its placeholders or expressions resolved, or {@code null}
+     * when it has none or one of them does not resolve. Never throws for a value that cannot be read.
+     */
+    String resolvedValue(String name);
+
+    /**
      * The name of the BootUI runtime-overrides property source, or {@code null} when overrides are not
      * available (Quarkus). Used to flag and count override rows; never masked.
      */

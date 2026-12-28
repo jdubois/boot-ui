@@ -11,7 +11,9 @@ import io.github.jdubois.bootui.core.dto.ConfigOverrideResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -58,6 +60,21 @@ class ConfigOverrideServiceTests {
         assertThat(environment.getProperty("server.port")).isEqualTo("9090");
         assertThat(Files.exists(service.overridesFile())).isTrue();
         assertThat(service.hasOverride("server.port")).isTrue();
+    }
+
+    @Test
+    void announcesEachChangeOnceTheEnvironmentHoldsIt() {
+        List<String> seen = new ArrayList<>();
+        service = new ConfigOverrideService(
+                environment,
+                properties,
+                new BootUiExposure(environment, properties),
+                () -> seen.add(environment.getProperty("server.port", "none")));
+
+        service.put("server.port", "9090");
+        service.remove("server.port");
+
+        assertThat(seen).containsExactly("9090", "none");
     }
 
     @Test
@@ -188,7 +205,7 @@ class ConfigOverrideServiceTests {
         environment
                 .getPropertySources()
                 .addFirst(new BootUiOverridesPropertySource(new LinkedHashMap<>(Map.of("existing", "original"))));
-        service = new ConfigOverrideService(environment, new BootUiExposure(environment, properties), store);
+        service = new ConfigOverrideService(environment, new BootUiExposure(environment, properties), store, () -> {});
         var executor = Executors.newFixedThreadPool(2);
         try {
             var first = executor.submit(() -> service.put("first", "one"));

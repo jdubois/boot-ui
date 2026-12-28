@@ -1,8 +1,10 @@
 package io.github.jdubois.bootui.engine.support;
 
 import io.github.jdubois.bootui.core.SecretMasker;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Shared, unconditional redaction of credentials embedded in connection strings and the error messages that
@@ -26,6 +28,25 @@ public final class CredentialRedaction {
     private static final Pattern URL_CREDENTIAL_PARAMS =
             Pattern.compile("([?&;](?:user|username|password|passwd|pwd)=)([^&;\\s]*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern URL_USER_INFO = Pattern.compile("(//)[^/?#\\s]*@");
+    /**
+     * How the name of a property or parameter that holds a credential ends. {@link SensitiveNames} is wider: it also
+     * takes {@code authSource}, {@code key-store}, and {@code token-uri}.
+     */
+    private static final String CREDENTIAL_NAMES = "password|passphrase|secret|token|credentials?"
+            + "|(?:api|access|private|secret|signing|encryption)[-_.]?key";
+
+    private static final Pattern CREDENTIAL_NAME =
+            Pattern.compile("(?:" + CREDENTIAL_NAMES + ")$", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The password of a user-info, the lone token of an HTTP one, which is a user name in other schemes, or the value
+     * of a parameter named for a credential.
+     */
+    private static final Pattern URL_SECRET = Pattern.compile(
+            "(?://[^/?#\\s:@]*:|(?<=https?:)//)([^/?#\\s@]+)@|[?&;][^?&;#=\\s]*(?:passwd|pwd|" + CREDENTIAL_NAMES
+                    + ")=([^&;#\\s]+)",
+            Pattern.CASE_INSENSITIVE);
+
     private static final Pattern QUERY_PARAM = Pattern.compile("[?&;#]([^?&;#=\\s]+)=([^&;#\\s]*)");
 
     /**
@@ -69,6 +90,34 @@ public final class CredentialRedaction {
      */
     public static boolean carriesCredentials(String value) {
         return carriesCredentials(value, MAX_NESTED_URL_DEPTH);
+    }
+
+    /** True when {@code name} ends like the name of a credential, such as {@code db.password} or {@code MY_API_KEY}. */
+    public static boolean namesCredential(String name) {
+        return CREDENTIAL_NAME.matcher(name).find();
+    }
+
+    /**
+     * The passwords and tokens in {@code url}, as written in it and percent-decoded. One shorter than {@code minLength}
+     * is returned only as written, with the delimiters and the user or parameter name around it.
+     */
+    public static List<String> credentials(String url, int minLength) {
+        return URL_SECRET
+                .matcher(url)
+                .results()
+                .flatMap(match -> {
+                    boolean userInfo = match.group(1) != null;
+                    String secret = userInfo ? match.group(1) : match.group(2);
+                    return secret.length() < minLength
+                            ? Stream.of(match.group())
+                            : Stream.of(
+                                    secret,
+                                    userInfo
+                                            ? SensitiveNames.decodePathComponent(secret)
+                                            : SensitiveNames.decodeQueryComponent(secret));
+                })
+                .distinct()
+                .toList();
     }
 
     private static String redactMessage(String value, int depth) {
