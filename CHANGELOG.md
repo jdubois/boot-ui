@@ -7,7 +7,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [2.9.0] - 2026-12-22
+## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven
 diagnostics show how builds use workers, caches, and mirrors, and suggest ways to improve them.
@@ -32,7 +32,7 @@ diagnostics show how builds use workers, caches, and mirrors, and suggest ways t
 ### Changed
 
 - **Quarkus build baselines.** Updated to 3.40.2.1 LTS and 4.0.2.1 without raising the supported minimums
-  ([#1952](https://github.com/jdubois/boot-ui/pull/1952)).
+  ([#1958](https://github.com/jdubois/boot-ui/pull/1958)).
 - **Setup and discovery.** Improved documentation search previews and added copyable Java agent download and launch commands.
 
 ### Fixed
