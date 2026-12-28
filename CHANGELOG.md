@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
+
 ## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven

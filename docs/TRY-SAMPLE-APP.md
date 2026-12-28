@@ -11,10 +11,11 @@ only a Docker-compatible engine such as Docker Desktop, Docker Engine, or Podman
 The images are rebuilt nightly from `main`, so they include the runtime journal and Runtime Insights.
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jdubois/bootui-sample-app
+docker run --rm --name bootui -p 127.0.0.1:8080:8080 -e BOOTUI_TRUST_CONTAINER_GATEWAY=AUTO jdubois/bootui-sample-app
 ```
 
-Then open <http://localhost:8080/bootui> from a browser on the same machine.
+While it's running, the container appears as `bootui` in tools such as Portainer.
+Open <http://localhost:8080/bootui> from a browser on the same machine.
 Compare [two requests that return the same orders with different SQL](guides/hibernate-n-plus-one.md)
 or pick another [hands-on guide](guides/README.md).
 
