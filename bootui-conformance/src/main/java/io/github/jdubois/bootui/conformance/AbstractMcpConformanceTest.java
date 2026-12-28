@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.engine.advisor.AdvisorScanState;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** Shared black-box HTTP conformance contract for the BootUI MCP endpoint. */
@@ -213,81 +214,92 @@ public abstract class AbstractMcpConformanceTest {
     void testModernClientDiscoversTheServerWithCacheHints() {
         assertThat(enableMcp()).as("this adapter claims MCP support").isTrue();
         try (var cleanup = new ConformanceCleanup(this::disableMcp)) {
-            Response response = modernRequest("server/discover", "\"d-1\"", null, null);
-            assertThat(response.status()).isEqualTo(200);
-            assertThat(response.isJson()).isTrue();
-            JsonNode envelope = response.json();
-            assertThat(envelope.path("id").asText()).isEqualTo("d-1");
-            JsonNode result = envelope.path("result");
-            assertThat(fieldNames(result))
-                    .containsExactly(
-                            "resultType",
-                            "supportedVersions",
-                            "capabilities",
-                            "instructions",
-                            "_meta",
-                            "ttlMs",
-                            "cacheScope");
-            assertThat(result.path("resultType").asText()).isEqualTo("complete");
-            assertThat(result.path("supportedVersions").toString()).isEqualTo("[\"2026-07-28\",\"2025-06-18\"]");
-            assertThat(result.path("capabilities").toString())
-                    .isEqualTo("{\"tools\":{\"listChanged\":false},\"prompts\":{\"listChanged\":false}}");
-            assertThat(result.path("instructions").asText()).contains("get_overview");
-            assertThat(result.path("_meta")
-                            .path("io.modelcontextprotocol/serverInfo")
-                            .path("name")
-                            .asText())
-                    .isEqualTo("bootui");
-            assertThat(result.path("ttlMs").asLong()).isEqualTo(60_000);
-            assertThat(result.path("cacheScope").asText()).isEqualTo("private");
+            assertModernDiscovery(probe());
         }
+    }
+
+    public static void assertModernDiscovery(BootUiHttpProbe probe) {
+        Response response = modernRequest(probe, "server/discover", "\"d-1\"", null, null);
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.isJson()).isTrue();
+        JsonNode envelope = response.json();
+        assertThat(envelope.path("id").asText()).isEqualTo("d-1");
+        JsonNode result = envelope.path("result");
+        assertThat(fieldNames(result))
+                .containsExactly(
+                        "resultType",
+                        "supportedVersions",
+                        "capabilities",
+                        "instructions",
+                        "_meta",
+                        "ttlMs",
+                        "cacheScope");
+        assertThat(result.path("resultType").asText()).isEqualTo("complete");
+        assertThat(result.path("supportedVersions").toString()).isEqualTo("[\"2026-07-28\",\"2025-06-18\"]");
+        assertThat(result.path("capabilities").toString())
+                .isEqualTo("{\"tools\":{\"listChanged\":false},\"prompts\":{\"listChanged\":false}}");
+        assertThat(result.path("instructions").asText()).contains("get_overview");
+        assertThat(result.path("_meta")
+                        .path("io.modelcontextprotocol/serverInfo")
+                        .path("name")
+                        .asText())
+                .isEqualTo("bootui");
+        assertThat(result.path("ttlMs").asLong()).isEqualTo(60_000);
+        assertThat(result.path("cacheScope").asText()).isEqualTo("private");
     }
 
     @Test
     void testModernClientListsAndCallsToolsWithJsonResponses() {
         assertThat(enableMcp()).as("this adapter claims MCP support").isTrue();
         try (var cleanup = new ConformanceCleanup(this::disableMcp)) {
-            JsonNode legacyTools = probe().request(
-                            "POST",
-                            "/bootui/api/mcp",
-                            Map.of("Content-Type", "application/json"),
-                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")
-                    .json()
-                    .path("result");
-            Response list = modernRequest("tools/list", "2", null, null);
-            assertThat(list.status()).isEqualTo(200);
-            JsonNode modernTools = list.json().path("result");
-            assertThat(fieldNames(modernTools)).containsExactly("resultType", "tools", "_meta", "ttlMs", "cacheScope");
-            assertThat(modernTools.path("tools"))
-                    .as("both eras advertise the same tools in the same deterministic order")
-                    .isEqualTo(legacyTools.path("tools"));
-
-            Response call = modernRequest("tools/call", "3", "get_overview", "\"arguments\":{}");
-            assertThat(call.status()).isEqualTo(200);
-            assertThat(call.contentType()).startsWith("application/json");
-            JsonNode result = call.json().path("result");
-            assertThat(result.path("resultType").asText()).isEqualTo("complete");
-            assertThat(result.path("isError").asBoolean()).isFalse();
-            assertThat(result.has("ttlMs")).as("tool results are not cacheable").isFalse();
-            assertThat(result.path("_meta").has("io.modelcontextprotocol/serverInfo"))
-                    .isTrue();
-
-            Map<String, String> encodedHeaders = new java.util.LinkedHashMap<>();
-            encodedHeaders.put("Content-Type", "application/json");
-            encodedHeaders.put("mcp-protocol-version", MODERN);
-            encodedHeaders.put("mcp-method", "tools/call");
-            encodedHeaders.put("mcp-name", "=?base64?Z2V0X292ZXJ2aWV3?=");
-            Response encoded = probe().request(
-                            "POST",
-                            "/bootui/api/mcp",
-                            encodedHeaders,
-                            modernBody("tools/call", "5", "get_overview", "\"arguments\":{}", MODERN));
-            assertThat(encoded.status())
-                    .as("header names are case-insensitive and Mcp-Name may be Base64-encoded")
-                    .isEqualTo(200);
-            assertThat(encoded.json().path("result").path("isError").asBoolean())
-                    .isFalse();
+            assertModernListAndCall(this::probe);
         }
+    }
+
+    public static void assertModernListAndCall(Supplier<BootUiHttpProbe> probes) {
+        Response legacy = probes.get()
+                .request(
+                        "POST",
+                        "/bootui/api/mcp",
+                        Map.of("Content-Type", "application/json"),
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+        assertThat(legacy.status()).isEqualTo(200);
+        JsonNode legacyTools = legacy.json().path("result");
+        assertThat(legacyTools.path("tools").isArray()).isTrue();
+        Response list = modernRequest(probes.get(), "tools/list", "2", null, null);
+        assertThat(list.status()).isEqualTo(200);
+        JsonNode modernTools = list.json().path("result");
+        assertThat(fieldNames(modernTools)).containsExactly("resultType", "tools", "_meta", "ttlMs", "cacheScope");
+        assertThat(modernTools.path("tools"))
+                .as("both eras advertise the same tools in the same deterministic order")
+                .isEqualTo(legacyTools.path("tools"));
+
+        Response call = modernRequest(probes.get(), "tools/call", "3", "get_overview", "\"arguments\":{}");
+        assertThat(call.status()).isEqualTo(200);
+        assertThat(call.contentType()).startsWith("application/json");
+        JsonNode result = call.json().path("result");
+        assertThat(result.path("resultType").asText()).isEqualTo("complete");
+        assertThat(result.path("isError").asBoolean(true)).isFalse();
+        assertThat(result.has("ttlMs")).as("tool results are not cacheable").isFalse();
+        assertThat(result.path("_meta").has("io.modelcontextprotocol/serverInfo"))
+                .isTrue();
+
+        Map<String, String> encodedHeaders = new java.util.LinkedHashMap<>();
+        encodedHeaders.put("Content-Type", "application/json");
+        encodedHeaders.put("mcp-protocol-version", MODERN);
+        encodedHeaders.put("mcp-method", "tools/call");
+        encodedHeaders.put("mcp-name", "=?base64?Z2V0X292ZXJ2aWV3?=");
+        Response encoded = probes.get()
+                .request(
+                        "POST",
+                        "/bootui/api/mcp",
+                        encodedHeaders,
+                        modernBody("tools/call", "5", "get_overview", "\"arguments\":{}", MODERN));
+        assertThat(encoded.status())
+                .as("header names are case-insensitive and Mcp-Name may be Base64-encoded")
+                .isEqualTo(200);
+        assertThat(encoded.json().path("result").path("isError").asBoolean(true))
+                .isFalse();
     }
 
     @Test
@@ -779,22 +791,31 @@ public abstract class AbstractMcpConformanceTest {
     void testMcpInitializeWhenEnabled() {
         assertThat(enableMcp()).as("this adapter claims MCP support").isTrue();
         try {
-            Response response = probe().request(
-                            "POST",
-                            "/bootui/api/mcp",
-                            Map.of("Content-Type", "application/json"),
-                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-                                    + "\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
-            assertThat(response.status()).isEqualTo(200);
-            JsonNode result = response.json().path("result");
-            assertThat(result.path("protocolVersion").asText()).isEqualTo("2025-06-18");
-            assertThat(result.path("capabilities").path("tools").isObject()).isTrue();
-            assertThat(result.path("capabilities").path("prompts").isObject()).isTrue();
-            assertThat(result.path("serverInfo").path("name").asText()).isEqualTo("bootui");
-            assertThat(result.path("instructions").asText()).contains("get_overview", "sensitive data");
+            assertInitialize(probe(), "sensitive data");
         } finally {
             disableMcp();
         }
+    }
+
+    public static void assertInitialize(BootUiHttpProbe probe, String expectedWarning) {
+        JsonNode result = initialize(probe, "2025-06-18");
+        assertThat(result.path("capabilities").path("tools").isObject()).isTrue();
+        assertThat(result.path("capabilities").path("prompts").isObject()).isTrue();
+        assertThat(result.path("serverInfo").path("name").asText()).isEqualTo("bootui");
+        assertThat(result.path("instructions").asText()).contains("get_overview", expectedWarning);
+    }
+
+    private static JsonNode initialize(BootUiHttpProbe probe, String version) {
+        Response response = probe.request(
+                "POST",
+                "/bootui/api/mcp",
+                Map.of("Content-Type", "application/json"),
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"," + "\"params\":{\"protocolVersion\":\""
+                        + version + "\"}}");
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode result = response.json().path("result");
+        assertThat(result.path("protocolVersion").asText()).isEqualTo("2025-06-18");
+        return result;
     }
 
     @Test
@@ -817,18 +838,14 @@ public abstract class AbstractMcpConformanceTest {
     void testMcpInitiateVersionNegotiation() {
         assertThat(enableMcp()).as("this adapter claims MCP support").isTrue();
         try {
-            Response response = probe().request(
-                            "POST",
-                            "/bootui/api/mcp",
-                            Map.of("Content-Type", "application/json"),
-                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-                                    + "\"params\":{\"protocolVersion\":\"2099-01-01\"}}");
-            assertThat(response.status()).isEqualTo(200);
-            assertThat(response.json().path("result").path("protocolVersion").asText())
-                    .isEqualTo("2025-06-18");
+            assertVersionNegotiation(probe());
         } finally {
             disableMcp();
         }
+    }
+
+    public static void assertVersionNegotiation(BootUiHttpProbe probe) {
+        initialize(probe, "2099-01-01");
     }
 
     @Test

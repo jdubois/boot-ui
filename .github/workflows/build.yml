@@ -910,7 +910,7 @@ jobs:
   # One leg per Playwright suite: each suite boots its own sample app(s), so running them on separate runners
   # instead of back to back roughly divides this job's duration by three.
   spring-e2e:
-    name: Spring end-to-end (${{ matrix.suite.name }}, Java 17)
+    name: ${{ matrix.suite.id == 'standalone' && 'Plain Java' || 'Spring' }} end-to-end (${{ matrix.suite.name }}, Java 17)
     runs-on: ubuntu-latest
     # A leg takes 4 to 16 minutes on v2; a hung one stops here, not at GitHub's 6-hour default.
     timeout-minutes: 45
@@ -940,6 +940,12 @@ jobs:
             report-name: Custom-path end-to-end tests (Playwright)
             report-dir: playwright-report-custom-path
             results-dir: test-results-custom-path
+          - id: standalone
+            name: standalone
+            script: test:standalone
+            report-name: Plain Java end-to-end tests (Playwright)
+            report-dir: playwright-report-standalone
+            results-dir: test-results-standalone
           # The whole MVC suite with the BootUI agent attached (PLAN-v2 M5-2, M5-12): every spec holds with the agent,
           # and the agent's own specs check the executors sensor, propagated work in Live Activity, work-after-response,
           # and every sensor's self-test. Its agent jar comes from the install step's -am build.
@@ -1024,11 +1030,17 @@ jobs:
       # Install only the Spring sample apps and their dependencies so Playwright can start them.
       # This intentionally runs in parallel with the full coverage reactor above.
       - name: Build Spring sample apps
-        if: env.SKIP_LEG != 'true'
+        if: env.SKIP_LEG != 'true' && matrix.suite.id != 'standalone'
         run: >
           ./mvnw -T 1C -B -ntp
           -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app
           -am -DskipTests install
+
+      - name: Build the plain Java console and resolve its runtime classpath
+        if: matrix.suite.id == 'standalone'
+        run: |
+          ./mvnw -B -ntp -pl bootui-standalone -am -DskipTests install
+          ./mvnw -B -ntp -pl bootui-standalone dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/runtime-classpath.txt
 
       - name: Stage Spring build outputs
         if: steps.outputs-cache.outputs.stage == 'true'

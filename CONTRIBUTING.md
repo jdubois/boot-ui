@@ -29,7 +29,7 @@ participating you are expected to uphold this code.
 bootui-engine/                       Shared DTOs, secret masking, and core helpers (JDK-only core package),
                                      and the framework-neutral services/advisors and SPI ports
 bootui-spring-boot-starter/          Spring MVC + WebFlux adapter and starter (auto-config, endpoints, safety)
-bootui-standalone/                   Plain Java loopback adapter (source preview, not published)
+bootui-standalone/                   Plain Java loopback adapter
 bootui-ui/                           Vue 3 SPA bundled into META-INF/resources/bootui
 bootui-conformance/                  Shared HTTP contract suite + golden manifests for all adapters
 bootui-coverage/                     Aggregated coverage report (coverage profile only)
@@ -739,6 +739,10 @@ UI, browser-facing API responses, or sample-app behavior:
 (cd bootui-spring-sample-app/e2e && npm ci && npx playwright install chromium)
 (cd bootui-spring-sample-app/e2e && npm test)
 (cd bootui-spring-sample-app/e2e && npm run test:webflux)
+# Plain Java uses the same Playwright installation but runs a separate JVM without Spring.
+./mvnw -B -ntp -pl bootui-standalone -am -DskipTests install
+./mvnw -B -ntp -pl bootui-standalone dependency:build-classpath -DincludeScope=runtime -Dmdep.outputFile=target/runtime-classpath.txt
+(cd bootui-spring-sample-app/e2e && npm run test:standalone)
 # The whole MVC suite with the BootUI agent attached, after ./mvnw install -pl bootui-spring-sample-app -am
 (cd bootui-spring-sample-app/e2e && npm run test:agent)
 # The agent's evidence specs beside the OpenTelemetry Java agent (both orders) and JaCoCo's agent
@@ -988,8 +992,7 @@ baseline workflow. Update those pins deliberately when the baseline changes.
 
 Maven Central publication uses the `release` Maven profile, which attaches source JARs
 and an empty placeholder Javadoc JAR (Maven Central requires the file but not its
-content; BootUI's public surface is its HTTP, MCP, and CLI contract rather than a
-Java API) and signs artifacts with GPG. The **Release** workflow installs the
+content) and signs artifacts with GPG. The **Release** workflow installs the
 publication reactor with that profile, assembles the Central bundle from the
 installed, signed files with `.github/scripts/assemble_central_bundle.py`, and
 uploads it through the Central Portal Publisher API with
@@ -1006,10 +1009,8 @@ RELEASE_KEY_FINGERPRINT=7B7C0BD038603E5A9F1476D0498BA5AC9BABBAF9 \
 python3 .github/scripts/publish_central_bundle.py target/central-bundle.zip bootui-VERSION true
 ```
 
-The additive publication allow-list contains the seven existing coordinates plus `bootui-quarkus-4` and
-`bootui-quarkus-4-deployment`. Historical manifests for releases before the first Quarkus 4-carrying release,
-including 2.5.0, remain seven-coordinate records; do not extend their artifact lists when adding the new distribution.
-`bootui-agent-bridge`
+The [distribution](docs/REPOSITORY.md#published-artifacts) now includes `bootui-standalone`. Keep historical
+manifests tied to the artifacts that shipped. `bootui-agent-bridge`
 (shaded into `bootui-agent`) and all three parent POMs, which the reactor installs, never
 reach Central; `check-central-bundle.py` refuses any other coordinate or file and
 any POM that is not flattened. Every signature must verify and be by the pinned
@@ -1040,7 +1041,7 @@ continues with availability, published-consumer smoke and eligible tag-pinned do
 
 Complete candidate/release builds use **JDK 25**, preserving Java 17 class files for existing modules and Java 21
 for Quarkus 4. Consumer execution is a separate gate: set `SMOKE_JAVA17_HOME` to an actual JDK 17 for legacy
-Spring/Quarkus/CLI/agent smoke, and `SMOKE_JAVA21_HOME` to JDK 21 for Quarkus 4 smoke when invoking
+Spring/Quarkus/CLI/agent and plain Java smoke, and `SMOKE_JAVA21_HOME` to JDK 21 for Quarkus 4 smoke when invoking
 `.github/scripts/consumer-smoke-tests.sh <version> [staged-repository-directory]`. Compiling with `--release 17`
 on JDK 25 alone does not prove Java 17 execution.
 

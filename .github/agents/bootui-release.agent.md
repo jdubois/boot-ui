@@ -65,8 +65,8 @@ These override any instinct carried over from ordinary pull-request work, where 
    stage: prepare and verify the versioned tree, commit exactly those contents, guard against source-branch
    advancement, create and verify the GPG-signed annotated tag, atomically push commit and tag, resolve the remote tag
    to its peeled SHA, check that SHA out detached, recheck Maven/npm/tag identity, publish the publication-only
-   reactor, poll every published coordinate, run the Spring MVC, Spring WebFlux, and both Quarkus generations'
-   consumer smoke tests,
+   reactor, poll every published coordinate, run the plain Java, Spring MVC, Spring WebFlux, Quarkus 3 and 4,
+   CLI and agent consumer smoke tests,
    decide from the tags on origin whether the release is on the newest major, and only then dispatch `pages.yml` at
    the immutable tag. A patch to an older major skips the documentation redeploy by design.
 5. Recover by matching the failure to its documented path, never by retagging:

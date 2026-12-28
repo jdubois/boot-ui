@@ -43,6 +43,8 @@ or choose another [Java and Spring Boot guide](docs/guides/README.md). The sampl
 The [sample guide](docs/TRY-SAMPLE-APP.md) includes WebFlux and Quarkus images.
 To use your own application, follow [Spring Boot setup](docs/SETUP.md) or [Quarkus setup](docs/setup/quarkus.md).
 
+**Unreleased:** the [plain Java preview](docs/setup/standalone.md) runs without either framework and is not in the latest release.
+
 ![BootUI Home guides users to the right panel](docs/images/bootui-home.webp)
 
 Choose a Home guide to understand the app, investigate its behavior, review the code, or delegate to your coding agent.

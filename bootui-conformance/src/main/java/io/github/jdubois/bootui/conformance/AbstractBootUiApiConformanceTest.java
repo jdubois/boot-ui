@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -191,10 +192,6 @@ public abstract class AbstractBootUiApiConformanceTest {
         return apiPath() + relativePath;
     }
 
-    private String ui(String relativePath) {
-        return uiPath() + relativePath;
-    }
-
     @Test
     void memoryScanCanExplicitlyOmitHistogramAndRejectsMalformedSelections() {
         assumeTrue(isPanelUsableInLiveManifest("memory"));
@@ -241,17 +238,23 @@ public abstract class AbstractBootUiApiConformanceTest {
 
     @Test
     void panelsManifestMatchesExpectedContract() {
-        List<ExpectedPanel> expected = loadExpectedPanels();
+        assertPanelManifest(probe().get(api("/panels")), loadExpectedManifest());
+    }
 
-        Response response = probe().get(api("/panels"));
-        assertThat(response.status()).as("GET %s/panels status", apiPath()).isEqualTo(200);
+    /** Check the ordered golden catalog independently of the adapter's live capability report. */
+    public static void assertPanelManifest(Response response, JsonNode fixture) {
+        List<ExpectedPanel> expected = expectedPanels(fixture);
+        assertThat(response.status()).as("GET panels status").isEqualTo(200);
         assertThat(response.isJson())
                 .as("GET /bootui/api/panels content-type (%s)", response.contentType())
                 .isTrue();
 
         JsonNode root = response.json();
 
-        String expectedPlatform = loadExpectedPlatform();
+        assertThat(fixture.path("platform").isTextual())
+                .as("expected-panels fixture must declare a string 'platform'")
+                .isTrue();
+        String expectedPlatform = fixture.get("platform").asText();
         JsonNode livePlatform = root.path("platform");
         assertThat(livePlatform.isTextual())
                 .as("$.platform must be a non-null string (got %s)", livePlatform)
@@ -277,7 +280,8 @@ public abstract class AbstractBootUiApiConformanceTest {
         for (ExpectedPanel expectedPanel : expected) {
             JsonNode panel = byId.get(expectedPanel.id());
             String expectedTitle = expectedPanel.title();
-            if ("build-advisor".equals(expectedPanel.id())) {
+            // Only the framework fixtures discover the build system and vary the advisor title.
+            if ("build-advisor".equals(expectedPanel.id()) && !"standalone".equals(expectedPlatform)) {
                 boolean advisor = panel.path("available").asBoolean();
                 if (byId.get("build").path("available").asBoolean()) {
                     assertThat(advisor).as("Maven advisor").isTrue();
@@ -294,8 +298,12 @@ public abstract class AbstractBootUiApiConformanceTest {
 
     @Test
     void availablePanelsMatchTheirDtoFamilyContracts() {
-        Response manifest = probe().get(api("/panels"));
-        assertThat(manifest.status()).as("GET %s/panels status", apiPath()).isEqualTo(200);
+        assertAvailablePanelReads(this::probe, apiPath(), probe().get(api("/panels")));
+    }
+
+    /** Let the fixture supply a fresh cookie jar per read where required. */
+    public static void assertAvailablePanelReads(Supplier<BootUiHttpProbe> probes, String apiPath, Response manifest) {
+        assertThat(manifest.status()).as("GET %s/panels status", apiPath).isEqualTo(200);
 
         Map<String, ReadContract> contracts = BootUiApiContractCatalog.readsByPanel();
         List<String> failures = new ArrayList<>();
@@ -307,8 +315,7 @@ public abstract class AbstractBootUiApiConformanceTest {
                     || !panel.path("enabled").asBoolean(true)) {
                 continue;
             }
-            String path = api(contract.relativePath());
-            Response response = probe().get(path);
+            Response response = probes.get().get(apiPath + contract.relativePath());
             if (response.status() != 200) {
                 failures.add(id + " -> HTTP " + response.status());
             } else if (!response.isJson()) {
@@ -582,20 +589,24 @@ public abstract class AbstractBootUiApiConformanceTest {
 
     @Test
     void securityHeadersCoverShellAndHashedAssets() {
-        Response shell = probe().get(ui("/"));
-        assertThat(shell.status()).as("GET %s/ status", uiPath()).isEqualTo(200);
-        assertThat(shell.contentType()).as("GET %s/ content-type", uiPath()).containsIgnoringCase("text/html");
+        assertShellAndHashedAssets(this::probe, uiPath());
+    }
+
+    public static void assertShellAndHashedAssets(Supplier<BootUiHttpProbe> probes, String uiPath) {
+        Response shell = probes.get().get(uiPath + "/");
+        assertThat(shell.status()).as("GET %s/ status", uiPath).isEqualTo(200);
+        assertThat(shell.contentType()).as("GET %s/ content-type", uiPath).containsIgnoringCase("text/html");
         assertSecurityHeaders(shell, NO_CACHE, true);
 
         Matcher asset = BUILT_ASSET.matcher(shell.body());
         assertThat(asset.find())
                 .as("packaged index.html must reference a content-hashed asset: %s", shell.body())
                 .isTrue();
-        Response builtAsset = probe().get(ui("/" + asset.group(1)));
+        Response builtAsset = probes.get().get(uiPath + "/" + asset.group(1));
         assertThat(builtAsset.status()).as("GET packaged hashed asset status").isEqualTo(200);
         assertSecurityHeaders(builtAsset, IMMUTABLE, false);
 
-        Response missingHashedAsset = probe().get(ui("/assets/missing-C2x2BcDS.js"));
+        Response missingHashedAsset = probes.get().get(uiPath + "/assets/missing-C2x2BcDS.js");
         assertThat(missingHashedAsset.status())
                 .as("GET missing hashed-looking asset status")
                 .isEqualTo(404);
@@ -797,6 +808,10 @@ public abstract class AbstractBootUiApiConformanceTest {
 
     @Test
     void overviewEndpointServesShellContract() {
+        assertOverview(probe().get(api("/overview")));
+    }
+
+    public static void assertOverview(Response response) {
         // GET /bootui/api/overview is the shared shell's framework-neutral chrome source: it powers the
         // header subtitle/status and primes the CSRF cookie, so it must answer on every platform
         // regardless of the Overview dashboard *panel* (which is a purely client-side aggregation that
@@ -804,7 +819,6 @@ public abstract class AbstractBootUiApiConformanceTest {
         // it pins the fields the shell binds to, not their platform-varying values (so it asserts that
         // frameworkVersion is present, not its value, and never asserts the activation.localhostOnly
         // flag, which differs by platform).
-        Response response = probe().get(api("/overview"));
         assertThat(response.status()).as("GET /bootui/api/overview status").isEqualTo(200);
         assertThat(response.isJson())
                 .as("GET /bootui/api/overview content-type (%s)", response.contentType())
@@ -4051,7 +4065,7 @@ public abstract class AbstractBootUiApiConformanceTest {
     @Test
     void actionCatalogCoversEveryAvailableActionPanelForThisRuntime() {
         Map<String, JsonNode> livePanels = livePanelsById();
-        Set<String> expectedActionPanels = loadExpectedPanels().stream()
+        Set<String> expectedActionPanels = expectedPanels(loadExpectedManifest()).stream()
                 .filter(ExpectedPanel::actionCapable)
                 .map(ExpectedPanel::id)
                 .filter(id -> {
@@ -4087,7 +4101,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         return headers;
     }
 
-    private void assertSecurityHeaders(Response response, String cacheControl, boolean expectPragma) {
+    private static void assertSecurityHeaders(Response response, String cacheControl, boolean expectPragma) {
         COMMON_SECURITY_HEADERS.forEach((name, value) -> assertThat(response.headerValues(name))
                 .as("%s must be present exactly once", name)
                 .containsExactly(value));
@@ -4105,7 +4119,7 @@ public abstract class AbstractBootUiApiConformanceTest {
         }
     }
 
-    private void assertPanelShape(ExpectedPanel expectedPanel, JsonNode panel) {
+    private static void assertPanelShape(ExpectedPanel expectedPanel, JsonNode panel) {
         String id = expectedPanel.id();
         assertThat(panel.path("id").isTextual())
                 .as("panel %s id is a string", id)
@@ -4251,40 +4265,27 @@ public abstract class AbstractBootUiApiConformanceTest {
                 && panel.path("enabled").asBoolean(true);
     }
 
-    private List<ExpectedPanel> loadExpectedPanels() {
+    private JsonNode loadExpectedManifest() {
         String resource = expectedPanelsResource();
         try (InputStream in = getClass().getResourceAsStream(resource)) {
             if (in == null) {
                 throw new IllegalStateException("Expected-panels resource not found on the classpath: " + resource);
             }
-            JsonNode root = MAPPER.readTree(in);
-            List<ExpectedPanel> panels = new ArrayList<>();
-            for (JsonNode panel : root.get("panels")) {
-                panels.add(new ExpectedPanel(
-                        panel.get("id").asText(),
-                        panel.get("title").asText(),
-                        panel.get("actionCapable").asBoolean()));
-            }
-            return panels;
+            return MAPPER.readTree(in);
         } catch (IOException ex) {
             throw new UncheckedIOException("Failed to read expected-panels resource: " + resource, ex);
         }
     }
 
-    private String loadExpectedPlatform() {
-        String resource = expectedPanelsResource();
-        try (InputStream in = getClass().getResourceAsStream(resource)) {
-            if (in == null) {
-                throw new IllegalStateException("Expected-panels resource not found on the classpath: " + resource);
-            }
-            JsonNode platform = MAPPER.readTree(in).path("platform");
-            assertThat(platform.isTextual())
-                    .as("expected-panels fixture %s must declare a string 'platform'", resource)
-                    .isTrue();
-            return platform.asText();
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Failed to read expected-panels resource: " + resource, ex);
+    private static List<ExpectedPanel> expectedPanels(JsonNode root) {
+        List<ExpectedPanel> panels = new ArrayList<>();
+        for (JsonNode panel : root.get("panels")) {
+            panels.add(new ExpectedPanel(
+                    panel.get("id").asText(),
+                    panel.get("title").asText(),
+                    panel.get("actionCapable").asBoolean()));
         }
+        return panels;
     }
 
     /** Expected manifest entry: the contract a platform promises for one panel. */

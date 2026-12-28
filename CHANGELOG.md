@@ -9,8 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Plain Java preview.** Inspect a local JVM without a web framework using the console, CLI or opt-in MCP server
-  built from source ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java support.** Use `bootui-standalone` to inspect a local JVM without a web framework through the console,
+  CLI or opt-in MCP server ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Gradle Build advisor.** Check local Groovy and Kotlin builds without running Gradle, in BootUI or with
   `bootui gradle doctor` ([#1968](https://github.com/jdubois/boot-ui/issues/1968)).
 - **Build setup on Home.** When no build panel is available, **Improve its build** shows
@@ -18,7 +18,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **MCP server.** MCP now starts by default in local development without remote access or proxy trust.
+- **MCP server.** MCP now starts by default in local Spring Boot and Quarkus development without remote access or proxy trust.
   Set `bootui.mcp.enabled=OFF` to start it disabled.
 - **Application homepage.** The link back to your running application moved from Scorecard to Home.
 - **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt

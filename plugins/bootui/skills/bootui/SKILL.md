@@ -51,6 +51,7 @@ Before changing anything:
    - Spring Boot servlet
    - Spring Boot WebFlux
    - Quarkus, including its major generation
+   - Plain Java, only for a development entry point without either framework
 3. Confirm the framework range and JDK: Spring Boot 4.x and Quarkus 3.33+ within 3.x use Java 17+;
    the separate Quarkus 4 target is core 4.0.0+ within 4.x and requires Java 21+.
    Check release availability below.
@@ -97,7 +98,11 @@ Choose exactly one dependency:
 | Spring Boot (Spring MVC or WebFlux) | `com.julien-dubois.bootui:bootui-spring-boot-starter` |
 | Quarkus 3 | `com.julien-dubois.bootui:bootui-quarkus` |
 | Quarkus 4 | `com.julien-dubois.bootui:bootui-quarkus-4` |
+| Plain Java (preview) | `com.julien-dubois.bootui:bootui-standalone` |
 
+**Unreleased:** the latest release has no [plain Java adapter](https://www.julien-dubois.com/boot-ui/setup/standalone).
+For an approved source build, use a full JDK 17+, call `BootUi.start()` in a development-only try-with-resources
+block and pass `-Dbootui.enabled=true`. Use the printed loopback URL. Do not use `bootui run` or `bootui ci`.
 
 Verify that the chosen release contains the selected adapter; do not assume a BootUI version published for Quarkus 3
 also contains Quarkus 4. Do not substitute adapters, install both generations, or silently build a source candidate
@@ -143,8 +148,8 @@ Only add configuration required by the user's goal. Prefer these safe controls:
 - `bootui.expose-values=MASKED` and `bootui.mask-secrets=true` as the normal disclosure posture.
 - `bootui.cli.enabled=false` only when the user wants the command-line endpoint off; it is enabled by default.
 - `bootui.mcp.enabled=OFF` to start disabled; set `ON` only when the user requests it.
-  **Unreleased change:** Unlike the latest release, ordinary local development launches without remote access
-  or proxy/gateway trust start MCP by default. Check the live state before proposing changes.
+  **Unreleased change:** Unlike the latest release, ordinary local Spring Boot and Quarkus development launches
+  without remote access or proxy/gateway trust start MCP by default. Plain Java defaults to off.
 
 Never set `bootui.allow-non-localhost=true`, `bootui.expose-values=FULL`, broad trusted proxy ranges, or permissive
 allowed hosts merely to make a failing request work. Explain the risk and use the narrowest local alternative. For a
@@ -163,9 +168,8 @@ or predates `docs`, say that offline documentation is unavailable and read
 BootUI answers the same questions from one tool registry, under the same per-panel enable and read-only policy. The CLI
 and the MCP server use independent transports; the browser panels show the same data.
 
-**Unreleased:** the latest release has no plain Java runtime adapter. If a source build reports `Plain Java`,
-use `bootui instances` and `bootui --app <instanceId> tools` or MCP `tools/list` to check available diagnostics.
-Do not use `bootui run` or `bootui ci` for this JVM. Dependencies is a local inventory, not a vulnerability scan.
+If the JVM reports `Plain Java`, use `bootui instances` and `bootui --app <instanceId> tools` or MCP `tools/list`
+to check available diagnostics. Dependencies is a local inventory, not a vulnerability scan.
 
 `bootui.mcp.allowlist` can restrict the tools listed by MCP.
 Respect that list. Do not switch to the CLI or HTTP to call an omitted or refused tool.

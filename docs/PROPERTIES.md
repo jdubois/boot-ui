@@ -21,7 +21,7 @@ Panel settings are consistent across the UI and API:
 
 ## Plain Java preview
 
-**Unreleased:** the [standalone console](FRAMEWORK-SUPPORT.md#plain-java-preview) is not in the latest release.
+**Unreleased:** the [standalone console](setup/standalone.md) is not in the latest release.
 It reads system properties first, then environment variables (uppercase with dots and hyphens replaced by
 underscores), once at startup. It does not load configuration files.
 
@@ -1181,6 +1181,8 @@ unset, an active BootUI now starts MCP in local development:
 - Spring MVC and WebFlux: an active `bootui.enabled-profiles` entry (`dev` or `local` by default) or DevTools.
   `bootui.enabled=ON` alone does not qualify.
 - Quarkus: local JVM dev mode, not remote dev, test mode or the native console.
+
+The [plain Java preview](#plain-java-preview) has no development profile and always defaults to MCP off.
 
 MCP stays off by default with a production or disabled profile, `bootui.allow-non-localhost=true`, any trusted
 proxy range, or `bootui.trust-container-gateway=AUTO` or `ON`. Native images do not start MCP automatically.

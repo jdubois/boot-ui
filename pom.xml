@@ -470,7 +470,6 @@
                             <excludeArtifact>bootui-quarkus-4-security-exposure-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-quarkus-4-websockets-integration-tests</excludeArtifact>
                             <excludeArtifact>bootui-conformance</excludeArtifact>
-                            <excludeArtifact>bootui-standalone</excludeArtifact>
                             <excludeArtifact>bootui-agent-bridge</excludeArtifact>
                             <excludeArtifact>bootui-coverage</excludeArtifact>
                             <excludeArtifact>bootui-spring-sample-app</excludeArtifact>

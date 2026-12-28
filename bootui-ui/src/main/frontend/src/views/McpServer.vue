@@ -7,7 +7,7 @@ import {
   getDiagnosticAcknowledgement,
   isMcpServerStatus
 } from '../utils/diagnosticAcknowledgement.js'
-import {panelProps, usePanelState} from '../utils/panelState.js'
+import {panelProps, usePanelState, useStandalone} from '../utils/panelState.js'
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import {useFlashMessage} from '../utils/useFlashMessage.js'
@@ -20,6 +20,7 @@ import ReadOnlyNotice from './components/ReadOnlyNotice.vue'
 import UnavailableState from './components/UnavailableState.vue'
 
 const props = defineProps(panelProps)
+const standalone = useStandalone()
 const {readOnly, readOnlyReason, manifestAvailable, manifestUnavailableReason} = usePanelState(props)
 const status = ref(null)
 const error = ref(null)
@@ -238,7 +239,11 @@ const {autoRefresh, loading, load, loadAfterCurrent} = useAutoRefresh(fetchStatu
                   <strong>Panel permissions apply.</strong> Agents can read masked diagnostics and run permitted actions
                   without a browser confirmation.
                 </li>
-                <li>
+                <li v-if="standalone">
+                  <strong>Off by default for plain Java.</strong> Set <code>bootui.mcp.enabled=ON</code> to start
+                  enabled.
+                </li>
+                <li v-else>
                   <strong>On by default for local development only.</strong> Set <code>bootui.mcp.enabled=OFF</code>
                   to start disabled.
                 </li>
@@ -388,13 +393,16 @@ const {autoRefresh, loading, load, loadAfterCurrent} = useAutoRefresh(fetchStatu
             ><code>{{ snippets[client.id] }}</code></pre>
           </div>
 
-          <div class="form-check remote-agent-check mt-3">
+          <p v-if="standalone" class="text-muted small mb-0 mt-2">
+            Connect from the same machine. The plain Java console only accepts loopback connections.
+          </p>
+          <div v-else class="form-check remote-agent-check mt-3">
             <input id="mcp-remote-agent" v-model="remoteAgent" class="form-check-input" type="checkbox" />
             <label class="form-check-label small" for="mcp-remote-agent">
               Agent connects from another host or container
             </label>
           </div>
-          <p class="text-muted small mb-0 mt-2">
+          <p v-if="!standalone" class="text-muted small mb-0 mt-2">
             A loopback agent needs no credentials. An agent that reaches this app from anywhere else — a published
             container port, or any host allowed by <code>bootui.allow-non-localhost</code>,
             <code>bootui.trusted-proxies</code>, or <code>bootui.trust-container-gateway</code> — must send BootUI's

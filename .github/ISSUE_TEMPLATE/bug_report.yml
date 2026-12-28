@@ -22,13 +22,14 @@ body:
         - Spring MVC
         - Spring WebFlux
         - Quarkus
+        - Plain Java
     validations:
       required: true
   - type: input
     id: framework-version
     attributes:
       label: Spring Boot or Quarkus version
-      description: Use the framework version for the selected adapter.
+      description: Use the framework version for the selected adapter, or N/A for plain Java.
       placeholder: "Spring Boot 4.1.0 or Quarkus 3.33.3.1"
     validations:
       required: true

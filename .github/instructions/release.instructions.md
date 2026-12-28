@@ -9,18 +9,20 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/rele
   release contents and must match the release version before publication. Leave `.claude-plugin/plugin.json` inside
   the plugin version-free so Claude Code retains commit-SHA updates.
 - Keep `quarkus.platform.version` and `quarkus4.platform.version` independent from the BootUI project version.
-- The prepared Quarkus 4-capable distribution contains exactly nine coordinates to publish:
+- The prepared distribution contains exactly ten coordinates to publish:
   `bootui-engine` (with the core DTO package), `bootui-ui`,
   `bootui-spring-boot-starter` (the auto-configuration and the one Spring starter, for Spring MVC and WebFlux),
   `bootui-quarkus`, `bootui-quarkus-deployment`, `bootui-quarkus-4`, `bootui-quarkus-4-deployment`,
-  `bootui-cli` (the CLI and its dependency-free client package, plus
-  the shaded `all` classifier), and the `bootui-agent` `-javaagent` jar. The same list lives in `release.yml`'s
+  `bootui-cli` (the CLI and its dependency-free client package, plus the shaded `all` classifier),
+  `bootui-standalone` (plain Java), and the `bootui-agent` `-javaagent` jar. The same list lives in `release.yml`'s
   availability poll,
   `check-central-bundle.py` (whose `PUBLISHED` the bundle assembler and the release tests read),
   `consumer-smoke-tests.sh`, and `check-release-integrity.sh`; change them together.
-- Historical CI-kit releases through 2.6.0 have seven coordinates, without either Quarkus 4 artifact.
+- Historical CI-kit releases through 2.6.0 have seven coordinates, without either Quarkus 4 artifact or
+  `bootui-standalone`. Releases after 2.6.0 through 2.9.0 inclusive have nine, without `bootui-standalone`.
+  Later releases have ten.
   `ci-docs-version.py` selects that historical Pages inventory through `published_for_version`; it must not demand
-  artifacts absent from the immutable release. Prepared-bundle checks always require all nine current coordinates,
+  artifacts absent from the immutable release. Prepared-bundle checks always require all ten current coordinates,
   regardless of their test/development version. An `available=true` manifest is not proof of completed publication:
   Pages still requires every selected POM/jar and the CLI all jar/signature to be public on Maven Central.
 - Publication never runs Maven's `deploy` phase: under Maven 3.10, `central-publishing-maven-plugin` stages resolver
@@ -48,7 +50,8 @@ applyTo: ".github/workflows/release.yml,.github/workflows/build.yml,.github/rele
   the source under test and the consumers to resolve exactly the published coordinates. `build.yml`'s
   `release-candidate` job runs the staged smoke on every change.
 - Build and sign the complete Quarkus 4-capable candidate/release reactor on JDK 25. Preserve the separate Java 17
-  legacy and Java 21 Quarkus 4 consumer homes; the build JDK must not replace their runtime compatibility checks.
+  (including the external plain Java consumer) and Java 21 Quarkus 4 consumer homes; the build JDK must not
+  replace their runtime compatibility checks.
 - `bootui-agent-bridge` is built but never published: `bootui-agent` shades it in and declares it, like Byte Buddy,
   `<optional>`. It is the one non-distribution jar module inside the publication-only reactor, so it keeps
   `maven.deploy.skip=true` and its `excludeArtifacts` entry, and is never polled on Maven Central. The consumer smoke tests

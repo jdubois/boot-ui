@@ -13,7 +13,6 @@ import io.github.jdubois.bootui.core.dto.OverviewDto;
 import io.github.jdubois.bootui.engine.safety.BootUiSecurityHeaders;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuard;
 import io.github.jdubois.bootui.engine.safety.LocalhostGuardDecision;
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -29,21 +28,15 @@ class StandaloneApiTests {
         try (var app = BootUi.start(config)) {
             var probe = new BootUiHttpProbe(app.url().orElseThrow().toString());
             var response = probe.get("/api/panels");
-            assertThat(response.status()).isEqualTo(200);
+            AbstractBootUiApiConformanceTest.assertPanelManifest(response, expected);
             assertThat(response.header("Cache-Control")).isEqualTo(BootUiSecurityHeaders.NO_STORE);
             assertThat(response.body().getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     .isEqualTo(JACKSON.writeValueAsBytes(config.manifest()));
             var manifest = response.json();
-            assertThat(manifest.get("platform")).isEqualTo(expected.get("platform"));
-            assertThat(manifest.get("panels").size())
-                    .isEqualTo(expected.get("panels").size());
-            var failures = new ArrayList<String>();
             int index = 0;
             for (var panel : manifest.get("panels")) {
                 var golden = expected.get("panels").get(index++);
                 String id = panel.get("id").asText();
-                assertThat(panel.get("id")).isEqualTo(golden.get("id"));
-                assertThat(panel.get("title")).isEqualTo(golden.get("title"));
                 assertThat(panel.get("available")).as(id).isEqualTo(golden.get("available"));
                 assertThat(panel.get("enabled").booleanValue()).as(id).isTrue();
                 var contract = BootUiApiContractCatalog.readsByPanel().get(id);
@@ -59,12 +52,10 @@ class StandaloneApiTests {
                 }
                 assertThat(panel.get("unavailableReason").isNull()).isTrue();
                 assertThat(contract).as(id).isNotNull();
-                var read = probe.get("/api" + contract.relativePath());
-                assertThat(read.status()).as(id).isEqualTo(200);
-                AbstractBootUiApiConformanceTest.assertJsonContract(id, contract, read.json(), failures);
             }
-            assertThat(failures).isEmpty();
+            AbstractBootUiApiConformanceTest.assertAvailablePanelReads(() -> probe, "/api", response);
             var overview = probe.get("/api/overview");
+            AbstractBootUiApiConformanceTest.assertOverview(overview);
             var dto = JACKSON.readValue(overview.body(), OverviewDto.class);
             assertThat(dto.frameworkName()).isEqualTo("Plain Java");
             assertThat(dto.activation().localhostOnly()).isTrue();
@@ -83,6 +74,7 @@ class StandaloneApiTests {
         try (var app = BootUi.start(
                 settings(Map.of("bootui.path", "/local/tools/", "bootui.api-path", "/internal/status/")))) {
             var probe = new BootUiHttpProbe(app.url().orElseThrow().resolve("/").toString());
+            AbstractBootUiApiConformanceTest.assertShellAndHashedAssets(() -> probe, "/local/tools");
             var bare = probe.get("/local/tools");
             assertThat(bare.status()).isEqualTo(200);
             assertThat(bare.body())
@@ -155,7 +147,7 @@ class StandaloneApiTests {
                 "true"));
         try (var app = BootUi.start(config)) {
             var probe = new BootUiHttpProbe(app.url().orElseThrow().toString());
-            assertThat(probe.get("/api/overview").status()).isEqualTo(200);
+            AbstractBootUiApiConformanceTest.assertOverview(probe.get("/api/overview"));
             var panels = probe.get("/api/panels").json().get("panels");
             for (var panel : panels) {
                 String id = panel.get("id").asText();

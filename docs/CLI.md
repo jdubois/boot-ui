@@ -369,7 +369,7 @@ See [Properties](PROPERTIES.md) for `bootui.cli.max-results`, `bootui.cli.execut
 ## Local instance discovery (`bootui instances` and `--app`)
 
 **Unreleased:** the latest release has no [plain Java runtime](FRAMEWORK-SUPPORT.md#plain-java-preview).
-The source build lists it as `Plain Java`. Use `bootui --app <instanceId> tools` to see what the JVM supports,
+The [standalone console](setup/standalone.md) appears as `Plain Java`. Use `bootui --app <instanceId> tools` to see what the JVM supports,
 or set `-Dbootui.standalone.application-name=order-service` and use `bootui --app order-service threads`.
 Neither `bootui run` nor `bootui ci` supports plain Java.
 

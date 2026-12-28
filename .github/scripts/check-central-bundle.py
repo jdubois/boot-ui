@@ -30,7 +30,7 @@ from pathlib import Path
 GROUP = "com.julien-dubois.bootui"
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 
-# Prepared bundles always use this nine-coordinate inventory, even for a historical test version.
+# Prepared bundles always use this ten-coordinate inventory, even for a historical test version.
 PUBLISHED = (
     "bootui-engine",
     "bootui-ui",
@@ -40,22 +40,24 @@ PUBLISHED = (
     "bootui-quarkus-4",
     "bootui-quarkus-4-deployment",
     "bootui-cli",
+    "bootui-standalone",
     "bootui-agent",
 )
 
-# The immutable v2.6.0 source still has the seven-coordinate distribution. Historical Pages
-# probes must use that inventory; manifest availability does not itself prove Central publication.
+# Inclusive boundaries for immutable Pages records, not for candidate staging or publication.
 LAST_SEVEN_COORDINATE_RELEASE = (2, 6, 0)
+LAST_NINE_COORDINATE_RELEASE = (2, 9, 0)
 
 
 def published_for_version(version):
     """Select historical Pages probes, never the inventory for a newly prepared bundle."""
-    if tuple(map(int, version.split("."))) <= LAST_SEVEN_COORDINATE_RELEASE:
-        return tuple(
-            artifact for artifact in PUBLISHED
-            if artifact not in ("bootui-quarkus-4", "bootui-quarkus-4-deployment")
-        )
-    return PUBLISHED
+    release = tuple(map(int, version.split(".")))
+    if release > LAST_NINE_COORDINATE_RELEASE:
+        return PUBLISHED
+    absent = {"bootui-standalone"}
+    if release <= LAST_SEVEN_COORDINATE_RELEASE:
+        absent.update(("bootui-quarkus-4", "bootui-quarkus-4-deployment"))
+    return tuple(artifact for artifact in PUBLISHED if artifact not in absent)
 
 
 EXTRA_FILES = {"bootui-cli": ("all",)}
@@ -180,6 +182,7 @@ def check_bundle(directory, version):
     for artifact in PUBLISHED:
         artifact_dir = base / artifact / version
         if not artifact_dir.is_dir():
+            errors.append(f"{artifact}: missing version directory {version}")
             continue
         prefix = f"{artifact}-{version}"
         expected = [f"{prefix}.pom", f"{prefix}.jar", f"{prefix}-sources.jar", f"{prefix}-javadoc.jar"]

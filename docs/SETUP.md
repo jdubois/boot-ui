@@ -8,6 +8,9 @@ description: Add BootUI to a Spring Boot MVC or WebFlux app with Maven or Gradle
 For Spring Boot, add the [starter](#add-the-starter-dependency) to your MVC or [WebFlux](setup/webflux.md)
 application. For Quarkus, use the [extension](setup/quarkus.md) that matches your Quarkus version.
 
+**Unreleased:** the latest release has no [plain Java adapter](setup/standalone.md). Use the preview for
+a development process without either framework.
+
 To try BootUI without changing your build, [run an existing Spring Boot JAR in Docker](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build)
 or [run from source with the CLI](#run-from-source).
 

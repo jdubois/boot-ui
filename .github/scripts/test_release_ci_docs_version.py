@@ -359,31 +359,6 @@ class CiDocsVersionTests(unittest.TestCase):
         self.assertFalse(HELPER.publication_ready(self.root, central.url))
         self.assertEqual((self.root / HELPER.MANIFEST).read_bytes(), before)
 
-    def test_historical_manifests_need_seven_but_q4_releases_need_all_nine(self):
-        # Post-2.6.0 versions here are hypothetical Q4 release fixtures, not a chosen release version.
-        for version, q4_required in (
-            ("2.5.0", False), ("2.6.0", False), ("2.6.1", True), ("2.7.0", True), ("3.0.0", True),
-        ):
-            self.set_project(version)
-            self.synchronize(version, check=False)
-            before = (self.root / HELPER.MANIFEST).read_bytes()
-            seen = []
-
-            def respond(request, *, timeout):
-                seen.append(request.full_url)
-                missing_q4 = "/bootui-quarkus-4" in request.full_url
-                return nullcontext(SimpleNamespace(status=404 if missing_q4 else 200))
-
-            with patch.object(HELPER.urllib.request, "build_opener") as factory:
-                factory.return_value.open.side_effect = respond
-                self.assertEqual(HELPER.publication_ready(self.root), not q4_required)
-                self.assertEqual(any("/bootui-quarkus-4" in url for url in seen), q4_required)
-                factory.return_value.open.return_value = nullcontext(SimpleNamespace(status=200))
-                factory.return_value.open.side_effect = None
-                self.assertTrue(HELPER.publication_ready(self.root))
-                self.assertEqual(factory.return_value.open.call_count, len(seen) + (20 if q4_required else 16))
-            self.assertEqual((self.root / HELPER.MANIFEST).read_bytes(), before)
-
     def test_publication_gate_retries_transient_failures_but_not_missing_artifacts(self):
         self.set_project("2.3.1")
         self.synchronize("2.3.1", check=False)
@@ -407,17 +382,30 @@ class CiDocsVersionTests(unittest.TestCase):
             self.assertEqual(factory.return_value.open.call_count, 1)
 
     def test_every_coordinate_and_signed_cli_are_required_with_bounded_head_requests(self):
-        self.set_project("2.3.1")
-        self.synchronize("2.3.1", check=False)
-        modules = ("bootui-engine", "bootui-ui", "bootui-spring-boot-starter", "bootui-quarkus",
-                   "bootui-quarkus-deployment", "bootui-cli", "bootui-agent")
+        seven = ("bootui-engine", "bootui-ui", "bootui-spring-boot-starter", "bootui-quarkus",
+                 "bootui-quarkus-deployment", "bootui-cli", "bootui-agent")
+        nine = seven + ("bootui-quarkus-4", "bootui-quarkus-4-deployment")
+        ten = nine + ("bootui-standalone",)
+        for version, modules in (
+            ("2.3.1", seven), ("2.5.0", seven), ("2.6.0", seven),
+            ("2.6.1", nine), ("2.7.0", nine), ("2.9.0", nine),
+            ("2.9.1", ten), ("2.10.0", ten), ("3.0.0", ten),
+        ):
+            with self.subTest(version=version):
+                self.set_project(version)
+                self.synchronize(version, check=False)
+                before = (self.root / HELPER.MANIFEST).read_bytes()
+                self.assert_publication_probes(version, modules)
+                self.assertEqual((self.root / HELPER.MANIFEST).read_bytes(), before)
+
+    def assert_publication_probes(self, version, modules):
         base = "https://repo.maven.apache.org/maven2/com/julien-dubois/bootui/"
         expected = {
-            f"{base}{module}/2.3.1/{module}-2.3.1.{extension}"
+            f"{base}{module}/{version}/{module}-{version}.{extension}"
             for module in modules for extension in ("pom", "jar")
         } | {
-            base + "bootui-cli/2.3.1/bootui-cli-2.3.1-all.jar",
-            base + "bootui-cli/2.3.1/bootui-cli-2.3.1-all.jar.asc",
+            f"{base}bootui-cli/{version}/bootui-cli-{version}-all.jar",
+            f"{base}bootui-cli/{version}/bootui-cli-{version}-all.jar.asc",
         }
         seen = set()
         missing = None
@@ -432,7 +420,7 @@ class CiDocsVersionTests(unittest.TestCase):
             factory.return_value.open.side_effect = respond
             self.assertTrue(HELPER.publication_ready(self.root))
             self.assertEqual(seen, expected)
-            self.assertEqual(factory.return_value.open.call_count, 16)
+            self.assertEqual(factory.return_value.open.call_count, len(expected))
             for missing in expected:
                 with self.subTest(missing=missing):
                     self.assertFalse(HELPER.publication_ready(self.root))

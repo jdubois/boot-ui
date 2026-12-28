@@ -50,7 +50,7 @@ if [[ -z "$QUARKUS4_JAVA_HOME" || ! -x "$QUARKUS4_JAVA_HOME/bin/java" ]]; then
   exit 1
 fi
 
-# The nine published coordinates. Everything a consumer resolves from com.julien-dubois.bootui must be one of
+# The ten published coordinates. Everything a consumer resolves from com.julien-dubois.bootui must be one of
 # them, and together the consumers below resolve all of them. Keep this list in step with release.yml.
 readonly PUBLISHED_ARTIFACTS=(
   bootui-engine
@@ -61,6 +61,7 @@ readonly PUBLISHED_ARTIFACTS=(
   bootui-quarkus-4
   bootui-quarkus-4-deployment
   bootui-cli
+  bootui-standalone
   bootui-agent
 )
 
@@ -165,7 +166,7 @@ readonly SPRING_BOOT_VERSION QUARKUS_VERSION QUARKUS4_VERSION DEPENDENCY_PLUGIN_
 readonly DEPENDENCY_PLUGIN="org.apache.maven.plugins:maven-dependency-plugin:${DEPENDENCY_PLUGIN_VERSION}"
 
 echo "Smoke-testing BootUI ${VERSION} from ${SOURCE_LABEL}."
-echo "Distributions: Spring MVC and Spring WebFlux (bootui-spring-boot-starter), CLI and its client, Quarkus extension, Java agent."
+echo "Distributions: Spring MVC and Spring WebFlux (bootui-spring-boot-starter), CLI and its client, Quarkus extensions, Java agent, plain Java."
 
 # Drop every locally built or installed BootUI artifact, so each consumer below resolves it from the source
 # under test, exactly what a consumer downloads. Never re-install between the tests.
@@ -358,8 +359,8 @@ run_spring_smoke() {
   echo "${label}: ${expected_type} application on ${expected_server##*.}."
 }
 
-# ── 1/5: Spring MVC — bootui-spring-boot-starter with spring-boot-starter-web ──────────────────────────────
-echo "=== Smoke test 1/5: Spring MVC (bootui-spring-boot-starter + spring-boot-starter-web) ==="
+# ── 1/6: Spring MVC — bootui-spring-boot-starter with spring-boot-starter-web ──────────────────────────────
+echo "=== Smoke test 1/6: Spring MVC (bootui-spring-boot-starter + spring-boot-starter-web) ==="
 MVC_SMOKE_DIR="$WORK_DIR/spring-mvc"
 create_spring_smoke_project "$MVC_SMOKE_DIR" "spring-boot-starter-web" "$MVC_PORT"
 MVC_CLASSPATH="$(runtime_classpath "$MVC_SMOKE_DIR")"
@@ -370,11 +371,11 @@ forbid_on_classpath "Spring MVC" "$MVC_CLASSPATH" \
   org.springframework.boot:spring-boot-reactor-netty
 run_spring_smoke "Spring MVC" "$MVC_SMOKE_DIR" "$MVC_PORT" SERVLET org.springframework.boot.tomcat.TomcatWebServer
 
-# ── 2/5: CLI and its client, against the running Spring MVC application ──────────────────────────────────────
+# ── 2/6: CLI and its client, against the running Spring MVC application ──────────────────────────────────────
 # The runnable CLI is the shaded "all" classifier (JBang's alias and the documented download). The plain
 # bootui-cli jar is the dependency-free client library: a consumer depending on it must get no dependency,
 # picocli included, and must be able to talk to BootUI with it.
-echo "=== Smoke test 2/5: CLI (bootui-cli:all) and its dependency-free client (bootui-cli) ==="
+echo "=== Smoke test 2/6: CLI (bootui-cli:all) and its dependency-free client (bootui-cli) ==="
 CLI_SMOKE_DIR="$WORK_DIR/cli"
 mkdir -p "$CLI_SMOKE_DIR/src/main/java/smoke"
 cat > "$CLI_SMOKE_DIR/pom.xml" <<CLI_POM
@@ -464,10 +465,10 @@ echo "CLI smoke test passed: the all jar runs, and the client works without pico
 stop_app
 echo "Spring MVC smoke test passed."
 
-# ── 3/5: Spring WebFlux — bootui-spring-boot-starter with spring-boot-starter-webflux ──────────────────────
+# ── 3/6: Spring WebFlux — bootui-spring-boot-starter with spring-boot-starter-webflux ──────────────────────
 # The same starter as above. The application must stay REACTIVE on Netty: before 2.0, a servlet starter on a
 # WebFlux application made Spring Boot pick SERVLET.
-echo "=== Smoke test 3/5: Spring WebFlux (bootui-spring-boot-starter + spring-boot-starter-webflux) ==="
+echo "=== Smoke test 3/6: Spring WebFlux (bootui-spring-boot-starter + spring-boot-starter-webflux) ==="
 WEBFLUX_SMOKE_DIR="$WORK_DIR/spring-webflux"
 create_spring_smoke_project "$WEBFLUX_SMOKE_DIR" "spring-boot-starter-webflux" "$WEBFLUX_PORT"
 WEBFLUX_CLASSPATH="$(runtime_classpath "$WEBFLUX_SMOKE_DIR")"
@@ -482,11 +483,11 @@ run_spring_smoke "Spring WebFlux" "$WEBFLUX_SMOKE_DIR" "$WEBFLUX_PORT" REACTIVE 
 stop_app
 echo "Spring WebFlux smoke test passed."
 
-# ── 4/5: Quarkus — bootui-quarkus + bootui-quarkus-deployment ───────────────────────────────────────────────
+# ── 4/6: Quarkus — bootui-quarkus + bootui-quarkus-deployment ───────────────────────────────────────────────
 # Declaring the runtime artifact is enough: Quarkus build-time augmentation resolves bootui-quarkus-deployment
 # through the extension's quarkus-extension.properties, so both coordinates are exercised. A clean augmentation
 # is the bar; no HTTP server is started.
-echo "=== Smoke test 4/5: Quarkus extension (bootui-quarkus + bootui-quarkus-deployment) ==="
+echo "=== Smoke test 4/6: Quarkus extension (bootui-quarkus + bootui-quarkus-deployment) ==="
 QUARKUS_SMOKE_DIR="$WORK_DIR/quarkus"
 mkdir -p "$QUARKUS_SMOKE_DIR/src/main/java"
 cat > "$QUARKUS_SMOKE_DIR/pom.xml" <<QUARKUS_POM
@@ -578,11 +579,11 @@ if ! grep -Fq 'BOOTUI-COMPAT-010' "$QUARKUS_OLD_DIR/rejected.log"; then
   exit 1
 fi
 
-# ── 5/5: Java agent — bootui-agent ──────────────────────────────────────────────────────────────────────────
+# ── 5/6: Java agent — bootui-agent ──────────────────────────────────────────────────────────────────────────
 # The published POM must give a consumer no dependency: the bridge and Byte Buddy are shaded in and declared
 # optional, and bootui-agent-bridge is never published, so the runtime classpath must hold the agent jar alone.
 # The JVM then starts with it as its -javaagent, and the agent must report itself attached and dormant.
-echo "=== Smoke test 5/5: Java agent (bootui-agent) ==="
+echo "=== Smoke test 5/6: Java agent (bootui-agent) ==="
 AGENT_SMOKE_DIR="$WORK_DIR/agent"
 mkdir -p "$AGENT_SMOKE_DIR"
 cat > "$AGENT_SMOKE_DIR/pom.xml" <<AGENT_POM
@@ -628,6 +629,54 @@ if ! grep -Fxq -- "$AGENT_DORMANT_LINE" "$AGENT_STDERR"; then
   exit 1
 fi
 echo "Java agent smoke test passed."
+
+echo "=== Smoke test 6/6: Plain Java (bootui-standalone) ==="
+STANDALONE_SMOKE_DIR="$WORK_DIR/standalone"
+mkdir -p "$STANDALONE_SMOKE_DIR/src/main/java/example"
+cp "$REPOSITORY_ROOT/.github/scripts/fixtures/standalone/example/PlainJava.java" "$STANDALONE_SMOKE_DIR/src/main/java/example/"
+cat > "$STANDALONE_SMOKE_DIR/pom.xml" <<STANDALONE_POM
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>smoke</groupId>
+  <artifactId>plain-java-consumer</artifactId>
+  <version>1</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>com.julien-dubois.bootui</groupId>
+      <artifactId>bootui-standalone</artifactId>
+      <version>${VERSION}</version>
+    </dependency>
+  </dependencies>
+</project>
+STANDALONE_POM
+STANDALONE_CLASSPATH="$(runtime_classpath "$STANDALONE_SMOKE_DIR")"
+while IFS= read -r dependency; do
+  case "$dependency" in
+    com.julien-dubois.bootui:bootui-standalone|com.julien-dubois.bootui:bootui-engine|\
+    com.julien-dubois.bootui:bootui-ui|com.julien-dubois.bootui:bootui-cli) ;;
+    io.micrometer:*|org.hdrhistogram:HdrHistogram|org.latencyutils:LatencyUtils|org.jspecify:jspecify|\
+    com.tngtech.archunit:archunit|org.slf4j:slf4j-api) ;;
+    *) echo "::error::Unexpected plain Java runtime dependency: $dependency"; exit 1 ;;
+  esac
+done <<<"$STANDALONE_CLASSPATH"
+consumer_mvn -q -f "$STANDALONE_SMOKE_DIR/pom.xml" compile "${DEPENDENCY_PLUGIN}:copy-dependencies" \
+  -DincludeScope=runtime -DoutputDirectory="$STANDALONE_SMOKE_DIR/lib"
+(
+  cd "$STANDALONE_SMOKE_DIR"
+  export BOOTUI_HOME="$STANDALONE_SMOKE_DIR/home"
+  unset BOOTUI_ENABLED BOOTUI_INSTANCES_DIR
+  java -cp 'target/classes:lib/*' example.PlainJava disabled
+  java -Dbootui.enabled=true -cp 'target/classes:lib/*' example.PlainJava "$CLI_ALL_JAR"
+  if compgen -G "$BOOTUI_HOME/instances/*.json" >/dev/null; then
+    echo "::error::Plain Java left a discovery lease after close."
+    exit 1
+  fi
+)
+echo "Plain Java smoke test passed."
 
 # Separate supported-line evidence from the current build baseline. These are consumer fixtures,
 # not an exact-patch allowlist used by the runtime compatibility policy.
@@ -742,4 +791,4 @@ if (( origin_errors > 0 )); then
 fi
 
 rm -rf "$WORK_DIR"
-echo "All BootUI ${VERSION} distribution smoke tests passed from ${SOURCE_LABEL} (Spring MVC, CLI and client, Spring WebFlux, Quarkus 3 and 4, Java agent)."
+echo "All BootUI ${VERSION} distribution smoke tests passed from ${SOURCE_LABEL} (Spring MVC, CLI and client, Spring WebFlux, Quarkus 3 and 4, Java agent, plain Java)."

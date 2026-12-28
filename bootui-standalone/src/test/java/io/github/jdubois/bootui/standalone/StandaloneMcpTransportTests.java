@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.jdubois.bootui.client.JsonValue;
+import io.github.jdubois.bootui.conformance.AbstractMcpConformanceTest;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
 import io.github.jdubois.bootui.conformance.McpStreamDisconnectContract;
@@ -58,6 +59,23 @@ class StandaloneMcpTransportTests {
                     PING);
             assertError(repeated, 400, -32600);
             assertThat(repeated.json().get("id").isNull()).isTrue();
+        }
+    }
+
+    @Test
+    void negotiatesTheSharedLegacyProtocol() throws Exception {
+        try (var app = start(Map.of())) {
+            var http = probe(app);
+            AbstractMcpConformanceTest.assertInitialize(http, "Do not disclose sensitive values.");
+            AbstractMcpConformanceTest.assertVersionNegotiation(http);
+        }
+    }
+
+    @Test
+    void servesSharedModernDiscoveryAndToolCalls() throws Exception {
+        try (var app = start(Map.of())) {
+            AbstractMcpConformanceTest.assertModernDiscovery(probe(app));
+            AbstractMcpConformanceTest.assertModernListAndCall(() -> probe(app));
         }
     }
 

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.jdubois.bootui.conformance.AbstractCliConformanceTest;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe.Response;
 import io.github.jdubois.bootui.engine.mcp.McpTool;
@@ -24,6 +25,29 @@ class StandaloneToolsTests {
     private static final String CLI = "/cli/tools/";
     private static final String LIST = """
             {"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+
+    @Test
+    void servesTheSharedCliCatalogAndReadProtocol() throws Exception {
+        try (var app = BootUi.start(settings(Map.of()))) {
+            var http = new BootUiHttpProbe(app.url().orElseThrow().resolve("/").toString());
+            AbstractCliConformanceTest.assertCatalog(http);
+            AbstractCliConformanceTest.assertReadPayload(http);
+            AbstractCliConformanceTest.assertEmptyBodyAccepted(http);
+            AbstractCliConformanceTest.assertQueryAndLimitAccepted(http);
+        }
+    }
+
+    @Test
+    void reportsSharedCliProtocolErrors() throws Exception {
+        try (var app = BootUi.start(settings(Map.of()))) {
+            var http = new BootUiHttpProbe(app.url().orElseThrow().resolve("/").toString());
+            AbstractCliConformanceTest.assertUnknownToolNotFound(http);
+            AbstractCliConformanceTest.assertUndeclaredArgumentRejected(http);
+            AbstractCliConformanceTest.assertUnknownPropertyRejected(http);
+            AbstractCliConformanceTest.assertWrongArgumentTypeRejected(http);
+            AbstractCliConformanceTest.assertGetRejected(http);
+        }
+    }
 
     @Test
     void bothCatalogsProjectExactlyTheSupportedHandlersAtTheConfiguredMount() throws Exception {

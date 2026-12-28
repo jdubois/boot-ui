@@ -1,4 +1,5 @@
 import {flushPromises, mount} from '@vue/test-utils'
+import {ref} from 'vue'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import McpServer from './McpServer.vue'
@@ -75,6 +76,19 @@ describe('McpServer', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('MCP server status is unavailable')
+  })
+
+  it('explains the plain Java opt-in even when MCP is already running', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(mcpStatus({enabled: true, configuredMode: 'ON'}))))
+    wrapper = mount(McpServer, {global: {provide: {panels: ref({platform: 'standalone'})}}})
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Off by default for plain Java.')
+    expect(wrapper.text()).toContain('bootui.mcp.enabled=ON')
+    expect(wrapper.text()).not.toContain('On by default for local development only.')
+    expect(wrapper.find('#mcp-remote-agent').exists()).toBe(false)
+    expect(wrapper.text()).toContain('only accepts loopback connections')
+    expect(wrapper.text()).not.toContain('bootui.authentication.token')
   })
 
   it('lists both protocol eras and counts timeouts apart from cancellations', async () => {

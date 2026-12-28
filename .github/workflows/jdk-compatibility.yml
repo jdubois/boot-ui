@@ -115,7 +115,7 @@ jobs:
         # does not include child modules in a Maven -pl build.
         run: >
           ./mvnw -T 1C -B -ntp
-          -pl bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-4-integration-tests/base
+          -pl bootui-standalone,bootui-spring-sample-app,bootui-spring-webflux-sample-app,bootui-quarkus-integration-tests/base,bootui-quarkus-4-integration-tests/base
           -am test
 
       - name: Agent forked-JVM tests

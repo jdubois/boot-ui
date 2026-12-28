@@ -33,9 +33,11 @@ You are the BootUI vertical-PR owner. Deliver one coherent change from investiga
      optional there; its gates protect `SecretMasker`, `BootUiPathNormalizer`, the engine safety package, Spring and
      Quarkus exposure/MCP policy, and the shared frontend path, state, and accessible-component primitives.
    - The affected Spring MVC, Spring WebFlux, and Quarkus conformance runners after any cross-stack contract change.
-   - All four browser suites for UI, browser-facing API, or sample-app changes. Bootstrap each E2E directory with
+   - All five browser suites for UI, browser-facing API, or sample-app changes. Bootstrap each E2E directory with
      `npm ci` and `npx playwright install --with-deps chromium`, then run `npm test`, `npm run test:webflux`, and
      `npm run test:custom-path` in `bootui-spring-sample-app/e2e`, and `npm test` in `bootui-quarkus-sample-app/e2e`.
+     For plain Java, prepare the runtime classpath as in `CONTRIBUTING.md` and run `npm run test:standalone`
+     in the Spring E2E directory.
 
    Fix failures rather than weakening assertions. Isolate Maven from other worktrees with an absolute per-worktree head
    and shared third-party tail (`python3 .github/scripts/spring-sample.py maven-config`, or

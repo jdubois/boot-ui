@@ -22,6 +22,7 @@ class DocsCommandTests {
                         "cli - CLI installation",
                         "properties - Configuration",
                         "setup-quarkus - Quarkus 3 and Quarkus 4 setup",
+                        "setup-standalone - Plain Java development entry point",
                         "ci-reference - Strict CI policy schema",
                         "java-agent");
         assertThat(result.err()).isEmpty();

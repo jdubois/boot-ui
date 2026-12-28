@@ -12,6 +12,7 @@ body:
         - Spring MVC
         - Spring WebFlux
         - Quarkus
+        - Plain Java
         - Shared engine or UI (all adapters)
     validations:
       required: true

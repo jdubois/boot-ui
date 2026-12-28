@@ -19,7 +19,8 @@ applyTo: "bootui-ui/**,bootui-spring-sample-app/e2e/**,bootui-quarkus-sample-app
   behavior so duplicate announcements or hidden-but-focusable controls cannot pass visually.
 - Bootstrap Playwright with `npm ci` and `npx playwright install --with-deps chromium` in the relevant E2E directory.
   The Spring E2E project runs MVC with `npm test`, WebFlux with `npm run test:webflux`, and the custom UI/API mount
-  suite with `npm run test:custom-path`; the Quarkus E2E project runs with `npm test`. CI runs all four.
+  suite with `npm run test:custom-path`. `npm run test:standalone` uses the same project with a plain Java fixture
+  (see the runtime classpath commands in `CONTRIBUTING.md`). The Quarkus E2E project runs with `npm test`.
 - For HMR, run the backend separately and open the Vite URL at `http://localhost:5173/bootui/`; Maven-served assets do
   not hot reload. Use `BOOTUI_API_PROXY_TARGET` for a non-default backend, and `BOOTUI_DEV_PATH` plus
   `BOOTUI_DEV_API_PATH` for custom mounts. Preserve the browser's `Sec-Fetch-Site: same-origin` through Vite's proxy:

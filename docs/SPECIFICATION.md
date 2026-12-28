@@ -34,6 +34,9 @@ UI/DTO/REST/MCP/CLI contracts. Publication status and the JVM/native verificatio
 claim that any selected release contains this adapter. Verify that release's artifact set.
 
 **Unreleased:** the latest release does not include the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
+The `bootui-standalone` library requires an explicit [development entry point](setup/standalone.md) on JDK 17+
+and `bootui.enabled=true` or `ON`. Without both, it starts no listener and writes no lease. An active console
+binds only to `127.0.0.1`, on an assigned port by default. It rejects remote access and proxy trust settings.
 The standalone listener serves the shared shell and reports `platform: "standalone"` in `/panels`.
 The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `heap-dump`, `threads`, `config`,
 `architecture`, `vulnerabilities`, `java-agent`, `mcp-server` and `cli` when supported. Missing capabilities have an explicit reason.
@@ -3404,6 +3407,7 @@ BootUI/
 ├── bootui-conformance/
 ├── bootui-ui/
 ├── bootui-cli/
+├── bootui-standalone/
 ├── bootui-agent-bridge/
 ├── bootui-agent/
 ├── bootui-coverage/
@@ -3450,6 +3454,10 @@ Spring Boot modules:
 - `bootui-spring-sample-app`: Spring MVC reference app and Playwright end-to-end suite.
 - `bootui-spring-webflux-sample-app`: Spring WebFlux reference app and conformance target.
 
+Plain Java module:
+
+- `bootui-standalone`: **Unreleased** [loopback adapter](setup/standalone.md), not in the latest release.
+
 Quarkus modules:
 
 - `bootui-quarkus-parent`: shared Quarkus LTS BOM and plugin management.
@@ -3462,8 +3470,8 @@ Dependency direction is one-way, by package inside `bootui-engine` and by module
 `io.github.jdubois.bootui.core` depends only on the JDK, the engine and SPI packages depend on it, and each framework
 adapter depends on `bootui-engine`. `CoreBoundaryArchitectureTests` keeps the core package off the engine, the SPI, the
 adapters, and every external library. `bootui-cli` sits outside that chain entirely: both its client package and its command line depend only on the JDK, and
-it uses `bootui-engine` only in test scope, to generate its command manifest. Maven Central receives seven coordinates, each with a flattened, parentless POM: `bootui-engine`, `bootui-ui`,
-`bootui-spring-boot-starter`, `bootui-quarkus`, `bootui-quarkus-deployment`, `bootui-cli`, and `bootui-agent`. The
+it uses `bootui-engine` only in test scope, to generate its command manifest. Each
+[published artifact](REPOSITORY.md#published-artifacts) has a flattened, parentless POM. The
 shared `engine` (with its `core` package), `conformance`, and UI modules never depend on Spring or Quarkus. JSON parsing
 and serialization stay in the adapters because Spring Boot and Quarkus use incompatible Jackson major versions.
 

@@ -308,7 +308,8 @@ mutating actions — applies exactly as it does to any other MCP client.
 ## Connect an agent to the BootUI MCP server
 
 **Unreleased change:** Unlike the latest release, ordinary [local development launches](PROPERTIES.md#mcp-server)
-start MCP by default. Check the MCP Server panel before connecting. Set `bootui.mcp.enabled=OFF` to start disabled.
+of Spring Boot and Quarkus start MCP by default. The [plain Java preview](setup/standalone.md) starts it disabled.
+Check the MCP Server panel before connecting. Set `bootui.mcp.enabled=OFF` to start disabled.
 
 The JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp` rejects non-loopback peers unless access is explicitly enabled.
 Configured trusted proxy ranges and trusted container gateways are loopback-equivalent for authentication;

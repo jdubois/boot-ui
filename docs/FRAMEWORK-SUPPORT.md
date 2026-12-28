@@ -1,6 +1,6 @@
 # Framework support
 
-BootUI runs on three stacks from one codebase: **Spring MVC**, **Spring WebFlux**, and **Quarkus**. They share the same
+BootUI supports three framework stacks: **Spring MVC**, **Spring WebFlux**, and **Quarkus**. They share the same
 engine, the same console, and the same JSON contract, so what you learn on one carries over to the others.
 
 | Stack          | Panel availability                                  | Setup                               |
@@ -8,37 +8,24 @@ engine, the same console, and the same JSON contract, so what you learn on one c
 | Spring MVC     | Every panel. This is the reference stack.           | [Setup](./SETUP.md)                 |
 | Spring WebFlux | Every panel except **HTTP Sessions**.               | [WebFlux setup](./setup/webflux.md) |
 | Quarkus        | Most panels — see [below](#what-is-not-on-quarkus). | [Quarkus setup](./setup/quarkus.md) |
+| Plain Java (preview) | [JVM diagnostics and selected advisors](#plain-java-preview) | [Plain Java setup](setup/standalone.md) |
 
 ## Plain Java preview
 
-**Unreleased:** the latest release has no plain Java runtime adapter. For [offline build checks](setup/build-tools.md)
-you only need the CLI.
-
-To try the console in a local development JVM, build `./mvnw -B -ntp -pl bootui-standalone -am install`
-from source. Add `com.julien-dubois.bootui:bootui-standalone` at the checkout's version to your development
-classpath. Start the JVM with `-Dbootui.enabled=true` and wrap your application in the console's lifetime:
-
-```java
-try (var console = io.github.jdubois.bootui.standalone.BootUi.start()) {
-    console.url().ifPresent(System.out::println);
-    // Run your application here.
-}
-```
-
-Open the printed URL while the application runs. The console does not keep a short-lived job alive.
-Use a full JDK 17 or later with `jdk.httpserver`, never a production, native-image or AOT-cached process.
+**Unreleased:** the latest release has no [plain Java runtime adapter](setup/standalone.md).
+The preview runs on a loopback listener in an explicitly enabled development JVM.
 
 - [Live Memory, JVM Tuning, Heap Dump and Threads](features/runtime.md) inspect the running JVM.
   Heap dumps require HotSpot support. Raw downloads are off by default.
 - Run [Memory](features/advisors.md#memory) or [Architecture](ARCHITECTURE-CHECKS.md) from the panel or Scorecard.
-  Opening a panel never starts an advisor scan.
+  Architecture requires an application package and ArchUnit. Opening a panel never starts a scan.
 - Configuration shows masked system properties and environment variables. Dependencies lists local Maven
   and embedded CycloneDX metadata, not external scan results. Java Agent reports status without claiming the agent.
   These three panels are read-only.
+- Command Line and the opt-in MCP Server expose the [supported tools](CLI.md#every-command).
 
-Run `bootui instances`, then `bootui --app <instanceId> tools` to list this JVM's [CLI commands](CLI.md#every-command).
-For an agent, enable the [MCP Server](features/developer-tools.md#mcp-server) and copy the endpoint from its panel.
-See [standalone settings](PROPERTIES.md#plain-java-preview) to name the application or turn discovery off.
+Other panels show why they are unavailable. There is no bean container, application HTTP capture, database
+integration or framework-specific advice.
 
 ## Startup compatibility
 

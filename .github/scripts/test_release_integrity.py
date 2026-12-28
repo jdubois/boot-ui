@@ -43,7 +43,7 @@ PAGES_UPLOAD_CONDITION = (
 DOCKER_CONFIG_CONDITION = "    if: ${{ !inputs.cleanup_only && needs.gate.outputs.publish == 'true' }}\n"
 NEWEST_MAJOR_CALL = 'bash .github/scripts/release-version-policy.sh newest-major "$RELEASE_VERSION"'
 REDEPLOY_CONDITION = "if: env.CENTRAL_AUTO_PUBLISH == 'true' && env.REDEPLOY_DOCS == 'true'"
-PUBLICATION_MODULES = "bootui-cli,bootui-agent-bridge,bootui-agent \\\n"
+PUBLICATION_MODULES = "bootui-cli,bootui-standalone,bootui-agent-bridge,bootui-agent \\\n"
 STAGED_SMOKE = 'bash .github/scripts/consumer-smoke-tests.sh "$VERSION" "$RUNNER_TEMP/bootui-candidate"'
 CENTRAL_SMOKE = '          bash .github/scripts/consumer-smoke-tests.sh "$VERSION"\n'
 WEBFLUX_REACTIVE = (
@@ -509,14 +509,39 @@ class ReleaseIntegrityTests(unittest.TestCase):
 
     def test_java_agent_is_in_the_publication_reactor(self):
         for modules in (
-            "bootui-cli \\\n",
-            "bootui-cli,bootui-agent \\\n",
-            "bootui-cli,bootui-agent-bridge \\\n",
+            "bootui-cli,bootui-standalone \\\n",
+            "bootui-cli,bootui-standalone,bootui-agent \\\n",
+            "bootui-cli,bootui-standalone,bootui-agent-bridge \\\n",
         ):
             with self.subTest(modules=modules):
                 self.assert_rejected(
                     self.mutate(PUBLICATION_MODULES, modules), "publication-only Maven reactor"
                 )
+
+    def test_standalone_is_staged_published_and_polled(self):
+        self.assert_rejected(self.mutate("bootui-standalone,", ""), "publication-only Maven reactor")
+        self.assert_rejected(
+            None, "must stage the publication-only Maven reactor", stage=self.mutate_file(STAGE, "bootui-standalone,", "")
+        )
+        jar = '"bootui-standalone/${VERSION}/bootui-standalone-${VERSION}.jar"'
+        self.assert_rejected(self.mutate(jar, jar.replace(".jar", ".pom")), "poll the plain Java standalone jar")
+        self.assert_rejected(self.mutate(jar, ""), "poll exactly the published coordinates")
+
+    def test_plain_java_smoke_test_is_required(self):
+        smoke = SMOKE.read_text(encoding="utf-8")
+        invocation = 'consumer_mvn -q -f "$STANDALONE_SMOKE_DIR/pom.xml"'
+        passed = "Plain Java smoke test passed."
+        for old, new in (
+            (invocation, invocation.replace("consumer_mvn", "consumer_quarkus4_mvn")),
+            (invocation, "# " + invocation),
+            ("Unexpected plain Java runtime dependency: $dependency\"; exit 1", "Unrestricted\"; :"),
+            ("example.PlainJava disabled", "example.PlainJava skipped"),
+            ('example.PlainJava "$CLI_ALL_JAR"', "example.PlainJava"),
+            (passed, "Skipped plain Java."),
+        ):
+            with self.subTest(replacement=new):
+                self.assertIn(old, smoke)
+                self.assert_rejected(None, "external plain Java consumer", smoke=smoke.replace(old, new))
 
     def test_java_agent_availability_is_polled(self):
         self.assert_rejected(
@@ -883,7 +908,7 @@ class ReleaseIntegrityTests(unittest.TestCase):
         self.assertNotIn(variable, release)
 
     def test_parents_stay_unpublished(self):
-        for parent in ("bootui-parent", "bootui-quarkus-parent"):
+        for parent in ("bootui-parent", "bootui-quarkus-parent", "bootui-quarkus-4-parent"):
             with self.subTest(parent=parent):
                 self.assert_rejected(
                     None,
@@ -892,6 +917,15 @@ class ReleaseIntegrityTests(unittest.TestCase):
                         "pom.xml", f"<excludeArtifact>{parent}</excludeArtifact>\n", ""
                     ),
                 )
+
+    def test_standalone_cannot_be_excluded_from_central(self):
+        self.assert_rejected(
+            None,
+            "Central exclusion list contains unexpected artifacts",
+            root_files=self.mutate_root(
+                "pom.xml", "</excludeArtifacts>", "<excludeArtifact>bootui-standalone</excludeArtifact>\n</excludeArtifacts>"
+            ),
+        )
 
     def test_published_poms_are_flattened(self):
         for relative, old, new, message in (
@@ -909,6 +943,7 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 "keep the root url and scm",
             ),
             ("bootui-agent/pom.xml", "<artifactId>flatten-maven-plugin</artifactId>", "", "must declare flatten"),
+            ("bootui-standalone/pom.xml", "<artifactId>flatten-maven-plugin</artifactId>", "", "must declare flatten"),
         ):
             with self.subTest(relative=relative, new=new):
                 self.assert_rejected(None, message, root_files=self.mutate_root(relative, old, new))
@@ -1305,6 +1340,8 @@ class ReleaseIntegrityTests(unittest.TestCase):
         content = WORKFLOW.read_text(encoding="utf-8")
         step = content.split("- name: Wait for Maven Central availability", 1)[1].split("- name: ", 1)[0]
         polled = set(re.findall(r'"(bootui-[a-z0-9-]+)/\$\{VERSION\}/', step))
+        self.assertEqual(len(polled), 10)
+        self.assertIn("bootui-standalone", polled)
         self.assertEqual(polled, set(ARTIFACT_IDS))
         self.assertEqual(set(ARTIFACT_IDS), set(PUBLISHED))
 

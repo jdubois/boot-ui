@@ -6,7 +6,7 @@
 #
 # Builds the publication-only reactor exactly as release.yml publishes it, unsigned: it installs the reactor, then
 # assembles the Central bundle from the installed files with assemble_central_bundle.py, as the "Publish to Maven
-# Central" step does before uploading it. bootui-agent-bridge and both parent POMs are installed with the reactor but
+# Central" step does before uploading it. bootui-agent-bridge and all three parent POMs are installed with the reactor but
 # never bundled. The bundle is a Maven repository layout, unzipped into <output-directory> and checked by
 # check-central-bundle.py (the published coordinates, no other file, and the flattened, parentless POMs).
 # consumer-smoke-tests.sh <version> <output-directory> then runs the consumer smoke tests against it, before anything
@@ -55,7 +55,7 @@ rm -rf "$LOCAL_REPO"/com/julien-dubois/bootui/*/"$VERSION"
 
 # The same reactor as release.yml's "Publish to Maven Central" step; check-release-integrity.sh keeps them equal.
 ./mvnw -B -ntp -Prelease clean install \
-  -pl .,bootui-engine,bootui-spring-boot-starter,bootui-ui,bootui-quarkus-parent,bootui-quarkus,bootui-quarkus-deployment,bootui-quarkus-4-parent,bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-cli,bootui-agent-bridge,bootui-agent \
+  -pl .,bootui-engine,bootui-spring-boot-starter,bootui-ui,bootui-quarkus-parent,bootui-quarkus,bootui-quarkus-deployment,bootui-quarkus-4-parent,bootui-quarkus-4,bootui-quarkus-4-deployment,bootui-cli,bootui-standalone,bootui-agent-bridge,bootui-agent \
   -am \
   -DskipTests \
   -Dgpg.skip=true
