@@ -24,7 +24,7 @@ healthy?") and get back to coding. Four recurring shapes (from the spec's person
 
 These are technical, time-pressured users who already know their framework stack. They don't need hand-holding; they need the
 runtime made legible. Increasingly, an **AI coding agent** (Copilot, Claude Code) is a second "user" reading the
-same panels through the opt-in MCP server — so the information has to be structured and explained, not just drawn.
+same panels through the MCP server — so the information has to be structured and explained, not just drawn.
 
 ## Product Purpose
 
@@ -57,7 +57,7 @@ boundaries in the developer's existing inner loop.
   development contexts.
 - The console sits beside the developer's editor, terminal, build tool, application logs, and local dependencies; it
   should answer a focused runtime question without forcing a workflow change.
-- AI coding agents are optional participants through the local, opt-in MCP server. They consume the same structured,
+- AI coding agents are optional participants through the local MCP server. They consume the same structured,
   masked diagnostics and advisor results as the browser UI.
 
 ## Capabilities and Constraints

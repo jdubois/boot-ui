@@ -39,9 +39,12 @@ Home (`#/home`) starts with **Understand this application**, **Follow its behavi
 Only one level appears at a time; sliding transitions follow your direction, and breadcrumbs take you back. Reduced-motion preferences are respected.
 The Home icon and title return to the initial choices.
 
+**Unreleased change:** Select **Application homepage** at the top right of Home to return to your running application.
+In the latest release, this link is on Scorecard.
+
 Panel destinations have a plain title and a right-hand arrow. Unavailable destinations show their status instead;
 agent skill and playbook choices first open a local explanation. Its documentation link has a link icon and a
-new-tab indicator; only that link leaves BootUI. Each installation command block has a top-right copy button;
+new-tab indicator. Each installation command block has a top-right copy button;
 if clipboard access is blocked, select its text to copy manually. Opening the explanation or copying commands
 never executes them.
 

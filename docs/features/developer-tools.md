@@ -9,19 +9,12 @@ description: Connect a coding agent to BootUI, query the app from a terminal, in
 
 ![BootUI MCP Server panel](../images/bootui-mcp-server.webp)
 
-BootUI can expose its advisors and read-only diagnostics to local AI coding agents, such as GitHub Copilot or Claude
-Code, through an opt-in [Model Context Protocol](https://modelcontextprotocol.io) server. An agent can then consult the
-advisors before proposing a fix, and pull runtime diagnostics while investigating an issue.
+BootUI's [Model Context Protocol](https://modelcontextprotocol.io) server lets coding agents read diagnostics and
+run permitted actions. Check the server status and available tools here before connecting a client.
 
-The server is a JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp`. Status and the advertised tool list are available from
-`GET /bootui/api/mcp-server`. It is disabled by default and, like the rest of the BootUI API, is reachable only over
-loopback unless non-loopback access is explicitly enabled, which requires authentication.
-
-[`bootui run`](../CLI.md#run-from-source) requests local MCP for one eligible launch
-when no mode is configured. `--no-mcp` keeps it off even if you try to enable it from the panel.
-
-Enable it with `bootui.mcp.enabled=ON`, or use the toggle at the top of the panel. The toggle overrides the configured
-property for the lifetime of the running application, and the panel shows when the live state is an override.
+**Unreleased change:** Unlike the latest release, ordinary [local development launches](../PROPERTIES.md#mcp-server)
+start MCP by default. The toggle changes the state until restart. Set `bootui.mcp.enabled=OFF` to start disabled
+or use [`bootui run --no-mcp`](../CLI.md#run-from-source) to keep it off for a whole launch.
 
 ### Connecting a client
 
@@ -209,7 +202,7 @@ The Command Line panel reports the `/bootui/api/cli` endpoint that backs the [`b
 projects the shared tool registry onto terminal subcommands, so a developer or a CI job can ask
 one diagnostic question without an MCP client or a hand-written `curl`.
 
-Unlike the MCP server, the endpoint is enabled by default, and the panel is read-only. Turn the endpoint off with
+The CLI endpoint is enabled by default independently of MCP, and the panel is read-only. Turn the endpoint off with
 `bootui.cli.enabled=false`; it then answers `503`.
 
 The panel shows this instance's endpoint URL, three ready-to-paste installs (the one-command installer, JBang, and a

@@ -142,7 +142,9 @@ Only add configuration required by the user's goal. Prefer these safe controls:
 - `bootui.panels.<panel-id>.read-only=true` to keep reads while blocking its actions.
 - `bootui.expose-values=MASKED` and `bootui.mask-secrets=true` as the normal disclosure posture.
 - `bootui.cli.enabled=false` only when the user wants the command-line endpoint off; it is enabled by default.
-- `bootui.mcp.enabled=ON` only when the user wants the MCP server enabled at startup.
+- `bootui.mcp.enabled=OFF` to start disabled; set `ON` only when the user requests it.
+  **Unreleased change:** Unlike the latest release, ordinary local development launches without remote access
+  or proxy/gateway trust start MCP by default. Check the live state before proposing changes.
 
 Never set `bootui.allow-non-localhost=true`, `bootui.expose-values=FULL`, broad trusted proxy ranges, or permissive
 allowed hosts merely to make a failing request work. Explain the risk and use the narrowest local alternative. For a

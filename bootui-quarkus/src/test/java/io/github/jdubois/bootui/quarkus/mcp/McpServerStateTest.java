@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
+import io.quarkus.runtime.LaunchMode;
 import io.smallrye.config.EnvConfigSource;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
@@ -54,26 +55,52 @@ class McpServerStateTest {
     void launchDefaultsOnlyAnAbsentModeAndVetoSurvivesLiveToggle() {
         LaunchSignal launch = new LaunchSignal(Path.of("launch"), true, true);
         var defaults = new SmallRyeConfigBuilder().build();
-        assertThat(BootUiMcpProducer.mcpServerState(defaults, null).isEnabled()).isFalse();
-        assertThat(BootUiMcpProducer.mcpServerState(defaults, launch).isEnabled())
+        for (var mode : LaunchMode.values()) {
+            var state = BootUiMcpProducer.mcpServerState(defaults, null, mode);
+            assertThat(state.isEnabled()).isEqualTo(mode == LaunchMode.DEVELOPMENT);
+            assertThat(state.overridden()).isFalse();
+        }
+        assertThat(BootUiMcpProducer.mcpServerState(defaults, launch, LaunchMode.DEVELOPMENT)
+                        .isEnabled())
                 .isTrue();
         for (String mode : List.of("OFF", "AUTO", "")) {
             var config = new SmallRyeConfigBuilder()
                     .withDefaultValue("bootui.mcp.enabled", mode)
                     .build();
-            assertThat(BootUiMcpProducer.mcpServerState(config, launch).isEnabled())
+            assertThat(BootUiMcpProducer.mcpServerState(config, launch, LaunchMode.DEVELOPMENT)
+                            .isEnabled())
                     .isFalse();
         }
 
         var config = new SmallRyeConfigBuilder()
                 .withDefaultValue("bootui.mcp.enabled", "ON")
                 .build();
-        McpServerState vetoed =
-                BootUiMcpProducer.mcpServerState(config, new LaunchSignal(launch.directory(), true, false));
+        McpServerState vetoed = BootUiMcpProducer.mcpServerState(
+                config, new LaunchSignal(launch.directory(), true, false), LaunchMode.DEVELOPMENT);
         assertThat(vetoed.configuredEnabled()).isTrue();
         assertThat(vetoed.isEnabled()).isFalse();
         assertThat(vetoed.setEnabled(true)).isFalse();
         assertThat(vetoed.isEnabled()).isFalse();
+    }
+
+    @Test
+    void developmentDoesNotDefaultOnWithRemoteTrustOrExcludedProfiles() {
+        for (var settings : List.of(
+                Map.of("bootui.allow-non-localhost", "true"),
+                Map.of("bootui.trusted-proxies[0]", "192.0.2.0/24"),
+                Map.of("bootui.trust-container-gateway", "AUTO"),
+                Map.of("bootui.disabled-profiles", "dev"),
+                Map.of("smallrye.config.profile.parent", "production"))) {
+            var config = new SmallRyeConfigBuilder()
+                    .addDefaultInterceptors()
+                    .withDefaultValue("smallrye.config.profile", "dev")
+                    .withDefaultValues(settings)
+                    .build();
+            assertThat(BootUiMcpProducer.mcpServerState(config, null, LaunchMode.DEVELOPMENT)
+                            .isEnabled())
+                    .as(settings.toString())
+                    .isFalse();
+        }
     }
 
     @Test

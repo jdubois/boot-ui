@@ -31,7 +31,7 @@ class BootUiQuarkusAgentPanelsTest {
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.isJson()).isTrue();
         JsonNode body = response.json();
-        // Disabled by default (bootui.mcp.enabled defaults to OFF) but the bridge is fully wired.
+        // Disabled by default in test mode, but the bridge is fully wired.
         assertThat(body.path("enabled").asBoolean()).isFalse();
         assertThat(body.path("transport").asText()).isEqualTo("http");
         assertThat(body.path("endpoint").asText()).isEqualTo("/bootui/api/mcp");

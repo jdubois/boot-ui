@@ -1,6 +1,5 @@
 <script setup>
 import {actionBusyMessage, getJson, isActionBusyError} from '../api.js'
-import {getBootUiApplicationPath} from '../utils/bootUiPath.js'
 import {computed, inject, onActivated, onDeactivated, onMounted, reactive, ref, useId, watch} from 'vue'
 import {buildAdvisorTitle, createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
 import {panelActionReason} from '../utils/panelState.js'
@@ -13,7 +12,6 @@ import ScannerScoreCard from './components/ScannerScoreCard.vue'
 import SpinnerButton from './components/SpinnerButton.vue'
 
 const injectedPanels = inject('panels', null)
-const applicationPath = getBootUiApplicationPath()
 const runAllReasonId = `scorecard-run-all-reason-${useId()}`
 const memoryScanCostId = `scorecard-memory-cost-${useId()}`
 
@@ -348,14 +346,7 @@ watch(
       title="Scorecard"
       subtitle="Inspect retained findings and assessment coverage, then open an advisor for evidence and next steps."
       :refreshable="false"
-    >
-      <template #actions>
-        <a class="btn btn-outline-secondary btn-sm" :href="applicationPath">
-          <i class="bi bi-house-door me-1"></i>
-          Application homepage
-        </a>
-      </template>
-    </PanelHeader>
+    />
     <LowFootprintBanner />
 
     <div v-if="panelsError" class="alert alert-danger" role="alert">
@@ -369,10 +360,9 @@ watch(
           <i class="bi bi-lightbulb-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
           <div class="flex-grow-1">
             <strong>Tip:</strong>
-            Enable the
+            Connect your coding agent to the
             <router-link to="/mcp-server" class="alert-link">BootUI MCP Server</router-link>
-            to give your AI agent direct access to these scan results — so it can investigate and fix the issues for you
-            automatically.
+            to investigate these scan results.
           </div>
           <button
             type="button"

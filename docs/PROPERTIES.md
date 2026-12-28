@@ -1175,21 +1175,24 @@ recording and Free BootUI memory clear Side Effects rows through the agent evide
 
 ### MCP server
 
-The MCP server exposes BootUI's advisors and read-only diagnostics to local AI agents (GitHub Copilot, Claude Code) over
-a loopback-only Model Context Protocol endpoint at `POST <bootui.api-path>/mcp` (default
-`POST /bootui/api/mcp`). It is **off by default** on ordinary launches and only ever active
-while BootUI itself is active: absent from a Quarkus production build, and disabled by the Spring `prod` and
-`production` profiles unless an explicit `bootui.enabled=ON` overrides them. Tools inherit the same safety model as
-the panels:
-read tools require the backing panel to be enabled, action (`*_scan`) tools are additionally refused when the panel is
-read-only, and all values flow through the same secret masking as the REST API.
+**Unreleased change:** In the latest release, ordinary launches start MCP disabled. With `bootui.mcp.enabled`
+unset, an active BootUI now starts MCP in local development:
 
-[`bootui run`](CLI.md#run-from-source) requests local MCP at startup only when the mode is
-unset. Explicit `OFF` or `AUTO` starts it disabled. `--no-mcp` also blocks runtime enablement for this launch.
+- Spring MVC and WebFlux: an active `bootui.enabled-profiles` entry (`dev` or `local` by default) or DevTools.
+  `bootui.enabled=ON` alone does not qualify.
+- Quarkus: local JVM dev mode, not remote dev, test mode or the native console.
+
+MCP stays off by default with a production or disabled profile, `bootui.allow-non-localhost=true`, any trusted
+proxy range, or `bootui.trust-container-gateway=AUTO` or `ON`. Native images do not start MCP automatically.
+An eligible [`bootui run`](CLI.md#run-from-source) still requests local MCP. `--no-mcp` prevents both startup
+and runtime enablement for that launch.
+
+`POST <bootui.api-path>/mcp` uses the web UI's API access rules, masking and panel permissions. Local clients can
+run permitted actions without a browser confirmation. Use `bootui.read-only=true` to block actions across interfaces.
 
 | Property                       | Default   | Description                                                                                                                       |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `bootui.mcp.enabled`           | `OFF`     | Enable the local MCP server. `OFF` (default) and `AUTO` keep it disabled so it is never silently exposed; `ON` exposes the endpoint. |
+| `bootui.mcp.enabled`           | Unset     | `ON` starts MCP enabled. `OFF` and `AUTO` start it disabled. The MCP Server panel can override the startup mode until restart. |
 | `bootui.mcp.allowlist`         | Unset     | Limit MCP discovery and calls to exact tool names in one comma-separated string. See [example and scope](AI-AGENTS.md#limit-mcp-tools). |
 | `bootui.mcp.max-results`       | `200`     | Maximum number of items returned by paginated read tools (config, beans, mappings, security logs, traces, HTTP exchanges) per call. |
 | `bootui.mcp.max-payload-bytes` | `1048576` | Maximum size (in bytes) of an incoming JSON-RPC request body; larger requests are rejected before parsing. |

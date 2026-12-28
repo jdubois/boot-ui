@@ -46,7 +46,7 @@ remove it.
 | --- | --- | --- |
 | BootUI dependency in the application's build, ideally in a development profile | Required | BootUI runs inside the application |
 | The application running locally with BootUI active | Required | Spring: `dev` or `local` profile, DevTools, or `bootui.enabled=ON`; Quarkus: dev mode |
-| BootUI's MCP server enabled (`bootui.mcp.enabled=ON` or the MCP Server panel) | Recommended with a plugin | The plugin already carries the connection; the application must enable it |
+| BootUI's MCP server running (check the MCP Server panel) | Recommended with a plugin | The plugin already carries the connection |
 | The `bootui` CLI | Recommended without MCP | Installed as the project's CLI guide describes; ask before installing |
 | Plain HTTP to `<app>/bootui/api/cli` | Always available | Enabled by default; same tools and policy, no installation |
 
