@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **BootUI quickstart.** Copy a launch prompt for your coding agent first, or switch to manual installation.
+
 ## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven

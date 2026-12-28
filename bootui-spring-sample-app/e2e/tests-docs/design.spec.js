@@ -59,28 +59,56 @@ test('launch quickstart appears on the homepage only with a supporting release',
     }
   })
   const [major, minor] = release.version?.split('.').map(Number) ?? []
-  await page.goto('/')
+  await page.goto('/#run-from-source')
+  const start = page.locator('.run-start.ready')
   const homeQuickstart = page.getByRole('heading', {name: 'Try BootUI in your app'})
   if (release.available && (major > 2 || (major === 2 && minor >= 9))) {
-    await expect(homeQuickstart).toBeVisible()
+    await expect(start).toBeVisible()
+    await homeQuickstart.evaluate((heading) => heading.scrollIntoView({behavior: 'instant'}))
+    await expect(homeQuickstart.locator('span')).toBeInViewport({ratio: 1})
+    const title = await homeQuickstart.locator('span').boundingBox()
+    const navbar = await page.locator('.vp-navbar').boundingBox()
+    expect(title.y).toBeGreaterThan(navbar.y + navbar.height)
   } else {
     await expect(homeQuickstart).toHaveCount(0)
     await page.goto('/setup#run-from-source')
   }
-  const start = page.locator('.run-start.ready')
-  await expect(start.getByRole('tab', {name: 'Install manually'})).toHaveAttribute('aria-selected', 'true')
-  await expect(start.getByText(/install\.ps1/)).toBeVisible()
-  await expect(start.getByText(/install\.sh/)).toBeVisible()
-  await start.getByRole('tab', {name: 'Prompt for your agent'}).press('Enter')
-  const prompt = start.locator('pre code:visible')
-  await expect(prompt).toHaveCount(1)
+  const agent = start.getByRole('tab', {name: 'Coding agent'})
+  const manual = start.getByRole('tab', {name: 'Install manually'})
+  const copy = start.getByRole('button', {name: 'Copy prompt'})
+  await expect(agent).toHaveAttribute('aria-selected', 'true')
+  await expect(copy).toBeInViewport({ratio: 1})
+  await expect(start.getByText(/install\.ps1/)).toBeHidden()
+  const prompt = start.locator('.run-prompt')
   await expect(prompt).toContainText('https://www.julien-dubois.com/boot-ui/llms.txt')
   await expect(prompt).toContainText('bootui run')
-  await start.locator('.vp-copy-code-button:visible').press('Enter')
+  await copy.press('Enter')
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('copied')?.trim())).toBe(await prompt.innerText())
+  await expect(start.getByRole('status')).toContainText('Copied')
+  await agent.press('ArrowRight')
+  await expect(manual).toBeFocused()
+  await expect(manual).toHaveAttribute('aria-selected', 'true')
+  await expect(copy).toBeHidden()
+  await expect(start.getByText(/install\.ps1/)).toBeVisible()
+  await expect(start.getByText(/install\.sh/)).toBeVisible()
+  await start.locator('.vp-copy-code-button:visible').last().press('Enter')
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('copied')?.trim())).toBe('bootui run')
+  await manual.press('ArrowLeft')
+  await expect(copy).toBeVisible()
+  await start.locator('summary').press('Enter')
+  await expect(start.locator('details').getByText('--no-mcp')).toBeVisible()
   const guide = await request.get('/llms.txt')
   expect(guide.ok()).toBe(true)
   expect(await guide.text()).toContain('bootui run --help')
+})
+
+test('setup keeps the launch prompt readable when clipboard access is denied', async ({page}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {value: undefined}))
+  await page.goto('/setup#run-from-source')
+  const start = page.locator('.run-start.ready')
+  await start.getByRole('button', {name: 'Copy prompt'}).click()
+  await expect(start.getByRole('status')).toContainText('copy it manually')
+  await expect(start.locator('.run-prompt')).toBeVisible()
 })
 
 test('homepage headline selects and types each verb without moving the copy', async ({page}) => {
@@ -314,7 +342,17 @@ for (const colorScheme of ['light', 'dark']) {
       '.bootui-slideshow-actions button'
     ])
     await page.goto('/setup')
-    const selectors = ['.vp-page [vp-content] h1', '.vp-page [vp-content] p', '.vp-page [vp-content] p a']
+    const selectors = [
+      '.vp-page [vp-content] h1',
+      '.vp-page [vp-content] p',
+      '.vp-page [vp-content] p a',
+      '.run-start .vp-tab-nav.active',
+      '.run-start .vp-tab-nav:not(.active)',
+      '.run-prompt',
+      '.run-actions button',
+      '.run-actions [role="status"]',
+      '.run-start summary'
+    ]
     if (testInfo.project.name === 'desktop') selectors.push('.vp-sidebar .vp-sidebar-heading')
     await checkContrast(page, selectors)
   })
