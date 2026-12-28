@@ -52,13 +52,16 @@ public class BootUiActuatorGuardConfiguration {
         @Bean
         FilterRegistrationBean<LocalhostOnlyFilter> bootUiActuatorGuardRegistration(
                 Environment environment,
-                TailscaleAccessState tailscale,
+                ObjectProvider<TailscaleAccessState> tailscale,
                 ObjectProvider<PathMappedEndpoints> endpoints,
                 org.springframework.context.ApplicationContext context) {
             ActuatorGuardScope scope = scope(environment, endpoints, context);
+            var properties = rawActuatorProperties(environment);
             LocalhostOnlyFilter filter =
                     new LocalhostOnlyFilter(
-                            rawActuatorProperties(environment), NativeForwarding.enabled(environment), tailscale) {
+                            properties,
+                            NativeForwarding.enabled(environment),
+                            tailscale.getIfAvailable(properties.getTailscale()::createState)) {
                         @Override
                         protected boolean shouldNotFilter(HttpServletRequest request) {
                             return !scope.guards(pathWithinApplication(request));
@@ -80,13 +83,16 @@ public class BootUiActuatorGuardConfiguration {
         @org.springframework.core.annotation.Order(Integer.MIN_VALUE + 1)
         org.springframework.web.server.WebFilter bootUiReactiveActuatorGuard(
                 Environment environment,
-                TailscaleAccessState tailscale,
+                ObjectProvider<TailscaleAccessState> tailscale,
                 ObjectProvider<PathMappedEndpoints> endpoints,
                 org.springframework.context.ApplicationContext context) {
             ActuatorGuardScope scope = scope(environment, endpoints, context);
+            var properties = rawActuatorProperties(environment);
             ReactiveLocalhostOnlyFilter delegate =
                     new ReactiveLocalhostOnlyFilter(
-                            rawActuatorProperties(environment), NativeForwarding.enabled(environment), tailscale) {
+                            properties,
+                            NativeForwarding.enabled(environment),
+                            tailscale.getIfAvailable(properties.getTailscale()::createState)) {
                         @Override
                         protected boolean shouldNotFilter(ServerWebExchange exchange) {
                             return !scope.guards(pathWithinApplication(exchange.getRequest()));
