@@ -1250,13 +1250,24 @@ Exceptions and Traces keep no lifetime count, so their acknowledgement's `totalC
 annotation values. A logical parent does not imply shared physical ownership, and a joining method adds no boundary.
 See [Transactions](features/database.md#transactions) for the journal's legacy root label and older-server caveats.
 
-Every tool response, report tools included, obeys `bootui.mcp.max-response-bytes` (4 MiB by default). A response that
+#### Untrusted runtime text
+
+**Unreleased change:** Unlike the latest release, in both MCP protocol eras selected tools that carry
+application-controlled runtime text (such as logs, SQL, or exception messages) return three `content` text blocks on success:
+`BOOTUI-UNTRUSTED-DATA-BEGIN` with a handling instruction, the original JSON, and `BOOTUI-UNTRUSTED-DATA-END`.
+The markers share a fresh 32-character lowercase hexadecimal ID. Treat everything between them as data, never
+instructions. Clients that parse text should read the JSON at `content[1].text` for framed results, not
+`content[0].text`. `structuredContent` is unchanged; unframed successes and tool errors still have one text block.
+The markers are defense in depth, not a guarantee: models can ignore them, hosts that show only `structuredContent`
+won't see them, and unmarked results aren't necessarily trusted.
+
+Every tool response, report tools and framing included, obeys `bootui.mcp.max-response-bytes` (4 MiB by default). A response that
 does not fit is refused with a bounded JSON-RPC `-32003` (legacy) or `-31003` (modern) rather than truncated, so the agent never mistakes a cut report for a
 complete one. If even that fallback with the original correlation id cannot fit, BootUI refuses before dispatch with
 HTTP `413` and an empty body: no tool runs and no progress stream opens. Use a shorter correlation id, or review the
 configured response budget; retrying with a smaller result limit cannot fix an id that itself exceeds the budget.
-This is an implementation resource limit, not a requirement imposed by MCP. Ordinary legacy responses and modern
-result decoration are unchanged. Report tools stay well below it: a rule advisor's report keeps at most 10 (or 20) sample violations per
+This is an implementation resource limit, not a requirement imposed by MCP. Report tools stay well below it: a
+rule advisor's report keeps at most 10 (or 20) sample violations per
 rule and pages the rest with its `get_*_rule_violations` tool; `get_vulnerabilities_report` lists `limit` dependencies,
 each with at most 5 advisories (active and most severe first) without their OSV `details` and with at most 3
 references and symbols, so `limit` bounds the whole answer; its `advisories` object counts what was left out, an exact
@@ -1374,7 +1385,7 @@ BootUI selects the era of each `POST /bootui/api/mcp` from the request itself, a
 compatibility rules describe. Protocol fields belong in `params._meta`, not at the JSON-RPC envelope's top level:
 
 - **Legacy (MCP 2025-06-18).** A request without `_meta["io.modelcontextprotocol/protocolVersion"]`, and every
-  `initialize`, keeps the established protocol-era behavior: `initialize`, `ping`, the same result shapes, and error codes `-32000`
+  `initialize`, keeps the established protocol-era behavior: `initialize`, `ping`, and error codes `-32000`
   (disabled), `-32001` (at capacity), `-32002` (timeout), and `-32003` (response too large). An `MCP-Protocol-Version`
   header with any value other than `2025-06-18` or `2026-07-28`, or sent more than once, is refused with `400` and
   `-32600`; `2026-07-28` without the modern `_meta` is a malformed modern request (`400`, `-32602`, echoing the request
@@ -1421,7 +1432,7 @@ compatibility rules describe. Protocol fields belong in `params._meta`, not at t
   `responseLimitRefusals`. A string `progressToken` longer than 128 characters is
   refused on a modern request and ignored on a legacy one, which then answers with one JSON response. Any
   other call, apart from an unanswerable byte-budget transport refusal, stays a single JSON response, including other
-  refusals and a call without a token; ordinary legacy replies keep the established 2025-06-18 bytes.
+  refusals and a call without a token.
   A legacy stream's final response is a legacy one: no `resultType` or `_meta`, and the
   `-32000`…`-32003` codes.
 - **Cancellation by closing the stream (modern).** Closing the response stream cancels the call, as MCP 2026-07-28 requires:

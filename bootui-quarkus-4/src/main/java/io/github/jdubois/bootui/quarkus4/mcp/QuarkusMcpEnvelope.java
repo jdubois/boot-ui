@@ -28,6 +28,7 @@ import io.github.jdubois.bootui.engine.mcp.McpStreamingCall;
 import io.github.jdubois.bootui.engine.mcp.McpToolAnnotations;
 import io.github.jdubois.bootui.engine.mcp.McpToolDescriptor;
 import io.github.jdubois.bootui.engine.mcp.McpToolInputSchema;
+import io.github.jdubois.bootui.engine.mcp.McpUntrustedFraming;
 import io.github.jdubois.bootui.engine.progress.ProgressEvent;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -107,7 +108,7 @@ public class QuarkusMcpEnvelope {
 
     /**
      * Answers one parsed MCP {@code POST} body through the engine's request flow ({@link McpExchange}): this codec only
-     * extracts the envelope fields and renders the plan, so every stack answers byte-identically.
+     * extracts the envelope fields and renders the plan, so responses match across stacks except for framing nonces.
      */
     public Reply exchange(JsonNode request, McpRequestHeaders headers, boolean enabled) {
         return exchange(request, headers, enabled, false);
@@ -672,10 +673,14 @@ public class QuarkusMcpEnvelope {
         }
         ObjectNode result = JsonNodeFactory.instance.objectNode();
         ArrayNode content = JsonNodeFactory.instance.arrayNode();
-        ObjectNode textContent = JsonNodeFactory.instance.objectNode();
-        textContent.put("type", "text");
-        textContent.put("text", text);
-        content.add(textContent);
+        String nonce = call.applicationText() ? McpUntrustedFraming.newNonce() : null;
+        if (nonce != null) {
+            content.addObject().put("type", "text").put("text", McpUntrustedFraming.begin(nonce));
+        }
+        content.addObject().put("type", "text").put("text", text);
+        if (nonce != null) {
+            content.addObject().put("type", "text").put("text", McpUntrustedFraming.end(nonce));
+        }
         result.set("content", content);
         result.set("structuredContent", payloadNode);
         result.put("isError", false);

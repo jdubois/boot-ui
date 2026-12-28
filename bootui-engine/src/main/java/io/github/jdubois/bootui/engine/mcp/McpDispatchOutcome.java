@@ -96,7 +96,12 @@ public sealed interface McpDispatchOutcome
      *
      * @param payload the serializable tool result (typically a BootUI core DTO)
      */
-    record ToolCallResult(Object payload) implements McpDispatchOutcome {}
+    record ToolCallResult(Object payload, boolean applicationText) implements McpDispatchOutcome {
+
+        public ToolCallResult(Object payload) {
+            this(payload, false);
+        }
+    }
 
     /**
      * Why a {@code tools/call} failed in-band. MCP renders every variant identically ({@code isError:true}

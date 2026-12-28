@@ -6,8 +6,11 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.conformance.McpCodecParity;
 import io.github.jdubois.bootui.conformance.McpCompactAnswerContract;
 import io.github.jdubois.bootui.conformance.McpModernParity;
+import io.github.jdubois.bootui.conformance.McpUntrustedResultContract;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.mcp.McpArguments;
+import io.github.jdubois.bootui.engine.mcp.McpDispatchOutcome.ToolCallResult;
+import io.github.jdubois.bootui.engine.mcp.McpEra;
 import io.github.jdubois.bootui.engine.mcp.McpFailureReporter;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.mcp.McpRequestHeaders;
@@ -30,6 +33,25 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 class BootUiMcpServiceTests {
+
+    @Test
+    void framesRuntimeTextInBlockingAndStreamedResults() throws Exception {
+        var tools = new BootUiMcpTools(List.of(McpUntrustedResultContract.logTool()));
+        var codec = new BootUiMcpService(tools, properties, objectMapper, "1.2.3");
+        JsonNode request = objectMapper.readTree(McpUntrustedResultContract.LOG_CALL);
+        var flagged = new ToolCallResult(McpUntrustedResultContract.FIXTURE, true);
+        var unflagged = new ToolCallResult(flagged.payload());
+        McpUntrustedResultContract.verifyFixture(
+                codec.handle(request).toString(), codec.renderFinal(request.get("id"), McpEra.MODERN, flagged));
+
+        String unframed = codec.renderFinal(request.get("id"), McpEra.MODERN, unflagged);
+        properties.getMcp().setMaxResponseBytes(unframed.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        var bounded = new BootUiMcpService(tools, properties, objectMapper, "1.2.3");
+        assertThat(bounded.handle(request).at("/error/code").asInt()).isEqualTo(-32003);
+        McpUntrustedResultContract.verifyBudget(
+                bounded.renderFinal(request.get("id"), McpEra.MODERN, unflagged),
+                bounded.renderFinal(request.get("id"), McpEra.MODERN, flagged));
+    }
 
     @Test
     void lowFootprintMetadataIsMergedIntoBothPayloadMirrors() {

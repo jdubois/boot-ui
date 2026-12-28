@@ -20,6 +20,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **MCP runtime text framing.** Selected tools mark runtime text as untrusted, moving the JSON text to the second
+  block without changing `structuredContent` ([#1972](https://github.com/jdubois/boot-ui/issues/1972)).
 - **MCP server.** MCP now starts by default in local development without remote access or proxy trust.
   Set `bootui.mcp.enabled=OFF` to start it disabled.
 - **Application homepage.** The link back to your running application moved from Scorecard to Home.

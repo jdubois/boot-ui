@@ -394,7 +394,34 @@ public final class McpToolCatalog {
      */
     private static final Set<String> PROGRESS_TOOLS = Set.of("architecture_scan", "vulnerabilities_scan");
 
+    static final Set<String> APPLICATION_TEXT_TOOLS = Set.of(
+            "get_log_tail",
+            "get_exceptions",
+            "get_exception_detail",
+            "get_sql_traces",
+            "get_traces",
+            "get_live_activity",
+            "get_request_profile",
+            "get_http_exchanges",
+            "get_rest_client_traces",
+            "get_security_logs",
+            "get_side_effects",
+            "get_runtime_insights",
+            "get_runtime_insight",
+            "get_emails",
+            "get_kafka_activity",
+            "get_rabbitmq_activity",
+            "get_jms_activity",
+            "get_websockets",
+            "get_thread_detail",
+            "get_pentest_findings");
+
     private McpToolCatalog() {}
+
+    /** Whether this tool's successful MCP results are marked as application-controlled runtime text. */
+    public static boolean carriesApplicationText(String toolName) {
+        return APPLICATION_TEXT_TOOLS.contains(toolName);
+    }
 
     /** {@code true} when {@code name} reports real progress phases while it runs. */
     public static boolean reportsProgress(String name) {

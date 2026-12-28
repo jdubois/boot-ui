@@ -10,9 +10,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jdubois.bootui.conformance.McpCodecParity;
 import io.github.jdubois.bootui.conformance.McpCompactAnswerContract;
 import io.github.jdubois.bootui.conformance.McpModernParity;
+import io.github.jdubois.bootui.conformance.McpUntrustedResultContract;
 import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.mcp.McpArguments;
+import io.github.jdubois.bootui.engine.mcp.McpDispatchOutcome.ToolCallResult;
 import io.github.jdubois.bootui.engine.mcp.McpDispatcher;
+import io.github.jdubois.bootui.engine.mcp.McpEra;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.mcp.McpRequestHeaders;
 import io.github.jdubois.bootui.engine.mcp.McpRequestKey;
@@ -29,6 +32,37 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class QuarkusMcpEnvelopeTest {
+
+    @Test
+    void framesRuntimeTextInBlockingAndStreamedResults() throws Exception {
+        var diagnostics = new RecordingFailureReporter();
+        var dispatcher = new McpDispatcher(
+                List.of(McpUntrustedResultContract.logTool()),
+                List.of(),
+                new AllowAllPolicy(),
+                "1.2.3",
+                "",
+                250,
+                20,
+                diagnostics);
+        var codec = new QuarkusMcpEnvelope(dispatcher, objectMapper, diagnostics);
+        JsonNode request = objectMapper.readTree(McpUntrustedResultContract.LOG_CALL);
+        var flagged = new ToolCallResult(McpUntrustedResultContract.FIXTURE, true);
+        var unflagged = new ToolCallResult(flagged.payload());
+        McpUntrustedResultContract.verifyFixture(
+                codec.handle(request).toString(), codec.renderFinal(request.get("id"), McpEra.MODERN, flagged));
+
+        String unframed = codec.renderFinal(request.get("id"), McpEra.MODERN, unflagged);
+        var bounded = new QuarkusMcpEnvelope(
+                dispatcher,
+                objectMapper,
+                diagnostics,
+                unframed.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        assertThat(bounded.handle(request).at("/error/code").asInt()).isEqualTo(-32003);
+        McpUntrustedResultContract.verifyBudget(
+                bounded.renderFinal(request.get("id"), McpEra.MODERN, unflagged),
+                bounded.renderFinal(request.get("id"), McpEra.MODERN, flagged));
+    }
 
     @Test
     void lowFootprintMetadataIsMergedIntoBothPayloadMirrors() throws Exception {
