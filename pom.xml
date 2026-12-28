@@ -90,7 +90,7 @@
         <!-- H2 for the migration-backed sample and integration modules. Flyway 12.x verifies H2 only through
              2.3.232 and logs an advisory warning on newer releases, but 2.5.252 is validated here: the Spring MVC,
              WebFlux, and Quarkus migration suites all apply their migrations and assert the Flyway panel contract. -->
-        <sample-h2.version>2.5.252</sample-h2.version>
+        <sample-h2.version>2.6.260</sample-h2.version>
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
