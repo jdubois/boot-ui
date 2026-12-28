@@ -222,7 +222,9 @@ Any other top-level section in the file is preserved when BootUI rewrites it.
 
 ## Direct access over a tailnet
 
-**Unreleased** guidance for the latest release. This direct-bind recipe is **untested** on a live tailnet.
+**Unreleased** guidance for the latest release. On a live tailnet, connecting directly by IPv4 from a second
+device showed the BootUI token prompt on Spring Boot MVC and Quarkus. Token sign-in, `Host` enforcement and
+MagicDNS access remain **untested** in this setup.
 
 Do not put `tailscale serve` or `tailscale funnel` in front of BootUI. Serve can make remote clients look local
 to BootUI. Funnel can expose the console to the public internet. If you already use either, check
