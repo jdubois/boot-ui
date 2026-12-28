@@ -253,8 +253,14 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
 public class BootUiEngineConfiguration {
 
     @Bean
-    TailscaleAccessState bootUiTailscaleAccessState(BootUiProperties properties) {
-        return properties.getTailscale().createState();
+    TailscaleAccessState bootUiTailscaleAccessState(BootUiProperties properties, Environment environment) {
+        BootUiRun launch = BootUiRun.from(environment);
+        var settings = properties.getTailscale();
+        return new TailscaleAccessState(
+                settings.getEnabled().name(),
+                List.of(settings.getAllowedUsers()),
+                launch == null ? null : launch.getSource().tailscale(),
+                List.of(properties.getAllowedHosts()));
     }
 
     /**
@@ -2580,6 +2586,10 @@ final class BootUiInstanceLeaseLifecycle implements ApplicationListener<Applicat
         }
         status.setProperty(
                 "mcp", Boolean.toString(context.getBean(McpServerState.class).isEnabled()));
+        if (launch.getSource().tailscale() != null) {
+            status.setProperty(
+                    "tailscale", context.getBean(TailscaleAccessState.class).launchConstraint());
+        }
         status.setProperty(
                 "agent", context.getBean(JavaAgentService.class).report().state());
         launch.ready(true, status);

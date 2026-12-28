@@ -43,7 +43,10 @@ final class HelpListing {
             wrap(out, DETAIL, "Check local Maven configuration without running Maven.", wrapAt);
             out.append(INDENT).append("bootui maven observe -- ./mvnw verify").append(System.lineSeparator());
             wrap(out, DETAIL, "Run a trusted Maven build and keep a local timeline for Maven Dashboard.", wrapAt);
-            out.append(INDENT).append("bootui run [--no-agent] [--no-mcp]").append(System.lineSeparator());
+            out.append(INDENT)
+                    .append("bootui run [--no-agent] [--no-mcp] [--tailscale | --no-tailscale]")
+                    .append(System.lineSeparator());
+            out.append(INDENT).append("bootui run --off <run-id>").append(System.lineSeparator());
             wrap(
                     out,
                     DETAIL,

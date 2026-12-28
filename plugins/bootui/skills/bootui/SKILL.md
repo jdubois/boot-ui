@@ -81,6 +81,9 @@ Explain the default Java instrumentation and local MCP server. Honor `--no-agent
 or together. Keep the terminal attached, verify only this instance with read-only checks and report the actual
 console URL, agent and MCP states and where to press Ctrl+C. Do not infer success from requested defaults.
 
+**Unreleased**: the latest release lacks Tailscale Access. Never add `--tailscale` to a local launch:
+it shares the entire application and requires explicit approval. Do not change the guard from an agent.
+
 ## Install BootUI
 
 Add the dependency only when the user asked for BootUI or approves the change. If a diagnostic request arrives and

@@ -31,6 +31,8 @@ See [supported Maven and Gradle projects](docs/CLI.md#run-from-source).
 It requests Java instrumentation (`--no-agent` to skip) and local MCP (`--no-mcp` to skip).
 [Install manually or copy a prompt for your agent](https://www.julien-dubois.com/boot-ui/setup#run-from-source).
 
+**Unreleased**: the [Tailscale launch option](docs/CLI.md#run-from-source) is not in the latest release.
+
 To try the sample with Docker or Podman:
 
 ```bash

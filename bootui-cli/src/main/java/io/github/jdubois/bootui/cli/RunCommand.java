@@ -24,6 +24,9 @@ final class RunCommand {
     private final CliContext context;
     private boolean noAgent;
     private boolean noMcp;
+    private boolean tailscale;
+    private boolean noTailscale;
+    private String off;
 
     private RunCommand(CliContext context) {
         this.context = context;
@@ -44,8 +47,21 @@ final class RunCommand {
                         "https://www.julien-dubois.com/boot-ui/setup/environments#run-an-existing-spring-boot-jar-without-changing-its-build")
                 .addOption(CliEngine.Option.flag(
                         "--no-agent", "Disable BootUI Java instrumentation.", value -> run.noAgent = value))
+                .addOption(
+                        CliEngine.Option.flag("--no-mcp", "Keep the local MCP server off.", value -> run.noMcp = value))
                 .addOption(CliEngine.Option.flag(
-                        "--no-mcp", "Keep the local MCP server off.", value -> run.noMcp = value)));
+                        "--tailscale",
+                        "Share the entire dev app via foreground Tailscale Serve on HTTPS 8443. Requires the configured identity guard.",
+                        value -> run.tailscale = value))
+                .addOption(CliEngine.Option.flag(
+                        "--no-tailscale",
+                        "Veto enabling an inactive guard for this launch; never change existing routes.",
+                        value -> run.noTailscale = value))
+                .addOption(CliEngine.Option.string(
+                        "--off",
+                        "<run-id>",
+                        "Ask a running local launcher to stop its own Serve route.",
+                        value -> run.off = value)));
     }
 
     private int launch() throws IOException, InterruptedException {
@@ -54,7 +70,18 @@ final class RunCommand {
                 || context.options().app() != null
                 || context.options().explicitJson()
                 || context.options().resolvedToken(java.util.Map.of()) != null) {
-            throw new IOException("The local run command accepts only --no-agent and --no-mcp.");
+            throw new IOException(
+                    "The local run command accepts only --no-agent, --no-mcp, --tailscale, --no-tailscale or --off.");
+        }
+        if (off != null) {
+            if (tailscale || noTailscale || noAgent || noMcp)
+                throw new IOException("Use bootui run --off <run-id> by itself.");
+            TailscaleServe.requestStop(off);
+            context.out().println("Requested Serve cleanup. Check the original launch terminal for confirmation.");
+            return 0;
+        }
+        if (tailscale && noTailscale) {
+            throw new IOException("Choose either --tailscale or --no-tailscale, not both.");
         }
         Path project = Path.of("").toAbsolutePath();
         String tool = buildTool(project);
@@ -74,6 +101,12 @@ final class RunCommand {
                 noMcp ? "disabled" : "requested (--no-mcp to disable)");
         out.flush();
         try (Launch launch = new Launch(project, tool, noAgent, noMcp, out)) {
+            if (tailscale) {
+                out.println(
+                        "Tailscale Serve will share the entire application, not only BootUI. Restrict port 8443 to your own devices.");
+                launch.serve = new TailscaleServe("tailscale");
+            }
+            launch.vetoTailscale = noTailscale;
             List<String> command = tool.equals("mvn") ? MavenRun.prepare(launch) : GradleRun.prepare(launch);
             return launch.run(command);
         }
@@ -104,6 +137,9 @@ final class RunCommand {
         private final PrintWriter out;
         private final Thread shutdown;
         private Process child;
+        private TailscaleServe serve;
+        private ProcessHandle sharedApplication;
+        private boolean vetoTailscale;
         private MavenObservation observation;
         private final Path launchRoot;
         private final boolean mavenLaunch;
@@ -264,15 +300,29 @@ final class RunCommand {
                 }
             }
             Path meta = Files.createDirectories(marker.resolve("META-INF"));
+            String constraint =
+                    serve != null ? "tailscale=" + serve.host() + "\n" : vetoTailscale ? "tailscale=OFF\n" : "";
             Files.writeString(
                     meta.resolve("bootui-run.properties"),
-                    "launcherPid=" + ProcessHandle.current().pid() + "\nagent=" + agent + "\nmcp=" + mcp + "\n");
+                    "launcherPid=" + ProcessHandle.current().pid() + "\nagent=" + agent + "\nmcp=" + mcp + "\n"
+                            + constraint);
             Process build = start(arguments);
             Path ready = work.resolve("bootui-ready.properties");
             long started = System.nanoTime();
             boolean warned = false;
             boolean acknowledged = false;
             while (!build.waitFor(acknowledged ? 1000 : 200, TimeUnit.MILLISECONDS)) {
+                if (sharedApplication != null && !sharedApplication.isAlive()) {
+                    throw new IOException("The application shared by this launch exited. Stopping Serve.");
+                }
+                if (serve != null && serve.stopRequested(work)) {
+                    serve.close();
+                    sharedApplication = null;
+                    out.println(
+                            "Stopped this launch's Serve route. The guard stays locked until the application exits.");
+                    out.flush();
+                }
+                if (serve != null) serve.checkRunning();
                 if (!acknowledged) {
                     owned = build.descendants().toList();
                 }
@@ -298,7 +348,7 @@ final class RunCommand {
             return finish(build.exitValue());
         }
 
-        private void report(Path ready, Process build) throws IOException {
+        private void report(Path ready, Process build) throws IOException, InterruptedException {
             Properties status = new Properties();
             try (InputStream in = Files.newInputStream(ready, LinkOption.NOFOLLOW_LINKS)) {
                 status.load(in);
@@ -307,6 +357,11 @@ final class RunCommand {
             owned = build.descendants().toList();
             if (owned.stream().noneMatch(process -> process.pid() == pid)) {
                 throw new IOException("BootUI acknowledgement did not come from the launched application.");
+            }
+            if ((serve != null && !"LOCKED".equals(status.getProperty("tailscale")))
+                    || (vetoTailscale && !"VETOED".equals(status.getProperty("tailscale")))) {
+                throw new IOException(
+                        "BootUI did not confirm the requested Tailscale policy. Check the configuration and integration version.");
             }
             if ("false".equals(status.getProperty("active"))) {
                 String reason =
@@ -343,11 +398,18 @@ final class RunCommand {
             String ui = BootUiInstances.validateApiPath(status.getProperty("uiPath"));
             String id = status.getProperty("instanceId");
             if (base == null || api == null || ui == null || id == null || !id.matches("[a-zA-Z0-9_-]{1,64}")) {
+                if (serve != null) throw new IOException("Cannot share an unverified BootUI application.");
                 out.println("BootUI URL unverified. Check local discovery and the application's startup log.");
                 out.println("MCP: " + (enabled ? "enabled, URL unverified" : "disabled"));
                 return;
             }
             Duration timeout = Duration.ofSeconds(5);
+            if (serve != null) {
+                var uri = java.net.URI.create(base);
+                if (!"http".equals(uri.getScheme()))
+                    throw new IOException("Managed Serve requires a local HTTP listener.");
+                base = "http://127.0.0.1:" + uri.getPort();
+            }
             try {
                 BootUiInstances.verifyLoopbackAndHandshake(
                         base, api, id, "launched application", timeout, BootUiClient::direct);
@@ -360,8 +422,18 @@ final class RunCommand {
                         client.verifyMcp();
                     }
                     out.println("MCP: " + (enabled ? "enabled at " + base + api + "/mcp" : "disabled"));
+                    if (serve != null) {
+                        sharedApplication = owned.stream()
+                                .filter(process -> process.pid() == pid && process.isAlive())
+                                .findFirst()
+                                .orElseThrow(
+                                        () -> new IOException("The verified application exited before Serve started."));
+                        out.println("Tailscale: " + serve.start(base, ui));
+                        out.println("Stop sharing: bootui run --off " + serve.enableStop(work));
+                    }
                 }
             } catch (BootUiClientException unverified) {
+                if (serve != null) throw new IOException("Cannot share an unverified BootUI application.", unverified);
                 out.println("BootUI startup could not be verified. Check local access, TLS, paths and panel settings.");
                 out.println("MCP: " + (enabled ? "enabled, connection unverified" : "disabled"));
             }
@@ -375,6 +447,14 @@ final class RunCommand {
                 return;
             }
             closed = true;
+            if (serve != null) {
+                try {
+                    serve.close();
+                } catch (IOException failure) {
+                    out.println("Cannot confirm Serve cleanup. Check tailscale serve status before reusing this port. "
+                            + failure.getMessage());
+                }
+            }
             if (child != null) {
                 // Retain the verified fork even if its wrapper has already exited and it has been reparented.
                 var children = new LinkedHashSet<>(owned);

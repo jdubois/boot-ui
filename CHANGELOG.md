@@ -7,6 +7,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Tailscale Access.** Inspect proxy requests and switch the identity guard from the local console
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with the guard locked on
+  ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+
 ### Security
 
 - **Tailscale identity guard.** Require an allowed login for proxied BootUI requests and reject Funnel traffic

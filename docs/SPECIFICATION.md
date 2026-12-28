@@ -4307,6 +4307,11 @@ Design rules:
   precedence. The Markdown summary shows at most 50 sanitized rule summaries, prioritizes threshold-meeting findings,
   names stable assessment error codes, and states when additional summaries remain in the complete bundle; raw finding
   text is never included.
+- **Unreleased**: unlike the latest release, `bootui run` accepts mutually exclusive `--tailscale` and
+  `--no-tailscale`. The launcher requires the integration to acknowledge a locked ON or vetoed OFF policy
+  respectively. Only an explicit managed launch can start foreground Serve after verifying the app and
+  an empty Serve configuration. `bootui run --off <run-id>` requests cleanup from the owning launcher,
+  never a global reset. The guard remains locked until the application exits.
 - `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
   target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
   Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).

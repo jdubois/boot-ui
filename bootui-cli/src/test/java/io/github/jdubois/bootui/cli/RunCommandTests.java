@@ -124,7 +124,7 @@ class RunCommandTests {
                 });
         assertThat(result).isZero();
         assertThat(output.toString())
-                .contains("--no-agent", "--no-mcp", "trusted", "by default")
+                .contains("--no-agent", "--no-mcp", "--tailscale", "--no-tailscale", "--off", "trusted", "by default")
                 .doesNotContain("--url", "--token");
     }
 

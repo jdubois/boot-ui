@@ -39,6 +39,7 @@ directly. Recheck version and run help. If unsupported, report that and stop; do
    files or IDE settings. Do not run `bootui init`. An incompatible installed starter needs an approved upgrade,
    not a second starter.
 2. Run `bootui run` with only the requested opt-outs in a terminal the user can access. Keep it attached.
+   Never add --tailscale to a local launch. It shares the whole app and needs separate explicit approval.
    Normal compilation output and dependency caches are expected. On failure, relay the error and exit status.
 3. Use only this launch's verified loopback URLs and read-only checks. Confirm the console opens; use the reported
    API mount for GET /overview and match run.instanceId if available. Never guess a port, select by name alone,

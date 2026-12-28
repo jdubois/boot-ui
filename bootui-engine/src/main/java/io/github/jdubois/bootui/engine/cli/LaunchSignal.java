@@ -12,8 +12,12 @@ import java.util.Properties;
 import java.util.Set;
 
 /** Per-invocation handshake shared by the adapters; only the immutable input belongs on a watched classpath. */
-public record LaunchSignal(Path directory, boolean agent, boolean mcp) {
+public record LaunchSignal(Path directory, boolean agent, boolean mcp, String tailscale) {
     public static final String MARKER = "META-INF/bootui-run.properties";
+
+    public LaunchSignal(Path directory, boolean agent, boolean mcp) {
+        this(directory, agent, mcp, null);
+    }
 
     public static LaunchSignal read(Path directory) throws IOException {
         Path marker = directory.resolve(MARKER);
@@ -37,7 +41,15 @@ public record LaunchSignal(Path directory, boolean agent, boolean mcp) {
         try (var in = Files.newInputStream(marker, LinkOption.NOFOLLOW_LINKS)) {
             values.load(in);
         }
-        if (!values.keySet().equals(Set.of("launcherPid", "agent", "mcp"))
+        String tailscale = values.getProperty("tailscale");
+        if (!values.keySet()
+                        .equals(
+                                tailscale == null
+                                        ? Set.of("launcherPid", "agent", "mcp")
+                                        : Set.of("launcherPid", "agent", "mcp", "tailscale"))
+                || (tailscale != null
+                        && !tailscale.equals("OFF")
+                        && !tailscale.matches("[a-z0-9-]+(?:\\.[a-z0-9-]+)+\\.ts\\.net"))
                 || !values.getProperty("launcherPid").matches("[1-9][0-9]{0,18}")
                 || !values.getProperty("agent").matches("true|false")
                 || !values.getProperty("mcp").matches("true|false")) {
@@ -73,7 +85,8 @@ public record LaunchSignal(Path directory, boolean agent, boolean mcp) {
         return new LaunchSignal(
                 directory,
                 Boolean.parseBoolean(values.getProperty("agent")),
-                Boolean.parseBoolean(values.getProperty("mcp")));
+                Boolean.parseBoolean(values.getProperty("mcp")),
+                tailscale);
     }
 
     public void ready(boolean active, Properties status) {
