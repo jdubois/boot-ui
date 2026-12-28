@@ -96,8 +96,6 @@ const runQuickstart = release.available && (major > 2 || (major === 2 && minor >
 }
 
 .bootui-home-start {
-  max-width: var(--content-width);
-  margin-inline: auto;
   padding-block: 2rem;
 }
 

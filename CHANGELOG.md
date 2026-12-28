@@ -9,7 +9,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **BootUI quickstart.** Copy a launch prompt for your coding agent first, or switch to manual installation.
+- **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt
+  for your coding agent first, or switch to manual installation.
 - **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
 
 ### Fixed

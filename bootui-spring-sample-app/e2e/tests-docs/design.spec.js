@@ -114,6 +114,25 @@ test('setup keeps the launch prompt readable when clipboard access is denied', a
   await expect(start.locator('.run-prompt')).toBeVisible()
 })
 
+test('homepage quickstart and reference sections share the hero and video edges', async ({page}) => {
+  await page.goto('/')
+  const edges = (locator) =>
+    locator.evaluate((element) => {
+      const {left, right} = element.getBoundingClientRect()
+      return {left, right}
+    })
+  const hero = await edges(page.locator('.vp-hero'))
+  expect(await edges(page.locator('.bootui-showcase-video'))).toEqual(hero)
+  const quickstart = page.locator('.bootui-home-start')
+  if (await quickstart.count()) expect(await edges(quickstart)).toEqual(hero)
+  const reference = page.locator('.vp-home > [vp-content]')
+  expect(await edges(reference)).toEqual(hero)
+  for (const table of await reference.getByRole('table').all()) {
+    const row = await edges(table.getByRole('row').first())
+    expect(Math.abs(row.right - hero.right)).toBeLessThanOrEqual(1)
+  }
+})
+
 test('homepage headline selects and types each verb without moving the copy', async ({page}) => {
   const start = new Date('2026-01-01T12:00:00Z')
   await page.clock.install({time: start})
