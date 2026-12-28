@@ -18,6 +18,7 @@ a probe, or an external query. Before any scan has run, the summary reports how 
 assessed and prompts you to run them.
 
 In Maven checkouts the Scorecard also includes [Maven Build](./advisors.md#maven-build).
+**Unreleased:** Gradle projects use [Gradle Build](./advisors.md#gradle-build) instead.
 Build tips carry no penalty.
 
 **Run all scanners** triggers only available, enabled scanners whose own panel policy permits actions, or you can run

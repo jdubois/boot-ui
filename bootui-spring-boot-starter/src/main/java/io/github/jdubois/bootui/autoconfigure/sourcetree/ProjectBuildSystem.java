@@ -1,6 +1,9 @@
 package io.github.jdubois.bootui.autoconfigure.sourcetree;
 
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
+import io.github.jdubois.bootui.engine.build.BuildTool;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
@@ -48,30 +51,24 @@ public enum ProjectBuildSystem {
         return !usesGradle();
     }
 
-    /**
-     * Detects the build system from the files in the project root. Prefers the wrapper when its
-     * script is present; falls back to the Maven Wrapper layout when nothing is recognised (the
-     * historical default) and prefers Maven on the rare projects that carry both build systems.
-     */
+    /** Select the same tool as the advisor, but never change the Dockerfile's source directory. */
     public static ProjectBuildSystem detect(@Nullable Path projectRoot) {
         if (projectRoot == null) {
             return MAVEN_WRAPPER;
         }
-        boolean mavenWrapper = isRegularFile(projectRoot, "mvnw");
-        boolean maven = mavenWrapper || isRegularFile(projectRoot, "pom.xml");
-        boolean gradleWrapper = isRegularFile(projectRoot, "gradlew");
-        boolean gradle = gradleWrapper
-                || isRegularFile(projectRoot, "build.gradle")
-                || isRegularFile(projectRoot, "build.gradle.kts")
-                || isRegularFile(projectRoot, "settings.gradle")
-                || isRegularFile(projectRoot, "settings.gradle.kts");
-        if (gradle && !maven) {
-            return gradleWrapper ? GRADLE_WRAPPER : GRADLE;
+        var choice = BuildTool.detect(projectRoot, System.getenv());
+        if (choice.problem() != null) {
+            if (choice.problem().equals(BuildTool.NO_PROJECT)) return MAVEN_WRAPPER;
+            throw new AdvisorViolationException(409, choice.problem());
         }
-        if (maven) {
-            return mavenWrapper ? MAVEN_WRAPPER : MAVEN;
-        }
-        return MAVEN_WRAPPER;
+        if (choice.pinned() && !projectRoot.toAbsolutePath().normalize().startsWith(choice.directory()))
+            throw new AdvisorViolationException(
+                    409, "The selected build root does not contain the Dockerfile project.");
+        if (choice.tool() == BuildTool.GRADLE)
+            return Files.isRegularFile(projectRoot.resolve("gradlew"), LinkOption.NOFOLLOW_LINKS)
+                    ? GRADLE_WRAPPER
+                    : GRADLE;
+        return Files.isRegularFile(projectRoot.resolve("mvnw"), LinkOption.NOFOLLOW_LINKS) ? MAVEN_WRAPPER : MAVEN;
     }
 
     /**
@@ -105,13 +102,5 @@ public enum ProjectBuildSystem {
                         unzip -q /tmp/gradle.zip -d /opt && rm /tmp/gradle.zip && \\
                         ln -s "/opt/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle""".formatted(GRADLE_VERSION, packageManager.installZipTools());
         };
-    }
-
-    private static boolean isRegularFile(Path projectRoot, String name) {
-        try {
-            return Files.isRegularFile(projectRoot.resolve(name));
-        } catch (RuntimeException ex) {
-            return false;
-        }
     }
 }

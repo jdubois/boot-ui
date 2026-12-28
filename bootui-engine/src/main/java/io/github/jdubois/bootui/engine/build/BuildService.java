@@ -17,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +26,7 @@ public class BuildService {
     private static final String SCOPE =
             "Local Maven declarations only. No Maven execution, user settings or remote resolution.";
     private static final String UNKNOWN_PROJECT =
-            "Cannot identify this Maven checkout. Check the parent POMs or set BOOTUI_MAVEN_ROOT and restart.";
+            "Cannot identify this checkout. Check BOOTUI_MAVEN_ROOT or BOOTUI_GRADLE_ROOT and restart.";
     private final Path directory;
     private final Map<String, String> environment;
     private Checkout current;
@@ -36,6 +35,7 @@ public class BuildService {
     private final SecretMasker masker = new SecretMasker();
 
     private record Checkout(
+            BuildTool tool,
             Path root,
             Path realRoot,
             Path history,
@@ -46,9 +46,9 @@ public class BuildService {
         this(Path.of(""), System.getenv());
     }
 
-    BuildService(Path directory, Map<String, String> environment) {
+    public BuildService(Path directory, Map<String, String> environment) {
         this.directory = directory;
-        this.environment = environment;
+        this.environment = Map.copyOf(environment);
     }
 
     public boolean available() {
@@ -56,51 +56,74 @@ public class BuildService {
     }
 
     public String unavailableReason() {
-        return MavenWorkspace.problem(directory, environment);
+        return BuildTool.detect(directory, environment).problem();
+    }
+
+    public boolean dashboardAvailable() {
+        return dashboardUnavailableReason() == null;
+    }
+
+    public String dashboardUnavailableReason() {
+        var choice = BuildTool.detect(directory, environment);
+        return choice.tool() == BuildTool.GRADLE
+                ? "Maven Dashboard is unavailable for Gradle projects."
+                : choice.problem();
+    }
+
+    public String advisorTitle() {
+        var tool = BuildTool.detect(directory, environment).tool();
+        return tool == null ? "Build" : tool.title + " Build";
     }
 
     // A change in reactor membership must detach the old scan and its paged findings together.
     private synchronized Checkout checkout() throws IOException {
-        var selection = MavenWorkspace.find(directory, environment);
+        var choice = BuildTool.detect(directory, environment);
+        if (choice.problem() != null) throw new IOException(choice.problem());
+        var tool = choice.tool();
+        var selection = choice.pinned()
+                ? new MavenWorkspace.Selection(choice.directory(), null)
+                : tool == BuildTool.GRADLE
+                        ? GradleWorkspace.find(choice.directory())
+                        : MavenWorkspace.explicitRoot(choice.directory());
         if (selection == null) throw new IOException(UNKNOWN_PROJECT);
         Path selected = selection.root();
         Path realRoot = selected.toRealPath();
-        if (current != null && environment.containsKey(MavenWorkspace.ROOT) && !current.realRoot.equals(realRoot))
+        if (current != null && choice.pinned() && !current.realRoot.equals(realRoot))
             throw new IOException(UNKNOWN_PROJECT);
-        String pom = environment.containsKey(MavenWorkspace.ROOT)
-                ? "BOOTUI_MAVEN_ROOT/pom.xml"
-                : MavenWorkspace.startDirectory(directory, environment)
-                        .toAbsolutePath()
-                        .normalize()
-                        .relativize(selected.resolve("pom.xml"))
+        String file = tool.file(selected);
+        if (file == null) throw new IOException(UNKNOWN_PROJECT);
+        String buildFile = choice.pinned()
+                ? tool.rootKey + "/" + file
+                : choice.directory()
+                        .relativize(selected.resolve(file))
                         .toString()
                         .replace('\\', '/');
         boolean windows = java.io.File.separatorChar == '\\';
-        String wrapper = windows ? "mvnw.cmd" : "mvnw";
+        boolean maven = tool == BuildTool.MAVEN;
+        String wrapper = maven ? (windows ? "mvnw.cmd" : "mvnw") : (windows ? "gradlew.bat" : "gradlew");
         String command = Files.isRegularFile(selected.resolve(wrapper), LinkOption.NOFOLLOW_LINKS)
-                ? (windows ? ".\\mvnw.cmd" : "./mvnw")
-                : "mvn";
+                ? (windows ? ".\\" : "./") + wrapper
+                : maven ? "mvn" : "gradle";
         Path history;
         try {
-            history = MavenWorkspace.historyDirectory(realRoot, environment);
+            history = maven ? MavenWorkspace.historyDirectory(realRoot, environment) : null;
         } catch (IOException | InvalidPathException unavailable) {
             // Unusable history must not prevent an independent offline scan.
             history = null;
         }
         var workspace = new MavenWorkspaceDto(
-                pom,
+                maven ? buildFile : null,
                 MavenWorkspace.checkoutId(realRoot),
                 history == null ? null : MavenWorkspace.historyId(history),
                 command,
-                selection.notice());
+                selection.notice(),
+                tool.name(),
+                buildFile);
         if (current == null || !realRoot.equals(current.realRoot) || !workspace.equals(current.workspace)) {
-            var state = new AdvisorScanState<BuildAdvisorReport>(
-                    BuildAdvisorReport::withViolationDetails,
-                    () -> Arrays.stream(MavenDoctorRules.values())
-                            .map(MavenDoctorRules::id)
-                            .toList());
+            var state =
+                    new AdvisorScanState<BuildAdvisorReport>(BuildAdvisorReport::withViolationDetails, tool::ruleIds);
             if (retention != null) state.setRetentionLimit(retention);
-            current = new Checkout(selected, realRoot, history, workspace, state);
+            current = new Checkout(tool, selected, realRoot, history, workspace, state);
         }
         return current;
     }
@@ -112,6 +135,8 @@ public class BuildService {
 
     public MavenBuildReport report() {
         try {
+            String reason = dashboardUnavailableReason();
+            if (reason != null) return new MavenBuildReport(false, reason, List.of());
             Checkout checkout = checkout();
             if (checkout.history == null)
                 return new MavenBuildReport(
@@ -131,7 +156,7 @@ public class BuildService {
             Checkout checkout = checkout();
             return checkout.state.currentReport(() -> report(
                     "NOT_SCANNED",
-                    "Run build checks to review Maven configuration.",
+                    "Run build checks to review " + checkout.tool.title + " configuration.",
                     null,
                     List.of(),
                     AdvisorEvidenceDto.unknown(),
@@ -159,37 +184,37 @@ public class BuildService {
             }
             var collector = checkout.state.collector();
             try {
-                var scan = MavenDoctorScanner.scan(checkout.root);
+                var scan = checkout.tool.scan(checkout.root, checkout.workspace.notice());
                 var rules = scan.rules().stream()
                         .map(result -> {
                             var rule = result.rule();
                             var details = result.details().stream()
-                                    .map(value ->
-                                            masker.shouldMask(value, value) ? "Redacted Maven declaration" : value)
+                                    .map(value -> maskedEvidence(checkout.tool, value))
                                     .toList();
                             int count = "VIOLATION".equals(result.status()) ? details.size() : 0;
                             if (count > 0) collector.record(rule.id(), count, details, value -> value);
                             return new BuildRuleResultDto(
                                     rule.id(),
-                                    rule.title,
-                                    rule.category,
-                                    rule.severity,
-                                    rule.description,
+                                    rule.title(),
+                                    rule.category(),
+                                    result.severity(),
+                                    rule.description(),
                                     result.status(),
                                     count,
                                     details.stream().limit(5).toList(),
-                                    rule.recommendation,
-                                    rule.url,
+                                    rule.recommendation(),
+                                    rule.url(),
                                     false,
                                     result.snippet(),
-                                    result.followUpSnippets());
+                                    result.followUpSnippets(),
+                                    rule.heuristic());
                         })
                         .toList();
                 boolean complete = scan.limitations().isEmpty();
                 return checkout.state.publish(
                         report(
                                 complete ? "SCANNED" : "PARTIAL",
-                                "Maven projects checked: " + scan.projects(),
+                                checkout.tool.title + " projects checked: " + scan.projects(),
                                 System.currentTimeMillis(),
                                 rules,
                                 new AdvisorEvidenceDto(true, complete, scan.limitations()),
@@ -201,10 +226,23 @@ public class BuildService {
         });
     }
 
+    private String maskedEvidence(BuildTool tool, String evidence) {
+        if (!masker.shouldMask(evidence, evidence)) return evidence;
+        // Gradle's credential labels are fixed; keep the independently sanitized source location.
+        int location = evidence.indexOf(": ");
+        if (tool == BuildTool.GRADLE && location > 0) {
+            String source = evidence.substring(0, location);
+            if (!masker.shouldMask(source, source)) return source + ": redacted declaration";
+        }
+        return "Redacted " + tool.title + " declaration";
+    }
+
     private static BuildAdvisorReport failed(MavenWorkspaceDto workspace) {
         String message = workspace == null
                 ? UNKNOWN_PROJECT
-                : "Cannot read Maven inputs. Check XML syntax, file sizes, permissions and symbolic links.";
+                : "GRADLE".equals(workspace.tool())
+                        ? "Cannot read Gradle inputs. Check syntax, scan limits, permissions and symbolic links."
+                        : "Cannot read Maven inputs. Check XML syntax, file sizes, permissions and symbolic links.";
         return report(
                 "FAILED",
                 message,
@@ -242,15 +280,18 @@ public class BuildService {
         var counts = SeverityOrder.occurrenceCounts(
                 results, r -> !r.dismissed(), BuildRuleResultDto::severity, BuildRuleResultDto::violationCount);
         int violations = counts.values().stream().mapToInt(Integer::intValue).sum();
+        boolean gradle = workspace != null && "GRADLE".equals(workspace.tool());
         return new BuildAdvisorReport(
                 true,
-                SCOPE,
+                gradle
+                        ? "Local Gradle declarations only. No build execution, user settings or remote resolution."
+                        : SCOPE,
                 evaluated,
                 violations,
                 counts.entrySet().stream()
                         .map(e -> new BuildAdvisorReport.SeverityCount(e.getKey(), e.getValue()))
                         .toList(),
-                new BuildAdvisorReport.Scan("Maven", status, message, time, evaluated, violations),
+                new BuildAdvisorReport.Scan(gradle ? "Gradle" : "Maven", status, message, time, evaluated, violations),
                 results,
                 List.of(),
                 evidence,

@@ -17,6 +17,7 @@ import io.github.jdubois.bootui.autoconfigure.BootUiProperties;
 import io.github.jdubois.bootui.autoconfigure.config.BootUiExposure;
 import io.github.jdubois.bootui.autoconfigure.sourcetree.ProjectSourceTree;
 import io.github.jdubois.bootui.autoconfigure.sourcetree.ProjectSourceTree.Coordinates;
+import io.github.jdubois.bootui.autoconfigure.web.AdvisorViolationExceptionHandler;
 import io.github.jdubois.bootui.engine.crac.CracReadinessScanner;
 import io.github.jdubois.bootui.engine.crac.CracRuntimeInventory;
 import java.io.IOException;
@@ -45,11 +46,31 @@ class CracControllerTests {
         CracRuntimeStatusCollector collector =
                 new CracRuntimeStatusCollector(new MockEnvironment(), List::of, className -> false);
         return standaloneSetup(new CracController(scanner, collector, sourceTree))
+                .setControllerAdvice(new AdvisorViolationExceptionHandler())
                 .build();
     }
 
     private MockMvc mvc() {
         return mvc(jarSourceTree());
+    }
+
+    @Test
+    void ambiguousToolDoesNotBlockReadinessOrWritePartialAssets(@TempDir Path projectRoot) throws Exception {
+        Files.createFile(projectRoot.resolve("pom.xml"));
+        Files.createFile(projectRoot.resolve("settings.gradle"));
+        var client = mvc(sourceTree(projectRoot));
+        client.perform(get("/bootui/api/crac"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.generatedFiles[0].installable").value(false));
+        client.perform(post("/bootui/api/crac/scan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.generatedFiles[0].content").value(""))
+                .andExpect(jsonPath("$.generatedFiles[0].installPath")
+                        .value(org.hamcrest.Matchers.containsString("BOOTUI_BUILD_TOOL")))
+                .andExpect(jsonPath("$.generatedFiles[1].installable").value(true));
+        client.perform(post("/bootui/api/crac/install/all")).andExpect(status().isConflict());
+        assertThat(projectRoot.resolve("checkpoint-and-run.sh")).doesNotExist();
+        client.perform(get("/bootui/api/crac/dockerfile")).andExpect(status().isConflict());
     }
 
     @Test

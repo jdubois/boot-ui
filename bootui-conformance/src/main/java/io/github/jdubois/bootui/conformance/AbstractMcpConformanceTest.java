@@ -899,6 +899,18 @@ public abstract class AbstractMcpConformanceTest {
                     .path("tools");
             Map<String, JsonNode> byName = new java.util.LinkedHashMap<>();
             for (JsonNode tool : tools) byName.put(tool.path("name").asText(), tool);
+            for (JsonNode panel : probe().get("/bootui/api/panels").json().path("panels")) {
+                boolean available = panel.path("available").asBoolean();
+                switch (panel.path("id").asText()) {
+                    case "build" ->
+                        assertThat(byName.containsKey("get_build_report")).isEqualTo(available);
+                    case "build-advisor" -> {
+                        assertThat(byName.containsKey("get_build_advisor_report"))
+                                .isEqualTo(available);
+                        assertThat(byName.containsKey("build_advisor_scan")).isEqualTo(available);
+                    }
+                }
+            }
             for (String advisor : List.of(
                     "architecture",
                     "hibernate",
@@ -926,7 +938,7 @@ public abstract class AbstractMcpConformanceTest {
     }
 
     @Test
-    void testMcpMavenTipsAreAvailableThroughTheCachedReport() throws Exception {
+    void testMcpBuildTipsAreAvailableThroughTheCachedReport() throws Exception {
         if (!probe().get("/bootui/api/panels")
                 .json()
                 .path("panels")
@@ -935,25 +947,34 @@ public abstract class AbstractMcpConformanceTest {
                         && panel.path("available").asBoolean())) return;
         assertThat(enableMcp()).isTrue();
         try {
-            var mapper = new ObjectMapper();
-            JsonNode scan = callAdvisorTool("build_advisor_scan", Map.of());
-            assertThat(scan.path("isError").asBoolean()).isFalse();
-            var summary =
-                    mapper.readTree(scan.path("content").get(0).path("text").asText());
+            JsonNode summary = callTool("build_advisor_scan", "{}");
             assertThat(summary.has("rules")).isFalse();
-            JsonNode cached = callAdvisorTool("get_build_advisor_report", Map.of());
-            assertThat(cached.path("isError").asBoolean()).isFalse();
-            var report =
-                    mapper.readTree(cached.path("content").get(0).path("text").asText());
+            JsonNode report = callTool("get_build_advisor_report", "{}");
             assertThat(report.path("rules").isArray()).isTrue();
+            assertThat(summary.path("violationDetails").path("scanId"))
+                    .isEqualTo(report.path("violationDetails").path("scanId"));
+            assertThat(summary.path("findingsFound").asInt(-1))
+                    .isEqualTo(report.path("violationsFound").asInt());
             var workspace = report.path("workspace");
             assertThat(workspace.path("checkoutId").asText()).matches("[a-f0-9]{12}");
-            assertThat(workspace.path("pom").asText()).endsWith("pom.xml");
-            assertThat(probe().get("/bootui/api/build-advisor").json().path("workspace"))
-                    .isEqualTo(workspace);
-            var history = probe().get("/bootui/api/build").json();
-            if (history.path("available").asBoolean())
-                assertThat(history.path("workspace")).isEqualTo(workspace);
+            JsonNode rest = probe().get("/bootui/api/build-advisor").json();
+            assertThat(rest.path("workspace")).isEqualTo(workspace);
+            assertThat(rest.path("violationDetails")).isEqualTo(report.path("violationDetails"));
+            Response history = probe().get("/bootui/api/build");
+            if ("GRADLE".equals(workspace.path("tool").asText())) {
+                assertThat(workspace.path("pom").isNull()).isTrue();
+                assertThat(workspace.path("historyId").isNull()).isTrue();
+                assertThat(workspace.path("buildFile").asText())
+                        .matches("(?:.*/)?(?:settings|build)\\.gradle(?:\\.kts)?");
+                assertThat(history.status()).isEqualTo(409);
+                assertThat(history.json().path("error").asText()).contains("Maven");
+            } else {
+                assertThat(workspace.path("tool").asText()).isEqualTo("MAVEN");
+                assertThat(workspace.path("pom").asText()).endsWith("pom.xml");
+                assertThat(workspace.path("buildFile")).isEqualTo(workspace.path("pom"));
+                assertThat(history.status()).isEqualTo(200);
+                assertThat(history.json().path("workspace")).isEqualTo(workspace);
+            }
             var tips = report.path("rules")
                     .valueStream()
                     .filter(rule -> "TIP".equals(rule.path("status").asText()))

@@ -200,7 +200,7 @@ describe('App sidebar navigation', () => {
     )
     const {wrapper} = await mountApp('/home', {actualHome: true, stubRouterView: false})
     expect(wrapper.text()).toContain('HTTP 503')
-    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(6)
+    expect(wrapper.findAll('.home-guide-choice')).toHaveLength(7)
     await wrapper.get('[data-home-choice="agents"]').trigger('click')
     expect(wrapper.findAll('.home-guide a[target="_blank"]')).toHaveLength(0)
     expect(wrapper.find('.home-guide [data-home-panel] a').exists()).toBe(false)

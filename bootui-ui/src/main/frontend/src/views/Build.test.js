@@ -61,6 +61,10 @@ describe('Maven build history', () => {
     )
     expect(wrapper.text()).toContain('BOOTUI_MAVEN_ROOT')
     expect(wrapper.text()).toContain('working directory')
+    if (view === BuildAdvisor) {
+      expect(wrapper.text()).toContain('BOOTUI_GRADLE_ROOT')
+      expect(wrapper.text()).toContain('BOOTUI_BUILD_TOOL')
+    }
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -515,6 +519,86 @@ describe('Maven build history', () => {
     expect(wrapper.text()).toContain('bootui maven observe -- ./mvnw verify')
     expect(wrapper.text()).toContain('bootui maven doctor')
     expect(wrapper.text()).toContain('bootui run')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Gradle Build', () => {
+  const workspace = {
+    tool: 'GRADLE',
+    buildFile: '../settings.gradle.kts',
+    pom: null,
+    checkoutId: 'a39e9c75013e',
+    historyId: null
+  }
+  const policy = [
+    {...panels[0], available: false},
+    {...panels[1], title: 'Gradle Build'}
+  ]
+
+  it('offers the Gradle doctor on a read-only checkout and no history action', async () => {
+    await open(
+      BuildAdvisor,
+      [{workspace, scan: {status: 'NOT_SCANNED'}, results: []}],
+      [policy[0], {...policy[1], readOnly: true}]
+    )
+    expect(wrapper.get('h2').text()).toBe('Gradle Build')
+    expect(wrapper.get('.workspace summary').text()).toContain('Gradle project: ../settings.gradle.kts')
+    expect(wrapper.get('.workspace').text()).toContain('BOOTUI_GRADLE_ROOT')
+    expect(wrapper.get('.card').text()).toContain('bootui gradle doctor')
+    expect(wrapper.text()).not.toMatch(/Maven|POM|History|Select Run build checks/)
+    expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the manifest when a failed check has no workspace', async () => {
+    await open(BuildAdvisor, [{scan: {status: 'FAILED', message: 'Missing script.'}, results: []}], policy)
+    expect(wrapper.text()).toContain('Gradle checks could not finish')
+    expect(wrapper.text()).toContain('Missing script.')
+    expect(wrapper.text()).not.toMatch(/Maven|pom\.xml|\.mvn/)
+  })
+
+  it('distinguishes heuristic checks from literal evidence and preserves it when copying a finding', async () => {
+    const rule = {
+      id: 'BUILD-TOOLCHAIN-001',
+      name: 'Java baseline',
+      severity: 'LOW',
+      status: 'VIOLATION',
+      heuristic: true,
+      violationCount: 1,
+      sampleViolations: ['build.gradle:4']
+    }
+    const tip = {
+      id: 'BUILD-TOOLCHAIN-002',
+      status: 'TIP',
+      name: 'Toolchain resolver',
+      heuristic: true,
+      learnMoreUrl: 'https://docs.gradle.org/current/userguide/toolchains.html'
+    }
+    await open(BuildAdvisor, [
+      {
+        workspace,
+        scan: {status: 'PARTIAL'},
+        evidence: {usable: true, coverageComplete: false, limitations: ['Computed values are not evaluated.']},
+        severityCounts: [{severity: 'LOW', count: 1}],
+        rulesEvaluated: 3,
+        violationsFound: 1,
+        rules: [rule, tip, {...tip, id: 'BUILD-MODEL-005', name: 'Archives', heuristic: false}],
+        results: [rule]
+      }
+    ])
+    expect(wrapper.text()).not.toMatch(/Maven|POM/)
+    expect(wrapper.text()).toContain('Computed values are not evaluated.')
+    expect(wrapper.get('.advisor-summary__value').text()).toBe('99')
+    const [heuristic, literal] = wrapper.findAll('.build-tip')
+    expect(heuristic.get('summary').text()).toContain('Heuristic')
+    expect(heuristic.get('a').attributes('href')).toBe(tip.learnMoreUrl)
+    expect(heuristic.get('a').text()).toContain('Gradle documentation')
+    expect(literal.get('summary').text()).not.toContain('Heuristic')
+    expect(literal.find('.bi-lightbulb').exists()).toBe(true)
+    expect(wrapper.get('.advisor-rule-result').text()).toContain('Heuristic')
+    await wrapper.get('[aria-label="Copy BUILD-TOOLCHAIN-001 for AI"]').trigger('click')
+    expect(wrapper.get('.ai-export textarea').element.value).toContain('Heuristic')
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

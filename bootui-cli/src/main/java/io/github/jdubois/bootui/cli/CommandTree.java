@@ -83,6 +83,10 @@ final class CommandTree {
         root.addSubcommand(instancesCommand(context));
         RunCommand.add(context, root);
         MavenCommand.add(context, root);
+        var gradle =
+                CliEngine.Spec.group("gradle").standardHelpOptions().description("Inspect a local Gradle checkout.");
+        MavenCommand.addDoctor(context, gradle, BuildTool.GRADLE);
+        root.addSubcommand(gradle);
         InitCommand.add(context, root);
         CiCommands.add(context, root);
         DocsCommand.add(context, root);

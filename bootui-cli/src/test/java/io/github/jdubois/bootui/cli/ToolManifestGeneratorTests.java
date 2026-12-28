@@ -119,12 +119,14 @@ class ToolManifestGeneratorTests {
                         || path.equals("instances")
                         || path.equals("run")
                         || path.equals("maven")
+                        || path.equals("gradle")
                         || path.equals("init")
                         || path.startsWith("tools ")
                         || path.startsWith("mcp ")
                         || path.startsWith("instances ")
                         || path.startsWith("run ")
                         || path.startsWith("maven ")
+                        || path.startsWith("gradle ")
                         || path.startsWith("init "));
     }
 

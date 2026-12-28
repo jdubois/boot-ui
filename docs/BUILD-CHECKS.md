@@ -1,4 +1,11 @@
-# Maven build checks
+# Build checks
+
+**Unreleased change:** The latest release checks Maven projects only. The Build advisor
+now checks one build per checkout: [Maven](#maven-build-checks) or [Gradle](#gradle-build-checks).
+See [Maven and Gradle setup](setup/build-tools.md) to select a project or resolve a mixed checkout.
+Maven Dashboard remains Maven-only.
+
+## Maven build checks
 
 [Maven Build](features/advisors.md#maven-build) and `bootui maven doctor` check local
 declarations, not the effective POM. They do not run Maven, resolve parents, activate profiles, inspect user settings
@@ -140,3 +147,154 @@ frontend sources and other nonstandard inputs before enabling caching by default
 
 See [cache configuration examples](https://maven.apache.org/extensions/maven-build-cache-extension/how-to.html)
 and [cache parameters](https://maven.apache.org/extensions/maven-build-cache-extension/parameters.html).
+
+## Gradle build checks
+
+[Gradle Build](features/advisors.md#gradle-build) and `bootui gradle doctor` inspect local files without running Gradle, resolving dependencies or
+changing the checkout. Use `bootui gradle doctor --json` for a machine-readable report. The suggested commands
+are for **after** you review the build, verify the wrapper and apply the relevant fix. They run project code,
+can download dependencies and may write files. Use an approved `gradle` installation if there is no wrapper.
+
+BootUI reads Groovy and Kotlin DSL declarations, wrapper and project properties, `gradle/libs.versions.toml`,
+`gradle/verification-metadata.xml`, `gradle.lockfile` and GitHub Actions workflows. It follows literal project
+includes and checks `buildSrc` and a literal `includeBuild("build-logic")`. Root discovery looks up at most
+12 levels for settings that include the starting project, stopping at a Git boundary or symbolic link.
+BootUI checks each project's Java version, test setup and dependency locking separately. A sibling's
+toolchain or lockfile does not apply to the project being checked.
+Limits: 128 projects, 1 MiB per text file, 8 MiB total and 64 levels of script nesting. Linked files and
+text containing NUL bytes are refused. Evidence identifies a key and file location, not a property value.
+
+Tier A checks data files and literal declarations. Tier B checks are **heuristic**: confirm the inferred
+relationships in the build and CI before acting. BootUI does not evaluate computed expressions, dynamic includes,
+`includeFlat` siblings, remapped project directories or build filenames, cross-project configuration,
+external build logic, plugin defaults, user properties or init scripts in `~/.gradle`, environment variables or
+CI overrides. A missing declaration may come from a plugin the scanner cannot inspect. Review the limitations
+on a partial report. A skipped rule is not a pass. Tips do not count as violations.
+
+### Shared rules
+
+These checks use the same identifiers as their Maven counterparts above. `BUILD-TOOLCHAIN-001` is reserved
+for the same concept on Maven but currently runs only on Gradle. The severity and tier below are for Gradle.
+
+| Rule | Severity | Tier | What to review |
+| --- | --- | --- | --- |
+| BUILD-WRAPPER-001 | Medium | A | Missing `distributionUrl`, or `gradlew` without the wrapper JAR or properties. Restore the complete wrapper. |
+| BUILD-WRAPPER-002 | Medium | A | Missing or invalid `distributionSha256Sum`. Use 64 lowercase hex digits from a trusted source. Gradle checks only the first download. Configure the `wrapper` task with the sum too or it can fail. |
+| BUILD-WRAPPER-003 | Low | B | A workflow runs `gradlew` without JAR validation by `setup-gradle` v4+ or `wrapper-validation`. Disabled validation does not count. Skipped if validation is conditional or no workflow is visible. |
+| BUILD-WRAPPER-004 | High | A | HTTP or embedded credentials in `distributionUrl`, or a wrapper password or token in project properties. Use HTTPS and private credentials. |
+| BUILD-TEST-001 | High | A | `ignoreFailures = true` can leave a verification failure unnoticed. Use `--continue` to finish independent tasks without losing the failure. |
+| BUILD-TEST-002 | Medium | A | A disabled `test` task, `onlyIf { false }` or `failOnNoDiscoveredTests = false` can hide missing tests. |
+| BUILD-TEST-005 | Tip | A | `forkEvery` from 1 through 10 starts JVMs frequently. Compare with 0 unless tests need isolation. |
+| BUILD-TEST-009 | Medium | B | A custom `Test` task or JVM test suite may not run under `check`. Check for a direct CI invocation first. |
+| BUILD-MODEL-002 | Medium | A | Dynamic library or plugin versions (`+`, `latest.release`, `latest.integration`, open ranges) in scripts or the catalog. Suppressed with active locking and a lockfile. |
+| BUILD-MODEL-005 | Low | A | Preserved timestamps, non-reproducible order or filesystem permissions can change archive bytes. Before Gradle 9, leaving these settings unspecified yields a tip instead. |
+| BUILD-SPEED-001 | Info | A | A lifetime of 0 through 60 seconds for dynamic or changing modules can cause frequent repository queries. |
+| BUILD-SPEED-004 | Tip | A | In a multi-project build without `org.gradle.parallel`, compare `--no-parallel` and `--parallel`. Check shared state and persist only after a stable comparison. |
+| BUILD-CACHE-003 | High | A | Remote cache `push = true` by default. Restrict writes to trusted CI. |
+| BUILD-CACHE-005 | Tip | A | `org.gradle.caching` unset. [Compare local builds](#trying-the-gradle-build-cache) before enabling it. |
+| BUILD-REACTOR-001 | Tip | A | Try `./gradlew :module:build` with the affected project path. Gradle builds required upstream outputs, not all downstream consumers. |
+| BUILD-TOOLCHAIN-001 | Low | B | Compatibility settings alone do not pick a JDK. Check convention plugins before adding a Java toolchain. |
+
+See the [Gradle Wrapper](https://docs.gradle.org/9.9.0/userguide/gradle_wrapper.html),
+[Java testing](https://docs.gradle.org/9.9.0/userguide/java_testing.html) and
+[performance guide](https://docs.gradle.org/9.9.0/userguide/performance.html).
+
+### Gradle wrapper, options and performance
+
+| Rule | Severity | Tier | What to review |
+| --- | --- | --- | --- |
+| BUILD-WRAPPER-101 | Low | A | Prefer `-bin.zip` to `-all.zip` unless you need offline sources or documentation. Update the checksum too. |
+| BUILD-CONFIG-101 | Low | A | Gradle 8.1 renamed the `org.gradle.unsafe.configuration-cache` properties. Check older builds before migrating. |
+| BUILD-CONFIG-102 | Medium | A | Use `org.gradle.configuration-cache.problems=warn` only during migration or troubleshooting. |
+| BUILD-CONFIG-103 | Medium | A | `org.gradle.debug=true` suspends the build until a debugger attaches. |
+| BUILD-CONFIG-104 | High | A | Possible literal secret in `gradle.properties`. Rotate exposed credentials and move them outside the checkout. |
+| BUILD-CONFIG-105 | Low | A | Subproject `gradle.properties` can mislead: `systemProp` entries outside the root are ignored. |
+| BUILD-CONFIG-106 | Low | A | Append `-Dfile.encoding=UTF-8` to `org.gradle.jvmargs` if needed. Setting the property replaces `-Xmx512m -XX:MaxMetaspaceSize=384m`. JDK 18+ already defaults to UTF-8. |
+| BUILD-CONFIG-107 | Low | A | Daemon `-Xmx` below the 512 MiB default. Check the machine's memory budget before increasing it. |
+| BUILD-SPEED-101 | Low | A | Project-wide `org.gradle.daemon=false` prevents reuse. A short-lived CI agent may reasonably use `--no-daemon`. |
+| BUILD-SPEED-102 | Tip | A | With `org.gradle.configuration-cache` unset, try the same build twice with `--configuration-cache`. [Quarkus disables reuse for some tasks](https://quarkus.io/guides/gradle-tooling#gradle-configuration-cache), including `quarkusDev` and `quarkusTest`. |
+
+### Gradle tests and upgrades
+
+| Rule | Severity | Tier | What to review |
+| --- | --- | --- | --- |
+| BUILD-TEST-101 | Medium | B | Jupiter or framework test dependencies without a visible test framework. Gradle defaults to JUnit 4, and the Quarkus plugin configures the JUnit Platform. Check convention plugins and actual test counts. |
+| BUILD-TEST-102 | Medium | B | A custom `Test` task outside a suite declares neither `testClassesDirs` nor `classpath`. Gradle 9 can silently run no tests. |
+| BUILD-MODEL-101 | High | A | A known wrapper version has already removed a configuration, API, option or layout the project uses. |
+| BUILD-MODEL-102 | Low | A | Replace named dependency arguments with `group:name:version` before Gradle 10. `exclude(group = …)` is valid. |
+| BUILD-MODEL-103 | Low | A | With a pre-9 wrapper, address Gradle 9 removals before upgrading. |
+
+BootUI uses `distributionUrl`, not an installed Gradle version.
+[Gradle 7 removed](https://docs.gradle.org/9.9.0/userguide/upgrading_version_6.html#sec:configuration_removal)
+`compile`, `runtime` and their test equivalents.
+[Gradle 9 changes](https://docs.gradle.org/9.9.0/userguide/upgrading_major_version_9.html)
+include `jcenter()`, project `exec` and `javaexec`, library and bundle accessors in Kotlin `plugins` blocks,
+string task calls, legacy cache cleanup settings, `kotlinDslPluginOptions.jvmTarget`, `-b` and `-c` in CI and
+missing included project directories. BootUI does not recommend changing incremental compilation on Gradle.
+
+### Gradle repositories and supply chain
+
+| Rule | Severity | Tier | What to review |
+| --- | --- | --- | --- |
+| BUILD-REPOSITORY-101 | Medium | A | Use `mavenLocal()` only as a last resort for local Maven interoperability. Low with an `includeGroup` content filter. |
+| BUILD-REPOSITORY-102 | High | A | Replace HTTP with HTTPS and remove `allowInsecureProtocol = true`. |
+| BUILD-REPOSITORY-103 | High | A | Rotate literal repository credentials and read replacements from a private source. |
+| BUILD-REPOSITORY-104 | Low | B | Project repositories without `dependencyResolutionManagement`. Consider centralizing in settings. |
+| BUILD-REPOSITORY-105 | Low | B | Multiple repositories without `content` or `exclusiveContent` filters may receive unintended lookups. |
+| BUILD-REPOSITORY-106 | Low | A | `flatDir` lacks Maven or Ivy metadata. |
+| BUILD-SUPPLY-001 | Tip | A | No verification metadata. Preview generation and independently verify entries before adopting them. |
+| BUILD-SUPPLY-002 | Medium | A | `verify-metadata` disabled. Unverified metadata can alter dependency resolution. |
+| BUILD-SUPPLY-003 | Medium | A | An artifact relies on MD5 or SHA-1 without SHA-256, SHA-512 or a PGP signature. |
+| BUILD-SUPPLY-004 | High | A | Catch-all artifact trust bypasses verification. Narrow unavoidable exceptions to specific artifacts. |
+| BUILD-SUPPLY-005 | Medium | A | Project properties set verification to `off` or `lenient`. Restore strict mode and investigate failures. |
+| BUILD-SUPPLY-006 | Medium | A | Locking enabled without a visible `gradle.lockfile`. Check custom locations before generating, reviewing and committing locks. |
+| BUILD-SUPPLY-007 | Low | A | Locking with `-SNAPSHOT` dependencies or `LockMode.LENIENT` does not guarantee identical inputs. |
+| BUILD-SUPPLY-008 | Tip | A | Review entries with `origin="Generated by Gradle"` and record their actual provenance. |
+| BUILD-SUPPLY-009 | Medium | A | A trusted key lacks a group or matches all groups. Limit it to the intended publishers or artifacts. |
+
+[Locking](https://docs.gradle.org/9.9.0/userguide/dependency_locking.html) records selected versions.
+[Verification](https://docs.gradle.org/9.9.0/userguide/securing_dependencies.html#verifying-dependencies)
+checks downloaded content. Generating metadata from a download does not establish that the download was trustworthy.
+
+### Trying the Gradle build cache
+
+| Rule | Severity | Tier | What to review |
+| --- | --- | --- | --- |
+| BUILD-CACHE-101 | High | A | `allowUntrustedServer = true` disables certificate checks for a remote cache or Develocity. Restore trusted TLS. |
+| BUILD-CACHE-102 | High | A | Literal remote cache credentials. Rotate them and keep replacements outside the build scripts. |
+| BUILD-CACHE-103 | Tip | B | A publish step may reuse cached outputs. Caches are not inherently unsafe, but use a fresh, uncached build for releases. |
+
+In a disposable checkout with remote caching disabled, compare a baseline, a local cache fill and a repeat:
+
+```sh
+./gradlew clean build --no-build-cache
+./gradlew clean build --build-cache
+./gradlew clean build --build-cache
+```
+
+Look for `FROM-CACHE` on the last run. Compare artifacts and test counts, then change one input and check that
+affected tasks rebuild. Keep the CI cache read-only or off until results match. Bypass caches in release jobs.
+The [build cache](https://docs.gradle.org/9.9.0/userguide/build_cache.html) stores task outputs, not the
+configuration cache's task graph.
+
+### Gradle toolchains, frameworks and structure
+
+| Rule | Severity | Tier | What to review |
+| --- | --- | --- | --- |
+| BUILD-TOOLCHAIN-002 | Tip | B | A declared toolchain needs a resolver plugin in settings for downloads, not for an already provisioned JDK. |
+| BUILD-FRAMEWORK-001 | High | A | Wrapper below the Spring Boot plugin's minimum Gradle version. A literal `pluginManagement` default applies if the project omits the version. Preview Gradle distributions are skipped. |
+| BUILD-FRAMEWORK-002 | High | A | Java toolchain or compiler release below the Spring Boot minimum. |
+| BUILD-FRAMEWORK-003 | Medium | B | Keep Spring Boot DevTools in `developmentOnly` or `testAndDevelopmentOnly` to avoid packaging it. |
+| BUILD-FRAMEWORK-004 | Low | B | `buildInfo()` includes the changing build time by default. Exclude `time` for repeatable builds. |
+| BUILD-FRAMEWORK-005 | Low | B | Review `enforcedPlatform` for the Spring Boot BOM. Spring documents `platform` and its dependency management plugin. Quarkus requires `enforcedPlatform` and is excluded. |
+| BUILD-STRUCTURE-001 | Low | B | Consider convention plugins instead of cross-project `allprojects` or `subprojects` blocks. |
+| BUILD-STRUCTURE-002 | Low | B | Keep `afterEvaluate` as a last resort. Prefer lazy providers or plugin callbacks. |
+| BUILD-STRUCTURE-003 | Low | B | Prefer the `plugins` block to a `buildscript` classpath or `apply plugin:`. Spring's `apply plugin: 'io.spring.dependency-management'` alone is exempt. |
+| BUILD-STRUCTURE-004 | Low | A | Set `rootProject.name` in settings to avoid directory-dependent names. |
+| BUILD-STRUCTURE-005 | Tip | A | Compare `buildSrc` with an included `build-logic` build. Settings plugins may need a separate build; many build-logic subprojects can favor `buildSrc`. |
+| BUILD-STRUCTURE-006 | Low | B | Replace eager task creation, lookups and callbacks with `register`, `named` and `configureEach` where possible. |
+
+The Spring Boot checks compare minimums, not full compatibility ranges. For Spring Boot 3.0–3.3 they check
+Gradle 7.5; for 3.4–3.5, Gradle 7.6.4 on the 7.x line or 8.4 on 8.x; for 4.0–4.2, Gradle 8.14.
+All these lines require at least Java 17. Check the [system requirements](https://docs.spring.io/spring-boot/system-requirements.html)
+for your exact release. These minimums do not apply to [Quarkus](https://quarkus.io/guides/gradle-tooling).

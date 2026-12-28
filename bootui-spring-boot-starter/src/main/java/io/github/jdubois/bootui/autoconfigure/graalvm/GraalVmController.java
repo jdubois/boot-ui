@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.core.dto.GraalVmInstallAllResultDto;
 import io.github.jdubois.bootui.core.dto.GraalVmInstallResultDto;
 import io.github.jdubois.bootui.core.dto.GraalVmReadinessReport;
 import io.github.jdubois.bootui.core.dto.GraalVmScanProgressDto;
+import io.github.jdubois.bootui.engine.advisor.AdvisorViolationException;
 import io.github.jdubois.bootui.engine.graalvm.GraalVmMetadataGenerator;
 import io.github.jdubois.bootui.engine.graalvm.GraalVmReadinessScanner;
 import io.github.jdubois.bootui.engine.graalvm.GraalVmReadinessScanner.GraalVmScanResult;
@@ -109,8 +110,9 @@ public class GraalVmController {
 
     @PostMapping("/install/all")
     public ResponseEntity<GraalVmInstallAllResultDto> installAll() {
+        String dockerfile = generateDockerfile();
         InstallOutcome metadataOutcome = sourceLayout.install(metadataGenerator.generate(lastResult.metadata()));
-        InstallOutcome dockerfileOutcome = sourceLayout.installDockerfile(generateDockerfile());
+        InstallOutcome dockerfileOutcome = sourceLayout.installDockerfile(dockerfile);
         String status = mostSevere(metadataOutcome.status(), dockerfileOutcome.status());
         boolean installed = "WRITTEN".equals(metadataOutcome.status()) && "WRITTEN".equals(dockerfileOutcome.status());
         String message = installed
@@ -175,15 +177,22 @@ public class GraalVmController {
 
     private GraalVmReadinessReport augment(GraalVmReadinessReport report) {
         Resolution resolution = sourceLayout.resolve();
-        Resolution dockerResolution = sourceLayout.resolveDockerfile();
-        GraalVmDockerfileDto dockerfile = new GraalVmDockerfileDto(
-                generateDockerfile(),
-                dockerResolution.installable(),
-                dockerResolution.installable() ? dockerResolution.displayPath() : dockerResolution.reason());
         return report.withInstallTarget(
                         resolution.installable(),
                         resolution.installable() ? resolution.displayPath() : resolution.reason(),
                         sourceLayout.metadataDirectory())
-                .withDockerfile(dockerfile);
+                .withDockerfile(dockerfilePreview());
+    }
+
+    private GraalVmDockerfileDto dockerfilePreview() {
+        Resolution target = sourceLayout.resolveDockerfile();
+        try {
+            return new GraalVmDockerfileDto(
+                    generateDockerfile(),
+                    target.installable(),
+                    target.installable() ? target.displayPath() : target.reason());
+        } catch (AdvisorViolationException unavailable) {
+            return new GraalVmDockerfileDto("", false, unavailable.getMessage());
+        }
     }
 }
