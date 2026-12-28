@@ -11,6 +11,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
 
+### Fixed
+
+- **Pentesting coverage.** Reports and docs distinguish passive hygiene checks from active Glass-Box probing
+  ([#1973](https://github.com/jdubois/boot-ui/issues/1973)).
+
 ## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven
