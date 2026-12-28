@@ -639,10 +639,17 @@ html.dark .hint-container.details summary:hover::before {
 }
 
 .vp-home > [vp-content] {
-  max-width: var(--content-width);
-  margin: 0 auto 3rem;
+  margin-bottom: 3rem;
   padding-top: 1rem;
   border-top: 1px solid var(--bootui-border);
+}
+
+/* Keep VuePress's scrollable tables on small screens. */
+@media (min-width: 720px) {
+  .vp-home > [vp-content] table {
+    display: table;
+    width: 100%;
+  }
 }
 
 .vp-home > .vp-footer {

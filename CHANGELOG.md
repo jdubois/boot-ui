@@ -14,6 +14,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with the guard locked on
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 
+### Changed
+
+- **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt
+  for your coding agent first, or switch to manual installation.
+- **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
+
+### Fixed
+
+- **Pentesting coverage.** Reports and docs distinguish passive hygiene checks from active Glass-Box probing
+  ([#1973](https://github.com/jdubois/boot-ui/issues/1973)).
+
 ### Security
 
 - **Tailscale identity guard.** Require an allowed login for proxied BootUI requests and reject Funnel traffic
