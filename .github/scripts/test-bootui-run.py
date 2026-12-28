@@ -7,6 +7,8 @@ Gradle consumers use `gradle` on PATH. No changes to Maven or Gradle user settin
 
     python3 .github/scripts/test-bootui-run.py
     python3 .github/scripts/test-bootui-run.py --stack mvc --case smoke
+    python3 .github/scripts/test-bootui-run.py --stack plain
+    python3 .github/scripts/test-bootui-run.py --stack plain --build gradle --dsl kotlin
     python3 .github/scripts/test-bootui-run.py --case packaged  # hash a real pre-existing application jar
     python3 .github/scripts/test-bootui-run.py --version 4.0.8 --actuator both --case no-agent --case no-mcp
     python3 .github/scripts/test-bootui-run.py --build gradle --dsl groovy --stack mvc --case smoke
@@ -43,7 +45,7 @@ POM = ET.parse(ROOT / "pom.xml")
 BOOTUI = POM.findtext("{*}version")
 BASELINE = POM.findtext("{*}properties/{*}spring-boot.version")
 CLI = ROOT / f"bootui-cli/target/bootui-cli-{BOOTUI}-all.jar"
-HEAD = ROOT / ".m2"
+HEAD = Path(os.environ.get("BOOTUI_MAVEN_REPO_LOCAL", ROOT / ".m2")).resolve()
 TAIL = Path.home() / ".m2/bootui-tail"
 PREFIX = "/orders"
 UI = PREFIX + "/dev-console/"
@@ -60,6 +62,7 @@ class Case:
 
 
 CASES = {
+    "short": Case(),
     "smoke": Case(),
     "packaged": Case(),
     "no-agent": Case(("--no-agent",), "bootui.agent.enabled=true"),
@@ -734,18 +737,134 @@ def exercise(args, stack, actuator, name):
     print(f"Passed {label}", flush=True)
 
 
+def plain_java(args, case):
+    """No framework dependencies, launcher changes, or app-owned HTTP port."""
+    print(f"Testing plain Java {args.build} {args.dsl} {case}", flush=True)
+    with tempfile.TemporaryDirectory(prefix="bootui plain ") as folder:
+        project = Path(folder) / "orders"
+        write(project / "src/main/java/demo/Orders.java", """package demo;
+import java.nio.file.*;
+public class Orders extends OrderJob {
+    static { System.setProperty("orders.initialized", "true"); }
+}
+class OrderJob {
+    public static void main(String[] args) throws Exception {
+        if (!Boolean.getBoolean("orders.initialized")) throw new AssertionError("Main class was not initialized");
+        var loader = Orders.class.getClassLoader();
+        if (loader != Thread.currentThread().getContextClassLoader()
+                || loader.getResource("io/github/jdubois/bootui/standalone/BootUi.class") != null)
+            throw new AssertionError("Console classpath leaked");
+        if (!java.util.Arrays.equals(args, new String[]{"two words", "--app-option"}))
+            throw new AssertionError("Main arguments were not preserved");
+        boolean agent = loader.getResource("io/github/jdubois/bootui/agent/bridge/AgentBridge.class") != null;
+        System.out.println("HOST " + ProcessHandle.current().pid() + " agent=" + agent);
+        if (System.getenv("PLAIN_SHORT") == null)
+            for (int i=0; i<1200 && !Files.exists(Path.of("../stop")); i++) Thread.sleep(100);
+    }
+}
+""")
+        if args.build == "maven":
+            maven_tool(project, case, args.maven4)
+            write(project / "pom.xml", """<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example</groupId><artifactId>orders</artifactId><version>1</version>
+  <properties><maven.compiler.release>17</maven.compiler.release></properties>
+  <build><plugins><plugin>
+    <groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.5.0</version>
+    <configuration><mainClass>demo.Orders</mainClass>
+      <arguments><argument>two words</argument><argument>--app-option</argument></arguments>
+    </configuration>
+  </plugin></plugins></build>
+</project>
+""")
+        else:
+            ext = ".gradle.kts" if args.dsl == "kotlin" else ".gradle"
+            write(project / ("settings" + ext), 'rootProject.name = "orders"\n')
+            write(project / ("build" + ext), f"""plugins {{ id("application") }}
+repositories {{
+    maven {{ url = uri("{HEAD.as_uri()}"); content {{ includeGroup("com.julien-dubois.bootui") }} }}
+    mavenCentral {{ content {{ excludeGroup("com.julien-dubois.bootui") }} }}
+}}
+application {{ mainClass.set("demo.Orders") }}
+tasks.withType(JavaExec::class.java).configureEach {{ args("two words", "--app-option") }}
+""".replace("JavaExec::class.java", "JavaExec" if args.dsl == "groovy" else "JavaExec::class.java"))
+        home = project.parent / "home"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BOOTUI_")}
+        env.update(BOOTUI_HOME=str(home), BOOTUI_PATH=UI.rstrip("/"), BOOTUI_API_PATH=API,
+                   BOOTUI_STANDALONE_APPLICATION_NAME="orders", BOOTUI_NO_UPDATE_CHECK="1")
+        flags = CASES[case].flags
+        if case == "short":
+            env["PLAIN_SHORT"] = "1"
+        if case == "off":
+            env["BOOTUI_ENABLED"] = "OFF"
+        if case in ("no-both", "no-mcp", "no-agent"):
+            env["BOOTUI_MCP_ENABLED"] = "ON"
+        before = snapshot(project)
+        log = project.parent / "launch.log"
+        with log.open("wb") as stream:
+            child = subprocess.Popen(["java", "-jar", CLI, "run", *flags], cwd=project, env=env, stdout=stream,
+                                     stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            if case == "short":
+                require(child.wait(timeout=args.timeout) == 0, log.read_text(errors="replace")[-2400:])
+                require("HOST " in log.read_text(), "Project main never ran")
+                require(not list(home.glob("instances/*.json")), "Short launch left a lease")
+                require(snapshot(project) == before, "Short launch changed project files")
+                print(f"Passed plain Java {args.build} {args.dsl} {case}", flush=True)
+                return
+            end = time.monotonic() + args.timeout
+            while time.monotonic() < end:
+                text = log.read_text(errors="replace")
+                host = re.search(r"HOST (\d+) agent=(true|false)", text)
+                api = re.search(r"API: http://127\.0\.0\.1:(\d+)" + API + r" \(instance (\w+)\)", text)
+                if host and (api or "BootUI is inactive." in text):
+                    break
+                require(child.poll() is None, text[-3000:])
+                time.sleep(.1)
+            else:
+                raise AssertionError(log.read_text(errors="replace")[-3000:])
+            require((host[2] == "true") == ("--no-agent" not in flags), "Unexpected agent state")
+            if case == "off":
+                require(not api and not list(home.glob("instances/*.json")), "Explicit OFF was overridden")
+            else:
+                require(api and f"Console: http://127.0.0.1:{api[1]}{UI}" in text, text[-2000:])
+                lease = json.loads((home / "instances" / (api[2]+".json")).read_text())
+                require(lease["pid"] == int(host[1]) and lease["framework"] == "Plain Java", "Wrong JVM")
+                require(b'id="app"' in request(int(api[1]), UI), "Missing shell")
+                verify_mcp(int(api[1]), case == "no-agent", "--no-mcp" in flags)
+                output = subprocess.check_output(["java", "-jar", CLI, "--app", "orders", "threads", "--limit", "1",
+                                                  "--json"], env=env, cwd=project, timeout=30)
+                require(len(json.loads(output)["threads"]) == 1, "Live CLI read failed")
+            (project.parent / "stop").touch()
+            require(child.wait(timeout=30) == 0, log.read_text(errors="replace")[-2000:])
+            require(not list(home.glob("instances/*.json")), "Lease survived plain Java shutdown")
+            require(snapshot(project) == before, "Plain Java launch changed project inputs or packaged artifacts")
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                child.wait(timeout=15)
+    print(f"Passed plain Java {args.build} {args.dsl} {case}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", choices=("maven", "gradle"), default="maven")
     parser.add_argument("--maven4", action="store_true", help="Use the pinned Maven 4 wrapper in disposable consumers only")
     parser.add_argument("--dsl", choices=("groovy", "kotlin"), default="groovy")
     parser.add_argument("--version", help="Framework version (defaults to the repository baseline)")
-    parser.add_argument("--stack", choices=("mvc", "webflux", "both", "quarkus"), default="both")
+    parser.add_argument("--stack", choices=("mvc", "webflux", "both", "quarkus", "plain"), default="both")
     parser.add_argument("--actuator", choices=("yes", "no", "both", "auto"), default="auto",
                         help="auto: MVC with Actuator, WebFlux without")
     parser.add_argument("--case", choices=CASES, action="append", help="repeatable; default: " + ", ".join(DEFAULT_CASES))
     parser.add_argument("--timeout", type=int, default=300, help="seconds per launch")
     args = parser.parse_args()
+    if args.stack == "plain":
+        require(CLI.is_file(), f"Package the CLI first: missing {CLI}")
+        for case in args.case or ("smoke", "no-both", "no-agent", "off", "short"):
+            require(case in {"smoke", "no-both", "no-agent", "no-mcp", "off", "short"}, "Unsupported plain Java case")
+            plain_java(args, case)
+        return
+    require("short" not in (args.case or []), "Short jobs require --stack plain")
     if any(name.startswith("profile-") for name in (args.case or [])):
         require(args.stack == "quarkus" and args.build == "maven", "Profile cases require Quarkus with Maven")
     if args.maven4:

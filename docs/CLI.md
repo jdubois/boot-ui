@@ -199,7 +199,7 @@ turns off the passive notice everywhere, and `BOOTUI_MAVEN_REPO` points it at a 
 Check `bootui --version` and `bootui run --help` before starting.
 [Setup](SETUP.md#run-from-source) offers manual installation and a prompt for your coding agent.
 
-Change into one trusted web application directory. Use a compatible JDK 17+ (21+ for Quarkus 4).
+Change into one trusted application directory. Use a compatible JDK 17+ (21+ for Quarkus 4).
 The wrapper, plugins and app run with your permissions. Choose a directory with just one build system:
 
 - **Maven:** Use a Spring Boot 4.x MVC or WebFlux module with `spring-boot:run` or a standalone Quarkus app with `quarkus:dev`.
@@ -211,6 +211,19 @@ The wrapper, plugins and app run with your permissions. Choose a directory with 
   `build.gradle.kts` (Kotlin DSL). The CLI prefers `gradlew` or `gradlew.bat`, falling back to system `gradle`
   only if the wrapper is absent. It passes a temporary init script for this launch, never installing it in
   Gradle user home. Maven is not required.
+
+**Unreleased:** the latest release does not launch [plain Java applications](setup/standalone.md).
+For Maven, configure a `mainClass` on `org.codehaus.mojo:exec-maven-plugin`. BootUI compiles the project
+and runs that `exec:java` entry point in its own JVM, not inside Maven. For single-project Gradle builds,
+apply `application` and configure `application.mainClass`. BootUI uses the `run` task. Use a classpath
+application without an existing BootUI dependency. The application must define `public static void main(String[])`.
+Maven supports a single JAR project, the plugin or `default-cli` configuration, and literal `<arguments>`.
+Use `BOOTUI_*` environment variables rather than Maven-only `-Dbootui.*` settings, which the launcher rejects.
+Use the library for custom executions, module launches or extra JVM settings.
+
+For plain Java, `bootui run` opts in for this launch only. Explicit `BOOTUI_ENABLED=OFF` or `AUTO` keeps the
+console off. The agent attaches but stays dormant unless skipped with `--no-agent`. MCP defaults off;
+set `BOOTUI_MCP_ENABLED=ON` to start it, or pass `--no-mcp` to prevent runtime enablement too.
 
 For a Spring Boot Maven reactor, run from the application module. If sibling dependencies are missing, install
 them first from the root with `./mvnw -pl :your-app -am install`, replacing `your-app` with the app’s artifact ID.
@@ -231,7 +244,7 @@ Run the command without a file argument. For a repackaged Spring Boot 4 web JAR 
 [Spring Runner image](setup/environments.md#run-an-existing-spring-boot-jar-without-changing-its-build).
 Packaged Quarkus applications cannot add the extension at runtime.
 
-`bootui run` requests both capabilities by default for this launch only:
+For Spring Boot and Quarkus, `bootui run` requests both capabilities by default for this launch only:
 
 - The [Java agent](setup/java-agent.md) instruments the application JVM to show which code ran. `--no-agent`
   prevents BootUI attachment and claims. Attachment alone does not mean the agent is armed or every sensor is ready.
@@ -302,7 +315,7 @@ bootui maven observe -- ./mvnw verify
 
 `observe` preserves normal build output and exit status. Use `mvn` instead of `./mvnw` for system Maven
 or `mvnw.cmd` on Windows. Run from the intended project, not with `-f` or an argument file.
-Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
+Framework Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
 Ordinary Maven and IDE builds are not recorded. To opt in from an IDE, create an external tool or task with
 `bootui` as the executable, `maven observe -- ./mvnw verify` as arguments and the Maven project as the working
 directory. On Windows use `mvnw.cmd`; without a wrapper use `mvn`. Run the task twice to compare successful builds.
@@ -371,7 +384,7 @@ See [Properties](PROPERTIES.md) for `bootui.cli.max-results`, `bootui.cli.execut
 **Unreleased:** the latest release has no [plain Java runtime](FRAMEWORK-SUPPORT.md#plain-java-preview).
 The [standalone console](setup/standalone.md) appears as `Plain Java`. Use `bootui --app <instanceId> tools` to see what the JVM supports,
 or set `-Dbootui.standalone.application-name=order-service` and use `bootui --app order-service threads`.
-Neither `bootui run` nor `bootui ci` supports plain Java.
+`bootui ci` does not assess plain Java.
 
 Active development-mode BootUI instances on Spring MVC, Spring WebFlux, and Quarkus write an owner-only (`0600`)
 lease file `~/.bootui/instances/<instanceId>.json` (inside an `0700` directory, overridable via `BOOTUI_HOME` on both

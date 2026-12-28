@@ -201,6 +201,11 @@ jobs:
       - name: Exercise CI consumer acceptance
         run: python3 -B .github/scripts/ci-consumer-acceptance.py --maven-repository "$HOME/.m2/repository"
 
+      - name: Launch a plain Java application with the packaged CLI
+        run: |
+          BOOTUI_MAVEN_REPO_LOCAL="$HOME/.m2/repository" \
+            python3 -B .github/scripts/test-bootui-run.py --stack plain --case smoke --case no-both --case off
+
       - name: Exercise documented CI examples against the source candidate
         timeout-minutes: 30
         run: python3 -B .github/scripts/ci-example-acceptance.py --maven-repository "$HOME/.m2/repository"

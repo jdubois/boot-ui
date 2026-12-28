@@ -506,6 +506,37 @@ class RunCommandTests {
     }
 
     @Test
+    void refusesFrameworkAndDuplicateBootUiRuntimesBeforeStagingThePlainEntryPoint() throws IOException {
+        Path jar = jar("application.jar", false);
+        try (var launch = new RunCommand.Launch(directory, "gradle", true, true, new PrintWriter(new StringWriter()))) {
+            for (String dependency : List.of(
+                    "io.quarkus:quarkus-core",
+                    "org.springframework.boot:spring-boot",
+                    "com.julien-dubois.bootui:bootui-standalone")) {
+                var host = read(dependency + ":jar:1.0:runtime:" + jar);
+                assertThatThrownBy(() -> PlainJavaRun.prepare(launch, host, read(""), "demo.Orders"))
+                        .isInstanceOf(IOException.class)
+                        .hasMessageContaining("Plain Java launch");
+            }
+            assertThat(launch.marker).doesNotExist();
+        }
+    }
+
+    @Test
+    void plainJavaRejectsInheritedOverridesWithoutEchoingValues() throws IOException {
+        for (String name : List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
+            PlainJavaRun.checkEnvironment(Map.of(name, "-Xmx128m -Dbootui.read-only=true"));
+            for (String flag : List.of(
+                    "-javaagent:private.jar", "@private", "'--class-path=private'", "-Djava.class.path=private")) {
+                assertThatThrownBy(() -> PlainJavaRun.checkEnvironment(Map.of(name, "-Xmx64m " + flag)))
+                        .isInstanceOf(IOException.class)
+                        .hasMessageContaining(name)
+                        .hasMessageNotContaining("private");
+            }
+        }
+    }
+
+    @Test
     void rejectsMixedBootVersionsAndOlderStartersInsteadOfLayeringAnotherStarter() throws IOException {
         Path legacy = jar("old.jar", false);
         RunClasspath mixed = host("org.springframework.boot:spring-boot-actuator:jar:4.1.2:compile:" + legacy);

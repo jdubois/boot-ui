@@ -158,6 +158,9 @@ See the [command line reference](CLI.md) for custom URLs, output formats and oth
 [`bootui run`](CLI.md#run-from-source) starts your app with BootUI for one launch without
 editing `pom.xml` or your Gradle build. It reuses a compatible starter or extension if you already have one.
 
+**Unreleased:** the latest release does not launch [plain Java projects](setup/standalone.md#run-a-project-without-editing-it).
+The preview supports Maven's configured `exec:java` main class and Gradle's `application` plugin.
+
 <RunQuickstart />
 
 For a multi-module Spring Boot project, run `bootui run` from the application module, not the reactor root.
@@ -165,7 +168,7 @@ If it depends on sibling modules, [install them first](CLI.md#run-from-source).
 
 ### Record a Maven build
 
-`bootui run` records the Maven launch, not a full build. To see all modules in
+For Spring Boot and Quarkus, `bootui run` records the Maven launch, not a full build. To see all modules in
 [Maven Dashboard](features/developer-tools.md#maven-dashboard), run this from the reactor root:
 
 ```bash

@@ -78,6 +78,10 @@ Never install one in Gradle user home. Stop on ambiguity or unsupported builds. 
 contract; report upgrade guidance rather than adding a second starter. Never edit the build or configure a client
 as a fallback. For unsupported Quarkus builds, point to the [permanent extension](https://www.julien-dubois.com/boot-ui/setup/quarkus).
 
+**Unreleased:** the latest release does not launch plain Java. Check that `bootui run --help` names plain Java
+before using a configured Maven `exec:java` main class or Gradle `application` project. No installed BootUI
+dependency is needed. The isolated console leaves the agent dormant and defaults MCP off.
+
 Explain the default Java instrumentation and local MCP server. Honor `--no-agent` and `--no-mcp` independently
 or together. Keep the terminal attached, verify only this instance with read-only checks and report the actual
 console URL, agent and MCP states and where to press Ctrl+C. Do not infer success from requested defaults.
@@ -102,7 +106,7 @@ Choose exactly one dependency:
 
 **Unreleased:** the latest release has no [plain Java adapter](https://www.julien-dubois.com/boot-ui/setup/standalone).
 For an approved source build, use a full JDK 17+, call `BootUi.start()` in a development-only try-with-resources
-block and pass `-Dbootui.enabled=true`. Use the printed loopback URL. Do not use `bootui run` or `bootui ci`.
+block and pass `-Dbootui.enabled=true`. Use the printed loopback URL. Do not use `bootui ci` for plain Java.
 
 Verify that the chosen release contains the selected adapter; do not assume a BootUI version published for Quarkus 3
 also contains Quarkus 4. Do not substitute adapters, install both generations, or silently build a source candidate

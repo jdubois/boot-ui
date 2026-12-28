@@ -1,13 +1,18 @@
 package io.github.jdubois.bootui.standalone;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
+import io.github.jdubois.bootui.engine.correlation.RunIdentity;
+import io.github.jdubois.bootui.engine.javaagent.AgentBridgeAccess;
 import io.github.jdubois.bootui.engine.mcp.McpProtocol;
 import io.github.jdubois.bootui.engine.support.BootUiThreads;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -44,6 +49,34 @@ public final class BootUi implements AutoCloseable {
      */
     public static BootUi start() throws IOException {
         return start(StandaloneSettings.system());
+    }
+
+    /** Entry point for the CLI's isolated child JVM, not a classpath activation hook. */
+    public static BootUi startForLaunch(Path marker) throws IOException {
+        if (!StandaloneSettings.isolated() || !marker.toString().equals(System.getenv("BOOTUI_RUN_DIRECTORY")))
+            throw new IllegalArgumentException("Expected the bootui run launch directory.");
+        var launch = LaunchSignal.read(marker);
+        var settings = StandaloneSettings.launched(launch);
+        var console = start(settings);
+        boolean reported = false;
+        try {
+            var status = new Properties();
+            if (settings.enabled()) {
+                status.setProperty("baseUrl", "http://" + console.url.getRawAuthority());
+                status.setProperty("apiPath", settings.apiPath());
+                status.setProperty("uiPath", settings.path());
+                status.setProperty("instanceId", RunIdentity.instanceId());
+                status.setProperty("mcp", Boolean.toString(console.handler.mcpEnabled()));
+                status.setProperty("agent", AgentBridgeAccess.locate().present() ? "DORMANT" : "NOT_ATTACHED");
+            } else {
+                status.setProperty("reason", "STANDALONE_DISABLED");
+            }
+            launch.ready(settings.enabled(), status);
+            reported = true;
+            return console;
+        } finally {
+            if (!reported) console.close();
+        }
     }
 
     static BootUi start(StandaloneSettings settings) throws IOException {
@@ -85,7 +118,7 @@ public final class BootUi implements AutoCloseable {
             URI url = URI.create(baseUrl + settings.path() + "/");
             startDispatcher(server);
             lease.publish(settings, handler, baseUrl);
-            if (settings.showBanner()) {
+            if (settings.showBanner() && settings.source().launch() == null) {
                 String banner = "BootUI is available at " + url;
                 // Premain must not initialize the host's logging formatter or its default time zone.
                 if (StandaloneSettings.isolated()) System.err.println("[BootUI agent] " + banner);

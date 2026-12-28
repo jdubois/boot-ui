@@ -15,6 +15,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   application or enabling instrumentation ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Jakarta Servlet capture.** Register a development filter to inspect HTTP timings, status and route rankings
   without recording request URLs, headers or bodies ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
+- **Plain Java launcher.** Use `bootui run` with a Maven `exec:java` main class or Gradle `application` project
+  without editing the build ([#1970](https://github.com/jdubois/boot-ui/issues/1970)).
 - **Gradle Build advisor.** Check local Groovy and Kotlin builds without running Gradle, in BootUI or with
   `bootui gradle doctor` ([#1968](https://github.com/jdubois/boot-ui/issues/1968)).
 - **Build setup on Home.** When no build panel is available, **Improve its build** shows

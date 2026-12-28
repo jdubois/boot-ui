@@ -10,8 +10,10 @@ applyTo: "bootui-cli/**,bootui-engine/**/mcp/**,bootui-engine/**/cli/**,docs/AI-
   management), `ci` (client-side orchestration), `init` (local MCP configuration setup), `instances` (local
   instance discovery), `maven` (offline checks and explicit build recording), and `run` (one local launch) are deliberate local exceptions outside the tool manifest.
   Keep local output/exit contracts documented and never start the passive update check for them or help/version.
-- `run` launches one trusted Spring Boot or Quarkus app without project or client edits.
+- `run` launches one trusted Spring Boot, Quarkus or plain Java app without project or client edits.
   Support Maven `spring-boot:run` and standalone `quarkus:dev`, and single-project Gradle `bootRun` and `quarkusDev`.
+  Plain Java uses the Maven `exec:java` main class in a separate JVM or single-project Gradle `application`.
+  Keep its console isolated, its agent dormant and MCP off by default; never attach to the build tool JVM.
   For Quarkus on Maven keep the POM and output temporary, link only `src`, and check for dependency drift. Prefer wrappers
   (`mvnw`/`mvnw.cmd`, `gradlew`/`gradlew.bat`); use system tools only if absent. Keep the Gradle init script
   temporary, never installed in Gradle user home.

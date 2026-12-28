@@ -163,12 +163,14 @@ cache hit alone does not mean the module inputs matched. Test results and releas
 
 ### Launcher consumers
 
-After installing the CLI, Java agent, starter and matching Quarkus runtime/deployment modules in the worktree
+After installing the CLI, Java agent, standalone adapter, starter and matching Quarkus runtime/deployment modules in the worktree
 repository, exercise `bootui run` against disposable applications on a POSIX host. The Gradle cases need `gradle`
 on PATH. Use `--case smoke` for a single default launch and ordinary restart, or omit it for the full matrix.
 
 ```bash
 python3 .github/scripts/test-bootui-run.py
+python3 .github/scripts/test-bootui-run.py --stack plain
+python3 .github/scripts/test-bootui-run.py --stack plain --build gradle --dsl kotlin
 python3 .github/scripts/test-bootui-run.py --stack quarkus
 python3 .github/scripts/test-bootui-run.py --maven4 --case smoke
 python3 .github/scripts/test-bootui-run.py --maven4 --stack mvc --case spring-profile --case late-agent-off

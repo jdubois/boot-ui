@@ -40,6 +40,10 @@ final class RunClasspath {
 
     private final Map<Key, Artifact> artifacts = new LinkedHashMap<>();
 
+    List<Artifact> entries() {
+        return List.copyOf(artifacts.values());
+    }
+
     static RunClasspath read(Path listing) throws IOException {
         RunClasspath result = new RunClasspath();
         for (String line : Files.readAllLines(listing)) {

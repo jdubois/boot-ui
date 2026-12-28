@@ -36,7 +36,7 @@ final class StandaloneTools implements AutoCloseable {
         var mode = source.get("bootui.mcp.enabled", "OFF").strip();
         configuredMode =
                 mode.equalsIgnoreCase("AUTO") ? "AUTO" : source.flag("bootui.mcp.enabled", false) ? "ON" : "OFF";
-        enabled = configuredMode.equals("ON");
+        enabled = !source.mcpVetoed() && configuredMode.equals("ON");
         var allowlist = McpToolAllowlist.parse(source.get(McpToolAllowlist.PROPERTY, null));
         maxResults = source.positive("bootui.mcp.max-results", 200);
         long timeout =

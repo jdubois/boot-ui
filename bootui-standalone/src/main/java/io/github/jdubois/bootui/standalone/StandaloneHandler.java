@@ -107,6 +107,10 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
         return tools.cli().enabled();
     }
 
+    boolean mcpEnabled() {
+        return tools.status().enabled();
+    }
+
     @Override
     public void close() {
         try {

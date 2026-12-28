@@ -12,6 +12,13 @@ same local Maven repository in your application (`mavenLocal()` for Gradle).
 Use this adapter for a local Java program without Spring Boot or Quarkus. If you only want to
 [check a Maven or Gradle build](build-tools.md), use the CLI without changing your application.
 
+## Run a project without editing it
+
+**Unreleased:** the latest release of `bootui run` does not launch plain Java. With a matching source-built
+CLI and the standalone and agent artifacts in your build's repositories, run `bootui run` from a trusted
+application directory. See [supported Maven and Gradle builds](../CLI.md#run-from-source). You do not need
+the entry point below. The isolated launch does not provide Architecture or Servlet capture.
+
 ## Add the dependency
 
 Use a full JDK 17 or later with `jdk.httpserver`. Put the dependency and the entry point below in a
@@ -138,4 +145,4 @@ Use `-Dbootui.read-only=true` to refuse actions on all three interfaces.
 
 See [available panels and limits](../FRAMEWORK-SUPPORT.md#plain-java-preview),
 [standalone settings](../PROPERTIES.md#plain-java-preview) and the [command table](../CLI.md#every-command).
-`bootui run` and `bootui ci` do not support plain Java.
+`bootui ci` does not assess plain Java.

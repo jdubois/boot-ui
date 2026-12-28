@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jdubois.bootui.conformance.BootUiHttpProbe;
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -12,8 +13,43 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 
 class BootUiTests {
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void aCliLaunchHonorsExplicitActivationAndTheMcpVeto(@TempDir Path root) throws Exception {
+        var signal = new LaunchSignal(root, false, false);
+        var original = new java.util.HashMap<String, String>();
+        Map.of("bootui.enabled", "OFF", "bootui.mcp.enabled", "ON", "bootui.cli.instance-discovery.enabled", "false")
+                .forEach((key, value) -> original.put(key, System.setProperty(key, value)));
+        try {
+            for (String mode : new String[] {"OFF", "AUTO", "false"}) {
+                System.setProperty("bootui.enabled", mode);
+                assertThat(StandaloneSettings.launched(signal).enabled()).isFalse();
+            }
+            System.setProperty("bootui.enabled", "ON");
+            try (var console = BootUi.start(StandaloneSettings.launched(signal))) {
+                var probe = new BootUiHttpProbe(console.url().orElseThrow().toString());
+                assertThat(probe.get("/api/mcp-server").json().get("enabled").asBoolean())
+                        .isFalse();
+                assertThat(probe.request(
+                                        "POST",
+                                        "/api/mcp-server/toggle",
+                                        Map.of("Content-Type", "application/json"),
+                                        "{\"enabled\":true}")
+                                .status())
+                        .isEqualTo(403);
+            }
+        } finally {
+            original.forEach((key, value) -> {
+                if (value == null) System.clearProperty(key);
+                else System.setProperty(key, value);
+            });
+        }
+    }
+
     @Test
     void requiresExplicitOptInAndSystemPropertiesOverrideEnvironment() throws Exception {
         var env = Map.of("BOOTUI_ENABLED", "true", "BOOTUI_PATH", "/dev/", "BOOTUI_API_PATH", "/internal");

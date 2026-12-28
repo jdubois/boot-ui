@@ -35,7 +35,8 @@ claim that any selected release contains this adapter. Verify that release's art
 
 **Unreleased:** the latest release does not include the [plain Java preview](FRAMEWORK-SUPPORT.md#plain-java-preview).
 The `bootui-standalone` library requires an explicit [development entry point](setup/standalone.md) on JDK 17+
-and `bootui.enabled=true` or `ON`. Without both, it starts no listener and writes no lease. An active console
+and `bootui.enabled=true` or `ON`. The [source launcher](CLI.md#run-from-source) supplies opt-in for one
+verified child JVM unless the application explicitly opts out. Without opt-in, BootUI starts no listener and writes no lease. An active console
 binds only to `127.0.0.1`, on an assigned port by default. It rejects remote access and proxy trust settings.
 The [agent alternative](setup/standalone.md#start-without-changing-the-application) accepts only explicit
 premain opt-in with version-matched companions, never `agentmain`. It makes no instrumentation claim.
@@ -4031,7 +4032,7 @@ Design rules:
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),
   overriding the configured property for the lifetime of the running application. While disabled, JSON-RPC requests are
   refused in-band with a `server disabled` error.
-- For an eligible `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
+- For an eligible Spring Boot or Quarkus `bootui run`, an absent MCP mode starts local MCP; explicit `OFF` or `AUTO`
   still starts it disabled. `--no-mcp` vetoes both startup and live enablement, even with explicit `ON`.
 - **In-process and dependency-light.** Implemented as a hand-rolled JSON-RPC 2.0 server (`initialize`, `ping`,
   `server/discover`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`) served over the existing HTTP stack at
@@ -4348,6 +4349,11 @@ Design rules:
   application settings or fail the launch. Verify the launched process and instance identity before reporting
   loopback URLs, using separate UI and API mounts. Distinguish inactive and unverified from failure. Stream logs,
   relay the launched build’s exit status, return `1` on usage or launcher errors and stop only this launch on Ctrl+C.
+- **Unreleased:** unlike the latest release, `bootui run` also accepts a plain Java classpath application with a
+  Maven `exec:java` main class or the Gradle `application` plugin. Run Maven's entry point outside Maven, or
+  use Gradle's `run` task. Only the temporary JDK entry point joins the application classpath. The CLI verifies
+  the child PID, launch marker and loopback instance. The isolated console leaves sensors dormant and MCP off
+  by default. `--no-agent` prevents attachment and `--no-mcp` also vetoes live enablement. No `bootui ci` support.
 - **Local documentation and updates are client-side exceptions.** `docs` lists, reads, and searches release-bundled
   user documentation without an application, filesystem writes, or network access. Pages are raw Markdown unless
   `--json` is explicit, including when piped. `update --check` performs a fresh bounded Maven lookup without local

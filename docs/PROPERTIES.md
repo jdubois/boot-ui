@@ -26,6 +26,8 @@ It reads system properties first, then environment variables (uppercase with dot
 underscores), once at startup. It does not load configuration files.
 
 - `bootui.enabled=true` or `ON` enables an explicit start. Missing, `AUTO`, `OFF` and `false` leave it off.
+- [`bootui run`](CLI.md#run-from-source) supplies the opt-in for its own JVM when `bootui.enabled` is absent.
+  On plain Java, MCP still defaults off. `--no-mcp` also blocks the live toggle.
 - The [agent launch](setup/standalone.md#start-without-changing-the-application) also requires a
   `standalone=<absolute-directory>` agent argument. `bootui.agent.enabled=false` prevents that launch.
 - `bootui.standalone.port` defaults to `0` (an assigned port). A requested port must be free. The listener
@@ -134,7 +136,7 @@ settings" below.
 ## Global settings
 
 Defaults below describe ordinary launches. [`bootui run`](setup/activation.md#one-launch-without-a-profile)
-can activate Spring Boot without a profile and requests Java instrumentation and local MCP for one launch.
+can activate Spring Boot without a profile and requests Java instrumentation and local MCP for framework launches.
 It writes no property overrides. `--no-agent` and `--no-mcp` take precedence over configuration.
 
 | Property                         | Default                                 | Description                                                                                                                     |
@@ -1191,7 +1193,7 @@ The [plain Java preview](#plain-java-preview) has no development profile and alw
 
 MCP stays off by default with a production or disabled profile, `bootui.allow-non-localhost=true`, any trusted
 proxy range, or `bootui.trust-container-gateway=AUTO` or `ON`. Native images do not start MCP automatically.
-An eligible [`bootui run`](CLI.md#run-from-source) still requests local MCP. `--no-mcp` prevents both startup
+On Spring Boot and Quarkus, [`bootui run`](CLI.md#run-from-source) still requests local MCP. `--no-mcp` prevents both startup
 and runtime enablement for that launch.
 
 `POST <bootui.api-path>/mcp` uses the web UI's API access rules, masking and panel permissions. Local clients can

@@ -7,6 +7,7 @@ import io.github.jdubois.bootui.core.SecretMasker;
 import io.github.jdubois.bootui.core.ValueExposure;
 import io.github.jdubois.bootui.core.dto.PanelDto;
 import io.github.jdubois.bootui.core.dto.PanelsReport;
+import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.heapdump.HeapDumpService;
 import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.engine.panel.BootUiPanels;
@@ -47,19 +48,30 @@ record StandaloneSettings(
                 System::getProperty,
                 System.getenv(),
                 InternalPackageMatcher.BOOTUI.matchesName(caller) ? "" : caller,
-                servlet);
+                servlet,
+                null);
         if (settings.enabled()) rejectNestedAllowlist(System.getProperties().stringPropertyNames());
         return settings;
     }
 
     static StandaloneSettings read(Function<String, String> properties, Map<String, String> environment) {
-        return read(properties, environment, "", false);
+        return read(properties, environment, "", false, null);
+    }
+
+    static StandaloneSettings launched(LaunchSignal launch) {
+        var settings = read(System::getProperty, System.getenv(), "", false, launch);
+        if (settings.enabled()) rejectNestedAllowlist(System.getProperties().stringPropertyNames());
+        return settings;
     }
 
     private static StandaloneSettings read(
-            Function<String, String> properties, Map<String, String> environment, String caller, boolean servlet) {
-        var value = new Source(properties, environment::get);
-        String mode = value.get("bootui.enabled", "OFF");
+            Function<String, String> properties,
+            Map<String, String> environment,
+            String caller,
+            boolean servlet,
+            LaunchSignal launch) {
+        var value = new Source(properties, environment::get, launch);
+        String mode = value.get("bootui.enabled", launch == null ? "OFF" : "ON");
         if (mode.strip().equalsIgnoreCase("auto") || !parseFlag(mode, "bootui.enabled")) {
             return new StandaloneSettings(
                     false, false, 0, null, null, null, value, ValueExposure.METADATA_ONLY, "", "");
@@ -176,7 +188,7 @@ record StandaloneSettings(
     private static String architectureUnavailable(String basePackage) {
         // The agent's platform-parent loader cannot resolve application-only dependency bytecode.
         if (isolated())
-            return "Architecture requires BootUi.start() on the application classpath, not the isolated agent launch.";
+            return "Architecture requires BootUi.start() on the application classpath, not an isolated launch.";
         if (basePackage.isEmpty()) return "Set bootui.standalone.base-package to the application's Java package.";
         try {
             Class.forName("com.tngtech.archunit.core.importer.ClassFileImporter", false, BootUi.class.getClassLoader());
@@ -196,6 +208,8 @@ record StandaloneSettings(
         boolean enabled = source.flag(key + ".enabled", true);
         String restriction =
                 switch (panel.id()) {
+                    case BootUiPanels.MCP_SERVER ->
+                        source.mcpVetoed() ? "MCP is disabled by bootui run --no-mcp." : null;
                     case BootUiPanels.CONFIG ->
                         "Standalone configuration comes from system properties and environment variables.";
                     case BootUiPanels.VULNERABILITIES -> "Standalone provides a local dependency inventory only.";
@@ -245,7 +259,11 @@ record StandaloneSettings(
                 restriction != null ? restriction : readOnly ? reason : null);
     }
 
-    record Source(Function<String, String> properties, Function<String, String> environment) {
+    record Source(Function<String, String> properties, Function<String, String> environment, LaunchSignal launch) {
+        boolean mcpVetoed() {
+            return launch != null && !launch.mcp();
+        }
+
         String get(String key, String fallback) {
             String property = properties.apply(key);
             if (property != null) return property;

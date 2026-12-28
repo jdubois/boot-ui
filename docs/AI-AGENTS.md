@@ -323,7 +323,7 @@ answers on a request-scoped `text/event-stream`; every other response is a singl
 stream in either era (`405`). See [Protocol eras](#protocol-eras) for the details a client implementer needs.
 For upgrades, see [MCP tool and configuration compatibility](#mcp-tool-and-configuration-compatibility).
 
-[`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
+On Spring Boot and Quarkus, [`bootui run`](CLI.md#run-from-source) requests local MCP for one launch unless
 the app configures a mode. Check the reported state and URL. `--no-mcp` prevents enablement for the whole run.
 The command does not run `bootui init` or change client settings.
 

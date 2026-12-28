@@ -5,7 +5,7 @@ Set this up only when the user asks to connect an agent or MCP client to BootUI.
 your tool list, just call them — there is nothing to configure. For a one-off diagnostic, use the CLI instead. The full
 guide is at `https://github.com/jdubois/boot-ui/blob/main/docs/AI-AGENTS.md`.
 
-`bootui run` requests local MCP for this launch if no mode is configured. Check its reported state.
+On Spring Boot and Quarkus, `bootui run` requests local MCP for this launch if no mode is configured. Check its reported state.
 Respect explicit `OFF` or `AUTO` and never try to override `--no-mcp`. A launch request is not client setup approval.
 
 Check the MCP Server panel first. **Unreleased change:** Unlike the latest release, ordinary local Spring Boot
