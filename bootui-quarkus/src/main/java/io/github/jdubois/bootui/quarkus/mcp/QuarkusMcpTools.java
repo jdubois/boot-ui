@@ -14,6 +14,7 @@ import io.github.jdubois.bootui.engine.mcp.McpToolCatalog;
 import io.github.jdubois.bootui.engine.mcp.McpToolDescriptions;
 import io.github.jdubois.bootui.engine.memory.LowFootprintService;
 import io.github.jdubois.bootui.engine.memory.MemoryAgentViews;
+import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAvailability;
 import io.github.jdubois.bootui.quarkus.web.AiResource;
 import io.github.jdubois.bootui.quarkus.web.ArchitectureResource;
@@ -312,34 +313,23 @@ public class QuarkusMcpTools {
                 registry,
                 availability,
                 tool("get_memory_report", McpToolDescriptions.quarkus("get_memory_report"), args -> memory.memory()));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "get_build_report",
-                        McpToolDescriptions.quarkus("get_build_report"),
-                        args -> McpAgentViews.builds(build.build())));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "get_build_advisor_report",
-                        McpToolDescriptions.quarkus("get_build_advisor_report"),
-                        args -> buildAdvisor.buildAdvisor()));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "build_advisor_scan",
-                        McpToolDescriptions.quarkus("build_advisor_scan"),
-                        args -> McpScanSummaries.buildAdvisor(buildAdvisor.scan())));
-        addIfAvailable(
-                registry,
-                availability,
-                tool(
-                        "get_build_advisor_rule_violations",
-                        McpToolDescriptions.quarkus("get_build_advisor_rule_violations"),
-                        args -> buildAdvisor.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
+        // Project markers can change after this singleton is created. Gate these tools in tools().
+        registry.add(tool(
+                "get_build_report",
+                McpToolDescriptions.quarkus("get_build_report"),
+                args -> McpAgentViews.builds(build.build())));
+        registry.add(tool(
+                "get_build_advisor_report",
+                McpToolDescriptions.quarkus("get_build_advisor_report"),
+                args -> buildAdvisor.buildAdvisor()));
+        registry.add(tool(
+                "build_advisor_scan",
+                McpToolDescriptions.quarkus("build_advisor_scan"),
+                args -> McpScanSummaries.buildAdvisor(buildAdvisor.scan())));
+        registry.add(tool(
+                "get_build_advisor_rule_violations",
+                McpToolDescriptions.quarkus("get_build_advisor_rule_violations"),
+                args -> buildAdvisor.ruleViolations(args.id(), args.scanId(), args.offset(), args.limit())));
         addIfAvailable(
                 registry,
                 availability,
@@ -983,7 +973,16 @@ public class QuarkusMcpTools {
 
     /** All tools in advertised order. */
     public List<McpTool> tools() {
-        return tools;
+        boolean dashboard = availability.isPanelAvailable(BootUiPanels.BUILD);
+        boolean advisor = availability.isPanelAvailable(BootUiPanels.BUILD_ADVISOR);
+        if (dashboard && advisor) return tools;
+        return tools.stream()
+                .filter(tool -> switch (tool.panelId()) {
+                    case BootUiPanels.BUILD -> dashboard;
+                    case BootUiPanels.BUILD_ADVISOR -> advisor;
+                    default -> true;
+                })
+                .toList();
     }
 
     private static void addIfAvailable(List<McpTool> registry, QuarkusPanelAvailability availability, McpTool tool) {

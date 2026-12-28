@@ -257,6 +257,18 @@ initial requests or a guessed port. An inactive console can accompany a healthy 
 the startup log, local discovery, TLS and custom paths. Press **Ctrl+C** in that terminal to stop the launch.
 Help exits `0`; usage and launcher errors exit `1`. The CLI relays the launched build’s exit status.
 
+## Gradle builds
+
+**Unreleased:** the latest release checks only Maven projects. Run `bootui gradle doctor [--json]` in a Gradle
+checkout to check local declarations without running Gradle or contacting an app. Findings exit 0; unreadable
+inputs and usage errors exit 1. JSON includes the checkout ID, project count, limitations and all rules.
+Review [what the scanner can see](BUILD-CHECKS.md) before acting on heuristic findings.
+
+For a running app, use `bootui build-advisor scan` and `bootui build-advisor report` for either tool.
+Compare the checkout IDs before editing. For [Maven and Gradle setup](setup/build-tools.md), including mixed
+checkouts, run `bootui docs setup-build-tools` offline.
+Recording and `bootui build report` remain Maven-only.
+
 ## Maven builds
 
 Run these commands in a Maven checkout:

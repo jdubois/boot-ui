@@ -2,7 +2,7 @@
 import {actionBusyMessage, getJson, isActionBusyError} from '../api.js'
 import {getBootUiApplicationPath} from '../utils/bootUiPath.js'
 import {computed, inject, onActivated, onDeactivated, onMounted, reactive, ref, useId, watch} from 'vue'
-import {createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
+import {buildAdvisorTitle, createPanelLookup, isPanelEnabled} from '../utils/panelNavigation.js'
 import {panelActionReason} from '../utils/panelState.js'
 import {describeLoadError} from '../utils/loadError.js'
 import {scanStatusBadgeClass, scanStatusLabel} from '../utils/scanStatus.js'
@@ -38,12 +38,13 @@ const platform = computed(() => injectedPanels?.value?.platform ?? localPanels.v
 // Resolves a scanner's display title for the active framework: the shared `spring` advisor renders as
 // "Quarkus" on Quarkus, mirroring App.vue's platform-aware navigation/header titles.
 function displayTitle(def) {
+  if (def.id === 'build-advisor') return buildAdvisorTitle(panelLookup.value.get(def.id))
   return def.titleByPlatform?.[platform.value] || def.title
 }
 
 // Severity-based scanners share the same {severityCounts, scan.status} contract.
 // The scanner order below lays out the advisor cards into a 3-column grid:
-// Architecture, Memory, REST API / Spring, Database, Hibernate / Security, Dependencies, Maven Build.
+// Architecture, Memory, REST API / Spring, Database, Hibernate / Security, Dependencies, Build.
 const scannerDefs = [
   {
     id: 'architecture',
@@ -120,7 +121,6 @@ const scannerDefs = [
   },
   {
     id: 'build-advisor',
-    title: 'Maven Build',
     icon: 'bi-wrench-adjustable',
     tone: 'primary',
     to: '/build-advisor',

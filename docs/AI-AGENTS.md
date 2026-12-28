@@ -14,7 +14,7 @@ An agent reading your source code can only guess at runtime behavior. BootUI giv
 the running application instead:
 
 - **Advisor scans** — architecture, REST API, Spring and Quarkus application checks, Hibernate, Database, JVM memory,
-  Spring Security, pentesting, Dependencies, Maven Build, GraalVM, and CRaC readiness. The agent gets
+  Spring Security, pentesting, Dependencies, build configuration, GraalVM, and CRaC readiness. The agent gets
   the same prioritized, severity-ranked findings the panels show, with remediation hints.
 - **Runtime diagnostics** — a correlated live activity feed (recent HTTP requests, SQL statements, exceptions, and
   security events grouped by request/trace), full exception detail (stack trace, causes, occurrences) by id, security
@@ -438,11 +438,15 @@ user; BootUI's own panel and read-only gates still apply.
 
 The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
 
+**Unreleased change:** unlike the latest release, `get_build_advisor_report` also supports Gradle.
+Use `workspace.tool` to choose the [offline doctor](CLI.md#gradle-builds). Check `evidence.limitations`
+and verify heuristic findings before suggesting edits. Gradle has no recorded build history.
+
 In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
 reads cached checks. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
 Use the [full build summaries](SPECIFICATION.md#maven-builds) rather than the slowest rows: `parallelism` covers
 worker utilization and `downloadSummary` counts observed mirror use and HTTP 429 failures.
-With approval, `build_advisor_scan` checks local declarations without executing Maven.
+With approval, `build_advisor_scan` checks local declarations without executing the build.
 Its `tipCount` is separate from findings. Read `rules` with status `TIP` in the cached report for optional
 experiments, including `snippet` and `followUpSnippets`. Page findings with `get_build_advisor_rule_violations`.
 None of these tools runs Maven or edits project files.

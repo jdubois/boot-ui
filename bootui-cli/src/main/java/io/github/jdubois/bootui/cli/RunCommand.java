@@ -89,12 +89,16 @@ final class RunCommand {
                             + "Change to the application module containing the build file and run 'bootui run' again.\n"
                             + "Only have a Spring Boot 4 executable JAR or WAR? See 'bootui run --help' for the Docker runner.");
         }
-        if (maven && gradle) {
-            throw new IOException(
-                    "BootUI found both Maven and Gradle build files here and cannot choose between them.\n"
-                            + "Run 'bootui run' in a module with one build system, not both. Otherwise use the starter or extension with your usual build.");
-        }
-        return maven ? "mvn" : "gradle";
+        var settings = new java.util.HashMap<>(System.getenv());
+        settings.remove("BOOTUI_RUN_DIRECTORY");
+        var choice = BuildTool.detect(project, settings);
+        if (choice.problem() != null) throw new IOException(choice.problem());
+        if (choice.pinned()
+                && !project.toRealPath().startsWith(choice.directory().toRealPath()))
+            throw new IOException("The selected build root does not contain the launch project.");
+        if (choice.tool() == BuildTool.MAVEN ? !maven : !gradle)
+            throw new IOException("The selected build tool does not match this application module.");
+        return choice.tool() == BuildTool.MAVEN ? "mvn" : "gradle";
     }
 
     static final class Launch implements AutoCloseable {
@@ -195,7 +199,11 @@ final class RunCommand {
                 builder.environment().putIfAbsent("MAVEN_BASEDIR", mavenBase.toString());
             }
             if (Files.isDirectory(marker)) {
-                if (launchRoot != null) builder.environment().put(MavenWorkspace.LAUNCH_PROJECT, project.toString());
+                builder.environment().remove(BuildTool.MAVEN.launchKey);
+                builder.environment().remove(BuildTool.GRADLE.launchKey);
+                var tool = mavenLaunch ? BuildTool.MAVEN : BuildTool.GRADLE;
+                builder.environment()
+                        .put(tool.launchKey, project.toAbsolutePath().toString());
                 builder.environment()
                         .put("BOOTUI_RUN_DIRECTORY", marker.toRealPath().toString());
             }

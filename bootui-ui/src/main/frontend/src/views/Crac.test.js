@@ -131,6 +131,15 @@ describe('Crac', () => {
     expect(wrapper.text()).toContain('bellsoft/liberica-runtime-container')
   })
 
+  it('keeps the entrypoint available when the project has no unambiguous Dockerfile', async () => {
+    const files = generatedFiles()
+    Object.assign(files[0], {content: '', installable: false, installPath: 'Choose BOOTUI_BUILD_TOOL'})
+    const wrapper = await mountWithReport(cracReport({files}))
+    expect(wrapper.text()).toContain('Choose BOOTUI_BUILD_TOOL')
+    expect(wrapper.find('a[href="api/crac/dockerfile"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="api/crac/entrypoint"]').exists()).toBe(true)
+  })
+
   it('renders the checkpoint and restore caveats from the runtime status', async () => {
     const wrapper = await mountWithReport(
       cracReport({

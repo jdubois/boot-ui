@@ -3,7 +3,6 @@ package io.github.jdubois.bootui.engine.build;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -14,53 +13,15 @@ import java.util.Map;
 /** Shared by the offline CLI and the running application. Never guess a project from a user home or repository cache. */
 public final class MavenWorkspace {
     public static final String ROOT = "BOOTUI_MAVEN_ROOT";
-    static final String LAUNCH_PROJECT = "BOOTUI_RUN_MAVEN_PROJECT";
 
     private MavenWorkspace() {}
-
-    // Maven can fork the app in a different working directory. Keep discovery anchored at the launch module.
-    static Path startDirectory(Path directory, Map<String, String> environment) {
-        if (environment.containsKey("BOOTUI_RUN_DIRECTORY") && environment.containsKey(LAUNCH_PROJECT)) {
-            Path project = Path.of(environment.get(LAUNCH_PROJECT));
-            return project.isAbsolute() ? project.normalize() : null;
-        }
-        return directory;
-    }
-
-    // Manifest reads must not open a POM. Only resolve reactor membership for an actual report or CLI command.
-    static String problem(Path directory, Map<String, String> environment) {
-        if (environment.containsKey(ROOT)) {
-            try {
-                Path root = Path.of(environment.get(ROOT));
-                if (root.isAbsolute() && pom(root.normalize())) return null;
-            } catch (InvalidPathException invalid) {
-                return "BOOTUI_MAVEN_ROOT is not a valid directory path. Correct it and restart the application.";
-            }
-            return "BOOTUI_MAVEN_ROOT must be an absolute directory containing a readable, non-linked pom.xml. Correct or unset it and restart.";
-        }
-        try {
-            directory = startDirectory(directory, environment);
-        } catch (InvalidPathException invalid) {
-            return "The Maven launch directory is invalid. Restart from the application module.";
-        }
-        if (directory == null) return "Restart bootui run from the Maven application module.";
-        if (Files.exists(directory.resolve("build.gradle")) || Files.exists(directory.resolve("build.gradle.kts"))) {
-            return pom(directory)
-                    ? "Both Maven and Gradle builds are present. To select Maven, set BOOTUI_MAVEN_ROOT to the absolute project directory and restart."
-                    : "This directory contains a Gradle build. These panels analyze Maven projects, not Gradle builds.";
-        }
-        return pom(directory)
-                ? null
-                : "The application's working directory has no readable, non-linked pom.xml. Start in the Maven project or set BOOTUI_MAVEN_ROOT and restart.";
-    }
 
     record Selection(Path root, String notice) {}
 
     static Selection find(Path directory, Map<String, String> environment) {
-        if (problem(directory, environment) != null) return null;
-        return environment.containsKey(ROOT)
-                ? new Selection(Path.of(environment.get(ROOT)).normalize(), null)
-                : explicitRoot(startDirectory(directory, environment));
+        var selection = BuildTool.detect(directory, environment);
+        if (selection.tool() != BuildTool.MAVEN) return null;
+        return selection.pinned() ? new Selection(selection.directory(), null) : explicitRoot(selection.directory());
     }
 
     static Selection explicitRoot(Path directory) {

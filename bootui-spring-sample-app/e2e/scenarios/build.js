@@ -1,6 +1,117 @@
 // @ts-check
 
 export function registerBuildTests(test, expect, {uiPath = '/bootui', apiPath = '/bootui/api'} = {}) {
+  test('Gradle Build uses one advisor without fetching Maven history or scanning on navigation', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'})
+    await page.route(`**${apiPath}/panels`, async (route) => {
+      const response = await route.fetch()
+      const manifest = await response.json()
+      Object.assign(
+        manifest.panels.find(({id}) => id === 'build-advisor'),
+        {
+          title: 'Gradle Build',
+          available: true,
+          enabled: true,
+          readOnly: false
+        }
+      )
+      Object.assign(
+        manifest.panels.find(({id}) => id === 'build'),
+        {
+          available: false,
+          unavailableReason: 'Maven Dashboard requires a Maven project.'
+        }
+      )
+      await route.fulfill({response, json: manifest})
+    })
+    const requests = []
+    const workspace = {
+      tool: 'GRADLE',
+      buildFile: 'build.gradle.kts',
+      checkoutId: 'e8bd3aa29cc7',
+      pom: null,
+      historyId: null
+    }
+    const finding = {
+      id: 'BUILD-TOOLCHAIN-001',
+      name: 'Java baseline',
+      status: 'VIOLATION',
+      severity: 'LOW',
+      heuristic: true,
+      violationCount: 1,
+      sampleViolations: ['build.gradle.kts:4'],
+      recommendation: 'Declare a Java toolchain.'
+    }
+    const tip = {
+      id: 'BUILD-TOOLCHAIN-002',
+      name: 'Toolchain resolver',
+      status: 'TIP',
+      heuristic: true,
+      recommendation: 'Check local JDK availability.',
+      learnMoreUrl: 'https://docs.gradle.org/current/userguide/toolchains.html'
+    }
+    await page.route(`**${apiPath}/{build,build-advisor,build-advisor/scan}`, (route) => {
+      const path = new URL(route.request().url()).pathname.slice(apiPath.length)
+      requests.push(`${route.request().method()} ${path}`)
+      const scanned = path === '/build-advisor/scan'
+      return route.fulfill({
+        json: {
+          workspace,
+          scan: {status: scanned ? 'PARTIAL' : 'NOT_SCANNED', analyzer: 'Gradle'},
+          evidence: {
+            usable: scanned,
+            coverageComplete: false,
+            limitations: scanned ? ['Computed values are not evaluated.'] : []
+          },
+          severityCounts: scanned ? [{severity: 'LOW', count: 1}] : [],
+          rulesEvaluated: scanned ? 2 : 0,
+          violationsFound: scanned ? 1 : 0,
+          rules: scanned ? [finding, tip] : [],
+          results: scanned ? [finding] : []
+        }
+      })
+    })
+    await page.goto(`${uiPath}/#/home`)
+    const main = page.getByRole('main')
+    await main.getByRole('button', {name: 'Improve its build'}).press('Enter')
+    await expect(main.getByRole('link', {name: 'Gradle Build'})).toHaveAttribute('href', /#\/build-advisor$/)
+    await expect(main.getByRole('link', {name: /Maven Dashboard/})).toHaveCount(0)
+    await page.keyboard.press('Control+k')
+    const search = page.getByRole('combobox', {name: 'Search panels'})
+    await search.fill('build.gradle.kts')
+    await expect(page.getByRole('option', {name: 'Gradle Build'})).toHaveCount(1)
+    expect(requests).toEqual([])
+    await search.press('Enter')
+    await expect(main.getByRole('heading', {name: 'Gradle Build', exact: true})).toBeVisible()
+    await expect(page).toHaveTitle(/^Gradle Build · /)
+    await expect(
+      page.getByRole('navigation', {name: 'BootUI panels'}).getByRole('link', {name: 'Gradle Build'})
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(main.getByRole('link', {name: /Maven Dashboard/})).toHaveCount(0)
+    const project = main.locator('summary').filter({hasText: 'Gradle project:'})
+    await expect(project).toContainText(workspace.buildFile)
+    await project.press('Enter')
+    await expect(main.getByText('bootui gradle doctor')).toBeVisible()
+    await project.press('Space')
+    await expect(main).toContainText('Select Run build checks')
+    expect(requests).toEqual(['GET /build-advisor'])
+    await main.getByRole('button', {name: 'Run build checks'}).press('Enter')
+    await expect(main).toContainText('Computed values are not evaluated.')
+    const tips = main.getByRole('region', {name: 'Build tips'})
+    await expect(tips.locator('summary')).toContainText('Heuristic')
+    await tips.locator('summary').press('Enter')
+    await expect(tips.getByRole('link', {name: 'Gradle documentation: Toolchain resolver'})).toHaveAttribute(
+      'href',
+      tip.learnMoreUrl
+    )
+    const row = main.locator(`[data-rule-id="${finding.id}"]`)
+    await expect(row.getByText('Heuristic', {exact: true})).toBeVisible()
+    await row.getByRole('button', {name: /Java baseline/}).press('Enter')
+    await expect(row).toContainText('build.gradle.kts:4')
+    await expect(main).not.toContainText('Maven')
+    expect(requests).toEqual(['GET /build-advisor', 'POST /build-advisor/scan'])
+  })
+
   test('Maven Dashboard shows parallel work while cache results are pending', async ({page}) => {
     const run = {
       id: 'parallel',

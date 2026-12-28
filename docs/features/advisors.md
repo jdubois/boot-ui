@@ -1066,6 +1066,13 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
   dependency for counts and scoring (without merging supply-chain `upstream` records), while unaliased advisories remain
   distinct. Browser version sorting is lexical for same-package rows.
 
+## Gradle Build
+
+**Unreleased:** the latest release checks only Maven. Select **Run build checks** to inspect Gradle files
+without running the build. Expand **Gradle project** and compare its checkout ID with
+[`bootui gradle doctor`](../CLI.md#gradle-builds). Check the [limitations](../BUILD-CHECKS.md) and confirm
+heuristic findings against your build logic. A skipped rule is not a pass. Build history remains Maven-only.
+
 ## Maven Build
 
 ![Maven Build with performance tips above the findings](../images/bootui-build-advisor.webp)

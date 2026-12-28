@@ -255,6 +255,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `MCP Server`                                          | **Implemented** — full JSON-RPC bridge (see below)                                |
 | `Command Line`                                        | Shared `CliService`; the Quarkus resource only routes                             |
 | `Maven Dashboard`, `Maven Build`                      | Local Maven checkout on the JVM only; unavailable in native mode. |
+| `Gradle Build` (**Unreleased**)                       | Local Gradle checkout on the JVM only; no Dashboard or native support. |
 | `Dev Services`                                        | **Implemented** — Quarkus-native concept (see below)                             |
 
 Code Inventory retains a configuration
@@ -831,7 +832,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | MCP Server          | as-is       | Port    | BootUI MCP server                | —                                           |
 | Command Line        | as-is       | Port    | BootUI CLI endpoint              | —                                           |
 | Maven Dashboard     | as-is       | Port    | Local Maven history              | JVM, Maven checkout only                    |
-| Maven Build         | as-is       | Port    | Local Maven checks               | JVM, Maven checkout only                    |
+| Maven Build         | as-is       | Port    | Local build checks               | JVM, Maven or Gradle checkout              |
 | Dev Services        | as-is       | Port    | Dev Services model               | Quarkus Dev Services source                 |
 | Scorecard           | equiv       | Adapt   | Client-side dashboard + `OverviewDto` | `QuarkusApplicationInfo` (chrome; scoring is client-side) |
 | Health              | equiv       | Adapt   | Health mapper                    | `HealthProvider` → SmallRye Health          |

@@ -41,7 +41,12 @@ export function isPanelEnabled(panel) {
   return panel?.available === true && panel.enabled === true
 }
 
-export function resolveRouteTitle(route, platform) {
+export function buildAdvisorTitle(panel) {
+  return panel?.title || 'Maven Build'
+}
+
+export function resolveRouteTitle(route, platform, panelLookup) {
+  if (route?.name === 'build-advisor') return buildAdvisorTitle(panelLookup?.get(route.name))
   return route?.meta?.titleByPlatform?.[platform] || route?.meta?.title || null
 }
 
@@ -92,7 +97,7 @@ export function routeStatusIcon(route, panelLookup) {
 }
 
 export function routeAvailabilityLabel(route, panelLookup, platform) {
-  const title = resolveRouteTitle(route, platform) || 'Panel'
+  const title = resolveRouteTitle(route, platform, panelLookup) || 'Panel'
   const state = routePanelState(route, panelLookup)
   return state ? `${title} - ${state.kind}: ${state.reason}` : title
 }
@@ -115,8 +120,8 @@ export function routeNavigationGroup(route, panelLookup) {
     : navigationGroup(route?.meta?.group)
 }
 
-export function buildDocumentTitle(route, platform, applicationName) {
-  const panelTitle = cleanLabel(resolveRouteTitle(route, platform), 'BootUI')
+export function buildDocumentTitle(route, platform, applicationName, panelLookup) {
+  const panelTitle = cleanLabel(resolveRouteTitle(route, platform, panelLookup), 'BootUI')
   const applicationTitle = cleanLabel(applicationName, 'Application')
   return `${panelTitle} · ${applicationTitle} · BootUI`
 }

@@ -7,6 +7,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Gradle Build advisor.** Check local Groovy and Kotlin builds without running Gradle, in BootUI or with
+  `bootui gradle doctor` ([#1968](https://github.com/jdubois/boot-ui/issues/1968)).
+- **Build setup on Home.** When no build panel is available, **Improve its build** shows
+  [Maven and Gradle setup instructions](docs/setup/build-tools.md).
+
 ## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven
