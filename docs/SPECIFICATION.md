@@ -3904,7 +3904,7 @@ Initial properties:
 | `bootui.ai.token-series-minutes`             | `60`                                    | Default token-usage chart window for the AI Framework panel, capped by the API.                   |
 | `bootui.ai.max-recent-chats`                 | `100`                                   | Maximum recent chat rows surfaced by the AI Framework panel, capped by the API.                   |
 | `bootui.ai.show-content-capture-banner`      | `true`                                  | Shows guidance when Spring AI or LangChain4j prompt/completion content is not captured in spans.  |
-| `bootui.mcp.enabled`                         | `OFF`                                   | Initial state of the local-only MCP server for AI agents. `OFF`/`AUTO` start it disabled; `ON` starts it enabled. The MCP Server panel can toggle it at runtime, overriding this value. |
+| `bootui.mcp.enabled`                         | Unset                                   | [Local development default](PROPERTIES.md#mcp-server). Explicit `OFF`/`AUTO` start disabled; `ON` starts enabled. |
 | `bootui.mcp.allowlist`                       | Unset                                   | Exact MCP tool names in a single comma-separated string. See [Properties](PROPERTIES.md#mcp-server). |
 | `bootui.mcp.max-results`                     | `200`                                   | Maximum items returned by paginated MCP read tools (config, beans, mappings, logs, traces, etc.). |
 | `bootui.mcp.max-payload-bytes`               | `1048576`                               | Maximum incoming JSON-RPC request bytes, enforced before full body materialization. |
@@ -3979,9 +3979,10 @@ Tools group) that documents what the server exposes and provides a runtime on/of
 
 Design rules:
 
-- **Opt-in and fail-closed.** Disabled by default on ordinary launches. `bootui.mcp.enabled=ON` starts it enabled; `OFF` (default) and `AUTO`
-  start it disabled. BootUI's own activation condition keeps it confined to dev contexts, so it is never reachable in
-  production.
+- **Unreleased change:** Unlike the latest release, an absent `bootui.mcp.enabled` enables MCP on ordinary
+  [local development launches](PROPERTIES.md#mcp-server). Explicit `OFF` and `AUTO` start disabled; `ON` starts
+  enabled. MCP never activates BootUI. `configuredMode` reports the explicit mode or the resolved `ON`/`OFF`
+  default; automatic startup is not a runtime override.
 - **Runtime toggle that overrides configuration.** The MCP server beans are always registered while BootUI is active,
   but the transport only serves requests while the server is enabled. The live state is initialized from
   `bootui.mcp.enabled` and can be flipped at runtime from the MCP Server panel (`POST /bootui/api/mcp-server/toggle`),

@@ -8,8 +8,9 @@ guide is at `https://github.com/jdubois/boot-ui/blob/main/docs/AI-AGENTS.md`.
 `bootui run` requests local MCP for this launch if no mode is configured. Check its reported state.
 Respect explicit `OFF` or `AUTO` and never try to override `--no-mcp`. A launch request is not client setup approval.
 
-On ordinary launches, enable MCP with `bootui.mcp.enabled=ON` or the MCP Server panel toggle, then configure the agent
-with the application's actual port. VS Code uses a `servers` block:
+Check the MCP Server panel first. **Unreleased change:** Unlike the latest release, ordinary local development
+launches without remote access or proxy/gateway trust start MCP by default. If disabled, enable it only with
+permission. Configure the agent with the application's actual port. VS Code uses a `servers` block:
 
 ```json
 {

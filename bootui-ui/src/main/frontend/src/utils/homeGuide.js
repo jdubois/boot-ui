@@ -446,7 +446,7 @@ export const homePanelDescriptions = {
   'code-paths': 'Explore and compare recorded method paths and their timing; requires the Java agent.',
   'code-inventory': 'See observed execution and change evidence; requires the Java agent.',
   'side-effects': 'Inspect recorded side effects; requires the Java agent.',
-  'mcp-server': 'Connect a coding agent to the local, opt-in diagnostic tools.',
+  'mcp-server': 'Connect a coding agent to the local diagnostic tools.',
   cli: 'Use BootUI diagnostics from the command line.',
   devtools: 'Inspect Spring Boot DevTools restart, classpath watcher and property defaults.',
   'dev-services': 'Inspect local development-service integrations.'

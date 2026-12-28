@@ -9,6 +9,7 @@ import io.github.jdubois.bootui.quarkus.QuarkusActivation;
 import io.github.jdubois.bootui.quarkus.QuarkusPanelAccessConfig;
 import io.github.jdubois.bootui.quarkus.cli.QuarkusRun;
 import io.github.jdubois.bootui.spi.McpPanelPolicy;
+import io.quarkus.runtime.LaunchMode;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
@@ -58,18 +59,19 @@ public class BootUiMcpProducer {
     @Produces
     @Singleton
     public McpServerState mcpServerState(Config config) {
-        return mcpServerState(config, QuarkusRun.current());
+        return mcpServerState(config, QuarkusRun.current(), LaunchMode.current());
     }
 
-    static McpServerState mcpServerState(Config config, LaunchSignal launch) {
+    static McpServerState mcpServerState(Config config, LaunchSignal launch, LaunchMode launchMode) {
+        boolean vetoed = launch != null && !launch.mcp();
         String mode =
                 config.getOptionalValue("bootui.mcp.enabled", String.class).orElse("OFF");
-        if (launch != null
-                && launch.mcp()
-                && config.getConfigValue("bootui.mcp.enabled").getRawValue() == null) {
+        if (!vetoed
+                && config.getConfigValue("bootui.mcp.enabled").getRawValue() == null
+                && QuarkusRun.defaultMcpEnabled(launchMode, config)) {
             mode = "ON";
         }
-        return new McpServerState(mode, launch != null && !launch.mcp());
+        return new McpServerState(mode, vetoed);
     }
 
     @Produces

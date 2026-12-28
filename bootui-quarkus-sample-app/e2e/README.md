@@ -59,7 +59,7 @@ rendering already covered by Spring's e2e suite — performs the action end to e
   date") and confirms the Clean action's configuration without invoking the destructive action.
 - **`liquibase.spec.js`** — re-runs Update against the real Postgres database (idempotent "already up to
   date").
-- **`mcp-server.spec.js`** — toggles the MCP server bridge on and back off, asserting the live status
+- **`mcp-server.spec.js`** — toggles the MCP server bridge off and back on, asserting the live status
   updates.
 - **`sql-trace.spec.js`** — beyond the original SQL/Live-Activity capture assertions, also pauses/resumes
   recording and clears the retained buffer through the live `BootUiSqlTraceProducer` wrap.
