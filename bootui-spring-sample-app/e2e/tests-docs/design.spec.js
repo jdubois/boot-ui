@@ -64,7 +64,10 @@ test('launch quickstart appears on the homepage only with a supporting release',
   const homeQuickstart = page.getByRole('heading', {name: 'Try BootUI in your app'})
   if (release.available && (major > 2 || (major === 2 && minor >= 9))) {
     await expect(start).toBeVisible()
-    await homeQuickstart.evaluate((heading) => heading.scrollIntoView({behavior: 'instant'}))
+    // Let VuePress finish scrolling to the fragment before measuring the padded heading's text.
+    await expect
+      .poll(() => homeQuickstart.evaluate((heading) => Math.abs(heading.getBoundingClientRect().top)))
+      .toBeLessThanOrEqual(1)
     await expect(homeQuickstart.locator('span')).toBeInViewport({ratio: 1})
     const title = await homeQuickstart.locator('span').boundingBox()
     const navbar = await page.locator('.vp-navbar').boundingBox()
