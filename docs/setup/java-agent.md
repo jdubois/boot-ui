@@ -25,14 +25,14 @@ The agent must match your application's BootUI version. For the latest release a
 download the jar from Maven Central:
 
 ```bash
-curl -fL --create-dirs -o "$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar" \
-  https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar
+curl -fL --create-dirs -o "$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.9.0/bootui-agent-2.9.0.jar" \
+  https://repo1.maven.org/maven2/com/julien-dubois/bootui/bootui-agent/2.9.0/bootui-agent-2.9.0.jar
 ```
 
 Or use Maven:
 
 ```bash
-mvn dependency:get -Dartifact=com.julien-dubois.bootui:bootui-agent:2.8.0
+mvn dependency:get -Dartifact=com.julien-dubois.bootui:bootui-agent:2.9.0
 ```
 
 For a different version or repository, open BootUI's **Java agent** panel or run `bootui agent status` to get the
@@ -44,7 +44,7 @@ Copy the snippet for your build from the panel or from `bootui agent status --js
 for one Spring Boot run:
 
 ```bash
-JAVA_TOOL_OPTIONS="-javaagent:$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar" \
+JAVA_TOOL_OPTIONS="-javaagent:$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.9.0/bootui-agent-2.9.0.jar" \
   ./mvnw spring-boot:run
 ```
 
@@ -52,7 +52,7 @@ or for Quarkus dev mode:
 
 ```bash
 ./mvnw quarkus:dev \
-  -Djvm.args="-javaagent:$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.8.0/bootui-agent-2.8.0.jar"
+  -Djvm.args="-javaagent:$HOME/.m2/repository/com/julien-dubois/bootui/bootui-agent/2.9.0/bootui-agent-2.9.0.jar"
 ```
 
 Scope `JAVA_TOOL_OPTIONS` to one command; never export it in a shell. Never add the agent to a production,

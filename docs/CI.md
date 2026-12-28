@@ -3,7 +3,7 @@
 **One Action step** for GitHub Actions or [one include for GitLab CI](#add-bootui-to-gitlab-ci).
 
 <!-- bootui-ci:release:start -->
-> **Example release: BootUI 2.8.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.8.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
+> **Example release: BootUI 2.9.0.** Use a published copy of this same release for the application and CLI. The Action is pinned to this release's signed `v2.9.0` tag. The documentation and starter kit are synchronized during release preparation; a repository can contain them before publication. The documentation website publishes the kit only after the exact CI release is verified as available.
 <!-- bootui-ci:release:end -->
 
 ## Add BootUI to GitHub Actions <span id="quick-start-github-actions"></span>
@@ -14,7 +14,7 @@ then add this step after your usual checkout and Java setup:
 <!-- bootui-ci:source:snippets/action.yml.template:start -->
 ```yaml
 - name: BootUI diagnostics
-  uses: jdubois/boot-ui@v2.8.0
+  uses: jdubois/boot-ui@v2.9.0
 ```
 <!-- bootui-ci:source:snippets/action.yml.template:end -->
 
@@ -29,12 +29,10 @@ The Action:
 On GitLab 17.9 or later, with the Maven Wrapper and BootUI in a `bootui-ci` profile, add this to `.gitlab-ci.yml`:
 
 <!-- bootui-ci:gitlab:start -->
-**Unreleased**: the latest release has no GitLab include. This preview pins a specific commit and its SHA-256 digest.
-
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/3e967b0bd843112bc39b97c62bd22a5d21d4275f/gitlab-ci.yml'
-    integrity: 'sha256-5/lDbk1M68DUMoiPGli1OWG3z+croCuqakhZSR3H7t8='
+  - remote: 'https://raw.githubusercontent.com/jdubois/boot-ui/v2.9.0/gitlab-ci.yml'
+    integrity: 'sha256-lwbluBHCzl1bq+MK3dyszGP8c3Vx65uS9s/uHu76aF0='
 ```
 <!-- bootui-ci:gitlab:end -->
 

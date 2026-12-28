@@ -134,7 +134,7 @@ bootui:
       set -eu
       command -v gpg
       work=$(mktemp -d)
-      export BOOTUI_VERSION='2.8.0'
+      export BOOTUI_VERSION='2.9.0'
       export BOOTUI_STARTUP_TIMEOUT='120'
       export BOOTUI_FRAMEWORK='spring-boot'
       policy=''

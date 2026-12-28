@@ -27,12 +27,12 @@ bootui:
       set -eu
       command -v gpg
       work=$(mktemp -d)
-      export BOOTUI_VERSION='2.8.0'
+      export BOOTUI_VERSION='2.9.0'
       export BOOTUI_STARTUP_TIMEOUT='$[[ inputs.startup-timeout ]]'
       export BOOTUI_FRAMEWORK='$[[ inputs.framework ]]'
       policy='$[[ inputs.policy ]]'
       helpers="$work"
-      base="https://raw.githubusercontent.com/jdubois/boot-ui/a247dc21e4c795f23cfd6e1712d6edfaaaff1a06"
+      base="https://raw.githubusercontent.com/jdubois/boot-ui/v$BOOTUI_VERSION"
       fetch() {
         curl -fsS --retry 2 --max-time 60 "$base/$1" -o "$helpers/${1##*/}"
         printf '%s  %s\n' "$2" "$helpers/${1##*/}" | sha256sum -c -

@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "available": true,
-  "version": "2.8.0",
-  "actionRef": "4461dd927323589b425da8c44e58975f63ecf75b"
+  "version": "2.9.0",
+  "actionRef": "f60f15148a8dbd76dbe9218a621613b2c9c49465",
+  "gitlabIntegrity": "sha256-lwbluBHCzl1bq+MK3dyszGP8c3Vx65uS9s/uHu76aF0="
 }

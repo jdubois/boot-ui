@@ -45,7 +45,7 @@ For the separate Quarkus 4 JVM evidence and native boundaries, see
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-quarkus</artifactId>
-  <version>2.8.0</version>
+  <version>2.9.0</version>
 </dependency>
 ```
 
@@ -53,12 +53,12 @@ For the separate Quarkus 4 JVM evidence and native boundaries, see
 
 ```groovy
 // Groovy DSL (build.gradle)
-implementation 'com.julien-dubois.bootui:bootui-quarkus:2.8.0'
+implementation 'com.julien-dubois.bootui:bootui-quarkus:2.9.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-implementation("com.julien-dubois.bootui:bootui-quarkus:2.8.0")
+implementation("com.julien-dubois.bootui:bootui-quarkus:2.9.0")
 ```
 
 :::
@@ -77,7 +77,7 @@ artifact for you.
 <dependency>
   <groupId>com.julien-dubois.bootui</groupId>
   <artifactId>bootui-quarkus-4</artifactId>
-  <version>2.8.0</version>
+  <version>2.9.0</version>
 </dependency>
 ```
 
@@ -85,12 +85,12 @@ artifact for you.
 
 ```groovy
 // Groovy DSL (build.gradle)
-implementation 'com.julien-dubois.bootui:bootui-quarkus-4:2.8.0'
+implementation 'com.julien-dubois.bootui:bootui-quarkus-4:2.9.0'
 ```
 
 ```kotlin
 // Kotlin DSL (build.gradle.kts)
-implementation("com.julien-dubois.bootui:bootui-quarkus-4:2.8.0")
+implementation("com.julien-dubois.bootui:bootui-quarkus-4:2.9.0")
 ```
 
 :::
