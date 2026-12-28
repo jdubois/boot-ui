@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,9 +54,13 @@ public class HeapDumpController {
         return service.analyze();
     }
 
+    // WebFlux @RequestParam only sees the query, not the panel's URL-encoded form.
+    public record DeleteRequest(String name) {}
+
     @PostMapping("/delete")
-    public HeapDumpReport delete(@RequestParam(name = "name") String name) {
-        return service.delete(name);
+    public HeapDumpReport delete(@ModelAttribute DeleteRequest request) {
+        if (request.name() == null) throw new IllegalArgumentException("A heap dump name is required.");
+        return service.delete(request.name());
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler(IllegalArgumentException.class)

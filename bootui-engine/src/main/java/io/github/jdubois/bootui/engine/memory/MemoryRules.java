@@ -1001,10 +1001,10 @@ final class DominantClassRule extends AbstractMemoryRule {
                         + " Object[] or other reference arrays — which routinely dominate a healthy heap) occupies a"
                         + " large fraction of the sampled heap by shallow bytes; HotSpot's synthetic GC filler objects"
                         + " are excluded from the histogram. Requires at least 16 MiB and 25% of sampled bytes."
-                        + " Collection rows already reported by MEM-CONTENT-002 are excluded to avoid duplicate advice."
+                        + " Rows reported by MEM-CONTENT-002 or MEM-CONTENT-006 are excluded to avoid duplicate advice."
                         + " A strongly dominant top class is worth understanding even if expected.",
-                "Confirm the dominant class is expected; if not, trace its references to find what keeps the instances"
-                        + " alive.",
+                "Confirm the dominant class is expected. If not, open a heap dump in a local analyzer and inspect"
+                        + " paths to GC roots to see what keeps instances alive.",
                 "https://docs.oracle.com/en/java/javase/21/troubleshoot/troubleshooting-memory-leaks.html"));
     }
 
@@ -1021,8 +1021,10 @@ final class DominantClassRule extends AbstractMemoryRule {
         if (collections.bytes() < 0) {
             return skipped("Collection histogram bytes exceed the numeric range; dominant-class ownership is unknown.");
         }
+        boolean boxedFinding = BoxedNumbersRule.qualifies(context.heapContent());
         List<HeapClassHistogramEntryDto> candidates = context.heapContent().histogram().stream()
                 .filter(entry -> !isArrayClass(entry.className())
+                        && !(boxedFinding && BoxedNumbersRule.isBoxedNumber(entry.className()))
                         && !collections.entries().contains(entry))
                 .toList();
         if (candidates.isEmpty()) {
@@ -1047,6 +1049,71 @@ final class DominantClassRule extends AbstractMemoryRule {
      */
     static boolean isArrayClass(String className) {
         return className != null && (className.endsWith("[]") || className.startsWith("["));
+    }
+}
+
+final class BoxedNumbersRule extends AbstractMemoryRule {
+    private static final Set<String> TYPES = Set.of(
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Short",
+            "java.lang.Character",
+            "java.lang.Float",
+            "java.lang.Double");
+
+    BoxedNumbersRule() {
+        super(new MemoryRuleDefinition(
+                "MEM-CONTENT-006",
+                "Boxed numbers occupy a large share of the heap",
+                MemoryCategory.HEAP_CONTENT,
+                "LOW",
+                "Boxed numbers account for at least 16 MiB and 10% of shallow histogram bytes combined."
+                        + " Severity rises to MEDIUM at 64 MiB and 25%.",
+                "Check which collections hold boxed values. Confirm ownership in a heap dump before considering"
+                        + " primitive arrays, primitive-specialized collections or smaller structures.",
+                "https://docs.oracle.com/javase/tutorial/java/data/autoboxing.html"));
+    }
+
+    static boolean isBoxedNumber(String name) {
+        return name != null && TYPES.contains(name);
+    }
+
+    static boolean qualifies(MemoryContext.HeapContentData heap) {
+        var boxed = heap.boxedNumbers();
+        return boxed.instances() > 0
+                && boxed.bytes() >= 16 * MemoryFormat.MEGABYTE
+                && boxed.bytes() <= heap.totalBytes()
+                && MemoryFormat.percentOf(boxed.bytes(), heap.totalBytes()) >= 10;
+    }
+
+    @Override
+    MemoryEvaluation evaluateRule(MemoryContext context) {
+        var heap = context.heapContent();
+        if (!heap.available()) {
+            return skipped("No class histogram is available; re-scan with the heap histogram enabled.");
+        }
+        var boxed = heap.boxedNumbers();
+        if (heap.totalBytes() <= 0 || boxed.bytes() < 0 || boxed.instances() < 0 || boxed.bytes() > heap.totalBytes()) {
+            return skipped("The boxed share of histogram bytes is unknown.");
+        }
+        if (boxed.instances() == 0) {
+            return noTargets();
+        }
+        if (!qualifies(heap)) {
+            return pass();
+        }
+        int share = MemoryFormat.percentOf(boxed.bytes(), heap.totalBytes());
+        String severity = boxed.bytes() >= 64 * MemoryFormat.MEGABYTE && share >= 25 ? "MEDIUM" : "LOW";
+        var largest = boxed.largest();
+        return violation(
+                context,
+                severity,
+                "Combined: " + boxed.instances() + " instances, "
+                        + MemoryFormat.bytes(boxed.bytes()) + " shallow (" + share + "% of histogram bytes). Largest: "
+                        + largest.className() + ": " + largest.instances() + " instances, "
+                        + MemoryFormat.bytes(largest.bytes()) + " ("
+                        + MemoryFormat.percentOf(largest.bytes(), heap.totalBytes())
+                        + "%). Shallow bytes do not identify the owning collection.");
     }
 }
 

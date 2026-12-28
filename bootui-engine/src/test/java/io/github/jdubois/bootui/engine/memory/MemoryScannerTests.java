@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 
 class MemoryScannerTests {
 
-    private static final int RULE_COUNT = 32;
+    private static final int RULE_COUNT = 33;
     private static final long MB = 1024L * 1024;
     private static final long GB = 1024L * 1024 * 1024;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-06T08:00:00Z"), ZoneOffset.UTC);
@@ -374,7 +374,8 @@ class MemoryScannerTests {
                 .doesNotContain("MEM-GC-002", "MEM-GC-003", "MEM-GC-005", "MEM-GC-006", "MEM-CONTENT-002");
         assertThat(omitted.evidence().coverageComplete()).isFalse();
         assertThat(omitted.evidence().limitations()).noneMatch(note -> note.startsWith("MEM-GC-003:"));
-        for (String id : List.of("MEM-CONTENT-001", "MEM-CONTENT-002", "MEM-CONTENT-003", "MEM-CONTENT-005")) {
+        for (String id : List.of(
+                "MEM-CONTENT-001", "MEM-CONTENT-002", "MEM-CONTENT-003", "MEM-CONTENT-005", "MEM-CONTENT-006")) {
             assertThat(omitted.evidence().limitations())
                     .anyMatch(note -> note.startsWith(id + ": heap histogram omitted"));
         }

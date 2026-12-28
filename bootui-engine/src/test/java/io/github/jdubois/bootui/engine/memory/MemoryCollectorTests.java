@@ -343,7 +343,7 @@ class MemoryCollectorTests {
     }
 
     @Test
-    void aggregatesDynamicClassLoadersAndGeneratedProxiesBeforeTop200Truncation() {
+    void aggregatesLoadersProxiesAndBoxedNumbersBeforeTop200Truncation() {
         StringBuilder raw = new StringBuilder("""
                  num     #instances         #bytes  class name (module)
                 -------------------------------------------------------
@@ -355,6 +355,7 @@ class MemoryCollectorTests {
         }
         // Dynamic ClassLoader and 5,005 generated proxy rows in the long tail beyond rank 200
         raw.append(String.format(" %4d: %12d %14d  java.net.URLClassLoader%n", row++, 65, 5_200L));
+        raw.append(String.format(" %4d: %12d %14d  java.lang.Integer (java.base)%n", row++, 123, 1_968L));
         raw.append(String.format(" %4d: %12d %14d  jdk.internal.loader.ClassLoaders$AppClassLoader%n", row++, 1, 120L));
         for (int i = 0; i < 5_005; i++) {
             raw.append(String.format(" %4d: %12d %14d  com.example.Service$$SpringCGLIB$$%d%n", row++, 1, 32L, i));
@@ -365,6 +366,8 @@ class MemoryCollectorTests {
 
         assertThat(context.heapContent().histogram()).hasSize(200);
         assertThat(context.heapContent().dynamicClassLoaderInstances()).isEqualTo(65L);
+        assertThat(context.heapContent().boxedNumbers().instances()).isEqualTo(123);
+        assertThat(context.heapContent().boxedNumbers().bytes()).isEqualTo(1_968L);
         assertThat(context.heapContent().generatedProxyClassCount()).isEqualTo(5_005);
         assertThat(new ClassLoaderAndProxyBloatRule().evaluate(context).status())
                 .isEqualTo("VIOLATION");

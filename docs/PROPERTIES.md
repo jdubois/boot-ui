@@ -1000,7 +1000,7 @@ Queries Snyk's REST package issues API (`GET /rest/orgs/{org_id}/packages/{purl}
 | `bootui.heap-dump.allow-raw-download` | `false`              | Allow downloading the raw `.hprof` file. Disabled by default because dumps contain plaintext secrets.                                                                                       |
 | `bootui.heap-dump.output-dir`         | `.bootui/heap-dumps` | Directory where captured heap dumps are written.                                                                                                                                            |
 | `bootui.heap-dump.max-dumps`          | `5`                  | Maximum number of heap dump files retained on disk. Oldest dumps are deleted first.                                                                                                         |
-| `bootui.heap-dump.max-classes`        | `1000`               | Maximum number of classes retained in memory after a histogram analysis, ordered by retained bytes. Capping this prevents very large heaps from exhausting memory. Must be ≥ `top-classes`. |
+| `bootui.heap-dump.max-classes`        | `1000`               | Maximum live histogram rows kept in memory, ordered by shallow bytes. Must be ≥ `top-classes`. |
 | `bootui.heap-dump.top-classes`        | `25`                 | Number of top classes shown in the value-free class histogram.                                                                                                                              |
 
 ### Threads
