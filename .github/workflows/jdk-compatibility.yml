@@ -131,7 +131,11 @@ jobs:
         run: |
           set -euo pipefail
           ./mvnw -B -ntp -pl bootui-standalone -am -DskipTests install
-          version=$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)
+          if ! output="$(./mvnw -B -ntp -q -N -DforceStdout help:evaluate -Dexpression=project.version)"; then
+            printf 'Maven help:evaluate failed for project.version:\n%s\n' "$output" >&2
+            exit 1
+          fi
+          version="$(printf '%s\n' "$output" | tail -n 1)"
           companions="$RUNNER_TEMP/standalone-libs"
           ./mvnw -B -ntp -pl bootui-standalone dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory="$companions"
           cp "bootui-standalone/target/bootui-standalone-$version.jar" "$companions/"
