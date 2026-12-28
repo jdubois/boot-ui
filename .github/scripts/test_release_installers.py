@@ -41,16 +41,21 @@ class InstallerTests(unittest.TestCase):
         self.tool("curl", """#!/bin/sh
 set -eu
 out=
+retry=no
 if [ "$1" = -fsSL ]; then shift; fi
-if [ "$1" = --retry ]; then shift 2; fi
+if [ "$1" = --retry ]; then retry=yes; shift 2; fi
 url="$1"; shift
 if [ "${1:-}" = -o ]; then out="$2"; fi
 case "$url" in
   */bootui-release-key.asc) file="$KEY";;
   *) file="$FIXTURE/${url##*/}";;
 esac
-[ -f "$file" ] || exit 22
-if [ -n "$out" ]; then cp "$file" "$out"; else cat "$file"; fi
+if [ ! -f "$file" ]; then
+  # Apple curl 8.14.1 can report a 404 but exit successfully with --retry.
+  if [ "$retry" = yes ] && [ "${CURL_RETRY_404:-}" = success ]; then exit 0; fi
+  exit 22
+fi
+if [ -n "$out" ] && [ "$out" != - ]; then cp "$file" "$out"; else cat "$file"; fi
 """)
 
     def tool(self, name, text):
@@ -64,8 +69,9 @@ if [ -n "$out" ]; then cp "$file" "$out"; else cat "$file"; fi
         self.jar.with_name(self.jar.name + "." + algorithm).write_text(digest)
 
     def install(self, *options, version="test"):
+        version_args = ["--version", version] if version else []
         return subprocess.run(
-            ["/bin/sh", str(PUBLIC / "install.sh"), "--version", version, "--repo", "https://fixture.invalid", *options],
+            ["/bin/sh", str(PUBLIC / "install.sh"), *version_args, "--repo", "https://fixture.invalid", *options],
             env=self.environment, capture_output=True, text=True, check=False,
         )
 
@@ -126,7 +132,17 @@ exit 2
         self.assert_not_installed(result)
         self.assertIn("no checksum could be verified", result.stderr)
 
+    def test_missing_sha512_with_curl_retry_bug_still_verifies_sha256(self):
+        self.environment["CURL_RETRY_404"] = "success"
+        self.environment.pop("BOOTUI_VERSION", None)
+        (self.repository / "maven-metadata.xml").write_text("<metadata><release>test</release></metadata>")
+        self.checksum()
+        result = self.install(version=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("published SHA-256 checksum matched", result.stdout)
+
     def test_mismatch_and_malformed_checksums_cannot_be_bypassed(self):
+        self.checksum("sha1")
         for value in ("0" * 64, "malformed", ""):
             with self.subTest(value=value):
                 self.checksum(value=value)
@@ -147,6 +163,20 @@ exit 2
         self.assertIn("published SHA-256 checksum matched", result.stdout)
         self.assertIn("signer not authenticated", result.stdout)
         self.assertEqual((self.root / "install" / self.jar.name).read_bytes(), self.jar.read_bytes())
+        self.assertIn("bootui run --help", result.stdout)
+        self.assertNotIn("localhost:8080", result.stdout)
+
+    def test_empty_stronger_checksum_preserves_existing_install(self):
+        previous, target, launcher, record = self.prepare_upgrade()
+        before = (launcher.read_bytes(), record.read_bytes())
+        target_checksum = self.repository / (target.name + ".sha512")
+        target_checksum.write_text("")
+        result = self.install(version="next")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("malformed published SHA-512", result.stderr)
+        self.assertEqual((launcher.read_bytes(), record.read_bytes()), before)
+        self.assertTrue(previous.exists())
+        self.assertFalse(target.exists())
 
     def test_failed_launcher_write_keeps_previous_installation(self):
         self.assert_failed_upgrade_preserves_install("cat", """#!/bin/sh
@@ -370,6 +400,8 @@ try {{
         result = self.install("test", b"test artifact")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("signature matched pinned BootUI key", result.stdout)
+        self.assertIn("bootui run --help", result.stdout)
+        self.assertNotIn("localhost:8080", result.stdout)
         self.assertEqual(self.jar("test").read_bytes(), b"test artifact")
 
     def test_powershell_successful_upgrade_switches_launcher_record_and_jar(self):

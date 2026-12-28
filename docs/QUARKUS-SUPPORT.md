@@ -251,7 +251,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Code Inventory`                                      | The shared `CodeInventoryService`: the BootUI agent's inventory sensor, the scan of the application's class files (Quarkus dev mode's `target/classes` through the application class loader), and the run history kept across live reloads. Detector-gated: available while the agent's inventory sensor records this start, in dev and test mode only; otherwise unavailable with the Java Agent panel's reason. Declared dependencies come from the build-time application model (`QuarkusDependencyProvider`) |
 | `Code Paths`                                          | The shared `CodePathsService`: route trees from the BootUI agent's code-paths sensor, baseline comparison, and method probes, refused by `bootui.panels.code-paths.read-only`. Detector-gated: available while the sensor records this start, in dev and test mode only; otherwise unavailable with the Java Agent panel's reason. A resource method on a worker that returns a plain value is timed as executed; one on the event loop, one returning `Uni`, `Multi`, `CompletionStage`, or a publisher, and one Quarkus cannot identify are marked assembly only and kept out of `route-time-breakdown`'s handler split. A blocking method's tree starts at its first bean call on the worker. The REST client stamps a call where its request filter runs, on the thread that issues it; Beans at runtime reads ArC's beans and their injection points |
 | `Side Effects`                                        | The shared `SideEffectsService`, view-only and detector-gated while the agent is armed with Side Effects support in dev/test. All nine sensors ship: `processes`, `network`, `blocking`, `files`, and `resources` by default; `environment`, `thread-activity`, `thread-locals`, and `security-sinks` opt-in. Vert.x event loops are registered from their first request; response-body end drives thread/resource end checks. Thread-local scans cover blocking resource workers, managed executor tasks, and scheduled runs, never event loops. Security-sinks JDK checks record as on Spring; separate startup opt-in `bootui.agent.security-sinks.request-values=true` holds decoded query, matched path parameters, safe custom headers, and bound JAX-RS body fields until response end to check SQL text, commands, file paths, expressions, templates, JNDI, and REST client URLs. Form values are not held; the `X-BootUI-Assessment-Id` header is honored on Quarkus 3 and Quarkus 4 as on Spring. Runtime sensor controls use the Java Agent panel's policy, not a Side Effects read-only switch |
-| `Pentesting`                                          | Shared 70-check engine (see below)                                                |
+| `Pentesting`                                          | Shared [Pentesting engine](PENTEST-CHECKS.md)                                     |
 | `MCP Server`                                          | **Implemented** — full JSON-RPC bridge (see below)                                |
 | `Command Line`                                        | Shared `CliService`; the Quarkus resource only routes                             |
 | `Maven Dashboard`, `Maven Build`                      | Local Maven checkout on the JVM only; unavailable in native mode. |
@@ -263,7 +263,7 @@ asymmetry: Quarkus passes its limits through shared `CodeInventorySettings`, whi
 class/timeout limits to defaults, while Spring's property setters reject them. These differences do not change the
 sanitized report contract.
 
-Pentesting uses the shared 70-check engine and report contract. Its thin Quarkus collector supplies only the live port
+The shared [Pentesting engine](PENTEST-CHECKS.md) uses the same report contract on Quarkus. Its collector supplies only the live port
 and `quarkus.http.root-path`: Quarkus CORS, OIDC, management, and HTTP/TLS configuration is reviewed by the Security
 panel's `QS-*` rules rather than duplicated as `PT-*` findings, while the synthetic preflight still exercises the global
 Vert.x CORS filter. Local HTTP does not assess proxy-edge HTTPS. Spring endpoint/security metadata is explicitly
@@ -274,8 +274,7 @@ path and up to 7 mapped route prefixes, with no redirect, proxy, or external
 host access. Quarkus also exposes the Glass-Box attack-surface map, Vert.x simulated local test users
 (`QuarkusPentestPersonaFilter`), and active canary/differential sink probing by default in dev/test (disable with
 `bootui.pentesting.active=OFF`), with `READ_ONLY` probes enabled by default and `DISPOSABLE_ENV` requiring an ephemeral
-`jdbc:h2:mem:` / `jdbc:tc:` datasource or `bootui.pentesting.disposable-attested=true`. See
-[PENTEST-CHECKS.md](PENTEST-CHECKS.md) for the exact evidence limits and mappings.
+`jdbc:h2:mem:` / `jdbc:tc:` datasource or `bootui.pentesting.disposable-attested=true`.
 
 ::: details MCP Server and Dev Services wiring
 
