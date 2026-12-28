@@ -2,12 +2,12 @@
 
 **Unreleased change:** The latest release checks Maven projects only. The Build advisor
 now checks one build per checkout: [Maven](#maven-build-checks) or [Gradle](#gradle-build-checks).
-See [Maven and Gradle setup](setup/build-tools.md) to select a project or resolve a mixed checkout.
-Maven Dashboard remains Maven-only.
+See [Maven and Gradle setup](setup/build-tools.md) to check a plain Java project offline or select a build
+in a mixed checkout. Maven Dashboard remains Maven-only.
 
 ## Maven build checks
 
-[Maven Build](features/advisors.md#maven-build) and `bootui maven doctor` check local
+[Maven Build](features/advisors.md#maven-build) and [`bootui maven doctor`](CLI.md#maven-builds) check local
 declarations, not the effective POM. They do not run Maven, resolve parents, activate profiles, inspect user settings
 or read build logs. Review each snippet against the project's Java baseline and plugin versions before applying it.
 
@@ -150,8 +150,8 @@ and [cache parameters](https://maven.apache.org/extensions/maven-build-cache-ext
 
 ## Gradle build checks
 
-[Gradle Build](features/advisors.md#gradle-build) and `bootui gradle doctor` inspect local files without running Gradle, resolving dependencies or
-changing the checkout. Use `bootui gradle doctor --json` for a machine-readable report. The suggested commands
+[Gradle Build](features/advisors.md#gradle-build) and [`bootui gradle doctor`](CLI.md#gradle-builds) inspect local
+files without running Gradle, resolving dependencies or changing the checkout. The suggested commands
 are for **after** you review the build, verify the wrapper and apply the relevant fix. They run project code,
 can download dependencies and may write files. Use an approved `gradle` installation if there is no wrapper.
 

@@ -13,8 +13,9 @@ and shows setup help under **Home → Improve its build** when no build panel is
 | [Maven Build](../features/advisors.md#maven-build) | POMs, plugins, test execution, wrapper settings and build caching | `bootui maven doctor` |
 | [Gradle Build](../features/advisors.md#gradle-build) | Groovy or Kotlin scripts, wrapper settings, dependency verification, locking and caches | `bootui gradle doctor` |
 
-Both commands read local files without running your build or changing the project. [Install the CLI](../CLI.md#install)
-and run the matching command from the checkout. No running application is required.
+[Install the CLI](../CLI.md#install) and run the matching command from your checkout. Both commands work on
+plain Java projects without Spring Boot, Quarkus or a BootUI dependency. They read local files without starting
+an application, running the build or changing the project.
 
 ## Connect the running application
 

@@ -259,10 +259,18 @@ Help exits `0`; usage and launcher errors exit `1`. The CLI relays the launched 
 
 ## Gradle builds
 
-**Unreleased:** the latest release checks only Maven projects. Run `bootui gradle doctor [--json]` in a Gradle
-checkout to check local declarations without running Gradle or contacting an app. Findings exit 0; unreadable
-inputs and usage errors exit 1. JSON includes the checkout ID, project count, limitations and all rules.
-Review [what the scanner can see](BUILD-CHECKS.md) before acting on heuristic findings.
+**Unreleased:** the latest release checks only Maven projects. To check a plain Java library, run this
+from the directory containing `build.gradle` or `build.gradle.kts`:
+
+```bash
+bootui gradle doctor
+```
+
+`doctor` reads local files without running Gradle or contacting an app. For example, `test { enabled = false }`
+in `build.gradle` triggers [BUILD-TEST-002](BUILD-CHECKS.md#shared-rules).
+Run `bootui gradle doctor --json` for the checkout ID, project count, limitations and all rules.
+Findings exit 0; unreadable inputs and usage errors exit 1.
+Review [what the scanner can see](BUILD-CHECKS.md#gradle-build-checks) before acting on heuristic findings.
 
 For a running app, use `bootui build-advisor scan` and `bootui build-advisor report` for either tool.
 Compare the checkout IDs before editing. For [Maven and Gradle setup](setup/build-tools.md), including mixed
@@ -271,23 +279,29 @@ Recording and `bootui build report` remain Maven-only.
 
 ## Maven builds
 
-Run these commands in a Maven checkout:
+To check a plain Java library, run this from the directory containing `pom.xml`:
 
 ```bash
-bootui maven doctor --json
-bootui maven observe -- ./mvnw verify
+bootui maven doctor
 ```
 
 `doctor` reads [local configuration](BUILD-CHECKS.md) without starting an app, executing Maven or resolving
-dependencies. Omit `--json` for the selected POM path, findings and copyable fixes. JSON includes the checkout ID,
-project count, coverage limitations
-and all rules. Optional `TIP` entries do not count as findings. For a multi-step tip, read `snippet` first,
+dependencies. It prints the selected POM path, findings and copyable fixes. For example, a permanent
+`<skipTests>true</skipTests>` property triggers [BUILD-TEST-002](BUILD-CHECKS.md#test-execution).
+Run `bootui maven doctor --json` for the checkout ID, project count, coverage limitations and all rules.
+Optional `TIP` entries do not count as findings. For a multi-step tip, read `snippet` first,
 then `followUpSnippets` for the remaining files or commands. Against a running app, `bootui build-advisor scan`
 returns a separate `tipCount`; `bootui build-advisor report` reads the full cached rules.
 Findings are advice (exit 0); unreadable inputs and usage errors exit 1.
 
-`observe` **runs trusted project code**. Use `mvn` instead of `./mvnw` for system Maven or `mvnw.cmd` on Windows.
-It preserves normal build output and exit status. Run from the intended project, not with `-f` or an argument file.
+To record a build, use `observe` only in a project you trust. It **runs project code**:
+
+```bash
+bootui maven observe -- ./mvnw verify
+```
+
+`observe` preserves normal build output and exit status. Use `mvn` instead of `./mvnw` for system Maven
+or `mvnw.cmd` on Windows. Run from the intended project, not with `-f` or an argument file.
 Maven launches through `bootui run` also record the launch goal. An existing extension class path prevents observation.
 Ordinary Maven and IDE builds are not recorded. To opt in from an IDE, create an external tool or task with
 `bootui` as the executable, `maven observe -- ./mvnw verify` as arguments and the Maven project as the working
