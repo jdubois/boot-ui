@@ -358,7 +358,6 @@ describe('Overview', () => {
   })
 
   afterEach(() => {
-    document.head.innerHTML = ''
     vi.unstubAllGlobals()
   })
 
@@ -422,18 +421,7 @@ describe('Overview', () => {
     expect(wrapper.find('.overall-gauge').exists()).toBe(false)
     expect(wrapper.find('.overall-contributions').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Known-findings score')
-    // The marketing hero is gone; the host-app link is demoted to a small header action.
-    expect(wrapper.find('a[href="/"]').text()).toContain('Application homepage')
-  })
-
-  it('links to the injected application root instead of the origin root', async () => {
-    document.head.innerHTML = '<meta content="/host/" name="bootui-application-path" />'
-    stubFetch({})
-
-    const wrapper = mountOverview(allPanels)
-    await flushPromises()
-
-    expect(wrapper.get('a[href="/host/"]').text()).toContain('Application homepage')
+    expect(wrapper.text()).not.toContain('Application homepage')
   })
 
   it('stays unscored when returning from GraalVM and CRaC with no eligible advisor reports', async () => {

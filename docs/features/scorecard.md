@@ -7,10 +7,9 @@ description: Read the BootUI Scorecard, compare findings across advisors and che
 
 ![BootUI Scorecard panel](../images/bootui-overview.webp)
 
-The Scorecard is BootUI's assessment summary, separate from the [Home guides](./README.md#home). It opens with the standard panel header and a link to the running
-application's homepage, and its centrepiece is an on-demand findings and coverage summary. It lives at `#/scorecard`,
-and the former `#/overview` route redirects there. Its panel id stays `overview`, so `bootui.panels.overview.enabled`
-still controls it.
+The Scorecard summarizes advisor findings and scan coverage, separate from the [Home guides](./README.md#home).
+It lives at `#/scorecard`, and the former `#/overview` route redirects there. Its panel id stays `overview`,
+so `bootui.panels.overview.enabled` still controls it.
 
 Nothing is scanned on load. The Scorecard reads the existing cached reports on first navigation and when you return from
 another panel, including scans started in an advisor panel or by a local agent. Those GET requests never start a scan,
