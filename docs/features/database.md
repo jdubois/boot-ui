@@ -584,7 +584,7 @@ has `UNKNOWN` ownership rather than being presented as an independent commit or 
 Released servers through 2.3.0 can still return the former `PARTICIPATING` label incorrectly for an independent
 physical child. BootUI 2.4.0 and later include this correction.
 
-When the opt-in MCP Server is enabled on Spring MVC or WebFlux, `get_transactions` exposes the same bounded report.
+When MCP is enabled on Spring MVC or WebFlux, `get_transactions` exposes the same bounded report.
 The CLI's `bootui tx list --json` preserves these values as returned by the server.
 
 :::

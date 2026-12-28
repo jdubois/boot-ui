@@ -11,6 +11,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
         properties = {
             "spring.profiles.active=dev",
             "bootui.overrides-file=target/mcp-allowlist/application-bootui.properties",
+            "bootui.mcp.enabled=OFF",
             "bootui.mcp.allowlist=" + McpAllowlistContract.TOOLS
         })
 class WebFluxMcpAllowlistTest {
@@ -26,7 +27,6 @@ class WebFluxMcpAllowlistTest {
         properties = {
             "spring.profiles.active=dev",
             "bootui.overrides-file=target/mcp-allowlist/application-bootui.properties",
-            "bootui.mcp.enabled=ON",
             "bootui.read-only=true",
             "bootui.mcp.allowlist=" + McpAllowlistContract.TOOLS
         })

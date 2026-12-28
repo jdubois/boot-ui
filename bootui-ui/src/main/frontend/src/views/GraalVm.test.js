@@ -274,6 +274,16 @@ describe('GraalVm', () => {
     expect(wrapper.text()).toContain('Direct install unavailable')
   })
 
+  it('keeps metadata available when the project has no unambiguous Dockerfile', async () => {
+    const dockerfile = {content: '', installable: false, installPath: 'Choose BOOTUI_BUILD_TOOL'}
+    const wrapper = await mountWithReport(
+      graalvmReport([finding('GRAAL-REFLECT-001', 'Concern', 'MEDIUM')], {dockerfile})
+    )
+    expect(wrapper.text()).toContain('Choose BOOTUI_BUILD_TOOL')
+    expect(wrapper.find('a[href="api/graalvm/dockerfile"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="api/graalvm/metadata"]').exists()).toBe(true)
+  })
+
   it('renders the Dockerfile-native card with a download link and preview', async () => {
     const wrapper = await mountWithReport(graalvmReport([finding('GRAAL-REFLECT-001', 'Concern', 'MEDIUM', 1)]))
 

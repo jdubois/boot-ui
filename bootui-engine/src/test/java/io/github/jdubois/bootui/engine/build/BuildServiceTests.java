@@ -44,6 +44,25 @@ class BuildServiceTests {
     }
 
     @Test
+    void mavenDoctorAndAdvisorKeepTheSameRulesAndWorkspace() throws IOException {
+        Files.writeString(root.resolve(".mvn/maven.config"), "-fn\n-U\n");
+        var local = MavenDoctorScanner.scan(root);
+        var report = service.scan();
+        assertThat(report.scan().analyzer()).isEqualTo("Maven");
+        assertThat(report.workspace()).isEqualTo(service.report().workspace());
+        assertThat(report.workspace().pom()).isEqualTo("pom.xml");
+        assertThat(report.rules()).hasSize(41).zipSatisfy(local.rules(), (row, check) -> {
+            assertThat(row.id()).isEqualTo(check.rule().id());
+            assertThat(row.status()).isEqualTo(check.status());
+            assertThat(row.snippet()).isEqualTo(check.snippet());
+            assertThat(row.followUpSnippets()).isEqualTo(check.followUpSnippets());
+        });
+        assertThat(report.results())
+                .extracting(BuildRuleResultDto::id)
+                .containsExactly("BUILD-TEST-001", "BUILD-SPEED-001");
+    }
+
+    @Test
     void checksConfigurationSyntaxOnlyWhenTheWrapperVersionEstablishesIt() throws IOException {
         Path wrapper = root.resolve(".mvn/wrapper/maven-wrapper.properties");
         String distribution =

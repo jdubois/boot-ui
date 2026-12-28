@@ -53,7 +53,6 @@ test('loads the SPA and assets only from the configured path', async ({page, req
   expect((await request.get('/host/bootui/')).status()).toBe(404)
   expect((await request.get('/host/bootui/api/overview')).status()).toBe(404)
 
-  await page.locator('aside a[href$="#/scorecard"]').click()
   const home = page.getByRole('link', {name: 'Application homepage'})
   await expect(home).toHaveAttribute('href', '/host/')
   await home.click()

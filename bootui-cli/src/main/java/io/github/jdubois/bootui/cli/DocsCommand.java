@@ -148,6 +148,11 @@ final class DocsCommand implements Callable<Integer> {
                 "Java agent setup",
                 "Attaching the optional BootUI Java agent"));
         topics.add(new Topic(
+                "setup-build-tools",
+                "setup/build-tools.md",
+                "Maven and Gradle setup",
+                "Maven and Gradle project detection, offline checks, and Maven build recordings"));
+        topics.add(new Topic(
                 "setup-environments",
                 "setup/environments.md",
                 "Non-standard runtimes",

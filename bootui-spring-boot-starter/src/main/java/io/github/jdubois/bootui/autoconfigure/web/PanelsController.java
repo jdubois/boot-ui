@@ -130,7 +130,7 @@ public class PanelsController {
         boolean readOnly = definition.actionCapable() && properties.isPanelReadOnly(definition.id());
         return new PanelDto(
                 definition.id(),
-                definition.title(),
+                availability.title() == null ? definition.title() : availability.title(),
                 availability.available(),
                 availability.available() ? null : availability.unavailableReason(),
                 properties.isPanelEnabled(definition.id()),
@@ -231,9 +231,16 @@ public class PanelsController {
             case BootUiPanels.BUILD, BootUiPanels.BUILD_ADVISOR -> {
                 BuildService service =
                         applicationContext.getBeanProvider(BuildService.class).getIfUnique();
-                if (service == null) yield availability(false, BuildPanelPolicy.UNAVAILABLE);
+                if (BootUiPanels.BUILD.equals(id)) {
+                    if (service == null) yield availability(false, BuildPanelPolicy.UNAVAILABLE);
+                    yield service.dashboardAvailable()
+                            ? available()
+                            : availability(false, BuildPanelPolicy.dashboardReason(service));
+                }
+                if (service == null) yield new Availability(false, BuildPanelPolicy.UNAVAILABLE, "Build");
                 boolean available = service.available();
-                yield availability(available, available ? null : BuildPanelPolicy.reason(service));
+                yield new Availability(
+                        available, available ? null : BuildPanelPolicy.reason(service), service.advisorTitle());
             }
             case BootUiPanels.HEAP_DUMP ->
                 availability(HeapDumpService.hotspotAvailable(), "Heap dumps are not supported on this JVM");
@@ -292,7 +299,7 @@ public class PanelsController {
     }
 
     private Availability availability(boolean available, String unavailableReason) {
-        return new Availability(available, unavailableReason);
+        return new Availability(available, unavailableReason, null);
     }
 
     private boolean beanPresent(Class<?> type) {
@@ -723,5 +730,5 @@ public class PanelsController {
         return NativeDetector.inNativeImage();
     }
 
-    private record Availability(boolean available, String unavailableReason) {}
+    private record Availability(boolean available, String unavailableReason, String title) {}
 }

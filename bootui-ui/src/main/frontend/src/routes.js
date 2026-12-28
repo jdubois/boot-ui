@@ -339,7 +339,11 @@ export const routes = [
       icon: 'bi-wrench-adjustable',
       title: 'Maven Build',
       shortcut: 'ba',
-      keywords: ['maven', 'pom.xml', 'build checks', 'plugins', 'build cache']
+      keywords: ['build checks', 'plugins', 'build cache'],
+      keywordsByTitle: {
+        'Maven Build': ['pom.xml', 'mvnw'],
+        'Gradle Build': ['build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradlew']
+      }
     }
   },
   {

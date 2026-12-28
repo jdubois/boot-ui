@@ -194,9 +194,9 @@ const {autoRefresh, loading, load, loadAfterCurrent} = useAutoRefresh(fetchStatu
                 <span :class="enabled ? 'text-success' : 'text-secondary'">{{ enabled ? 'enabled' : 'disabled' }}</span>
               </h3>
               <p class="text-muted small mb-0">
-                Toggling here overrides the
-                <code>bootui.mcp.enabled</code> property at runtime (configured:
-                <code>{{ status.configuredMode }}</code><span v-if="status.overridden"> · currently overridden</span>).
+                Startup mode: <code>{{ status.configuredMode }}</code><span v-if="status.overridden">
+                  · currently overridden</span
+                >. Changes here last until restart.
               </p>
             </div>
           </div>
@@ -227,20 +227,20 @@ const {autoRefresh, loading, load, loadAfterCurrent} = useAutoRefresh(fetchStatu
                 BootUI's advisors before proposing a fix and pull runtime diagnostics while diagnosing an issue. It is a
                 headless integration over the
                 <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a>,
-                served as JSON-RPC 2.0 at the loopback endpoint below.
+                served as JSON-RPC 2.0 at the endpoint below.
               </p>
               <ul class="text-muted small mb-0 ps-3">
                 <li>
-                  <strong>Local only.</strong> The endpoint sits behind the same loopback, Host allow-list, and
-                  cross-site write defenses as the rest of BootUI.
+                  <strong>Same API access rules.</strong> BootUI checks the caller, host, authentication and cross-site
+                  writes just as it does for the web UI.
                 </li>
                 <li>
-                  <strong>Reuses the panels.</strong> Each tool delegates to the same controllers the UI uses, so secret
-                  masking and per-panel enable/read-only toggles apply identically.
+                  <strong>Panel permissions apply.</strong> Agents can read masked diagnostics and run permitted actions
+                  without a browser confirmation.
                 </li>
                 <li>
-                  <strong>Opt-in &amp; fail-closed.</strong> Disabled by default; this toggle (or
-                  <code>bootui.mcp.enabled=ON</code>) turns it on.
+                  <strong>On by default for local development only.</strong> Set <code>bootui.mcp.enabled=OFF</code>
+                  to start disabled.
                 </li>
               </ul>
             </div>

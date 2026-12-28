@@ -15,6 +15,7 @@ import io.github.jdubois.bootui.engine.panel.BootUiPanels;
 import io.github.jdubois.bootui.engine.postgres.PostgresRowLimits;
 import io.github.jdubois.bootui.engine.resources.ResourceSettings;
 import io.github.jdubois.bootui.engine.restapi.RestApiActionVocabulary;
+import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
 import io.github.jdubois.bootui.engine.safety.TailscaleAccessState;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -55,6 +56,13 @@ public class BootUiProperties implements InitializingBean {
             BootUiRun.requireLocal(
                     allowNonLocalhost, trustedProxies != null && trustedProxies.length != 0, trustContainerGateway);
         }
+    }
+
+    boolean remoteAccessConfigured() {
+        return ApiTokenAuthenticator.remoteAccessConfigured(
+                allowNonLocalhost,
+                trustedProxies != null && trustedProxies.length > 0,
+                trustContainerGateway != Mode.OFF);
     }
 
     private boolean mcpLocked(String id) {
@@ -3032,10 +3040,10 @@ public class BootUiProperties implements InitializingBean {
     }
 
     /**
-     * Settings for the local, opt-in MCP (Model Context Protocol) server that exposes BootUI
+     * Settings for the local MCP (Model Context Protocol) server that exposes BootUI
      * advisors and diagnostics as tools to local AI agents.
      *
-     * <p>Disabled by default ({@link Mode#OFF}). This property sets the <em>initial</em> state of the
+     * <p>This property sets the <em>initial</em> state of the
      * server; {@code bootui.mcp.enabled=ON} starts it enabled and exposes the JSON-RPC endpoint at
      * {@code /bootui/api/mcp}. The MCP Server panel can toggle the server on or off at runtime
      * (overriding this value) via {@code POST /bootui/api/mcp-server/toggle}. Even when enabled, the
@@ -3046,12 +3054,10 @@ public class BootUiProperties implements InitializingBean {
     public static class Mcp {
 
         /**
-         * Initial state of the local MCP server. {@link Mode#OFF} by default (fail closed);
-         * {@link Mode#ON} starts the server enabled. {@link Mode#AUTO} is treated the same as
-         * {@link Mode#OFF} so the server is never silently exposed. The MCP Server panel can override
-         * this at runtime.
+         * Initial MCP mode. If unset, MCP starts only for local development without remote access or
+         * proxy/gateway trust. Explicit ON enables it; OFF and AUTO start it disabled.
          */
-        private Mode enabled = Mode.OFF;
+        private Mode enabled;
 
         /**
          * Maximum number of items returned by paginated read tools (config, beans, mappings,
@@ -3075,7 +3081,11 @@ public class BootUiProperties implements InitializingBean {
         private int maxResponseBytes = 4 * 1024 * 1024;
 
         public Mode getEnabled() {
-            return enabled;
+            return enabled == null ? Mode.OFF : enabled;
+        }
+
+        boolean hasConfiguredMode() {
+            return enabled != null;
         }
 
         public void setEnabled(Mode enabled) {
@@ -3128,7 +3138,7 @@ public class BootUiProperties implements InitializingBean {
      * registry the MCP server exposes onto plain REST so the {@code bootui} CLI and CI jobs can ask a running
      * application one question without running an MCP client.
      *
-     * <p>Enabled by default, unlike {@code bootui.mcp.enabled}. The endpoint is a different spelling of data
+     * <p>Enabled independently of {@code bootui.mcp.enabled}. The endpoint is a different spelling of data
      * the {@code /bootui/api/**} panel endpoints already return, not a new capability: it stays behind the
      * same loopback / Host allow-list / cross-site-write / authentication-token defenses, and every tool
      * still honors its panel's {@code bootui.panels.*} enable and read-only toggles. Set

@@ -310,7 +310,7 @@ final class MemoryCollector {
         if (entries.isEmpty()) {
             return HeapContentData.failed();
         }
-        // Totals and ClassLoader/proxy summaries cover every histogram row so rules are not skewed
+        // Totals and summaries cover every histogram row so rules are not skewed
         // by the top-N truncation applied to the entries surfaced for display.
         long totalInstances = 0;
         long totalBytes = 0;
@@ -322,18 +322,7 @@ final class MemoryCollector {
             }
         }
         MemoryContext.HistogramClassSummary summary = MemoryContext.HistogramClassSummary.from(entries);
-        return new HeapContentData(
-                true,
-                topEntries(entries),
-                totalInstances,
-                totalBytes,
-                null,
-                summary.classLoaderEntries(),
-                summary.dynamicClassLoaderClassCount(),
-                summary.dynamicClassLoaderInstances(),
-                summary.generatedProxyClassCount(),
-                summary.generatedProxyInstances(),
-                summary.generatedProxyBytes());
+        return new HeapContentData(true, topEntries(entries), totalInstances, totalBytes, null, summary);
     }
 
     private ClassLoadingData collectClassLoading() {

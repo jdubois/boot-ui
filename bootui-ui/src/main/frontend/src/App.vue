@@ -68,7 +68,7 @@ const panelComponentKey = computed(() => {
 })
 const routeAssetRecovery = inject(routeAssetRecoveryKey, null)
 const failedPanelTitle = computed(() =>
-  routeAssetRecovery?.failure.value ? resolveRouteTitle(routeAssetRecovery.failure.value, panels.value?.platform) : null
+  routeAssetRecovery?.failure.value ? navTitle(routeAssetRecovery.failure.value) : null
 )
 const overview = ref(null)
 const panels = ref(null)
@@ -385,7 +385,9 @@ const activePanelUnavailableReason = computed(() => {
 const activePanelReadOnly = computed(() => activePanel.value?.readOnly === true && !activePanelUnavailable.value)
 const activePanelReadOnlyReason = computed(() => activePanel.value?.readOnlyReason || 'This panel is read-only.')
 const applicationTitle = computed(() => overview.value?.applicationName || 'application')
-const browserTitle = computed(() => buildDocumentTitle(route, panels.value?.platform, overview.value?.applicationName))
+const browserTitle = computed(() =>
+  buildDocumentTitle(route, panels.value?.platform, overview.value?.applicationName, panelLookup.value)
+)
 const runtimeSummary = computed(() => {
   if (shellServerUnreachable.value) return 'The application is not responding. Restart it and retry.'
   if (shellError.value && !overview.value) return 'Unable to load BootUI runtime details.'
@@ -438,7 +440,7 @@ const frameworkLabel = computed(() => {
 })
 const githubProjectUrl = 'https://github.com/jdubois/boot-ui'
 function navTitle(r) {
-  return resolveRouteTitle(r, panels.value?.platform)
+  return resolveRouteTitle(r, panels.value?.platform, panelLookup.value)
 }
 const navigationSections = computed(() => {
   /** @type {Array<{key: string, title: string, icon?: string, collapsible: boolean, unavailable?: boolean, routes: typeof routes}>} */

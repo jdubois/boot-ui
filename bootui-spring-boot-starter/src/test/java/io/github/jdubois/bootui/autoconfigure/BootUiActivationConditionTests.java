@@ -158,6 +158,12 @@ class BootUiActivationConditionTests {
             assertThat(activation.enabled()).isTrue();
             assertThat(activation.reason()).contains("devtools");
             assertThat(activation.inactivity()).isNull();
+            MockEnvironment environment = new MockEnvironment();
+            assertThat(BootUiRun.defaultMcpEnabled(new BootUiProperties(), environment, false, devtoolsClassLoader))
+                    .isTrue();
+            environment.setDefaultProfiles("production");
+            assertThat(BootUiRun.defaultMcpEnabled(new BootUiProperties(), environment, false, devtoolsClassLoader))
+                    .isFalse();
         }
     }
 }

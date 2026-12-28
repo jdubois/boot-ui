@@ -26,7 +26,7 @@ public class BuildResource {
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     public MavenBuildReport build() {
-        BuildPanelPolicy.requireAvailable(service);
+        BuildPanelPolicy.requireDashboard(service);
         return service.report();
     }
 }

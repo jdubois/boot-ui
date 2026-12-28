@@ -6,6 +6,7 @@ import {registerActionPolicyTests} from '../scenarios/action-policy.js'
 import {registerButtonLinkTests} from '../scenarios/button-links.js'
 import {registerJvmSizingInputTests} from '../scenarios/jvm-sizing-inputs.js'
 import {registerMemoryHistogramTests} from '../scenarios/memory-histogram.js'
+import {registerHeapFileTests} from '../scenarios/heap-file.js'
 import {registerVulnerabilityCandidateTests} from '../scenarios/vulnerability-candidates.js'
 import {registerVulnerabilityTriageTests} from '../scenarios/vulnerability-triage.js'
 import {registerVulnerabilityLicenseTests} from '../scenarios/vulnerability-licenses.js'
@@ -21,6 +22,7 @@ registerActionPolicyTests(test, expect)
 registerButtonLinkTests(test, expect)
 registerJvmSizingInputTests(test, expect)
 registerMemoryHistogramTests(test, expect)
+registerHeapFileTests(test, expect, acceptConfirm)
 registerVulnerabilityCandidateTests(test, expect)
 registerVulnerabilityTriageTests(test, expect)
 registerVulnerabilityLicenseTests(test, expect)
@@ -175,6 +177,7 @@ test.describe('BootUI on Spring WebFlux', () => {
         .filter({hasText: /^MCP Server/})
         .first()
     ).toBeVisible({timeout: 15_000})
+    await expect(page.getByRole('switch', {name: 'Enable MCP server'})).toBeChecked()
     const protocols = page.locator('[data-testid="mcp-protocols"]')
     await expect(protocols).toContainText('2026-07-28')
     await expect(protocols).toContainText('2025-06-18')

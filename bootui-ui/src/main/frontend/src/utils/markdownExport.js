@@ -133,6 +133,7 @@ export function advisorFindingsMarkdown(report, entries, context = {}) {
     lines.push(
       `## ${inlineCode(rule.id)} — ${escapeMarkdown(rule.name)}`,
       `- Severity: ${escapeMarkdown(rule.severity)}; status: ${escapeMarkdown(rule.status)}.`,
+      ...(rule.heuristic ? ['- Heuristic check. Verify the finding against the effective build configuration.'] : []),
       `- Active findings: ${known(active)}; reported rule findings: ${known(rule.violationCount)}; dismissed rule: ${known(rule.dismissed)}; dismissed findings: ${known(page?.suppressedCount ?? rule.suppressedCount)}.`,
       `- Presentation: ${expanded ? 'expanded' : 'collapsed'}; evidence scope: ${page ? `current loaded page, offset ${known(page.page?.offset)}, returned ${known(page.page?.returned)}, limit ${known(page.page?.limit)}` : 'cached report samples only'}.`,
       `- Retained rule details: ${known(page?.retainedCount)}; pre-dismissal rule findings: ${known(total)}; truncated: ${known(page?.truncated)}.`,

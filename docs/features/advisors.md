@@ -707,7 +707,9 @@ With verified Panache transformation, the public-persistent-field finding does n
 
 ![BootUI Memory panel](../images/bootui-memory.webp)
 
-The Memory panel runs an explicit, read-only scan of 32 active rules over the live JVM management beans: heap and
+**Unreleased:** Compared with the latest release, Memory also checks the combined footprint of boxed numbers.
+
+The Memory panel runs an explicit, read-only scan of 33 active rules over the live JVM management beans: heap and
 memory pools, garbage collection, threads, loaded classes, and an optional class histogram. It reports severity-ranked
 findings such as heap pressure, metaspace saturation, native-footprint risk inside a container, lifetime GC overhead,
 thread deadlocks, and collection bloat. It complements the Live Memory and Threads panels by diagnosing the data they
@@ -1065,6 +1067,13 @@ unencodable coordinate reports `UNAVAILABLE`, keeping every readable dependency.
 - **Evidence is bounded, not exhaustive.** Advisory occurrences linked through OSV `aliases` are clustered once per
   dependency for counts and scoring (without merging supply-chain `upstream` records), while unaliased advisories remain
   distinct. Browser version sorting is lexical for same-package rows.
+
+## Gradle Build
+
+**Unreleased:** the latest release checks only Maven. Select **Run build checks** to inspect Gradle files
+without running the build. Expand **Gradle project** and compare its checkout ID with
+[`bootui gradle doctor`](../CLI.md#gradle-builds). Check the [limitations](../BUILD-CHECKS.md) and confirm
+heuristic findings against your build logic. A skipped rule is not a pass. Build history remains Maven-only.
 
 ## Maven Build
 

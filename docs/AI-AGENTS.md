@@ -14,7 +14,7 @@ An agent reading your source code can only guess at runtime behavior. BootUI giv
 the running application instead:
 
 - **Advisor scans** — architecture, REST API, Spring and Quarkus application checks, Hibernate, Database, JVM memory,
-  Spring Security, pentesting, Dependencies, Maven Build, GraalVM, and CRaC readiness. The agent gets
+  Spring Security, pentesting, Dependencies, build configuration, GraalVM, and CRaC readiness. The agent gets
   the same prioritized, severity-ranked findings the panels show, with remediation hints.
 - **Runtime diagnostics** — a correlated live activity feed (recent HTTP requests, SQL statements, exceptions, and
   security events grouped by request/trace), full exception detail (stack trace, causes, occurrences) by id, security
@@ -307,8 +307,10 @@ mutating actions — applies exactly as it does to any other MCP client.
 
 ## Connect an agent to the BootUI MCP server
 
-The BootUI MCP server is a local, opt-in JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp`. It is **disabled by default**
-(fail-closed) and, like the rest of BootUI, rejects non-loopback peers unless access is explicitly enabled.
+**Unreleased change:** Unlike the latest release, ordinary [local development launches](PROPERTIES.md#mcp-server)
+start MCP by default. Check the MCP Server panel before connecting. Set `bootui.mcp.enabled=OFF` to start disabled.
+
+The JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp` rejects non-loopback peers unless access is explicitly enabled.
 Configured trusted proxy ranges and trusted container gateways are loopback-equivalent for authentication;
 `bootui.allow-non-localhost=true` alone does not confer that trust and requires a token for other peers.
 
@@ -438,11 +440,15 @@ user; BootUI's own panel and read-only gates still apply.
 
 The Dependencies advisor keeps the `vulnerabilities_*` tool names and `bootui vulnerabilities` commands for compatibility.
 
+**Unreleased change:** unlike the latest release, `get_build_advisor_report` also supports Gradle.
+Use `workspace.tool` to choose the [offline doctor](CLI.md#gradle-builds). Check `evidence.limitations`
+and verify heuristic findings before suggesting edits. Gradle has no recorded build history.
+
 In a Maven checkout, `get_build_report` reads observed builds and `get_build_advisor_report`
 reads cached checks. [Verify the checkout](CLI.md#choosing-a-maven-project) before suggesting edits.
 Use the [full build summaries](SPECIFICATION.md#maven-builds) rather than the slowest rows: `parallelism` covers
 worker utilization and `downloadSummary` counts observed mirror use and HTTP 429 failures.
-With approval, `build_advisor_scan` checks local declarations without executing Maven.
+With approval, `build_advisor_scan` checks local declarations without executing the build.
 Its `tipCount` is separate from findings. Read `rules` with status `TIP` in the cached report for optional
 experiments, including `snippet` and `followUpSnippets`. Page findings with `get_build_advisor_rule_violations`.
 None of these tools runs Maven or edits project files.
@@ -1289,7 +1295,8 @@ endpoints. Use [panel policy](PROPERTIES.md) for restrictions across interfaces.
 
 ### Safety model
 
-The MCP server inherits BootUI's full safety posture, so handing it to an agent stays safe by construction:
+MCP uses the same API access rules as the web UI. A local agent can run permitted actions without a browser
+confirmation. Review the client's tool permissions before connecting.
 
 - It is only ever live while BootUI itself is active. On Quarkus it is **absent from packaged JVM production builds**,
   with no JVM activation override. Quarkus 3 native binaries also exclude it. In the
@@ -1583,8 +1590,8 @@ This starts the Docker-free `dev` profile (in-memory H2) on `http://localhost:80
 
 ### 2. Enable the MCP server and connect your agent
 
-Open <http://localhost:8080/bootui/#/mcp-server> and flip the toggle at the top of the panel, or restart the app with
-`-Dspring-boot.run.jvmArguments=-Dbootui.mcp.enabled=ON`. Point your agent at `http://localhost:8080/bootui/api/mcp` as shown in
+Open <http://localhost:8080/bootui/#/mcp-server> and turn the server on if it is disabled.
+Point your agent at `http://localhost:8080/bootui/api/mcp` as shown in
 [Connect an agent to the BootUI MCP server](#connect-an-agent-to-the-bootui-mcp-server) above.
 
 ### 3. Ask the agent to scan and fix

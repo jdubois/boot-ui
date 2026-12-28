@@ -49,10 +49,24 @@ describe('HeapDump', () => {
   })
 
   it('sends explicit JSON confirmation only after the user accepts heap capture', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(heapReport()))
+    document.cookie = 'XSRF-TOKEN=test; path=/'
+    const name = 'new.hprof'
+    const captured = heapReport({
+      capture: {status: 'CAPTURED', message: name},
+      dumpCount: 1,
+      dumps: [{name, sizeBytes: 100, live: false}]
+    })
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(heapReport()))
+      .mockResolvedValue(jsonResponse(captured))
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = mount(HeapDump)
+    const wrapper = mount(HeapDump, {attachTo: document.body})
     await flushPromises()
+    expect(wrapper.get('#heap-tab-live').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('#heap-tab-files').text()).toContain('0')
+    await wrapper.get('[aria-label="Capture settings"]').trigger('click')
+    await wrapper.get('#heapDumpLive').setValue(false)
     const capture = wrapper.findAll('button').find((button) => button.text().includes('Capture heap dump'))
     confirm.mockResolvedValueOnce(false)
     await capture.trigger('click')
@@ -63,8 +77,73 @@ describe('HeapDump', () => {
     await flushPromises()
     const request = fetchMock.mock.calls.find(([url]) => url.includes('/capture'))
     expect(request[1].method).toBe('POST')
+    expect(request[0]).toBe('api/heap-dump/capture?live=false')
     expect(new Headers(request[1].headers).get('Content-Type')).toBe('application/json')
     expect(JSON.parse(request[1].body)).toEqual({confirm: true})
+    expect(wrapper.get('#heap-tab-files').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('#heap-tab-files').text()).toContain('1')
+    expect(wrapper.get('#heap-capture-settings').isVisible()).toBe(false)
+    expect(wrapper.get('[aria-current="true"]').text()).toContain(name)
+    expect(document.activeElement).toBe(wrapper.get('[aria-current="true"]').element)
+    expect(fetchMock.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('stays on the live view when the capture returns an error report', async () => {
+    document.cookie = 'XSRF-TOKEN=test; path=/'
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(heapReport()))
+        .mockResolvedValue(
+          jsonResponse(heapReport({capture: {status: 'ERROR', message: 'Not enough free disk space'}}))
+        )
+    )
+    const wrapper = mount(HeapDump)
+    await flushPromises()
+    confirm.mockResolvedValueOnce(true)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Capture heap dump'))
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#heap-panel-live').isVisible()).toBe(true)
+    expect(wrapper.get('.alert-danger').text()).toContain('Not enough free disk space')
+  })
+
+  it('shows where to open the latest dump locally without a request or losing the live filter', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        heapReport({
+          dumpCount: 2,
+          dumps: [{name: 'recent.hprof'}, {name: 'older.hprof'}]
+        })
+      )
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(HeapDump)
+    await flushPromises()
+    const filter = wrapper.get('[aria-label="Filter heap histogram classes"]')
+    await filter.setValue('java.lang')
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Latest dump'))
+      .trigger('click')
+    expect(wrapper.get('[aria-current="true"]').text()).toContain('recent.hprof')
+    const files = wrapper.get('#heap-panel-files')
+    expect(files.text()).toContain('/tmp/bootui')
+    expect(files.text()).toContain('Eclipse Memory Analyzer')
+    expect(files.find('a[download]').exists()).toBe(false)
+    await wrapper.get('#heap-tab-live').trigger('click')
+    expect(filter.element.value).toBe('java.lang')
+    await wrapper.get('#heap-tab-files').trigger('click')
+    expect(wrapper.get('[aria-current="true"]').text()).toContain('recent.hprof')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(confirm).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   afterEach(() => {

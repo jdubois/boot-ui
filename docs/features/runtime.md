@@ -257,21 +257,23 @@ resumes buffers while the mode is on.
 
 ![BootUI Heap Dump panel](../images/bootui-heap-dump.webp)
 
-The Heap Dump panel captures local heap dumps on demand and analyzes them through a value-free class histogram, for
-investigating suspected leaks or unexpected retention. A confirmed capture triggers a full GC and writes an `.hprof`
-file under the configured output directory. The panel then shows live heap usage, the top retaining classes by instance
-count and shallow size, and the captured dumps with retention-based eviction.
-The capture API requires JSON `{"confirm":true}` as well as the existing read-only and request-safety gates; missing
-or declined confirmation returns `400` before JVM work.
+**Analyze live heap** requests a GC and shows shallow bytes by class. **Capture heap dump** writes an `.hprof`
+file and refreshes that live histogram. Use [Low-footprint mode](#low-footprint-mode) first to reduce the impact
+of BootUI's own buffers.
 
-Capture, live analysis, and delete share one single-flight admission; a conflicting action receives the canonical `409`
-busy response, while report reads remain available. Use [Free BootUI memory](#free-bootui-memory) first, so BootUI's own
-buffers do not crowd the histogram.
+**Unreleased:** Unlike the latest release, **Live heap** and **Captured dumps** have separate tabs. Capture
+opens the new file’s row. **Latest dump** jumps to the newest file from the live histogram.
+Use **Capture settings** to include all objects instead of only live ones.
+
+BootUI does not analyze saved files in the application JVM. Open the `.hprof` from the directory shown in
+**Captured dumps** with [Eclipse Memory Analyzer](https://eclipse.dev/mat/) for a Leak Suspects report or
+[VisualVM](https://visualvm.github.io/docs/heapdump.html) to browse objects and references. If you use
+[IntelliJ IDEA's profiler](https://www.jetbrains.com/help/idea/create-a-memory-snapshot.html), choose
+**Recent Snapshots → Open Snapshot**.
 
 ::: warning Treat every dump as sensitive
-Heap dumps can contain plaintext secrets, credentials, and personal data. The panel only ever summarizes class names
-and sizes, never object values. Capture, analyze, and delete are mutating `POST` requests blocked in read-only mode,
-and downloading the raw `.hprof` file is disabled unless explicitly enabled. Use this on a local JVM only.
+Heap dumps can contain plaintext secrets, credentials, and personal data. Keep them local and delete them when
+finished. Raw downloads are off by default. Read-only mode blocks capture, live analysis and deletion.
 :::
 
 ## Threads

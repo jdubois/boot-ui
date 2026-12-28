@@ -128,12 +128,14 @@ function parseQuarkusAvailability() {
     constants
   )
   const capabilityGated = parsePanelReferences(source, 'this.dynamicAvailability = Map.ofEntries', constants)
-  // Maven capability is checked at request time, not when the capability map is constructed.
-  const mavenGate = source.match(
-    /if\s*\((BootUiPanels\.BUILD\.equals\(panelId\)[^{]+)\)\s*\{\s*return [^;]*build\.get\(\)\.available\(\);/
+  // Both build gates are checked at request time, outside the capability map.
+  const buildGates = source.match(
+    /if\s*\(BootUiPanels\.BUILD(?:_ADVISOR)?\.equals\(panelId\)\)\s*\{\s*return [^;]*build\.get\(\)\.(?:dashboardAvailable|available)\(\);/g
   )
-  if (!mavenGate) throw new Error('Unable to parse the Maven project capability gate')
-  for (const id of parsePanelReferences(mavenGate[0], 'if', constants)) capabilityGated.add(id)
+  if (buildGates?.length !== 2) throw new Error('Unable to parse the two build capability gates')
+  for (const gate of buildGates) {
+    for (const id of parsePanelReferences(gate, 'if', constants)) capabilityGated.add(id)
+  }
   const capabilityReasons = parsePanelReferences(
     source,
     'private static final Map<String, String> CAPABILITY_ABSENT = Map.ofEntries',

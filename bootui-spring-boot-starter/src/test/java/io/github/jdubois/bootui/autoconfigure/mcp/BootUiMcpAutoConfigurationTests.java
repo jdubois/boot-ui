@@ -199,7 +199,7 @@ class BootUiMcpAutoConfigurationTests {
     }
 
     @Test
-    void mcpBeansAreRegisteredButServerDisabledByDefault() {
+    void enablingBootUiAloneDoesNotImplyDevelopment() {
         runner.withPropertyValues("bootui.enabled=ON").run(context -> {
             assertThat(context).hasSingleBean(BootUiMcpController.class);
             assertThat(context).hasSingleBean(BootUiMcpService.class);
@@ -207,6 +207,50 @@ class BootUiMcpAutoConfigurationTests {
             assertThat(context).hasSingleBean(McpServerState.class);
             assertThat(context.getBean(McpServerState.class).isEnabled()).isFalse();
         });
+    }
+
+    @Test
+    void localDevelopmentStartsMcpWithoutAnOverrideOnBothStacks() {
+        runner.withPropertyValues("spring.profiles.active=local").run(context -> {
+            var state = context.getBean(McpServerState.class);
+            assertThat(state.isEnabled()).isTrue();
+            assertThat(state.overridden()).isFalse();
+            state.setEnabled(false);
+            assertThat(state.overridden()).isTrue();
+        });
+        new ReactiveWebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(BootUiReactiveAutoConfiguration.class))
+                .withPropertyValues("spring.profiles.active=sandbox", "bootui.enabled-profiles=sandbox")
+                .run(context -> assertThat(context.getBean(McpServerState.class).isEnabled())
+                        .isTrue());
+    }
+
+    @Test
+    void remoteAccessProfileRestrictionsAndExplicitModesPreventAutomaticStartup() {
+        for (String property : List.of(
+                "bootui.allow-non-localhost=true",
+                "bootui.trusted-proxies[0]=192.0.2.0/24",
+                "bootui.trust-container-gateway=AUTO",
+                "bootui.disabled-profiles=dev",
+                "bootui.mcp.enabled=OFF",
+                "bootui.mcp.enabled=AUTO",
+                "bootui.mcp.enabled=")) {
+            runner.withPropertyValues("bootui.enabled=ON", "spring.profiles.active=dev", property)
+                    .run(context -> assertThat(
+                                    context.getBean(McpServerState.class).isEnabled())
+                            .as(property)
+                            .isFalse());
+        }
+        runner.withPropertyValues(
+                        "bootui.enabled=ON",
+                        "spring.profiles.active=dev,production",
+                        "bootui.disabled-profiles=staging")
+                .run(context -> assertThat(context.getBean(McpServerState.class).isEnabled())
+                        .isFalse());
+        runner.withPropertyValues(
+                        "spring.profiles.active=dev", "bootui.allow-non-localhost=true", "bootui.mcp.enabled=ON")
+                .run(context -> assertThat(context.getBean(McpServerState.class).isEnabled())
+                        .isTrue());
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Memory checks
 
-The Memory advisor evaluates **32 stable rules** against explicit, on-demand JVM
+The Memory advisor evaluates **33 stable rules** against explicit, on-demand JVM
 observations. Spring MVC, Spring WebFlux, and Quarkus use the same framework-neutral collector, rules, report, and
 dismissal IDs. MCP and the CLI expose that same report. Reading the cached report does not scan, collect a
 histogram, or start a recording.
@@ -29,7 +29,7 @@ records the selection as `scan.includeHistogram`; `summary.histogramAvailable` s
 The panel initializes its choice from the latest report (the configured default before the first scan), then
 keeps the user's choice for subsequent clicks.
 
-An omitted histogram leaves `MEM-CONTENT-001`, `002`, `003`, and `005` unassessed, with explicit limitations and
+An omitted histogram leaves `MEM-CONTENT-001`, `002`, `003`, `005`, and `006` unassessed, with explicit limitations and
 `coverageComplete=false`, not a clean heap-content assessment. No previous histogram rows are reused.
 
 Missing histogram, pool, maximum, or other required observations do not turn a no-finding result into a passing check.
@@ -61,7 +61,7 @@ Usable known-findings scores retain these limitations under the shared
   acquisition omissions are distinct: overall enumeration remains independent of the captured state population.
   Blocked ratios and population-dependent footprint/stack estimates skip incomplete acquisition. Native deadlock
   evidence remains independently usable. A failed thread report never becomes a passing deadlock check.
-- **Histogram bytes are shallow.** Totals and `MEM-CONTENT-005` dynamic-`ClassLoader` / generated-proxy aggregates
+- **Histogram bytes are shallow.** Totals and the aggregates for `MEM-CONTENT-005` and `MEM-CONTENT-006`
   cover every parsed row before top-200 truncation; displayed class rows and per-class rules (`MEM-CONTENT-001` to
   `003`) are limited to the largest 200, and finding examples remain bounded. Aggregate array/collection observations
   can consequently undercount the tail. A histogram does not identify one owning collection, retention paths, or
@@ -183,7 +183,7 @@ See [NMT][nmt], [OS MXBean][os-bean], [Linux cgroups][cgroups], and [Linux proce
 
 The September 2026 audit retained all 36 IDs. The October 2026 and follow-up 2026 audits (JDK 17-27 HotSpot sources,
 Oracle JDK 21/26 documentation, and JEPs 421, 439, 450, 474, 490, 491, 519 and 534) **retired nine noisy rules, fixed
-five, and added five**, leaving **32 active IDs**. Each removal,
+five, and added five**, leaving 32 active IDs at the end of those audits. Each removal,
 fix and addition was critiqued independently by three different review models; a new rule shipped only with at least
 two of three in favor. `Update` means behavior, measurement handling, severity, or diagnostic text changed; `Retain`
 means the existing basic heuristic remains; `New` is an audited addition. Retired IDs are listed in
@@ -263,8 +263,9 @@ Evidence: [ThreadMXBean, including peak reset and deadlock support][threads], an
 | --- | --- | --- |
 | MEM-CONTENT-001 | Retain | **INFO** for average shallow instance size at least 512 KiB and at least 10 MiB total. An average cannot prove an individual G1 humongous allocation; that also depends on region size. |
 | MEM-CONTENT-002 | Update | Collection/node rows reaching 50 MiB, or both 16 MiB and 10% shallow share, receive **LOW**. The group receives **MEDIUM** when its largest row reaches 100 MiB, or selected rows combine to at least 64 MiB and 25% of histogram bytes. The byte floors avoid share-only warnings on tiny development heaps. This is not one identified collection, retained size, or proof of missing eviction. |
-| MEM-CONTENT-003 | Update | **LOW** when the largest remaining non-array class reaches both 16 MiB and 25% of total shallow histogram bytes. Excludes only collection rows actually reported by MEM-CONTENT-002, not every collection-like class name; another dominant class remains eligible. Unexpected retention requires reference-path evidence. |
+| MEM-CONTENT-003 | Update | **LOW** when the largest remaining non-array class reaches both 16 MiB and 25% of total shallow histogram bytes. Excludes rows already reported by MEM-CONTENT-002 or MEM-CONTENT-006, so another dominant class remains eligible. Unexpected retention requires reference-path evidence. |
 | MEM-CONTENT-005 | New | **LOW** when the full `GC.class_histogram` (aggregated before top-200 truncation) contains at least 50 live dynamic `ClassLoader` instances (excluding standard singleton JVM/framework loaders with `<= 5` instances) or at least 5,000 distinct generated proxy classes (`$$SpringCGLIB$$`, `$$EnhancerBy`, `$ByteBuddy$`, `$Proxy`); **MEDIUM** at 250 dynamic `ClassLoader` instances or 10,000 generated proxy classes. Catches classloader and proxy leaks that retain Metaspace/Compressed Class Space before loader rows reach the top 200 by shallow bytes. |
+| MEM-CONTENT-006 | **Unreleased** | Compared with the latest release, the full histogram now flags `java.lang` wrappers `Integer`, `Long`, `Short`, `Character`, `Float` and `Double` together. **LOW** at both 16 MiB and 10% of shallow bytes; **MEDIUM** at both 64 MiB and 25%. `Byte` and `Boolean` are excluded. Check ownership before switching to primitive storage. |
 | MEM-CLASS-001 | Update | **INFO** at 50,000 currently loaded classes, with framework-generation caveats. Historical unloads no longer exempt a large current population: unloading does not prove health or exclude a leak. |
 
 MEM-CONTENT-002 retains its single group severity and at most five counted/retrievable rows. All qualifying selected

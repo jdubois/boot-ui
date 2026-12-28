@@ -3,6 +3,7 @@ package io.github.jdubois.bootui.quarkus.cli;
 import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.correlation.RunIdentity;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.engine.safety.LocalDevelopmentPolicy;
 import io.github.jdubois.bootui.quarkus.BootUiQuarkusSafetyFilter;
 import io.github.jdubois.bootui.quarkus.QuarkusActivation;
 import io.github.jdubois.bootui.quarkus.QuarkusBootUiPaths;
@@ -155,14 +156,30 @@ public final class QuarkusRun {
         var enabled = config.getOptionalValues("bootui.enabled-profiles", String.class);
         boolean restricted = enabled.isPresent()
                 || config.getConfigValue("bootui.enabled-profiles").getRawValue() != null;
-        if (profiles.stream()
-                        .anyMatch(profile -> "prod".equalsIgnoreCase(profile.trim())
-                                || "production".equalsIgnoreCase(profile.trim())
-                                || disabled.contains(profile))
+        if (!LocalDevelopmentPolicy.profilesAllowed(profiles, disabled)
                 || restricted && profiles.stream().noneMatch(enabled.orElse(List.of())::contains)) {
             throw new IllegalStateException("bootui run refuses production or disabled Quarkus profiles.");
         }
-        if (LaunchMode.DEVELOPMENT.isRemoteDev()
+        if (remoteAccessConfigured(config)) {
+            throw new IllegalStateException("bootui run requires local-only access. Disable remote dev mode,"
+                    + " bootui.allow-non-localhost, bootui.trusted-proxies and bootui.trust-container-gateway.");
+        }
+    }
+
+    public static boolean defaultMcpEnabled(LaunchMode mode, Config config) {
+        if (!QuarkusActivation.isJvmDevelopment(mode)) {
+            return false;
+        }
+        return LocalDevelopmentPolicy.defaultMcpEnabled(
+                true,
+                remoteAccessConfigured(config),
+                config.unwrap(SmallRyeConfig.class).getProfiles(),
+                config.getOptionalValues("bootui.disabled-profiles", String.class)
+                        .orElse(List.of()));
+    }
+
+    private static boolean remoteAccessConfigured(Config config) {
+        return LaunchMode.DEVELOPMENT.isRemoteDev()
                 || ApiTokenAuthenticator.remoteAccessConfigured(
                         config.getOptionalValue("bootui.allow-non-localhost", Boolean.class)
                                 .orElse(false),
@@ -172,10 +189,7 @@ public final class QuarkusRun {
                         !config.getOptionalValue("bootui.trust-container-gateway", String.class)
                                 .orElse("OFF")
                                 .trim()
-                                .equalsIgnoreCase("OFF"))) {
-            throw new IllegalStateException("bootui run requires local-only access. Disable remote dev mode,"
-                    + " bootui.allow-non-localhost, bootui.trusted-proxies and bootui.trust-container-gateway.");
-        }
+                                .equalsIgnoreCase("OFF"));
     }
 
     private static boolean usesTls(Config config) {

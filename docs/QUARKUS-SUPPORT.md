@@ -234,7 +234,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 
 | Panel                                                 | Notes                                                                             |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `Memory`, `Live Memory`, `JVM Tuning`, `Heap Dump`, `Threads` | Pure JVM MXBeans (31-rule Memory advisor; see [MEMORY-CHECKS.md](MEMORY-CHECKS.md)) |
+| `Memory`, `Live Memory`, `JVM Tuning`, `Heap Dump`, `Threads` | Pure JVM MXBeans (see [Memory checks](MEMORY-CHECKS.md)) |
 | `Metrics`                                             | Micrometer — same API                                                             |
 | `Hibernate` advisor                                   | Same 78-rule registry/report contract; unit-specific native observations and explicit incomplete scans; Spring Data query rules are inapplicable without verified JPA repository metadata |
 | `Hibernate Statistics`                                | Standalone Database-section panel over `org.hibernate.stat.Statistics`, gated on the same Hibernate ORM capability as the advisor; its runtime-enable action has the same read-only and cross-site-write protection as Spring |
@@ -256,6 +256,7 @@ Logic lives entirely in `bootui-engine`; the Quarkus adapter adds at most a triv
 | `Command Line`                                        | Shared `CliService`; the Quarkus resource only routes                             |
 | `Tailscale Access` | **Unreleased** on both JVM lines; unavailable in the latest release and the native console. |
 | `Maven Dashboard`, `Maven Build`                      | Local Maven checkout on the JVM only; unavailable in native mode. |
+| `Gradle Build` (**Unreleased**)                       | Local Gradle checkout on the JVM only; no Dashboard or native support. |
 | `Dev Services`                                        | **Implemented** — Quarkus-native concept (see below)                             |
 
 Code Inventory retains a configuration
@@ -832,7 +833,7 @@ Pentesting, HTTP Probe, MCP Server) need no special ingredients — they work ag
 | Command Line        | as-is       | Port    | BootUI CLI endpoint              | —                                           |
 | Tailscale Access    | as-is       | Port    | Tailscale Access                 | JVM only                                    |
 | Maven Dashboard     | as-is       | Port    | Local Maven history              | JVM, Maven checkout only                    |
-| Maven Build         | as-is       | Port    | Local Maven checks               | JVM, Maven checkout only                    |
+| Maven Build         | as-is       | Port    | Local build checks               | JVM, Maven or Gradle checkout              |
 | Dev Services        | as-is       | Port    | Dev Services model               | Quarkus Dev Services source                 |
 | Scorecard           | equiv       | Adapt   | Client-side dashboard + `OverviewDto` | `QuarkusApplicationInfo` (chrome; scoring is client-side) |
 | Health              | equiv       | Adapt   | Health mapper                    | `HealthProvider` → SmallRye Health          |

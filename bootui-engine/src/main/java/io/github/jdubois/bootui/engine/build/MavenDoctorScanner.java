@@ -7,7 +7,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -40,23 +39,7 @@ final class MavenDoctorScanner {
     private final MavenDoctorModel model;
     private boolean inProcessTests;
 
-    record Result(MavenDoctorRules rule, String status, List<String> details, boolean wrapper) {
-        String snippet() {
-            return rule.tip() && !"TIP".equals(status) ? "" : MavenDoctorRules.command(rule.snippet, wrapper);
-        }
-
-        Map<String, String> followUpSnippets() {
-            return "TIP".equals(status) ? rule.followUpSnippets(wrapper) : Map.of();
-        }
-    }
-
-    record Report(int projects, List<Result> rules, List<String> limitations) {
-        List<Result> findings() {
-            return rules.stream().filter(r -> r.status.equals("VIOLATION")).toList();
-        }
-    }
-
-    static Report scan(Path root) throws IOException {
+    static BuildDoctor scan(Path root) throws IOException {
         if (root == null) throw new IOException("Select a Maven project with a local pom.xml.");
         return new MavenDoctorScanner(new MavenDoctorModel(root)).scan();
     }
@@ -65,7 +48,7 @@ final class MavenDoctorScanner {
         this.model = model;
     }
 
-    private Report scan() {
+    private BuildDoctor scan() {
         wrapper();
         options();
         for (var project : model.projects) {
@@ -82,12 +65,10 @@ final class MavenDoctorScanner {
                     var details = List.copyOf(checks.getOrDefault(rule, Set.of()));
                     String status = checks.containsKey(rule) ? "PASSED" : "SKIPPED";
                     if (!details.isEmpty()) status = rule.tip() ? "TIP" : "VIOLATION";
-                    return new Result(rule, status, details, model.wrapperScript);
+                    return new BuildDoctor.Result(rule, status, details, model.wrapperScript, rule.severity);
                 })
-                .sorted(Comparator.comparingInt(
-                        r -> List.of("HIGH", "MEDIUM", "LOW", "INFO").indexOf(r.rule.severity)))
                 .toList();
-        return new Report(model.projects.size(), results, List.copyOf(model.limitations));
+        return new BuildDoctor(model.projects.size(), results, List.copyOf(model.limitations));
     }
 
     private void check(MavenDoctorRules rule, boolean problem, String evidence) {

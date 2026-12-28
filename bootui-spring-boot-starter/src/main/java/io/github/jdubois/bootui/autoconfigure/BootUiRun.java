@@ -3,10 +3,14 @@ package io.github.jdubois.bootui.autoconfigure;
 import io.github.jdubois.bootui.autoconfigure.mcp.McpServerState;
 import io.github.jdubois.bootui.engine.cli.LaunchSignal;
 import io.github.jdubois.bootui.engine.safety.ApiTokenAuthenticator;
+import io.github.jdubois.bootui.engine.safety.LocalDevelopmentPolicy;
+import java.util.Arrays;
 import java.util.Properties;
+import org.springframework.aot.AotDetector;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertySource;
+import org.springframework.util.ClassUtils;
 
 /** A typed, environment-scoped launch decision. No Spring property can provide or override it. */
 public final class BootUiRun extends PropertySource<LaunchSignal> {
@@ -60,13 +64,31 @@ public final class BootUiRun extends PropertySource<LaunchSignal> {
     static McpServerState mcpState(BootUiProperties properties, Environment environment, BootUiActivation activation) {
         BootUiRun run = from(environment);
         BootUiProperties.Mode mode = properties.getMcp().getEnabled();
-        if (run != null
-                && run.source.mcp()
+        boolean vetoed = run != null && run.mcpVetoed();
+        if (!vetoed
+                && !properties.getMcp().hasConfiguredMode()
+                && !environment.containsProperty("bootui.mcp.enabled")
+                && activation.enabled()
                 && activation.forcedDespiteProfile() == null
-                && !environment.containsProperty("bootui.mcp.enabled")) {
+                && defaultMcpEnabled(properties, environment, run != null, BootUiRun.class.getClassLoader())) {
             mode = BootUiProperties.Mode.ON;
         }
-        return new McpServerState(mode, run != null && run.mcpVetoed());
+        return new McpServerState(mode, vetoed);
+    }
+
+    static boolean defaultMcpEnabled(
+            BootUiProperties properties, Environment environment, boolean launched, ClassLoader classLoader) {
+        var active = Arrays.asList(environment.getActiveProfiles());
+        // A default profile can veto startup, but only an active one is evidence of development.
+        var effective = active.isEmpty() ? Arrays.asList(environment.getDefaultProfiles()) : active;
+        boolean development = launched
+                || Arrays.stream(properties.getEnabledProfiles()).anyMatch(active::contains)
+                || ClassUtils.isPresent(BootUiActivationCondition.DEVTOOLS_CLASS, classLoader);
+        return LocalDevelopmentPolicy.defaultMcpEnabled(
+                development && !AotDetector.useGeneratedArtifacts(),
+                properties.remoteAccessConfigured(),
+                effective,
+                Arrays.asList(properties.getDisabledProfiles()));
     }
 
     void ready(boolean active, Properties status) {

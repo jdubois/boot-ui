@@ -10,15 +10,9 @@ export function registerButtonLinkTests(test, expect) {
       test(`shows a decorative chain-link cue in ${theme}`, async ({page}) => {
         await page.setViewportSize({width: 390, height: 844})
         await page.addInitScript((theme) => localStorage.setItem('bootui.theme', theme), theme)
-        await page.goto('/bootui/#/scorecard')
 
-        const panel = page.getByRole('link', {name: 'Open panel: Architecture', exact: true})
-        const homepage = page.getByRole('link', {name: 'Application homepage', exact: true})
-        await expect(panel).toBeVisible()
-        await expect(panel).toHaveAttribute('href', '#/architecture')
-        await expect(homepage).toHaveAttribute('href', '/')
-
-        for (const link of [panel, homepage]) {
+        /** @param {import('@playwright/test').Locator} link */
+        async function expectLinkCue(link) {
           const cue = await link.evaluate((element) => {
             const style = getComputedStyle(element, '::before')
             return {
@@ -40,6 +34,19 @@ export function registerButtonLinkTests(test, expect) {
           expect(cue.mask).not.toBe('none')
           await expect(link.locator('.bi')).toBeHidden()
         }
+
+        await page.goto('/bootui/#/home')
+        const homepage = page.getByRole('link', {name: 'Application homepage', exact: true})
+        await expect(homepage).toHaveAttribute('href', '/')
+        await expectLinkCue(homepage)
+        expect(await homepage.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+
+        await page.goto('/bootui/#/scorecard')
+        const panel = page.getByRole('link', {name: 'Open panel: Architecture', exact: true})
+        await expect(panel).toBeVisible()
+        await expect(panel).toHaveAttribute('href', '#/architecture')
+        await expectLinkCue(panel)
+        await expect(homepage).toHaveCount(0)
 
         const action = page.getByRole('button', {name: /^(?:Re-run|Run) all scanners$/})
         expect(await action.evaluate((element) => getComputedStyle(element, '::before').content)).toBe('none')

@@ -17,9 +17,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restarting ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with access locked on
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Boxed numbers in Memory.** See when numeric wrappers and characters take up a large share of the class histogram
+  ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
+- **Captured dumps tab.** Jump directly to the latest heap dump and see where to open it in a local analyzer
+  ([#1971](https://github.com/jdubois/boot-ui/issues/1971)).
+- **Gradle Build advisor.** Check local Groovy and Kotlin builds without running Gradle, in BootUI or with
+  `bootui gradle doctor` ([#1968](https://github.com/jdubois/boot-ui/issues/1968)).
+- **Build setup on Home.** When no build panel is available, **Improve its build** shows
+  [Maven and Gradle setup instructions](docs/setup/build-tools.md).
 
 ### Changed
 
+- **MCP server.** MCP now starts by default in local development without remote access or proxy trust.
+  Set `bootui.mcp.enabled=OFF` to start it disabled.
+- **Application homepage.** The link back to your running application moved from Scorecard to Home.
 - **Remote sign-in.** The unlock screen explains where to find a generated BootUI token and when to use a configured one.
 - **Proxy detection.** BootUI rejects requests with both `X-Forwarded-For` and `X-Forwarded-Host` but no
   Tailscale identity, including from [trusted proxies](docs/setup/environments.md#custom-proxies-bridges-or-lan-setups).

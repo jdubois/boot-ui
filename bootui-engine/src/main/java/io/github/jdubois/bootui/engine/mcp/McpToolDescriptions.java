@@ -44,7 +44,7 @@ public final class McpToolDescriptions {
                             + "live schema before changing it."),
             Map.entry(
                     "build_advisor_scan",
-                    "Inspect local Maven declarations without running Maven. Check coverage before interpreting zero findings. "
+                    "Inspect local Maven or Gradle declarations without running the build. Check coverage before interpreting zero findings. "
                             + "tipCount counts optional performance tips separately. Read get_build_advisor_report for the tips and snippets."),
             Map.entry(
                     "memory_scan",
@@ -404,8 +404,8 @@ public final class McpToolDescriptions {
                             + "are not recorded. Missing telemetry does not mean the build succeeded or that no builds ran."),
             Map.entry(
                     "get_build_advisor_report",
-                    "Read the cached Maven Build advisor report without rescanning. Check scan status and coverage before "
-                            + "requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor before edits. "
+                    "Read the cached Build advisor report without rescanning. Check scan status and coverage before "
+                            + "requesting build_advisor_scan. Verify workspace.checkoutId against bootui maven doctor or bootui gradle doctor for workspace.tool before edits. "
                             + "In rules, TIP entries are optional, not findings. Review snippet "
                             + "and followUpSnippets before proposing changes. Running builds requires separate approval."),
             Map.entry(
