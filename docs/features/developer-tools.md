@@ -249,16 +249,19 @@ no response-limit counter, because the command-line facade applies no response b
 
 ## Tailscale Access
 
-**Unreleased**: the latest release has no Tailscale identity guard.
+**Unreleased**: the latest release has no Tailscale Access panel or access log.
 
-![Tailscale Access showing the local guard and readiness checks](../images/bootui-tailscale-access.webp)
+![Tailscale Access with the switch and a log of allowed and denied requests](../images/bootui-tailscale-access.webp)
 
-Check how your request reached BootUI, review recent refusals and copy setup commands. The panel uses
-request and configuration data only. It does not query or configure Tailscale.
+Access is off by default. Open BootUI directly on loopback to enable [Serve](../setup/tailscale.md)
+access until restart. Only [listed users](../PROPERTIES.md#tailscale-identity) can connect. BootUI
+always refuses detected Funnel traffic. The switch never starts or stops Tailscale.
 
-Open the console directly on loopback to switch the guard on or off until restart. Set
-[allowed users](../PROPERTIES.md#tailscale-identity) in application configuration. Hiding the panel
-does not change the guard. Stop [Serve](../setup/tailscale.md) before switching the guard off.
+Select **Refresh log** to see allowed and denied requests. **Allowed** means access was granted, even if
+the operation failed. Expand **Denials by reason since startup** for totals across the current run.
+BootUI keeps the latest 50 decisions in memory and masks logins by default. Local browsing
+does not fill the log. Expand **Setup and cleanup** for copyable commands. Hiding the panel does not
+change access.
 
 ## Maven Dashboard
 

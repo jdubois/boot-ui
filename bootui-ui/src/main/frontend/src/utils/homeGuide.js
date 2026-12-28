@@ -456,7 +456,7 @@ export const homePanelDescriptions = {
   'side-effects': 'Inspect recorded side effects; requires the Java agent.',
   'mcp-server': 'Connect a coding agent to the local, opt-in diagnostic tools.',
   cli: 'Use BootUI diagnostics from the command line.',
-  'tailscale-access': 'Check how requests reach BootUI and review the Tailscale identity guard.',
+  'tailscale-access': 'Control Tailscale access and review allowed and denied requests.',
   devtools: 'Inspect Spring Boot DevTools restart, classpath watcher and property defaults.',
   'dev-services': 'Inspect local development-service integrations.'
 }

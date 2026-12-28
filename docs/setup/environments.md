@@ -114,6 +114,10 @@ browser attacks. They do not authenticate clients. When a proxy connects over lo
 without asking for a token. Restrict access at the proxy or network boundary. For Tailscale, see
 [direct access over a tailnet](#direct-access-over-a-tailnet).
 
+**Unreleased change**: unlike the latest release, BootUI rejects the combination of `X-Forwarded-For`
+and `X-Forwarded-Host` without a Tailscale identity, even from trusted proxies. For a non-Tailscale proxy,
+preserve the original `Host`, omit `X-Forwarded-Host` and leave Tailscale access off.
+
 If you front the application with a reverse proxy, use a custom Docker network, or otherwise reach BootUI from a
 source other than the detected gateway, use `bootui.trusted-proxies`. It trusts additional source ranges in CIDR
 notation while keeping the same Host and cross-site-write defenses. Pick the range that matches your Docker flavor:
@@ -227,7 +231,8 @@ device showed the BootUI token prompt on Spring Boot MVC and Quarkus. Token sign
 MagicDNS access remain **untested** in this setup.
 
 Do not put `tailscale serve` or `tailscale funnel` in front of the latest release. Serve can make remote
-clients look local to BootUI. Funnel can expose the console to the public internet. For the opt-in guard, see
+clients look local to BootUI. Funnel can expose the console to the public internet. Direct binding uses
+ordinary API authentication independently of the Tailscale Access switch. For proxy access, see
 [BootUI over Tailscale Serve](tailscale.md). If you already use either, check
 `tailscale serve status` and `tailscale funnel status` on the host. Stop any route to the application port
 before enabling BootUI, even if the route was set up for another page in the app.

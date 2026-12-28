@@ -3766,8 +3766,8 @@ Initial endpoints:
 | `/bootui/api/dismissed-findings`                | DELETE | Restore one dismissed finding (`ruleId`, `identity`)                                   |
 | `/bootui/api/mcp-server`                     | GET    | MCP Server panel status (enabled state, configured mode, transport, advertised tools)  |
 | `/bootui/api/mcp-server/toggle`              | POST   | Enable/disable the MCP server at runtime, overriding `bootui.mcp.enabled`               |
-| `/bootui/api/tailscale-access`               | GET    | Tailscale Access status, readiness and recent refusals                                 |
-| `/bootui/api/tailscale-access/toggle`        | POST   | Change the identity guard until restart, from direct loopback only                     |
+| `/bootui/api/tailscale-access`               | GET    | Tailscale Access status, readiness and bounded access log                               |
+| `/bootui/api/tailscale-access/toggle`        | POST   | Change Tailscale access until restart, from direct loopback only                       |
 | `/bootui/api/mcp`                            | POST | Local-only MCP JSON-RPC 2.0 transport (served only while the server is enabled; status lives at `/bootui/api/mcp-server`) |
 | `/bootui/api/cli`                            | GET    | Command-line endpoint status and the tool catalog this instance exposes                 |
 | `/bootui/api/cli/tools/{name}`               | POST   | Invoke one tool by name and return its payload directly, with the outcome in the HTTP status |
@@ -3928,22 +3928,29 @@ support `bootui.panels.<panel-id>.read-only`. These properties are specified pan
 
 BootUI must be secure by default.
 
-**Unreleased**: compared with the latest release, `bootui.tailscale.enabled=ON` adds a restriction after
-source admission and before Host and write checks. Presence of `Forwarded`, `X-Forwarded-For`,
-`X-Forwarded-Host` or any `Tailscale-*` header marks the request. Refuse `Tailscale-Funnel-Request`
-first (`FUNNEL_REQUEST`), then missing, ambiguous or invalid `Tailscale-User-Login` (`NO_TAILNET_IDENTITY`),
-then logins outside `bootui.tailscale.allowed-users` (`TAILNET_USER_NOT_ALLOWED`). All return the existing
-403 JSON error shape. Accept one ASCII login or UTF-8 RFC 2047 Q-encoded login; compare without regard
-to case. `OFF` (default) and `AUTO` add no restriction. Neither identity nor marker values establish
-source trust or change bearer authentication.
+**Unreleased**: unlike the latest release, BootUI checks Tailscale access after source admission and before
+Host and write checks. Always refuse `Tailscale-Funnel-Request` (`FUNNEL_REQUEST`). `OFF` (default) and
+`AUTO` refuse any `Tailscale-*` header (`TAILSCALE_DISABLED`). In either mode, the `X-Forwarded-For`
+and `X-Forwarded-Host` pair without Tailscale headers is refused as `AMBIGUOUS_PROXY`.
+A generic forwarding header alone retains the existing policy when off.
+`ON` requires one valid `Tailscale-User-Login` for those requests and for `Forwarded` or either forwarding
+header alone. Missing, ambiguous or invalid logins yield `NO_TAILNET_IDENTITY`; a login outside
+`bootui.tailscale.allowed-users` yields `TAILNET_USER_NOT_ALLOWED`. All use the existing 403 JSON error
+shape. Accept plain ASCII or UTF-8 RFC 2047 Q-encoded logins, compared case-insensitively. No header
+confers socket trust or replaces bearer authentication.
 
 **Unreleased**: `GET <api>/tailscale-access` returns `enabled`, `configuredMode`, `overridden`, `vetoed`,
 `locked`, `canToggle`, `request` (observed origin and nullable, exposure-controlled login), `allowedUserCount`,
-`allowedUsers` (empty unless directly local), `readiness`, `refusals` (counts by reason and the last 50
-sanitized method/path events, newest first, with epoch milliseconds), `port` and `apiPath`. No daemon access.
+`allowedUsers` (empty unless directly local), `readiness`, `accessLog`, `port` and `apiPath`. No daemon access.
+The log has process-lifetime `allowed` and `denied` totals, denial counts `byReason` and the last 50 decisions
+in `recent` (newest first: `time` in epoch milliseconds, `login`, `method`, sanitized `path`, `allowed`, `reason`).
+Record policy refusals, refused toggles and detected requests. A downstream 401 or 403 counts as denied;
+other statuses count as allowed, regardless of operation success. Do not record query strings.
+Only direct local views under FULL exposure can show logins in the log. For an unlisted user, capture
+also requires FULL exposure, a valid decoded login of at most 254 characters and secret screening.
 `POST <api>/tailscale-access/toggle` sets `enabled` or flips it on null, returning the same status.
 Both directions require a raw loopback peer without proxy markers and a writable panel. Changes apply to
-the next request, not existing streams, and expire at restart. Hiding the panel does not affect the guard.
+the next request, not existing streams, and expire at restart. Hiding the panel does not affect access.
 The latest release has neither endpoint.
 
 Rules:
@@ -4311,7 +4318,7 @@ Design rules:
   `--no-tailscale`. The launcher requires the integration to acknowledge a locked ON or vetoed OFF policy
   respectively. Only an explicit managed launch can start foreground Serve after verifying the app and
   an empty Serve configuration. `bootui run --off <run-id>` requests cleanup from the owning launcher,
-  never a global reset. The guard remains locked until the application exits.
+  never a global reset. The access setting remains locked until the application exits.
 - `bootui run [--no-agent] [--no-mcp]` is a local launch, not an MCP tool. It needs no running
   target and skips the passive update check. Use Spring Boot with Maven `spring-boot:run` or single-project
   Gradle `bootRun`, or Quarkus with standalone Maven `quarkus:dev` or single-project Gradle `quarkusDev` (JVM dev mode only).

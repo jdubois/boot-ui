@@ -20,8 +20,9 @@ bootui.tailscale.allowed-users=developer@example.org
 bootui.allowed-hosts=<node>.<tailnet>.ts.net
 ```
 
-Keep `bootui.allow-non-localhost` off. Open BootUI locally and verify **Tailscale Access** is on with a
-nonempty list. A setting in the application persists across restarts; the panel switch does not.
+Keep `bootui.allow-non-localhost` off. **Tailscale Access** defaults to off. Enable it from direct loopback
+for this run, or set `ON` as above to persist the choice. Identity verification is mandatory either way.
+Check the [proxy detection rules](../PROPERTIES.md#tailscale-identity) if you use other development proxies.
 
 ## Connect and disconnect
 
@@ -32,10 +33,10 @@ stop sharing with Ctrl+C. Replace `8080` with the application's port:
 tailscale serve --https=8443 http://127.0.0.1:8080
 ```
 
-On another device, open the HTTPS URL printed by Serve with the console path appended. Verify that the
-panel reports a marked request and the expected identity. If access is refused, inspect the reasons from
-the local console. Stop Serve and check `tailscale serve status` **before** turning the guard off or
-restarting the application. For a background route you own, use
+On another device, open the HTTPS URL printed by Serve with the console path appended. Refresh the
+[access log](../features/developer-tools.md#tailscale-access) locally to see the results. Switching access
+off blocks new detected requests, not existing streams or the rest of the app. Stop Serve separately
+and check `tailscale serve status` before restarting or reusing the port. For a background route you own, use
 `tailscale serve --https=8443 http://127.0.0.1:8080 off` rather than resetting all routes.
 
 ## Limits

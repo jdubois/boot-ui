@@ -8,10 +8,10 @@ Items marked **deferred** are not implemented in the current code. They are not 
 
 ## Tailscale
 
-**Unreleased**: unlike the latest release, BootUI can require a listed login on requests marked as proxied.
-This depends on Tailscale Serve supplying the identity and replacing client input. BootUI cannot authenticate
-a proxy by its headers or distinguish a headerless TCP forward from a local connection. Do not use Funnel,
-TCP forwarding or another proxy in front of Serve. The guard protects BootUI, not the rest of the application.
+**Unreleased**: unlike the latest release, BootUI blocks detected Tailscale traffic by default. A proxy
+that sends both forwarding headers can also be blocked; see [detection rules](PROPERTIES.md#tailscale-identity).
+The switch cannot stop Serve, detect headerless forwarding, block direct IP access or protect other
+application routes. Do not use Funnel, TCP forwarding or another proxy in front of Serve.
 
 ## Durable runtime journal
 

@@ -841,7 +841,45 @@ const tailscaleAccess = {
       fix: 'Keep the backend on loopback.'
     }
   ],
-  refusals: {byReason: {FUNNEL_REQUEST: 0, NO_TAILNET_IDENTITY: 0, TAILNET_USER_NOT_ALLOWED: 0}, recent: []},
+  accessLog: {
+    allowed: 2,
+    denied: 2,
+    byReason: {NO_TAILNET_IDENTITY: 1, TAILNET_USER_NOT_ALLOWED: 1},
+    recent: [
+      {
+        time: Date.UTC(2026, 11, 28, 10, 32, 10),
+        login: '******',
+        method: 'GET',
+        path: '/bootui/api/overview',
+        allowed: true,
+        reason: null
+      },
+      {
+        time: Date.UTC(2026, 11, 28, 10, 31, 55),
+        login: null,
+        method: 'GET',
+        path: '/bootui/api/panels',
+        allowed: false,
+        reason: 'NO_TAILNET_IDENTITY'
+      },
+      {
+        time: Date.UTC(2026, 11, 28, 10, 30, 22),
+        login: '******',
+        method: 'GET',
+        path: '/bootui',
+        allowed: false,
+        reason: 'TAILNET_USER_NOT_ALLOWED'
+      },
+      {
+        time: Date.UTC(2026, 11, 28, 10, 29, 36),
+        login: '******',
+        method: 'GET',
+        path: '/bootui/api/health',
+        allowed: true,
+        reason: null
+      }
+    ]
+  },
   port: 8080,
   apiPath: '/bootui/api'
 }
@@ -6776,7 +6814,7 @@ const screenshots = [
       }
     }
   ],
-  ['tailscale-access', 'Tailscale Access', 'bootui-tailscale-access.webp', waitForText('Readiness checks')],
+  ['tailscale-access', 'Tailscale Access', 'bootui-tailscale-access.webp', waitForText('Access log')],
   ['devtools', 'Spring DevTools', 'bootui-devtools.webp', waitForText('Development property defaults')],
   ['dev-services', 'Dev Services', 'bootui-dev-services.webp', waitForText('postgres')]
 ]

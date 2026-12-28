@@ -9,13 +9,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Tailscale Access.** Inspect proxy requests and switch the identity guard from the local console
+- **Tailscale Access.** Enable access locally and review allowed and denied requests in the access log
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
-- **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with the guard locked on
+- **Managed Tailscale launch.** `bootui run --tailscale` requests foreground Serve with access locked on
   ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 
 ### Changed
 
+- **Proxy detection.** BootUI rejects requests with both `X-Forwarded-For` and `X-Forwarded-Host` but no
+  Tailscale identity, including from [trusted proxies](docs/setup/environments.md#custom-proxies-bridges-or-lan-setups).
 - **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt
   for your coding agent first, or switch to manual installation.
 - **Docker sample quickstart.** The sample container is named `bootui` so it's easy to find in Portainer.
@@ -29,8 +31,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
-- **Tailscale identity guard.** Require an allowed login for proxied BootUI requests and reject Funnel traffic
-  when enabled ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+- **Tailscale access defaults to off.** BootUI blocks detected Funnel requests in every mode and requires a
+  listed identity for Serve access ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 - **Tailscale guidance.** The [setup guide](docs/setup/environments.md#direct-access-over-a-tailnet) explains why
   a loopback proxy can bypass API token checks ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
 

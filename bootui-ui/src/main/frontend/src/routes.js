@@ -1165,7 +1165,7 @@ export const routes = [
       icon: 'bi-router',
       title: 'Tailscale Access',
       shortcut: 'ts',
-      keywords: ['tailnet', 'serve', 'funnel', 'proxy', 'allowed users', 'MagicDNS', 'refusals']
+      keywords: ['tailnet', 'serve', 'funnel', 'proxy', 'allowed users', 'MagicDNS', 'access log', 'refusals']
     }
   },
   {

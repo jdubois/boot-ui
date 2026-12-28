@@ -16,7 +16,7 @@ const report = {
   allowedUserCount: 1,
   allowedUsers: ['local@example.invalid'],
   readiness: [{id: 'host', severity: 'WARN', message: 'Missing MagicDNS name.', fix: 'Set bootui.allowed-hosts.'}],
-  refusals: {byReason: {}, recent: []},
+  accessLog: {allowed: 0, denied: 0, byReason: {}, recent: []},
   port: 9091,
   apiPath: '/host/internal/bootui-api'
 }
@@ -49,21 +49,29 @@ describe('Tailscale Access', () => {
   it('loads only the local status and explains AUTO, configuration and empty history', async () => {
     const fetch = await open()
     expect(fetch.mock.calls).toEqual([[endpoint, {}]])
-    expect(wrapper.get('[role="status"]').text()).toContain('Identity guard is OFF')
+    expect(wrapper.get('[role="status"]').text()).toContain('Tailscale access is OFF')
     expect(wrapper.text()).toContain('Configured: AUTO')
     expect(wrapper.text()).toContain('Direct (loopback)')
-    expect(wrapper.get('details').text()).toContain('local@example.invalid')
-    expect(wrapper.get('.alert-warning').text()).toContain('does not check tailnet logins or block Funnel')
+    expect(wrapper.get('[aria-labelledby="tailscale-users"]').text()).toContain('local@example.invalid')
+    expect(wrapper.get('#guard-policy').text()).toContain('blocks detected Tailscale requests')
+    expect(wrapper.get('#guard-policy').text()).toContain('always blocks detected Funnel')
     expect(wrapper.text()).toContain('Missing MagicDNS name.')
     expect(wrapper.text()).toContain('Set bootui.allowed-hosts.')
-    expect(wrapper.text()).toContain('No recent refusals recorded.')
+    expect(wrapper.text()).toContain('No access attempts recorded.')
+    expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
+      'Tailscale access is OFF',
+      'Access log',
+      'Allowed users: 1',
+      'Readiness checks'
+    ])
+    expect(wrapper.get('#tailscale-setup').element.open).toBe(false)
     expect(wrapper.findAll('input')).toHaveLength(1)
   })
 
-  it('accepts explicit boolean targets only after acknowledgement and warns before disabling locally', async () => {
+  it('acknowledges the access switch and never offers to disable identity checks', async () => {
     const fetch = await open()
     const control = wrapper.get('[role="switch"]')
-    expect(control.element.labels[0].textContent).toBe('Enable Tailscale identity guard')
+    expect(control.element.labels[0].textContent).toBe('Enable Tailscale access')
     expect(control.attributes('aria-describedby')).toBe('guard-policy')
     expect(wrapper.findAll('[aria-live]')).toHaveLength(1)
     const live = wrapper.get('[aria-live="polite"]')
@@ -81,14 +89,14 @@ describe('Tailscale Access', () => {
     finish(response(on))
     await flushPromises()
     expect(control.element.checked).toBe(true)
-    expect(live.text()).toContain('Identity guard is ON')
+    expect(live.text()).toContain('Tailscale access is ON')
     expect(live.text()).toContain('Overrides configured AUTO until restart')
-    expect(wrapper.get('#guard-policy').text()).toContain('Stop Serve and verify removal before switching OFF')
+    expect(wrapper.get('#guard-policy').text()).toContain('Only listed users with a valid identity')
     fetch.mockResolvedValueOnce(response(report))
     await control.setValue(false)
     await flushPromises()
-    expect(live.text()).toContain('Identity guard is OFF')
-    expect(wrapper.get('.alert-warning').text()).toContain('local access')
+    expect(live.text()).toContain('Tailscale access is OFF')
+    expect(wrapper.get('#guard-policy').text()).toContain('Local access stays available')
     expect(fetch.mock.calls.slice(1).map(([url, init]) => [url, init.method, JSON.parse(init.body)])).toEqual([
       [`${endpoint}/toggle`, 'POST', {enabled: true}],
       [`${endpoint}/toggle`, 'POST', {enabled: false}]
@@ -106,19 +114,17 @@ describe('Tailscale Access', () => {
     const login = origin === 'TAILSCALE_SERVE' ? 'reported@example.invalid' : null
     const fetch = await open({request: {origin, login}, canToggle: false})
     expect(wrapper.text()).toContain(label)
-    expect(wrapper.text()).toContain('Headers alone do not prove identity')
     expect(wrapper.text()).toContain('Allowed users: 1')
     expect(wrapper.text()).not.toContain('local@example.invalid')
     expect(wrapper.get('[role="switch"]').element.disabled).toBe(true)
     expect(wrapper.get('#guard-reason').text()).toContain('without a proxy')
-    if (origin.startsWith('TAILSCALE_')) expect(wrapper.get('.alert-warning').text()).toContain('Tailscale headers')
     if (login) expect(wrapper.text()).toContain(`Reported login: ${login}`)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it.each([
     [{canToggle: false}, writable, 'Connect over loopback'],
-    [{...on, locked: true}, writable, 'Managed Serve locks'],
+    [{...on, locked: true}, writable, 'Managed Serve keeps'],
     [{vetoed: true}, writable, 'launcher disabled'],
     [{}, {...writable, readOnly: true, readOnlyReason: 'Policy is read-only'}, 'Policy is read-only'],
     [{}, null, 'permissions are unavailable']
@@ -163,17 +169,43 @@ describe('Tailscale Access', () => {
     expect(wrapper.get('[role="switch"]').element.disabled).toBe(true)
   })
 
-  it('shows counts and recent refusals without query strings', async () => {
-    await open({
-      refusals: {
-        byReason: {FUNNEL_REQUEST: 3, NO_TAILNET_IDENTITY: 1},
-        recent: [
-          {time: 1700000000000, method: 'POST', path: '/internal/path?private=value', reason: 'NO_TAILNET_IDENTITY'}
-        ]
-      }
-    })
-    expect(wrapper.text()).toContain('FUNNEL_REQUEST: 3')
-    expect(wrapper.get('tbody').text()).toContain('POST/internal/pathNO_TAILNET_IDENTITY')
+  it('refreshes allowed and denied requests, with masked users and no query strings', async () => {
+    const fetch = await open()
+    fetch.mockResolvedValueOnce(
+      response({
+        ...report,
+        accessLog: {
+          allowed: 1,
+          denied: 4,
+          byReason: {FUNNEL_REQUEST: 3, NO_TAILNET_IDENTITY: 1},
+          recent: [
+            {time: 1700000010000, method: 'GET', path: '/api/panels', login: '******', allowed: true, reason: null},
+            {
+              time: 1700000000000,
+              method: 'POST',
+              path: '/internal/path?private=value',
+              login: null,
+              allowed: false,
+              reason: 'NO_TAILNET_IDENTITY'
+            }
+          ]
+        }
+      })
+    )
+    const section = wrapper.get('[aria-labelledby="access-log"]')
+    await section.get('button').trigger('click')
+    await flushPromises()
+    expect(fetch.mock.calls).toEqual([
+      [endpoint, {}],
+      [endpoint, {}]
+    ])
+    expect(section.text()).toContain('1 allowed')
+    expect(section.text()).toContain('4 denied')
+    expect(section.get('details').text()).toContain('Funnel blocked: 3')
+    expect(section.get('details').text()).toContain('Missing or invalid identity: 1')
+    const rows = section.findAll('tbody tr')
+    expect(rows[0].text()).toContain('MaskedGET /api/panelsAllowed')
+    expect(rows[1].text()).toContain('UnknownPOST /internal/pathDeniedMissing or invalid identity')
     expect(wrapper.text()).not.toContain('private=value')
   })
 
@@ -184,9 +216,10 @@ describe('Tailscale Access', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', {clipboard: {writeText}})
     const fetch = await open({}, writable, platform)
+    await wrapper.get('#tailscale-setup summary').trigger('click')
     const serve = wrapper.get('#tailscale-panel-serve')
-    expect(serve.text()).toContain('tailscale serve --bg --https=8443 http://127.0.0.1:9091')
-    expect(serve.text()).toContain('tailscale serve --https=8443 9091 off')
+    expect(serve.text()).toContain('tailscale serve --https=8443 http://127.0.0.1:9091')
+    expect(serve.text()).toContain('tailscale serve status')
     expect(serve.text()).toContain('https://<node>.<tailnet>.ts.net:8443/host/internal/bootui-api/panels')
     expect(serve.text()).not.toContain('local@example.invalid')
     await serve.get('button').trigger('click')

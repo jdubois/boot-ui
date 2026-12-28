@@ -118,14 +118,22 @@ export function isTailscaleAccessStatus(value) {
         isNonemptyString(check.message) &&
         isNullableString(check.fix)
     ) &&
-    isRecord(value.refusals?.byReason) &&
-    Object.values(value.refusals.byReason).every((count) => Number.isSafeInteger(count) && count >= 0) &&
-    Array.isArray(value.refusals.recent) &&
-    value.refusals.recent.every(
+    isRecord(value.accessLog) &&
+    isRecord(value.accessLog.byReason) &&
+    [value.accessLog.allowed, value.accessLog.denied, ...Object.values(value.accessLog.byReason)].every(
+      (count) => Number.isSafeInteger(count) && count >= 0
+    ) &&
+    Array.isArray(value.accessLog.recent) &&
+    value.accessLog.recent.length <= 50 &&
+    value.accessLog.recent.every(
       (event) =>
         isRecord(event) &&
         Number.isSafeInteger(event.time) &&
-        ['method', 'path', 'reason'].every((key) => isNonemptyString(event[key]))
+        isNullableString(event.login) &&
+        typeof event.allowed === 'boolean' &&
+        (event.allowed ? event.reason === null : isNonemptyString(event.reason)) &&
+        isNonemptyString(event.method) &&
+        isNonemptyString(event.path)
     ) &&
     Number.isInteger(value.port) &&
     value.port > 0 &&

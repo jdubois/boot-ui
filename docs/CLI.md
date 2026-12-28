@@ -245,16 +245,16 @@ including `bootui.agent.enabled=false` and explicit `bootui.mcp.enabled=OFF` or 
 [Activation and safety](setup/activation.md#one-launch-without-a-profile) still apply.
 
 **Unreleased**: unlike the latest release, `--tailscale` requests foreground [Tailscale Serve](setup/tailscale.md)
-for the **entire application** on HTTPS port 8443. Configure the guard `ON`, allowed users and the exact
+for the **entire application** on HTTPS port 8443. Configure Tailscale access `ON`, allowed users and the exact
 MagicDNS name first. Restrict access to your own devices. The CLI requires an empty Serve configuration,
-a verified loopback HTTP listener and a compatible integration that locks the guard on. Use `--no-mcp`
+a verified loopback HTTP listener and a compatible integration that locks access on. Use `--no-mcp`
 unless you intend to share MCP too. To stop only the route, run the printed `bootui run --off <run-id>`
 command in a second terminal on the same machine and check the original terminal for confirmation.
-The guard stays locked for that launch. Ctrl+C stops the foreground route and the app. After an interrupted
+The access setting stays locked for that launch. Ctrl+C stops the foreground route and the app. After an interrupted
 launch, check `tailscale serve status` before reusing the port.
 
-`--no-tailscale` prevents switching an inactive guard on during this launch. It refuses to weaken an
-existing `ON` policy and never removes routes. Without either flag, the CLI does not invoke Tailscale.
+`--no-tailscale` keeps access off even if the app sets `ON`. It never removes routes. Without either flag,
+the CLI does not invoke Tailscale.
 
 The CLI adds only missing dependencies for this run. It reuses an installed starter or extension only if it
 supports the launch contract. Otherwise upgrade the integration or use your ordinary launch command.

@@ -33,16 +33,32 @@ const origins = {
   TAILSCALE_FUNNEL: 'Tailscale Funnel headers',
   TAILSCALE_NO_IDENTITY: 'Tailscale headers without a usable identity'
 }
+const denials = {
+  TAILSCALE_DISABLED: 'Access is off',
+  AMBIGUOUS_PROXY: 'Forwarded host and address without identity',
+  FUNNEL_REQUEST: 'Funnel blocked',
+  NO_TAILNET_IDENTITY: 'Missing or invalid identity',
+  TAILNET_USER_NOT_ALLOWED: 'User not allowed',
+  TOGGLE_REFUSED: 'Switch locked',
+  NON_LOOPBACK_SOURCE: 'Untrusted connection',
+  DISALLOWED_HOST: 'Host not allowed',
+  CROSS_SITE_WRITE: 'Cross-site write',
+  AUTHENTICATION_REQUIRED: 'Authentication required',
+  ACCESS_DENIED: 'Permission denied'
+}
 const reason = computed(() => {
   const policy = panelActionReason(props.panel)
   if (policy) return policy
-  if (status.value.locked) return 'Managed Serve locks the guard ON until the launcher removes its route.'
+  if (status.value.locked) return 'Managed Serve keeps access ON for this launch. Use the launcher to stop sharing.'
   if (status.value.vetoed) return 'The application launcher disabled Tailscale access for this run.'
   if (!status.value.canToggle || status.value.request.origin !== 'DIRECT') {
     return 'Change this from the machine that runs the application. Connect over loopback without a proxy.'
   }
   return null
 })
+const denialCounts = computed(() =>
+  Object.entries(status.value?.accessLog.byReason ?? {}).filter(([, count]) => count > 0)
+)
 
 function accept(report) {
   status.value = report
@@ -82,7 +98,7 @@ async function toggle(event) {
       )
     )
   } catch (e) {
-    actionError.value = diagnosticActionError(e, 'Could not change the Tailscale guard')
+    actionError.value = diagnosticActionError(e, 'Could not change Tailscale access')
     await load()
   } finally {
     toggling.value = false
@@ -109,16 +125,16 @@ bootui.tailscale.allowed-users=<tailnet-login>
 bootui.allowed-hosts=${magicDns}`
       },
       {
-        label: 'Start Serve after restarting with the guard ON',
-        text: `tailscale serve --bg --https=8443 http://127.0.0.1:${port}`
+        label: 'Start Serve in the foreground after enabling access',
+        text: `tailscale serve --https=8443 http://127.0.0.1:${port}`
       },
       {
         label: 'Check the console and API',
         text: `https://${magicDns}:8443${basePath}/\nhttps://${magicDns}:8443${apiPath}/panels`
       },
       {
-        label: 'Remove this route before turning the guard OFF',
-        text: `tailscale serve --https=8443 ${port} off\ntailscale serve status`
+        label: 'Press Ctrl+C in the Serve terminal, then check that the route is gone',
+        text: 'tailscale serve status'
       }
     ],
     direct: [
@@ -149,7 +165,7 @@ async function copy(block) {
     <PanelHeader
       title="Tailscale Access"
       icon="bi-router"
-      subtitle="Control BootUI’s identity checks for proxied requests. This switch never starts or stops Tailscale."
+      subtitle="Control access to BootUI through Tailscale Serve. This switch does not start or stop Serve."
       :loading="loading || toggling"
       :last-fetched="lastFetched"
       :error="error"
@@ -163,7 +179,7 @@ async function copy(block) {
         <div class="card-body p-3 p-md-4">
           <div class="d-flex align-items-center gap-3">
             <div class="flex-grow-1" role="status" aria-live="polite" aria-atomic="true">
-              <h3 id="guard-state" class="h5 fw-bold mb-1">Identity guard is {{ status.enabled ? 'ON' : 'OFF' }}</h3>
+              <h3 id="guard-state" class="h5 fw-bold mb-1">Tailscale access is {{ status.enabled ? 'ON' : 'OFF' }}</h3>
               <p class="small mb-0">
                 <template v-if="status.overridden"
                   >Overrides configured <code>{{ status.configuredMode }}</code> until restart.</template
@@ -187,50 +203,106 @@ async function copy(block) {
                 :aria-describedby="reason ? 'guard-reason guard-policy' : 'guard-policy'"
                 @change="toggle"
               />
-              <label for="tailscale-guard" class="visually-hidden">Enable Tailscale identity guard</label>
+              <label for="tailscale-guard" class="visually-hidden">Enable Tailscale access</label>
             </div>
           </div>
           <p v-if="reason" id="guard-reason" class="small mt-2 mb-0">
             <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ reason }}
           </p>
-          <div id="guard-policy" class="small mt-3">
-            <template v-if="status.enabled">
-              BootUI refuses Funnel and requires an allowed login on requests with proxy headers.
-              <strong v-if="!reason"
-                >Stop Serve and verify removal before switching OFF. OFF removes these checks, not the route.</strong
-              >
+          <p id="guard-policy" class="small mt-3 mb-0">
+            <template v-if="status.enabled"
+              >Only listed users with a valid identity can connect through Serve.</template
+            >
+            <template v-else>BootUI blocks detected Tailscale requests. Local access stays available.</template>
+            BootUI always blocks detected Funnel requests.
+          </p>
+          <p class="small text-muted mt-2 mb-0">
+            This request: <strong>{{ origins[status.request.origin] }}</strong>
+            <template v-if="status.request.login">
+              · Reported login: <code class="text-break">{{ status.request.login }}</code>
             </template>
-            <div v-else class="alert alert-warning mb-0">
-              <strong v-if="status.request.origin.startsWith('TAILSCALE_')"
-                >This request has Tailscale headers, but the guard is OFF.</strong
-              >
-              BootUI does not check tailnet logins or block Funnel. Through Serve, every device your tailnet grants
-              admit can get local access. Stop Serve or configure allowed users and turn the guard ON.
-            </div>
+          </p>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="access-log">
+        <div class="card-body p-3 p-md-4">
+          <div class="d-flex align-items-center flex-wrap gap-3 mb-2">
+            <h3 id="access-log" class="h5 fw-bold mb-0">Access log</h3>
+            <span class="small"
+              ><strong>{{ status.accessLog.allowed }}</strong> allowed</span
+            >
+            <span class="small"
+              ><strong>{{ status.accessLog.denied }}</strong> denied</span
+            >
+            <button
+              type="button"
+              class="btn btn-outline-secondary btn-sm ms-auto"
+              :disabled="loading || toggling"
+              @click="load()"
+            >
+              <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh log
+            </button>
           </div>
-          <div class="row g-3 border-top mt-3 small">
-            <div class="col-md-7">
-              <h4 class="h6 fw-bold">How this request reached BootUI</h4>
-              <span>{{ origins[status.request.origin] }}</span>
-              <template v-if="status.request.login">
-                · Reported login: <code class="text-break">{{ status.request.login }}</code></template
-              >
-              <p class="text-muted mb-0">Headers alone do not prove identity. Headerless forwarding can look direct.</p>
-            </div>
-            <div class="col-md-5">
-              <h4 class="h6 fw-bold">Allowed users: {{ status.allowedUserCount }}</h4>
-              <details v-if="status.request.origin === 'DIRECT' && status.allowedUsers.length">
-                <summary class="bootui-keyboard-target">Configured logins</summary>
-                <ul class="mb-0">
-                  <li v-for="(user, index) in status.allowedUsers" :key="index">
-                    <code class="text-break">{{ user }}</code>
-                  </li>
-                </ul>
-              </details>
-              <span v-else-if="status.allowedUserCount">Only a direct local request can list logins.</span>
-              <span v-else>With the guard ON, BootUI refuses all requests with proxy headers.</span>
-            </div>
+          <p class="small text-muted mb-2">
+            Latest 50 decisions, newest first. Allowed means the request passed access checks, not that the operation
+            succeeded.
+          </p>
+          <details v-if="denialCounts.length" class="small mb-2">
+            <summary class="bootui-keyboard-target">Denials by reason since startup</summary>
+            <ul class="mb-2 mt-1">
+              <li v-for="[key, count] of denialCounts" :key="key">{{ denials[key] ?? key }}: {{ count }}</li>
+            </ul>
+          </details>
+          <div v-if="status.accessLog.recent.length" class="table-responsive access-history">
+            <table class="table table-sm small align-middle mb-0">
+              <caption class="visually-hidden">
+                Recent Tailscale access decisions
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Local time</th>
+                  <th scope="col">User</th>
+                  <th scope="col">Request</th>
+                  <th scope="col">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(event, index) in status.accessLog.recent" :key="index">
+                  <td class="font-monospace text-nowrap">{{ formatClockTime(event.time) }}</td>
+                  <td class="text-break">{{ event.login === '******' ? 'Masked' : event.login || 'Unknown' }}</td>
+                  <td class="font-monospace text-break">{{ event.method }} {{ event.path.split('?')[0] }}</td>
+                  <td>
+                    <span class="fw-semibold" :class="event.allowed ? 'text-success-emphasis' : 'text-danger-emphasis'">
+                      {{ event.allowed ? 'Allowed' : 'Denied' }}
+                    </span>
+                    <span v-if="!event.allowed" class="d-block text-muted">{{
+                      denials[event.reason] ?? event.reason
+                    }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
+          <p v-else class="small mb-0">No access attempts recorded. Direct local browsing does not fill this log.</p>
+        </div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="tailscale-users">
+        <div class="card-body p-3 p-md-4">
+          <h3 id="tailscale-users" class="h5 fw-bold mb-2">Allowed users: {{ status.allowedUserCount }}</h3>
+          <ul v-if="status.request.origin === 'DIRECT' && status.allowedUsers.length" class="list-inline small mb-2">
+            <li v-for="(user, index) in status.allowedUsers" :key="index" class="list-inline-item">
+              <code class="text-break">{{ user }}</code>
+            </li>
+          </ul>
+          <p v-else-if="status.allowedUserCount" class="small mb-2">
+            Logins are visible only locally when the exposure policy permits.
+          </p>
+          <p v-else class="small mb-2">No one can connect through Serve until you list a user.</p>
+          <p class="small text-muted mb-0">
+            Set <code>bootui.tailscale.allowed-users</code> in application configuration and restart to change the list.
+          </p>
         </div>
       </section>
 
@@ -253,9 +325,9 @@ async function copy(block) {
         </div>
       </section>
 
-      <section class="card mb-4" aria-labelledby="tailscale-setup">
-        <div class="card-body p-3 p-md-4">
-          <h3 id="tailscale-setup" class="h5 fw-bold">Setup and cleanup</h3>
+      <details class="card mb-4" id="tailscale-setup">
+        <summary class="bootui-keyboard-target h5 fw-bold p-3 p-md-4 mb-0">Setup and cleanup</summary>
+        <div class="card-body p-3 p-md-4 pt-md-0">
           <p class="small">
             Both options expose the entire application. Restrict access to your devices with tailnet grants. Replace the
             placeholders before use.
@@ -289,7 +361,7 @@ async function copy(block) {
             <ul v-else class="mb-0">
               <li>Never use Funnel. It can expose the console to the public internet.</li>
               <li>
-                Avoid <code>--tcp</code> and <code>--tls-terminated-tcp</code>. The guard cannot detect headerless
+                Avoid <code>--tcp</code> and <code>--tls-terminated-tcp</code>. BootUI cannot detect headerless
                 forwarding.
               </li>
               <li>Do not rely on the Host allow-list for authentication.</li>
@@ -314,47 +386,21 @@ async function copy(block) {
             </div>
           </div>
         </div>
-      </section>
-
-      <section class="card" aria-labelledby="tailscale-refusals">
-        <div class="card-body p-3 p-md-4">
-          <h3 id="tailscale-refusals" class="h5 fw-bold">Recent refusals</h3>
-          <ul class="list-inline small text-break mb-2">
-            <li v-for="(count, key) in status.refusals.byReason" :key="key" class="list-inline-item me-3">
-              <code>{{ key }}</code>: {{ count }}
-            </li>
-          </ul>
-          <div v-if="status.refusals.recent.length" class="table-responsive">
-            <table class="table table-sm small mb-0">
-              <caption class="visually-hidden">
-                Most recent requests refused by BootUI
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Local time</th>
-                  <th scope="col">Method</th>
-                  <th scope="col">Path</th>
-                  <th scope="col">Reason</th>
-                </tr>
-              </thead>
-              <tbody class="font-monospace">
-                <tr v-for="(event, index) in status.refusals.recent" :key="index">
-                  <td>{{ formatClockTime(event.time) }}</td>
-                  <td>{{ event.method }}</td>
-                  <td class="text-break">{{ event.path.split('?')[0] }}</td>
-                  <td>{{ event.reason }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="small mb-0">No recent refusals recorded.</p>
-        </div>
-      </section>
+      </details>
     </template>
   </div>
 </template>
 
 <style scoped>
+.access-history {
+  max-height: 24rem;
+}
+.access-history td {
+  padding-block: 0.65rem;
+}
+.access-history th {
+  white-space: nowrap;
+}
 .check-severity {
   flex: 0 0 5rem;
 }
