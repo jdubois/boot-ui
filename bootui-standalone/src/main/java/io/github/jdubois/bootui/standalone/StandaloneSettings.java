@@ -33,6 +33,10 @@ record StandaloneSettings(
         String applicationName)
         implements ExposurePolicy, McpPanelPolicy {
     static StandaloneSettings system() {
+        return system(false);
+    }
+
+    static StandaloneSettings system(boolean servlet) {
         String caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
                 .walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
                         .filter(type -> type != StandaloneSettings.class && type != BootUi.class)
@@ -40,17 +44,20 @@ record StandaloneSettings(
                         .findFirst()
                         .orElse(""));
         var settings = read(
-                System::getProperty, System.getenv(), InternalPackageMatcher.BOOTUI.matchesName(caller) ? "" : caller);
+                System::getProperty,
+                System.getenv(),
+                InternalPackageMatcher.BOOTUI.matchesName(caller) ? "" : caller,
+                servlet);
         if (settings.enabled()) rejectNestedAllowlist(System.getProperties().stringPropertyNames());
         return settings;
     }
 
     static StandaloneSettings read(Function<String, String> properties, Map<String, String> environment) {
-        return read(properties, environment, "");
+        return read(properties, environment, "", false);
     }
 
     private static StandaloneSettings read(
-            Function<String, String> properties, Map<String, String> environment, String caller) {
+            Function<String, String> properties, Map<String, String> environment, String caller, boolean servlet) {
         var value = new Source(properties, environment::get);
         String mode = value.get("bootui.enabled", "OFF");
         if (mode.strip().equalsIgnoreCase("auto") || !parseFlag(mode, "bootui.enabled")) {
@@ -106,7 +113,7 @@ record StandaloneSettings(
         }
         String architectureReason = architectureUnavailable(basePackage);
         var panels = BootUiPanels.all().stream()
-                .map(panel -> panelStatus(panel, value, global, architectureReason))
+                .map(panel -> panelStatus(panel, value, global, architectureReason, servlet))
                 .toList();
         return new StandaloneSettings(
                 true,
@@ -180,7 +187,11 @@ record StandaloneSettings(
     }
 
     private static PanelDto panelStatus(
-            BootUiPanels.Panel panel, Source source, boolean globalReadOnly, String architectureReason) {
+            BootUiPanels.Panel panel,
+            Source source,
+            boolean globalReadOnly,
+            String architectureReason,
+            boolean servlet) {
         String key = "bootui.panels." + panel.id();
         boolean enabled = source.flag(key + ".enabled", true);
         String restriction =
@@ -216,11 +227,12 @@ record StandaloneSettings(
                         HeapDumpService.hotspotAvailable() ? null : "Heap dumps require a HotSpot diagnostic MXBean.";
                     case BootUiPanels.ARCHITECTURE -> architectureReason;
                     case BootUiPanels.BEANS, BootUiPanels.CONDITIONS -> "Plain Java has no managed bean container.";
-                    case BootUiPanels.MAPPINGS,
-                            BootUiPanels.HTTP_EXCHANGES,
-                            BootUiPanels.HTTP_SESSIONS,
-                            BootUiPanels.HTTP_PROBE ->
-                        "The standalone console is not connected to an application HTTP server.";
+                    case BootUiPanels.HTTP_EXCHANGES ->
+                        servlet ? null : "HTTP Exchanges requires the BootUI Jakarta Servlet filter.";
+                    case BootUiPanels.MAPPINGS, BootUiPanels.HTTP_SESSIONS, BootUiPanels.HTTP_PROBE ->
+                        servlet
+                                ? "The Servlet filter records exchange metadata only."
+                                : "The standalone console is not connected to an application HTTP server.";
                     default -> panel.title() + " is not supported by the standalone console yet.";
                 };
         return new PanelDto(

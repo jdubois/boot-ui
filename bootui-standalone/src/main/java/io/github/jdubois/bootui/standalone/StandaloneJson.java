@@ -4,6 +4,7 @@ import io.github.jdubois.bootui.client.JsonValue;
 import io.github.jdubois.bootui.engine.mcp.McpLowFootprint;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,10 @@ final class StandaloneJson {
         }
         if (value instanceof String text) {
             quote(out, text);
+            return;
+        }
+        if (value instanceof Instant timestamp) {
+            quote(out, timestamp.toString());
             return;
         }
         if (value instanceof Enum<?> item) {

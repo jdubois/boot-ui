@@ -45,6 +45,10 @@ The ordered catalog includes Scorecard, `memory`, `live-memory`, `jvm-tuning`, `
 Configuration, local dependency inventory and agent status are always read-only. Memory and Architecture return
 cached reports on GET, scan only on POST, and support retained rule details and rule-level dismissals.
 Thread captures and finite observations belong to the current run and are released on close.
+The optional [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests) adds `http-exchanges`,
+its `/routes` summary and both read tools. Only mapping patterns, methods, timestamps, generated IDs, status
+and elapsed time are retained. No request path values, headers, query, session, user or body are captured.
+The filter never serves the console API on the host port.
 `/overview` reports `frameworkName: "Plain Java"`, no host web server or profiles, and a stable identity for the
 run. It remains readable when Scorecard is disabled. The application homepage link returns to the console root.
 The [MCP](#_6-7-mcp-server-for-ai-agents) and [CLI](#_6-8-command-line-endpoint) endpoints share the

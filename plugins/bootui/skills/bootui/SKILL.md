@@ -170,6 +170,8 @@ and the MCP server use independent transports; the browser panels show the same 
 
 If the JVM reports `Plain Java`, use `bootui instances` and `bootui --app <instanceId> tools` or MCP `tools/list`
 to check available diagnostics. Dependencies is a local inventory, not a vulnerability scan.
+**Unreleased:** the latest release has no plain Java Servlet capture. With the opt-in Jakarta Servlet filter,
+HTTP Exchanges reports servlet mappings, not raw URLs. Do not infer JAX-RS routes or replay requests from them.
 
 `bootui.mcp.allowlist` can restrict the tools listed by MCP.
 Respect that list. Do not switch to the CLI or HTTP to call an omitted or refused tool.

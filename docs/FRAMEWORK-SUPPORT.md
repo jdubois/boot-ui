@@ -23,8 +23,9 @@ The preview runs on a loopback listener in an explicitly enabled development JVM
   and embedded CycloneDX metadata, not external scan results. Java Agent reports status without claiming the agent.
   These three panels are read-only.
 - Command Line and the opt-in MCP Server expose the [supported tools](CLI.md#every-command).
+- HTTP Exchanges requires the optional [Jakarta Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests).
 
-Other panels show why they are unavailable. There is no bean container, application HTTP capture, database
+Other panels show why they are unavailable. There is no bean container inspection, database
 integration or framework-specific advice.
 
 ## Startup compatibility

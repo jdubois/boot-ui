@@ -899,6 +899,13 @@ public final class McpToolDescriptions {
         McpToolCatalog.require(name, McpToolCatalog.Stack.STANDALONE);
         String description =
                 switch (name) {
+                    case "get_http_exchanges" ->
+                        "List retained HTTP exchanges, newest first. Only the method, declared servlet mapping, "
+                                + "status and timing are captured. No raw URLs, headers or bodies. The bounded window "
+                                + "may favor failures and slow requests. Limit defaults to 25.";
+                    case "get_http_routes" ->
+                        "Rank retained HTTP requests by route and method. A catch-all servlet mapping can combine many "
+                                + "application routes. Use get_http_exchanges for the underlying request timings.";
                     case "get_overview" ->
                         "Return the application identity and runtime context. Check the Plain Java run identity before "
                                 + "comparing evidence from different JVM launches.";

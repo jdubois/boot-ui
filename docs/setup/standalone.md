@@ -99,6 +99,37 @@ launch with `BootUi.start()` or a framework adapter. Attaching to an already run
 For a modular launch, add `--add-modules jdk.httpserver`. Set any `sun.net.httpserver.*` JVM options before
 launch: the agent starts the JDK HTTP server before `main`.
 
+## Capture Jakarta Servlet requests
+
+**Unreleased:** the latest release has no Servlet filter for plain Java. For a local Jakarta Servlet 5+
+application, add the standalone dependency to your development deployment. Register the filter below in
+`web.xml` **instead of** calling `BootUi.start()` or using the agent launch. The container supplies the Servlet API.
+
+```xml
+<filter>
+  <filter-name>bootui</filter-name>
+  <filter-class>io.github.jdubois.bootui.standalone.BootUiServletFilter</filter-class>
+  <async-supported>true</async-supported>
+</filter>
+<filter-mapping>
+  <filter-name>bootui</filter-name>
+  <url-pattern>/*</url-pattern>
+  <dispatcher>REQUEST</dispatcher>
+</filter-mapping>
+```
+
+Enable the console with `-Dbootui.enabled=true` on the development JVM. The container starts and closes
+the separate loopback listener with the filter. Use the printed port, not the application port. Reserve
+`/bootui` on the host: the filter blocks the packaged UI there, including welcome files and extension
+mappings, even when off. An application servlet explicitly mapped under `/bootui` still owns its mapping.
+
+[HTTP Exchanges](../features/diagnostics.md#http-exchanges) shows method, declared servlet mapping, status and
+duration, including async completions. A front controller mapped to `/` groups all its requests together.
+The filter skips missing mappings and patterns longer than 512 characters. Rankings use a leading slash
+for extension patterns such as `*.jsp`.
+This does not discover JAX-RS methods, expose sessions or provide request profiles. Remove both the filter
+and dependency from production deployments.
+
 ## Inspect the running JVM
 
 Run `bootui instances`, then `bootui --app <instanceId> threads --limit 10`. CLI access and discovery

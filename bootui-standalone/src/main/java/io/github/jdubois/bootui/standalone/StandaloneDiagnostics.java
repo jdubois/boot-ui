@@ -46,8 +46,10 @@ final class StandaloneDiagnostics implements AutoCloseable {
     private final StandaloneDependencies dependencies = new StandaloneDependencies();
     private final StandaloneAdvisors advisors;
     private final JavaAgentService agent;
+    private final StandaloneHttp http;
 
-    StandaloneDiagnostics(StandaloneSettings settings, RunIdentity run) {
+    StandaloneDiagnostics(StandaloneSettings settings, RunIdentity run, StandaloneHttp http) {
+        this.http = http;
         var source = settings.source();
         configuration = new ConfigService(new StandaloneConfiguration(), settings);
         live = new MemoryReportProvider(new PlainRuntime(), settings);
@@ -62,8 +64,9 @@ final class StandaloneDiagnostics implements AutoCloseable {
         agent = new JavaAgentService(
                 AgentBridgeAccess.locate(), null, JavaAgentSettings.of(AgentSetupSnippets.STANDALONE, true, null));
         threads = new StandaloneThreads(settings, run, this::lowFootprint);
-        offload = new MemoryOffloadService(() -> List.of(threads.analysis()));
-        footprint = new LowFootprintService(() -> List.of(threads.analysis()), offload);
+        List<Object> stores = http == null ? List.of(threads.analysis()) : List.of(threads.analysis(), http.buffer());
+        offload = new MemoryOffloadService(() -> stores);
+        footprint = new LowFootprintService(() -> stores, offload);
         boolean initialized = false;
         try {
             advisors = new StandaloneAdvisors(
@@ -84,6 +87,10 @@ final class StandaloneDiagnostics implements AutoCloseable {
     List<McpTool> tools(StandaloneSettings settings, OverviewDto overview) {
         var tools = new ArrayList<McpTool>();
         tools.add(tool("get_overview", args -> overview));
+        if (http != null) {
+            tools.add(tool("get_http_exchanges", args -> http.exchanges(null, null, null, null, null, args.limit())));
+            tools.add(tool("get_http_routes", args -> http.routes(args.limit(), null)));
+        }
         tools.add(tool(
                 "get_config",
                 args -> McpAgentViews.config(configuration.list(args.query(), null, false, null, args.limit()))));
@@ -134,6 +141,15 @@ final class StandaloneDiagnostics implements AutoCloseable {
         String path = request.path();
         if (path.equals("/threads") || path.startsWith("/threads/")) return threads.handle(request);
         return switch (request.method() + " " + path) {
+            case "GET /http-exchanges" ->
+                http.exchanges(
+                        request.param("q"),
+                        request.param("method"),
+                        request.param("statusClass"),
+                        request.param("route"),
+                        request.integer("offset"),
+                        request.integer("limit"));
+            case "GET /http-exchanges/routes" -> http.routes(request.integer("limit"), request.param("route"));
             case "GET /config" ->
                 configuration.list(
                         request.param("q"),
@@ -186,6 +202,7 @@ final class StandaloneDiagnostics implements AutoCloseable {
 
     @Override
     public void close() {
+        if (http != null) http.buffer().suspendForIdle();
         threads.close();
     }
 

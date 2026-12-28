@@ -429,6 +429,8 @@ agent will see before you wire it up.
 For `Plain Java`, start with `tools/list` and `get_overview`. The [command table](CLI.md#every-command) marks
 standalone tools `all`. `get_vulnerabilities_report` lists local dependencies only; it cannot assess their safety.
 Architecture tools require an application package and ArchUnit.
+`get_http_exchanges` and `get_http_routes` appear only with the [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests);
+the paths are mappings, not replayable URLs.
 
 Tools whose backing panel/controller is absent (for example Hibernate or Spring Security when those libraries are not on
 the classpath) are not advertised. Calling one anyway answers JSON-RPC `-32602` with the reason in the message, such as

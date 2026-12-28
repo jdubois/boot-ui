@@ -38,6 +38,8 @@ class McpToolCatalogTests {
                         "get_vulnerabilities_report",
                         "get_agent_status",
                         "get_live_memory",
+                        "get_http_exchanges",
+                        "get_http_routes",
                         "get_low_footprint",
                         "enable_low_footprint",
                         "disable_low_footprint",
@@ -291,7 +293,7 @@ class McpToolCatalogTests {
         assertThat(routes.schema()).isEqualTo(McpToolSchema.LIMIT);
         assertThat(routes.action()).isFalse();
         assertThat(routes.panelId()).isEqualTo(BootUiPanels.HTTP_EXCHANGES);
-        assertThat(routes.stacks()).isEqualTo(exchanges.stacks()).isEqualTo(FRAMEWORKS);
+        assertThat(routes.stacks()).isEqualTo(exchanges.stacks()).containsExactlyInAnyOrder(Stack.values());
     }
 
     @Test

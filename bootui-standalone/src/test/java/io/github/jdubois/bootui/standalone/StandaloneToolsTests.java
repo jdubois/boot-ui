@@ -64,7 +64,10 @@ class StandaloneToolsTests {
                     new BootUiHttpProbe(app.url().orElseThrow().resolve("/diag").toString());
             var cli = http.get("/cli").json();
             assertThat(cli.path("endpoint").asText()).isEqualTo("/diag/cli");
-            assertThat(names(cli)).containsExactlyInAnyOrderElementsOf(McpToolCatalog.namesFor(STANDALONE));
+            assertThat(names(cli))
+                    .containsExactlyInAnyOrderElementsOf(McpToolCatalog.namesFor(STANDALONE).stream()
+                            .filter(name -> !name.equals("get_http_exchanges") && !name.equals("get_http_routes"))
+                            .toList());
             var status = http.get("/mcp-server").json();
             assertThat(status.path("endpoint").asText()).isEqualTo("/diag/mcp");
             assertThat(status.path("configuredMode").asText()).isEqualTo("OFF");

@@ -61,7 +61,7 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
     private final StandaloneDiagnostics diagnostics;
     private final StandaloneTools tools;
 
-    StandaloneHandler(StandaloneSettings settings) throws IOException {
+    StandaloneHandler(StandaloneSettings settings, StandaloneHttp http) throws IOException {
         this.settings = settings;
         String base = settings.path() + "/";
         try (var in = BootUi.class.getClassLoader().getResourceAsStream(BootUiShell.INDEX_LOCATION)) {
@@ -89,7 +89,7 @@ final class StandaloneHandler implements HttpHandler, AutoCloseable {
                 run.toDto());
         reads = Map.of(
                 "/panels", StandaloneJson.encode(settings.manifest()), "/overview", StandaloneJson.encode(overview));
-        diagnostics = new StandaloneDiagnostics(settings, run);
+        diagnostics = new StandaloneDiagnostics(settings, run, http);
         boolean initialized = false;
         try {
             tools = new StandaloneTools(settings, diagnostics.tools(settings, overview), overview.frameworkName());

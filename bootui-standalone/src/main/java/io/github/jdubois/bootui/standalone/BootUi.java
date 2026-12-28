@@ -46,7 +46,11 @@ public final class BootUi implements AutoCloseable {
         return start(StandaloneSettings.system());
     }
 
-    static synchronized BootUi start(StandaloneSettings settings) throws IOException {
+    static BootUi start(StandaloneSettings settings) throws IOException {
+        return start(settings, null);
+    }
+
+    static synchronized BootUi start(StandaloneSettings settings, StandaloneHttp http) throws IOException {
         if (!settings.enabled()) {
             return new BootUi(null, null, null, null, null);
         }
@@ -72,7 +76,7 @@ public final class BootUi implements AutoCloseable {
         var lease = new StandaloneLease();
         boolean started = false;
         try {
-            handler = new StandaloneHandler(settings);
+            handler = new StandaloneHandler(settings, http);
             server.setExecutor(workers);
             server.createContext("/", handler);
             server.bind(new InetSocketAddress("127.0.0.1", settings.port()), 16);

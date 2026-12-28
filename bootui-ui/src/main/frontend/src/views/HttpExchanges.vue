@@ -13,8 +13,10 @@ import {buildExchangeProbeLink, isHttpProbeWritable} from '../utils/httpProbePre
 import {useAutoRefresh} from '../utils/useAutoRefresh.js'
 import {useCopyToClipboard} from '../utils/useCopyToClipboard.js'
 import {useServerPagedList} from '../utils/useServerPagedList.js'
+import {useStandalone} from '../utils/panelState.js'
 
 const panels = inject('panels', ref(null))
+const standalone = useStandalone()
 const httpProbeWritable = computed(() => isHttpProbeWritable(panels.value))
 const filter = ref('')
 const method = ref('')
@@ -221,6 +223,7 @@ function plural(count, word) {
 }
 
 function routeSource(route) {
+  if (standalone.value) return {label: 'servlet mapping', title: 'The mapping declared by the servlet container'}
   return ROUTE_SOURCES[route.routeSource] ?? {label: route.routeSource || 'unknown', title: ''}
 }
 
@@ -683,7 +686,9 @@ onMounted(() => {
         <div class="http-route-drawer-title">
           <h2 id="http-route-drawer-title" class="h5 mb-1">Route exchanges</h2>
           <code id="http-route-drawer-route">{{ routeFilter }}</code>
-          <p class="small text-muted mb-0 mt-1">Retained requests only. Open a request for its headers and metadata.</p>
+          <p class="small text-muted mb-0 mt-1">
+            Retained requests only. <template v-if="!standalone">Open a request for its headers and metadata.</template>
+          </p>
         </div>
         <button
           ref="drawerClose"
@@ -721,17 +726,28 @@ onMounted(() => {
         </div>
         <div class="row g-2 mb-3">
           <div :class="routeFilter ? 'col-lg-8' : 'col-lg-6'">
-            <label class="form-label" for="http-exchanges-filter">Path, trace, or request id filter</label>
+            <label class="form-label" for="http-exchanges-filter">{{
+              standalone ? 'Servlet mapping filter' : 'Path, trace, or request id filter'
+            }}</label>
             <input
               id="http-exchanges-filter"
               v-model="filter"
               aria-describedby="http-exchanges-filter-tip"
               class="form-control"
-              placeholder="Filter by path, query, URL, trace id, or X-BootUI-Request-Id…"
+              :placeholder="
+                standalone
+                  ? 'Filter by servlet mapping…'
+                  : 'Filter by path, query, URL, trace id, or X-BootUI-Request-Id…'
+              "
             />
             <div id="http-exchanges-filter-tip" class="form-text small http-exchanges-request-id-tip">
-              Tip: paste <code>X-BootUI-Request-Id</code> from your browser DevTools Network response headers to find
-              that exact request and open its profile.
+              <template v-if="standalone"
+                >Only the declared servlet mapping is recorded, not the requested URL.</template
+              >
+              <template v-else
+                >Tip: paste <code>X-BootUI-Request-Id</code> from your browser DevTools Network response headers to find
+                that exact request and open its profile.</template
+              >
             </div>
           </div>
           <div v-if="!routeFilter" class="col-sm-6 col-lg-3">
@@ -767,13 +783,13 @@ onMounted(() => {
               <tr>
                 <th>Time</th>
                 <th v-if="!routeFilter">Method</th>
-                <th>Path</th>
+                <th>{{ standalone ? 'Servlet mapping' : 'Path' }}</th>
                 <th>Status</th>
                 <th>Duration</th>
-                <th v-if="!routeFilter">Size</th>
-                <th v-if="!routeFilter">Trace</th>
-                <th v-if="!routeFilter">Profile</th>
-                <th>Details</th>
+                <th v-if="!routeFilter && !standalone">Size</th>
+                <th v-if="!routeFilter && !standalone">Trace</th>
+                <th v-if="!routeFilter && !standalone">Profile</th>
+                <th v-if="!standalone">Details</th>
               </tr>
             </thead>
             <tbody>
@@ -796,12 +812,14 @@ onMounted(() => {
                     <span :class="statusBadgeClass(exchange)" class="badge">{{ exchange.status }}</span>
                   </td>
                   <td class="text-nowrap http-exchanges-duration">{{ formatDurationMs(exchange.durationMs) }}</td>
-                  <td v-if="!routeFilter" class="text-nowrap">{{ formatBytes(exchange.responseSizeBytes) }}</td>
-                  <td v-if="!routeFilter">
+                  <td v-if="!routeFilter && !standalone" class="text-nowrap">
+                    {{ formatBytes(exchange.responseSizeBytes) }}
+                  </td>
+                  <td v-if="!routeFilter && !standalone">
                     <code v-if="exchange.traceId" class="small">{{ exchange.traceId }}</code>
                     <span v-else class="text-muted">—</span>
                   </td>
-                  <td v-if="!routeFilter">
+                  <td v-if="!routeFilter && !standalone">
                     <router-link
                       :aria-label="`Open the request profile of ${exchange.method || 'the'} ${exchange.path || 'request'}`"
                       :to="profileLink(exchange)"
@@ -810,7 +828,7 @@ onMounted(() => {
                       <i aria-hidden="true" class="bi bi-diagram-3 me-1"></i>Profile
                     </router-link>
                   </td>
-                  <td class="text-end http-exchanges-actions">
+                  <td v-if="!standalone" class="text-end http-exchanges-actions">
                     <button
                       :aria-expanded="isExpanded(exchange.id)"
                       :aria-controls="`exchange-detail-${exchange.id}`"
@@ -961,7 +979,10 @@ onMounted(() => {
                 </tr>
               </template>
               <tr v-if="!loading && !exchanges.length">
-                <td class="text-center text-muted py-4" :colspan="routeFilter ? 5 : 9">
+                <td
+                  class="text-center text-muted py-4"
+                  :colspan="standalone ? (routeFilter ? 4 : 5) : routeFilter ? 5 : 9"
+                >
                   No HTTP exchanges match your filters. Send a request to the application and refresh this panel.
                 </td>
               </tr>

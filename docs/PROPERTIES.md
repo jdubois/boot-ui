@@ -44,6 +44,9 @@ underscores), once at startup. It does not load configuration files.
   `bootui.mask-secrets=false`. Configuration reads the current values but cannot edit them.
 - The `bootui.memory.include-histogram`, `bootui.heap-dump.*`, `bootui.threads.*` and
   `bootui.advisors.max-retained-violations` settings use the same defaults as below.
+- The [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests) honors `bootui.panels.http-exchanges.enabled`,
+  `bootui.http-exchanges.max-exchanges`, `bootui.http-exchanges.reserved-share-percent` and
+  `bootui.activity.request-slow-threshold-ms`. It never adds a request ID header to the host response.
 
 ## Spring vs Quarkus (cross-adapter parity)
 

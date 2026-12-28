@@ -1149,8 +1149,8 @@ release). Other rows name the supported frameworks. Check `bootui tools` for the
 | `bootui hibernate violations` | `get_hibernate_rule_violations` | `<id> --scan-id <scanId> [--offset N] [--limit N]` | read | Spring MVC, WebFlux, Quarkus |
 | `bootui hibernate scan` | `hibernate_scan` | — | action | Spring MVC, WebFlux, Quarkus |
 | `bootui hibernate statistics` | `get_hibernate_statistics` | — | read | Spring MVC, WebFlux, Quarkus |
-| `bootui http exchanges` | `get_http_exchanges` | `--limit` | read | Spring MVC, WebFlux, Quarkus |
-| `bootui http routes` | `get_http_routes` | `--limit` | read | Spring MVC, WebFlux, Quarkus |
+| `bootui http exchanges` | `get_http_exchanges` | `--limit` | read | all (plain Java requires the [Servlet filter](setup/standalone.md#capture-jakarta-servlet-requests)) |
+| `bootui http routes` | `get_http_routes` | `--limit` | read | all (plain Java requires the Servlet filter) |
 | `bootui http sessions` | `get_http_sessions` | — | read | Spring MVC |
 | `bootui insights compare` | `get_runtime_run_comparison` | `[<id>]` (defaults to `previous`, or a run id) | read | Spring MVC, WebFlux, Quarkus |
 | `bootui insights impact` | `get_runtime_impact` | `<id>` | read | Spring MVC, WebFlux, Quarkus |
