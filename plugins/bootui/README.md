@@ -25,8 +25,9 @@ The plugin installs neither those tools nor BootUI's optional Java agent.
 
 ## Before using the plugin
 
-BootUI runs inside your application; this plugin does not start it. Run the application locally, then enable its MCP
-server with `bootui.mcp.enabled=ON` or from the **MCP Server** panel at `/bootui/#/mcp-server`.
+BootUI runs inside your application; this plugin does not start it. Check **MCP Server** at `/bootui/#/mcp-server`
+and enable it if needed. **Unreleased change:** Unlike the latest release, ordinary local development launches
+without remote access or proxy/gateway trust start MCP by default.
 
 BootUI serves MCP over Streamable HTTP. Agent Plugins calls that transport `streamable-http`; Claude Code and VS Code
 call the same transport `http`, while Cursor's personal MCP configuration omits the type. BootUI accepts JSON-RPC

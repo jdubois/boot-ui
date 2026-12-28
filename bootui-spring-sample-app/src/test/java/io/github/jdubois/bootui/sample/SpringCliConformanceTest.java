@@ -10,6 +10,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {
             "spring.profiles.active=dev",
+            "bootui.mcp.enabled=OFF",
             "spring.docker.compose.enabled=false",
             "bootui.show-banner=false",
             "bootui.overrides-file=target/cli-conformance/application-bootui.properties",

@@ -16,6 +16,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **MCP server.** MCP now starts by default in local development without remote access or proxy trust.
+  Set `bootui.mcp.enabled=OFF` to start it disabled.
 - **Application homepage.** The link back to your running application moved from Scorecard to Home.
 - **BootUI homepage.** The quickstart and reference sections align with the rest of the page. Copy a launch prompt
   for your coding agent first, or switch to manual installation.

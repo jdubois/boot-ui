@@ -360,10 +360,9 @@ watch(
           <i class="bi bi-lightbulb-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
           <div class="flex-grow-1">
             <strong>Tip:</strong>
-            Enable the
+            Connect your coding agent to the
             <router-link to="/mcp-server" class="alert-link">BootUI MCP Server</router-link>
-            to give your AI agent direct access to these scan results — so it can investigate and fix the issues for you
-            automatically.
+            to investigate these scan results.
           </div>
           <button
             type="button"

@@ -608,11 +608,7 @@ public class BootUiReactiveAutoConfiguration {
     }
 
     private static void logGeneratedTokenIfNeeded(BootUiProperties properties, ApiTokenAuthenticator authenticator) {
-        if (authenticator.generated()
-                && ApiTokenAuthenticator.remoteAccessConfigured(
-                        properties.isAllowNonLocalhost(),
-                        properties.getTrustedProxies() != null && properties.getTrustedProxies().length > 0,
-                        properties.getTrustContainerGateway() != BootUiProperties.Mode.OFF)) {
+        if (authenticator.generated() && properties.remoteAccessConfigured()) {
             log.info("BootUI bearer token for non-local API access: {}", authenticator.token());
         }
     }

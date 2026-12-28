@@ -12,7 +12,7 @@ process, then check its answer before asking for a patch.
 
 Use the [Spring MVC sample](README.md#run-the-examples) with synthetic data. If you started it with
 `bootui run`, check the MCP status and URL in the terminal. With the Docker sample, open **MCP Server**
-and enable it for this session. If you used `--no-mcp`, restart without that flag.
+and enable it if needed. If you used `--no-mcp`, restart without that flag.
 
 The Model Context Protocol (MCP) lets a client call tools in the app. This exercise doesn't require Java
 instrumentation or a model inside the application.
@@ -69,5 +69,5 @@ A missing profile doesn't mean zero queries.
 Now request `/api/insights/eager-orders/joined` and ask for that exact path instead. The response should match
 but the repeated lookup should disappear. [Compare the two queries](hibernate-n-plus-one.md) before deciding
 whether a similar fix fits your app. Disconnect the client and switch off MCP in the Docker sample.
-For a read-only process, stop the app and remove any explicit MCP opt-in. If you launch with the CLI,
+For a read-only process, set `bootui.mcp.enabled=OFF` before restarting. If you launch with the CLI,
 use `bootui run --no-mcp` next time and confirm `MCP: disabled`. Plain `bootui run` requests MCP again.

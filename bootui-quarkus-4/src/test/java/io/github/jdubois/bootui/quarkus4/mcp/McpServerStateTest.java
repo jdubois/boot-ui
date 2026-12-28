@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.github.jdubois.bootui.engine.mcp.McpToolAllowlist;
 import io.github.jdubois.bootui.quarkus4.nativeconsole.BootUiNativeActivation;
+import io.quarkus.runtime.LaunchMode;
 import io.smallrye.config.EnvConfigSource;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
@@ -17,6 +18,21 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class McpServerStateTest {
+
+    @Test
+    void defaultsOnlyInLocalJvmDevelopment() {
+        var config = new SmallRyeConfigBuilder().build();
+        for (var mode : LaunchMode.values()) {
+            assertThat(BootUiMcpProducer.mcpServerState(config, null, mode).isEnabled())
+                    .isEqualTo(mode == LaunchMode.DEVELOPMENT);
+        }
+        var trusted = new SmallRyeConfigBuilder()
+                .withDefaultValue("bootui.trusted-proxies", "192.0.2.0/24")
+                .build();
+        assertThat(BootUiMcpProducer.mcpServerState(trusted, null, LaunchMode.DEVELOPMENT)
+                        .isEnabled())
+                .isFalse();
+    }
 
     @Test
     void inactiveNativeConsoleDoesNotResolveTheAllowlist() {

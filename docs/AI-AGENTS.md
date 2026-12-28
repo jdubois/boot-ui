@@ -307,8 +307,10 @@ mutating actions — applies exactly as it does to any other MCP client.
 
 ## Connect an agent to the BootUI MCP server
 
-The BootUI MCP server is a local, opt-in JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp`. It is **disabled by default**
-(fail-closed) and, like the rest of BootUI, rejects non-loopback peers unless access is explicitly enabled.
+**Unreleased change:** Unlike the latest release, ordinary [local development launches](PROPERTIES.md#mcp-server)
+start MCP by default. Check the MCP Server panel before connecting. Set `bootui.mcp.enabled=OFF` to start disabled.
+
+The JSON-RPC 2.0 endpoint at `POST /bootui/api/mcp` rejects non-loopback peers unless access is explicitly enabled.
 Configured trusted proxy ranges and trusted container gateways are loopback-equivalent for authentication;
 `bootui.allow-non-localhost=true` alone does not confer that trust and requires a token for other peers.
 
@@ -1293,7 +1295,8 @@ endpoints. Use [panel policy](PROPERTIES.md) for restrictions across interfaces.
 
 ### Safety model
 
-The MCP server inherits BootUI's full safety posture, so handing it to an agent stays safe by construction:
+MCP uses the same API access rules as the web UI. A local agent can run permitted actions without a browser
+confirmation. Review the client's tool permissions before connecting.
 
 - It is only ever live while BootUI itself is active. On Quarkus it is **absent from packaged JVM production builds**,
   with no JVM activation override. Quarkus 3 native binaries also exclude it. In the
@@ -1587,8 +1590,8 @@ This starts the Docker-free `dev` profile (in-memory H2) on `http://localhost:80
 
 ### 2. Enable the MCP server and connect your agent
 
-Open <http://localhost:8080/bootui/#/mcp-server> and flip the toggle at the top of the panel, or restart the app with
-`-Dspring-boot.run.jvmArguments=-Dbootui.mcp.enabled=ON`. Point your agent at `http://localhost:8080/bootui/api/mcp` as shown in
+Open <http://localhost:8080/bootui/#/mcp-server> and turn the server on if it is disabled.
+Point your agent at `http://localhost:8080/bootui/api/mcp` as shown in
 [Connect an agent to the BootUI MCP server](#connect-an-agent-to-the-bootui-mcp-server) above.
 
 ### 3. Ask the agent to scan and fix

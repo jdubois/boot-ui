@@ -12,6 +12,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
             "spring.profiles.active=dev",
             "spring.docker.compose.enabled=false",
             "bootui.overrides-file=target/mcp-allowlist/application-bootui.properties",
+            "bootui.mcp.enabled=OFF",
             "bootui.mcp.allowlist=" + McpAllowlistContract.TOOLS
         })
 class SpringMcpAllowlistTest {
@@ -28,7 +29,6 @@ class SpringMcpAllowlistTest {
             "spring.profiles.active=dev",
             "spring.docker.compose.enabled=false",
             "bootui.overrides-file=target/mcp-allowlist/application-bootui.properties",
-            "bootui.mcp.enabled=ON",
             "bootui.read-only=true",
             "bootui.mcp.allowlist=" + McpAllowlistContract.TOOLS
         })
