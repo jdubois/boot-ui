@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **Tailscale guidance.** The [setup guide](docs/setup/environments.md#direct-access-over-a-tailnet) explains why
+  a loopback proxy can bypass API token checks ([#1969](https://github.com/jdubois/boot-ui/issues/1969)).
+
 ## [2.9.0] - 2026-12-28
 
 BootUI 2.9.0 can launch a Spring Boot or Quarkus application from source without editing its build. Maven

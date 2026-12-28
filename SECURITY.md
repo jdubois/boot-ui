@@ -87,6 +87,11 @@ raw peer as trusted: those callers remain authentication-free, but the `Host`
 and cross-site-write checks still apply. Scope these trust mechanisms to
 controlled local/development networks.
 
+**Unreleased** clarification for the latest release: the `Host` allow-list and cross-site write checks mitigate
+DNS rebinding and cross-site requests, not client impersonation. When a reverse proxy connects over loopback, BootUI trusts
+the proxy's clients without checking the API token. Enforce access at the proxy or network boundary. Do not put
+Tailscale Serve or Funnel in front of BootUI; see [direct tailnet access](docs/setup/environments.md#direct-access-over-a-tailnet).
+
 `bootui.allow-non-localhost=true` bypasses only the source restriction, not the Host or write checks,
 and does **not** mark the peer as trusted.
 The static SPA may load, while every `/bootui/api/**` request from that peer
